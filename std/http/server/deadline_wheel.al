@@ -7,8 +7,10 @@ proven mod al.std.http.server.deadline_wheel
 
 /// O(1) intrusive 256-bucket timing wheel (50 ms quantized ticks, 0 heap allocs, `proven`).
 pub struct DeadlineWheel {
-    pub fun none() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
-    pub fun tickNanoseconds() -> u64 spec { ensures result == 50_000_000 } { 50_000_000 }
+    /// Sentinel empty-link index (`0xFFFF_FFFF`).
+    pub static let none: u32 = 0xFFFF_FFFF
+    /// Duration of one timing-wheel tick (`50_000_000` ns = 50 ms).
+    pub static let tickNanoseconds: u64 = 50_000_000
 
     /// Initializes all 256 bucket heads and `slots` link triples in `wheel[0..1024)` to `none()`.
     pub fun initialize(mut wheel: Span<u32>, slots: usize)
@@ -16,7 +18,7 @@ pub struct DeadlineWheel {
         effects no_alloc, no_recursion
         requires wheel.count >= 1_024 && slots <= 256
     } {
-        let nil: u32 = DeadlineWheel.none()
+        let nil: u32 = DeadlineWheel.none
         for b in 0..256 { wheel[b] = nil }
         for s in 0..slots {
             let o: usize = 256 +% (s *% 3)
@@ -41,7 +43,7 @@ pub struct DeadlineWheel {
         effects no_alloc, no_recursion
         requires wheel.count >= 1_024 && slot < 256
     } {
-        let nil: u32 = DeadlineWheel.none()
+        let nil: u32 = DeadlineWheel.none
         let o: usize = 256 +% (slot *% 3)
         let bucket: u32 = wheel[o + 2]
         if bucket >= 256 { return }
@@ -71,7 +73,7 @@ pub struct DeadlineWheel {
         if wheel[o + 2] == (bucket as u32) { return }
         DeadlineWheel.disarm(mut wheel, slot: slot)
         let oldHead: u32 = wheel[bucket]
-        wheel[o] = DeadlineWheel.none()
+        wheel[o] = DeadlineWheel.none
         wheel[o + 1] = oldHead
         wheel[o + 2] = bucket as u32
         if oldHead < 256 {
@@ -83,6 +85,7 @@ pub struct DeadlineWheel {
 
 /// 87.5% hysteresis admission gate (`AemiHTTP` `ConnectionAdmission` parity, `proven`).
 pub struct AdmissionGate {
+    /// Initializes `gate[0..4)` (`[active, capacity, lowWatermark = 7/8 capacity, saturated]`).
     pub fun initialize(mut gate: Span<u64>, capacity: usize)
     spec {
         effects no_alloc, no_recursion
@@ -95,6 +98,7 @@ pub struct AdmissionGate {
         gate[3] = 0
     }
 
+    /// Increments active count; returns `true` on the transition into saturation (disable ingress accept).
     pub fun onAdmit(mut gate: Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -108,6 +112,7 @@ pub struct AdmissionGate {
         false
     }
 
+    /// Decrements active count; returns `true` when draining below the 87.5% low watermark (re-enable accept).
     pub fun onRelease(mut gate: Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -130,7 +135,7 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     DeadlineWheel.arm(mut wheel, slot: 5, deadlineNanoseconds: 1_020_000_000)
     let armedValid: bool = wheel[bucket] == 5 && wheel[256 + 15 + 1] == 2 && wheel[256 + 6] == 5
     DeadlineWheel.disarm(mut wheel, slot: 5)
-    let disarmedValid: bool = wheel[bucket] == 2 && wheel[256 + 6] == DeadlineWheel.none()
+    let disarmedValid: bool = wheel[bucket] == 2 && wheel[256 + 6] == DeadlineWheel.none
 
     var gate = Span<u64>(capacity: 4)
     AdmissionGate.initialize(mut gate, capacity: 8)

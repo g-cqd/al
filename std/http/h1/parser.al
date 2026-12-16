@@ -9,27 +9,45 @@ use al.std.http.h1.head_scan
 
 /// Parsed HTTP/0.9, 1.0 or 1.1 request head (`status == 0` on success, `1` if incomplete).
 pub struct HTTP1RequestHead {
+    /// Parse status code (`HTTPError.ok` on success).
     pub let status: u32
+    /// Negotiated HTTP wire version (see [[HTTPVersion]]).
     pub let version: u8
+    /// Parsed HTTP method code (see [[HTTPMethod]]).
     pub let method: u8
+    /// Byte offset of the request target path in the input buffer.
     pub let pathOffset: usize
+    /// Byte length of the request target path.
     pub let pathLength: usize
+    /// Number of parsed header fields written to the header index span.
     pub let headerCount: u32
+    /// Resolved body framing mode (see [[BodyFraming]]).
     pub let framing: u8
+    /// Parsed `Content-Length` value (`0` when not present).
     pub let contentLength: u64
+    /// Whether the connection should be kept alive after this request.
     pub let keepAlive: bool
+    /// Total header bytes consumed including the terminating `CRLFCRLF`.
     pub let consumed: usize
 }
 
 /// Parsed HTTP/1.0 or 1.1 client response head (`status == 0` on success).
 pub struct HTTP1ResponseHead {
+    /// Parse status code (`HTTPError.ok` on success).
     pub let status: u32
+    /// Parsed HTTP wire version (see [[HTTPVersion]]).
     pub let version: u8
+    /// 3-digit HTTP status code (e.g. `200`, `404`).
     pub let httpStatus: u16
+    /// Number of parsed header fields written to the header index span.
     pub let headerCount: u32
+    /// Resolved body framing mode (see [[BodyFraming]]).
     pub let framing: u8
+    /// Parsed `Content-Length` value (`0` when not present).
     pub let contentLength: u64
+    /// Whether the connection may be reused for subsequent requests.
     pub let keepAlive: bool
+    /// Total header bytes consumed including the terminating `CRLFCRLF`.
     pub let consumed: usize
 }
 
@@ -71,20 +89,20 @@ pub struct HTTP1Parser {
         effects no_alloc, no_recursion
         requires pathOffset <= 990_000 && pathLength <= 65_536 && pathOffset + pathLength <= buffer.count && metadata.count >= 9
     } {
-        if version == HTTPVersion.http11() {
-            if metadata[1] != 1 { return HTTPError.invalidHost() }
+        if version == HTTPVersion.http11 {
+            if metadata[1] != 1 { return HTTPError.invalidHost }
             let hostOffset: usize = metadata[7] as usize
             let hostLength: usize = metadata[8] as usize
-            if hostOffset > 990_000 || hostLength > 4_095 || hostOffset + hostLength > buffer.count { return HTTPError.invalidHost() }
+            if hostOffset > 990_000 || hostLength > 4_095 || hostOffset + hostLength > buffer.count { return HTTPError.invalidHost }
             if !FieldValidation.absoluteTargetMatchesHost(
                 buffer, targetOffset: pathOffset, targetLength: pathLength, hostOffset: hostOffset, hostLength: hostLength
             ) {
-                return HTTPError.invalidHost()
+                return HTTPError.invalidHost
             }
         } else if metadata[3] > 0 {
-            return HTTPError.unsupportedTransferEncoding()
+            return HTTPError.unsupportedTransferEncoding
         }
-        HTTPError.ok()
+        HTTPError.ok
     }
 
     private fun finalizeRequest(
@@ -101,17 +119,17 @@ pub struct HTTP1Parser {
         requires pathOffset <= 990_000 && pathLength <= 65_536 && pathOffset + pathLength <= buffer.count && metadata.count >= 9
     } {
         let validationResultCode: u32 = HTTP1Parser.validateHostAndTransferEncoding(buffer, version: version, pathOffset: pathOffset, pathLength: pathLength, metadata: metadata)
-        if validationResultCode != HTTPError.ok() { return HTTP1Parser.errorRequest(validationResultCode) }
-        if metadata[2] > 0 && metadata[3] > 0 { return HTTP1Parser.errorRequest(HTTPError.smugglingContentLengthTransferEncoding()) }
-        if metadata[2] > 0 && metadata[4] > limits.maximumBodyBytes { return HTTP1Parser.errorRequest(HTTPError.bodyTooLarge()) }
+        if validationResultCode != HTTPError.ok { return HTTP1Parser.errorRequest(validationResultCode) }
+        if metadata[2] > 0 && metadata[3] > 0 { return HTTP1Parser.errorRequest(HTTPError.smugglingContentLengthTransferEncoding) }
+        if metadata[2] > 0 && metadata[4] > limits.maximumBodyBytes { return HTTP1Parser.errorRequest(HTTPError.bodyTooLarge) }
         let framing: u8 = metadata[3] > 0
-            ? BodyFraming.chunked()
-            : (metadata[2] > 0 ? BodyFraming.contentLength() : BodyFraming.none())
+            ? BodyFraming.chunked
+            : (metadata[2] > 0 ? BodyFraming.contentLength : BodyFraming.none)
         let hasClose: bool = (metadata[5] & 1) != 0
         let hasKeepAlive: bool = (metadata[5] & 2) != 0
-        let keepAlive: bool = version == HTTPVersion.http11() ? !hasClose : (hasKeepAlive && !hasClose)
+        let keepAlive: bool = version == HTTPVersion.http11 ? !hasClose : (hasKeepAlive && !hasClose)
         HTTP1RequestHead(
-            status: HTTPError.ok(), version: version, method: method, pathOffset: pathOffset, pathLength: pathLength,
+            status: HTTPError.ok, version: version, method: method, pathOffset: pathOffset, pathLength: pathLength,
             headerCount: metadata[0] as u32, framing: framing, contentLength: metadata[4],
             keepAlive: keepAlive, consumed: metadata[6] as usize
         )
@@ -124,16 +142,16 @@ pub struct HTTP1Parser {
         effects no_alloc, no_recursion
         requires lineFeed < buffer.count && firstSpace < secondSpace && secondSpace < lineEnd && lineEnd <= lineFeed && lineEnd <= 990_000 && firstSpace <= 16
     } {
-        if lineFeed == 0 || buffer[lineFeed - 1] != 13 { return HTTPError.invalidRequestLine() }
+        if lineFeed == 0 || buffer[lineFeed - 1] != 13 { return HTTPError.invalidRequestLine }
         if HTTPMethod.parse(buffer, offset: 0, length: firstSpace) == 0 || lineEnd -% (secondSpace + 1) != 8 {
-            return HTTPError.invalidRequestLine()
+            return HTTPError.invalidRequestLine
         }
         let pathLength: usize = secondSpace - (firstSpace + 1)
         if pathLength == 0 || pathLength > 65_536 || !FieldValidation.isValidRequestTarget(buffer, offset: firstSpace + 1, length: pathLength) {
-            return HTTPError.invalidTarget()
+            return HTTPError.invalidTarget
         }
-        if HTTP1Scanner.parseVersion8(buffer, offset: secondSpace + 1) == 255 { return HTTPError.unsupportedVersion() }
-        HTTPError.ok()
+        if HTTP1Scanner.parseVersion8(buffer, offset: secondSpace + 1) == 255 { return HTTPError.unsupportedVersion }
+        HTTPError.ok
     }
 
     private fun parseHTTP1AfterLine(
@@ -152,19 +170,19 @@ pub struct HTTP1Parser {
         requires firstSpace <= 16
     } {
         let lineResultCode: u32 = HTTP1Parser.validateHTTP1Version(buffer, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd)
-        if lineResultCode != HTTPError.ok() { return HTTP1Parser.errorRequest(lineResultCode) }
+        if lineResultCode != HTTPError.ok { return HTTP1Parser.errorRequest(lineResultCode) }
         let method: u8 = HTTPMethod.parse(buffer, offset: 0, length: firstSpace)
         let version: u8 = HTTP1Scanner.parseVersion8(buffer, offset: secondSpace + 1)
         let maximumHeader: usize = limits.maximumHeaderBytes <= 990_000 ? (limits.maximumHeaderBytes as usize) : 990_000
         let headerLimit: usize = n <= maximumHeader ? n : maximumHeader
-        if lineFeed + 1 > headerLimit { return HTTP1Parser.errorRequest(HTTPError.headersTooLarge()) }
+        if lineFeed + 1 > headerLimit { return HTTP1Parser.errorRequest(HTTPError.headersTooLarge) }
         var metadata = Span<u64>(capacity: 9)
         for k in 0..9 { metadata[k] = 0 }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
             buffer, from: lineFeed + 1, limit: headerLimit, limits: limits, mut headersOutput, mut metadata
         )
-        if headerResultCode != HTTPError.ok() {
-            let code: u32 = (headerResultCode == HTTPError.incomplete() && n > maximumHeader) ? HTTPError.headersTooLarge() : headerResultCode
+        if headerResultCode != HTTPError.ok {
+            let code: u32 = (headerResultCode == HTTPError.incomplete && n > maximumHeader) ? HTTPError.headersTooLarge : headerResultCode
             return HTTP1Parser.errorRequest(code)
         }
         HTTP1Parser.finalizeRequest(
@@ -180,11 +198,11 @@ pub struct HTTP1Parser {
         let h09: H09Request = HTTP09.parseRequest(
             buffer, length: n, allowHTTP09: limits.allowHTTP09, maximumLine: limits.maximumRequestLine
         )
-        if h09.status != HTTPError.ok() { return HTTP1Parser.errorRequest(h09.status) }
+        if h09.status != HTTPError.ok { return HTTP1Parser.errorRequest(h09.status) }
         HTTP1RequestHead(
-            status: HTTPError.ok(), version: HTTPVersion.http09(), method: HTTPMethod.get(),
+            status: HTTPError.ok, version: HTTPVersion.http09, method: HTTPMethod.get,
             pathOffset: h09.pathOffset, pathLength: h09.pathLength, headerCount: 0,
-            framing: BodyFraming.none(), contentLength: 0, keepAlive: false, consumed: h09.consumed
+            framing: BodyFraming.none, contentLength: 0, keepAlive: false, consumed: h09.consumed
         )
     }
 
@@ -214,20 +232,20 @@ pub struct HTTP1Parser {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 990_000
     } {
-        if n == 0 { return HTTP1Parser.errorRequest(HTTPError.incomplete()) }
-        if HTTP1Parser.isH2CPreface(buffer, length: n) { return HTTP1Parser.errorRequest(HTTPError.h2cPreface()) }
+        if n == 0 { return HTTP1Parser.errorRequest(HTTPError.incomplete) }
+        if HTTP1Parser.isH2CPreface(buffer, length: n) { return HTTP1Parser.errorRequest(HTTPError.h2cPreface) }
         let lineLimit: usize = HTTP1Parser.clampLimit(n: n, capacity: limits.maximumRequestLine)
         let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: 0, limit: lineLimit)
         if lineFeed == lineLimit {
-            let code: u32 = n > (limits.maximumRequestLine as usize) ? HTTPError.requestLineTooLong() : HTTPError.incomplete()
+            let code: u32 = n > (limits.maximumRequestLine as usize) ? HTTPError.requestLineTooLong : HTTPError.incomplete
             return HTTP1Parser.errorRequest(code)
         }
         let lineEnd: usize = (lineFeed > 0 && buffer[lineFeed - 1] == 13) ? (lineFeed - 1) : lineFeed
         let firstSpace: usize = HTTP1Scanner.findByte(buffer, from: 0, limit: lineEnd, 32)
-        if !HTTP1Parser.validateFirstSpace(firstSpace: firstSpace, lineEnd: lineEnd) { return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine()) }
+        if !HTTP1Parser.validateFirstSpace(firstSpace: firstSpace, lineEnd: lineEnd) { return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine) }
         let secondSpace: usize = HTTP1Scanner.findByte(buffer, from: firstSpace + 1, limit: lineEnd, 32)
         if secondSpace == lineEnd { return HTTP1Parser.parseHTTP09AsHead(buffer, length: n, limits: limits) }
-        if secondSpace <= firstSpace + 1 { return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine()) }
+        if secondSpace <= firstSpace + 1 { return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine) }
         HTTP1Parser.parseHTTP1AfterLine(
             buffer, length: n, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd, limits: limits, mut headersOutput
         )
@@ -260,9 +278,9 @@ pub struct HTTP1Parser {
 
     private fun selectResponseFraming(bodyless: bool, clCount: u64, teCount: u64) -> u8
     spec { effects no_alloc, no_recursion } {
-        if bodyless { return BodyFraming.none() }
-        if teCount > 0 { return BodyFraming.chunked() }
-        clCount > 0 ? BodyFraming.contentLength() : BodyFraming.untilEOF()
+        if bodyless { return BodyFraming.none }
+        if teCount > 0 { return BodyFraming.chunked }
+        clCount > 0 ? BodyFraming.contentLength : BodyFraming.untilEOF
     }
 
     private fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
@@ -270,13 +288,13 @@ pub struct HTTP1Parser {
         effects no_alloc, no_recursion
         requires metadata.count >= 7
     } {
-        if metadata[2] > 0 && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.smugglingContentLengthTransferEncoding()) }
-        if version == HTTPVersion.http10() && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.unsupportedTransferEncoding()) }
+        if metadata[2] > 0 && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.smugglingContentLengthTransferEncoding) }
+        if version == HTTPVersion.http10 && metadata[3] > 0 { return HTTP1Parser.errorResponse(HTTPError.unsupportedTransferEncoding) }
         let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
         let framing: u8 = HTTP1Parser.selectResponseFraming(bodyless: bodyless, clCount: metadata[2], teCount: metadata[3])
-        let keepAlive: bool = version == HTTPVersion.http11() ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0)
+        let keepAlive: bool = version == HTTPVersion.http11 ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0)
         HTTP1ResponseHead(
-            status: HTTPError.ok(), version: version, httpStatus: code, headerCount: metadata[0] as u32,
+            status: HTTPError.ok, version: version, httpStatus: code, headerCount: metadata[0] as u32,
             framing: framing, contentLength: bodyless ? 0 : metadata[4], keepAlive: keepAlive, consumed: metadata[6] as usize
         )
     }
@@ -292,25 +310,25 @@ pub struct HTTP1Parser {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 990_000
     } {
-        if n < 14 { return HTTP1Parser.errorResponse(HTTPError.incomplete()) }
+        if n < 14 { return HTTP1Parser.errorResponse(HTTPError.incomplete) }
         let limit: usize = HTTP1Parser.clampLimit(n: n, capacity: limits.maximumHeaderBytes)
         let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: 0, limit: limit)
-        if lineFeed == limit { return HTTP1Parser.errorResponse(HTTPError.incomplete()) }
+        if lineFeed == limit { return HTTP1Parser.errorResponse(HTTPError.incomplete) }
         if !HTTP1Parser.isValidStatusLine(buffer, lineFeed: lineFeed) {
-            return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine())
+            return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine)
         }
         let version: u8 = HTTP1Scanner.parseVersion8(buffer, offset: 0)
         let code: u16 = HTTP1Parser.parseStatusCode(buffer)
         if version == 255 || code < 100 || code > 599 {
-            return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine())
+            return HTTP1Parser.errorResponse(HTTPError.invalidRequestLine)
         }
-        if lineFeed + 1 > limit { return HTTP1Parser.errorResponse(HTTPError.incomplete()) }
+        if lineFeed + 1 > limit { return HTTP1Parser.errorResponse(HTTPError.incomplete) }
         var metadata = Span<u64>(capacity: 9)
         for k in 0..9 { metadata[k] = 0 }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
             buffer, from: lineFeed + 1, limit: limit, limits: limits, mut headersOutput, mut metadata
         )
-        if headerResultCode != HTTPError.ok() { return HTTP1Parser.errorResponse(headerResultCode) }
+        if headerResultCode != HTTPError.ok { return HTTP1Parser.errorResponse(headerResultCode) }
         HTTP1Parser.finalizeResponse(version: version, code: code, metadata: metadata)
     }
 }
@@ -376,17 +394,17 @@ test "H1Parser parses HTTP/1.1 GET, rejects missing Host, CL+TE smuggling & dete
     b[54]=10
 
     var headers = Span<u64>(capacity: 32)
-    let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults(), mut headers)
+    let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults, mut headers)
 
     var nohost = Span<u8>(capacity: 32)
     for i in 0..25 { nohost[i] = b[i] }
     nohost[25] = 13
     nohost[26] = 10
-    let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults(), mut headers)
+    let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults, mut headers)
 
-    request.status == HTTPError.ok() && request.version == HTTPVersion.http11() && request.method == HTTPMethod.get()
+    request.status == HTTPError.ok && request.version == HTTPVersion.http11 && request.method == HTTPMethod.get
         && request.pathOffset == 4 && request.pathLength == 10 && request.headerCount == 2
-        && request.framing == BodyFraming.contentLength() && request.contentLength == 5
+        && request.framing == BodyFraming.contentLength && request.contentLength == 5
         && request.keepAlive && request.consumed == 55
-        && invalidHeader.status == HTTPError.invalidHost()
+        && invalidHeader.status == HTTPError.invalidHost
 }

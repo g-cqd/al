@@ -36,13 +36,17 @@ session TLS13ClientHandshake {
 /// Single-use `linear` cryptographic witness proving peer's `CertificateVerify` signature passed!
 /// Compiler statically forbids cloning, dropping, or bypassing before handshake completion.
 pub linear struct VerifiedCertVerify {
+    /// Verified handshake transcript tag bound to this `CertificateVerify` witness.
     pub let transcriptTag: u64
+    /// Consumes the linear `CertificateVerify` witness and returns its verified transcript tag.
     pub fun consume(move self) -> u64 spec { effects no_alloc, no_recursion } { self.transcriptTag }
 }
 
 /// Single-use `linear` cryptographic witness proving peer's `Finished` HMAC passed in constant time!
 pub linear struct VerifiedFinishedMac {
+    /// Verified TLS key-schedule epoch bound to this `Finished` MAC witness.
     pub let epoch: u32
+    /// Consumes the linear `Finished` MAC witness and returns its verified handshake epoch.
     pub fun consume(move self) -> u32 spec { effects no_alloc, no_recursion } { self.epoch }
 }
 

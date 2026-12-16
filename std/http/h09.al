@@ -8,9 +8,13 @@ use al.std.http.types
 
 /// Parsed HTTP/0.9 Simple-Request result (`GET <SP> <request-URI> <CRLF|LF>`).
 pub struct H09Request {
+    /// Parse status code (`HTTPError.ok` on success).
     pub let status: u32
+    /// Byte offset of the request path inside the input buffer.
     pub let pathOffset: usize
+    /// Byte length of the request path.
     pub let pathLength: usize
+    /// Total bytes consumed from the input buffer.
     pub let consumed: usize
 }
 
@@ -57,23 +61,23 @@ pub struct HTTP09 {
         requires n <= buffer.count && n <= 1_000_000
     } {
         if !allowHTTP09 {
-            return H09Request(status: HTTPError.http09Disabled(), pathOffset: 0, pathLength: 0, consumed: 0)
+            return H09Request(status: HTTPError.http09Disabled, pathOffset: 0, pathLength: 0, consumed: 0)
         }
         let scanLimit: usize = n <= (maximumLine as usize) ? n : (maximumLine as usize)
         let lineFeedPosition: usize = HTTP09.findLineFeed(buffer, limit: scanLimit)
         if lineFeedPosition == scanLimit {
-            let stepIndex: u32 = n > (maximumLine as usize) ? HTTPError.invalidRequestLine() : HTTPError.incomplete()
+            let stepIndex: u32 = n > (maximumLine as usize) ? HTTPError.invalidRequestLine : HTTPError.incomplete
             return H09Request(status: stepIndex, pathOffset: 0, pathLength: 0, consumed: 0)
         }
         let lineEnd: usize = (lineFeedPosition > 0 && buffer[lineFeedPosition - 1] == 13) ? (lineFeedPosition - 1) : lineFeedPosition
         if !HTTP09.isGetPrefix(buffer, lineEnd: lineEnd) {
-            return H09Request(status: HTTPError.invalidRequestLine(), pathOffset: 0, pathLength: 0, consumed: 0)
+            return H09Request(status: HTTPError.invalidRequestLine, pathOffset: 0, pathLength: 0, consumed: 0)
         }
         let pathLength: usize = lineEnd - 4
         if !HTTP09.isValidHTTP09Path(buffer, offset: 4, length: pathLength) {
-            return H09Request(status: HTTPError.invalidRequestLine(), pathOffset: 0, pathLength: 0, consumed: 0)
+            return H09Request(status: HTTPError.invalidRequestLine, pathOffset: 0, pathLength: 0, consumed: 0)
         }
-        H09Request(status: HTTPError.ok(), pathOffset: 4, pathLength: pathLength, consumed: lineFeedPosition + 1)
+        H09Request(status: HTTPError.ok, pathOffset: 4, pathLength: pathLength, consumed: lineFeedPosition + 1)
     }
 
     /// Encodes an HTTP/0.9 client Simple-Request (`GET <path>\r\n`) into `out`.
@@ -132,7 +136,7 @@ test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" 
     h1[8]=10
     let bad: H09Request = HTTP09.parseRequest(h1, length: 9, allowHTTP09: true, maximumLine: 1024)
 
-    denied.status == HTTPError.http09Disabled()
-        && parsed.status == HTTPError.ok() && parsed.pathOffset == 4 && parsed.pathLength == 6 && parsed.consumed == 12
-        && bad.status == HTTPError.invalidRequestLine()
+    denied.status == HTTPError.http09Disabled
+        && parsed.status == HTTPError.ok && parsed.pathOffset == 4 && parsed.pathLength == 6 && parsed.consumed == 12
+        && bad.status == HTTPError.invalidRequestLine
 }

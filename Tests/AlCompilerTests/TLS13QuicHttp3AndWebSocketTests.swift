@@ -78,9 +78,9 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 var qFake = Span<u8>(capacity: 32)
                 var qPos: usize = QPACKCodec.encodePrefixZero(mut qFake, at: 0)
                 qPos = qPos +% QPACKCodec.encodeStaticNameLiteral(mut qFake, at: qPos, staticIndex: 0, value: "200", useHuffman: false)
-                let hLen: usize = HTTP3Codec.encodeFrameHeader(mut fakeH3, at: 0, frameType: HTTP3FrameType.headers(), payloadLength: qPos as u64)
+                let hLen: usize = HTTP3Codec.encodeFrameHeader(mut fakeH3, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
                 for i in 0..qPos { fakeH3[hLen +% i] = qFake[i] }
-                let dLen: usize = HTTP3Codec.encodeFrameHeader(mut fakeH3, at: hLen +% qPos, frameType: HTTP3FrameType.data(), payloadLength: 17)
+                let dLen: usize = HTTP3Codec.encodeFrameHeader(mut fakeH3, at: hLen +% qPos, frameType: HTTP3FrameType.data, payloadLength: 17)
                 let h3SpoofRej: bool = !HTTP3Exchange.verify200Response(fakeH3, length: hLen +% qPos +% dLen, expectedBodyLength: 17)
 
                 // #4: SSE bare CR splits lines ("a\\rb" -> "data: a\\ndata: b\\n\\n" == 17 bytes) & CRLF splits once

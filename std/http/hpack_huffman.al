@@ -8,7 +8,9 @@ use al.std.http.hpack_huffman_table
 
 /// Result of encoding or decoding an RFC 7541 Appendix B Huffman string.
 pub struct HPACKHuffmanResult {
+    /// `true` when Huffman decoding succeeded with valid RFC 7541 §5.2 EOS padding.
     pub let ok: bool
+    /// Number of decoded octets written into the output span.
     pub let written: usize
 }
 

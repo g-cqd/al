@@ -13,19 +13,29 @@ use al.std.http.tls13
 
 /// RFC 8446 TLS 1.3 cipher suite & named group identifiers (`proven`).
 pub struct TLS13Constants {
-    pub fun aes128GcmSha256() -> u16 spec { ensures result == 0x1301 } { 0x1301 }
-    pub fun chacha20Poly1305Sha256() -> u16 spec { ensures result == 0x1303 } { 0x1303 }
-    pub fun groupX25519() -> u16 spec { ensures result == 0x001D } { 0x001D }
-    pub fun groupX25519MLKEM768() -> u16 spec { ensures result == 0x11EC } { 0x11EC }
-    pub fun contentAlert() -> u8 spec { ensures result == 21 } { 21 }
-    pub fun contentHandshake() -> u8 spec { ensures result == 22 } { 22 }
-    pub fun contentApplicationData() -> u8 spec { ensures result == 23 } { 23 }
+    /// `TLS_AES_128_GCM_SHA256` cipher suite (`0x1301`).
+    pub static let aes128GcmSha256: u16 = 0x1301
+    /// `TLS_CHACHA20_POLY1305_SHA256` cipher suite (`0x1303`).
+    pub static let chacha20Poly1305Sha256: u16 = 0x1303
+    /// X25519 ECDHE named group (`0x001D`).
+    pub static let groupX25519: u16 = 0x001D
+    /// Post-quantum hybrid `X25519MLKEM768` named group (`0x11EC`).
+    pub static let groupX25519MLKEM768: u16 = 0x11EC
+    /// TLS record inner content type `alert` (`21`).
+    pub static let contentAlert: u8 = 21
+    /// TLS record inner content type `handshake` (`22`).
+    pub static let contentHandshake: u8 = 22
+    /// TLS record inner content type `application_data` (`23`).
+    pub static let contentApplicationData: u8 = 23
 }
 
 /// Outcome of opening one RFC 8446 §5.2 `TLSCiphertext` record.
 pub struct TLS13RecordOpenResult {
+    /// `true` when AEAD tag authentication and inner content-type unpadding succeeded.
     pub let ok: bool
+    /// Decrypted RFC 8446 §5.2 inner content type (see [[TLS13Constants]]).
     pub let contentType: u8
+    /// Length in bytes of the decrypted plaintext excluding inner padding and content-type byte.
     pub let plaintextLength: usize
 }
 
@@ -112,7 +122,7 @@ pub struct TLS13RecordLayer {
         requires cipherSuite == 0x1301 || cipherSuite == 0x1303
         requires trafficSecret32.count >= 32 && keyOut.count >= 32 && iv12.count >= 12
     } {
-        let keyLen: usize = cipherSuite == TLS13Constants.aes128GcmSha256() ? 16 : 32
+        let keyLen: usize = cipherSuite == TLS13Constants.aes128GcmSha256 ? 16 : 32
         var emptyCtx = Span<u8>(capacity: 1)
         HKDFSHA256.expandLabel(trafficSecret32, "key", labelLength: 3, emptyCtx, contextLength: 0, mut keyOut, outputLength: keyLen)
         HKDFSHA256.expandLabel(trafficSecret32, "iv", labelLength: 2, emptyCtx, contextLength: 0, mut iv12, outputLength: 12)
@@ -167,12 +177,12 @@ pub struct TLS13RecordLayer {
         requires key.count >= 32 && iv12.count >= 12 && ptLen <= plaintext.count
         requires ptLen <= 16_384 && outRecord.count >= 5 + ptLen + 17
     } {
-        let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256()
-        let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256()
+        let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256
+        let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256
         if (!isAES && !isCC) || contentType == 0 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) { return 0 }
         let innerLen: usize = ptLen +% 1
         let cipherLen: usize = innerLen +% 16
-        outRecord[0] = TLS13Constants.contentApplicationData()
+        outRecord[0] = TLS13Constants.contentApplicationData
         outRecord[1] = 0x03
         outRecord[2] = 0x03
         outRecord[3] = ((cipherLen >> 8) & 0xFF) as u8
@@ -234,7 +244,7 @@ pub struct TLS13RecordLayer {
         requires recordLen <= record.count && recordLen <= 16_645
     } {
         if recordLen < 22 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) { return 0 }
-        let okHead: bool = record[0] == TLS13Constants.contentApplicationData() && record[1] == 0x03 && record[2] == 0x03
+        let okHead: bool = record[0] == TLS13Constants.contentApplicationData && record[1] == 0x03 && record[2] == 0x03
         let wireLen: usize = (((record[3] as usize) << 8) | (record[4] as usize))
         if !okHead || wireLen < 17 || wireLen > 16_640 || 5 +% wireLen != recordLen { return 0 }
         wireLen -% 16
@@ -251,8 +261,8 @@ pub struct TLS13RecordLayer {
         requires key.count >= 32 && iv12.count >= 12 && recordLen <= record.count && recordLen <= 16_645
         requires plaintextOut.count >= 16_624
     } {
-        let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256()
-        let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256()
+        let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256
+        let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256
         if !isAES && !isCC { return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0) }
         let innerLen: usize = TLS13RecordLayer.validateRecordHeader(record, recordLen: recordLen, seq: seq, isAES: isAES)
         if innerLen == 0 || innerLen > 16_624 || 5 +% innerLen +% 16 > record.count {
@@ -329,19 +339,19 @@ test "TLS13RecordLayer runs full X25519MLKEM768 key schedule, Finished MAC, AES-
     var ptOut = Span<u8>(capacity: 16_624)
     let msg: Span<u8> = "GET /tls13-pq HTTP/2\r\n"
 
-    TLS13RecordLayer.deriveTrafficKeys(appSec, cipherSuite: TLS13Constants.aes128GcmSha256(), mut key, mut iv)
-    let aesLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.aes128GcmSha256(), key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData(), msg, ptLen: msg.count, mut rec)
-    let aesOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256(), key, iv, seq: 0, rec, recordLen: aesLen, mut ptOut)
+    TLS13RecordLayer.deriveTrafficKeys(appSec, cipherSuite: TLS13Constants.aes128GcmSha256, mut key, mut iv)
+    let aesLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, mut rec)
+    let aesOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.aes128GcmSha256, key, iv, seq: 0, rec, recordLen: aesLen, mut ptOut)
     let aesOk: bool = aesOpen.ok && aesOpen.contentType == 23 && aesOpen.plaintextLength == msg.count && ptOut[0] == 71 && ptOut[msg.count - 1] == 10
 
     var nextSec = Span<u8>(capacity: 32)
     TLS13RecordLayer.updateTrafficSecret(appSec, mut nextSec)
-    TLS13RecordLayer.deriveTrafficKeys(nextSec, cipherSuite: TLS13Constants.chacha20Poly1305Sha256(), mut key, mut iv)
-    let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256(), key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData(), msg, ptLen: msg.count, mut rec)
-    let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256(), key, iv, seq: 0, rec, recordLen: ccLen, mut ptOut)
+    TLS13RecordLayer.deriveTrafficKeys(nextSec, cipherSuite: TLS13Constants.chacha20Poly1305Sha256, mut key, mut iv)
+    let ccLen: usize = TLS13RecordLayer.sealRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, mut rec)
+    let ccOpen: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, mut ptOut)
     // Tampered record byte MUST fail authentication!
     rec[6] = rec[6] ^ 0xFF
-    let tamperFail: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256(), key, iv, seq: 0, rec, recordLen: ccLen, mut ptOut)
+    let tamperFail: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, mut ptOut)
 
     kOk && ConstantTime.equalBytes(xSSCli, xSSSrv) && finOk && badFinRejected && aesOk
         && ccOpen.ok && ccOpen.plaintextLength == msg.count && !tamperFail.ok

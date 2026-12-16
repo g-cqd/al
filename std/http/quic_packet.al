@@ -10,19 +10,29 @@ use al.std.http.tls13
 
 /// Outcome of unprotecting & authenticating a QUIC v1 Short-Header (`1-RTT`) or Initial packet.
 pub struct QUICPacketOpenResult {
+    /// `true` when header protection removal and AEAD opening succeeded.
     pub let ok: bool
+    /// Reconstructed 62-bit QUIC packet number.
     pub let packetNumber: u64
+    /// Length in bytes of the decrypted QUIC frame payload.
     pub let payloadLength: usize
 }
 
 /// Decoded RFC 9000 §19.8 `STREAM` frame header & slice offsets.
 pub struct QUICStreamFrameResult {
+    /// `true` when the `STREAM` frame decoded cleanly.
     pub let ok: bool
+    /// 62-bit QUIC stream identifier.
     pub let streamId: u64
+    /// Byte offset of this chunk within the stream.
     pub let offset: u64
+    /// Start offset of stream payload bytes inside the packet buffer.
     pub let dataStart: usize
+    /// Byte length of stream payload data.
     pub let dataLength: usize
+    /// `true` when the `FIN` bit (`0x01`) marks the end of the stream.
     pub let fin: bool
+    /// Total wire bytes consumed by this `STREAM` frame.
     pub let consumed: usize
 }
 

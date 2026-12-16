@@ -18,30 +18,44 @@ session HTTP2StreamSession {
 
 /// HTTP/2 frame type & flag constants (RFC 9113 §6).
 pub struct HTTP2FrameType {
-    pub fun data() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun headers() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun priority() -> u8 spec { ensures result == 2 } { 2 }
-    pub fun resetStream() -> u8 spec { ensures result == 3 } { 3 }
-    pub fun settings() -> u8 spec { ensures result == 4 } { 4 }
-    pub fun pushPromise() -> u8 spec { ensures result == 5 } { 5 }
-    pub fun ping() -> u8 spec { ensures result == 6 } { 6 }
-    pub fun goaway() -> u8 spec { ensures result == 7 } { 7 }
-    pub fun windowUpdate() -> u8 spec { ensures result == 8 } { 8 }
-    pub fun continuation() -> u8 spec { ensures result == 9 } { 9 }
+    /// RFC 9113 §6.1 `DATA` frame type (`0x00`).
+    pub static let data: u8 = 0
+    /// RFC 9113 §6.2 `HEADERS` frame type (`0x01`).
+    pub static let headers: u8 = 1
+    /// RFC 9113 §6.3 `PRIORITY` frame type (`0x02`).
+    pub static let priority: u8 = 2
+    /// RFC 9113 §6.4 `RST_STREAM` frame type (`0x03`).
+    pub static let resetStream: u8 = 3
+    /// RFC 9113 §6.5 `SETTINGS` frame type (`0x04`).
+    pub static let settings: u8 = 4
+    /// RFC 9113 §6.6 `PUSH_PROMISE` frame type (`0x05`).
+    pub static let pushPromise: u8 = 5
+    /// RFC 9113 §6.7 `PING` frame type (`0x06`).
+    pub static let ping: u8 = 6
+    /// RFC 9113 §6.8 `GOAWAY` frame type (`0x07`).
+    pub static let goaway: u8 = 7
+    /// RFC 9113 §6.9 `WINDOW_UPDATE` frame type (`0x08`).
+    pub static let windowUpdate: u8 = 8
+    /// RFC 9113 §6.10 `CONTINUATION` frame type (`0x09`).
+    pub static let continuation: u8 = 9
 }
 
 /// Decoded 9-byte HTTP/2 frame header (RFC 9113 §4.1).
 pub struct HTTP2FrameHeader {
+    /// 24-bit frame payload length in bytes.
     pub let length: u32
+    /// 8-bit frame type identifier (see [[HTTP2FrameType]]).
     pub let frameType: u8
+    /// 8-bit frame flags bitmask (see [[HTTP2Flags]]).
     pub let flags: u8
+    /// 31-bit stream identifier (`0` for connection-level frames).
     pub let streamIdentifier: u32
 }
 
 /// RFC 9113 9-byte frame header codec & `FormalSAT`-proven flow-control window math (`proven`).
 pub struct HTTP2Codec {
     /// Maximum legal HTTP/2 flow-control window (`2^31 - 1`, RFC 9113 §6.9.1).
-    pub fun maximumWindow() -> u32 spec { ensures result == 2_147_483_647 } { 2_147_483_647 }
+    pub static let maximumWindow: u32 = 2_147_483_647
 
     /// Encodes a 9-byte RFC 9113 §4.1 frame header into `out[off..off+9)`.
     pub fun encodeHeader(mut out: Span<u8>, at offset: usize, hdr: HTTP2FrameHeader)
@@ -104,12 +118,12 @@ pub struct HTTP2Codec {
 
 test "H2Codec frame header round-trips, enforces 2^31-1 flow-control cap & RFC 9218 urgency" {
     var b = Span<u8>(capacity: 16)
-    let h: HTTP2FrameHeader = HTTP2FrameHeader(length: 16_384, frameType: HTTP2FrameType.headers(), flags: 0x05, streamIdentifier: 13)
+    let h: HTTP2FrameHeader = HTTP2FrameHeader(length: 16_384, frameType: HTTP2FrameType.headers, flags: 0x05, streamIdentifier: 13)
     HTTP2Codec.encodeHeader(mut b, at: 0, hdr: h)
     b[5] = b[5] | 0x80 // set reserved R bit; decoder MUST ignore it per RFC 9113 §4.1!
     let d: HTTP2FrameHeader = HTTP2Codec.decodeHeader(b, at: 0)
 
-    let headerValid: bool = d.length == 16_384 && d.frameType == HTTP2FrameType.headers() && d.flags == 0x05 && d.streamIdentifier == 13
+    let headerValid: bool = d.length == 16_384 && d.frameType == HTTP2FrameType.headers && d.flags == 0x05 && d.streamIdentifier == 13
     let flowControlValid: bool = HTTP2Codec.canIncreaseWindow(current: 65_535, increment: 1_000)
         && !HTTP2Codec.canIncreaseWindow(current: 2_147_483_640, increment: 10)
     let priorityValid: bool = HTTP2Codec.pickHighestUrgency(0b0010_1000) == 3

@@ -3,25 +3,40 @@ proven mod al.std.http.types
 
 /// Wire protocol version constants shared by HTTP/0.9, 1.0, 1.1, 2 & 3 servers and clients.
 pub struct HTTPVersion {
-    pub fun http09() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun http10() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun http11() -> u8 spec { ensures result == 2 } { 2 }
-    pub fun http2() -> u8 spec { ensures result == 3 } { 3 }
-    pub fun http3() -> u8 spec { ensures result == 4 } { 4 }
+    /// Legacy HTTP/0.9 (`0`).
+    pub static let http09: u8 = 0
+    /// HTTP/1.0 (`1`).
+    pub static let http10: u8 = 1
+    /// HTTP/1.1 (`2`).
+    pub static let http11: u8 = 2
+    /// HTTP/2 (`3`).
+    pub static let http2: u8 = 3
+    /// HTTP/3 over QUIC (`4`).
+    pub static let http3: u8 = 4
 }
 
 /// HTTP request method codes with O(1) SWAR recognition (RFC 9110 §9).
 pub struct HTTPMethod {
-    pub fun unknown() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun get() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun head() -> u8 spec { ensures result == 2 } { 2 }
-    pub fun post() -> u8 spec { ensures result == 3 } { 3 }
-    pub fun put() -> u8 spec { ensures result == 4 } { 4 }
-    pub fun delete() -> u8 spec { ensures result == 5 } { 5 }
-    pub fun options() -> u8 spec { ensures result == 6 } { 6 }
-    pub fun patch() -> u8 spec { ensures result == 7 } { 7 }
-    pub fun connect() -> u8 spec { ensures result == 8 } { 8 }
-    pub fun trace() -> u8 spec { ensures result == 9 } { 9 }
+    /// Unrecognized or extension HTTP method (`0`).
+    pub static let unknown: u8 = 0
+    /// `GET` method (`1`).
+    pub static let get: u8 = 1
+    /// `HEAD` method (`2`).
+    pub static let head: u8 = 2
+    /// `POST` method (`3`).
+    pub static let post: u8 = 3
+    /// `PUT` method (`4`).
+    pub static let put: u8 = 4
+    /// `DELETE` method (`5`).
+    pub static let delete: u8 = 5
+    /// `OPTIONS` method (`6`).
+    pub static let options: u8 = 6
+    /// `PATCH` method (`7`).
+    pub static let patch: u8 = 7
+    /// `CONNECT` method (`8`).
+    pub static let connect: u8 = 8
+    /// `TRACE` method (`9`).
+    pub static let trace: u8 = 9
 
     /// Classifies `buf[off..off+len)` into a known `HttpMethod` code in O(1) via packed SWAR word.
     pub fun parse(_ buffer: Span<u8>, offset: usize, length n: usize) -> u8
@@ -52,28 +67,50 @@ pub struct HTTPMethod {
 
 /// Parse & protocol status codes (0 = OK, 1 = INCOMPLETE, >= 2 = fail-closed protocol errors).
 pub struct HTTPError {
-    pub fun ok() -> u32 spec { ensures result == 0 } { 0 }
-    pub fun incomplete() -> u32 spec { ensures result == 1 } { 1 }
-    pub fun invalidRequestLine() -> u32 spec { ensures result == 2 } { 2 }
-    pub fun unsupportedVersion() -> u32 spec { ensures result == 3 } { 3 }
-    pub fun http09Disabled() -> u32 spec { ensures result == 4 } { 4 }
-    pub fun invalidHeaderName() -> u32 spec { ensures result == 5 } { 5 }
-    pub fun invalidHeaderValue() -> u32 spec { ensures result == 6 } { 6 }
-    pub fun tooManyHeaders() -> u32 spec { ensures result == 7 } { 7 }
-    pub fun headersTooLarge() -> u32 spec { ensures result == 8 } { 8 }
-    pub fun invalidHost() -> u32 spec { ensures result == 9 } { 9 }
-    pub fun smugglingContentLengthTransferEncoding() -> u32 spec { ensures result == 10 } { 10 }
-    pub fun duplicateContentLength() -> u32 spec { ensures result == 11 } { 11 }
-    pub fun invalidContentLength() -> u32 spec { ensures result == 12 } { 12 }
-    pub fun unsupportedTransferEncoding() -> u32 spec { ensures result == 13 } { 13 }
-    pub fun bodyTooLarge() -> u32 spec { ensures result == 14 } { 14 }
-    pub fun invalidChunk() -> u32 spec { ensures result == 15 } { 15 }
-    pub fun h2cPreface() -> u32 spec { ensures result == 16 } { 16 }
-    pub fun requestLineTooLong() -> u32 spec { ensures result == 17 } { 17 }
-    pub fun obsoleteLineFold() -> u32 spec { ensures result == 18 } { 18 }
-    pub fun invalidTarget() -> u32 spec { ensures result == 19 } { 19 }
-    pub fun fieldTooLarge() -> u32 spec { ensures result == 20 } { 20 }
-    pub fun requestTimeout() -> u32 spec { ensures result == 21 } { 21 }
+    /// Parse succeeded (`0`).
+    pub static let ok: u32 = 0
+    /// More bytes are required before parsing can complete (`1`).
+    pub static let incomplete: u32 = 1
+    /// Malformed request or status line (`2`).
+    pub static let invalidRequestLine: u32 = 2
+    /// Unsupported HTTP protocol version (`3`, maps to 505).
+    pub static let unsupportedVersion: u32 = 3
+    /// HTTP/0.9 request received while HTTP/0.9 is disabled (`4`).
+    pub static let http09Disabled: u32 = 4
+    /// Header field name contains invalid `tchar` bytes (`5`).
+    pub static let invalidHeaderName: u32 = 5
+    /// Header field value contains forbidden control characters (`6`).
+    pub static let invalidHeaderValue: u32 = 6
+    /// Header count exceeded `HTTPLimits.maximumHeaderCount` (`7`, maps to 431).
+    pub static let tooManyHeaders: u32 = 7
+    /// Total header section bytes exceeded `HTTPLimits.maximumHeaderBytes` (`8`, maps to 431).
+    pub static let headersTooLarge: u32 = 8
+    /// Missing, duplicate, or invalid `Host` header (`9`).
+    pub static let invalidHost: u32 = 9
+    /// Both `Content-Length` and `Transfer-Encoding` present — request smuggling rejected (`10`).
+    pub static let smugglingContentLengthTransferEncoding: u32 = 10
+    /// Conflicting duplicate `Content-Length` headers (`11`).
+    pub static let duplicateContentLength: u32 = 11
+    /// Non-numeric or overflowing `Content-Length` value (`12`).
+    pub static let invalidContentLength: u32 = 12
+    /// Unsupported `Transfer-Encoding` coding (`13`, maps to 501).
+    pub static let unsupportedTransferEncoding: u32 = 13
+    /// Request body exceeded `HTTPLimits.maximumBodyBytes` (`14`, maps to 413).
+    pub static let bodyTooLarge: u32 = 14
+    /// Malformed chunked transfer-coding framing (`15`).
+    pub static let invalidChunk: u32 = 15
+    /// Cleartext HTTP/2 (`h2c`) connection preface detected (`16`).
+    pub static let h2cPreface: u32 = 16
+    /// Request line exceeded `HTTPLimits.maximumRequestLine` (`17`, maps to 414).
+    pub static let requestLineTooLong: u32 = 17
+    /// Obsolete `obs-fold` line folding rejected per RFC 9112 §5.2 (`18`).
+    pub static let obsoleteLineFold: u32 = 18
+    /// Invalid request target URI (`19`).
+    pub static let invalidTarget: u32 = 19
+    /// Single header field exceeded `HTTPLimits.maximumFieldBytes` (`20`, maps to 431).
+    pub static let fieldTooLarge: u32 = 20
+    /// Request header or body read timed out (`21`, maps to 408).
+    pub static let requestTimeout: u32 = 21
 
     /// Maps a fail-closed HTTP/1.1 parse/timeout error to its RFC 9110 §15 status code (`AemiHTTP` parity).
     pub fun httpStatus(_ err: u32) -> u16
@@ -95,62 +132,67 @@ pub struct HTTPError {
 
 /// Framing modes resolved by HTTP/0.9, 1.0 & 1.1 parsers (RFC 9112 §6).
 pub struct BodyFraming {
-    pub fun none() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun contentLength() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun chunked() -> u8 spec { ensures result == 2 } { 2 }
-    pub fun untilEOF() -> u8 spec { ensures result == 3 } { 3 }
+    /// Message carries no body (`0`).
+    pub static let none: u8 = 0
+    /// Body length is delimited by `Content-Length` (`1`).
+    pub static let contentLength: u8 = 1
+    /// Body uses RFC 9112 §7.1 chunked transfer coding (`2`).
+    pub static let chunked: u8 = 2
+    /// Body extends until connection EOF (`3`, HTTP/1.0 / 0.9 responses).
+    pub static let untilEOF: u8 = 3
 }
 
 /// Hard protocol & resource bounds enforced before buffering any request payload (`AemiHTTP` parity).
 pub struct HTTPLimits {
+    /// Maximum request-line byte length (`8192` default).
     pub let maximumRequestLine: u32
+    /// Maximum number of header fields per message (`100` default).
     pub let maximumHeaderCount: u32
+    /// Maximum total header section size in bytes (`65536` default).
     pub let maximumHeaderBytes: u32
+    /// Maximum single header field line size in bytes (`8192` default).
     pub let maximumFieldBytes: u32
+    /// Maximum payload body size in bytes (`16 MiB` default).
     pub let maximumBodyBytes: u64
+    /// Whether legacy HTTP/0.9 simple requests are accepted (`false` by default).
     pub let allowHTTP09: bool
 
-    pub fun defaults() -> HTTPLimits
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.maximumRequestLine == 8_192 && result.maximumHeaderCount == 100
-        ensures result.maximumHeaderBytes == 65_536 && result.maximumFieldBytes == 8_192 && !result.allowHTTP09
-    } {
-        HTTPLimits(
-            maximumRequestLine: 8_192,
-            maximumHeaderCount: 100,
-            maximumHeaderBytes: 65_536,
-            maximumFieldBytes: 8_192,
-            maximumBodyBytes: 16_777_216,
-            allowHTTP09: false
-        )
-    }
+    /// Safe default HTTP limits (8 KiB request line, 100 headers, 64 KiB header block, 16 MiB body, HTTP/0.9 off).
+    pub static let defaults: HTTPLimits = HTTPLimits(
+        maximumRequestLine: 8_192,
+        maximumHeaderCount: 100,
+        maximumHeaderBytes: 65_536,
+        maximumFieldBytes: 8_192,
+        maximumBodyBytes: 16_777_216,
+        allowHTTP09: false
+    )
 
-    pub fun withHTTP09Enabled() -> HTTPLimits
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.allowHTTP09
-    } {
-        HTTPLimits(
-            maximumRequestLine: 8_192,
-            maximumHeaderCount: 100,
-            maximumHeaderBytes: 65_536,
-            maximumFieldBytes: 8_192,
-            maximumBodyBytes: 16_777_216,
-            allowHTTP09: true
-        )
-    }
+    /// Default HTTP limits with legacy HTTP/0.9 requests explicitly enabled.
+    pub static let withHTTP09Enabled: HTTPLimits = HTTPLimits(
+        maximumRequestLine: 8_192,
+        maximumHeaderCount: 100,
+        maximumHeaderBytes: 65_536,
+        maximumFieldBytes: 8_192,
+        maximumBodyBytes: 16_777_216,
+        allowHTTP09: true
+    )
 }
 
 /// Two-slot rolling-window rate budget defending against Rapid Reset (CVE-2023-44487),
 /// CONTINUATION floods (CVE-2024-27316), and QUIC control-frame floods (`proven`).
 pub struct RollingRateBudget {
+    /// Maximum permitted events per rolling window.
     pub let limitPerWindow: u32
+    /// Duration of one rate-limit window in nanoseconds.
     pub let windowNanoseconds: u64
+    /// Monotonic start timestamp of the current window in nanoseconds.
     pub var windowStartNanoseconds: u64
+    /// Number of events recorded in the current window.
     pub var currentCount: u32
+    /// Number of events recorded in the immediately preceding window.
     pub var previousCount: u32
 
+    /// Creates a new rate budget starting at `nowNanoseconds` with `limitPerWindow` events per `windowNanoseconds`.
     pub init(limitPerWindow: u32, windowNanoseconds: u64, nowNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
@@ -207,5 +249,5 @@ test "HttpMethod SWAR parser and RollingRateBudget flood defense" {
     let a2: bool = budget.consume(cost: 1, nowNanoseconds: 300)
     let a3: bool = !budget.consume(cost: 1, nowNanoseconds: 400) // exceeded!
     let a4: bool = budget.consume(cost: 1, nowNanoseconds: 1_200) // new window resets!
-    m1 == HTTPMethod.get() && m2 == HTTPMethod.post() && a1 && a2 && a3 && a4
+    m1 == HTTPMethod.get && m2 == HTTPMethod.post && a1 && a2 && a3 && a4
 }

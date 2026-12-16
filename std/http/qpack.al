@@ -16,9 +16,13 @@ use al.std.http.hpack_store
 
 /// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena`.
 pub struct QPACKDecodeResult {
+    /// `true` when the RFC 9204 QPACK header block decoded cleanly.
     pub let ok: bool
+    /// Number of decoded header entries written into the output index span.
     pub let headerCount: usize
+    /// Number of decoded bytes written into the output arena.
     pub let arenaUsed: usize
+    /// Cumulative RFC 9114 header list size in octets (`name + value + 32` per field).
     pub let headerListBytes: u64
 }
 

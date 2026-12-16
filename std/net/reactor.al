@@ -111,18 +111,14 @@ pub struct Reactor {
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
-    } {
-        Reactor.eventU16(events, index: index, fieldOffset: 8)
-    }
+    } { Reactor.eventU16(events, index: index, fieldOffset: 8) }
 
     /// Decodes the `flags` bitmask (`EV_EOF`, `EV_ERROR`, ...) from `events[index]`.
     pub fun eventFlags(_ events: Span<u8>, index: usize) -> u16
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
-    } {
-        Reactor.eventU16(events, index: index, fieldOffset: 10)
-    }
+    } { Reactor.eventU16(events, index: index, fieldOffset: 10) }
 
     /// Decodes the kernel-reported `data` count (bytes readable/writable or listen backlog) from `events[index]`.
     pub fun eventData(_ events: Span<u8>, index: usize) -> i64
@@ -196,36 +192,28 @@ pub struct Reactor {
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
-    } {
-        POSIXNet.sendSpan(fileDescriptor, buffer, length: length)
-    }
+    } { POSIXNet.sendSpan(fileDescriptor, buffer, length: length) }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
-    } {
-        POSIXNet.sendNonblocking(fileDescriptor, buffer, length: length)
-    }
+    } { POSIXNet.sendNonblocking(fileDescriptor, buffer, length: length) }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
     pub fun receiveSpan(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
-    } {
-        POSIXNet.receiveSpan(fileDescriptor, mut buffer, length: length)
-    }
+    } { POSIXNet.receiveSpan(fileDescriptor, mut buffer, length: length) }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
     pub fun receiveNonblocking(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
-    } {
-        POSIXNet.receiveNonblocking(fileDescriptor, mut buffer, length: length)
-    }
+    } { POSIXNet.receiveNonblocking(fileDescriptor, mut buffer, length: length) }
 
     /// Half-closes the write half (`SHUT_WR`) of `fileDescriptor`.
     pub fun shutdownWrite(_ fileDescriptor: i32)

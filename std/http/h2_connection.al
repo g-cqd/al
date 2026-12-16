@@ -7,30 +7,51 @@ use al.std.http.h2_frames
 
 /// Outcome of validating one incoming HTTP/2 frame.
 pub struct HTTP2FrameCheck {
+    /// `true` when the frame passed all RFC 9113 validation checks.
     pub let ok: bool
+    /// RFC 9113 §7 error code (`HTTP2ErrorCode.noError` on success).
     pub let errorCode: u32
+    /// `true` when `errorCode` requires a connection-level `GOAWAY` rather than stream `RST_STREAM`.
     pub let isConnectionError: bool
+    /// Byte offset of unpadded frame payload data inside the frame buffer.
     pub let payloadStart: usize
+    /// Byte length of unpadded frame payload data.
     pub let payloadLength: usize
 }
 
 /// Negotiated HTTP/2 peer/local connection parameters & frame state machine (`proven`).
 pub struct HTTP2Connection {
+    /// `true` for server role (accepts odd client streams), `false` for client role.
     pub var isServer: bool
+    /// Negotiated HPACK dynamic table size (`SETTINGS_HEADER_TABLE_SIZE`).
     pub var headerTableSize: u32
+    /// Whether server push is permitted (`SETTINGS_ENABLE_PUSH`).
     pub var enablePush: bool
+    /// Maximum concurrent open streams (`SETTINGS_MAX_CONCURRENT_STREAMS`).
     pub var maxConcurrentStreams: u32
+    /// Peer initial stream window size (`SETTINGS_INITIAL_WINDOW_SIZE`).
     pub var initialWindowSize: u32
+    /// Maximum accepted frame payload size (`SETTINGS_MAX_FRAME_SIZE`).
     pub var maxFrameSize: u32
+    /// Advisory maximum header list size (`SETTINGS_MAX_HEADER_LIST_SIZE`).
     pub var maxHeaderListSize: u32
+    /// Remaining connection-level outbound flow-control window in bytes.
     pub var connSendWindow: i64
+    /// Remaining connection-level inbound flow-control window in bytes.
     pub var connRecvWindow: i64
+    /// Highest peer-initiated stream ID processed on this connection.
     pub var lastPeerStreamId: u32
+    /// Number of currently active streams.
     pub var activeStreamCount: u32
+    /// Stream ID currently expecting a `CONTINUATION` frame (`0` if none).
     pub var expectingContinuationStream: u32
+    /// Cumulative `RST_STREAM` frames observed (Rapid Reset CVE-2023-44487 guard).
     pub var resetCount: u32
+    /// Maximum permitted `RST_STREAM` frames before emitting `ENHANCE_YOUR_CALM`.
     pub var maxResetsAllowed: u32
+    /// Whether this endpoint has transmitted a `GOAWAY` frame.
     pub var goawaySent: bool
+    /// Whether a peer `GOAWAY` frame has been received.
     pub var goawayReceived: bool
 
     private fun fail(_ code: u32, conn: bool) -> HTTP2FrameCheck spec { effects no_alloc, no_recursion } {
@@ -58,34 +79,34 @@ pub struct HTTP2Connection {
 
     private fun applyLowSetting(mut self, sid: u16, val: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if sid == HTTP2SettingID.headerTableSize() {
+        if sid == HTTP2SettingID.headerTableSize {
             self.headerTableSize = val <= 1_048_576 ? val : 1_048_576
-            return HTTP2ErrorCode.noError()
+            return HTTP2ErrorCode.noError
         }
-        if sid == HTTP2SettingID.enablePush() {
-            if val > 1 || (!self.isServer && val == 1) { return HTTP2ErrorCode.protocolError() }
+        if sid == HTTP2SettingID.enablePush {
+            if val > 1 || (!self.isServer && val == 1) { return HTTP2ErrorCode.protocolError }
             self.enablePush = val == 1
-            return HTTP2ErrorCode.noError()
+            return HTTP2ErrorCode.noError
         }
-        if sid == HTTP2SettingID.maxConcurrentStreams() { self.maxConcurrentStreams = val }
-        HTTP2ErrorCode.noError()
+        if sid == HTTP2SettingID.maxConcurrentStreams { self.maxConcurrentStreams = val }
+        HTTP2ErrorCode.noError
     }
 
     private fun applyOneSetting(mut self, sid: u16, val: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if sid <= 3 { return self.applyLowSetting(sid: sid, val: val) }
-        if sid == HTTP2SettingID.initialWindowSize() {
-            if val > HTTP2Codec.maximumWindow() { return HTTP2ErrorCode.flowControlError() }
+        if sid == HTTP2SettingID.initialWindowSize {
+            if val > HTTP2Codec.maximumWindow { return HTTP2ErrorCode.flowControlError }
             self.initialWindowSize = val
-            return HTTP2ErrorCode.noError()
+            return HTTP2ErrorCode.noError
         }
-        if sid == HTTP2SettingID.maxFrameSize() {
-            if val < 16_384 || val > 16_777_215 { return HTTP2ErrorCode.protocolError() }
+        if sid == HTTP2SettingID.maxFrameSize {
+            if val < 16_384 || val > 16_777_215 { return HTTP2ErrorCode.protocolError }
             self.maxFrameSize = val
-            return HTTP2ErrorCode.noError()
+            return HTTP2ErrorCode.noError
         }
-        if sid == HTTP2SettingID.maxHeaderListSize() { self.maxHeaderListSize = val }
-        HTTP2ErrorCode.noError()
+        if sid == HTTP2SettingID.maxHeaderListSize { self.maxHeaderListSize = val }
+        HTTP2ErrorCode.noError
     }
 
     /// Applies an incoming peer SETTINGS frame payload (`length % 6 == 0`).
@@ -94,7 +115,7 @@ pub struct HTTP2Connection {
         effects no_alloc, no_recursion
         requires offset <= 1_000_010 && length <= 65_536 && offset + length <= payload.count
     } {
-        if (length % 6) != 0 { return HTTP2ErrorCode.frameSizeError() }
+        if (length % 6) != 0 { return HTTP2ErrorCode.frameSizeError }
         let entryCount: usize = length / 6
         for i in 0..entryCount {
             let p: usize = offset +% (i * 6)
@@ -104,7 +125,7 @@ pub struct HTTP2Connection {
             let err: u32 = self.applyOneSetting(sid: sid, val: hi | lo)
             if err != 0 { return err }
         }
-        HTTP2ErrorCode.noError()
+        HTTP2ErrorCode.noError
     }
 
     private fun validateControlFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
@@ -112,18 +133,18 @@ pub struct HTTP2Connection {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
     } {
-        if hdr.streamIdentifier != 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
-        if hdr.frameType == HTTP2FrameType.settings() {
-            if (hdr.flags & HTTP2Flags.ack()) != 0 {
-                return payLen == 0 ? HTTP2Connection.pass(start: rawStart, length: 0) : HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true)
+        if hdr.streamIdentifier != 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
+        if hdr.frameType == HTTP2FrameType.settings {
+            if (hdr.flags & HTTP2Flags.ack) != 0 {
+                return payLen == 0 ? HTTP2Connection.pass(start: rawStart, length: 0) : HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true)
             }
             let err: u32 = self.applyPeerSettings(buffer, at: rawStart, length: payLen)
             return err == 0 ? HTTP2Connection.pass(start: rawStart, length: payLen) : HTTP2Connection.fail(err, conn: true)
         }
-        if hdr.frameType == HTTP2FrameType.ping() {
-            return payLen == 8 ? HTTP2Connection.pass(start: rawStart, length: 8) : HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true)
+        if hdr.frameType == HTTP2FrameType.ping {
+            return payLen == 8 ? HTTP2Connection.pass(start: rawStart, length: 8) : HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true)
         }
-        if payLen < 8 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true) }
+        if payLen < 8 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true) }
         self.goawayReceived = true
         HTTP2Connection.pass(start: rawStart, length: payLen)
     }
@@ -133,13 +154,13 @@ pub struct HTTP2Connection {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
     } {
-        if payLen != 4 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true) }
+        if payLen != 4 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true) }
         let inc: u32 = HTTP2FrameEncoder.readBe31(buffer, at: rawStart)
-        if inc == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: hdr.streamIdentifier == 0) }
+        if inc == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: hdr.streamIdentifier == 0) }
         if hdr.streamIdentifier == 0 {
             let winOk: bool = self.connSendWindow >= -2_147_483_648 && self.connSendWindow <= 2_147_483_647
                 && HTTP2Codec.canIncreaseWindow(current: self.connSendWindow, increment: inc)
-            if !winOk { return HTTP2Connection.fail(HTTP2ErrorCode.flowControlError(), conn: true) }
+            if !winOk { return HTTP2Connection.fail(HTTP2ErrorCode.flowControlError, conn: true) }
             self.connSendWindow = self.connSendWindow +% (inc as i64)
         }
         HTTP2Connection.pass(start: rawStart, length: 4)
@@ -152,14 +173,14 @@ pub struct HTTP2Connection {
     } {
         var dataStart: usize = rawStart
         var dataLen: usize = payLen
-        if (hdr.flags & HTTP2Flags.padded()) != 0 {
-            if payLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if (hdr.flags & HTTP2Flags.padded) != 0 {
+            if payLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
             let padLen: usize = buffer[rawStart] as usize
-            if padLen >= payLen { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+            if padLen >= payLen { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
             dataStart = rawStart +% 1
             dataLen = (payLen -% 1) -% padLen
         }
-        if (payLen as i64) > self.connRecvWindow { return HTTP2Connection.fail(HTTP2ErrorCode.flowControlError(), conn: true) }
+        if (payLen as i64) > self.connRecvWindow { return HTTP2Connection.fail(HTTP2ErrorCode.flowControlError, conn: true) }
         self.connRecvWindow = self.connRecvWindow -% (payLen as i64)
         HTTP2Connection.pass(start: dataStart, length: dataLen)
     }
@@ -171,24 +192,24 @@ pub struct HTTP2Connection {
     } {
         // RFC 9113 §5.1.1: servers only accept odd client-initiated stream IDs on incoming HEADERS;
         // clients receive response HEADERS on their own odd streams (and pushed responses on even streams).
-        if self.isServer && (hdr.streamIdentifier & 1) == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if self.isServer && (hdr.streamIdentifier & 1) == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
         var fragStart: usize = rawStart
         var fragLen: usize = payLen
         var padLen: usize = 0
-        if (hdr.flags & HTTP2Flags.padded()) != 0 {
-            if fragLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if (hdr.flags & HTTP2Flags.padded) != 0 {
+            if fragLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
             padLen = buffer[fragStart] as usize
             fragStart = fragStart +% 1
             fragLen = fragLen -% 1
         }
-        if (hdr.flags & HTTP2Flags.priority()) != 0 {
-            if fragLen < 5 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
-            if HTTP2FrameEncoder.readBe31(buffer, at: fragStart) == hdr.streamIdentifier { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: false) }
+        if (hdr.flags & HTTP2Flags.priority) != 0 {
+            if fragLen < 5 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
+            if HTTP2FrameEncoder.readBe31(buffer, at: fragStart) == hdr.streamIdentifier { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: false) }
             fragStart = fragStart +% 5
             fragLen = fragLen -% 5
         }
-        if padLen > fragLen { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
-        if (hdr.flags & HTTP2Flags.endHeaders()) == 0 { self.expectingContinuationStream = hdr.streamIdentifier }
+        if padLen > fragLen { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
+        if (hdr.flags & HTTP2Flags.endHeaders) == 0 { self.expectingContinuationStream = hdr.streamIdentifier }
         if hdr.streamIdentifier > self.lastPeerStreamId { self.lastPeerStreamId = hdr.streamIdentifier }
         HTTP2Connection.pass(start: fragStart, length: fragLen -% padLen)
     }
@@ -199,20 +220,20 @@ pub struct HTTP2Connection {
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
     } {
         // RFC 9113 §8.4: clients MUST NOT send PUSH_PROMISE to servers, and servers MUST NOT send it if ENABLE_PUSH == 0!
-        if self.isServer || !self.enablePush { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if self.isServer || !self.enablePush { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
         var fragStart: usize = rawStart
         var fragLen: usize = payLen
         var padLen: usize = 0
-        if (hdr.flags & HTTP2Flags.padded()) != 0 {
-            if fragLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if (hdr.flags & HTTP2Flags.padded) != 0 {
+            if fragLen < 1 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
             padLen = buffer[fragStart] as usize
             fragStart = fragStart +% 1
             fragLen = fragLen -% 1
         }
-        if fragLen < 4 || padLen > fragLen -% 4 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
+        if fragLen < 4 || padLen > fragLen -% 4 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
         let promisedId: u32 = HTTP2FrameEncoder.readBe31(buffer, at: fragStart)
-        if promisedId == 0 || (promisedId & 1) != 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
-        if (hdr.flags & HTTP2Flags.endHeaders()) == 0 { self.expectingContinuationStream = hdr.streamIdentifier }
+        if promisedId == 0 || (promisedId & 1) != 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
+        if (hdr.flags & HTTP2Flags.endHeaders) == 0 { self.expectingContinuationStream = hdr.streamIdentifier }
         HTTP2Connection.pass(start: fragStart +% 4, length: (fragLen -% 4) -% padLen)
     }
 
@@ -221,32 +242,32 @@ pub struct HTTP2Connection {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
     } {
-        if hdr.streamIdentifier == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
-        if hdr.frameType == HTTP2FrameType.resetStream() {
-            if payLen != 4 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true) }
+        if hdr.streamIdentifier == 0 { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
+        if hdr.frameType == HTTP2FrameType.resetStream {
+            if payLen != 4 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true) }
             self.resetCount = self.resetCount +% 1
             return self.resetCount > self.maxResetsAllowed
-                ? HTTP2Connection.fail(HTTP2ErrorCode.enhanceYourCalm(), conn: true)
+                ? HTTP2Connection.fail(HTTP2ErrorCode.enhanceYourCalm, conn: true)
                 : HTTP2Connection.pass(start: rawStart, length: 4)
         }
-        if hdr.frameType == HTTP2FrameType.priority() {
-            if payLen != 5 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: false) }
+        if hdr.frameType == HTTP2FrameType.priority {
+            if payLen != 5 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: false) }
             return HTTP2FrameEncoder.readBe31(buffer, at: rawStart) == hdr.streamIdentifier
-                ? HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: false)
+                ? HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: false)
                 : HTTP2Connection.pass(start: rawStart, length: 5)
         }
-        if hdr.frameType == HTTP2FrameType.pushPromise() { return self.validatePushPromise(buffer, hdr, rawStart: rawStart, payLen: payLen) }
-        if hdr.frameType == HTTP2FrameType.data() { return self.validateDataFrame(buffer, hdr, rawStart: rawStart, payLen: payLen) }
-        if hdr.frameType == HTTP2FrameType.headers() { return self.validateHeadersFrame(buffer, hdr, rawStart: rawStart, payLen: payLen) }
+        if hdr.frameType == HTTP2FrameType.pushPromise { return self.validatePushPromise(buffer, hdr, rawStart: rawStart, payLen: payLen) }
+        if hdr.frameType == HTTP2FrameType.data { return self.validateDataFrame(buffer, hdr, rawStart: rawStart, payLen: payLen) }
+        if hdr.frameType == HTTP2FrameType.headers { return self.validateHeadersFrame(buffer, hdr, rawStart: rawStart, payLen: payLen) }
         HTTP2Connection.pass(start: rawStart, length: payLen)
     }
 
     private fun validateContinuation(mut self, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec { effects no_alloc, no_recursion } {
-        if hdr.frameType != HTTP2FrameType.continuation() || hdr.streamIdentifier != self.expectingContinuationStream {
-            return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true)
+        if hdr.frameType != HTTP2FrameType.continuation || hdr.streamIdentifier != self.expectingContinuationStream {
+            return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
         }
-        if (hdr.flags & HTTP2Flags.endHeaders()) != 0 { self.expectingContinuationStream = 0 }
+        if (hdr.flags & HTTP2Flags.endHeaders) != 0 { self.expectingContinuationStream = 0 }
         HTTP2Connection.pass(start: rawStart, length: payLen)
     }
 
@@ -256,17 +277,17 @@ pub struct HTTP2Connection {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && available <= 65_536 && offset + available <= buffer.count
     } {
-        if available < 9 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true) }
+        if available < 9 { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true) }
         let hdr: HTTP2FrameHeader = HTTP2Codec.decodeHeader(buffer, at: offset)
         let payLen: usize = hdr.length as usize
-        if hdr.length > self.maxFrameSize || available < 9 +% payLen { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError(), conn: true) }
+        if hdr.length > self.maxFrameSize || available < 9 +% payLen { return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true) }
         let rawStart: usize = offset +% 9
         if self.expectingContinuationStream != 0 { return self.validateContinuation(hdr, rawStart: rawStart, payLen: payLen) }
-        if hdr.frameType == HTTP2FrameType.continuation() { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError(), conn: true) }
-        if hdr.frameType == HTTP2FrameType.settings() || hdr.frameType == HTTP2FrameType.ping() || hdr.frameType == HTTP2FrameType.goaway() {
+        if hdr.frameType == HTTP2FrameType.continuation { return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true) }
+        if hdr.frameType == HTTP2FrameType.settings || hdr.frameType == HTTP2FrameType.ping || hdr.frameType == HTTP2FrameType.goaway {
             return self.validateControlFrame(buffer, hdr, rawStart: rawStart, payLen: payLen)
         }
-        if hdr.frameType == HTTP2FrameType.windowUpdate() { return self.validateWindowUpdate(buffer, hdr, rawStart: rawStart, payLen: payLen) }
+        if hdr.frameType == HTTP2FrameType.windowUpdate { return self.validateWindowUpdate(buffer, hdr, rawStart: rawStart, payLen: payLen) }
         self.validateStreamFrame(buffer, hdr, rawStart: rawStart, payLen: payLen)
     }
 }
@@ -276,16 +297,16 @@ test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44
     var frame = Span<u8>(capacity: 64)
     let setLen: usize = HTTP2FrameEncoder.encodeSettings(mut frame, at: 0, isAck: false, maxConcurrentStreams: 256, initialWindowSize: 131_072, maxFrameSize: 32_768)
     let setOk: bool = conn.validateIncomingFrame(frame, at: 0, available: setLen).ok && conn.maxFrameSize == 32_768
-    HTTP2Codec.encodeHeader(mut frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers(), flags: 0, streamIdentifier: 1))
+    HTTP2Codec.encodeHeader(mut frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers, flags: 0, streamIdentifier: 1))
     let hOk: bool = conn.validateIncomingFrame(frame, at: 0, available: 11).ok
     var pingData = Span<u8>(capacity: 8)
     let pingLen: usize = HTTP2FrameEncoder.encodePing(mut frame, at: 0, isAck: false, opaqueData: pingData, at: 0)
     let interleaveBlocked: bool = !conn.validateIncomingFrame(frame, at: 0, available: pingLen).ok
-    HTTP2Codec.encodeHeader(mut frame, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.continuation(), flags: HTTP2Flags.endHeaders(), streamIdentifier: 1))
+    HTTP2Codec.encodeHeader(mut frame, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.continuation, flags: HTTP2Flags.endHeaders, streamIdentifier: 1))
     let cOk: bool = conn.validateIncomingFrame(frame, at: 0, available: 10).ok
-    let rstLen: usize = HTTP2FrameEncoder.encodeResetStream(mut frame, at: 0, streamId: 1, errorCode: HTTP2ErrorCode.cancel())
+    let rstLen: usize = HTTP2FrameEncoder.encodeResetStream(mut frame, at: 0, streamId: 1, errorCode: HTTP2ErrorCode.cancel)
     let r1: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r2: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r3: HTTP2FrameCheck = conn.validateIncomingFrame(frame, at: 0, available: rstLen)
-    setOk && hOk && interleaveBlocked && cOk && r1 && r2 && !r3.ok && r3.errorCode == HTTP2ErrorCode.enhanceYourCalm()
+    setOk && hOk && interleaveBlocked && cOk && r1 && r2 && !r3.ok && r3.errorCode == HTTP2ErrorCode.enhanceYourCalm
 }

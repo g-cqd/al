@@ -3,17 +3,28 @@ proven mod al.std.http.headers
 
 /// Bitmask IDs for hot HTTP headers — enables O(1) presence checks with zero string hashing.
 pub struct KnownHeader {
-    pub fun other() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun host() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun contentLength() -> u8 spec { ensures result == 2 } { 2 }
-    pub fun transferEncoding() -> u8 spec { ensures result == 3 } { 3 }
-    pub fun connection() -> u8 spec { ensures result == 4 } { 4 }
-    pub fun contentType() -> u8 spec { ensures result == 5 } { 5 }
-    pub fun acceptEncoding() -> u8 spec { ensures result == 6 } { 6 }
-    pub fun upgrade() -> u8 spec { ensures result == 7 } { 7 }
-    pub fun expect() -> u8 spec { ensures result == 8 } { 8 }
-    pub fun date() -> u8 spec { ensures result == 9 } { 9 }
-    pub fun userAgent() -> u8 spec { ensures result == 10 } { 10 }
+    /// Unclassified / extension header (`0`).
+    pub static let other: u8 = 0
+    /// `Host` header (`1`).
+    pub static let host: u8 = 1
+    /// `Content-Length` header (`2`).
+    pub static let contentLength: u8 = 2
+    /// `Transfer-Encoding` header (`3`).
+    pub static let transferEncoding: u8 = 3
+    /// `Connection` header (`4`).
+    pub static let connection: u8 = 4
+    /// `Content-Type` header (`5`).
+    pub static let contentType: u8 = 5
+    /// `Accept-Encoding` header (`6`).
+    pub static let acceptEncoding: u8 = 6
+    /// `Upgrade` header (`7`).
+    pub static let upgrade: u8 = 7
+    /// `Expect` header (`8`).
+    pub static let expect: u8 = 8
+    /// `Date` header (`9`).
+    pub static let date: u8 = 9
+    /// `User-Agent` header (`10`).
+    pub static let userAgent: u8 = 10
 }
 
 /// Zero-copy header index packing & RFC 9110 byte validators (`proven`, `no_alloc`, `no_recursion`).
@@ -32,9 +43,13 @@ pub struct HeaderCodec {
             ((valueLength as u64) << 52)
     }
 
+    /// Extracts the 20-bit header name byte offset from a packed 64-bit header entry.
     pub fun nameOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { (e & 0xF_FFFF) as usize }
+    /// Extracts the 12-bit header name byte length from a packed 64-bit header entry.
     pub fun nameLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 20) & 0xFFF) as usize }
+    /// Extracts the 20-bit header value byte offset from a packed 64-bit header entry.
     pub fun valueOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 32) & 0xF_FFFF) as usize }
+    /// Extracts the 12-bit header value byte length from a packed 64-bit header entry.
     pub fun valueLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 52) & 0xFFF) as usize }
 
     /// ASCII lowercase conversion (`'A'..'Z'` -> `'a'..'z'`), branchless-friendly.
@@ -193,7 +208,7 @@ test "HeaderCodec classifies hot headers & parses strict Content-Length" {
     let contentLengthText: Span<u8> = "12345"
     var contentLength = Span<u64>(capacity: 1)
     let contentLengthValid: bool = HeaderCodec.parseContentLength(contentLengthText, offset: 0, length: 5, mut contentLength) && contentLength[0] == 12_345
-    let firstIdentifierValid: bool = HeaderCodec.classifyName(h1, offset: 0, length: 14) == KnownHeader.contentLength()
-    let secondIdentifierValid: bool = HeaderCodec.classifyName(h2, offset: 0, length: 17) == KnownHeader.transferEncoding()
+    let firstIdentifierValid: bool = HeaderCodec.classifyName(h1, offset: 0, length: 14) == KnownHeader.contentLength
+    let secondIdentifierValid: bool = HeaderCodec.classifyName(h2, offset: 0, length: 17) == KnownHeader.transferEncoding
     contentLengthValid && firstIdentifierValid && secondIdentifierValid
 }

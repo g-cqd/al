@@ -57,8 +57,8 @@ pub struct HTTP1Scanner {
         for i in 0..8 {
             w = w | ((buffer[offset + i] as u64) << ((i *% 8) as u64))
         }
-        if w == 0x312E312F50545448 { return HTTPVersion.http11() }
-        if w == 0x302E312F50545448 { return HTTPVersion.http10() }
+        if w == 0x312E312F50545448 { return HTTPVersion.http11 }
+        if w == 0x302E312F50545448 { return HTTPVersion.http10 }
         255
     }
 
@@ -120,7 +120,7 @@ pub struct HTTP1Scanner {
     } {
         switch knownIdentifier {
             case 1 {
-                if !FieldValidation.isValidHost(buffer, offset: valueOffset, length: valueLength) { return HTTPError.invalidHost() }
+                if !FieldValidation.isValidHost(buffer, offset: valueOffset, length: valueLength) { return HTTPError.invalidHost }
                 metadata[1] = metadata[1] +% 1
                 metadata[7] = valueOffset as u64
                 metadata[8] = valueLength as u64
@@ -128,15 +128,15 @@ pub struct HTTP1Scanner {
             case 2 {
                 var parsedContentLength = Span<u64>(capacity: 1)
                 if !HeaderCodec.parseContentLength(buffer, offset: valueOffset, length: valueLength, mut parsedContentLength) {
-                    return HTTPError.invalidContentLength()
+                    return HTTPError.invalidContentLength
                 }
-                if metadata[2] > 0 && metadata[4] != parsedContentLength[0] { return HTTPError.duplicateContentLength() }
+                if metadata[2] > 0 && metadata[4] != parsedContentLength[0] { return HTTPError.duplicateContentLength }
                 metadata[2] = metadata[2] +% 1
                 metadata[4] = parsedContentLength[0]
             }
             case 3 {
                 if metadata[3] > 0 || !HeaderCodec.equalsWordCaseInsensitive(buffer, offset: valueOffset, length: valueLength, 0x64656B6E756863, wordLength: 7) {
-                    return HTTPError.unsupportedTransferEncoding()
+                    return HTTPError.unsupportedTransferEncoding
                 }
                 metadata[3] = metadata[3] +% 1
             }
@@ -145,7 +145,7 @@ pub struct HTTP1Scanner {
             }
             default {}
         }
-        HTTPError.ok()
+        HTTPError.ok
     }
 
     private fun parseSingleHeader(
@@ -160,18 +160,18 @@ pub struct HTTP1Scanner {
         effects no_alloc, no_recursion
         requires position < lineEnd && lineEnd <= buffer.count && lineEnd <= 990_000 && metadata.count >= 9
     } {
-        if buffer[position] == 32 || buffer[position] == 9 { return HTTPError.obsoleteLineFold() }
+        if buffer[position] == 32 || buffer[position] == 9 { return HTTPError.obsoleteLineFold }
         let colon: usize = HTTP1Scanner.findByte(buffer, from: position, limit: lineEnd, 58)
-        if colon == lineEnd || colon == position { return HTTPError.invalidHeaderName() }
+        if colon == lineEnd || colon == position { return HTTPError.invalidHeaderName }
         let nameLength: usize = colon - position
         if nameLength > 4_095 || !HeaderCodec.isValidName(buffer, offset: position, length: nameLength) {
-            return HTTPError.invalidHeaderName()
+            return HTTPError.invalidHeaderName
         }
         let valueStart: usize = HTTP1Scanner.trimOptionalWhitespaceStart(buffer, from: colon + 1, end: lineEnd)
         let valueEnd: usize = HTTP1Scanner.trimOptionalWhitespaceEnd(buffer, start: valueStart, end: lineEnd)
         let valueLength: usize = valueEnd - valueStart
         if valueLength > 4_095 || !HTTP1Scanner.checkValueCharacters(buffer, offset: valueStart, length: valueLength) {
-            return HTTPError.invalidHeaderValue()
+            return HTTPError.invalidHeaderValue
         }
         if (index as usize) < headersOutput.count && position < 1_048_576 && valueStart < 1_048_576 {
             headersOutput[index as usize] = HeaderCodec.packEntry(
@@ -201,23 +201,23 @@ pub struct HTTP1Scanner {
         invariant position >= start && position <= limit
         limit (limit -% position) +% 1 {
             let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: position, limit: limit)
-            if lineFeed == limit { return HTTPError.incomplete() }
-            if lineFeed == position || buffer[lineFeed - 1] != 13 { return HTTPError.invalidHeaderValue() }
+            if lineFeed == limit { return HTTPError.incomplete }
+            if lineFeed == position || buffer[lineFeed - 1] != 13 { return HTTPError.invalidHeaderValue }
             let lineEnd: usize = lineFeed - 1
             if lineEnd == position {
                 metadata[0] = headerCount as u64
                 metadata[6] = (lineFeed +% 1) as u64
-                return HTTPError.ok()
+                return HTTPError.ok
             }
-            if lineEnd - position > (limits.maximumFieldBytes as usize) { return HTTPError.fieldTooLarge() }
-            if headerCount >= limits.maximumHeaderCount { return HTTPError.tooManyHeaders() }
+            if lineEnd - position > (limits.maximumFieldBytes as usize) { return HTTPError.fieldTooLarge }
+            if headerCount >= limits.maximumHeaderCount { return HTTPError.tooManyHeaders }
             let resultCode: u32 = HTTP1Scanner.parseSingleHeader(
                 buffer, position: position, lineEnd: lineEnd, index: headerCount, mut headersOutput, mut metadata
             )
-            if resultCode != HTTPError.ok() { return resultCode }
+            if resultCode != HTTPError.ok { return resultCode }
             headerCount = headerCount +% 1
             position = lineFeed +% 1
         }
-        HTTPError.incomplete()
+        HTTPError.incomplete
     }
 }

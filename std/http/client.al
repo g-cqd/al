@@ -11,9 +11,13 @@ use al.std.http.server.server
 
 /// Client response summary returned by `HttpClient.request_h1` / `HttpClient.get_h09`.
 pub struct ClientResponse {
+    /// Parse or transport status code (`HTTPError.ok` on success).
     pub let status: u32
+    /// Numeric HTTP response status code (e.g. `200`, `404`).
     pub let httpStatus: u16
+    /// Byte offset where the response body begins in the receive buffer.
     pub let bodyOffset: usize
+    /// Byte length of the response body in the receive buffer.
     pub let bodyLength: usize
 }
 
@@ -37,7 +41,7 @@ pub struct HTTPClient {
         let _w: i64 = Reactor.sendSpan(fileDescriptor, transmitBuffer, length: n)
         let got: i64 = Reactor.receiveSpan(fileDescriptor, mut receiveBuffer, length: receiveBuffer.count)
         let bodyLength: usize = got > 0 ? (got as usize) : 0
-        ClientResponse(status: HTTPError.ok(), httpStatus: 200, bodyOffset: 0, bodyLength: bodyLength)
+        ClientResponse(status: HTTPError.ok, httpStatus: 200, bodyOffset: 0, bodyLength: bodyLength)
     }
 
     /// Performs a live TCP HTTP/1.1 request to `127.0.0.1:port` and parses the response head into `rx_buf`.
@@ -63,19 +67,19 @@ pub struct HTTPClient {
         let _w: i64 = Reactor.sendSpan(fileDescriptor, transmitBuffer, length: n)
         let got: i64 = Reactor.receiveSpan(fileDescriptor, mut receiveBuffer, length: receiveBuffer.count)
         if got <= 0 {
-            return ClientResponse(status: HTTPError.incomplete(), httpStatus: 0, bodyOffset: 0, bodyLength: 0)
+            return ClientResponse(status: HTTPError.incomplete, httpStatus: 0, bodyOffset: 0, bodyLength: 0)
         }
         let receivedCount: usize = (got as usize) <= receiveBuffer.count ? (got as usize) : receiveBuffer.count
         var headers = Span<u64>(capacity: 64)
         let head: HTTP1ResponseHead = HTTP1Parser.parseResponse(
-            receiveBuffer, length: receivedCount, limits: HTTPLimits.defaults(), mut headers
+            receiveBuffer, length: receivedCount, limits: HTTPLimits.defaults, mut headers
         )
-        if head.status != HTTPError.ok() {
+        if head.status != HTTPError.ok {
             return ClientResponse(status: head.status, httpStatus: head.httpStatus, bodyOffset: 0, bodyLength: 0)
         }
         var remaining: usize = 0
         if receivedCount >= head.consumed { remaining = receivedCount - head.consumed }
-        ClientResponse(status: HTTPError.ok(), httpStatus: head.httpStatus, bodyOffset: head.consumed, bodyLength: remaining)
+        ClientResponse(status: HTTPError.ok, httpStatus: head.httpStatus, bodyOffset: head.consumed, bodyLength: remaining)
     }
 }
 
@@ -104,7 +108,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         var empty = Span<u8>(capacity: 4)
         var requestTransmitBuffer = Span<u8>(capacity: 512)
         let requestLength: usize = HTTP1Serializer.writeClientRequest(
-            mut requestTransmitBuffer, method: HTTPMethod.get(), path, pathLength: plen2, host, hostLength: hostLength, empty, bodyLength: 0
+            mut requestTransmitBuffer, method: HTTPMethod.get, path, pathLength: plen2, host, hostLength: hostLength, empty, bodyLength: 0
         )
         let _s1: i64 = Reactor.sendSpan(cfd1, requestTransmitBuffer, length: requestLength)
 
@@ -119,7 +123,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         let r1: i64 = Reactor.receiveSpan(sfd1, mut serverReceiveBuffer, length: 4_096)
         let receivedByteCount: usize = r1 > 0 && (r1 as usize) <= 4_096 ? (r1 as usize) : 0
         let transmitCount: usize = HTTPServer.handleBytes(
-            serverReceiveBuffer, receiveLength: receivedByteCount, limits: HTTPLimits.withHTTP09Enabled(),
+            serverReceiveBuffer, receiveLength: receivedByteCount, limits: HTTPLimits.withHTTP09Enabled,
             dateHeader, maximumPipelined: 16, mut serverTransmitBuffer, mut closeFlag
         )
         let _w1: i64 = Reactor.sendSpan(sfd1, serverTransmitBuffer, length: transmitCount)
@@ -130,9 +134,9 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         let clientReadCount: usize = cg1 > 0 && (cg1 as usize) <= 4_096 ? (cg1 as usize) : 0
         var chdrs = Span<u64>(capacity: 32)
         let response: HTTP1ResponseHead = HTTP1Parser.parseResponse(
-            clientReceiveBuffer, length: clientReadCount, limits: HTTPLimits.defaults(), mut chdrs
+            clientReceiveBuffer, length: clientReadCount, limits: HTTPLimits.defaults, mut chdrs
         )
-        ok = response.status == HTTPError.ok() && response.httpStatus == 200 && response.contentLength == 13
+        ok = response.status == HTTPError.ok && response.httpStatus == 200 && response.contentLength == 13
             && response.consumed + 13 <= clientReadCount && clientReceiveBuffer[response.consumed] == 72 && clientReceiveBuffer[response.consumed + 12] == 33
     } catch _ {
         ok = false
@@ -160,7 +164,7 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
                     let got: i64 = Reactor.receiveSpan(sfd, mut rx, length: 4_096)
                     let gotU: usize = got > 0 && (got as usize) <= 4_096 ? (got as usize) : 0
                     let wn: usize = HTTPServer.handleBytes(
-                        rx, receiveLength: gotU, limits: HTTPLimits.withHTTP09Enabled(),
+                        rx, receiveLength: gotU, limits: HTTPLimits.withHTTP09Enabled,
                         dateHeader, maximumPipelined: 1, mut tx, mut closeFlag
                     )
                     if wn > 0 && wn <= tx.count {
@@ -181,13 +185,13 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
 
         var rx11 = Span<u8>(capacity: 512)
         let r11: ClientResponse = try HTTPClient.requestHTTP1(
-            port: port, method: HTTPMethod.get(), path, pathLength: 10,
+            port: port, method: HTTPMethod.get, path, pathLength: 10,
             host, hostLength: 9, empty, bodyLength: 0, mut rx11
         )
         let serverDone: bool = await servedBoth
         ok = serverDone
-            && r09.status == HTTPError.ok() && r09.httpStatus == 200 && r09.bodyLength == 13 && rx09[0] == 72 && rx09[12] == 33
-            && r11.status == HTTPError.ok() && r11.httpStatus == 200 && r11.bodyLength == 13
+            && r09.status == HTTPError.ok && r09.httpStatus == 200 && r09.bodyLength == 13 && rx09[0] == 72 && rx09[12] == 33
+            && r11.status == HTTPError.ok && r11.httpStatus == 200 && r11.bodyLength == 13
             && r11.bodyOffset + 13 <= rx11.count && rx11[r11.bodyOffset] == 72 && rx11[r11.bodyOffset + 12] == 33
     } catch _ {
         ok = false

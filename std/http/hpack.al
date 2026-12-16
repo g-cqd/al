@@ -8,8 +8,11 @@ use al.std.collections.ring
 
 /// Result of decoding an RFC 7541 §5.1 variable-length prefix integer.
 pub struct HPACKIntegerResult {
+    /// `true` when the RFC 7541 §5.1 integer decoded without truncation or overflow.
     pub let ok: bool
+    /// Decoded unsigned integer value.
     pub let value: u64
+    /// Number of wire bytes consumed.
     pub let consumed: usize
 }
 
@@ -106,12 +109,18 @@ pub struct HPACK {
 
 /// Fixed-capacity `FormalSAT`-proven HPACK dynamic table size & ring-slot tracker (`proven`).
 pub struct HPACKDynamicTable {
+    /// Oldest occupied entry cursor in the circular ring.
     pub var head: usize
+    /// Next insertion cursor in the circular ring.
     pub var tail: usize
+    /// Power-of-two slot capacity of the circular ring.
     pub let capacity: usize
+    /// Current HPACK dynamic table size in octets (RFC 7541 §4.1, `+32` per entry).
     pub var usedBytes: u32
+    /// Current dynamic table maximum size in octets.
     pub var maximumBytes: u32
 
+    /// Initializes an empty circular HPACK dynamic table with power-of-two `capacity` and `maximumBytes` budget.
     pub init(capacity: usize, maximumBytes: u32)
     spec {
         effects no_alloc, no_recursion

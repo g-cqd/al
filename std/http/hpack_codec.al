@@ -11,18 +11,27 @@ use al.std.http.hpack_store
 
 /// Configuration limits for decoding an RFC 7541 header block.
 pub struct HPACKDecodeLimits {
+    /// Length in bytes of the incoming HPACK header block fragment.
     pub let wireLength: usize
+    /// Negotiated `SETTINGS_HEADER_TABLE_SIZE` upper bound in octets.
     pub let protocolMaxTableSize: u32
+    /// Maximum decoded header list byte budget (`SETTINGS_MAX_HEADER_LIST_SIZE`).
     pub let maxHeaderListSize: u64
+    /// Current write cursor into the caller's dynamic table byte arena.
     pub let dynByteCursorIn: usize
 }
 
 /// Result of decoding a complete RFC 7541 header block (`outHeaderMeta` = 5 `u32` words/header).
 pub struct HPACKBlockDecodeResult {
+    /// `true` when the entire header block decoded cleanly within RFC 7541 limits.
     pub let ok: bool
+    /// Number of decoded header entries written into the output index span.
     pub let headerCount: usize
+    /// Number of bytes written into the output decoded-string arena.
     pub let arenaUsed: usize
+    /// Total uncompressed RFC 9113 header list size (`name + value + 32` per field).
     pub let headerListBytes: u64
+    /// Updated dynamic table byte arena cursor after any insertions.
     pub let dynByteCursor: usize
 }
 

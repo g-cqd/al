@@ -12,13 +12,20 @@ use al.std.encoding.base64
 
 /// RFC 6455 §5.2 WebSocket opcodes (`proven`).
 pub struct WebSocketOpcode {
-    pub fun continuation() -> u8 spec { ensures result == 0x0 } { 0x0 }
-    pub fun text() -> u8 spec { ensures result == 0x1 } { 0x1 }
-    pub fun binary() -> u8 spec { ensures result == 0x2 } { 0x2 }
-    pub fun close() -> u8 spec { ensures result == 0x8 } { 0x8 }
-    pub fun ping() -> u8 spec { ensures result == 0x9 } { 0x9 }
-    pub fun pong() -> u8 spec { ensures result == 0xA } { 0xA }
+    /// Continuation frame (`0x0`).
+    pub static let continuation: u8 = 0x0
+    /// UTF-8 text frame (`0x1`).
+    pub static let text: u8 = 0x1
+    /// Binary payload frame (`0x2`).
+    pub static let binary: u8 = 0x2
+    /// Connection Close control frame (`0x8`).
+    pub static let close: u8 = 0x8
+    /// Ping control frame (`0x9`).
+    pub static let ping: u8 = 0x9
+    /// Pong control frame (`0xA`).
+    pub static let pong: u8 = 0xA
 
+    /// Returns `true` iff `op` is a valid non-reserved RFC 6455 opcode (`0..2` or `8..10`).
     pub fun isValid(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
         op <= 2 || (op >= 8 && op <= 10)
     }
@@ -26,13 +33,21 @@ pub struct WebSocketOpcode {
 
 /// Decoded RFC 6455 WebSocket frame header & payload offsets.
 pub struct WebSocketFrame {
+    /// `true` when the RFC 6455 frame header passed all wire invariants.
     pub let ok: bool
+    /// `true` when the `FIN` bit (`0x80`) marks the final fragment of a message.
     pub let fin: bool
+    /// 4-bit frame opcode (see [[WebSocketOpcode]]).
     pub let opcode: u8
+    /// `true` when the `MASK` bit (`0x80`) is set (mandatory for client-to-server frames).
     pub let masked: bool
+    /// Byte offset of the 4-byte masking key inside the frame buffer (`0` when unmasked).
     pub let maskOffset: usize
+    /// Byte offset where payload bytes begin inside the frame buffer.
     pub let payloadOffset: usize
+    /// Byte length of the frame payload.
     pub let payloadLength: usize
+    /// Total wire bytes occupied by the complete frame (`payloadOffset + payloadLength`).
     pub let frameBytes: usize
 }
 
@@ -164,7 +179,7 @@ pub struct WebSocket {
     private fun isValidControlPayload(opcode: u8, fin: bool, payLen: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         if opcode < 8 { return true }
-        fin && payLen <= 125 && !(opcode == WebSocketOpcode.close() && payLen == 1)
+        fin && payLen <= 125 && !(opcode == WebSocketOpcode.close && payLen == 1)
     }
 
     /// Parses and validates one RFC 6455 WebSocket frame from `buf[0..available)`.
@@ -258,7 +273,7 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let msg: Span<u8> = "Hello-WS!"
     var wire = Span<u8>(capacity: 64)
     var decoded = Span<u8>(capacity: 64)
-    let wLen: usize = WebSocket.encodeFrame(mut wire, fin: true, opcode: WebSocketOpcode.text(), masked: true, maskKey, msg, payLen: msg.count)
+    let wLen: usize = WebSocket.encodeFrame(mut wire, fin: true, opcode: WebSocketOpcode.text, masked: true, maskKey, msg, payLen: msg.count)
     let f: WebSocketFrame = WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096)
     WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, mut decoded)
     var msgOk: bool = f.ok && f.fin && f.opcode == 1 && f.payloadLength == 9

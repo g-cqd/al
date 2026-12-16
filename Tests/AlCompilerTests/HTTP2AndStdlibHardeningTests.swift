@@ -64,20 +64,20 @@ struct HTTP2AndStdlibHardeningTests {
                 let smuggleHost: Span<u8> = "a\\r\\nX-Inject: 1"
                 let emptyBody: Span<u8> = ""
                 let badPathWritten: usize = HTTP1Serializer.writeClientRequest(
-                    mut out, method: HTTPMethod.get(), smugglePath, pathLength: smugglePath.count,
+                    mut out, method: HTTPMethod.get, smugglePath, pathLength: smugglePath.count,
                     hostOk, hostLength: hostOk.count, emptyBody, bodyLength: 0
                 )
                 let badHostWritten: usize = HTTP1Serializer.writeClientRequest(
-                    mut out, method: HTTPMethod.get(), "/ok", pathLength: 3,
+                    mut out, method: HTTPMethod.get, "/ok", pathLength: 3,
                     smuggleHost, hostLength: smuggleHost.count, emptyBody, bodyLength: 0
                 )
                 let goodWritten: usize = HTTP1Serializer.writeClientRequest(
-                    mut out, method: HTTPMethod.get(), "/ok", pathLength: 3,
+                    mut out, method: HTTPMethod.get, "/ok", pathLength: 3,
                     hostOk, hostLength: hostOk.count, emptyBody, bodyLength: 0
                 )
 
                 var hdrOut = Span<u64>(capacity: 32)
-                let lim: HTTPLimits = HTTPLimits.defaults()
+                let lim: HTTPLimits = HTTPLimits.defaults
                 let r204: Span<u8> = "HTTP/1.1 204 No Content\\r\\n\\r\\n"
                 let h204: HTTP1ResponseHead = HTTP1Parser.parseResponse(r204, length: r204.count, limits: lim, mut hdrOut)
                 let r304: Span<u8> = "HTTP/1.1 304 Not Modified\\r\\nContent-Length: 50\\r\\n\\r\\n"
@@ -93,10 +93,10 @@ struct HTTP2AndStdlibHardeningTests {
                 )
 
                 badPathWritten == 0 && badHostWritten == 0 && goodWritten > 0
-                    && h204.status == HTTPError.ok() && h204.framing == BodyFraming.none()
-                    && h304.status == HTTPError.ok() && h304.framing == BodyFraming.none() && h304.contentLength == 0
-                    && h999.status != HTTPError.ok()
-                    && h10Te.status != HTTPError.ok()
+                    && h204.status == HTTPError.ok && h204.framing == BodyFraming.none
+                    && h304.status == HTTPError.ok && h304.framing == BodyFraming.none && h304.contentLength == 0
+                    && h999.status != HTTPError.ok
+                    && h10Te.status != HTTPError.ok
                     && ftpBlocked
             }
             """
@@ -261,14 +261,14 @@ struct HTTP2AndStdlibHardeningTests {
             test "RT-17 #3-#5: client response HEADERS, PUSH_PROMISE reject & H2 smuggling reject" {
                 var cli: HTTP2Connection = HTTP2Connection(isServer: false, maxConcurrentStreams: 64, maxResetsAllowed: 8)
                 var fBuf = Span<u8>(capacity: 32)
-                HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.headers(), flags: HTTP2Flags.endHeaders(), streamIdentifier: 1))
+                HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.headers, flags: HTTP2Flags.endHeaders, streamIdentifier: 1))
                 fBuf[9] = 0x88
                 let clientHeadersOk: bool = cli.validateIncomingFrame(fBuf, at: 0, available: 10).ok
 
                 var srv: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 64, maxResetsAllowed: 8)
-                HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 5, frameType: HTTP2FrameType.pushPromise(), flags: 0, streamIdentifier: 1))
+                HTTP2Codec.encodeHeader(mut fBuf, at: 0, hdr: HTTP2FrameHeader(length: 5, frameType: HTTP2FrameType.pushPromise, flags: 0, streamIdentifier: 1))
                 let pushCheck: HTTP2FrameCheck = srv.validateIncomingFrame(fBuf, at: 0, available: 14)
-                let pushBlocked: bool = !pushCheck.ok && pushCheck.errorCode == HTTP2ErrorCode.protocolError()
+                let pushBlocked: bool = !pushCheck.ok && pushCheck.errorCode == HTTP2ErrorCode.protocolError
 
                 var smArena = Span<u8>(capacity: 128)
                 let smRaw: Span<u8> = ":methodGET /x:schemehttps:path/ok HTTP/1.1:authorityu@evil.comx-a pad "

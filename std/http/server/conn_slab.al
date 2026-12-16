@@ -18,9 +18,12 @@ use al.std.http.server.server
 /// `ctrl[0..12)`: `[free_head, active, cap, watermark, is_saturated, change_count, last_tick, ingress_fd,
 ///                  header_timeout_ns, idle_timeout_ns, max_reqs_per_conn, is_draining]`.
 pub struct ConnectionSlab {
-    pub fun receiveStride() -> usize spec { ensures result == 8_192 } { 8_192 }
-    pub fun transmitStride() -> usize spec { ensures result == 16_384 } { 16_384 }
-    pub fun freeFileDescriptor() -> u64 spec { ensures result == 0xFFFF_FFFF_FFFF_FFFF } { 0xFFFF_FFFF_FFFF_FFFF }
+    /// Per-connection receive buffer slice stride (`8192` bytes).
+    pub static let receiveStride: usize = 8_192
+    /// Per-connection transmit buffer slice stride (`16384` bytes).
+    pub static let transmitStride: usize = 16_384
+    /// Sentinel value marking an unoccupied connection slab slot (`0xFFFF_FFFF_FFFF_FFFF`).
+    pub static let freeFileDescriptor: u64 = 0xFFFF_FFFF_FFFF_FFFF
 
     /// Appends one 32-byte `struct kevent` to the batched changelist (`ctrl[5]` = queued count, cap 128).
     /// Returns `true` if enqueued, `false` if the 128-entry batch is full (so callers never drop critical state transitions!).
@@ -43,7 +46,7 @@ pub struct ConnectionSlab {
         effects no_alloc, no_recursion
         requires b <= 2_040 && b + 7 <= metadata.count
     } {
-        metadata[b] = ConnectionSlab.freeFileDescriptor()
+        metadata[b] = ConnectionSlab.freeFileDescriptor
         metadata[b + 1] = 0
         metadata[b + 2] = 0
         metadata[b + 3] = 0
@@ -57,7 +60,7 @@ pub struct ConnectionSlab {
         effects no_alloc, no_recursion
         requires control.count >= 12 && changes.count >= 4_096
     } {
-        if control[7] != ConnectionSlab.freeFileDescriptor() {
+        if control[7] != ConnectionSlab.freeFileDescriptor {
             return ConnectionSlab.queueChange(
                 mut changes, mut control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
                 filter: Reactor.eventFilterRead, flags: flags, udata: 0
@@ -96,7 +99,7 @@ pub struct ConnectionSlab {
         control[4] = 0
         control[5] = 0
         control[6] = nowNanoseconds / 50_000_000
-        control[7] = ingressFileDescriptor >= 0 ? (ingressFileDescriptor as u64) : ConnectionSlab.freeFileDescriptor()
+        control[7] = ingressFileDescriptor >= 0 ? (ingressFileDescriptor as u64) : ConnectionSlab.freeFileDescriptor
         control[8] = headerTimeoutNanoseconds
         control[9] = 60_000_000_000
         control[10] = 1_000_000
@@ -148,7 +151,7 @@ pub struct ConnectionSlab {
     } {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
-        if fileDescriptorBits == ConnectionSlab.freeFileDescriptor() { return }
+        if fileDescriptorBits == ConnectionSlab.freeFileDescriptor { return }
         let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         if (metadata[b + 5] & 8) != 0 { Reactor.shutdownWrite(fileDescriptor) }
         Reactor.closeFileDescriptor(fileDescriptor)
@@ -217,7 +220,7 @@ pub struct ConnectionSlab {
     } {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
-        if fileDescriptorBits == ConnectionSlab.freeFileDescriptor() { return }
+        if fileDescriptorBits == ConnectionSlab.freeFileDescriptor { return }
         let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         let transmitOffset: usize = ConnectionSlab.clampUsize(metadata[b + 2], capacity: 16_384)
         let transmitLength: usize = ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384)
@@ -293,7 +296,7 @@ pub struct ConnectionSlab {
     } {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
-        if fileDescriptorBits == ConnectionSlab.freeFileDescriptor() { return 0 }
+        if fileDescriptorBits == ConnectionSlab.freeFileDescriptor { return 0 }
         let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         let receiveLength: usize = ConnectionSlab.receiveIntoSlot(mut receiveArena, slot: slot, fileDescriptor: fileDescriptor, receiveLength: ConnectionSlab.clampUsize(metadata[b + 1], capacity: 8_192), eventEOF: eventEOF)
         if receiveLength == 9_000 {
@@ -314,7 +317,7 @@ pub struct ConnectionSlab {
         var newTransmit: usize = ConnectionSlab.clampUsize(resultBox[1], capacity: 16_384)
         var closeBits: u64 = resultBox[3] != 0 ? 9 : 0
         if remainingReceiveLength == 8_192 && resultBox[2] == 0 && newTransmit + 256 <= 16_384 {
-            newTransmit = HTTP1Serializer.writeErrorAt(mut slotTransmitBuffer, at: newTransmit, errorCode: HTTPError.headersTooLarge(), dateHeader)
+            newTransmit = HTTP1Serializer.writeErrorAt(mut slotTransmitBuffer, at: newTransmit, errorCode: HTTPError.headersTooLarge, dateHeader)
             closeBits = 9
         }
         ConnectionSlab.finishReceiveStep(mut metadata, control, mut wheel, slot: slot, newReceiveLength: remainingReceiveLength, newTransmitLength: newTransmit, served: resultBox[2], closeBits: closeBits, nowNanoseconds: nowNanoseconds)
@@ -349,10 +352,10 @@ pub struct ConnectionSlab {
                 let next: u32 = wheel[256 +% (s *% 3) +% 1]
                 let b: usize = s *% 8
                 let fileDescriptorBits: u64 = metadata[b]
-                if fileDescriptorBits != ConnectionSlab.freeFileDescriptor() && nowNanoseconds >= metadata[b + 4] {
+                if fileDescriptorBits != ConnectionSlab.freeFileDescriptor && nowNanoseconds >= metadata[b + 4] {
                     if (metadata[b + 5] & 4) != 0 {
                         if responseLength == 0 {
-                            responseLength = HTTP1Serializer.writeErrorAt(mut timeoutResponse, at: 0, errorCode: HTTPError.requestTimeout(), dateHeader)
+                            responseLength = HTTP1Serializer.writeErrorAt(mut timeoutResponse, at: 0, errorCode: HTTPError.requestTimeout, dateHeader)
                         }
                         let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
                         if responseLength <= timeoutResponse.count { let _w: i64 = Reactor.sendNonblocking(fileDescriptor, timeoutResponse, length: responseLength) }
@@ -381,7 +384,7 @@ test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hys
     DeadlineWheel.arm(mut wheel, slot: 1, deadlineNanoseconds: 3_000_000_000)
     let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     let swept: u32 = ConnectionSlab.advanceWheel(mut metadata, mut control, mut wheel, mut changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
-    let ok: bool = s0 == 0 && s1 == 1 && swept == 1 && metadata[0] == ConnectionSlab.freeFileDescriptor() && metadata[8] == 998 && control[1] == 1 && control[5] == 2
-    metadata[8] = ConnectionSlab.freeFileDescriptor()
+    let ok: bool = s0 == 0 && s1 == 1 && swept == 1 && metadata[0] == ConnectionSlab.freeFileDescriptor && metadata[8] == 998 && control[1] == 1 && control[5] == 2
+    metadata[8] = ConnectionSlab.freeFileDescriptor
     ok
 }

@@ -76,7 +76,7 @@ pub struct HTTP1Serializer {
         ensures  result >= position && result <= position + 48
     } {
         var cursor: usize = 0
-        if version == HTTPVersion.http10() {
+        if version == HTTPVersion.http10 {
             let v10: Span<u8> = "HTTP/1.0"
             cursor = HTTP1Serializer.writeBytes(mut out, at: position, v10, length: 8)
         } else {
@@ -195,7 +195,7 @@ pub struct HTTP1Serializer {
         requires offset <= 990_000 && dateHeader.count >= 29 && offset + 256 <= out.count
         ensures  result >= offset && result <= offset + 256
     } {
-        if version == HTTPVersion.http09() { return offset }
+        if version == HTTPVersion.http09 { return offset }
         var p: usize = HTTP1Serializer.writeStatusLine(mut out, at: offset, version: version, status: status)
         p = HTTP1Serializer.writeContentType(mut out, at: p, kind: contentTypeKind)
         HTTP1Serializer.writeStandardHeaders(mut out, at: p, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive)
@@ -214,7 +214,7 @@ pub struct HTTP1Serializer {
         ensures  result >= offset && result <= offset + 256
     } {
         HTTP1Serializer.writeHeadAt(
-            mut out, at: offset, version: HTTPVersion.http11(),
+            mut out, at: offset, version: HTTPVersion.http11,
             status: HTTPError.httpStatus(errorCode), contentTypeKind: 0,
             bodyLength: 0, dateHeader, keepAlive: false
         )
@@ -267,7 +267,7 @@ pub struct HTTP1Serializer {
             return 0
         }
         var p: usize = 0
-        if method == HTTPMethod.post() {
+        if method == HTTPMethod.post {
             p = HTTP1Serializer.writeWord(mut out, at: p, 0x2054534F50, length: 5) // "POST "
         } else {
             p = HTTP1Serializer.writeWord(mut out, at: p, 0x20544547, length: 4)   // "GET "
@@ -302,45 +302,45 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
 
     // 2. HTTP/1.1 200 text/plain keepAlive + HTTP/1.0 404 json close + octet-stream + HTTP/0.9 raw body
     let n11: usize = HTTP1Serializer.writeResponse(
-        mut out, version: HTTPVersion.http11(), status: 200, contentTypeKind: 0,
+        mut out, version: HTTPVersion.http11, status: 200, contentTypeKind: 0,
         dateHeader, keepAlive: true, body, bodyLength: 5
     )
     let valid11: bool = n11 > 95 && out[7] == 49 && out[9] == 50 && out[10] == 48 && out[11] == 48
         && out[n11 - 5] == 72 && out[n11 - 1] == 111
 
     let n10: usize = HTTP1Serializer.writeResponse(
-        mut out, version: HTTPVersion.http10(), status: 404, contentTypeKind: 1,
+        mut out, version: HTTPVersion.http10, status: 404, contentTypeKind: 1,
         dateHeader, keepAlive: false, body, bodyLength: 5
     )
     let valid10: bool = n10 > 120 && out[7] == 48 && out[9] == 52 && out[10] == 48 && out[11] == 52
 
     let nBin: usize = HTTP1Serializer.writeHeadAt(
-        mut out, at: 0, version: HTTPVersion.http11(), status: 503, contentTypeKind: 2, bodyLength: 0, dateHeader, keepAlive: false
+        mut out, at: 0, version: HTTPVersion.http11, status: 503, contentTypeKind: 2, bodyLength: 0, dateHeader, keepAlive: false
     )
     let validBin: bool = nBin > 110 && out[9] == 53 && out[11] == 51
 
     // 3. All fail-closed error status codes via writeErrorAt (400, 408, 413, 414, 431, 501, 505, default 500)
-    let e400: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.smugglingContentLengthTransferEncoding(), dateHeader)
+    let e400: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.smugglingContentLengthTransferEncoding, dateHeader)
     let c400: bool = e400 > 90 && out[9] == 52 && out[10] == 48 && out[11] == 48
-    let e408: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.requestTimeout(), dateHeader)
+    let e408: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.requestTimeout, dateHeader)
     let c408: bool = e408 > 90 && out[9] == 52 && out[10] == 48 && out[11] == 56
-    let e413: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.bodyTooLarge(), dateHeader)
+    let e413: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.bodyTooLarge, dateHeader)
     let c413: bool = e413 > 90 && out[9] == 52 && out[10] == 49 && out[11] == 51
-    let e414: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.requestLineTooLong(), dateHeader)
+    let e414: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.requestLineTooLong, dateHeader)
     let c414: bool = e414 > 90 && out[9] == 52 && out[10] == 49 && out[11] == 52
-    let e431: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.headersTooLarge(), dateHeader)
+    let e431: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.headersTooLarge, dateHeader)
     let c431: bool = e431 > 90 && out[9] == 52 && out[10] == 51 && out[11] == 49
-    let e501: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.unsupportedTransferEncoding(), dateHeader)
+    let e501: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.unsupportedTransferEncoding, dateHeader)
     let c501: bool = e501 > 90 && out[9] == 53 && out[10] == 48 && out[11] == 49
-    let e505: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.unsupportedVersion(), dateHeader)
+    let e505: usize = HTTP1Serializer.writeErrorAt(mut out, at: 0, errorCode: HTTPError.unsupportedVersion, dateHeader)
     let c505: bool = e505 > 90 && out[9] == 53 && out[10] == 48 && out[11] == 53
-    let e500: usize = HTTP1Serializer.writeHeadAt(mut out, at: 0, version: HTTPVersion.http11(), status: 500, contentTypeKind: 0, bodyLength: 0, dateHeader, keepAlive: false)
+    let e500: usize = HTTP1Serializer.writeHeadAt(mut out, at: 0, version: HTTPVersion.http11, status: 500, contentTypeKind: 0, bodyLength: 0, dateHeader, keepAlive: false)
     let c500: bool = e500 > 90 && out[9] == 53 && out[10] == 48 && out[11] == 48
 
     // 4. HTTP/0.9 raw body + POST & GET writeClientRequest
     var out09 = Span<u8>(capacity: 32)
     let n09: usize = HTTP1Serializer.writeResponse(
-        mut out09, version: HTTPVersion.http09(), status: 200, contentTypeKind: 0,
+        mut out09, version: HTTPVersion.http09, status: 200, contentTypeKind: 0,
         dateHeader, keepAlive: false, body, bodyLength: 5
     )
     let valid09: bool = n09 == 5 && out09[0] == 72 && out09[4] == 111
@@ -348,12 +348,12 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
     let path: Span<u8> = "/echo"
     let host: Span<u8> = "localhost"
     let nPost: usize = HTTP1Serializer.writeClientRequest(
-        mut out, method: HTTPMethod.post(), path, pathLength: 5, host, hostLength: 9, body, bodyLength: 5
+        mut out, method: HTTPMethod.post, path, pathLength: 5, host, hostLength: 9, body, bodyLength: 5
     )
     let validPost: bool = nPost == 64 && out[0] == 80 && out[3] == 84 && out[nPost - 5] == 72 && out[nPost - 1] == 111
 
     let nGet: usize = HTTP1Serializer.writeClientRequest(
-        mut out, method: HTTPMethod.get(), path, pathLength: 5, host, hostLength: 9, body, bodyLength: 0
+        mut out, method: HTTPMethod.get, path, pathLength: 5, host, hostLength: 9, body, bodyLength: 0
     )
     let validGet: bool = nGet == 39 && out[0] == 71 && out[nGet - 1] == 10 && out[nGet - 2] == 13
 

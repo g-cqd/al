@@ -5,50 +5,82 @@ use al.std.http.h2
 
 /// RFC 9113 §7 HTTP/2 error codes (`proven`).
 pub struct HTTP2ErrorCode {
-    pub fun noError() -> u32 spec { ensures result == 0x0 } { 0x0 }
-    pub fun protocolError() -> u32 spec { ensures result == 0x1 } { 0x1 }
-    pub fun internalError() -> u32 spec { ensures result == 0x2 } { 0x2 }
-    pub fun flowControlError() -> u32 spec { ensures result == 0x3 } { 0x3 }
-    pub fun settingsTimeout() -> u32 spec { ensures result == 0x4 } { 0x4 }
-    pub fun streamClosed() -> u32 spec { ensures result == 0x5 } { 0x5 }
-    pub fun frameSizeError() -> u32 spec { ensures result == 0x6 } { 0x6 }
-    pub fun refusedStream() -> u32 spec { ensures result == 0x7 } { 0x7 }
-    pub fun cancel() -> u32 spec { ensures result == 0x8 } { 0x8 }
-    pub fun compressionError() -> u32 spec { ensures result == 0x9 } { 0x9 }
-    pub fun connectError() -> u32 spec { ensures result == 0xa } { 0xa }
-    pub fun enhanceYourCalm() -> u32 spec { ensures result == 0xb } { 0xb }
-    pub fun inadequateSecurity() -> u32 spec { ensures result == 0xc } { 0xc }
-    pub fun http11Required() -> u32 spec { ensures result == 0xd } { 0xd }
+    /// Graceful shutdown with no error (`NO_ERROR = 0x0`).
+    pub static let noError: u32 = 0x0
+    /// Unspecific protocol violation (`PROTOCOL_ERROR = 0x1`).
+    pub static let protocolError: u32 = 0x1
+    /// Unexpected internal implementation error (`INTERNAL_ERROR = 0x2`).
+    pub static let internalError: u32 = 0x2
+    /// Flow-control limits violated (`FLOW_CONTROL_ERROR = 0x3`).
+    pub static let flowControlError: u32 = 0x3
+    /// Peer did not acknowledge `SETTINGS` in time (`SETTINGS_TIMEOUT = 0x4`).
+    pub static let settingsTimeout: u32 = 0x4
+    /// Frame received for a half-closed or closed stream (`STREAM_CLOSED = 0x5`).
+    pub static let streamClosed: u32 = 0x5
+    /// Frame with invalid size (`FRAME_SIZE_ERROR = 0x6`).
+    pub static let frameSizeError: u32 = 0x6
+    /// Stream refused prior to any processing (`REFUSED_STREAM = 0x7`).
+    pub static let refusedStream: u32 = 0x7
+    /// Stream cancelled by sender (`CANCEL = 0x8`).
+    pub static let cancel: u32 = 0x8
+    /// HPACK compression state cannot be maintained (`COMPRESSION_ERROR = 0x9`).
+    pub static let compressionError: u32 = 0x9
+    /// TCP connection for `CONNECT` reset or abnormally closed (`CONNECT_ERROR = 0xa`).
+    pub static let connectError: u32 = 0xa
+    /// Peer exhibiting excessive load or flood behavior (`ENHANCE_YOUR_CALM = 0xb`).
+    pub static let enhanceYourCalm: u32 = 0xb
+    /// Transport security properties do not meet minimum requirements (`INADEQUATE_SECURITY = 0xc`).
+    pub static let inadequateSecurity: u32 = 0xc
+    /// Endpoint requires HTTP/1.1 instead of HTTP/2 (`HTTP_1_1_REQUIRED = 0xd`).
+    pub static let http11Required: u32 = 0xd
 }
 
 /// RFC 9113 §6 frame flags (`proven`).
 pub struct HTTP2Flags {
-    pub fun endStream() -> u8 spec { ensures result == 0x01 } { 0x01 }
-    pub fun ack() -> u8 spec { ensures result == 0x01 } { 0x01 }
-    pub fun endHeaders() -> u8 spec { ensures result == 0x04 } { 0x04 }
-    pub fun padded() -> u8 spec { ensures result == 0x08 } { 0x08 }
-    pub fun priority() -> u8 spec { ensures result == 0x20 } { 0x20 }
+    /// `END_STREAM` (`0x01`): marks the last frame for the stream.
+    pub static let endStream: u8 = 0x01
+    /// `ACK` (`0x01`): acknowledges a `SETTINGS` or `PING` frame.
+    pub static let ack: u8 = 0x01
+    /// `END_HEADERS` (`0x04`): completes a header block fragment sequence.
+    pub static let endHeaders: u8 = 0x04
+    /// `PADDED` (`0x08`): indicates `Pad Length` and trailing padding bytes are present.
+    pub static let padded: u8 = 0x08
+    /// `PRIORITY` (`0x20`): indicates stream dependency and weight fields are present.
+    pub static let priority: u8 = 0x20
 }
 
 /// RFC 9113 §6.5.2 SETTINGS identifiers (`proven`).
 pub struct HTTP2SettingID {
-    pub fun headerTableSize() -> u16 spec { ensures result == 0x1 } { 0x1 }
-    pub fun enablePush() -> u16 spec { ensures result == 0x2 } { 0x2 }
-    pub fun maxConcurrentStreams() -> u16 spec { ensures result == 0x3 } { 0x3 }
-    pub fun initialWindowSize() -> u16 spec { ensures result == 0x4 } { 0x4 }
-    pub fun maxFrameSize() -> u16 spec { ensures result == 0x5 } { 0x5 }
-    pub fun maxHeaderListSize() -> u16 spec { ensures result == 0x6 } { 0x6 }
+    /// `SETTINGS_HEADER_TABLE_SIZE` (`0x1`): maximum HPACK dynamic table size in octets.
+    pub static let headerTableSize: u16 = 0x1
+    /// `SETTINGS_ENABLE_PUSH` (`0x2`): enables or disables server push (`0` or `1`).
+    pub static let enablePush: u16 = 0x2
+    /// `SETTINGS_MAX_CONCURRENT_STREAMS` (`0x3`): maximum simultaneous open streams.
+    pub static let maxConcurrentStreams: u16 = 0x3
+    /// `SETTINGS_INITIAL_WINDOW_SIZE` (`0x4`): initial stream-level flow-control window.
+    pub static let initialWindowSize: u16 = 0x4
+    /// `SETTINGS_MAX_FRAME_SIZE` (`0x5`): largest frame payload the sender accepts (`16384..16777215`).
+    pub static let maxFrameSize: u16 = 0x5
+    /// `SETTINGS_MAX_HEADER_LIST_SIZE` (`0x6`): advisory maximum uncompressed header list size.
+    pub static let maxHeaderListSize: u16 = 0x6
 }
 
 /// Concrete stream states mirroring `HTTP2StreamSession` (`0=idle..6=closed`).
 pub struct HTTP2StreamState {
-    pub fun idle() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun reservedLocal() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun reservedRemote() -> u8 spec { ensures result == 2 } { 2 }
-    pub fun open() -> u8 spec { ensures result == 3 } { 3 }
-    pub fun halfClosedLocal() -> u8 spec { ensures result == 4 } { 4 }
-    pub fun halfClosedRemote() -> u8 spec { ensures result == 5 } { 5 }
-    pub fun closed() -> u8 spec { ensures result == 6 } { 6 }
+    /// Stream has not yet been opened (`0`).
+    pub static let idle: u8 = 0
+    /// Stream reserved locally via `PUSH_PROMISE` (`1`).
+    pub static let reservedLocal: u8 = 1
+    /// Stream reserved by remote `PUSH_PROMISE` (`2`).
+    pub static let reservedRemote: u8 = 2
+    /// Stream is open for bidirectional frames (`3`).
+    pub static let open: u8 = 3
+    /// Local endpoint sent `END_STREAM` (`4`).
+    pub static let halfClosedLocal: u8 = 4
+    /// Remote peer sent `END_STREAM` (`5`).
+    pub static let halfClosedRemote: u8 = 5
+    /// Stream is terminated (`6`).
+    pub static let closed: u8 = 6
 }
 
 /// RFC 9113 wire frame encoders for preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY (`proven`).
@@ -107,10 +139,10 @@ pub struct HTTP2FrameEncoder {
         requires offset <= 1_000_000 && offset + 32 <= out.count && maxFrameSize >= 16_384 && maxFrameSize <= 16_777_215
     } {
         if isAck {
-            HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 0, frameType: HTTP2FrameType.settings(), flags: HTTP2Flags.ack(), streamIdentifier: 0))
+            HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 0, frameType: HTTP2FrameType.settings, flags: HTTP2Flags.ack, streamIdentifier: 0))
             return 9
         }
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings(), flags: 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings, flags: 0, streamIdentifier: 0))
         let p: usize = offset +% 9
         out[p] = 0
         out[p + 1] = 3
@@ -131,7 +163,7 @@ pub struct HTTP2FrameEncoder {
         requires offset <= 1_000_000 && offset + 17 <= out.count && dataOffset <= 1_000_000 && dataOffset + 8 <= opaqueData.count
         ensures  result == 17
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping(), flags: isAck ? HTTP2Flags.ack() : 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping, flags: isAck ? HTTP2Flags.ack : 0, streamIdentifier: 0))
         for i in 0..8 { out[offset +% 9 +% i] = opaqueData[dataOffset +% i] }
         17
     }
@@ -143,7 +175,7 @@ pub struct HTTP2FrameEncoder {
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId <= 2_147_483_647 && increment >= 1 && increment <= 2_147_483_647
         ensures  result == 13
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate(), flags: 0, streamIdentifier: streamId))
+        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate, flags: 0, streamIdentifier: streamId))
         HTTP2FrameEncoder.writeBe32(mut out, at: offset + 9, value: increment & 0x7FFF_FFFF)
         13
     }
@@ -155,7 +187,7 @@ pub struct HTTP2FrameEncoder {
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId >= 1 && streamId <= 2_147_483_647
         ensures  result == 13
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream(), flags: 0, streamIdentifier: streamId))
+        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream, flags: 0, streamIdentifier: streamId))
         HTTP2FrameEncoder.writeBe32(mut out, at: offset + 9, value: errorCode)
         13
     }
@@ -167,7 +199,7 @@ pub struct HTTP2FrameEncoder {
         requires offset <= 1_000_000 && offset + 17 <= out.count && lastStreamId <= 2_147_483_647
         ensures  result == 17
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway(), flags: 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway, flags: 0, streamIdentifier: 0))
         HTTP2FrameEncoder.writeBe32(mut out, at: offset + 9, value: lastStreamId & 0x7FFF_FFFF)
         HTTP2FrameEncoder.writeBe32(mut out, at: offset + 13, value: errorCode)
         17
@@ -178,6 +210,6 @@ test "HTTP2FrameEncoder encodes preface, SETTINGS, PING, WINDOW_UPDATE, RST_STRE
     var buf = Span<u8>(capacity: 64)
     let pLen: usize = HTTP2FrameEncoder.writeClientPreface(mut buf)
     let pOk: bool = pLen == 24 && HTTP2FrameEncoder.isClientPreface(buf, length: 24)
-    let gLen: usize = HTTP2FrameEncoder.encodeGoaway(mut buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm())
+    let gLen: usize = HTTP2FrameEncoder.encodeGoaway(mut buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm)
     pOk && gLen == 17 && HTTP2FrameEncoder.readBe31(buf, at: 9) == 7 && buf[16] == 0x0b
 }

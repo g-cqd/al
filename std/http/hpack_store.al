@@ -8,8 +8,11 @@ use al.std.http.hpack_static
 
 /// Result of decoding an RFC 7541 §5.2 string literal.
 pub struct HPACKStringResult {
+    /// `true` when the HPACK string literal decoded cleanly.
     pub let ok: bool
+    /// Number of wire bytes consumed from the input buffer.
     pub let consumed: usize
+    /// Number of decoded octets written into the output arena.
     pub let written: usize
 }
 

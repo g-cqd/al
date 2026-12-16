@@ -18,9 +18,13 @@ use al.std.http.h2_frames
 
 /// Result of looking up, opening, or stepping a stream in `HTTP2StreamTable`.
 pub struct HTTP2StreamResult {
+    /// `true` when the stream transition or allocation succeeded.
     pub let ok: bool
+    /// Index of the affected slot inside the flat SoA stream table.
     pub let slot: usize
+    /// RFC 9113 §7 error code (`HTTP2ErrorCode.noError` on success).
     pub let errorCode: u32
+    /// `true` when `errorCode` is connection-fatal (`GOAWAY`).
     pub let isConnectionError: bool
 }
 
@@ -34,11 +38,17 @@ pub struct HTTP2StreamResult {
 /// - `urgencies: Span<u8>` (RFC 9218 urgency `0..7`, default `3`)
 /// - `incrementalFlags: Span<u8>` (`0` = FIFO, `1` = incremental round-robin)
 pub struct HTTP2StreamTable {
+    /// Maximum number of stream slots in the caller's parallel SoA arrays.
     pub var capacity: usize
+    /// Number of currently open or half-closed streams.
     pub var activeCount: u32
+    /// Enforced `SETTINGS_MAX_CONCURRENT_STREAMS` ceiling.
     pub var maxConcurrent: u32
+    /// Initial outbound flow-control window assigned to newly opened streams.
     pub var initialSendWindow: u32
+    /// Initial inbound flow-control window assigned to newly opened streams.
     pub var initialRecvWindow: u32
+    /// Highest peer-initiated stream ID accepted so far.
     pub var lastPeerStreamId: u32
 
     /// Initializes a stream table with RFC 9113 default windows (`65535`).
@@ -92,15 +102,15 @@ pub struct HTTP2StreamTable {
         requires self.capacity <= sendWindows.count && self.capacity <= recvWindows.count
         requires self.capacity <= urgencies.count && self.capacity <= incrementalFlags.count
     } {
-        if streamId == 0 || streamId > HTTP2Codec.maximumWindow() {
-            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError(), isConnectionError: true)
+        if streamId == 0 || streamId > HTTP2Codec.maximumWindow {
+            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError, isConnectionError: true)
         }
         if streamId <= self.lastPeerStreamId {
             // RFC 9113 §5.1.1: receiving HEADERS for an already-closed or lower peer stream ID is PROTOCOL_ERROR!
-            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError(), isConnectionError: true)
+            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError, isConnectionError: true)
         }
         if self.activeCount >= self.maxConcurrent {
-            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.refusedStream(), isConnectionError: false)
+            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.refusedStream, isConnectionError: false)
         }
         var freeSlot: usize = self.capacity
         for i in 0..self.capacity {
@@ -110,10 +120,10 @@ pub struct HTTP2StreamTable {
             }
         }
         if freeSlot >= self.capacity {
-            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.refusedStream(), isConnectionError: false)
+            return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.refusedStream, isConnectionError: false)
         }
         streamIds[freeSlot] = streamId
-        states[freeSlot] = endStream ? HTTP2StreamState.halfClosedRemote() : HTTP2StreamState.open()
+        states[freeSlot] = endStream ? HTTP2StreamState.halfClosedRemote : HTTP2StreamState.open
         sendWindows[freeSlot] = self.initialSendWindow as i64
         recvWindows[freeSlot] = self.initialRecvWindow as i64
         urgencies[freeSlot] = 3
@@ -143,22 +153,22 @@ pub struct HTTP2StreamTable {
         let slot: usize = self.findSlot(streamIds, streamId: streamId)
         if slot >= self.capacity {
             // RFC 9113 §5.1: DATA on idle (> lastPeerStreamId) is PROTOCOL_ERROR; on closed is STREAM_CLOSED!
-            let code: u32 = streamId > self.lastPeerStreamId ? HTTP2ErrorCode.protocolError() : HTTP2ErrorCode.streamClosed()
+            let code: u32 = streamId > self.lastPeerStreamId ? HTTP2ErrorCode.protocolError : HTTP2ErrorCode.streamClosed
             return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: code, isConnectionError: true)
         }
         let st: u8 = states[slot]
-        if st != HTTP2StreamState.open() && st != HTTP2StreamState.halfClosedLocal() {
-            return HTTP2StreamResult(ok: false, slot: slot, errorCode: HTTP2ErrorCode.streamClosed(), isConnectionError: false)
+        if st != HTTP2StreamState.open && st != HTTP2StreamState.halfClosedLocal {
+            return HTTP2StreamResult(ok: false, slot: slot, errorCode: HTTP2ErrorCode.streamClosed, isConnectionError: false)
         }
         if (framePayloadLength as i64) > recvWindows[slot] {
-            return HTTP2StreamResult(ok: false, slot: slot, errorCode: HTTP2ErrorCode.flowControlError(), isConnectionError: false)
+            return HTTP2StreamResult(ok: false, slot: slot, errorCode: HTTP2ErrorCode.flowControlError, isConnectionError: false)
         }
         recvWindows[slot] = recvWindows[slot] -% (framePayloadLength as i64)
         if endStream {
-            if st == HTTP2StreamState.open() {
-                states[slot] = HTTP2StreamState.halfClosedRemote()
+            if st == HTTP2StreamState.open {
+                states[slot] = HTTP2StreamState.halfClosedRemote
             } else {
-                states[slot] = HTTP2StreamState.closed()
+                states[slot] = HTTP2StreamState.closed
                 streamIds[slot] = 0
                 if self.activeCount > 0 { self.activeCount = self.activeCount -% 1 }
             }
@@ -183,14 +193,14 @@ pub struct HTTP2StreamTable {
         let slot: usize = self.findSlot(streamIds, streamId: streamId)
         if slot >= self.capacity {
             if streamId > self.lastPeerStreamId {
-                return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError(), isConnectionError: true)
+                return HTTP2StreamResult(ok: false, slot: self.capacity, errorCode: HTTP2ErrorCode.protocolError, isConnectionError: true)
             }
             // RFC 9113 §5.1: WINDOW_UPDATE on recently closed stream is ignored cleanly.
             return HTTP2StreamResult(ok: true, slot: self.capacity, errorCode: 0, isConnectionError: false)
         }
         let cur: i64 = sendWindows[slot]
         if cur < -2_147_483_648 || cur > 2_147_483_647 || !HTTP2Codec.canIncreaseWindow(current: cur, increment: increment) {
-            return HTTP2StreamResult(ok: false, slot: slot, errorCode: HTTP2ErrorCode.flowControlError(), isConnectionError: false)
+            return HTTP2StreamResult(ok: false, slot: slot, errorCode: HTTP2ErrorCode.flowControlError, isConnectionError: false)
         }
         sendWindows[slot] = cur +% (increment as i64)
         HTTP2StreamResult(ok: true, slot: slot, errorCode: 0, isConnectionError: false)
@@ -215,8 +225,8 @@ pub struct HTTP2StreamTable {
         for i in 0..self.capacity {
             if streamIds[i] != 0 {
                 let nextWin: i64 = sendWindows[i] +% delta
-                if nextWin > (HTTP2Codec.maximumWindow() as i64) {
-                    return HTTP2ErrorCode.flowControlError()
+                if nextWin > (HTTP2Codec.maximumWindow as i64) {
+                    return HTTP2ErrorCode.flowControlError
                 }
             }
         }
@@ -226,7 +236,7 @@ pub struct HTTP2StreamTable {
             }
         }
         self.initialSendWindow = newInitialWindow
-        HTTP2ErrorCode.noError()
+        HTTP2ErrorCode.noError
     }
 
     /// Closes a stream (`RST_STREAM` or local+remote `END_STREAM`) and frees its slot.
@@ -244,7 +254,7 @@ pub struct HTTP2StreamTable {
         let slot: usize = self.findSlot(streamIds, streamId: streamId)
         if slot >= self.capacity { return false }
         streamIds[slot] = 0
-        states[slot] = HTTP2StreamState.closed()
+        states[slot] = HTTP2StreamState.closed
         if self.activeCount > 0 { self.activeCount = self.activeCount -% 1 }
         true
     }
@@ -345,10 +355,10 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     pending[s3.slot] = 1
     let picked: usize = tbl.scheduleNextSlot(ids, sendWin, urg, pending, cursorSlot: 0)
 
-    s1.ok && s3.ok && !dupBlocked.ok && dupBlocked.errorCode == HTTP2ErrorCode.protocolError()
-        && dOk.ok && recvWin[s1.slot] == 64_535 && states[s1.slot] == HTTP2StreamState.halfClosedRemote()
-        && !dAfterEnd.ok && dAfterEnd.errorCode == HTTP2ErrorCode.streamClosed()
+    s1.ok && s3.ok && !dupBlocked.ok && dupBlocked.errorCode == HTTP2ErrorCode.protocolError
+        && dOk.ok && recvWin[s1.slot] == 64_535 && states[s1.slot] == HTTP2StreamState.halfClosedRemote
+        && !dAfterEnd.ok && dAfterEnd.errorCode == HTTP2ErrorCode.streamClosed
         && shrinkErr == 0 && sendWin[s3.slot] == 1024
-        && !ovfRes.ok && ovfRes.errorCode == HTTP2ErrorCode.flowControlError()
+        && !ovfRes.ok && ovfRes.errorCode == HTTP2ErrorCode.flowControlError
         && picked == s3.slot
 }

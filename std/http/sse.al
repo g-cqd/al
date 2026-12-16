@@ -99,22 +99,34 @@ pub struct SSECodec {
 
 /// Erlang/OTP Supervision Strategy identifiers (`proven`).
 pub struct SupervisionStrategy {
-    pub fun oneForOne() -> u8 spec { ensures result == 0 } { 0 }
-    pub fun oneForAll() -> u8 spec { ensures result == 1 } { 1 }
-    pub fun restForOne() -> u8 spec { ensures result == 2 } { 2 }
+    /// Restart only the single failed child (`0`).
+    pub static let oneForOne: u8 = 0
+    /// Restart all supervised children when any child fails (`1`).
+    pub static let oneForAll: u8 = 1
+    /// Restart the failed child and every child started after it (`2`).
+    pub static let restForOne: u8 = 2
 }
 
 /// Erlang/OTP Supervision Tree planner (`<= 64` children, 100% scalar-flat & FormalSAT `proven`, zero heap).
 pub struct SupervisionTree {
+    /// Restart strategy code (see [[SupervisionStrategy]]).
     pub let strategy: u8
+    /// Total supervised worker count (`1..64`).
     pub let childCount: u8
+    /// Maximum restarts permitted per `periodNs` window.
     pub let maxRestarts: u32
+    /// Length of one restart-intensity window in nanoseconds.
     pub let periodNs: u64
+    /// Monotonic start timestamp of the current window in nanoseconds.
     pub var windowStartNs: u64
+    /// Restarts observed during the current window.
     pub var windowCount: u32
+    /// Cumulative restarts granted across the tree's lifetime.
     pub var totalRestarts: u64
+    /// `true` when the supervision tree is draining for shutdown.
     pub var draining: bool
 
+    /// Creates a new supervision tree planner for `childCount` workers with `strategy` and restart budget.
     pub init(strategy: u8, childCount: u8, maxRestarts: u32, periodNs: u64, nowNs: u64)
     spec {
         effects no_alloc, no_recursion
@@ -147,8 +159,8 @@ pub struct SupervisionTree {
         self.windowCount = self.windowCount +% 1
         self.totalRestarts = self.totalRestarts +% 1
         let allMask: u64 = self.childCount == 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (self.childCount as u64)) -% 1)
-        if self.strategy == SupervisionStrategy.oneForOne() { return (1 as u64) << (failedChild as u64) }
-        if self.strategy == SupervisionStrategy.oneForAll() { return allMask }
+        if self.strategy == SupervisionStrategy.oneForOne { return (1 as u64) << (failedChild as u64) }
+        if self.strategy == SupervisionStrategy.oneForAll { return allMask }
         let lowerMask: u64 = ((1 as u64) << (failedChild as u64)) -% 1
         allMask & (~lowerMask)
     }
@@ -157,11 +169,16 @@ pub struct SupervisionTree {
 /// Seam Hot-Reload Generation Drain Coordinator (`proven`, zero heap):
 /// guarantees an old handler generation is NEVER unloaded while any in-flight request is still executing on it.
 pub struct SeamDrainCoordinator {
+    /// Currently active hot-reload handler generation identifier.
     pub var activeGeneration: u64
+    /// Count of requests currently executing on `activeGeneration`.
     pub var activeInFlight: u64
+    /// Previous generation awaiting drain before unload (`0` when idle).
     pub var drainingGeneration: u64
+    /// Count of in-flight requests still executing on `drainingGeneration`.
     pub var drainingInFlight: u64
 
+    /// Initializes a generation drain coordinator at generation `1` with zero in-flight requests.
     pub init()
     spec {
         effects no_alloc, no_recursion
@@ -211,7 +228,7 @@ test "SSECodec prevents injection & splits multiline data; SupervisionTree & Sea
     let w1: usize = SSECodec.encodeEvent(mut out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
     let injRej: usize = SSECodec.encodeEvent(mut out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
 
-    var rfo: SupervisionTree = SupervisionTree(strategy: SupervisionStrategy.restForOne(), childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
+    var rfo: SupervisionTree = SupervisionTree(strategy: SupervisionStrategy.restForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     let m1: u64 = rfo.restartMaskOnCrash(failedChild: 1, nowNs: 10)
     let m2: u64 = rfo.restartMaskOnCrash(failedChild: 2, nowNs: 20)
     let m3: u64 = rfo.restartMaskOnCrash(failedChild: 0, nowNs: 30)

@@ -123,13 +123,13 @@ struct C11AndHttpHardeningTests {
                 var dst: Span<u8> = Span<u8>(stack: 64)
                 let smuggle: Span<u8> = "5;x\\nSMUG\\r\\nHello\\r\\n0\\r\\n\\r\\n"
                 let r1: ChunkDecodeResult = ChunkedCodec.decode(smuggle, length: smuggle.count, mut dst, maximumBody: 64)
-                if r1.status != HTTPError.invalidChunk() { return 1 }
+                if r1.status != HTTPError.invalidChunk { return 1 }
 
                 // 2. Destination buffer smaller than decoded payload MUST return bodyTooLarge (never silent truncation)!
                 var tiny4: Span<u8> = Span<u8>(stack: 4)
                 let valid2: Span<u8> = "5\\r\\nHello\\r\\n6\\r\\n World\\r\\n0\\r\\n\\r\\n"
                 let r2: ChunkDecodeResult = ChunkedCodec.decode(valid2, length: valid2.count, mut tiny4, maximumBody: 1024)
-                if r2.status != HTTPError.bodyTooLarge() { return 2 }
+                if r2.status != HTTPError.bodyTooLarge { return 2 }
 
                 // 3. HTTP1Parser.isH2CPreface MUST verify all 24 exact bytes!
                 let fakePre: Span<u8> = "PRI * HTxxxxxxxxxxSMxxxx"

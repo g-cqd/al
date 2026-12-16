@@ -21,7 +21,7 @@ pub struct ExampleHTTPServer {
         let nowSeconds: i64 = Clock.unixSeconds()
         let safeSeconds: u64 = (nowSeconds >= 0 && nowSeconds <= 253_402_300_799) ? (nowSeconds as u64) : 784_111_777
         let _dateLength: usize = Clock.formatIMFFixdate(safeSeconds, mut dateHeader)
-        let limits: HTTPLimits = HTTPLimits.defaults()
+        let limits: HTTPLimits = HTTPLimits.defaults
 
         let count: usize = expected as usize
         for _ in 0..count {

@@ -8,19 +8,28 @@ use al.std.http.types
 
 /// Matched route IDs and extracted `:param` byte slice offsets.
 pub struct RouteMatch {
+    /// Matched route ID (see [[Router]] constants; `Router.notFound` on miss).
     pub let routeIdentifier: u32
+    /// Start byte offset of a captured path parameter inside the target slice.
     pub let parameterOffset: usize
+    /// Byte length of the captured path parameter (`0` if none).
     pub let parameterLength: usize
 }
 
 /// Zero-allocation route matcher (`proven`, `no_alloc`, `no_recursion`).
 pub struct Router {
-    pub fun notFound() -> u32 spec { ensures result == 0 } { 0 }
-    pub fun plaintext() -> u32 spec { ensures result == 1 } { 1 }
-    pub fun json() -> u32 spec { ensures result == 2 } { 2 }
-    pub fun payload() -> u32 spec { ensures result == 3 } { 3 }
-    pub fun helloParameter() -> u32 spec { ensures result == 4 } { 4 }
-    pub fun echoPost() -> u32 spec { ensures result == 5 } { 5 }
+    /// Route ID indicating no matching route (`404 Not Found`).
+    pub static let notFound: u32 = 0
+    /// Route ID for `GET /plaintext`.
+    pub static let plaintext: u32 = 1
+    /// Route ID for `GET /json`.
+    pub static let json: u32 = 2
+    /// Route ID for `GET /payload`.
+    pub static let payload: u32 = 3
+    /// Route ID for `GET /hello/:name`.
+    pub static let helloParameter: u32 = 4
+    /// Route ID for `POST /echo`.
+    pub static let echoPost: u32 = 5
 
     /// Exact byte match of `buf[off..off+n)` against packed little-endian ASCII word (`n <= 8`).
     private fun equalsWord(_ buffer: Span<u8>, offset: usize, length n: usize, _ word: u64, wordLength: usize) -> bool
@@ -66,18 +75,18 @@ pub struct Router {
         ensures  result.routeIdentifier <= 4
     } {
         if Router.equalsWord(buffer, offset: offset, length: n, 0x6E6F736A2F, wordLength: 5) {
-            return RouteMatch(routeIdentifier: Router.json(), parameterOffset: 0, parameterLength: 0)
+            return RouteMatch(routeIdentifier: Router.json, parameterOffset: 0, parameterLength: 0)
         }
         if Router.equalsWord(buffer, offset: offset, length: n, 0x64616F6C7961702F, wordLength: 8) {
-            return RouteMatch(routeIdentifier: Router.payload(), parameterOffset: 0, parameterLength: 0)
+            return RouteMatch(routeIdentifier: Router.payload, parameterOffset: 0, parameterLength: 0)
         }
         if Router.isPlaintext(buffer, offset: offset, length: n) {
-            return RouteMatch(routeIdentifier: Router.plaintext(), parameterOffset: 0, parameterLength: 0)
+            return RouteMatch(routeIdentifier: Router.plaintext, parameterOffset: 0, parameterLength: 0)
         }
         if n > 7 && Router.hasPrefix(buffer, offset: offset, length: n, 0x2F6F6C6C65682F, plen: 7) {
-            return RouteMatch(routeIdentifier: Router.helloParameter(), parameterOffset: offset + 7, parameterLength: n - 7)
+            return RouteMatch(routeIdentifier: Router.helloParameter, parameterOffset: offset + 7, parameterLength: n - 7)
         }
-        RouteMatch(routeIdentifier: Router.notFound(), parameterOffset: 0, parameterLength: 0)
+        RouteMatch(routeIdentifier: Router.notFound, parameterOffset: 0, parameterLength: 0)
     }
 
     /// Matches `(method, path)` against the compiled parity route table in O(1) without allocation.
@@ -86,11 +95,11 @@ pub struct Router {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
     } {
-        if method == HTTPMethod.post() && Router.equalsWord(buffer, offset: offset, length: n, 0x6F6863652F, wordLength: 5) {
-            return RouteMatch(routeIdentifier: Router.echoPost(), parameterOffset: 0, parameterLength: 0)
+        if method == HTTPMethod.post && Router.equalsWord(buffer, offset: offset, length: n, 0x6F6863652F, wordLength: 5) {
+            return RouteMatch(routeIdentifier: Router.echoPost, parameterOffset: 0, parameterLength: 0)
         }
-        if method != HTTPMethod.get() && method != HTTPMethod.head() {
-            return RouteMatch(routeIdentifier: Router.notFound(), parameterOffset: 0, parameterLength: 0)
+        if method != HTTPMethod.get && method != HTTPMethod.head {
+            return RouteMatch(routeIdentifier: Router.notFound, parameterOffset: 0, parameterLength: 0)
         }
         Router.matchGetRoute(buffer, offset: offset, length: n)
     }
@@ -126,13 +135,13 @@ test "Router matches /plaintext, /json, /payload, /hello/:name and POST /echo in
     b[35]=104
     b[36]=111
 
-    let r1: RouteMatch = Router.matchParity(b, method: HTTPMethod.get(), pathOffset: 0, pathLength: 10)
-    let r2: RouteMatch = Router.matchParity(b, method: HTTPMethod.get(), pathOffset: 16, pathLength: 9)
-    let r3: RouteMatch = Router.matchParity(b, method: HTTPMethod.post(), pathOffset: 32, pathLength: 5)
-    let r4: RouteMatch = Router.matchParity(b, method: HTTPMethod.get(), pathOffset: 32, pathLength: 5)
+    let r1: RouteMatch = Router.matchParity(b, method: HTTPMethod.get, pathOffset: 0, pathLength: 10)
+    let r2: RouteMatch = Router.matchParity(b, method: HTTPMethod.get, pathOffset: 16, pathLength: 9)
+    let r3: RouteMatch = Router.matchParity(b, method: HTTPMethod.post, pathOffset: 32, pathLength: 5)
+    let r4: RouteMatch = Router.matchParity(b, method: HTTPMethod.get, pathOffset: 32, pathLength: 5)
 
-    r1.routeIdentifier == Router.plaintext()
-        && r2.routeIdentifier == Router.helloParameter() && r2.parameterOffset == 23 && r2.parameterLength == 2
-        && r3.routeIdentifier == Router.echoPost()
-        && r4.routeIdentifier == Router.notFound()
+    r1.routeIdentifier == Router.plaintext
+        && r2.routeIdentifier == Router.helloParameter && r2.parameterOffset == 23 && r2.parameterLength == 2
+        && r3.routeIdentifier == Router.echoPost
+        && r4.routeIdentifier == Router.notFound
 }

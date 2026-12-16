@@ -24,7 +24,7 @@ pub struct HTTP3Exchange {
         let wAuth: usize = QPACKCodec.encodeStaticNameLiteral(mut qpack, at: qPos, staticIndex: 0, value: authority, useHuffman: true)
         if wAuth == 0 || qPos +% wAuth > 384 { return 0 }
         qPos = qPos +% wAuth
-        let hBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: 0, frameType: HTTP3FrameType.headers(), payloadLength: qPos as u64)
+        let hBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
         for i in 0..qPos { out[hBytes +% i] = qpack[i] }
         hBytes +% qPos
     }
@@ -39,10 +39,10 @@ pub struct HTTP3Exchange {
         var qPos: usize = QPACKCodec.encodePrefixZero(mut qpack, at: 0)
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(mut qpack, at: qPos, staticIndex: 25) // :status: 200
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(mut qpack, at: qPos, staticIndex: 54) // content-type: text/plain;charset=utf-8
-        let hBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: 0, frameType: HTTP3FrameType.headers(), payloadLength: qPos as u64)
+        let hBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
         for i in 0..qPos { out[hBytes +% i] = qpack[i] }
         var pos: usize = hBytes +% qPos
-        let dBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: pos, frameType: HTTP3FrameType.data(), payloadLength: body.count as u64)
+        let dBytes: usize = HTTP3Codec.encodeFrameHeader(mut out, at: pos, frameType: HTTP3FrameType.data, payloadLength: body.count as u64)
         pos = pos +% dBytes
         for i in 0..body.count { out[pos +% i] = body[i] }
         pos +% body.count
@@ -55,7 +55,7 @@ pub struct HTTP3Exchange {
         requires length <= 1500 && length <= payload.count
     } {
         let fh: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: 0, limit: length)
-        if !fh.ok || fh.frameType != HTTP3FrameType.headers() || fh.headerBytes > length { return false }
+        if !fh.ok || fh.frameType != HTTP3FrameType.headers || fh.headerBytes > length { return false }
         let qLen: usize = fh.payloadLength as usize
         if qLen > 1024 || fh.headerBytes +% qLen > length { return false }
         var qBuf = Span<u8>(capacity: 1024)
@@ -95,7 +95,7 @@ pub struct HTTP3Exchange {
         requires length <= 1500 && length <= payload.count
     } {
         let h1: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: 0, limit: length)
-        if !h1.ok || h1.frameType != HTTP3FrameType.headers() || h1.payloadLength > 512 || h1.headerBytes > length { return false }
+        if !h1.ok || h1.frameType != HTTP3FrameType.headers || h1.payloadLength > 512 || h1.headerBytes > length { return false }
         let qLen: usize = h1.payloadLength as usize
         let dataOff: usize = h1.headerBytes +% qLen
         if dataOff > length { return false }
@@ -106,7 +106,7 @@ pub struct HTTP3Exchange {
         let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 4096, mut meta, mut arena)
         let h2: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: dataOff, limit: length)
         let remAfterH2: usize = h2.headerBytes <= (length -% dataOff) ? ((length -% dataOff) -% h2.headerBytes) : 0
-        HTTP3Exchange.isStatus200(dec, meta, arena) && h2.ok && h2.frameType == HTTP3FrameType.data()
+        HTTP3Exchange.isStatus200(dec, meta, arena) && h2.ok && h2.frameType == HTTP3FrameType.data
             && (h2.payloadLength as usize) == expectedBodyLength && remAfterH2 == expectedBodyLength
     }
 }

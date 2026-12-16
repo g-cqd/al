@@ -7,13 +7,20 @@ proven mod al.std.http.server.supervisor
 
 /// Erlang/OTP restart intensity tracker (`one_for_one` / `rest_for_one` child restart guard, 100% `proven`).
 pub struct SupervisorBudget {
+    /// Maximum child restarts allowed within `periodNanoseconds`.
     pub let maximumRestarts: u32
+    /// Length of the sliding restart budget window in nanoseconds.
     pub let periodNanoseconds: u64
+    /// Monotonic start timestamp of the current restart budget window.
     pub var windowStartNanoseconds: u64
+    /// Number of restarts recorded inside the current window.
     pub var windowCount: u32
+    /// Cumulative restarts granted across the lifetime of the supervisor.
     pub var totalRestarts: u64
+    /// `true` once graceful drain has been initiated (rejects further restarts).
     pub var draining: bool
 
+    /// Creates a restart-intensity budget permitting `maximumRestarts` crashes per `periodNanoseconds`.
     pub init(maximumRestarts: u32, periodNanoseconds: u64, nowNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
@@ -62,10 +69,14 @@ pub struct SupervisorBudget {
 
 /// Erlang `{active, N}` credit-based backpressure & connection admission cap per reactor thread.
 pub struct ReactorQuantum {
+    /// Hard cap on simultaneous active TCP connections per reactor thread.
     pub let maximumConnections: u32
+    /// Maximum pipelined requests processed per connection per reactor turn.
     pub let maximumPipelinedPerTurn: u32
+    /// Current number of admitted connections on this reactor thread.
     pub var activeConnections: u32
 
+    /// Creates a reactor admission quantum capping concurrent connections and pipelined requests per turn.
     pub init(maximumConnections: u32, maximumPipelinedPerTurn: u32)
     spec {
         effects no_alloc, no_recursion

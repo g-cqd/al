@@ -4,14 +4,18 @@ proven mod al.std.http.quic
 
 /// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`).
 pub struct QUICVariableIntegerResult {
+    /// `true` when the RFC 9000 §16 variable-length integer decoded without truncation.
     pub let ok: bool
+    /// Decoded 62-bit unsigned integer value.
     pub let value: u64
+    /// Number of wire bytes consumed (`1`, `2`, `4`, or `8`).
     pub let consumed: usize
 }
 
 /// RFC 9000 & RFC 9001 QUIC wire primitives (`proven`, `no_alloc`, `no_recursion`).
 pub struct QUICWire {
-    pub fun maximumVariableInteger() -> u64 spec { ensures result == 4_611_686_018_427_387_903 } { 4_611_686_018_427_387_903 }
+    /// Maximum RFC 9000 §16 62-bit variable-length integer (`2^62 - 1`).
+    pub static let maximumVariableInteger: u64 = 4_611_686_018_427_387_903
 
     /// Returns minimal RFC 9000 §16 byte length (`1`, `2`, `4`, or `8`) for `v <= 2^62 - 1`.
     pub fun encodedLength(_ v: u64) -> usize
