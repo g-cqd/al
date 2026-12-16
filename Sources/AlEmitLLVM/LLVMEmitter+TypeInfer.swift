@@ -128,6 +128,13 @@ extension LLVMEmitter {
                 return inferExprType(inner, ir: ir, hint: hint)
             case .cast(_, let ty): return resolveTypeExpr(ty)
             case .call(let callee, let gArgs, let args):
+                if case .ident(let n) = callee,
+                    n == "expect" || n == "require" || n == "expectTrap",
+                    ir.fnSigs[n] == nil
+                {
+                    return .void
+                }
+                if case .ident("__al_test_fail_uncaught") = callee { return .bool }
                 if case .member(.ident("reflect"), let rfn) = callee,
                     rfn == "declassify" || rfn == "endorse", let first = args.first
                 {

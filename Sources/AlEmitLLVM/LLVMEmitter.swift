@@ -50,6 +50,8 @@ public enum LLVMEmitter {
         let platform: TargetPlatform
         let targetFacts: TargetFacts
         var sanitizeThread: Bool = false
+        var forTestRunner: Bool = false
+        var checkLeaks: Bool = false
         var debugInfo: DebugMetadataBuilder?
         var schemaVariants: [String: [MutationSchemaVariant]] = [:]
         var schemaHitSlots: Int = 1
@@ -93,6 +95,8 @@ public enum LLVMEmitter {
         var catchTargets: [CatchTarget] = []
         var currentReturnType: AlType = .void
         var currentThrownType: AlType?
+        var isTestFunction: Bool = false
+        var checkLeaks: Bool = false
         var emitRuntimeChecks: Bool = false
         /// Local `Span` bindings derived from `UnsafeRawBuffer.makeSpan*` (arbitrary address — may be unaligned,
         /// so loads/stores MUST use `align 1` instead of natural scalar alignment!).
@@ -146,7 +150,9 @@ public enum LLVMEmitter {
         minimumOS: TargetFacts.OSVersion? = nil,
         weakNativeFunctions: Set<String> = [],
         debugSourcePath: String? = nil,
-        sanitizeThread: Bool = false
+        sanitizeThread: Bool = false,
+        forTestRunner: Bool = false,
+        checkLeaks: Bool = false
     ) -> String {
         var allSigs = externalSignatures
         for (name, sig) in checked.functionTypes { allSigs[name] = sig }
@@ -189,6 +195,8 @@ public enum LLVMEmitter {
             platform: platform,
             targetFacts: facts,
             sanitizeThread: sanitizeThread,
+            forTestRunner: forTestRunner,
+            checkLeaks: checkLeaks,
             debugInfo: dbg
         )
         var body = ""
@@ -206,7 +214,12 @@ public enum LLVMEmitter {
         for specStruct in checked.specializedStructs {
             body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, isImported: true, ctx: &ctx)
         }
-        header += emitRuntimeHeader(ctx.runtime, platform: platform, sanitizeThread: sanitizeThread)
+        header += emitRuntimeHeader(
+            ctx.runtime,
+            platform: platform,
+            sanitizeThread: sanitizeThread,
+            nativeFns: nativeFns
+        )
         if !ctx.pool.defs.isEmpty {
             header += ctx.pool.defs.joined(separator: "\n") + "\n\n"
         }
@@ -236,7 +249,7 @@ public enum LLVMEmitter {
                     )
                     : emitFunction(
                         fn,
-                        symbolName: fn.name,
+                        symbolName: (ctx.forTestRunner && fn.name == "main") ? "__al_user_main" : fn.name,
                         enclosingType: nil,
                         sig: sig,
                         isImported: isImported,
@@ -351,18 +364,6 @@ extension LLVMEmitter {
         }
         return sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool
             || sig.returnType == .void || isScalarStruct(sig.returnType, layouts: layouts)
-    }
-
-    static func emitTrapGuard(cond: String, into ir: inout IRBuilder) {
-        ir.runtime.needsTrap = true
-        ir.runtime.needsUnlikelyBranchWeights = true
-        let okLbl = ir.freshLabel("chk_ok")
-        let trapLbl = ir.freshLabel("chk_trap")
-        ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(trapLbl), !prof !9")
-        ir.label(trapLbl)
-        ir.emit("call void @llvm.trap()")
-        ir.emitTerminator("unreachable")
-        ir.label(okLbl)
     }
 
     static func emitExternalDeclaration(

@@ -80,6 +80,19 @@ extension LLVMEmitter {
             ir.emitTerminator("ret \(aggIR) \(r2)")
         } else if fnRet == .void {
             ir.emitTerminator("ret void")
+        } else if ir.isTestFunction, fnRet == .bool {
+            if ir.checkLeaks {
+                ir.runtime.needsHeapAlloc = true
+                ir.runtime.needsTestLeakCheck = true
+                ir.emit("call void @__al_test_check_leaks()")
+            }
+            let failed = ir.fresh("tfail")
+            let okFlag = ir.fresh("tok")
+            let combined = ir.fresh("tcomb")
+            ir.emit("\(failed) = call zeroext i1 @__al_test_has_failed()")
+            ir.emit("\(okFlag) = xor i1 \(failed), true")
+            ir.emit("\(combined) = and i1 \(value ?? "0"), \(okFlag)")
+            ir.emitTerminator("ret i1 \(combined)")
         } else {
             let retIR = llvmReturnType(fnRet, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
             ir.emitTerminator("ret \(retIR) \(value ?? "0")")

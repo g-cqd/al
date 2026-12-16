@@ -7,6 +7,18 @@ extension LLVMEmitter {
     /// defined in `checked` so intra-CT calls can dispatch to their `internal` `__al_ct_inner` clones
     /// (preserving `speculative_load_hardening`, VellSSLH, and Blade CT while eliminating redundant
     /// nested `timingsafe_enable_if_supported()`/`restore()` calls inside inner crypto loops).
+    static func emitTrapGuard(cond: String, into ir: inout IRBuilder) {
+        ir.runtime.needsTrap = true
+        ir.runtime.needsUnlikelyBranchWeights = true
+        let okLbl = ir.freshLabel("chk_ok")
+        let trapLbl = ir.freshLabel("chk_trap")
+        ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(trapLbl), !prof !9")
+        ir.label(trapLbl)
+        ir.emit("call void @llvm.trap()")
+        ir.emitTerminator("unreachable")
+        ir.label(okLbl)
+    }
+
     static func makeFunctionIRBuilder(
         fn: FunctionDecl,
         spec: FunctionEmitSpec,
@@ -15,6 +27,7 @@ extension LLVMEmitter {
         var ir = IRBuilder()
         ir.platform = ctx.platform
         ir.sanitizeThread = ctx.sanitizeThread
+        ir.checkLeaks = ctx.checkLeaks
         ir.fnSigs = ctx.allSigs
         ir.constantValues = ctx.constantValues
         ir.nativeFns = ctx.nativeFns

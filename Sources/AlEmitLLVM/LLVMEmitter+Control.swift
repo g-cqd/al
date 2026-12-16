@@ -315,7 +315,13 @@ extension LLVMEmitter {
             let rawCount = emitExpr(first, hint: .usize, into: &ir)
             let count64 = coerceValue(rawCount, from: inferExprType(first, ir: ir, hint: .usize), to: .usize, into: &ir)
             let ptr = ir.fresh("\(name)_hbuf")
-            ir.emit("\(ptr) = call ptr @calloc(i64 \(count64), i64 \(spec.bytes))")
+            if ir.checkLeaks {
+                ir.runtime.needsTestRuntime = true
+                ir.runtime.needsTestLeakCheck = true
+                ir.emit("\(ptr) = call ptr @__al_test_alloc(i64 \(count64), i64 \(spec.bytes))")
+            } else {
+                ir.emit("\(ptr) = call ptr @calloc(i64 \(count64), i64 \(spec.bytes))")
+            }
             // calloc returns null when it cannot allocate (or when count * size overflows): trap, so a span
             // never pairs a null base with a non-zero length.
             emitAllocationFailureGuard(ptr: ptr, failure: "null", count: count64, into: &ir)

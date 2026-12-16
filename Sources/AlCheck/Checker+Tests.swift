@@ -11,8 +11,8 @@ extension Checker {
     /// - rejects duplicate test names within the same scope (`duplicate-test-name`),
     /// - rejects empty parameterized case lists (`empty-test-cases`),
     /// - infers and unifies parameterized test case types (`f32`/`f64`/`bool`/`Str`/`enum`/`struct`/`i64`/…),
-    /// - type-checks the test body under `testFunctionName` (preserving `reflect.declassify`, implicit `await`,
-    ///   untyped `throws`, and sync actor calls) and enforces `bool` return type (`invalid-test-return-type`).
+    /// - type-checks the test body under `testFunctionName` and accepts either a `bool` exit OR a `void` body
+    ///   containing at least one `expect(...)` / `require(...)` / `expectTrap { ... }` assertion.
     static func checkAndCollectTest(
         _ td: TestDecl,
         suiteName: String?,
@@ -80,13 +80,15 @@ extension Checker {
 
         let bodyTy = checkBlock(fn.body, ctx: &ctx)
         if isLocal {
-            let hasValidBoolExit =
+            let hasValidExit =
                 (td.body.trailingExpr != nil && bodyTy == .bool)
                 || (td.body.trailingExpr == nil && blockAlwaysReturns(td.body))
-            if !hasValidBoolExit {
+                || (bodyTy == .void && blockContainsTestAssertion(td.body))
+            if !hasValidExit {
                 ctx.diagnostics.append(
                     CheckDiagnostic(
-                        message: "test '\(displayName)' must evaluate to 'bool', got '\(bodyTy)'",
+                        message:
+                            "test '\(displayName)' must evaluate to 'bool' or contain 'expect'/'require'/'expectTrap', got '\(bodyTy)'",
                         functionName: diagFnName,
                         code: "invalid-test-return-type"
                     )
@@ -112,6 +114,146 @@ extension Checker {
         }
         let inner = checkExpr(first.value, ctx: &ctx)
         return name == "endorse" ? inner.unwrappedUntrusted : inner.unwrappedSecret
+    }
+
+    static func checkTestAssertionCall(callee: Expr, args: [CallArg], ctx: inout FunctionContext) -> AlType? {
+        guard case .ident(let name) = callee,
+            name == "expect" || name == "require" || name == "expectTrap",
+            ctx.fnSigs[name] == nil
+        else { return nil }
+        if ctx.fnName != testFunctionName {
+            ctx.diagnostics.append(
+                CheckDiagnostic(
+                    message: "'\(name)' can only be called inside a 'test' or 'suite' body",
+                    functionName: ctx.fnName,
+                    code: "test-assertion-outside-test"
+                )
+            )
+            return .void
+        }
+        if name == "expectTrap" {
+            checkExpectTrapCall(args: args, ctx: &ctx)
+            return .void
+        }
+        guard args.count == 1 || args.count == 2 else {
+            ctx.diagnostics.append(
+                CheckDiagnostic(
+                    message: "'\(name)' expects 1 or 2 arguments (condition[, message]), got \(args.count)",
+                    functionName: ctx.fnName,
+                    code: "invalid-assertion-arity"
+                )
+            )
+            return .void
+        }
+        let condTy = checkExpr(args[0].value, ctx: &ctx)
+        if condTy != .bool {
+            ctx.diagnostics.append(
+                CheckDiagnostic(
+                    message: "'\(name)' condition must be 'bool', got '\(condTy)'",
+                    functionName: ctx.fnName,
+                    code: "invalid-assertion-condition"
+                )
+            )
+        }
+        if args.count == 2 {
+            let msgTy = checkExpr(args[1].value, ctx: &ctx)
+            if msgTy != .structType("Str") {
+                ctx.diagnostics.append(
+                    CheckDiagnostic(
+                        message: "'\(name)' message must be 'Str', got '\(msgTy)'",
+                        functionName: ctx.fnName,
+                        code: "invalid-assertion-message"
+                    )
+                )
+            }
+        }
+        return .void
+    }
+
+    private static func checkExpectTrapCall(args: [CallArg], ctx: inout FunctionContext) {
+        let blockArg: Expr
+        if args.count == 1 {
+            blockArg = args[0].value
+        } else if args.count == 2 {
+            let msgTy = checkExpr(args[0].value, ctx: &ctx)
+            if msgTy != .structType("Str") {
+                ctx.diagnostics.append(
+                    CheckDiagnostic(
+                        message: "'expectTrap' message must be 'Str', got '\(msgTy)'",
+                        functionName: ctx.fnName,
+                        code: "invalid-assertion-message"
+                    )
+                )
+            }
+            blockArg = args[1].value
+        } else {
+            ctx.diagnostics.append(
+                CheckDiagnostic(
+                    message: "'expectTrap' expects a trailing block closure (and optional 'Str' message)",
+                    functionName: ctx.fnName,
+                    code: "invalid-assertion-arity"
+                )
+            )
+            return
+        }
+        let body: BlockExpr
+        switch blockArg {
+            case .block(let b):
+                body = b
+            case .closure(let params, let b) where params.isEmpty:
+                body = b
+            default:
+                ctx.diagnostics.append(
+                    CheckDiagnostic(
+                        message: "'expectTrap' requires a zero-parameter closure block '{ ... }'",
+                        functionName: ctx.fnName,
+                        code: "invalid-assertion-condition"
+                    )
+                )
+                return
+        }
+        let savedEnv = ctx.env
+        let savedImmutable = ctx.immutableBindings
+        _ = checkBlock(body, ctx: &ctx)
+        ctx.env = savedEnv
+        ctx.immutableBindings = savedImmutable
+    }
+
+    private static func blockContainsTestAssertion(_ block: BlockExpr) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .expr(let e):
+                    if exprContainsTestAssertion(e) { return true }
+                case .forRange(let l):
+                    if blockContainsTestAssertion(l.body) { return true }
+                case .forIn(let l):
+                    if blockContainsTestAssertion(l.body) { return true }
+                case .forCond(let l):
+                    if blockContainsTestAssertion(l.body) { return true }
+                case .deferStmt(_, _, let b):
+                    if blockContainsTestAssertion(b) { return true }
+                default:
+                    break
+            }
+        }
+        return block.trailingExpr.map(exprContainsTestAssertion) ?? false
+    }
+
+    private static func exprContainsTestAssertion(_ expr: Expr) -> Bool {
+        switch expr {
+            case .call(.ident(let n), _, _) where n == "expect" || n == "require" || n == "expectTrap":
+                return true
+            case .ifExpr(_, let thenB, let elseB):
+                return blockContainsTestAssertion(thenB) || (elseB.map(blockContainsTestAssertion) ?? false)
+            case .doCatch(let body, _, let catchB):
+                return blockContainsTestAssertion(body) || blockContainsTestAssertion(catchB)
+            case .block(let b):
+                return blockContainsTestAssertion(b)
+            case .switchExpr(_, let arms):
+                return arms.contains { blockContainsTestAssertion($0.body) }
+            default:
+                return false
+        }
     }
 
     private static func blockAlwaysReturns(_ block: BlockExpr) -> Bool {

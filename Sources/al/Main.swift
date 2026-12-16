@@ -56,6 +56,7 @@ struct AlCLI {
         if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(inputTarget) {
             let sanitizeThread = parseSanitizeThread(args)
             let timeoutMs = parseTimeoutMs(args)
+            let checkLeaks = args.contains("--check-leaks")
             runDirectoryCommand(
                 cmd: cmd,
                 dirPath: inputTarget,
@@ -65,7 +66,8 @@ struct AlCLI {
                 allTargets: cmd == "check" && args.contains("--all-targets"),
                 targetFacts: resolveTarget(forCommand: cmd, args: args),
                 sanitizeThread: sanitizeThread,
-                timeoutMs: timeoutMs
+                timeoutMs: timeoutMs,
+                checkLeaks: checkLeaks
             )
             return
         }
@@ -191,7 +193,8 @@ struct AlCLI {
                 filter: optionValue(args, flag: "--filter"),
                 certifyRUP: certifyRUP,
                 sanitizeThread: sanitizeThread,
-                timeoutMs: parseTimeoutMs(args)
+                timeoutMs: parseTimeoutMs(args),
+                checkLeaks: args.contains("--check-leaks")
             )
             return
         }

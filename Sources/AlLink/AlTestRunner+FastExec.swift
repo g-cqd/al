@@ -59,18 +59,21 @@ extension AlTestRunner {
 
                 // Parse all tests that completed before any crash.
                 for line in taggedLines {
-                    let parts = line.dropFirst(prefix.count).split(separator: " ")
+                    let parts = line.dropFirst(prefix.count).split(separator: " ", maxSplits: 3)
                     guard parts.count >= 3, let idx = Int(parts[0]), idx >= startSlot, idx < cases.count else {
                         continue
                     }
                     let item = cases[idx].item
+                    let msgRaw =
+                        parts.count >= 4 ? String(parts[3]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
                     results[idx] = AlTestOutcome(
                         name: item.displayName,
                         passed: parts[1] == "PASS",
                         isSerialized: item.isSerialized,
                         isAsync: item.isAsync,
                         isThrows: item.isThrows,
-                        durationMicros: UInt64(parts[2]) ?? 0
+                        durationMicros: UInt64(parts[2]) ?? 0,
+                        failureMessage: msgRaw.isEmpty ? nil : msgRaw
                     )
                 }
 
@@ -123,12 +126,14 @@ extension AlTestRunner {
         ) -> (Int32, String)? {
             let needsPrintf = !llvmIR.contains("@printf(")
             let needsFflush = !llvmIR.contains("@fflush(")
+            let hasFailureMsgFn = llvmIR.contains("define ptr @__al_test_failure_message()")
             let passText = "\n\(sentinel) %d PASS %llu\n"
-            let failText = "\n\(sentinel) %d FAIL %llu\n"
+            let failText = hasFailureMsgFn ? "\n\(sentinel) %d FAIL %llu %s\n" : "\n\(sentinel) %d FAIL %llu\n"
             let passBytes = passText.utf8.count + 1
             let failBytes = failText.utf8.count + 1
             let passIR = "\\0A\(sentinel) %d PASS %llu\\0A\\00"
-            let failIR = "\\0A\(sentinel) %d FAIL %llu\\0A\\00"
+            let failIR =
+                hasFailureMsgFn ? "\\0A\(sentinel) %d FAIL %llu %s\\0A\\00" : "\\0A\(sentinel) %d FAIL %llu\\0A\\00"
             var harness = "\n@.al_orc_pass = private unnamed_addr constant [\(passBytes) x i8] c\"\(passIR)\"\n"
             harness += "@.al_orc_fail = private unnamed_addr constant [\(failBytes) x i8] c\"\(failIR)\"\n"
             if needsPrintf {
@@ -149,8 +154,22 @@ extension AlTestRunner {
                 harness += "  %t1_\(i) = call i64 @clock_gettime_nsec_np(i32 6)\n"
                 harness += "  %dt_\(i) = sub i64 %t1_\(i), %t0_\(i)\n"
                 harness += "  %us_\(i) = udiv i64 %dt_\(i), 1000\n"
-                harness += "  %fmt_\(i) = select i1 %ok_\(i), ptr @.al_orc_pass, ptr @.al_orc_fail\n"
-                harness += "  %_p_\(i) = call i32 (ptr, ...) @printf(ptr %fmt_\(i), i32 \(slotIdx), i64 %us_\(i))\n"
+                if hasFailureMsgFn {
+                    harness += "  %msg_\(i) = call ptr @__al_test_failure_message()\n"
+                    harness += "  br i1 %ok_\(i), label %pass_\(i), label %fail_\(i)\n"
+                    harness += "pass_\(i):\n"
+                    harness +=
+                        "  %_pp_\(i) = call i32 (ptr, ...) @printf(ptr @.al_orc_pass, i32 \(slotIdx), i64 %us_\(i))\n"
+                    harness += "  br label %after_\(i)\n"
+                    harness += "fail_\(i):\n"
+                    harness +=
+                        "  %_pf_\(i) = call i32 (ptr, ...) @printf(ptr @.al_orc_fail, i32 \(slotIdx), i64 %us_\(i), ptr %msg_\(i))\n"
+                    harness += "  br label %after_\(i)\n"
+                    harness += "after_\(i):\n"
+                } else {
+                    harness += "  %fmt_\(i) = select i1 %ok_\(i), ptr @.al_orc_pass, ptr @.al_orc_fail\n"
+                    harness += "  %_p_\(i) = call i32 (ptr, ...) @printf(ptr %fmt_\(i), i32 \(slotIdx), i64 %us_\(i))\n"
+                }
                 harness += "  %_f_\(i) = call i32 @fflush(ptr null)\n"
             }
             harness += "  ret i32 0\n}\n"

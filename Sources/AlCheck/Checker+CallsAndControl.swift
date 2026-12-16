@@ -302,6 +302,9 @@ extension Checker {
         if let reflectTy = checkReflectCall(callee: callee, args: args, ctx: &ctx) {
             return reflectTy
         }
+        if let assertTy = checkTestAssertionCall(callee: callee, args: args, ctx: &ctx) {
+            return assertTy
+        }
         if case .ident = callee {
             // Bare function/constructor call: validated by `checkKnownCalleeAndArity` below.
         } else {

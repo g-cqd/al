@@ -454,7 +454,13 @@ extension LLVMEmitter {
         }
         if ["free", "free_u32", "free_f32", "free_u64", "free_i64", "free_f64"].contains(method) {
             ir.runtime.needsHeapAlloc = true
-            ir.emit("call void @free(ptr \(heapPtr))")
+            if ir.checkLeaks {
+                ir.runtime.needsTestRuntime = true
+                ir.runtime.needsTestLeakCheck = true
+                ir.emit("call void @__al_test_free(ptr \(heapPtr))")
+            } else {
+                ir.emit("call void @free(ptr \(heapPtr))")
+            }
             return "0"
         }
         if method == "munmap" || method == "munmap_u64" {

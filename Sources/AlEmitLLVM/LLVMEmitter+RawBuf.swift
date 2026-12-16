@@ -39,14 +39,7 @@ extension LLVMEmitter {
                     into: &ir
                 )
             case "alloc":
-                guard let nExpr = args.first?.value else { return "0" }
-                ir.runtime.needsHeapAlloc = true
-                let bytes = emitRawU64(nExpr, into: &ir)
-                let ptr = ir.fresh("rb_ptr")
-                let asInt = ir.fresh("rb_i")
-                ir.emit("\(ptr) = call ptr @calloc(i64 \(bytes), i64 1)")
-                ir.emit("\(asInt) = ptrtoint ptr \(ptr) to i64")
-                return asInt
+                return emitRawAlloc(args: args, into: &ir)
             case "realloc":
                 guard args.count >= 2 else { return "0" }
                 ir.runtime.needsRealloc = true
@@ -58,11 +51,7 @@ extension LLVMEmitter {
                 ir.emit("\(asInt) = ptrtoint ptr \(next) to i64")
                 return asInt
             case "free":
-                guard let pExpr = args.first?.value else { return "0" }
-                ir.runtime.needsHeapAlloc = true
-                let ptr = emitRawPtr(pExpr, into: &ir)
-                ir.emit("call void @free(ptr \(ptr))")
-                return "0"
+                return emitRawFree(args: args, into: &ir)
             case "load_u8": return emitRawLoad(args: args, elemIR: "i8", align: 1, into: &ir)
             case "load_u64": return emitRawLoad(args: args, elemIR: "i64", align: 8, into: &ir)
             case "atomic_load_u64": return emitRawAtomicLoadU64(args: args, into: &ir)
@@ -213,6 +202,37 @@ extension LLVMEmitter {
         let gep = ir.fresh("rb_sp")
         ir.emit("\(gep) = getelementptr inbounds \(elemIR), ptr \(ptr), i64 \(idx)")
         ir.emit("store \(elemIR) \(v), ptr \(gep), align \(align)")
+        return "0"
+    }
+
+    private static func emitRawAlloc(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard let nExpr = args.first?.value else { return "0" }
+        ir.runtime.needsHeapAlloc = true
+        let bytes = emitRawU64(nExpr, into: &ir)
+        let ptr = ir.fresh("rb_ptr")
+        let asInt = ir.fresh("rb_i")
+        if ir.checkLeaks {
+            ir.runtime.needsTestRuntime = true
+            ir.runtime.needsTestLeakCheck = true
+            ir.emit("\(ptr) = call ptr @__al_test_alloc(i64 \(bytes), i64 1)")
+        } else {
+            ir.emit("\(ptr) = call ptr @calloc(i64 \(bytes), i64 1)")
+        }
+        ir.emit("\(asInt) = ptrtoint ptr \(ptr) to i64")
+        return asInt
+    }
+
+    private static func emitRawFree(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard let pExpr = args.first?.value else { return "0" }
+        ir.runtime.needsHeapAlloc = true
+        let ptr = emitRawPtr(pExpr, into: &ir)
+        if ir.checkLeaks {
+            ir.runtime.needsTestRuntime = true
+            ir.runtime.needsTestLeakCheck = true
+            ir.emit("call void @__al_test_free(ptr \(ptr))")
+        } else {
+            ir.emit("call void @free(ptr \(ptr))")
+        }
         return "0"
     }
 

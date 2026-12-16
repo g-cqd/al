@@ -60,7 +60,8 @@ public enum AlTestRunner {
         _ checked: CheckedModule,
         filter: String? = nil,
         sanitizeThread: Bool = false,
-        timeoutMs: Int? = nil
+        timeoutMs: Int? = nil,
+        checkLeaks: Bool = false
     ) throws(LinkError) -> [AlTestOutcome] {
         let allCases = collectCases(from: checked.module)
         let indexedCases: [(origIndex: Int, item: FlattenedCase)]
@@ -74,7 +75,12 @@ public enum AlTestRunner {
         }
         guard !indexedCases.isEmpty else { return [] }
 
-        let llvmIR = LLVMEmitter.emit(checked, sanitizeThread: sanitizeThread)
+        let llvmIR = LLVMEmitter.emit(
+            checked,
+            sanitizeThread: sanitizeThread,
+            forTestRunner: true,
+            checkLeaks: checkLeaks
+        )
         let cases = indexedCases.map(\.item)
         let sentinel = "__AL_TEST_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))__"
 
@@ -105,8 +111,7 @@ public enum AlTestRunner {
             indexedCases: indexedCases,
             cases: cases,
             sentinel: sentinel,
-            sanitizeThread: sanitizeThread,
-            timeoutMs: timeoutMs ?? 30_000
+            options: (sanitizeThread, timeoutMs ?? 30_000, checkLeaks)
         )
     }
 
@@ -115,15 +120,16 @@ public enum AlTestRunner {
         indexedCases: [(origIndex: Int, item: FlattenedCase)],
         cases: [FlattenedCase],
         sentinel: String,
-        sanitizeThread: Bool,
-        timeoutMs: Int
+        options: (sanitizeThread: Bool, timeoutMs: Int, checkLeaks: Bool)
     ) throws(LinkError) -> [AlTestOutcome] {
+        let (sanitizeThread, timeoutMs, checkLeaks) = options
         let driverC =
             sanitizeThread
-            ? buildTsanDriverC(cases: indexedCases)
+            ? buildTsanDriverC(cases: indexedCases, forceSerialized: checkLeaks)
             : buildForkDriverC(cases: indexedCases)
+        let modeTag = (sanitizeThread ? "tsan" : "fork") + (checkLeaks ? "+leaks" : "")
         let cacheKey = computeSuiteDigest(
-            llvmIR: sanitizeThread ? "tsan\0" + llvmIR : "fork\0" + llvmIR,
+            llvmIR: "\(modeTag)\0" + llvmIR,
             driverC: driverC
         )
         let cacheDir = testBinCacheDir()
@@ -263,7 +269,8 @@ public enum AlTestRunner {
             guard parts.count >= 3, let idx = Int(parts[0]) else { continue }
             let statusWord = String(parts[1])
             let micros = UInt64(parts[2]) ?? 0
-            let extra = parts.count >= 4 ? String(parts[3]) : nil
+            let extraRaw = parts.count >= 4 ? String(parts[3]).trimmingCharacters(in: .whitespacesAndNewlines) : ""
+            let extra: String? = extraRaw.isEmpty ? nil : extraRaw
             switch statusWord {
                 case "PASS":
                     parsed[idx] = (true, micros, nil)

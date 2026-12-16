@@ -279,6 +279,9 @@ extension LLVMEmitter {
         args: [CallArg],
         into ir: inout IRBuilder
     ) -> String? {
+        if let testAssert = tryEmitTestAssertionCall(callee: callee, args: args, into: &ir) {
+            return testAssert
+        }
         if case .member(.ident("reflect"), let rfn) = callee,
             rfn == "declassify" || rfn == "endorse", let first = args.first
         {

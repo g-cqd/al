@@ -5,6 +5,7 @@ extension LLVMEmitter {
     static func emitTestFunctions(_ test: TestDecl, ctx: inout EmitContext) -> String {
         let declIdx = ctx.testDeclIdx
         ctx.testDeclIdx += 1
+        ctx.runtime.needsTestRuntime = true
 
         var out = ""
         let sig = FunctionSignature(params: [], returnType: .bool)
@@ -27,18 +28,35 @@ extension LLVMEmitter {
             bodies = [test.body]
         }
         for body in bodies {
+            let isVoidBody = isVoidTestBody(body)
+            let normalizedBody: BlockExpr =
+                if isVoidBody {
+                    BlockExpr(
+                        statements: body.statements + (body.trailingExpr.map { [Stmt.expr($0)] } ?? []),
+                        trailingExpr: .boolLit(true)
+                    )
+                } else {
+                    body
+                }
             let effectiveBody: BlockExpr =
                 if test.isThrows {
                     BlockExpr(
                         statements: [],
                         trailingExpr: .doCatch(
-                            body: body,
+                            body: normalizedBody,
                             errorBinding: nil,
-                            catchBody: BlockExpr(statements: [], trailingExpr: .boolLit(false))
+                            catchBody: BlockExpr(
+                                statements: [],
+                                trailingExpr: .call(
+                                    callee: .ident("__al_test_fail_uncaught"),
+                                    genericArgs: [],
+                                    args: []
+                                )
+                            )
                         )
                     )
                 } else {
-                    body
+                    normalizedBody
                 }
             let synth = FunctionDecl(
                 isPublic: true,
@@ -50,10 +68,85 @@ extension LLVMEmitter {
                 spec: nil,
                 body: effectiveBody
             )
-            out += emitFunction(synth, symbolName: nil, enclosingType: nil, sig: sig, ctx: &ctx) + "\n"
+            out += emitTestFunctionBody(synth, sig: sig, ctx: &ctx) + "\n"
             ctx.testIdx += 1
         }
         return out
+    }
+
+    private static func emitTestFunctionBody(
+        _ fn: FunctionDecl,
+        sig: FunctionSignature,
+        ctx: inout EmitContext
+    ) -> String {
+        let spec = FunctionEmitSpec(
+            symbolName: fn.name,
+            enclosingType: nil,
+            sig: sig,
+            forceSchemaSafe: false,
+            forceInternalLinkage: false,
+            isLinkOnceODR: false
+        )
+        var (ir, dbgTag) = makeFunctionIRBuilder(fn: fn, spec: spec, ctx: &ctx)
+        ir.isTestFunction = true
+        ir.runtime.needsTestRuntime = true
+        ir.emit("call void @__al_test_reset()")
+        if ir.checkLeaks {
+            ir.runtime.needsHeapAlloc = true
+            ir.runtime.needsTestLeakCheck = true
+            ir.emit("call void @__al_test_reset_leaks()")
+        }
+        let resultVal = emitBlock(fn.body, targetType: .bool, fnReturnType: .bool, into: &ir)
+        if !ir.terminated {
+            let coerced = coerceValue(
+                resultVal,
+                from: inferTrailingType(fn.body, ir: ir, fallback: .bool),
+                to: .bool,
+                into: &ir
+            )
+            emitReturnSuccess(value: coerced, into: &ir)
+        }
+        ctx.pool = ir.stringPool
+        ctx.runtime = ir.runtime
+        let tsanAttr = ctx.sanitizeThread ? " sanitize_thread" : ""
+        let linkage = ctx.platform == .linuxX86_64 ? "dso_local " : ""
+        var out =
+            "define \(linkage)noundef zeroext i1 @\(fn.name)() local_unnamed_addr nounwind\(tsanAttr)\(dbgTag) {\n"
+        out += "__al_entry:\n"
+        if !ir.entryAllocas.isEmpty {
+            out += ir.entryAllocas.joined(separator: "\n") + "\n"
+        }
+        out += ir.lines.joined(separator: "\n") + "\n}\n"
+        return out
+    }
+
+    private static func isVoidTestBody(_ body: BlockExpr) -> Bool {
+        guard let trailing = body.trailingExpr else {
+            return !blockEndsWithExplicitReturn(body)
+        }
+        if case .call(.ident(let name), _, _) = trailing,
+            name == "expect" || name == "require" || name == "expectTrap"
+        {
+            return true
+        }
+        if case .ifExpr(_, _, let elseB) = trailing, elseB == nil {
+            return true
+        }
+        return false
+    }
+
+    private static func blockEndsWithExplicitReturn(_ block: BlockExpr) -> Bool {
+        if let last = block.statements.last {
+            switch last {
+                case .returnStmt(let expr):
+                    return expr != nil
+                case .expr(.ifExpr(_, let thenB, let elseB?)):
+                    return blockEndsWithExplicitReturn(thenB) && blockEndsWithExplicitReturn(elseB)
+                default:
+                    break
+            }
+        }
+        return false
     }
 
     private static func resolveTestParamTypeExpr(

@@ -23,7 +23,8 @@ extension AlCLI {
         filter: String? = nil,
         certifyRUP: Bool = false,
         sanitizeThread: Bool = false,
-        timeoutMs: Int? = nil
+        timeoutMs: Int? = nil,
+        checkLeaks: Bool = false
     ) throws {
         let report = Verifier.verify(checked, certifyRUP: certifyRUP)
         guard report.allProven && (!certifyRUP || report.allRUPCertified) else {
@@ -34,7 +35,8 @@ extension AlCLI {
             checked,
             filter: filter,
             sanitizeThread: sanitizeThread,
-            timeoutMs: timeoutMs
+            timeoutMs: timeoutMs,
+            checkLeaks: checkLeaks
         )
         let docOutcomes = runDocExamples(
             source: source,
@@ -101,7 +103,8 @@ extension AlCLI {
         allTargets: Bool = false,
         targetFacts: TargetFacts = .host,
         sanitizeThread: Bool = false,
-        timeoutMs: Int? = nil
+        timeoutMs: Int? = nil,
+        checkLeaks: Bool = false
     ) {
         let files = collectAlFiles(in: dirPath)
         guard !files.isEmpty else { return }
@@ -117,7 +120,8 @@ extension AlCLI {
                 allTargets: allTargets,
                 targetFacts: targetFacts,
                 sanitizeThread: sanitizeThread,
-                timeoutMs: timeoutMs
+                timeoutMs: timeoutMs,
+                checkLeaks: checkLeaks
             )
             box.set(idx, outcome)
         }
@@ -215,7 +219,8 @@ extension AlCLI {
         allTargets: Bool,
         targetFacts: TargetFacts,
         sanitizeThread: Bool = false,
-        timeoutMs: Int? = nil
+        timeoutMs: Int? = nil,
+        checkLeaks: Bool = false
     ) -> DirectoryFileOutcome {
         var out = DirectoryFileOutcome()
         guard let source = try? String(contentsOfFile: file, encoding: .utf8) else { return out }
@@ -275,7 +280,8 @@ extension AlCLI {
                 checked,
                 filter: filter,
                 sanitizeThread: sanitizeThread,
-                timeoutMs: timeoutMs
+                timeoutMs: timeoutMs,
+                checkLeaks: checkLeaks
             )
             appendTestOutcomes(outcomes, file: file, into: &out)
             let docOutcomes = runDocExamples(

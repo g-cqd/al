@@ -24,6 +24,9 @@ extension LLVMEmitter {
         var needsOSVersionRuntime: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
+        var needsTestRuntime: Bool = false
+        var needsTestTrapRuntime: Bool = false
+        var needsTestLeakCheck: Bool = false
         var overflowIntrinsics: Set<String> = []
         var simdIntrinsics: Set<String> = []
         var simdHelpers: [String: String] = [:]
@@ -36,7 +39,8 @@ extension LLVMEmitter {
     static func emitRuntimeHeader(
         _ reqs: RuntimeRequirements,
         platform: TargetPlatform = .host,
-        sanitizeThread: Bool = false
+        sanitizeThread: Bool = false,
+        nativeFns: Set<String> = []
     ) -> String {
         var out = ""
         if !reqs.workerTypeDefs.isEmpty {
@@ -45,6 +49,7 @@ extension LLVMEmitter {
         out += emitSyncExterns(reqs, platform: platform, sanitizeThread: sanitizeThread)
         out += emitMemoryAndTimingExterns(reqs, platform: platform, sanitizeThread: sanitizeThread)
         out += emitObjCHeader(reqs.needsObjC)
+        out += emitTestRuntimeHelpers(reqs, nativeFns: nativeFns)
         if !reqs.overflowIntrinsics.isEmpty {
             out += reqs.overflowIntrinsics.sorted().joined(separator: "\n") + "\n\n"
         }
