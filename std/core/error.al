@@ -29,13 +29,12 @@ pub struct CheckedMath: Sendable {
     /// ```
     ///
     /// @param a Unsigned 64-bit dividend.
-    /// @param b Unsigned 64-bit divisor (must be non-zero).
+    /// @param b Unsigned 64-bit divisor; zero throws instead of trapping.
     /// @returns Exact integer quotient `a / b`.
     /// @throws MathError [[MathError.divisionByZero]] when `b == 0`.
     /// @see CheckedMath.divideTwice
     pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
     spec {
-        requires b != 0
         ensures  result == a / b
     } {
         if b == 0 {
@@ -47,10 +46,11 @@ pub struct CheckedMath: Sendable {
     /// Chains two throwing divisions, executing `defer` on every exit and `defer(on_error)` ONLY on throw.
     pub fun divideTwice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
     spec {
-        requires b != 0 && c != 0 && stats.count >= 2
+        requires stats.count >= 2
     } {
         defer { stats[0] = stats[0] +% 1 }
         defer(on_error) { stats[1] = stats[1] +% 1 }
+        if b == 0 || c == 0 { throw .divisionByZero }
         let q1: u64 = try CheckedMath.divide(a, by: b)
         let q2: u64 = try CheckedMath.divide(q1, by: c)
         q2
@@ -58,9 +58,7 @@ pub struct CheckedMath: Sendable {
 
     /// Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
     pub fun elementAt(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
-    spec {
-        requires idx < xs.count
-    } {
+    {
         if idx >= xs.count {
             throw .outOfBounds(idx)
         }
@@ -69,9 +67,7 @@ pub struct CheckedMath: Sendable {
 
     /// Sums two elements using `try` propagation.
     pub fun sumPair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
-    spec {
-        requires i < xs.count && j < xs.count
-    } {
+    {
         let a: u64 = try CheckedMath.elementAt(xs, at: i)
         let b: u64 = try CheckedMath.elementAt(xs, at: j)
         a +% b
