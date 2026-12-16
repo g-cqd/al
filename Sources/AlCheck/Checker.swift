@@ -504,10 +504,12 @@ extension Checker {
             if param.isGhost {
                 ctx.ghostBindings.insert(param.name)
             }
-            if param.mode != .mut, param.mode != .out {
-                ctx.immutableBindings.insert(param.name)
-            } else {
+            if param.mode == .mut || param.mode == .out {
                 ctx.mutParamNames.insert(param.name)
+            } else if param.mode != .move {
+                // An owned (`consuming` / `move`) parameter or receiver is the callee's own copy: like Swift's SE-0377
+                // it may be written locally; the caller can't observe it and linear obligations still apply.
+                ctx.immutableBindings.insert(param.name)
             }
             registerLinearParameter(param, type: ty, ctx: &ctx)
         }

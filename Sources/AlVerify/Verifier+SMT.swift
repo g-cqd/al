@@ -374,17 +374,15 @@ extension Verifier {
         targetType: AlType
     ) {
         guard case .memberAssign(let target, let field, let op, let val) = stmt else { return }
-        if let owner = resolveStructOwner(name: target, env: env, ctx: ctx),
-            let setterEntry = ctx.functions["\(owner).__set_\(field)"]
-        {
+        if let place = computedSetterPlace(target: target, field: field, env: env, ctx: ctx) {
             lowerComputedSetter(
                 ComputedSetterRequest(
-                    target: target,
-                    owner: owner,
-                    field: field,
+                    target: place.base,
+                    owner: place.owner,
+                    field: place.property,
                     op: op,
                     val: val,
-                    entry: setterEntry
+                    entry: place.entry
                 ),
                 env: &env,
                 ctx: &ctx

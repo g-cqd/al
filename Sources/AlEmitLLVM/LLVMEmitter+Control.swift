@@ -455,7 +455,21 @@ extension LLVMEmitter {
         var curTypeName = rootTypeName
         var curFieldType: AlType = .structType(rootTypeName)
         var firstFieldIdx: Int?
-        for seg in segments {
+        for (step, seg) in segments.enumerated() {
+            if step == segments.count - 1, ir.structLayouts[curTypeName]?.fieldIndex(seg) == nil,
+                ir.fnSigs["\(curTypeName).__set_\(seg)"] != nil
+            {
+                // `base.path.prop = v`: call the setter on the address of `base.path`, never on a copy.
+                emitPropertySetterAssign(
+                    receiverPtr: curPtr,
+                    typeName: curTypeName,
+                    fieldName: seg,
+                    op: op,
+                    val: val,
+                    into: &ir
+                )
+                return
+            }
             guard let layout = ir.structLayouts[curTypeName],
                 let idx = layout.fieldIndex(seg),
                 isConcreteStruct(curTypeName, layouts: ir.structLayouts)
@@ -504,31 +518,5 @@ extension LLVMEmitter {
                 into: &ir
             )
         }
-    }
-
-    static func emitPropertySetterAssign(
-        slot: LocalSlot,
-        typeName: String,
-        fieldName: String,
-        op: AssignOp,
-        val: Expr,
-        into ir: inout IRBuilder
-    ) {
-        guard let setterSig = ir.fnSigs["\(typeName).__set_\(fieldName)"] else { return }
-        let valTy = setterSig.params.count >= 2 ? setterSig.params[1] : .i32
-        let valIR = llvmType(valTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-        let rawRhs = emitExpr(val, hint: valTy, into: &ir)
-        let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: valTy), to: valTy, into: &ir)
-        let finalVal: String
-        if op == .set {
-            finalVal = rhs
-        } else {
-            let getSym = mangleSymbol("\(typeName).__get_\(fieldName)")
-            let cur = ir.fresh("pcur")
-            ir.emit("\(cur) = call \(valIR) @\(getSym)(ptr \(slot.irName))")
-            finalVal = emitCompoundAssignValue(op: op, type: valTy, lhs: cur, rhs: rhs, into: &ir)
-        }
-        let setSym = mangleSymbol("\(typeName).__set_\(fieldName)")
-        ir.emit("call void @\(setSym)(ptr \(slot.irName), \(valIR) \(finalVal))")
     }
 }

@@ -1,0 +1,108 @@
+import AlCheck
+import AlLink
+import AlParse
+import AlVerify
+import Testing
+
+@Suite("Family 1 computed-property places and owned receivers (RT-66)")
+struct Family1PropertyPlaceTests {
+    private static let types = """
+        mod p_rt66_places
+        pub struct R {
+            pub var w: i64
+            pub var dbl: i64 {
+                get { self.w *% 2 }
+                set { self.w = newValue / 2 }
+            }
+            pub var half: i64 { self.w / 2 }
+        }
+        pub struct O {
+            pub var r: R
+            pub mutating fun setInner() { self.r.dbl = 10 }
+        }
+        pub struct S {
+            pub var v: i64
+            pub consuming fun bumped() -> i64 {
+                self.v = self.v +% 5
+                self.v
+            }
+        }
+        pub fun tripled(_ s: consuming S) -> i64 {
+            s.v = s.v *% 3
+            s.v
+        }
+
+        """
+
+    private func check(_ body: String) throws -> CheckedModule {
+        Checker.check(try Parser.parse(Self.types + body))
+    }
+
+    @Test("a setter on a nested place writes through the place, and the verifier proves the result")
+    func nestedPlaceSetterWritesBack() throws {
+        let checked = try check(
+            """
+            pub fun f() -> i64 spec { ensures result == 5 } {
+                var o: O = O(r: R(w: 1))
+                o.r.dbl = 10
+                o.r.w
+            }
+            pub fun g() -> i64 spec { ensures result == 6 } {
+                var o: O = O(r: R(w: 1))
+                o.r.dbl += 10
+                o.r.w
+            }
+            test "nested setters" {
+                var o: O = O(r: R(w: 1))
+                o.setInner()
+                f() == 5 && g() == 6 && o.r.w == 5
+            }
+            """
+        )
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.receipts.contains { $0.functionName == "f" && $0.status == .proven })
+        #expect(report.receipts.contains { $0.functionName == "g" && $0.status == .proven })
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
+    }
+
+    @Test("owned receivers and consuming parameters may be written locally (SE-0377)")
+    func ownedReceiversAreWritable() throws {
+        let checked = try check(
+            """
+            test "owned writes" {
+                let a: S = S(v: 1)
+                let b: S = S(v: 2)
+                var c: S = S(v: 7)
+                a.bumped() == 6 && tripled(consume b) == 6 && tripled(c) == 21 && c.v == 7
+            }
+            """
+        )
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
+    }
+
+    @Test(
+        "computed properties are not methods, read-only ones are not places, and copies are not written through",
+        arguments: [
+            ("o.r.half = 3", "read-only computed property 'R.half'"),
+            ("let k: i64 = o.r.dbl()", "'dbl' is a property of 'R', not a method"),
+            ("o.r.dbl(5)", "'dbl' is a property of 'R', not a method")
+        ]
+    )
+    func rejectsPropertyMisuse(statement: String, expected: String) throws {
+        let checked = try check(
+            """
+            pub fun f() -> i64 {
+                var o: O = O(r: R(w: 4))
+                \(statement)
+                o.r.w
+            }
+            """
+        )
+        let messages = checked.diagnostics.map(\.message)
+        #expect(messages.contains { $0.contains(expected) }, "diagnostics: \(messages)")
+    }
+}

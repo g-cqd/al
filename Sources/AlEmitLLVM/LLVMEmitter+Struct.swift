@@ -400,7 +400,7 @@ extension LLVMEmitter {
             ir.fnSigs["\(typeName).__set_\(fieldName)"] != nil
         {
             emitPropertySetterAssign(
-                slot: slot,
+                receiverPtr: slot.irName,
                 typeName: typeName,
                 fieldName: fieldName,
                 op: op,

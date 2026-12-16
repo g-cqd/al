@@ -103,6 +103,7 @@ extension Checker {
                 {
                     return (nil, "\(owner).\(methodName)")
                 }
+                if let misuse = rejectPropertyCall(ctx.env[baseName], methodName, ctx: &ctx) { return (misuse, nil) }
                 return (nil, "\(baseName).\(methodName)")
             case .member(let baseExpr, let methodName):
                 return resolveChainedMemberCallee(
@@ -152,6 +153,7 @@ extension Checker {
         if case .enumType(let owner) = bTy.unwrappedSecret, ctx.fnSigs["\(owner).\(methodName)"] != nil {
             return (nil, "\(owner).\(methodName)")
         }
+        if let property = rejectPropertyCall(bTy, methodName, ctx: &ctx) { return (property, nil) }
         return (nil, nil)
     }
 

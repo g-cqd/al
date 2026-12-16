@@ -392,6 +392,13 @@ extension Checker {
                 }
                 curTy = fInfo.type
             } else if let setterSig = ctx.fnSigs["\(owner).__set_\(seg)"] {
+                // A computed property yields a copy: it can only be the last step of a written place.
+                guard depth == segments.count - 1 else {
+                    ctx.error(
+                        "cannot write through computed property '\(owner).\(seg)': it returns a copy, not a place"
+                    )
+                    return nil
+                }
                 rejectActorStateAccess(
                     typeName: owner,
                     field: seg,
@@ -399,7 +406,14 @@ extension Checker {
                     onSelf: depth == 1 && root == "self",
                     ctx: &ctx
                 )
+                for accessor in ["\(owner).__set_\(seg)", "\(owner).__get_\(seg)"] where ctx.fnSigs[accessor] != nil {
+                    ctx.resolvedCallees.insert(accessor)
+                    if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(accessor) }
+                }
                 curTy = setterSig.params.count >= 2 ? setterSig.params[1] : .void
+            } else if ctx.fnSigs["\(owner).__get_\(seg)"] != nil {
+                ctx.error("cannot assign to read-only computed property '\(owner).\(seg)'")
+                return nil
             } else {
                 return nil
             }
