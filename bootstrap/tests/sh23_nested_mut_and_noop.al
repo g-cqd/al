@@ -23,6 +23,15 @@ pub struct OuterHolder {
     }
 }
 
+pub struct TopWrapper {
+    pub var holder: OuterHolder
+    pub var id: u32
+
+    pub fun deepBump(mut self, delta: i64) -> i64 {
+        self.holder.counter.bump(delta: delta)
+    }
+}
+
 pub enum ColorMode {
     case auto
     case vivid
@@ -57,6 +66,18 @@ suite "Slice 5n: Nested mut self, Noop Closures, Scoped Enum & Float Underscores
         expect(holder.counter.value == 16)
         expect(holder.tag == 7)
         expect(holder.counter.scale > 0.0 && holder.counter.scale < 0.000_01)
+    }
+
+    test "2-level nested mut self field call writes back through parent chain" {
+        var top: TopWrapper = TopWrapper(
+            holder: OuterHolder(counter: InnerCounter(value: 100, scale: 1.0), tag: 2),
+            id: 9
+        )
+        let r: i64 = top.deepBump(delta: 3)
+        expect(r == 103)
+        expect(top.holder.counter.value == 103)
+        expect(top.holder.tag == 2)
+        expect(top.id == 9)
     }
 
     test "trailing empty {} and { return } callbacks invoke safely as real fn pointers" {

@@ -434,6 +434,21 @@ struct TestAssertionFrameworkTests {
         )
         #expect(!reqInTrap.isValid)
         #expect(reqInTrap.diagnostics.contains { $0.code == "require-in-detached-code" })
+
+        // RT-56 MEDIUM-1: zero-param let-bound `{ ... }` closure is also rejected as detached code
+        let reqInLetClosure = try checkSource(
+            """
+            mod rt56_let_closure
+            test "require in let-bound void closure" {
+                let f: () -> void = {
+                    require(false, "cl_void")
+                }
+                f()
+            }
+            """
+        )
+        #expect(!reqInLetClosure.isValid)
+        #expect(reqInLetClosure.diagnostics.contains { $0.code == "require-in-detached-code" })
     }
 
     @Test("std/testing/expect.al passes check, verify, and all native tests")

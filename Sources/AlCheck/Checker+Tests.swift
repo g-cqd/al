@@ -137,13 +137,16 @@ extension Checker {
             return .void
         }
         if name == "require", let detached = ctx.detachedCode {
-            ctx.diagnostics.append(
-                CheckDiagnostic(
-                    message: "'require' cannot abort from inside \(detached.description); use 'expect' instead",
-                    functionName: ctx.fnName,
-                    code: "require-in-detached-code"
+            let msg = "'require' cannot abort from inside \(detached.description); use 'expect' instead"
+            if !ctx.diagnostics.contains(where: { $0.code == "require-in-detached-code" && $0.message == msg }) {
+                ctx.diagnostics.append(
+                    CheckDiagnostic(
+                        message: msg,
+                        functionName: ctx.fnName,
+                        code: "require-in-detached-code"
+                    )
                 )
-            )
+            }
             return .void
         }
         if name == "expectTrap" {

@@ -702,23 +702,62 @@ pub struct LlvmExprLower {
         raw
     }
 
+    private fun resolveNestedFieldChain(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        _ lvars: Span<u64>, recvN: u32, _ bst: Span<u32>, mut info: Span<u32>
+    ) -> bool {
+        var chain: Span<u32> = Span<u32>(stack: 8)
+        var depth: usize = 0
+        var cur: u32 = recvN
+        for AstArena.nodeKind(ast, cur) == AstKind.member() && depth < 8 limit 8 {
+            chain[depth] = AstArena.nodeToken(ast, cur)
+            depth = depth +% 1
+            cur = AstArena.nodeA(ast, cur)
+        }
+        if depth == 0 || AstArena.nodeKind(ast, cur) != AstKind.ident() { return false }
+        let rootTok: u32 = AstArena.nodeToken(ast, cur)
+        let rootOwner: u32 = LlvmObjOps.lvarOwner(src, tokens, rootTok, lvars, bst)
+        if rootOwner == 0xFFFF_FFFF { return false }
+        var prefH: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: rootOwner)
+        var totalOff: u32 = 0
+        var lastWid: u32 = 1
+        var step: usize = depth
+        for step > 0 limit 8 {
+            step = step -% 1
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: chain[step]))
+            if fs == 0xFFFF_FFFF { return false }
+            totalOff = totalOff +% SemaTable.symbolParameterCount(syms, fs)
+            lastWid = SemaTable.symbolFieldWordWidth(syms, fs)
+            if step > 0 {
+                prefH = SemaTable.symbolReturnOwnerHash(syms, fs)
+                if prefH == 0 { return false }
+            }
+        }
+        info[0] = rootTok
+        info[1] = totalOff
+        info[2] = lastWid
+        true
+    }
+
     private fun writeBackMutFieldReceiver(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, recvN: u32, tmpReg: u32, mut ir: Span<u64>, mut bst: Span<u32>
     ) {
         if tmpReg == 0 || AstArena.nodeKind(ast, recvN) != AstKind.member() { return }
-        let baseN: u32 = AstArena.nodeA(ast, recvN)
-        if AstArena.nodeKind(ast, baseN) != AstKind.ident() { return }
-        let btok: u32 = AstArena.nodeToken(ast, baseN)
-        let bslot: LlvmVal = LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst)
-        if bslot.ty.id != 6 && bslot.reg >= 0x10000 { return }
+        var info: Span<u32> = Span<u32>(stack: 4)
+        if !LlvmExprLower.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: recvN, bst, mut info) {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return
+        }
+        let bslot: LlvmVal = LlvmExprLower.lvarFind(src, tokens, info[0], lvars, bst)
+        if bslot.ty.id != 6 && bslot.reg >= 0x10000 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return
+        }
         let bptr: LlvmVal = LlvmVal(reg: bslot.reg & 0xFFFF, ty: LlvmTy.pointerType())
-        let bOwner: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
-        let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: bOwner, nameToken: AstArena.nodeToken(ast, recvN)))
-        if fs == 0xFFFF_FFFF { return }
         let updated: LlvmVal = LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: tmpReg, ty: LlvmTy.pointerType()), LlvmTy.userObject())
         let curObj: LlvmVal = LlvmBuilder.load(mut ir, mut bst, bptr, LlvmTy.userObject())
-        let nextObj: LlvmVal = LlvmObjOps.objectSetRange(mut ir, mut bst, curObj, fieldIndex: SemaTable.symbolParameterCount(syms, fs), width: SemaTable.symbolFieldWordWidth(syms, fs), updated)
+        let nextObj: LlvmVal = LlvmObjOps.objectSetRange(mut ir, mut bst, curObj, fieldIndex: info[1], width: info[2], updated)
         LlvmBuilder.store(mut ir, mut bst, nextObj, into: bptr, ty: LlvmTy.userObject())
     }
 

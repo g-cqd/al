@@ -178,6 +178,27 @@ extension Checker {
         }
     }
 
+    private static func checkBindingInit(
+        val: Expr,
+        declared: AlType?,
+        isAsyncLet: Bool,
+        ctx: inout FunctionContext
+    ) -> AlType {
+        if let decl = declared, case .fnType(let expParams, _) = decl.unwrappedSecret {
+            if case .closure(let cParams, let cBody) = val {
+                return checkClosureWithExpected(params: cParams, body: cBody, expectedParams: expParams, ctx: &ctx)
+            }
+            if case .block(let bBody) = val, expParams.isEmpty {
+                return checkClosureWithExpected(params: [], body: bBody, expectedParams: [], ctx: &ctx)
+            }
+        }
+        if isAsyncLet {
+            // The initializer runs on another task, concurrently with the rest of this function.
+            return checkDetached(.asyncLet, ctx: &ctx) { checkExpr(val, ctx: &$0) }
+        }
+        return checkExpr(val, ctx: &ctx)
+    }
+
     private static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
@@ -198,17 +219,7 @@ extension Checker {
         let declaredOpt = tyExpr.map {
             resolveType($0, linearTypes: ctx.linearTypes, enumNames: enumNames, fn: ctx.fnName, into: &ctx.diagnostics)
         }
-        let inferred: AlType
-        if case .closure(let cParams, let cBody) = val,
-            let decl = declaredOpt, case .fnType(let expParams, _) = decl.unwrappedSecret
-        {
-            inferred = checkClosureWithExpected(params: cParams, body: cBody, expectedParams: expParams, ctx: &ctx)
-        } else if isAsyncLet {
-            // The initializer runs on another task, concurrently with the rest of this function.
-            inferred = checkDetached(.asyncLet, ctx: &ctx) { checkExpr(val, ctx: &$0) }
-        } else {
-            inferred = checkExpr(val, ctx: &ctx)
-        }
+        let inferred = checkBindingInit(val: val, declared: declaredOpt, isAsyncLet: isAsyncLet, ctx: &ctx)
         if isAsyncLet {
             ctx.inAwait = prev
             ctx.concurrentOuterMutable = prevConcurrent

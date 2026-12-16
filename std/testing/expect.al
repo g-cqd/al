@@ -71,7 +71,9 @@ pub struct Expect {
 /// Tracks how many times an expected callback or event fired during a test and verifies exact or
 /// lower-bound satisfaction without sleeps or heap allocations.
 pub struct Confirmation {
+    /// Expected number of event confirmations required for satisfaction.
     pub let expectedCount: u64
+    /// Actual number of confirmations recorded so far.
     pub var actualCount: u64
 
     /// Creates a new confirmation expecting `expectedCount` invocations.
