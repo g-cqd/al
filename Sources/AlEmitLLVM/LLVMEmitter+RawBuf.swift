@@ -73,6 +73,17 @@ extension LLVMEmitter {
                 return emitRawStore(args: args, elemType: .u64, elemIR: "i64", align: 8, into: &ir)
             case "str_byte":
                 return emitRawStrByte(args: args, into: &ir)
+            case "tlsGet":
+                ir.runtime.needsThreadLocalSlot = true
+                let val = ir.fresh("tls_v")
+                ir.emit("\(val) = load i64, ptr @__al_tls_context_slot, align 8")
+                return val
+            case "tlsSet":
+                guard let vExpr = args.first?.value else { return "0" }
+                ir.runtime.needsThreadLocalSlot = true
+                let val = emitRawU64(vExpr, into: &ir)
+                ir.emit("store i64 \(val), ptr @__al_tls_context_slot, align 8")
+                return "0"
             case "argvAt", "pointerToU64", "u64ToPointer",
                 "call0", "call1", "call2", "call3", "call4", "call5", "call6", "call7":
                 return emitRawPureBridge(method: method, args: args, into: &ir)

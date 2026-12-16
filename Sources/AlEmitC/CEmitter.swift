@@ -29,6 +29,7 @@ public enum CEmitter {
         typedef struct { bool *ptr; size_t count; } al_span_bool;
         typedef struct { float *ptr; size_t count; } al_span_f32;
         typedef struct { double *ptr; size_t count; } al_span_f64;
+        static _Thread_local uint64_t __al_tls_context_slot = 0;
 
         static inline uint8_t al_u8_add_sat(uint8_t a, uint8_t b) { uint16_t s = (uint16_t)a + (uint16_t)b; return s > 255u ? 255u : (uint8_t)s; }
         static inline uint8_t al_u8_sub_sat(uint8_t a, uint8_t b) { return a < b ? 0u : (uint8_t)(a - b); }

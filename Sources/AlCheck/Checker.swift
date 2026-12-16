@@ -273,6 +273,7 @@ public enum Checker {
 
         checkResourceEffectContracts(
             module: desugaredModule,
+            localNames: localNames,
             specializedStructs: specializedStructs,
             specializedFunctions: specializedFunctions,
             resolvedCallEdges: callEdges,

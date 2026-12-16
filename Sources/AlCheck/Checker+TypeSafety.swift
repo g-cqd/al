@@ -428,6 +428,9 @@ extension Checker {
             return field.type
         }
         if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
+            let getterName = "\(typeName).__get_\(name)"
+            ctx.resolvedCallees.insert(getterName)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
             return getterSig.returnType
         }
         if ctx.structLayouts[typeName] != nil,

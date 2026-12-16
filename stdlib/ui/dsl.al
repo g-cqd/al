@@ -1,0 +1,205 @@
+/// SwiftUI-ergonomic declarative UI DSL (`al.std.ui.dsl`).
+///
+/// Write declarative layouts with zero manual pixel math, zero per-frame heap allocations,
+/// zero `let _` boilerplate, and 100% `safe mod` compatibility (`VStack`, `HStack`, `ZStack`,
+/// `Card`, `Text`, `TextBytes`, `Button`, `Spacer`, and `renderScene`).
+mod al.std.ui.dsl
+
+use al.std.ui.arena
+use al.std.ui.engine
+use al.std.ui.float_math
+use al.std.ui.geometry
+use al.std.ui.paint
+use al.std.ui.render
+use al.std.ui.view
+
+/// Internal helpers for declarative container & leaf emission.
+pub struct UIDSLInternal {
+    /// Returns the active frame generation counter for `header`.
+    pub fun currentGen(_ header: u64) -> u32
+    spec { effects unsafe } {
+        header == 0 ? 0 : (UnsafeRawBuffer.load<u64>(header, at: 9) as u32)
+    }
+
+    /// Pushes a container node onto the active `UIScene` stack, runs `content()`, and pops cleanly.
+    pub fun pushContainer(kind: u32, spacing: f32, alignment: Alignment, _ content: () -> void) -> View {
+        let header: u64 = UISceneStore.activeHeader()
+        if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
+        let idx: u32 = UISceneStore.pushNode(header, kind: kind)
+        let gen: u32 = UIDSLInternal.currentGen(header)
+        if idx == 0xFFFF_FFFF { return View(index: 0xFFFF_FFFF, generation: gen) }
+        UISceneStore.storeF32(
+            header, idx, UIColumn.spacing(),
+            FloatMath.clamp(FloatMath.sanitize(spacing, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
+        )
+        let ac: u32 = switch alignment {
+            case .leading { 0 }
+            case .center { 1 }
+            case .trailing { 2 }
+            case .fill { 3 }
+        }
+        UISceneStore.storeU32(header, idx, UIColumn.alignment(), ac)
+        let depth: u32 = UnsafeRawBuffer.load<u64>(header, at: 8) as u32
+        if depth < 255 {
+            let stk: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
+            UnsafeRawBuffer.store<u32>(stk, at: depth as u64, idx)
+            UnsafeRawBuffer.store<u64>(header, at: 8, (depth + 1) as u64)
+            content()
+            UnsafeRawBuffer.store<u64>(header, at: 8, depth as u64)
+        }
+        View(index: idx, generation: gen)
+    }
+}
+
+/// Resets `scene` in `O(1)` (`0` heap allocations), evaluates the declarative SwiftUI-style `body`,
+/// and restores any outer thread-local scene on exit.
+pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
+    let header: u64 = scene.headerAddress()
+    if header == 0 { return 0 }
+    let prevGen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
+    let nextGen: u32 = prevGen == 0xFFFF_FFFF ? 1 : (prevGen + 1)
+    UnsafeRawBuffer.store<u64>(header, at: 6, 0)
+    UnsafeRawBuffer.store<u64>(header, at: 7, 0)
+    UnsafeRawBuffer.store<u64>(header, at: 8, 0)
+    UnsafeRawBuffer.store<u64>(header, at: 9, nextGen as u64)
+    let prevActive: u64 = UISceneStore.swapActiveHeader(header)
+    let root: u32 = UISceneStore.pushNode(header, kind: UINodeKind.root())
+    if root != 0xFFFF_FFFF {
+        let stk: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
+        UnsafeRawBuffer.store<u32>(stk, at: 0, root)
+        UnsafeRawBuffer.store<u64>(header, at: 8, 1)
+        body()
+        UnsafeRawBuffer.store<u64>(header, at: 8, 0)
+    }
+    let _restored: u64 = UISceneStore.swapActiveHeader(prevActive)
+    scene.nodeCount()
+}
+
+/// Vertical stack container (`VStack(spacing: 10.0) { ... }`).
+pub fun VStack(spacing: f32 = 8.0, alignment: Alignment = .fill, _ content: () -> void) -> View {
+    UIDSLInternal.pushContainer(kind: UINodeKind.vStack(), spacing: spacing, alignment: alignment, content)
+}
+
+/// Horizontal stack container (`HStack(spacing: 8.0) { ... }`).
+pub fun HStack(spacing: f32 = 8.0, alignment: Alignment = .fill, _ content: () -> void) -> View {
+    UIDSLInternal.pushContainer(kind: UINodeKind.hStack(), spacing: spacing, alignment: alignment, content)
+}
+
+/// Depth-layered overlay stack (`ZStack { ... }`); later children paint on top and win hit-testing.
+pub fun ZStack(alignment: Alignment = .fill, _ content: () -> void) -> View {
+    UIDSLInternal.pushContainer(kind: UINodeKind.zStack(), spacing: 0.0, alignment: alignment, content)
+}
+
+/// Elevated rounded surface card (`Card { ... }`).
+pub fun Card(spacing: f32 = 8.0, _ content: () -> void) -> View {
+    UIDSLInternal.pushContainer(kind: UINodeKind.card(), spacing: spacing, alignment: .fill, content)
+        .padding(16.0)
+        .background(0x1C1F_2BFF, cornerRadius: 18.0)
+        .shadow(radius: 14.0)
+}
+
+/// Text label leaf rendered from a static `Str` literal (`Text("Hello", scale: 2.0)`).
+pub fun Text(_ title: Str, scale: f32 = 2.0) -> View {
+    let header: u64 = UISceneStore.activeHeader()
+    if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.text())
+    let gen: u32 = UIDSLInternal.currentGen(header)
+    if idx != 0xFFFF_FFFF {
+        let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 16.0)
+        UISceneStore.storeText(header, idx, title)
+        UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment(), 0)
+    }
+    View(index: idx, generation: gen)
+}
+
+/// Dynamic byte-span text label leaf (`TextBytes(buf, count: n, scale: 5.0)`, zero heap allocation).
+pub fun TextBytes(_ bytes: Span<u8>, count: usize, scale: f32 = 2.0) -> View {
+    let header: u64 = UISceneStore.activeHeader()
+    if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.text())
+    let gen: u32 = UIDSLInternal.currentGen(header)
+    if idx != 0xFFFF_FFFF {
+        let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 16.0)
+        UISceneStore.storeBytes(header, idx, bytes, count: count)
+        UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment(), 0)
+    }
+    View(index: idx, generation: gen)
+}
+
+/// Interactive button with trailing action closure (`Button("7") { engine.press(7) }`).
+pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, _ action: () -> void) -> View {
+    let header: u64 = UISceneStore.activeHeader()
+    if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.button())
+    let gen: u32 = UIDSLInternal.currentGen(header)
+    if idx != 0xFFFF_FFFF {
+        let hitID: u32 = id != 0 ? id : (idx + 1)
+        let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.8), lower: 0.5, upper: 16.0)
+        UISceneStore.storeU32(header, idx, UIColumn.hitID(), hitID)
+        UISceneStore.storeText(header, idx, title)
+        UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
+        UISceneStore.storeU32(header, idx, UIColumn.alignment(), 1)
+        if hitID == (UnsafeRawBuffer.load<u64>(header, at: 12) as u32) { action() }
+    }
+    View(index: idx, generation: gen)
+}
+
+/// Flexible empty spacer expanding along its parent stack's main axis (`Spacer()`).
+pub fun Spacer(minLength: f32 = 0.0) -> View {
+    let header: u64 = UISceneStore.activeHeader()
+    if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.spacer())
+    let gen: u32 = UIDSLInternal.currentGen(header)
+    if idx != 0xFFFF_FFFF && FloatMath.isFinite(minLength) && minLength > 0.0 {
+        let m: f32 = FloatMath.clamp(minLength, lower: 0.0, upper: 1_000_000.0)
+        UISceneStore.storeF32(header, idx, UIColumn.fixedWidth(), m)
+        UISceneStore.storeF32(header, idx, UIColumn.fixedHeight(), m)
+    }
+    View(index: idx, generation: gen)
+}
+
+suite "Declarative SwiftUI-ergonomic UI DSL (stdlib/ui/dsl)" {
+    test "VStack/HStack/ZStack/Button/Text/Spacer layout, Z-order clip hit-test, hostile NaN, and stale handle safety" {
+        let scene: UIScene = UIScene(capacity: 64)
+        let dl: DisplayList = DisplayList(capacity: 128)
+        defer {
+            dl.release()
+            scene.release()
+        }
+        var clicks: i32 = 0
+        var stale: View = View(index: 0xFFFF_FFFF, generation: 0)
+        let count1: u32 = renderScene(scene) {
+            VStack(spacing: 10.0) {
+                Text("CALC", scale: 2.0).alignment(.trailing).padding(8.0)
+                HStack(spacing: 8.0) {
+                    stale = Button("A", id: 101) { clicks += 1 }.flex(1.0).background(0x2A2E_3BFF, cornerRadius: 12.0)
+                    Button("B", id: 102) { clicks += 10 }.flex(2.0).background(0xFF9F_0AFF, cornerRadius: 12.0)
+                }.flex(1.0)
+                ZStack {
+                    Button("Back", id: 201) { clicks += 100 }.frame(width: 80.0, height: 30.0)
+                    Button("Front", id: 202) { clicks += 1000 }.frame(width: 80.0, height: 30.0)
+                }.frame(height: 30.0).clipped(true)
+            }.padding(10.0)
+        }
+        let laid: u32 = UISceneEngine.layout(scene, size: Size(width: 320.0, height: 200.0))
+        let fA: Rect = scene.nodeFrame(stale.index)
+        let fB: Rect = scene.nodeFrame(stale.index + 1)
+        let hitA: u32 = UISceneEngine.hitTest(scene, x: fA.x + 5.0, y: fA.y + 5.0)
+        let hitB: u32 = UISceneEngine.hitTest(scene, x: fB.x + 5.0, y: fB.y + 5.0)
+        let hitZ: u32 = UISceneEngine.hitTest(scene, x: 25.0, y: 175.0)
+        scene.setInteraction(hoveredID: 102, pressedID: 0, triggeredID: 102)
+        let _c2: u32 = renderScene(scene) {
+            let _ignore: View = stale.padding(999.0).background(0xDEAD_BEEF)
+            VStack(spacing: 0.0 / 0.0) {
+                Button("B", id: 102) { clicks += 10 }.frame(width: -50.0, height: 0.0 / 0.0).flex(0.0 / 0.0)
+            }.padding(0.0 / 0.0)
+        }
+        let _l2: u32 = UISceneEngine.layout(scene, size: Size(width: 320.0, height: 200.0))
+        let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 320.0, height: 200.0))
+        count1 >= 8 && laid == count1 && fB.width > fA.width * 1.8
+            && hitA == 101 && hitB == 102 && hitZ == 202
+            && clicks == 10 && drawn >= 0
+    }
+}

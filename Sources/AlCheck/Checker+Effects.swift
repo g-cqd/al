@@ -19,6 +19,7 @@ extension Checker {
     /// - `effects no_recursion`: uses `DirectedGraphAnalyzer` (Tarjan SCC) to forbid direct or mutual recursion.
     static func checkResourceEffectContracts(
         module: ModuleFile,
+        localNames: Set<String> = [],
         specializedStructs: [StructDecl] = [],
         specializedFunctions: [FunctionDecl] = [],
         resolvedCallEdges: [String: Set<String>] = [:],
@@ -27,6 +28,7 @@ extension Checker {
     ) {
         let functions = collectEffectFunctions(
             in: module,
+            localNames: localNames,
             specializedStructs: specializedStructs,
             specializedFunctions: specializedFunctions
         )
@@ -234,6 +236,7 @@ extension Checker {
 
     private static func collectEffectFunctions(
         in module: ModuleFile,
+        localNames: Set<String> = [],
         specializedStructs: [StructDecl] = [],
         specializedFunctions: [FunctionDecl] = []
     ) -> [EffectFnItem] {
@@ -288,7 +291,8 @@ extension Checker {
             }
         }
         for fn in specializedFunctions where !fn.isNative {
-            functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: false))
+            let localFn = isLocalFunction(fn.name, localNames: localNames)
+            functions.append(EffectFnItem(name: fn.name, enclosing: nil, fn: fn, isLocal: localFn))
         }
         return functions
     }

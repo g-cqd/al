@@ -104,9 +104,9 @@ extension Checker {
                         }
                     }
                     return methodName == "atomic_store_u64" ? .void : .u64
-                case "free", "store", "store_u8", "store_u64", "trap": return .void
-                case "alloc", "realloc", "load_u64", "elem_size", "pointerToU64", "call0", "call1", "call2", "call3",
-                    "call4", "call5", "call6", "call7":
+                case "free", "store", "store_u8", "store_u64", "trap", "tlsSet": return .void
+                case "alloc", "realloc", "load_u64", "elem_size", "pointerToU64", "tlsGet", "call0", "call1", "call2",
+                    "call3", "call4", "call5", "call6", "call7":
                     return .u64
                 default:
                     ctx.error("'UnsafeRawBuffer' has no intrinsic named '\(methodName)'")

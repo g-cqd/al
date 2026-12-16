@@ -204,16 +204,19 @@ extension CEmitter {
                     structNames: structNames,
                     varTypes: varTypes
                 )
-            case .call(.member(.ident("Math"), let m), _, let args) where m == "fma32" || m == "fma64":
-                guard args.count >= 3 else { return "0" }
-                let a = emitExpr(args[0].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
-                let b = emitExpr(args[1].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
-                let c = emitExpr(args[2].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
-                return m == "fma32" ? "__builtin_fmaf((\(a)), (\(b)), (\(c)))" : "__builtin_fma((\(a)), (\(b)), (\(c)))"
-            case .call(.member(.ident("Math"), let m), _, let args) where m == "sqrt32" || m == "sqrt64":
-                guard let first = args.first else { return "0" }
-                let a = emitExpr(first.value, isCT: isCT, structNames: structNames, varTypes: varTypes)
-                return m == "sqrt32" ? "__builtin_sqrtf((\(a)))" : "__builtin_sqrt((\(a)))"
+            case .call(.member(.ident("UnsafeRawBuffer"), let m), _, let args) where m == "tlsGet" || m == "tlsSet":
+                if m == "tlsGet" { return "(__al_tls_context_slot)" }
+                let v = args.first.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+                return "((void)(__al_tls_context_slot = (uint64_t)(\(v ?? "0"))))"
+            case .call(.member(.ident("Math"), let m), _, let args)
+            where m == "fma32" || m == "fma64" || m == "sqrt32" || m == "sqrt64":
+                return emitCMathIntrinsic(
+                    method: m,
+                    args: args,
+                    isCT: isCT,
+                    structNames: structNames,
+                    varTypes: varTypes
+                )
             case .call(let callee, _, let args):
                 let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
                     .joined(separator: ", ")
@@ -223,6 +226,25 @@ extension CEmitter {
             default:
                 return "0"
         }
+    }
+
+    private static func emitCMathIntrinsic(
+        method: String,
+        args: [CallArg],
+        isCT: Bool,
+        structNames: Set<String>,
+        varTypes: [String: AlType]
+    ) -> String {
+        if method == "sqrt32" || method == "sqrt64" {
+            guard let first = args.first else { return "0" }
+            let a = emitExpr(first.value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+            return method == "sqrt32" ? "__builtin_sqrtf((\(a)))" : "__builtin_sqrt((\(a)))"
+        }
+        guard args.count >= 3 else { return "0" }
+        let a = emitExpr(args[0].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        let b = emitExpr(args[1].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        let c = emitExpr(args[2].value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        return method == "fma32" ? "__builtin_fmaf((\(a)), (\(b)), (\(c)))" : "__builtin_fma((\(a)), (\(b)), (\(c)))"
     }
 
     private static func emitCBitsIntrinsic(

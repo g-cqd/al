@@ -142,7 +142,7 @@ extension LLVMEmitter {
             },
             onExpr: { expr in
                 switch expr {
-                    case .closure, .member(.ident("TaskGroup"), _), .member(_, "ptr"):
+                    case .closure, .block, .member(.ident("TaskGroup"), _), .member(_, "ptr"):
                         direct = true
                     case .member(.ident("UnsafeRawBuffer"), let m)
                     where m == "pointerToU64" || m == "makeSpan" || m == "makeSpanU32" || m == "makeSpanU64":
@@ -295,7 +295,7 @@ extension LLVMEmitter {
             },
             onExpr: { expr in
                 switch expr {
-                    case .closure, .tryPropagate, .doCatch:
+                    case .closure, .block, .tryPropagate, .doCatch:
                         direct = true
                     case .member(.ident(let base), _) where impureStaticBases.contains(base):
                         direct = true

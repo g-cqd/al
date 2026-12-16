@@ -78,21 +78,47 @@ extension Checker {
             return
         }
         if let setterSig = ctx.fnSigs["\(typeName).__set_\(field)"] {
-            if ctx.immutableBindings.contains(target) {
-                ctx.error("cannot mutate computed property '\(field)' on immutable 'let' value '\(target)'")
-            }
-            if setterSig.params.count >= 2, rhsTy.isSecret && !setterSig.params[1].isSecret {
-                ctx.error("cannot assign 'secret' value to public computed property '\(typeName).\(field)'")
-            }
-            if setterSig.params.count >= 2, rhsTy.isUntrusted && !setterSig.params[1].isUntrusted {
-                ctx.error(
-                    "cannot assign 'untrusted' value to trusted computed property '\(typeName).\(field)' without 'reflect.endorse(...)'"
-                )
-            }
+            checkComputedPropertyAssign(
+                target: target,
+                typeName: typeName,
+                field: field,
+                setterSig: setterSig,
+                rhsTy: rhsTy,
+                ctx: &ctx
+            )
             return
         }
         if ctx.fnSigs["\(typeName).__get_\(field)"] != nil {
             ctx.error("cannot assign to read-only computed property '\(typeName).\(field)'")
+        }
+    }
+
+    private static func checkComputedPropertyAssign(
+        target: String,
+        typeName: String,
+        field: String,
+        setterSig: FunctionSignature,
+        rhsTy: AlType,
+        ctx: inout FunctionContext
+    ) {
+        let setterName = "\(typeName).__set_\(field)"
+        ctx.resolvedCallees.insert(setterName)
+        if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(setterName) }
+        let getterName = "\(typeName).__get_\(field)"
+        if ctx.fnSigs[getterName] != nil {
+            ctx.resolvedCallees.insert(getterName)
+            if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
+        }
+        if ctx.immutableBindings.contains(target) {
+            ctx.error("cannot mutate computed property '\(field)' on immutable 'let' value '\(target)'")
+        }
+        if setterSig.params.count >= 2, rhsTy.isSecret && !setterSig.params[1].isSecret {
+            ctx.error("cannot assign 'secret' value to public computed property '\(typeName).\(field)'")
+        }
+        if setterSig.params.count >= 2, rhsTy.isUntrusted && !setterSig.params[1].isUntrusted {
+            ctx.error(
+                "cannot assign 'untrusted' value to trusted computed property '\(typeName).\(field)' without 'reflect.endorse(...)'"
+            )
         }
     }
 

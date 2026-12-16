@@ -23,8 +23,10 @@ pub struct BuiltinFont5x7 {
     private fun punctuationLow(_ byte: u8) -> u64 {
         switch byte {
             case 33 { 0x108421004 }
+            case 37 { 0x674222173 }
             case 40 { 0x088842082 }
             case 41 { 0x208210888 }
+            case 42 { 0x009575480 }
             case 43 { 0x0084F9080 }
             case 44 { 0x000000088 }
             case 45 { 0x0000F8000 }
@@ -160,6 +162,41 @@ pub struct GlyphAtlas {
         for index in 0..256 {
             let byte: u8 = UnsafeRawBuffer.str_byte(text, at: index as u64)
             if byte == 0 { break }
+            if byte > 32 && byte < 127 {
+                let atlasX: u32 = ((byte as u32) & 15) * 8
+                let atlasY: u32 = ((byte as u32) >> 4) * 8
+                let _ok: bool = displayList.glyph(
+                    Rect(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),
+                    color: color,
+                    atlasX: atlasX,
+                    atlasY: atlasY,
+                    sourceWidth: 5,
+                    sourceHeight: 7
+                )
+            }
+            cursorX = cursorX + advance
+        }
+        cursorX - x
+    }
+
+    /// Emits `count` ASCII bytes from `bytes` as scaled glyph quads into `displayList` (zero allocation).
+    pub fun drawBytes(
+        _ displayList: DisplayList,
+        _ bytes: Span<u8>,
+        count: usize,
+        x: f32,
+        y: f32,
+        scale: f32,
+        color: u32
+    ) -> f32 {
+        let clampedScale: f32 = scale > 0.5 ? scale : 1.0
+        let limitCount: usize = count <= bytes.count ? (count <= 256 ? count : 256) : bytes.count
+        var cursorX: f32 = x
+        let glyphWidth: f32 = 5.0 * clampedScale
+        let glyphHeight: f32 = 7.0 * clampedScale
+        let advance: f32 = 6.0 * clampedScale
+        for index in 0..limitCount {
+            let byte: u8 = bytes[index]
             if byte > 32 && byte < 127 {
                 let atlasX: u32 = ((byte as u32) & 15) * 8
                 let atlasY: u32 = ((byte as u32) >> 4) * 8

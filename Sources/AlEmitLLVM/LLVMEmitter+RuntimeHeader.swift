@@ -19,6 +19,7 @@ extension LLVMEmitter {
         var bitIntrinsics: Set<String> = []
         var needsTrap: Bool = false
         var needsAssume: Bool = false
+        var needsThreadLocalSlot: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
         var overflowIntrinsics: Set<String> = []
@@ -119,6 +120,9 @@ extension LLVMEmitter {
         }
         if reqs.needsAssume {
             out += "declare void @llvm.assume(i1 noundef)\n\n"
+        }
+        if reqs.needsThreadLocalSlot {
+            out += "@__al_tls_context_slot = internal thread_local global i64 0, align 8\n\n"
         }
         return out
     }

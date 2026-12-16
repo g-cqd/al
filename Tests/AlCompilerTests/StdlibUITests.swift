@@ -24,14 +24,21 @@ struct StdlibUITests {
         "stdlib/ui/glyph.al",
         "stdlib/ui/raster.al",
         "stdlib/ui/input.al",
-        "stdlib/ui/layout.al"
+        "stdlib/ui/layout.al",
+        "stdlib/ui/dsl.al",
+        "examples/calc_engine.al"
     ]
 
     private static let allUIModules: [String] =
         headlessModules + [
+            "stdlib/ui/arena.al",
+            "stdlib/ui/engine.al",
+            "stdlib/ui/paint.al",
+            "stdlib/ui/view.al",
             "stdlib/ui/metal_renderer.al",
             "stdlib/ui/window.al",
-            "examples/ui_window.al"
+            "examples/ui_window.al",
+            "examples/ui_calculator.al"
         ]
 
     @Test("All stdlib/ui modules and examples/ui_window.al pass strict AlLinter, Checker, and FormalSAT Verifier")
@@ -73,23 +80,25 @@ struct StdlibUITests {
         }
     }
 
-    @Test("examples/ui_window.al emits exact AAPCS64 AppKit/Metal HFA ABI and autorelease pool IR")
-    func testWindowExampleEmitsExactMetalAndAppKitIR() throws {
-        let url = Self.repoRoot.appendingPathComponent("examples/ui_window.al")
-        let src = try String(contentsOf: url, encoding: .utf8)
-        let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
-        let checked = Checker.check(resolved)
-        #expect(checked.isValid)
-        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
-        #expect(ir.contains("@objc_autoreleasePoolPush"))
-        #expect(ir.contains("@objc_autoreleasePoolPop"))
-        #expect(ir.contains("@objc_getClass"))
-        #expect(ir.contains("@MTLCreateSystemDefaultDevice"))
-        #expect(ir.contains("{ double, double }"))
-        #expect(ir.contains("{ double, double, double, double }"))
-        #expect(ir.contains("CAMetalLayer"))
-        #expect(ir.contains("NSWindow"))
-        #expect(ir.contains("@llvm.sqrt.f32"))
+    @Test("examples/ui_window.al and examples/ui_calculator.al emit exact AAPCS64 Metal/AppKit IR")
+    func testWindowAndCalculatorExamplesEmitExactMetalAndAppKitIR() throws {
+        for rel in ["examples/ui_window.al", "examples/ui_calculator.al"] {
+            let url = Self.repoRoot.appendingPathComponent(rel)
+            let src = try String(contentsOf: url, encoding: .utf8)
+            let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
+            let checked = Checker.check(resolved)
+            #expect(checked.isValid, "\(rel) diagnostics: \(checked.diagnostics)")
+            let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
+            #expect(ir.contains("@objc_autoreleasePoolPush"))
+            #expect(ir.contains("@objc_autoreleasePoolPop"))
+            #expect(ir.contains("@objc_getClass"))
+            #expect(ir.contains("@MTLCreateSystemDefaultDevice"))
+            #expect(ir.contains("{ double, double }"))
+            #expect(ir.contains("{ double, double, double, double }"))
+            #expect(ir.contains("CAMetalLayer"))
+            #expect(ir.contains("NSWindow"))
+            #expect(ir.contains("@llvm.sqrt.f32"))
+        }
     }
 
     private static let rt13Probes: [(String, String, String)] = [
@@ -351,6 +360,16 @@ extension StdlibUITests {
             "proven instance method inside unsafe block without signature effect",
             "proven mod p7\n\(rt14UnsafeDecls)\npub fun run() -> u64 spec { effects no_alloc } { let b: Bomb = makeBomb(1)\nunsafe { b.detonate() } }",
             "proven module requires 'effects unsafe'"
+        ),
+        (
+            "RT-15 CRITICAL-1: sealed generic function using UnsafeRawBuffer",
+            "sealed mod p8\npub fun sneaky<T>(_ x: T) -> u64 spec { effects no_alloc, no_recursion } { UnsafeRawBuffer.store<u8>(1, at: 0, 1)\n0 }\npub fun main() -> i32 spec { effects no_alloc, no_recursion } { let a: u64 = 1\nsneaky(a) as i32 }",
+            "sealed module forbids raw unsafe primitive"
+        ),
+        (
+            "RT-15 HIGH-2: safe calling effects-unsafe computed property getter",
+            "mod p9\npub struct Trap { pub let addr: u64\npub var boom: u64 { get spec { effects unsafe, no_alloc, no_recursion } { unsafe { UnsafeRawBuffer.store<u8>(self.addr, at: 0, 1) }\n0 } } }\npub fun main() -> i32 { let t: Trap = Trap(addr: 1)\nt.boom as i32 }",
+            "Trap.__get_boom"
         )
     ]
 }
