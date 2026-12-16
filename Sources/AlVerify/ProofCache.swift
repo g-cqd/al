@@ -28,11 +28,26 @@ public final class ProofCache: @unchecked Sendable {
     }
 
     private let lock = NSLock()
+    private var enabled: Bool = true
     private var entries: [String: VerificationStatus] = [:]
     private var accessOrder: [String: UInt64] = [:]
     private var accessCounter: UInt64 = 0
     private var hits: Int = 0
     private var misses: Int = 0
+
+    /// Controls whether in-process proof and function-receipt caching are active (`false` under `--no-proof-cache`).
+    public var isEnabled: Bool {
+        get {
+            lock.lock()
+            defer { lock.unlock() }
+            return enabled
+        }
+        set {
+            lock.lock()
+            enabled = newValue
+            lock.unlock()
+        }
+    }
 
     /// A separate cache (tests and tools that must not share state with the process-wide one).
     public init() {}
@@ -68,6 +83,10 @@ public final class ProofCache: @unchecked Sendable {
     public func lookup(_ key: String) -> VerificationStatus? {
         lock.lock()
         defer { lock.unlock() }
+        guard enabled else {
+            misses += 1
+            return nil
+        }
         if let found = entries[key] {
             hits += 1
             accessCounter &+= 1
@@ -81,6 +100,7 @@ public final class ProofCache: @unchecked Sendable {
     public func store(_ status: VerificationStatus, for key: String) {
         lock.lock()
         defer { lock.unlock() }
+        guard enabled else { return }
         entries[key] = status
         accessCounter &+= 1
         accessOrder[key] = accessCounter

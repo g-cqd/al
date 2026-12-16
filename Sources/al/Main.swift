@@ -41,7 +41,11 @@ struct AlCLI {
 
         let cmd = args[0]
         let certifyRUP = args.contains("--certify-rup") || args.contains("--certify")
-        let useProofCache = !args.contains("--no-proof-cache") && !certifyRUP
+        let noProofCache = args.contains("--no-proof-cache")
+        let useProofCache = !noProofCache && !certifyRUP
+        if noProofCache {
+            ProofCache.shared.isEnabled = false
+        }
         let proofCachePath = resolveProofCachePath()
         let wantsProofCache =
             cmd == "verify" || cmd == "test" || cmd == "build" || cmd == "run" || cmd == "doc"

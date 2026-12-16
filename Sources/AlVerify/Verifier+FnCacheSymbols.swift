@@ -7,6 +7,7 @@ extension Verifier {
         var idents: Set<String> = []
         var qualifiedRefs: Set<String> = []
         var instanceMethods: Set<String> = []
+        var contextualMembers: Set<String> = []
         var typeNames: Set<String> = []
     }
 
@@ -106,6 +107,7 @@ extension Verifier {
                 for a in args { collectExprSymbols(a.value, into: &syms) }
             case .contextualMember(let m, let args):
                 syms.idents.insert(m)
+                syms.contextualMembers.insert(m)
                 for a in args ?? [] { collectExprSymbols(a.value, into: &syms) }
             case .cast(let inner, let ty):
                 collectTypeExprNames(ty, into: &syms.typeNames)
@@ -188,6 +190,11 @@ extension Verifier {
         if let enc = item.enclosing { syms.typeNames.insert(enc) }
         for p in sig.params { collectAlTypeNames(p, into: &syms.typeNames) }
         collectAlTypeNames(sig.returnType, into: &syms.typeNames)
+        for p in item.fn.params {
+            collectTypeExprNames(p.type, into: &syms.typeNames)
+            if let defVal = p.defaultValue { collectExprSymbols(defVal, into: &syms) }
+        }
+        if let retExpr = item.fn.returnType { collectTypeExprNames(retExpr, into: &syms.typeNames) }
         collectBlockSymbols(item.fn.body, into: &syms)
         if let spec = item.fn.spec {
             for r in spec.requires { collectExprSymbols(r, into: &syms) }
@@ -201,9 +208,9 @@ extension Verifier {
 
     struct FnDepClosure {
         let selfQualified: String
-        let enclosing: String?
-        let instanceMethods: Set<String>
         let context: FnKeyContext
+        var instanceMethods: Set<String> = []
+        var contextualMembers: Set<String> = []
         var depNames: Set<String> = []
         var typeQueue: [String]
         var seenTypes: Set<String> = []
@@ -222,33 +229,69 @@ extension Verifier {
             for nt in nested { addType(nt) }
         }
 
+        mutating func addInstanceMethod(_ method: String) {
+            guard instanceMethods.insert(method).inserted else { return }
+            for seenT in seenTypes {
+                for qual in context.keyIndex.methodsByType[seenT]?[method] ?? [] { considerDep(qual) }
+            }
+        }
+
+        mutating func addContextualMember(_ member: String) {
+            guard contextualMembers.insert(member).inserted else { return }
+            for seenT in seenTypes {
+                considerDep("\(seenT).\(Parser.constantPrefix)\(member)")
+                for qual in context.keyIndex.methodsByType[seenT]?[member] ?? [] { considerDep(qual) }
+            }
+        }
+
         mutating func considerDep(_ candidate: String) {
             guard candidate != selfQualified, let entry = context.fnTable[candidate] else { return }
             if depNames.insert(candidate).inserted {
                 addAlType(entry.sig.returnType)
                 for p in entry.sig.params { addAlType(p) }
-                if candidate.contains(Parser.constantPrefix) { constQueue.append(candidate) }
+                if candidate.contains(Parser.constantPrefix) {
+                    constQueue.append(candidate)
+                } else if entry.decl.isNative {
+                    let owner = candidate.lastIndex(of: ".").map { String(candidate[..<$0]) }
+                    for p in entry.decl.params {
+                        if let defVal = p.defaultValue {
+                            var dSyms = CollectedFnSymbols()
+                            Verifier.collectExprSymbols(defVal, into: &dSyms)
+                            seed(dSyms, enclosing: owner)
+                        }
+                    }
+                }
             }
         }
 
-        mutating func seed(_ syms: CollectedFnSymbols) {
+        mutating func seed(_ syms: CollectedFnSymbols, enclosing: String?) {
+            for tn in syms.typeNames { addType(tn) }
+            for m in syms.instanceMethods { addInstanceMethod(m) }
+            for cm in syms.contextualMembers { addContextualMember(cm) }
             for q in syms.qualifiedRefs {
                 considerDep(q)
                 if let dot = q.firstIndex(of: ".") {
                     let owner = String(q[..<dot])
                     let member = String(q[q.index(after: dot)...])
-                    considerDep("\(owner).\(Parser.constantPrefix)\(member)")
-                    for ov in context.keyIndex.methodsByType[owner]?[member] ?? [] { considerDep(ov) }
+                    let resolvedOwner = (owner == "self" ? enclosing : owner) ?? owner
+                    considerDep("\(resolvedOwner).\(member)")
+                    considerDep("\(resolvedOwner).\(Parser.constantPrefix)\(member)")
+                    for ov in context.keyIndex.methodsByType[resolvedOwner]?[member] ?? [] { considerDep(ov) }
                 }
             }
             for name in syms.idents {
                 considerDep(name)
                 considerDep("\(Parser.constantPrefix)\(name)")
+                for ov in context.keyIndex.freeOverloadsByName[name] ?? [] { considerDep(ov) }
                 if let enc = enclosing {
                     considerDep("\(enc).\(name)")
                     considerDep("\(enc).\(Parser.constantPrefix)\(name)")
+                    for ov in context.keyIndex.methodsByType[enc]?[name] ?? [] { considerDep(ov) }
                 }
-                if context.checked.structLayouts[name] != nil || context.checked.enumLayouts[name] != nil {
+                if context.checked.structLayouts[name] != nil
+                    || context.checked.enumLayouts[name] != nil
+                    || context.checked.structInvariants[name] != nil
+                {
                     addType(name)
                 }
             }
@@ -261,6 +304,12 @@ extension Verifier {
                 for m in instanceMethods {
                     for qual in byMethod[m] ?? [] { considerDep(qual) }
                 }
+                for cm in contextualMembers {
+                    for qual in byMethod[cm] ?? [] { considerDep(qual) }
+                }
+            }
+            for cm in contextualMembers {
+                considerDep("\(name).\(Parser.constantPrefix)\(cm)")
             }
             if let s = context.checked.structLayouts[name] {
                 usedStructs.append(s)
@@ -270,7 +319,7 @@ extension Verifier {
                 usedInvariants.append(StructInvariantEntry(typeName: name, predicates: preds))
                 var invSyms = CollectedFnSymbols()
                 for p in preds { Verifier.collectExprSymbols(p, into: &invSyms) }
-                seed(invSyms)
+                seed(invSyms, enclosing: name)
             }
             if let e = context.checked.enumLayouts[name] {
                 usedEnums.append(e)
@@ -282,16 +331,10 @@ extension Verifier {
 
         mutating func expandConstant(_ cname: String) {
             guard let entry = context.fnTable[cname], let val = entry.decl.body.trailingExpr else { return }
+            let owner = cname.lastIndex(of: ".").map { String(cname[..<$0]) }
             var cSyms = CollectedFnSymbols()
             Verifier.collectExprSymbols(val, into: &cSyms)
-            for tn in cSyms.typeNames { addType(tn) }
-            for q in cSyms.qualifiedRefs {
-                considerDep(q)
-                if let dot = q.firstIndex(of: ".") {
-                    considerDep("\(q[..<dot]).\(Parser.constantPrefix)\(q[q.index(after: dot)...])")
-                }
-            }
-            for n in cSyms.idents { considerDep("\(Parser.constantPrefix)\(n)") }
+            seed(cSyms, enclosing: owner)
         }
     }
 
@@ -302,12 +345,10 @@ extension Verifier {
     ) -> FnDepClosure {
         var closure = FnDepClosure(
             selfQualified: item.qualified,
-            enclosing: item.enclosing,
-            instanceMethods: syms.instanceMethods,
             context: context,
             typeQueue: Array(syms.typeNames)
         )
-        closure.seed(syms)
+        closure.seed(syms, enclosing: item.enclosing)
         var tCursor = 0
         var cCursor = 0
         while tCursor < closure.typeQueue.count || cCursor < closure.constQueue.count {

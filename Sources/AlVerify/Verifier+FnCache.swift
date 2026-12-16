@@ -176,10 +176,12 @@ extension Verifier {
     struct FnKeyIndex {
         let initsByType: [String: [String]]
         let methodsByType: [String: [String: [String]]]
+        let freeOverloadsByName: [String: [String]]
 
         init(fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]) {
             var inits: [String: [String]] = [:]
             var methods: [String: [String: [String]]] = [:]
+            var freeOverloads: [String: [String]] = [:]
             for qual in fnTable.keys {
                 if let dot = qual.lastIndex(of: ".") {
                     let owner = String(qual[..<dot])
@@ -190,10 +192,14 @@ extension Verifier {
                         let baseName = member.range(of: "__ov").map { String(member[..<$0.lowerBound]) } ?? member
                         methods[owner, default: [:]][baseName, default: []].append(qual)
                     }
+                } else {
+                    let baseName = qual.range(of: "__ov").map { String(qual[..<$0.lowerBound]) } ?? qual
+                    freeOverloads[baseName, default: []].append(qual)
                 }
             }
             self.initsByType = inits.mapValues { $0.sorted() }
             self.methodsByType = methods.mapValues { $0.mapValues { $0.sorted() } }
+            self.freeOverloadsByName = freeOverloads.mapValues { $0.sorted() }
         }
     }
 
@@ -219,7 +225,9 @@ extension Verifier {
         var merkleKeys: [String: FnCacheKey] = [:]
         var receipts: [FunctionProofReceipt] = []
         let keyIndex = FnKeyIndex(fnTable: input.fnTable)
-        let useFnCache = !input.shouldCertify && ProcessInfo.processInfo.environment["AL_NO_FN_CACHE"] != "1"
+        let useFnCache =
+            !input.shouldCertify && ProofCache.shared.isEnabled
+            && ProcessInfo.processInfo.environment["AL_NO_FN_CACHE"] != "1"
         let contradictions = specContradictions(of: input.items, in: input.checked)
         let contradictionSet = Set(contradictions.keys)
         let waves = groupIntoDependencyWaves(input.items)
