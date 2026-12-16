@@ -17,13 +17,13 @@ use al.std.ui.window_backdrop
 
 native fun CGColorSpaceCreateDeviceRGB() -> u64
 native fun CGColorSpaceRelease(_ cs: u64) -> void
-native fun CGDataProviderCreateWithData(_ info: u64, _ data: u64, _ size: usize, _ releaseData: u64) -> u64
-native fun CGDataProviderRelease(_ provider: u64) -> void
-native fun CGImageCreate(
-    _ width: usize, _ height: usize, _ bitsPerComponent: usize, _ bitsPerPixel: usize,
-    _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32, _ provider: u64,
-    _ decode: u64, _ shouldInterpolate: i32, _ intent: i32
+native fun CGBitmapContextCreate(
+    _ data: u64, _ width: usize, _ height: usize, _ bitsPerComponent: usize,
+    _ bytesPerRow: usize, _ space: u64, _ bitmapInfo: u32
 ) -> u64
+native fun CGBitmapContextGetData(_ ctx: u64) -> u64
+native fun CGBitmapContextCreateImage(_ ctx: u64) -> u64
+native fun CGContextRelease(_ ctx: u64) -> void
 native fun CGImageRelease(_ image: u64) -> void
 
 /// Linear handle to a 100% CPU-rendered live macOS `NSWindow` (no Metal / no GPU pipeline).
@@ -44,13 +44,37 @@ pub linear struct CPUWindow {
         CPUWindow(app: 0, nsWindow: 0, contentView: 0, layer: 0, colorSpace: 0, scratch: 0, runLoopMode: 0, backdrop: WindowBackdropHost())
     }
 
+    private fun inContent(_ x: f32, _ y: f32, _ size: Size) -> bool {
+        x >= 0.0 && x <= size.width && y >= 0.0 && y <= size.height
+    }
+
+    private fun translatePointer(nsType: u64, x: f32, y: f32, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
+        let inside: bool = CPUWindow.inContent(x, y, size)
+        if nsType == 1 {
+            if !inside { return UIEvent.none() }
+            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
+            return UIEvent.fromAppKit(EventKind.pointerDown(), x: x, y: y, windowHeight: size.height)
+        }
+        if nsType == 5 {
+            if !inside {
+                if UnsafeRawBuffer.load<u64>(scratch, at: 10) != 0 {
+                    UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
+                    return UIEvent(kind: EventKind.pointerMoved(), x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
+                }
+                return UIEvent.none()
+            }
+            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
+            return UIEvent.fromAppKit(EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
+        }
+        UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved(), x: x, y: y, windowHeight: size.height)
+    }
+
     private fun translateEvent(event: u64, nsType: u64, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
         if nsType == 1 || nsType == 2 || nsType == 5 || nsType == 6 {
             ObjC.msgPoint0(event, "locationInWindow", scratch)
             let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
             let y: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
-            let mapped: u32 = nsType == 1 ? EventKind.pointerDown() : (nsType == 2 ? EventKind.pointerUp() : EventKind.pointerMoved())
-            return UIEvent.fromAppKit(mapped, x: x, y: y, windowHeight: size.height)
+            return CPUWindow.translatePointer(nsType: nsType, x: x, y: y, scratch: scratch, size: size)
         }
         if nsType == 10 {
             return UIEvent.keyDown(ObjC.msg0(event, "keyCode") as u32, modifiers: ObjC.msg0(event, "modifierFlags") as u32)
@@ -58,12 +82,13 @@ pub linear struct CPUWindow {
         if nsType == 22 {
             ObjC.msgPoint0(event, "locationInWindow", scratch)
             let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-            let y: f32 = size.height - (UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32)
+            let ay: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
+            if !CPUWindow.inContent(x, ay, size) { return UIEvent.none() }
             let rawY: f32 = ObjC.msgFloat0(event, "scrollingDeltaY") as f32
             let precise: u32 = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0 ? 1 : 0
             let phase: u32 = (ObjC.msg0(event, "phase") & 63) as u32
             let mPhase: u32 = (ObjC.msg0(event, "momentumPhase") & 63) as u32
-            return UIEvent.wheel(x: x, y: y, deltaY: rawY, modifiers: precise | (phase << 1) | (mPhase << 7))
+            return UIEvent.wheel(x: x, y: size.height - ay, deltaY: rawY, modifiers: precise | (phase << 1) | (mPhase << 7))
         }
         UIEvent.none()
     }
@@ -133,42 +158,38 @@ pub linear struct CPUWindow {
         self.backdrop.apply(style, nsWindow: self.nsWindow, contentLayer: self.layer)
     }
 
-    /// Packs `Framebuffer` (`0xRRGGBBAA`) into premultiplied RGBA bytes and presents via CoreGraphics `CGImage`
-    /// directly onto `CALayer.contents` (100% CPU, ZERO Metal, full per-pixel alpha transparency!).
+    /// Packs `Framebuffer` (`0xRRGGBBAA`) directly into a CoreGraphics-owned `CGBitmapContext` (COW immutable
+    /// `CGImage` with zero dangling pointers across resizes) and presents onto `CALayer.contents` (100% CPU, ZERO Metal!).
     pub fun presentFramebuffer(self, _ fb: Framebuffer) -> bool {
         if !self.isValid() || fb.width == 0 || fb.height == 0 { return false }
-        let count: u64 = (fb.width as u64) *% (fb.height as u64)
-        let neededBytes: u64 = count *% 4
-        var staging: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 12)
-        let capBytes: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 13)
-        if staging == 0 || capBytes < neededBytes {
-            if staging != 0 { UnsafeRawBuffer.free(staging) }
-            staging = allocateZeroed(count, stride: 4)
-            UnsafeRawBuffer.store<u64>(self.scratch, at: 12, staging)
-            UnsafeRawBuffer.store<u64>(self.scratch, at: 13, neededBytes)
-        }
-        for y in 0..(fb.height as usize) {
-            let row: u64 = (y as u64) *% (fb.width as u64)
-            for x in 0..(fb.width as usize) {
-                let p: u32 = fb.get(x as u32, y as u32)
-                let a: u32 = p & 255
-                let r: u32 = (((p >> 24) & 255) *% a +% 127) / 255
-                let g: u32 = (((p >> 16) & 255) *% a +% 127) / 255
-                let b: u32 = (((p >> 8) & 255) *% a +% 127) / 255
-                // Little-endian bytes [R, G, B, A] -> kCGImageAlphaPremultipliedLast (1)
-                let packed: u32 = (a << 24) | (b << 16) | (g << 8) | r
-                UnsafeRawBuffer.store<u32>(staging, at: row +% (x as u64), packed)
-            }
-        }
         let pool: u64 = ObjC.autoreleasePush()
         defer { ObjC.autoreleasePop(pool) }
-        let provider: u64 = CGDataProviderCreateWithData(0, staging, neededBytes as usize, 0)
-        if provider == 0 { return false }
-        let img: u64 = CGImageCreate(
-            fb.width as usize, fb.height as usize, 8, 32, (fb.width as usize) * 4,
-            self.colorSpace, 1, provider, 0, 1, 0
-        )
-        CGDataProviderRelease(provider)
+        let ctx: u64 = CGBitmapContextCreate(0, fb.width as usize, fb.height as usize, 8, (fb.width as usize) * 4, self.colorSpace, 1)
+        if ctx == 0 { return false }
+        let dst: u64 = CGBitmapContextGetData(ctx)
+        if dst == 0 {
+            CGContextRelease(ctx)
+            return false
+        }
+        let count: u64 = (fb.width as u64) *% (fb.height as u64)
+        let srcPix: u64 = fb.rawPixels()
+        for i in 0..(count as usize) {
+            let p: u32 = UnsafeRawBuffer.load<u32>(srcPix, at: i as u64)
+            let a: u32 = p & 255
+            if a == 255 {
+                let packed: u32 = 0xFF00_0000 | (((p >> 8) & 255) << 16) | (((p >> 16) & 255) << 8) | ((p >> 24) & 255)
+                UnsafeRawBuffer.store<u32>(dst, at: i as u64, packed)
+            } else if a == 0 {
+                UnsafeRawBuffer.store<u32>(dst, at: i as u64, 0)
+            } else {
+                let r: u32 = (((p >> 24) & 255) *% a +% 128) >> 8
+                let g: u32 = (((p >> 16) & 255) *% a +% 128) >> 8
+                let b: u32 = (((p >> 8) & 255) *% a +% 128) >> 8
+                UnsafeRawBuffer.store<u32>(dst, at: i as u64, (a << 24) | (b << 16) | (g << 8) | r)
+            }
+        }
+        let img: u64 = CGBitmapContextCreateImage(ctx)
+        CGContextRelease(ctx)
         if img == 0 { return false }
         ObjC.void1(self.layer, "setContents:", img)
         CGImageRelease(img)

@@ -41,6 +41,7 @@ struct StdlibUITests {
         headlessModules + [
             "stdlib/ui/scroll_metrics.al",
             "stdlib/ui/window_backdrop.al",
+            "stdlib/ui/cpu_blur.al",
             "stdlib/ui/cpu_backdrop.al",
             "stdlib/ui/cpu_window.al",
             "stdlib/ui/font_io.al",

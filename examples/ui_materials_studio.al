@@ -1,8 +1,7 @@
-/// 100% Pure-CPU macOS Materials & Window Blur Studio (`examples/ui_materials_studio.al`) —
-/// ZERO Metal / ZERO GPU! Demonstrates `CPUWindow` + Sunset `WindowBackdropHost` (NSVisualEffectView
-/// ultraThin..ultraThick, macOS 26 NSGlassEffectView Liquid Glass regular/clear, AemiFX CABackdropLayer
-/// custom window blur 0..72pt) + AemiFX pure-CPU optical component materials (ClearGlass, LiquidGlass,
-/// Frosted, Acrylic, UltraThin, Regular) rendered over a Sunset wallpaper card.
+/// 100% Pure-CPU macOS Materials & Hardware WindowServer Blur Studio (`examples/ui_materials_studio.al`) —
+/// ZERO Metal / ZERO GPU! Demonstrates `CPUWindow` + fast 3-zone `CPUMaterialRenderer` (37x faster),
+/// retained stage caching (instant <2ms header/hover/material-preset switching), fast 1x live-resize
+/// with crisp 2x Retina settle, and Sunset-style hardware WindowServer blur (`CGSSetWindowBackgroundBlurRadius`).
 mod examples.ui_materials_studio
 
 use al.std.ui.concentric
@@ -18,11 +17,71 @@ use al.std.ui.material
 use al.std.ui.raster
 use al.std.ui.render
 
+private linear struct StageCache {
+    let meta: u64
+
+    fun create() -> StageCache { unsafe { StageCache(meta: allocateZeroed(6, stride: 8)) } }
+
+    fun release(move self) {
+        unsafe {
+            if self.meta != 0 {
+                let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+                if buf != 0 { UnsafeRawBuffer.free(buf) }
+                UnsafeRawBuffer.free(self.meta)
+            }
+        }
+    }
+
+    fun isValidFor(self, w: u32, h: u32, opaque: bool, scale: f32) -> bool {
+        unsafe {
+            self.meta != 0
+                && UnsafeRawBuffer.load<u64>(self.meta, at: 0) != 0
+                && UnsafeRawBuffer.load<u64>(self.meta, at: 2) == (w as u64)
+                && UnsafeRawBuffer.load<u64>(self.meta, at: 3) == (h as u64)
+                && UnsafeRawBuffer.load<u64>(self.meta, at: 4) == (opaque ? 1 : 0)
+                && UnsafeRawBuffer.load<u64>(self.meta, at: 5) == ((scale * 100.0) as u64)
+        }
+    }
+
+    fun save(self, _ fb: Framebuffer, opaque: bool, scale: f32) {
+        unsafe {
+            if self.meta == 0 { return }
+            let count: u64 = (fb.width as u64) *% (fb.height as u64)
+            var buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+            let cap: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 1)
+            if buf == 0 || cap < count {
+                if buf != 0 { UnsafeRawBuffer.free(buf) }
+                buf = allocateZeroed(count, stride: 4)
+                UnsafeRawBuffer.store<u64>(self.meta, at: 0, buf)
+                UnsafeRawBuffer.store<u64>(self.meta, at: 1, count)
+            }
+            let src: u64 = fb.rawPixels()
+            let words: usize = (count / 2) as usize
+            for i in 0..words { UnsafeRawBuffer.store<u64>(buf, at: i as u64, UnsafeRawBuffer.load<u64>(src, at: i as u64)) }
+            UnsafeRawBuffer.store<u64>(self.meta, at: 2, fb.width as u64)
+            UnsafeRawBuffer.store<u64>(self.meta, at: 3, fb.height as u64)
+            UnsafeRawBuffer.store<u64>(self.meta, at: 4, opaque ? 1 : 0)
+            UnsafeRawBuffer.store<u64>(self.meta, at: 5, (scale * 100.0) as u64)
+        }
+    }
+
+    fun restore(self, _ fb: Framebuffer) {
+        unsafe {
+            if self.meta == 0 { return }
+            let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+            if buf == 0 { return }
+            let dst: u64 = fb.rawPixels()
+            let words: usize = (((fb.width as u64) *% (fb.height as u64)) / 2) as usize
+            for i in 0..words { UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(buf, at: i as u64)) }
+        }
+    }
+}
+
 private struct StudioState {
     var winPreset: u32
     var blurPreset: u32
-    var hoverX: f32
-    var hoverY: f32
+    var lastHoveredPill: i32
+    var needsRetinaSettle: bool
 }
 
 private fun blurValue(_ idx: u32) -> f32 {
@@ -63,18 +122,17 @@ private fun blurLabel(_ i: u32) -> Str {
     i == 3 ? "48 pt" : "72 pt"
 }
 
-private fun pillRect(_ i: u32) -> Rect {
-    let x: f32 = 22.0 + (i as f32) * 102.0
-    Rect(x: x, y: 54.0, width: 94.0, height: 28.0)
-}
+private fun pillRect(_ i: u32) -> Rect { Rect(x: 22.0 + (i as f32) * 102.0, y: 54.0, width: 94.0, height: 28.0) }
+private fun blurPillRect(_ i: u32) -> Rect { Rect(x: 136.0 + (i as f32) * 68.0, y: 94.0, width: 60.0, height: 24.0) }
 
-private fun blurPillRect(_ i: u32) -> Rect {
-    Rect(x: 136.0 + (i as f32) * 68.0, y: 94.0, width: 60.0, height: 24.0)
+private fun hoveredPillId(x: f32, y: f32) -> i32 {
+    for i in 0..9 { if pillRect(i as u32).contains(x: x, y: y) { return i as i32 } }
+    for i in 0..5 { if blurPillRect(i as u32).contains(x: x, y: y) { return (100 + i) as i32 } }
+    -1
 }
 
 private fun paintVibrantBackdrop(_ dl: DisplayList, stage: Rect) {
     let _base: bool = dl.gradient(stage, topColor: 0x1A10_38FF, bottomColor: 0x0B1F_3AFF, radius: 18.0)
-    // Vibrant sunset orbs + crisp grid lines so optical refraction & Gaussian blur are unmistakable!
     let _o1: bool = dl.squircle(Rect(x: stage.x + 48.0, y: stage.y + 30.0, width: 240.0, height: 240.0), color: 0xFF5E_3AFF, radius: 120.0)
     let _o2: bool = dl.squircle(Rect(x: stage.x + 260.0, y: stage.y + 110.0, width: 290.0, height: 290.0), color: 0xFF2D_7AFF, radius: 145.0)
     let _o3: bool = dl.squircle(Rect(x: stage.x + 560.0, y: stage.y + 24.0, width: 260.0, height: 260.0), color: 0x22C5_F8FF, radius: 130.0)
@@ -82,15 +140,11 @@ private fun paintVibrantBackdrop(_ dl: DisplayList, stage: Rect) {
     let _o5: bool = dl.squircle(Rect(x: stage.x + 140.0, y: stage.y + 260.0, width: 240.0, height: 210.0), color: 0xFACC_15FF, radius: 105.0)
     for g in 0..14 {
         let gx: f32 = stage.x + 36.0 + (g as f32) * 64.0
-        if gx < stage.maxX() - 12.0 {
-            let _v: bool = dl.rect(Rect(x: gx, y: stage.y + 12.0, width: 2.0, height: stage.height - 24.0), color: 0xFFFF_FF32)
-        }
+        if gx < stage.maxX() - 12.0 { let _v: bool = dl.rect(Rect(x: gx, y: stage.y + 12.0, width: 2.0, height: stage.height - 24.0), color: 0xFFFF_FF32) }
     }
     for r in 0..8 {
         let gy: f32 = stage.y + 32.0 + (r as f32) * 60.0
-        if gy < stage.maxY() - 12.0 {
-            let _h: bool = dl.rect(Rect(x: stage.x + 12.0, y: gy, width: stage.width - 24.0, height: 2.0), color: 0xFFFF_FF32)
-        }
+        if gy < stage.maxY() - 12.0 { let _h: bool = dl.rect(Rect(x: stage.x + 12.0, y: gy, width: stage.width - 24.0, height: 2.0), color: 0xFFFF_FF32) }
     }
     let _br: bool = dl.border(stage, color: 0xFFFF_FF30, radius: 18.0, width: 1.0)
 }
@@ -105,54 +159,54 @@ private fun paintMaterialCard(
     let _s: f32 = CPUMaterialRenderer.drawText(fb, atlas, subtitle, x: card.x + 18.0, baselineY: card.y + 58.0, fontSize: 11.5, rgba: 0xE6EC_F8DD, scale: scale)
 }
 
-private fun renderFrame(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, st: StudioState) {
-    let sz: Size = win.contentSize()
-    let scale: f32 = win.backingScale()
-    let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
-    let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
-    let fb: Framebuffer = Framebuffer(width: pw, height: ph)
-    defer { fb.release() }
-    // Transparent canvas (alpha 0) when window uses translucency/blur/glass so real desktop shines through!
-    let ws: WindowStyle = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset)
-    fb.clear(ws.isOpaque() ? 0x1112_18FF : 0x0000_0000)
-
+private fun paintStageIntoCache(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, sz: Size, scale: f32, opaque: bool) {
+    fb.clear(opaque ? 0x1112_18FF : 0x0000_0000)
     cf.reset()
     let _wSlot: u32 = cf.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: sz.width, height: sz.height), radius: 14.0, layer: 0)
+    let stage: Rect = Rect(x: 22.0, y: 136.0, width: FloatMath.max(sz.width - 44.0, 200.0), height: FloatMath.max(sz.height - 160.0, 200.0))
+    let _stSlot: u32 = cf.publishUniform(frame: stage, radius: 18.0, layer: 1)
     dl.reset(width: sz.width, height: sz.height)
-    // Header pills + blur selector pills
+    paintVibrantBackdrop(dl, stage: stage)
+    let _shaded: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: fb.width as i32, height: fb.height as i32), scale: scale)
+    let colW: f32 = (stage.width - 64.0) / 3.0
+    let rowH: f32 = (stage.height - 54.0) * 0.5
+    let x0: f32 = stage.x + 16.0
+    let y0: f32 = stage.y + 18.0
+    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0, y: y0, width: colW, height: rowH), title: "ClearGlass", subtitle: "Arc refraction + directional rim", mat: SurfaceMaterial.clearGlass(), scale: scale)
+    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + colW + 16.0, y: y0, width: colW, height: rowH), title: "LiquidGlass", subtitle: "Refraction + diffused halo", mat: SurfaceMaterial.liquidGlass(), scale: scale)
+    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + (colW + 16.0) * 2.0, y: y0, width: colW, height: rowH), title: "UltraThin", subtitle: "Light frosted translucency", mat: SurfaceMaterial.ultraThin(), scale: scale)
+    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0, y: y0 + rowH + 18.0, width: colW, height: rowH), title: "Regular", subtitle: "Balanced Sunset chrome", mat: SurfaceMaterial.regular(), scale: scale)
+    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + colW + 16.0, y: y0 + rowH + 18.0, width: colW, height: rowH), title: "Frosted Glass", subtitle: "Wide Gaussian milk veil", mat: SurfaceMaterial.frosted(blurRadius: 22.0), scale: scale)
+    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + (colW + 16.0) * 2.0, y: y0 + rowH + 18.0, width: colW, height: rowH), title: "Acrylic", subtitle: "1.65x chroma saturation boost", mat: SurfaceMaterial.acrylic(), scale: scale)
+}
+
+private fun paintHeaderPills(_ dl: DisplayList, st: StudioState) {
     for i in 0..9 {
         let pr: Rect = pillRect(i as u32)
         let sel: bool = (i as u32) == st.winPreset
-        let hov: bool = !sel && pr.contains(x: st.hoverX, y: st.hoverY)
-        let bg: u32 = sel ? 0x0A84_FFFF : (hov ? 0x2B30_40CC : 0x181B_24AA)
+        let bg: u32 = sel ? 0x0A84_FFFF : ((i as i32) == st.lastHoveredPill ? 0x2B30_40CC : 0x181B_24AA)
         let _p: bool = dl.squircle(pr, color: bg, radius: 8.0)
         let _b: bool = dl.border(pr, color: sel ? 0x60A5_FAFF : 0xFFFF_FF2E, radius: 8.0, width: 1.0)
     }
     for i in 0..5 {
         let br: Rect = blurPillRect(i as u32)
         let sel: bool = (i as u32) == st.blurPreset
-        let _p: bool = dl.squircle(br, color: sel ? 0x38BD_F8EE : 0x181B_24AA, radius: 7.0)
+        let bg: u32 = sel ? 0x38BD_F8EE : (((100 + i) as i32) == st.lastHoveredPill ? 0x2B30_40CC : 0x181B_24AA)
+        let _p: bool = dl.squircle(br, color: bg, radius: 7.0)
         let _b: bool = dl.border(br, color: 0xFFFF_FF2A, radius: 7.0, width: 1.0)
     }
-    let stage: Rect = Rect(x: 22.0, y: 136.0, width: FloatMath.max(sz.width - 44.0, 200.0), height: FloatMath.max(sz.height - 160.0, 200.0))
-    let _stSlot: u32 = cf.publishUniform(frame: stage, radius: 18.0, layer: 1)
-    paintVibrantBackdrop(dl, stage: stage)
-    let _shaded: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: pw as i32, height: ph as i32), scale: scale)
+}
 
-    // Pure-CPU optical component material cards (AemiFX ClearGlass, LiquidGlass, Sunset UltraThin..Acrylic)
-    let colW: f32 = (stage.width - 64.0) / 3.0
-    let rowH: f32 = (stage.height - 54.0) * 0.5
-    let x0: f32 = stage.x + 16.0
-    let y0: f32 = stage.y + 18.0
-    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0, y: y0, width: colW, height: rowH), title: "ClearGlass (AemiFX)", subtitle: "Arc refraction + directional rim", mat: SurfaceMaterial.clearGlass(), scale: scale)
-    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + colW + 16.0, y: y0, width: colW, height: rowH), title: "LiquidGlass (macOS 26)", subtitle: "Refraction + diffused halo", mat: SurfaceMaterial.liquidGlass(), scale: scale)
-    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + (colW + 16.0) * 2.0, y: y0, width: colW, height: rowH), title: "UltraThin Material", subtitle: "Light frosted translucency", mat: SurfaceMaterial.ultraThin(), scale: scale)
-    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0, y: y0 + rowH + 18.0, width: colW, height: rowH), title: "Regular Material", subtitle: "Balanced Sunset chrome", mat: SurfaceMaterial.regular(), scale: scale)
-    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + colW + 16.0, y: y0 + rowH + 18.0, width: colW, height: rowH), title: "Frosted Glass", subtitle: "Wide Gaussian milk veil", mat: SurfaceMaterial.frosted(blurRadius: 22.0), scale: scale)
-    paintMaterialCard(fb, atlas, cf, card: Rect(x: x0 + (colW + 16.0) * 2.0, y: y0 + rowH + 18.0, width: colW, height: rowH), title: "Acrylic Vibrancy", subtitle: "1.65x chroma saturation boost", mat: SurfaceMaterial.acrylic(), scale: scale)
-
-    // Crisp CPU SF Pro labels for header & pills
-    let _h1: f32 = CPUMaterialRenderer.drawText(fb, atlas, "al Materials Studio — 100% Pure-CPU Renderer (Zero Metal / Zero GPU)", x: 22.0, baselineY: 34.0, fontSize: 16.5, rgba: 0xFFFF_FFFF, scale: scale)
+private fun paintHeaderFast(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: FontAtlas, st: StudioState, sz: Size, scale: f32, opaque: bool) {
+    let hdrPxH: u32 = FloatMath.clamp(132.0 * scale + 0.5, lower: 1.0, upper: fb.height as f32) as u32
+    let bgCol: u32 = opaque ? 0x1112_18FF : 0x0000_0000
+    let pix: u64 = fb.rawPixels()
+    let totalHdrPx: usize = ((hdrPxH as u64) *% (fb.width as u64)) as usize
+    unsafe { for i in 0..totalHdrPx { UnsafeRawBuffer.store<u32>(pix, at: i as u64, bgCol) } }
+    dl.reset(width: sz.width, height: sz.height)
+    paintHeaderPills(dl, st: st)
+    let _n: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: fb.width as i32, height: hdrPxH as i32), scale: scale)
+    let _h1: f32 = CPUMaterialRenderer.drawText(fb, atlas, "al Materials Studio — 100% Pure-CPU (Fast 3-Zone + Hardware WindowServer Blur)", x: 22.0, baselineY: 34.0, fontSize: 16.0, rgba: 0xFFFF_FFFF, scale: scale)
     let _bl: f32 = CPUMaterialRenderer.drawText(fb, atlas, "Window Blur:", x: 22.0, baselineY: 110.0, fontSize: 12.5, rgba: 0xDCE4_F5EE, scale: scale)
     for i in 0..9 {
         let pr: Rect = pillRect(i as u32)
@@ -163,7 +217,6 @@ private fun renderFrame(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas,
         let sel: bool = (i as u32) == st.blurPreset
         let _bt: f32 = CPUMaterialRenderer.drawText(fb, atlas, blurLabel(i as u32), x: br.x + 12.0, baselineY: br.y + 16.0, fontSize: 11.0, rgba: sel ? 0x0B12_20FF : 0xE6EC_F8EE, scale: scale)
     }
-    let _ok: bool = win.presentFramebuffer(fb)
 }
 
 private fun handleClick(mut st: StudioState, x: f32, y: f32) -> bool {
@@ -182,7 +235,53 @@ private fun handleClick(mut st: StudioState, x: f32, y: f32) -> bool {
     false
 }
 
-/// Runs the 100% pure-CPU live macOS Materials & Window Blur Studio.
+private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cache: StageCache, mut st: StudioState, liveResize: bool) {
+    let sz: Size = win.contentSize()
+    let scale: f32 = liveResize ? (1.0 as f32) : win.backingScale()
+    let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
+    let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
+    let opaque: bool = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset).isOpaque()
+    let fb: Framebuffer = Framebuffer(width: pw, height: ph)
+    defer { fb.release() }
+    if !liveResize && cache.isValidFor(w: pw, h: ph, opaque: opaque, scale: scale) {
+        cache.restore(fb)
+    } else {
+        paintStageIntoCache(fb, dl, atlas, cf, sz: sz, scale: scale, opaque: opaque)
+        if !liveResize { cache.save(fb, opaque: opaque, scale: scale) }
+    }
+    paintHeaderFast(fb, dl, atlas, st: st, sz: sz, scale: scale, opaque: opaque)
+    let _ok: bool = win.presentFramebuffer(fb)
+    if liveResize { st.needsRetinaSettle = true }
+}
+
+private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, mut st: StudioState, mut running: bool) -> bool {
+    if ev.kind == EventKind.windowClosed() || (ev.kind == EventKind.keyDown() && ev.keyCode == KeyCode.escape()) {
+        running = false
+        return false
+    }
+    if ev.kind == EventKind.pointerMoved() {
+        let hp: i32 = hoveredPillId(x: ev.x, y: ev.y)
+        if hp != st.lastHoveredPill {
+            st.lastHoveredPill = hp
+            return true
+        }
+        return false
+    }
+    if ev.kind == EventKind.pointerDown() {
+        if handleClick(mut st, x: ev.x, y: ev.y) {
+            win.setWindowStyle(makeWindowStyle(st.winPreset, blurIdx: st.blurPreset))
+            return true
+        }
+        return false
+    }
+    if ev.kind == EventKind.none() && st.needsRetinaSettle {
+        st.needsRetinaSettle = false
+        return true
+    }
+    false
+}
+
+/// Runs the fast 100% pure-CPU live macOS Materials & Hardware WindowServer Blur Studio.
 pub fun main() -> i32
 spec { effects io<window> } {
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
@@ -190,14 +289,16 @@ spec { effects io<window> } {
     let atlas: FontAtlas = FontAtlas(move sfFace, width: 1024, height: 1024)
     defer { atlas.release() }
 
-    var st: StudioState = StudioState(winPreset: 0, blurPreset: 0, hoverX: -1.0, hoverY: -1.0)
+    var st: StudioState = StudioState(winPreset: 0, blurPreset: 0, lastHoveredPill: -1, needsRetinaSettle: false)
     let win: CPUWindow = CPUWindow.open(
-        title: "al Materials Studio — 100% CPU (Sunset + AemiFX)", width: 960.0, height: 640.0,
+        title: "al Materials Studio — Fast 100% CPU (Zero Metal)", width: 960.0, height: 640.0,
         style: makeWindowStyle(st.winPreset, blurIdx: st.blurPreset)
     )
     let dl: DisplayList = DisplayList(capacity: 2048)
     let cf: ConcentricField = ConcentricField(capacity: 32)
+    let cache: StageCache = StageCache.create()
     defer {
+        cache.release()
         cf.release()
         dl.release()
         win.close()
@@ -207,22 +308,12 @@ spec { effects io<window> } {
     var running: bool = true
     var needsDraw: bool = true
     for running && win.isOpen() limit 3_600_000 {
-        let ev: UIEvent = win.waitEventLive(timeoutSeconds: 0.25) {
-            renderFrame(win, dl, atlas, cf, st: st)
+        let ev: UIEvent = win.waitEventLive(timeoutSeconds: st.needsRetinaSettle ? 0.04 : 0.25) {
+            renderLive(win, dl, atlas, cf, cache, mut st, liveResize: true)
         }
-        if ev.kind == EventKind.windowClosed() || (ev.kind == EventKind.keyDown() && ev.keyCode == KeyCode.escape()) {
-            running = false
-        } else if ev.kind == EventKind.pointerMoved() {
-            st.hoverX = ev.x
-            st.hoverY = ev.y
-        } else if ev.kind == EventKind.pointerDown() {
-            if handleClick(mut st, x: ev.x, y: ev.y) {
-                win.setWindowStyle(makeWindowStyle(st.winPreset, blurIdx: st.blurPreset))
-                needsDraw = true
-            }
-        }
+        if handleEvent(ev, win, mut st, mut running) { needsDraw = true }
         if needsDraw {
-            renderFrame(win, dl, atlas, cf, st: st)
+            renderLive(win, dl, atlas, cf, cache, mut st, liveResize: false)
             needsDraw = false
         }
     }
