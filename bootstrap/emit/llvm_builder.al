@@ -24,6 +24,7 @@ pub struct LlvmBuilder {
         bst[7] = 0
         if bst.count >= 23 { bst[22] = 0 }
         if bst.count >= 28 { bst[27] = 0 }
+        if bst.count >= 33 { bst[32] = 0 }
         if bst.count >= 31 {
             bst[29] = 0xFFFF_FFFF
             bst[30] = 0
@@ -375,11 +376,16 @@ pub struct LlvmBuilder {
     pub fun pushLoop(mut bst: Span<u32>, contL: u32, endL: u32) {
         if bst.count < 24 { return }
         let d: usize = bst[7] as usize
-        if d < 8 {
+        if d < 7 {
             bst[8 +% (d *% 2)] = contL
             bst[8 +% (d *% 2) +% 1] = endL
+            if bst.count >= 64 { bst[50 +% d] = bst[32] }
             bst[7] = (d +% 1) as u32
         }
+    }
+
+    pub fun currentLoopDeferDepth(_ bst: Span<u32>) -> u32 {
+        (bst.count >= 64 && bst[7] > 0) ? bst[50 +% ((bst[7] -% 1) as usize)] : 0
     }
 
     pub fun popLoop(mut bst: Span<u32>) {

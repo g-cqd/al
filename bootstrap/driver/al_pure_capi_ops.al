@@ -132,10 +132,25 @@ pub struct PureCapiOps {
         }
     }
 
-    private fun synthHeapName(_ nameTok: u32) -> Str {
+    private fun synthAtomicName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FF50 { "Atomic__load" }
+            case 0xFFFF_FF51 { "Atomic__store" }
+            case 0xFFFF_FF52 { "Atomic__fetchAdd" }
+            case 0xFFFF_FF53 { "Atomic__fetchSubtract" }
+            default { "Atomic__compareExchange" }
+        }
+    }
+
+    private fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF54 { return PureCapiOps.synthAtomicName(nameTok) }
         if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F { return PureCapiOps.synthModernSpellingName(nameTok) }
         if nameTok == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
-        if nameTok == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
+        nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""
+    }
+
+    private fun synthHeapName(_ nameTok: u32) -> Str {
+        if nameTok <= 0xFFFF_FF9A { return PureCapiOps.synthModernOrAtomicName(nameTok) }
         if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
         if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
         if nameTok >= 0xFFFF_FFD0 && nameTok <= 0xFFFF_FFDC { return PureCapiOps.synthSimd4Name(nameTok) }

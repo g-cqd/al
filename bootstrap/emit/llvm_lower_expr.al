@@ -841,22 +841,51 @@ pub struct LlvmExprLower {
         LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
     }
 
-    private fun lowerInstanceDispatch(
+    private fun isAtomicOwner(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32) -> bool {
+        ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ownerToken as usize], 0x63696D6F7441, len: 6)
+    }
+
+    private fun synthAtomicMethodToken(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
+        if (nameToken as usize) >= tokens.count { return 0 }
+        let tok: u64 = tokens[nameToken as usize]
+        if AstArena.tokenIsWord(src, tok, 0x64616F6C, len: 4) { return 0xFFFF_FF50 }
+        if AstArena.tokenIsWord(src, tok, 0x65726F7473, len: 5) { return 0xFFFF_FF51 }
+        if AstArena.tokenIsWord(src, tok, 0x6464416863746566, len: 8) { return 0xFFFF_FF52 }
+        if AstArena.tokenIsLongWord(src, tok, 0x6275536863746566, 0x7463617274, len: 13) { return 0xFFFF_FF53 }
+        AstArena.tokenIsLongWord(src, tok, 0x45657261706D6F63, 0x65676E61686378, len: 15) ? 0xFFFF_FF54 : 0
+    }
+
+    private fun lowerAtomicMethod(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, node: u32,
+        _ syms: Span<u64>, _ lvars: Span<u64>, synthTok: u32, recvN: u32, node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let callee: u32 = AstArena.nodeA(ast, node)
-        let recvN: u32 = AstArena.nodeA(ast, callee)
-        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let ptrReg: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident()
+            ? (LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF)
+            : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, recvN, mut ir, mut bst, mut cpool).reg
+        let argOff: usize = AstArena.nodeB(ast, node) as usize
         let argc: usize = AstArena.nodeAux(ast, node) as usize
-        if LlvmExprLower.isHasherCombineCall(src, tokens, ownerToken: callMeta[3], nameToken: nameToken, argc: argc) {
-            return LlvmExprLower.lowerHasherCombine(src, tokens, ast, extra, syms, lvars, recvN: recvN, argumentOffset: AstArena.nodeB(ast, node) as usize, mut ir, mut bst, mut cpool)
+        let wantValArgs: usize = synthTok == 0xFFFF_FF50 ? 0 : (synthTok == 0xFFFF_FF54 ? 2 : 1)
+        var ar: Span<u32> = Span<u32>(stack: 4)
+        var at: Span<u32> = Span<u32>(stack: 4)
+        ar[0] = ptrReg
+        at[0] = LlvmTy.pointerType().id
+        for i in 0..wantValArgs {
+            let av: LlvmVal = (i < argc && argOff +% i < extra.count)
+                ? LlvmBuilder.coerce(mut ir, mut bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, extra[argOff +% i]), mut ir, mut bst, mut cpool), to: LlvmTy.i64())
+                : LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)
+            ar[i +% 1] = av.reg
+            at[i +% 1] = LlvmTy.i64().id
         }
-        let sv: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: callMeta[0], recvN: recvN, mut ir, mut bst, mut cpool)
-        if argc == 0 && LlvmExprLower.isDeallocateCall(src, tokens, sv: sv, nameToken: nameToken) {
-            return LlvmExprLower.lowerSpanDeallocate(sv, mut ir, mut bst, mut cpool)
-        }
+        let retTy: LlvmTy = synthTok == 0xFFFF_FF51 ? LlvmTy.voidType() : (synthTok == 0xFFFF_FF54 ? LlvmTy.i1() : LlvmTy.i64())
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: wantValArgs +% 1, returnType: retTy)
+    }
+
+    private fun lowerSimdInstanceMethod(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, sv: LlvmVal, nameToken: u32, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
         if sv.ty.id == 20 {
             let st: u32 = LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken)
             if st != 0 { return LlvmExprLower.lowerSimd16Method(src, tokens, ast, extra, syms, lvars, synthTok: st, sv: sv, node: node, mut ir, mut bst, mut cpool) }
@@ -870,6 +899,29 @@ pub struct LlvmExprLower {
             if st2 != 0 { return LlvmExprLower.lowerSimd2Method(src, tokens, ast, extra, syms, lvars, synthTok: st2, sv: sv, node: node, mut ir, mut bst, mut cpool) }
         }
         sv
+    }
+
+    private fun lowerInstanceDispatch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let callee: u32 = AstArena.nodeA(ast, node)
+        let recvN: u32 = AstArena.nodeA(ast, callee)
+        let nameToken: u32 = AstArena.nodeToken(ast, callee)
+        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        if LlvmExprLower.isHasherCombineCall(src, tokens, ownerToken: callMeta[3], nameToken: nameToken, argc: argc) {
+            return LlvmExprLower.lowerHasherCombine(src, tokens, ast, extra, syms, lvars, recvN: recvN, argumentOffset: AstArena.nodeB(ast, node) as usize, mut ir, mut bst, mut cpool)
+        }
+        if LlvmExprLower.isAtomicOwner(src, tokens, ownerToken: callMeta[3]) {
+            let astTok: u32 = LlvmExprLower.synthAtomicMethodToken(src, tokens, nameToken: nameToken)
+            if astTok != 0 { return LlvmExprLower.lowerAtomicMethod(src, tokens, ast, extra, syms, lvars, synthTok: astTok, recvN: recvN, node: node, mut ir, mut bst, mut cpool) }
+        }
+        let sv: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: callMeta[0], recvN: recvN, mut ir, mut bst, mut cpool)
+        if argc == 0 && LlvmExprLower.isDeallocateCall(src, tokens, sv: sv, nameToken: nameToken) {
+            return LlvmExprLower.lowerSpanDeallocate(sv, mut ir, mut bst, mut cpool)
+        }
+        LlvmExprLower.lowerSimdInstanceMethod(src, tokens, ast, extra, syms, lvars, sv: sv, nameToken: nameToken, node: node, mut ir, mut bst, mut cpool)
     }
 
     private fun isConstantTimeWipe(_ src: Span<u8>, _ tokens: Span<u64>, rtk: u32, nameToken: u32) -> bool {
@@ -1079,13 +1131,18 @@ pub struct LlvmExprLower {
         AstArena.tokenIsWord(src, tok, 0x656E616C, len: 4) || AstArena.tokenIsLongWord(src, tok, 0x785F656375646572, 0x726F, len: 10)
     }
 
-    private fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, nameToken: u32) -> bool {
-        if sv.ty.id == 0 || LlvmExprLower.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) { return true }
-        if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF { return true }
+    private fun wasHandledBySimdDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, nameToken: u32) -> bool {
         if sv.ty.id == 4 && LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 { return true }
         if sv.ty.id == 20 { return LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken) != 0 }
         if sv.ty.id == 21 { return LlvmExprLower.synthSimd4Token(src, tokens, nameToken: nameToken) != 0 }
         sv.ty.id == 22 && LlvmExprLower.synthSimd2Token(src, tokens, nameToken: nameToken) != 0
+    }
+
+    private fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, ownerToken: u32, nameToken: u32) -> bool {
+        if sv.ty.id == 0 || LlvmExprLower.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) { return true }
+        if LlvmExprLower.isAtomicOwner(src, tokens, ownerToken: ownerToken) && LlvmExprLower.synthAtomicMethodToken(src, tokens, nameToken: nameToken) != 0 { return true }
+        if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF { return true }
+        LlvmExprLower.wasHandledBySimdDispatch(src, tokens, sv: sv, nameToken: nameToken)
     }
 
     private fun isImplicitEnumCall(_ ast: Span<u32>, callee: u32) -> bool {
@@ -1127,7 +1184,7 @@ pub struct LlvmExprLower {
         if LlvmExprLower.isInstanceMemberCall(src, tokens, ast, callee: callee) {
             let sv: LlvmVal = LlvmExprLower.lowerInstanceDispatch(src, tokens, ast, extra, syms, lvars, callMeta, node: node, mut ir, mut bst, mut cpool)
             if sv.reg == 0xFFFF_FFFF && sv.ty.id == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
-            if LlvmExprLower.wasHandledByInstanceDispatch(src, tokens, sv: sv, rtk: rtk, symbolIndex: symbolIndex, nameToken: nameToken) { return sv }
+            if LlvmExprLower.wasHandledByInstanceDispatch(src, tokens, sv: sv, rtk: rtk, symbolIndex: symbolIndex, ownerToken: ownerToken, nameToken: nameToken) { return sv }
             argumentRegisters[0] = sv.reg
             argumentTypes[0] = sv.ty.id
             callMeta[4] = 1

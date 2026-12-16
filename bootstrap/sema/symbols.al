@@ -112,12 +112,19 @@ pub struct SemaTable {
         }
     }
 
-    /// Resolves `typeNode` consulting `syms` so registered `enum` types lower to `u32` (tag) instead of `%al_obj`.
+    /// Resolves `typeNode` consulting `syms` so registered `enum` types lower to `u32` (tag) and
+    /// generic single-uppercase type parameters (`T`/`U`/`K`/`V` with no struct/enum symbol) lower to `u64` (word-sized scalar).
     pub fun resolveTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ typeNode: u32) -> u32 {
         let base: u32 = SemaTable.resolveType(src, tokens, ast, typeNode)
         if base != SemaTy.typeUser() || typeNode == 0 { return base }
-        let sidx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, typeNode)))
-        (sidx != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, sidx) == 0x80) ? SemaTy.typeU32() : base
+        let tn: u32 = AstArena.nodeToken(ast, typeNode)
+        let sidx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tn))
+        if sidx != 0xFFFF_FFFF { return SemaTable.symbolFlags(syms, sidx) == 0x80 ? SemaTy.typeU32() : base }
+        if (tn as usize) < tokens.count && tokenLength(tokens[tn as usize]) == 1 {
+            let off: usize = tokenOffset(tokens[tn as usize])
+            if off < src.count && src[off] >= 65 && src[off] <= 90 { return SemaTy.typeU64() }
+        }
+        base
     }
 
     /// Computes the 64-bit FNV-1a prefix hash of `Owner.` (for chaining member/call lookups across modules), or `0` if invalid.
@@ -207,10 +214,20 @@ pub struct SemaTable {
         fallbackIndex
     }
 
-    private fun resolvePackedParamTy(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, pnode: u32, isNative: bool) -> u32 {
+    /// Returns `true` iff `ownerToken` resolves to a registered `enum` symbol (`flags == 0x80`).
+    pub fun isEnumOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32) -> bool {
+        if ownerToken == 0xFFFF_FFFF { return false }
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
+        s != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s) == 0x80
+    }
+
+    private fun resolvePackedParamTy(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32,
+        ownerToken: u32, pnode: u32, isNative: bool
+    ) -> u32 {
         let paux: u32 = AstArena.nodeAux(ast, pnode) & 3
         if paux == 3 { return SemaTy.typeString() }
-        if paux == 2 { return SemaTy.typeUser() }
+        if paux == 2 { return SemaTable.isEnumOwner(src, tokens, syms, symCount: symCount, ownerToken: ownerToken) ? SemaTy.typeU32() : SemaTy.typeUser() }
         let baseTy: u32 = SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, AstArena.nodeA(ast, pnode))
         let isSpan: bool = (baseTy >= 10 && baseTy <= 12) || (baseTy >= 21 && baseTy <= 24)
         (isNative && isSpan) || (paux == 1 && !isSpan && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
@@ -431,14 +448,14 @@ pub struct SemaTable {
 
     private fun packParams(
         _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symCount: u32, stride: usize, isNative: bool, mut out: Span<u64>
+        _ syms: Span<u64>, symCount: u32, ownerToken: u32, stride: usize, isNative: bool, mut out: Span<u64>
     ) {
         var lo: u64 = 0
         var hi: u64 = 0
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
         for i in 0..n {
             if pOffset +% i < extra.count {
-                let pty: u32 = SemaTable.resolvePackedParamTy(src, tokens, ast, syms, symCount: symCount, pnode: extra[pOffset +% i], isNative: isNative)
+                let pty: u32 = SemaTable.resolvePackedParamTy(src, tokens, ast, syms, symCount: symCount, ownerToken: ownerToken, pnode: extra[pOffset +% i], isNative: isNative)
                 if stride >= 8 {
                     if i < 8 { lo = lo | (((pty & 0xFF) as u64) << ((i *% 8) as u64)) }
                     else { hi = hi | (((pty & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
@@ -630,7 +647,7 @@ pub struct SemaTable {
         let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
         let stride: usize = SemaTable.symStride(syms)
         var packed: Span<u64> = Span<u64>(stack: 2)
-        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], stride: stride, isNative: (fAux & 2) != 0, mut packed)
+        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, mut packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
         let firstLbl: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
@@ -854,9 +871,22 @@ pub struct SemaTable {
         }
     }
 
+    private fun updateFieldSlotMeta(
+        _ src: Span<u8>, _ tokens: Span<u64>, stateToken: u32, ftok: u32,
+        wordOff: u32, fw: u32, symCount: u32, stride: usize, mut syms: Span<u64>
+    ) {
+        let fi: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: stateToken, nameToken: ftok))
+        if fi == 0xFFFF_FFFF { return }
+        let fb: usize = (fi as usize) *% stride
+        if fb +% 5 < syms.count {
+            syms[fb +% 1] = (syms[fb +% 1] & 0xFFFF_FFFF_FFFF_00FF) | (((wordOff & 0xFF) as u64) << 8)
+            syms[fb +% 5] = fw as u64
+        }
+    }
+
     private fun refreshOneStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        stateNode: u32, symCount: u32, mut syms: Span<u64>
+        stateNode: u32, symCount: u32, markCycles: bool, mut syms: Span<u64>
     ) {
         let stride: usize = SemaTable.symStride(syms)
         if stride < 10 { return }
@@ -879,15 +909,7 @@ pub struct SemaTable {
                     packedOffs = packedOffs | (((wordOff & 0xFF) as u64) << sh)
                     packedWids = packedWids | (((fw & 0xFF) as u64) << sh)
                 }
-                let fi: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: stateToken, nameToken: AstArena.nodeToken(ast, m)))
-                if fi != 0xFFFF_FFFF {
-                    let fb: usize = (fi as usize) *% stride
-                    if fb +% 5 < syms.count {
-                        let oldM: u64 = syms[fb +% 1]
-                        syms[fb +% 1] = (oldM & 0xFFFF_FFFF_FFFF_00FF) | (((wordOff & 0xFF) as u64) << 8)
-                        syms[fb +% 5] = fw as u64
-                    }
-                }
+                SemaTable.updateFieldSlotMeta(src, tokens, stateToken: stateToken, ftok: AstArena.nodeToken(ast, m), wordOff: wordOff, fw: fw, symCount: symCount, stride: stride, mut syms)
                 fidx = fidx +% 1
                 wordOff = wordOff +% fw
             }
@@ -895,10 +917,14 @@ pub struct SemaTable {
         let sidx: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken))
         if sidx != 0xFFFF_FFFF {
             let sb: usize = (sidx as usize) *% stride
-            if sb +% 7 < syms.count {
+            if sb +% 9 < syms.count {
+                let prevW: u64 = syms[sb +% 5]
                 syms[sb +% 5] = wordOff as u64
                 syms[sb +% 6] = packedOffs
                 syms[sb +% 7] = packedWids
+                if markCycles && (prevW != (wordOff as u64) || wordOff > 32) {
+                    syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << 41)
+                }
             }
         }
     }
@@ -907,7 +933,7 @@ pub struct SemaTable {
     /// and cross-file nested structs get exact non-overlapping layouts (RT-42 HIGH-1).
     pub fun refreshStructLayouts(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        moduleRoot: u32, symCount: u32, mut syms: Span<u64>
+        moduleRoot: u32, symCount: u32, markCycles: bool, mut syms: Span<u64>
     ) {
         let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
@@ -915,7 +941,7 @@ pub struct SemaTable {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
             if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
-                SemaTable.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, mut syms)
+                SemaTable.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, markCycles: markCycles, mut syms)
             }
         }
     }
@@ -949,9 +975,10 @@ pub struct SemaTable {
             }
         }
         let sc: u32 = symbolState.count > 0 ? symbolState[0] : 0
-        for _ in 0..3 {
-            SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, mut syms)
+        for _ in 0..5 {
+            SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: false, mut syms)
         }
+        SemaTable.refreshStructLayouts(src, tokens, ast, extra, moduleRoot: moduleRoot, symCount: sc, markCycles: true, mut syms)
         sc
     }
 
@@ -1096,6 +1123,14 @@ pub struct SemaTable {
         if stride < 10 { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 40) & 1) != 0
+    }
+
+    /// Returns `true` iff a struct symbol contains a cyclic or >32-word value layout (RT-43).
+    pub fun symbolStructHasCycle(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 { return false }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> 41) & 1) != 0
     }
 
     /// Returns `true` iff a constant declaration failed static type/clash validation.

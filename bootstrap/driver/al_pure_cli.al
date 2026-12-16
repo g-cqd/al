@@ -107,7 +107,7 @@ pub struct PureCli {
         }
         scratch.deallocate()
         let sc: u32 = symSt[0]
-        for _ in 0..2 {
+        for pass in 0..3 {
             for idx in 0..fileCount {
                 let fi: usize = order[idx] as usize
                 let mBase: usize = idx *% 8
@@ -119,7 +119,7 @@ pub struct PureCli {
                 SemaTable.refreshStructLayouts(
                     srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                     astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
-                    moduleRoot: fileMeta[mBase +% 6], symCount: sc, mut syms
+                    moduleRoot: fileMeta[mBase +% 6], symCount: sc, markCycles: pass == 2, mut syms
                 )
             }
         }

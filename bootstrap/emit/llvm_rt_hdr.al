@@ -56,6 +56,8 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare float @llvm.sqrt.f32(float)\ndefine internal float @Math__sqrt32(float %x) {\nentry:\n  %r = call float @llvm.sqrt.f32(float %x)\n  ret float %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__splat(i8 %x) {\nentry:\n  %v0 = insertelement <16 x i8> undef, i8 %x, i32 0\n  %v = shufflevector <16 x i8> %v0, <16 x i8> undef, <16 x i32> zeroinitializer\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__load(%al_span %s, i64 %i) {\nentry:\n  %n = extractvalue %al_span %s, 1\n  %r1 = icmp ule i64 %i, %n\n  %rem = sub i64 %n, %i\n  %r2 = icmp uge i64 %rem, 16\n  %ok = and i1 %r1, %r2\n  br i1 %ok, label %good, label %bad\nbad:\n  call void @llvm.trap()\n  unreachable\ngood:\n  %b = extractvalue %al_span %s, 0\n  %p = getelementptr inbounds i8, ptr %b, i64 %i\n  %v = load <16 x i8>, ptr %p, align 1\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__atomicLoad(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load atomic i64, ptr %e monotonic, align 8\n  ret i64 %v\n}\ndefine internal void @UnsafeRawBuffer__atomicStore(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store atomic i64 %v, ptr %e monotonic, align 8\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i64 @Atomic__load(ptr %p) {\nentry:\n  %v = load atomic i64, ptr %p seq_cst, align 8\n  ret i64 %v\n}\ndefine internal void @Atomic__store(ptr %p, i64 %v) {\nentry:\n  store atomic i64 %v, ptr %p seq_cst, align 8\n  ret void\n}\ndefine internal i64 @Atomic__fetchAdd(ptr %p, i64 %d) {\nentry:\n  %o = atomicrmw add ptr %p, i64 %d seq_cst\n  ret i64 %o\n}\ndefine internal i64 @Atomic__fetchSubtract(ptr %p, i64 %d) {\nentry:\n  %o = atomicrmw sub ptr %p, i64 %d seq_cst\n  ret i64 %o\n}\ndefine internal i1 @Atomic__compareExchange(ptr %p, i64 %e, i64 %d) {\nentry:\n  %r = cmpxchg ptr %p, i64 %e, i64 %d seq_cst seq_cst\n  %ok = extractvalue { i64, i1 } %r, 1\n  ret i1 %ok\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @UnsafeRawBuffer__loadSIMD16(i64 %p, i64 %i) {\nentry:\n  %q = inttoptr i64 %p to ptr\n  %g = getelementptr inbounds i8, ptr %q, i64 %i\n  %v = load <16 x i8>, ptr %g, align 1\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i32 @Simd16__movemask(<16 x i8> %v) {\nentry:\n  %m = icmp slt <16 x i8> %v, zeroinitializer\n  %b = bitcast <16 x i1> %m to i16\n  %r = zext i16 %b to i32\n  ret i32 %r\n}\ndefine internal <16 x i8> @Simd16__min(<16 x i8> %a, <16 x i8> %b) {\nentry:\n  %c = icmp ult <16 x i8> %a, %b\n  %r = select <16 x i1> %c, <16 x i8> %a, <16 x i8> %b\n  ret <16 x i8> %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__eq_mask(<16 x i8> %a, <16 x i8> %b) {\nentry:\n  %c = icmp eq <16 x i8> %a, %b\n  %m = sext <16 x i1> %c to <16 x i8>\n  ret <16 x i8> %m\n}\n", mut out, mut cur)
@@ -161,6 +163,12 @@ pub struct LlvmRtHeader {
         AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5)
     }
 
+    private fun rawbufReturnA(_ src: Span<u8>, _ mt: u64) -> u32 {
+        if AstArena.tokenIsLongWord(src, mt, 0x745363696D6F7461, 0x65726F, len: 11) { return 0 }
+        if AstArena.tokenIsLongWord(src, mt, 0x6F4C63696D6F7461, 0x6461, len: 10) { return LlvmTy.i64().id }
+        AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id
+    }
+
     private fun rawbufReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
@@ -169,7 +177,7 @@ pub struct LlvmRtHeader {
             case 102 { 0 }
             case 108 { LlvmRtHeader.isLoadSimd16(src, mt) ? LlvmTy.simd16().id : LlvmTy.i64().id }
             case 116 { AstArena.tokenIsWord(src, mt, 0x746547736C74, len: 6) ? LlvmTy.i64().id : 0 }
-            case 97 { AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id }
+            case 97 { LlvmRtHeader.rawbufReturnA(src, mt) }
             case 109 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
             case 115 { (mo +% 2 < src.count && src[mo +% 2] == 111) ? 0 : LlvmTy.i8().id }
             default { LlvmTy.i64().id }

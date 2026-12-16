@@ -394,10 +394,25 @@ pub struct LlvmRender {
         }
     }
 
-    private fun synthBuiltinName(_ nameToken: u32) -> Str {
+    private fun synthAtomicName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FF50 { "Atomic__load" }
+            case 0xFFFF_FF51 { "Atomic__store" }
+            case 0xFFFF_FF52 { "Atomic__fetchAdd" }
+            case 0xFFFF_FF53 { "Atomic__fetchSubtract" }
+            default { "Atomic__compareExchange" }
+        }
+    }
+
+    private fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
+        if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF54 { return LlvmRender.synthAtomicName(nameToken) }
         if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRender.synthModernSpellingName(nameToken) }
         if nameToken == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
-        if nameToken == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
+        nameToken == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""
+    }
+
+    private fun synthBuiltinName(_ nameToken: u32) -> Str {
+        if nameToken <= 0xFFFF_FF9A { return LlvmRender.synthModernOrAtomicName(nameToken) }
         if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
         if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
         if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRender.synthSimd4Name(nameToken) }

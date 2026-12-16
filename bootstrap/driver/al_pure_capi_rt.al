@@ -114,13 +114,14 @@ pub struct PureCapiRt {
         api[90] = PureCapiRt.sym(lib, "LLVMConstInlineAsm")
         api[91] = PureCapiRt.sym(lib, "LLVMBuildAtomicRMW")
         api[92] = PureCapiRt.sym(lib, "LLVMSetOrdering")
+        api[93] = PureCapiRt.sym(lib, "LLVMBuildAtomicCmpXchg")
     }
 
-    /// Loads all 93 LLVM C-API symbols from `lib` into `api[0..93]`. Returns `false` if any is missing.
+    /// Loads all 94 LLVM C-API symbols from `lib` into `api[0..94]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..93 { if api[i] == 0 { return false } }
+        for i in 0..94 { if api[i] == 0 { return false } }
         true
     }
 
@@ -130,6 +131,7 @@ pub struct PureCapiRt {
     private fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) }
     private fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) }
     private fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) }
+    private fun c7(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64, _ h: u64) -> u64 { UnsafeRawBuffer.call7(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g, h) }
 
     private fun defineInternalFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
         let fnVal: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64(name), fty)
@@ -381,6 +383,57 @@ pub struct PureCapiRt {
         ekF
     }
 
+    private fun initAtomicOps(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        let b: u64 = ct[19]
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        // Atomic__load(ptr) -> i64 (load atomic seq_cst, align 8)
+        ps[0] = ct[6]
+        let ldF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic__load", fty: PureCapiRt.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let ldV: u64 = PureCapiRt.c4(api[33], b, ct[5], PureCapiRt.c2(api[5], ldF, 0), empty)
+        let _la: u64 = PureCapiRt.c2(api[68], ldV, 8)
+        let _lo: u64 = PureCapiRt.c2(api[92], ldV, 7)
+        let _rl: u64 = PureCapiRt.c2(api[55], b, ldV)
+        // Atomic__store(ptr, i64) -> void (store atomic seq_cst, align 8)
+        ps[1] = ct[5]
+        let stF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic__store", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let stV: u64 = PureCapiRt.c3(api[34], b, PureCapiRt.c2(api[5], stF, 1), PureCapiRt.c2(api[5], stF, 0))
+        let _sa: u64 = PureCapiRt.c2(api[68], stV, 8)
+        let _so: u64 = PureCapiRt.c2(api[92], stV, 7)
+        let _rs: u64 = PureCapiRt.c1(api[56], b)
+        // Atomic__fetchAdd(ptr, i64) & Atomic__fetchSubtract(ptr, i64) -> i64 (atomicrmw add/sub seq_cst)
+        let rmwTy: u64 = PureCapiRt.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        for k in 0..2 {
+            let fnV: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "Atomic__fetchAdd" : "Atomic__fetchSubtract", fty: rmwTy)
+            let oldV: u64 = PureCapiRt.c6(api[91], b, k == 0 ? 1 : 2, PureCapiRt.c2(api[5], fnV, 0), PureCapiRt.c2(api[5], fnV, 1), 7, 0)
+            let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+        }
+        // Atomic__compareExchange(ptr, i64, i64) -> i1 (cmpxchg seq_cst seq_cst -> extractvalue 1)
+        ps[2] = ct[5]
+        let casF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic__compareExchange", fty: PureCapiRt.c4(api[13], ct[1], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+        let pair: u64 = PureCapiRt.c7(api[93], b, PureCapiRt.c2(api[5], casF, 0), PureCapiRt.c2(api[5], casF, 1), PureCapiRt.c2(api[5], casF, 2), 7, 7, 0)
+        let _rc: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[51], b, pair, 1, empty))
+        // UnsafeRawBuffer__atomicLoad(ptr, i64) -> i64 & UnsafeRawBuffer__atomicStore(ptr, i64, i64) -> void (monotonic align 8)
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        let alF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__atomicLoad", fty: PureCapiRt.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        var ca: Span<u64> = Span<u64>(stack: 2)
+        ca[0] = PureCapiRt.c2(api[5], alF, 1)
+        let alG: u64 = PureCapiRt.c6(api[50], b, ct[5], PureCapiRt.c2(api[5], alF, 0), UnsafeRawBuffer.pointerToU64(ca.ptr), 1, empty)
+        let alV: u64 = PureCapiRt.c4(api[33], b, ct[5], alG, empty)
+        let _ala: u64 = PureCapiRt.c2(api[68], alV, 8)
+        let _alo: u64 = PureCapiRt.c2(api[92], alV, 2)
+        let _alr: u64 = PureCapiRt.c2(api[55], b, alV)
+        ps[2] = ct[5]
+        let asF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__atomicStore", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+        ca[0] = PureCapiRt.c2(api[5], asF, 1)
+        let asG: u64 = PureCapiRt.c6(api[50], b, ct[5], PureCapiRt.c2(api[5], asF, 0), UnsafeRawBuffer.pointerToU64(ca.ptr), 1, empty)
+        let asV: u64 = PureCapiRt.c3(api[34], b, PureCapiRt.c2(api[5], asF, 2), asG)
+        let _asa: u64 = PureCapiRt.c2(api[68], asV, 8)
+        let _aso: u64 = PureCapiRt.c2(api[92], asV, 2)
+        let _asr: u64 = PureCapiRt.c1(api[56], b)
+    }
+
     private fun initRawBufTls(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
         let b: u64 = ct[19]
@@ -504,6 +557,7 @@ pub struct PureCapiRt {
         PureCapiRt.initRawBufAllocAndStride(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
         PureCapiRt.initRawBufFloatAndU16(api, ct)
         PureCapiRt.initRawBufTls(api, ct)
+        PureCapiRt.initAtomicOps(api, ct)
         let _keep: u64 = rbTrap
     }
 

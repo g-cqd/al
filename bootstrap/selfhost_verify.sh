@@ -81,72 +81,109 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (68/68 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (105/105 PASS!)] ==="
 for tf in \
+  std/collections/ring.al \
+  std/concurrency/atomic.al \
+  std/concurrency/parallel.al \
+  std/concurrency/thread.al \
+  std/concurrency/worksteal.al \
+  std/core/arena.al \
   std/core/ops.al \
   std/core/units.al \
   std/crypto/aes_gcm.al \
   std/crypto/blake2b.al \
   std/crypto/chacha20.al \
+  std/crypto/csprng.al \
   std/crypto/hkdf.al \
   std/crypto/hmac.al \
   std/crypto/keccak.al \
+  std/crypto/ml_kem.al \
+  std/crypto/ml_kem_ntt.al \
   std/crypto/obfuscation.al \
   std/crypto/poly1305.al \
   std/crypto/sha256.al \
   std/crypto/siphash.al \
   std/crypto/x25519.al \
-  std/text/encoding/base64.al \
-  std/text/encoding/leb128.al \
-  std/math/decimal.al \
+  std/graphics/font/font_gpos.al \
+  std/graphics/font/font_var.al \
+  std/graphics/font/font_var_glyph.al \
+  std/graphics/font/text_layout.al \
+  std/graphics/font/unicode_map.al \
+  std/graphics/render/glyph.al \
+  std/graphics/render/material.al \
+  std/graphics/render/raster.al \
+  std/graphics/render/render.al \
+  std/graphics/sdf/sdf.al \
+  std/graphics/vector/vector_morph.al \
+  std/graphics/vector/vector_outline.al \
+  std/graphics/vector/vector_raster.al \
   std/http/h09.al \
+  std/http/h1/chunked.al \
   std/http/h1/parser.al \
+  std/http/h1/serializer.al \
+  std/http/h2/h2.al \
+  std/http/h2/h2_connection.al \
   std/http/h2/h2_exchange.al \
   std/http/h2/h2_frames.al \
   std/http/h2/h2_headers.al \
   std/http/h2/h2_streams.al \
-  std/http/h3/h3_exchange.al \
+  std/http/h2/hpack.al \
   std/http/h2/hpack_codec.al \
+  std/http/h2/hpack_encode.al \
+  std/http/h2/hpack_huffman.al \
+  std/http/h2/hpack_huffman_table.al \
+  std/http/h2/hpack_static.al \
   std/http/h2/hpack_store.al \
+  std/http/h3/h3.al \
+  std/http/h3/h3_exchange.al \
   std/http/h3/qpack.al \
-  std/net/quic/quic_packet.al \
+  std/http/headers.al \
   std/http/server/conn_slab.al \
   std/http/server/deadline_wheel.al \
   std/http/server/router.al \
   std/http/server/supervisor.al \
   std/http/sse.al \
-  std/net/tls/tls13.al \
-  std/net/tls/tls13_record.al \
   std/http/types.al \
-  std/net/websocket.al \
-  std/text/markup/parser.al \
+  std/http/validation.al \
+  std/io/posix.al \
+  std/math/decimal.al \
+  std/math/float_math.al \
+  std/math/geometry.al \
   std/net/addr.al \
+  std/net/epoll.al \
+  std/net/posix.al \
+  std/net/quic/quic.al \
+  std/net/quic/quic_packet.al \
   std/net/reactor.al \
   std/net/tcp.al \
+  std/net/tls/tls13.al \
+  std/net/tls/tls13_record.al \
   std/net/udp.al \
+  std/net/websocket.al \
+  std/platform/gpu/kernels.al \
+  std/reactive/signal.al \
   std/testing/assert.al \
+  std/testing/property.al \
+  std/testing/registry.al \
+  std/testing/simulator.al \
+  std/testing/task_spy.al \
+  std/text/encoding/base64.al \
+  std/text/encoding/leb128.al \
+  std/text/markup/parser.al \
   std/text/scan.al \
   std/text/utf8.al \
   std/time/civil.al \
   std/time/clock.al \
   std/time/rfc3339.al \
-  std/ui/motion/animation.al \
   std/ui/core/concentric.al \
-  std/math/float_math.al \
-  std/graphics/font/font_gpos.al \
-  std/graphics/font/font_var_glyph.al \
-  std/math/geometry.al \
-  std/graphics/render/glyph.al \
   std/ui/core/input.al \
   std/ui/core/interaction.al \
   std/ui/core/layout.al \
-  std/graphics/render/material.al \
-  std/graphics/render/raster.al \
-  std/ui/motion/reactive.al \
-  std/graphics/render/render.al \
-  std/graphics/sdf/sdf.al \
   std/ui/core/theme.al \
-  std/graphics/font/unicode_map.al \
+  std/ui/motion/animation.al \
+  std/ui/motion/reactive.al \
+  std/ui/motion/transition_identity.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \
