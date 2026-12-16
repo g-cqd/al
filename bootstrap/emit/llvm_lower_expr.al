@@ -406,6 +406,9 @@ pub struct LlvmExprLower {
             if es != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, es) {
                 return LlvmExprLower.lowerConstCall(syms, ownerToken: btok, nameToken: mtok, symIdx: es, mut ir, mut bst, mut cpool)
             }
+            if es != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, es) & 0xE0) == 0 {
+                return LlvmBuilder.fnRef(mut ir, mut bst, ownerToken: btok, nameToken: mtok)
+            }
         }
         let base: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, baseN, mut ir, mut bst, mut cpool)
         LlvmExprLower.lowerMemberValue(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, mut ir, mut bst)
@@ -1259,9 +1262,10 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, _ lvars: Span<u64>, si: LlvmVal, nameToken: u32, node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let fnReg: u32 = si.reg >= 0x10000
-            ? (si.reg & 0xFFFF)
-            : LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), LlvmTy.pointerType()).reg
+        var fnReg: u32 = si.reg & 0xFFFF
+        if si.reg < 0x10000 {
+            fnReg = LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), LlvmTy.pointerType()).reg
+        }
         let fMeta: u32 = LlvmObjOps.lvarOwner(src, tokens, nameToken, lvars, bst)
         let retId: u32 = (fMeta & 0x8000_0000) != 0 ? (fMeta & 0xFFFF) : 0
         var ar: Span<u32> = Span<u32>(stack: 16)
@@ -1894,6 +1898,21 @@ pub struct LlvmExprLower {
         LlvmBuilder.binop(mut ir, mut bst, lop, l, r)
     }
 
+    private fun lowerScopedConstOrFn(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32,
+        ownerToken: u32, nameToken: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken))
+        if symIdx == 0xFFFF_FFFF { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        if SemaTable.symbolIsConstant(syms, symIdx) {
+            return LlvmExprLower.lowerConstCall(syms, ownerToken: ownerToken, nameToken: nameToken, symIdx: symIdx, mut ir, mut bst, mut cpool)
+        }
+        if (SemaTable.symbolFlags(syms, symIdx) & 0xE0) == 0 {
+            return LlvmBuilder.fnRef(mut ir, mut bst, ownerToken: ownerToken, nameToken: nameToken)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
     private fun lowerIdent(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>,
         _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
@@ -1907,16 +1926,11 @@ pub struct LlvmExprLower {
         if si.ty.id != 0 { return LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), si.ty) }
         let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
         if curO != 0xFFFF_FFFF {
-            let cs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: curO, nameToken: tok))
-            if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
-                return LlvmExprLower.lowerConstCall(syms, ownerToken: curO, nameToken: tok, symIdx: cs, mut ir, mut bst, mut cpool)
-            }
+            let cv: LlvmVal = LlvmExprLower.lowerScopedConstOrFn(src, tokens, syms, symbolCount: symbolCount, ownerToken: curO, nameToken: tok, mut ir, mut bst, mut cpool)
+            if cv.ty.id != 0 { return cv }
         }
-        let ms: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok))
-        if ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms) {
-            return LlvmExprLower.lowerConstCall(syms, ownerToken: 0xFFFF_FFFF, nameToken: tok, symIdx: ms, mut ir, mut bst, mut cpool)
-        }
-        LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)
+        let mv: LlvmVal = LlvmExprLower.lowerScopedConstOrFn(src, tokens, syms, symbolCount: symbolCount, ownerToken: 0xFFFF_FFFF, nameToken: tok, mut ir, mut bst, mut cpool)
+        mv.ty.id != 0 ? mv : LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)
     }
 
     /// Lowers any expression AST node into typed `LlvmBuilder` SSA instructions (zero strings!).

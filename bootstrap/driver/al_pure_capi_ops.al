@@ -884,6 +884,18 @@ pub struct PureCapiOps {
     private fun isAluOrMemOp(_ op: u32) -> bool { (op >= 1 && op <= 25) || (op >= 47 && op <= 54) }
     private fun isErrOrCtrlOp(_ op: u32) -> bool { (op >= 28 && op <= 32) || op == 39 || op == 44 }
 
+    private fun lowerFnRefInst(
+        _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, aux: u64
+    ) -> u64 {
+        let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
+        let nt: u32 = (aux & 0xFFFF_FFFF) as u32
+        var cname: Span<u8> = Span<u8>(stack: 192)
+        PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, mut cname)
+        let callee: u64 = PureCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
+        if callee == 0 { ct[22] = ct[22] +% 1 }
+        callee
+    }
+
     private fun lowerInst(
         _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, fnVal: u64,
         _ vregs: Span<u64>, mut bbs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, iw: u64, aux: u64
@@ -894,6 +906,7 @@ pub struct PureCapiOps {
         let lhs: u32 = ((iw >> 32) & 0xFFFF) as u32
         let rhs: u32 = ((iw >> 48) & 0xFFFF) as u32
         if op == 30 { ct[29] = dst as u64 }
+        if op == 69 { return PureCapiOps.lowerFnRefInst(api, mut ct, src, toks, aux: aux) }
         if PureCapiOps.isAluOrMemOp(op) { return PureCapiOps.lowerAluOrMem(api, mut ct, fnVal, vregs, mut bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
         if op >= 55 && op <= 68 { return PureCapiOps.lowerFloatOp(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
         if op == 34 { return PureCapiOps.lowerCallInst(api, mut ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize, retTyId: tyId) }

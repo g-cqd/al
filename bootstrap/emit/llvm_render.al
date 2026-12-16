@@ -649,6 +649,20 @@ pub struct LlvmRender {
         let dst: u32 = LlvmInstPack.instructionDestination(w0)
         let lhs: u32 = LlvmInstPack.instructionLeft(w0)
         let rhs: u32 = LlvmInstPack.instructionRight(w0)
+        if op.code == 69 {
+            let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
+            let nt: u32 = (aux & 0xFFFF_FFFF) as u32
+            LlvmRender.putS("  ", mut out, mut cur)
+            LlvmRender.putRegister(mut out, mut cur, dst)
+            LlvmRender.putS(" = getelementptr i8, ptr @", mut out, mut cur)
+            if ot != 0xFFFF_FFFF {
+                C11Buf.putToken(src, tokens, ot, mut out, mut cur)
+                LlvmRender.putS("__", mut out, mut cur)
+            }
+            C11Buf.putToken(src, tokens, nt, mut out, mut cur)
+            LlvmRender.putS(", i64 0\n", mut out, mut cur)
+            return
+        }
         if op.code >= 55 && op.code <= 68 {
             LlvmRender.renderFloatOp(src, tokens, op, ty, dst: dst, lhs: lhs, rhs: rhs, aux: aux, mut out, mut cur)
             return

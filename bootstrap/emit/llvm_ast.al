@@ -365,7 +365,10 @@ pub struct LlvmAstLower {
         let otokPre: u32 = declarationType.id == 13 ? LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF
         let v: LlvmVal = LlvmExprLower.lowerTypedInitWithOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, ownerToken: otokPre, mut ir, mut bst, mut cpool)
         let ty: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
-        let otok: u32 = LlvmAstLower.resolveLocalOwner(ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
+        let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0
+        let otok: u32 = isFnTy
+            ? LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
+            : LlvmAstLower.resolveLocalOwner(ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
         if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
             LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.coerce(mut ir, mut bst, v, to: ty), ownerToken: otok, mut lvars, mut bst)
             LlvmAstLower.applyAtomicLocalWidth(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN, mut lvars, mut bst)

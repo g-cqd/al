@@ -61,15 +61,23 @@ pub struct LlvmObjOps {
         (paux == 1 && !LlvmTy.isSpan(baseTy) && baseTy.id != 6) ? LlvmTy.pointerType() : baseTy
     }
 
+    /// Encodes a function-pointer type node's return type into the `lvars` owner slot (`0x8000_0000 | retId`).
+    pub fun fnPtrReturnMeta(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, typeN: u32, _ bst: Span<u32>
+    ) -> u32 {
+        let retN: u32 = AstArena.nodeA(ast, typeN)
+        let retId: u32 = retN != 0 ? LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], retN)).id : 0
+        0x8000_0000 | (retId & 0xFFFF)
+    }
+
     private fun bindFnPtrParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         pn: u32, pVal: LlvmVal, mut lvars: Span<u64>, mut bst: Span<u32>
     ) -> bool {
         let tn: u32 = AstArena.nodeA(ast, pn)
         if tn == 0 || (AstArena.nodeAux(ast, tn) & 16) == 0 { return false }
-        let retN: u32 = AstArena.nodeA(ast, tn)
-        let retId: u32 = retN != 0 ? LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], retN)).id : 0
-        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: 0x8000_0000 | (retId & 0xFFFF), mut lvars, mut bst)
+        let meta: u32 = LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: tn, bst)
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: meta, mut lvars, mut bst)
         true
     }
 

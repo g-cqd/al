@@ -352,6 +352,14 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
+    /// Emits a typed function-pointer reference (`LlvmTy.pointerType()`) to `@owner__name` (or `@name` if `ownerToken == 0xFFFF_FFFF`).
+    pub fun fnRef(mut ir: Span<u64>, mut bst: Span<u32>, ownerToken: u32, nameToken: u32) -> LlvmVal {
+        let r: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+        let packed: u64 = ((ownerToken as u64) << 32) | (nameToken as u64)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.fnRef(), LlvmTy.pointerType(), dst: r, lhs: 0, rhs: 0, aux: packed)
+        LlvmVal(reg: r, ty: LlvmTy.pointerType())
+    }
+
     /// Emits a strongly-typed direct/struct call into `ir` + `cpool` (zero strings!).
     /// `cpool` entry layout at `off`: `[owner_tok, name_tok, argc, arg0_reg, arg0_ty_id, ...]`.
     pub fun callDirect(

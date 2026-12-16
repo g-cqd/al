@@ -196,6 +196,7 @@ pub struct LlvmOp {
     pub fun fcmpOge() -> LlvmOp    { LlvmOp(code: 66) }
     pub fun fpCast() -> LlvmOp     { LlvmOp(code: 67) }
     pub fun bitcast() -> LlvmOp    { LlvmOp(code: 68) }
+    pub fun fnRef() -> LlvmOp      { LlvmOp(code: 69) }
 
     /// Maps an integer binary/compare op to its IEEE-754 floating-point counterpart (`56..66`).
     pub fun floatVariant(_ op: LlvmOp) -> LlvmOp {
