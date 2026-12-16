@@ -5,6 +5,7 @@ extension Checker {
     /// declaration rules (non-escapable spans, duplicate definitions).
     static func safetyDiagnostics(
         _ rawModule: ModuleFile,
+        _ isTrustedStdlib: Bool = false,
         _ checkable: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
         _ specializedStructs: [StructDecl],
         _ specializedFunctions: [FunctionDecl]
@@ -34,6 +35,7 @@ extension Checker {
         out.append(
             contentsOf: DeclarationSafety.check(
                 module: rawModule,
+                isTrustedStdlib: isTrustedStdlib || rawModule.isTrustedStdlib,
                 specializedStructs: specializedStructs,
                 specializedFunctions: specializedFunctions
             )

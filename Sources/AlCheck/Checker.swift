@@ -226,12 +226,8 @@ public enum Checker {
             diagnostics: &meta.diagnostics
         )
         let privateFunctions = foreignPrivateFunctions(module)
-        for decl in module.declarations {
-            if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
-        }
-        for decl in module.declarations {
-            collectDeclarationMetadata(decl, into: &meta)
-        }
+        for decl in module.declarations { if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) } }
+        for decl in module.declarations { collectDeclarationMetadata(decl, into: &meta) }
         registerBuiltInConformances(into: &meta.typeConformances)
         applyConditionalExtensions(
             module: module,
@@ -281,7 +277,13 @@ public enum Checker {
             into: &meta.diagnostics
         )
 
-        meta.diagnostics += safetyDiagnostics(desugaredModule, checkableFns, specializedStructs, specializedFunctions)
+        meta.diagnostics += safetyDiagnostics(
+            desugaredModule,
+            parsedModule.isTrustedStdlib,
+            checkableFns,
+            specializedStructs,
+            specializedFunctions
+        )
 
         let semantics = buildSemantics(desugaredModule, callEdges: callEdges, tables: tables, meta: &meta)
 

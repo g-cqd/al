@@ -9,6 +9,7 @@ internal import AlParse
 enum DeclarationSafety {
     static func check(
         module: ModuleFile,
+        isTrustedStdlib: Bool = false,
         specializedStructs: [StructDecl],
         specializedFunctions: [FunctionDecl]
     ) -> [CheckDiagnostic] {
@@ -21,7 +22,8 @@ enum DeclarationSafety {
         var out: [CheckDiagnostic] = []
         // Security (RT-28 HIGH-1): require verified compiler stdlib provenance (`isTrustedStdlib`),
         // NEVER trusting a user-controlled `mod al.std.intrinsics.*` header alone!
-        let isIntrinsicModule = module.isTrustedStdlib && module.name.starts(with: ["al", "std", "intrinsics"])
+        let isIntrinsicModule =
+            (isTrustedStdlib || module.isTrustedStdlib) && module.name.starts(with: ["al", "std", "intrinsics"])
         checkIntrinsicDeclarations(local, isIntrinsicModule: isIntrinsicModule, into: &out)
         for decl in local {
             checkSpanEscape(decl, isIntrinsicModule: isIntrinsicModule, localStructs: localStructNames, into: &out)
