@@ -30,6 +30,7 @@ extension AlTestRunner {
         /// `LLVMOrcSession`s streamed over stdin, writing sentinel-tagged results to `resultFD`.
         public static func runOrcWorkerLoop(resultFD: Int32) -> Never {
             guard resultFD > 2, InProcessLLVM.isAvailable else { _exit(2) }
+            _ = fcntl(resultFD, F_SETNOSIGPIPE, 1)
             while let header = readHeaderLine(fd: STDIN_FILENO) {
                 let parts = header.split(separator: "\t", omittingEmptySubsequences: false)
                 guard parts.count == 4,
@@ -261,12 +262,20 @@ extension AlTestRunner {
 
 #if os(macOS)
     private final class OrcWorkerProcess {
+        /// Serializes `pipe()` + `FD_CLOEXEC` + `posix_spawn()` so concurrent worker launches can never
+        /// inherit each other's pipe descriptors (preventing EOF deadlocks on crashing tests).
+        private static let spawnLock = NSLock()
+        private static let childResultFD: Int32 = 3
+
         let pid: pid_t
         let stdinFD: Int32
         let resultFD: Int32
         private var closed = false
 
         init?(executablePath: String) {
+            Self.spawnLock.lock()
+            defer { Self.spawnLock.unlock() }
+
             var inPipe: [Int32] = [-1, -1]
             var resPipe: [Int32] = [-1, -1]
             guard pipe(&inPipe) == 0 else { return nil }
@@ -275,33 +284,40 @@ extension AlTestRunner {
                 close(inPipe[1])
                 return nil
             }
-            // Mark parent-owned pipe ends CLOEXEC so concurrent child spawns never inherit sibling fds.
+            // Mark ALL 4 pipe ends FD_CLOEXEC and disable SIGPIPE on write ends.
+            _ = fcntl(inPipe[0], F_SETFD, FD_CLOEXEC)
             _ = fcntl(inPipe[1], F_SETFD, FD_CLOEXEC)
             _ = fcntl(resPipe[0], F_SETFD, FD_CLOEXEC)
+            _ = fcntl(resPipe[1], F_SETFD, FD_CLOEXEC)
+            _ = fcntl(inPipe[1], F_SETNOSIGPIPE, 1)
+            _ = fcntl(resPipe[1], F_SETNOSIGPIPE, 1)
 
-            let devNull = open("/dev/null", O_WRONLY)
+            let devNull = open("/dev/null", O_WRONLY | O_CLOEXEC)
             var actions: posix_spawn_file_actions_t?
+            var attr: posix_spawnattr_t?
             posix_spawn_file_actions_init(&actions)
+            posix_spawnattr_init(&attr)
             defer {
                 posix_spawn_file_actions_destroy(&actions)
+                posix_spawnattr_destroy(&attr)
                 if devNull >= 0 { close(devNull) }
             }
+            // Belt-and-suspenders: close EVERY FD by default except 0, 1, 2, and childResultFD (3).
+            _ = posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_CLOEXEC_DEFAULT))
             posix_spawn_file_actions_adddup2(&actions, inPipe[0], STDIN_FILENO)
             if devNull >= 0 {
                 posix_spawn_file_actions_adddup2(&actions, devNull, STDOUT_FILENO)
                 posix_spawn_file_actions_adddup2(&actions, devNull, STDERR_FILENO)
             }
-            posix_spawn_file_actions_addclose(&actions, inPipe[0])
-            posix_spawn_file_actions_addclose(&actions, inPipe[1])
-            posix_spawn_file_actions_addclose(&actions, resPipe[0])
+            posix_spawn_file_actions_adddup2(&actions, resPipe[1], Self.childResultFD)
 
-            let argvStrings = [executablePath, "--internal-orc-worker", "\(resPipe[1])"]
+            let argvStrings = [executablePath, "--internal-orc-worker", "\(Self.childResultFD)"]
             var cArgs: [UnsafeMutablePointer<CChar>?] = argvStrings.map { strdup($0) }
             cArgs.append(nil)
             defer { for p in cArgs { if let p { free(p) } } }
 
             var childPID: pid_t = 0
-            let rc = posix_spawn(&childPID, executablePath, &actions, nil, &cArgs, environ)
+            let rc = posix_spawn(&childPID, executablePath, &actions, &attr, &cArgs, environ)
             close(inPipe[0])
             close(resPipe[1])
             guard rc == 0 else {
@@ -409,26 +425,32 @@ extension AlTestRunner {
             semaphore.wait()
             defer { semaphore.signal() }
 
-            let worker = checkoutWorker(executablePath: executablePath)
-            guard let worker else { return nil }
-
             let irBytes = Array(llvmIR.utf8)
             let csv = origIndices.map(String.init).joined(separator: ",")
             let header = "\(irBytes.count)\t\(sentinel)\t\(slotOffset)\t\(csv)\n"
-            guard AlTestRunner.writeAll(fd: worker.stdinFD, string: header),
-                AlTestRunner.writeAll(fd: worker.stdinFD, bytes: irBytes)
-            else {
-                _ = worker.waitForCrashStatus()
-                return nil
-            }
 
-            let (completed, needsFallback, lines) = worker.readResultLines(sentinel: sentinel)
-            if completed {
-                returnWorker(worker)
-                return SliceRun(completed: true, needsFallback: needsFallback, lines: lines, terminationStatus: 0)
+            // If a reused idle worker died between jobs, EPIPE fails writeAll cleanly (F_SETNOSIGPIPE);
+            // retry once on a fresh worker before falling back.
+            for attempt in 0 ..< 2 {
+                let (worker, wasReused) = checkoutWorker(executablePath: executablePath, allowReuse: attempt == 0)
+                guard let worker else { return nil }
+                guard AlTestRunner.writeAll(fd: worker.stdinFD, string: header),
+                    AlTestRunner.writeAll(fd: worker.stdinFD, bytes: irBytes)
+                else {
+                    _ = worker.waitForCrashStatus()
+                    if wasReused { continue }
+                    return nil
+                }
+
+                let (completed, needsFallback, lines) = worker.readResultLines(sentinel: sentinel)
+                if completed {
+                    returnWorker(worker)
+                    return SliceRun(completed: true, needsFallback: needsFallback, lines: lines, terminationStatus: 0)
+                }
+                let status = worker.waitForCrashStatus()
+                return SliceRun(completed: false, needsFallback: false, lines: lines, terminationStatus: status)
             }
-            let status = worker.waitForCrashStatus()
-            return SliceRun(completed: false, needsFallback: false, lines: lines, terminationStatus: status)
+            return nil
         }
 
         func shutdownAll() {
@@ -441,11 +463,17 @@ extension AlTestRunner {
             }
         }
 
-        private func checkoutWorker(executablePath: String) -> OrcWorkerProcess? {
-            lock.lock()
-            let existing = idleWorkers.popLast()
-            lock.unlock()
-            return existing ?? OrcWorkerProcess(executablePath: executablePath)
+        private func checkoutWorker(
+            executablePath: String,
+            allowReuse: Bool
+        ) -> (worker: OrcWorkerProcess?, wasReused: Bool) {
+            if allowReuse {
+                lock.lock()
+                let existing = idleWorkers.popLast()
+                lock.unlock()
+                if let existing { return (existing, true) }
+            }
+            return (OrcWorkerProcess(executablePath: executablePath), false)
         }
 
         private func returnWorker(_ worker: OrcWorkerProcess) {
