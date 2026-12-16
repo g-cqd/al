@@ -51,6 +51,9 @@ public enum Verifier {
         /// Set while lowering an expression of an actor's method that contains an `await`: the actor's state may
         /// change during the wait, so each read of a field of `self` in that expression is its own unknown.
         var selfChangesWithinExpression: Bool = false
+        /// `async let` children started in the blocks being lowered and not yet joined. Leaving a block joins its
+        /// children, and an actor is released during a join.
+        var openChildTasks: Int = 0
         var inlineDepth: Int = 0
         var counter: Int = 0
         /// Function and loop frames collecting `return` / `throw` / `break` / `continue` exits.

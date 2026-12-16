@@ -78,7 +78,9 @@ extension Verifier {
         ctx: inout SMTContext
     ) {
         let resolver = WriteSetResolver(env: env, ctx: ctx)
-        let modified = collectModifiedVars(in: loop.body, resolver: resolver)
+        var modified = collectModifiedVars(in: loop.body, resolver: resolver)
+        // The condition runs before every iteration: an `await` in it changes what the body may assume.
+        collectExprEffects(loop.cond, resolver: resolver, into: &modified)
         let modifiedArrs = collectModifiedArrays(in: loop.body, resolver: resolver)
         if let invExpr = loop.invariant {
             ctx.addSafety(name: "loop_invariant_base", condition: lowerExpr(invExpr, env: env, ctx: &ctx, hint: .bool))

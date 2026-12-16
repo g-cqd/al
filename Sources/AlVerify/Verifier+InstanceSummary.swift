@@ -103,7 +103,7 @@ extension Verifier {
         if isObservable { return nil }
         // A method of an actor that waits lets other calls run on the actor meanwhile: every field may change.
         let isActor = owner.flatMap { ctx?.structLayouts[$0]?.isActor } ?? false
-        if isActor, containsAwait(block) { return nil }
+        if isActor, suspends(block) { return nil }
         let scanCtx = SelfWriteScanContext(
             owner: owner,
             isObservable: isObservable,
@@ -116,18 +116,45 @@ extension Verifier {
 
     static func containsAwait(_ expr: Expr) -> Bool {
         var found = false
-        ExprWalker.visit(expr) { if case .awaitExpr = $0 { found = true } }
+        ExprWalker.visit(expr) { if isWait($0) { found = true } }
         return found
     }
 
-    static func containsAwait(_ block: BlockExpr) -> Bool {
-        var found = false
-        _ = ExprRewriter { expr in
-            if case .awaitExpr = expr { found = true }
-            return expr
+    /// An `await`, or a `TaskGroup.run`: the actor that starts a group is released until its tasks are done.
+    static func isWait(_ expr: Expr) -> Bool {
+        switch expr {
+            case .awaitExpr: true
+            case .call(.member(.ident("TaskGroup"), "run"), _, _): true
+            case .call(.member(.genericType("TaskGroup", _), "run"), _, _): true
+            default: false
         }
-        .block(block)
+    }
+
+    /// Whether running `block` can release the actor it runs on: an `await`, or an `async let`, whose child is
+    /// joined when its scope ends whether or not it was awaited.
+    static func suspends(_ block: BlockExpr) -> Bool {
+        var found = false
+        ExprWalker.visitAll(
+            block,
+            onStmt: { if case .asyncLetBind = $0 { found = true } },
+            onExpr: { if isWait($0) { found = true } }
+        )
         return found
+    }
+
+    static func suspends(_ stmt: Stmt) -> Bool {
+        if case .asyncLetBind = stmt { return true }
+        return suspends(BlockExpr(statements: [stmt], trailingExpr: nil))
+    }
+
+    /// Whether the code being lowered belongs to an actor, whose state other calls may change while it waits.
+    static func isActorCode(_ ctx: SMTContext) -> Bool {
+        ctx.enclosingType.flatMap { ctx.structLayouts[$0]?.isActor } ?? false
+    }
+
+    /// Forgets everything known about the actor's own state.
+    static func forgetActorState(env: inout [String: SMTBinding], ctx: inout SMTContext) {
+        havocVars(["self.*"], in: &env, ctx: &ctx)
     }
 
     private static func isSelfRooted(_ expr: Expr) -> Bool {

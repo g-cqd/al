@@ -121,14 +121,7 @@ struct ConcurrencyIsolationSoundnessTests {
             result.diagnostics.filter { $0.message.contains("requires 'await'") }.compactMap(\.functionName)
         )
         #expect(
-            awaited == ["sneakClosure", "sneakTrailing", "sneakBound", "sneakBlock"],
-            "\(result.diagnostics)"
-        )
-        // A task group is joined without suspending, so its tasks can never enter the actor that started them.
-        #expect(
-            result.diagnostics.contains {
-                $0.functionName == "sneakGroup" && $0.message.contains("would wait forever")
-            },
+            awaited == ["sneakClosure", "sneakTrailing", "sneakBound", "sneakBlock", "sneakGroup"],
             "\(result.diagnostics)"
         )
         #expect(
@@ -377,13 +370,136 @@ struct ConcurrencyIsolationSoundnessTests {
         }
         #expect(messages("plainClosure").contains { $0.contains("'await' cannot be used in a closure") })
         #expect(messages("closureInsideTask").contains { $0.contains("'await' cannot be used in a closure") })
-        #expect(messages("workersCallBack").contains { $0.contains("in a 'TaskGroup' task started from") })
+        // The starter of a group is released while its tasks run, so they may call into its actor.
+        #expect(messages("workersCallBack").isEmpty)
         #expect(messages("notAsync").contains { $0.contains("can only be used inside an 'async' function") })
         let clean = checked.diagnostics.filter {
             let name = $0.functionName ?? ""
             return name == "workers" || name.hasPrefix("test ") || name == "Counter.bump"
         }
         #expect(clean.isEmpty, "\(clean)")
-        #expect(Set(checked.diagnostics.compactMap(\.functionName)).count == 4, "\(checked.diagnostics)")
+        #expect(Set(checked.diagnostics.compactMap(\.functionName)).count == 3, "\(checked.diagnostics)")
+    }
+
+    /// Round 35: a wait in the condition of an 'if', a loop or a 'switch', and the join of an 'async let' that
+    /// is never awaited, release the actor like any other wait.
+    @Test("The verifier forgets an actor's state at waits in conditions and at the join of a child task")
+    func actorStateIsForgottenAtEveryKindOfWait() throws {
+        let source = """
+            mod probe.await_kinds
+            pub async fun ping() -> u64 { 1 }
+            pub actor Counter {
+                pub var count: u64
+                pub async fun ifCondition(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    if (await ping()) == 999 {
+                        let _x: u64 = 1
+                    }
+                    before
+                }
+                pub async fun loopCondition(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    for (await ping()) == 999 limit 2 {
+                        let _x: u64 = 1
+                    }
+                    before
+                }
+                pub async fun switchSubject(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    switch (await ping()) {
+                        case 999 { let _x: u64 = 1 }
+                        default { let _y: u64 = 2 }
+                    }
+                    before
+                }
+                pub async fun childNeverAwaited(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    async let w: u64 = ping()
+                    before
+                }
+                pub async fun returnsPastChild(self, _ flag: bool) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    async let w: u64 = ping()
+                    if flag {
+                        return self.count
+                    }
+                    self.count
+                }
+                pub async fun writesAfterWaiting(mut self) -> u64
+                spec {
+                    ensures self.count == 7
+                }
+                {
+                    let _p: u64 = await ping()
+                    self.count = 7
+                    self.count
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(source))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        let receipts = Verifier.verify(checked).receipts
+        func isProven(_ name: String) -> Bool { receipts.first { $0.functionName == name }?.status == .proven }
+        for name in ["ifCondition", "loopCondition", "switchSubject", "childNeverAwaited", "returnsPastChild"] {
+            #expect(!isProven("Counter.\(name)"), "\(name) must not be proven")
+        }
+        // What is written after the last wait is still known.
+        #expect(isProven("Counter.writesAfterWaiting"))
+    }
+
+    /// The starter of a task group is released while the group runs: its tasks, and anything nested in them,
+    /// may call into its actor, and so the verifier must not carry the actor's state across the group.
+    @Test("A task group started from actor code may call into that actor, and is a wait for the verifier")
+    func taskGroupReleasesItsStarter() throws {
+        let source = """
+            mod probe.nested_tasks
+            pub struct TaskGroup<T> { pub let dummy: u64 }
+            pub global actor Db { }
+            isolated(Db) pub fun query(_ x: u64) -> u64 { x +% 1 }
+            isolated(Db) pub async fun nestedChild() -> u64 {
+                TaskGroup<u64>.run(workers: 2) { _ in
+                    async let r: u64 = query(1)
+                    let _v: u64 = await r
+                }
+                0
+            }
+            pub actor Counter {
+                pub var count: u64
+                pub fun acrossGroup(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    TaskGroup<u64>.run(workers: 2) { wid in
+                        let _x: u64 = wid as u64
+                    }
+                    before
+                }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(source))
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        let receipt = Verifier.verify(checked).receipts.first { $0.functionName == "Counter.acrossGroup" }
+        #expect(receipt != nil && receipt?.status != .proven)
     }
 }

@@ -54,8 +54,16 @@ extension Verifier {
         let deferBase = ctx.deferStack.count
         let outerEnv = env
         var declared: Set<String> = []
-        defer { ctx.deferStack.removeLast(ctx.deferStack.count - deferBase) }
+        let childTasksBase = ctx.openChildTasks
+        defer {
+            ctx.deferStack.removeLast(ctx.deferStack.count - deferBase)
+            ctx.openChildTasks = childTasksBase
+        }
+        let inActor = isActorCode(ctx)
         for stmt in block.statements {
+            // What was read before a statement that waits says nothing about the state it sees afterwards.
+            if inActor, suspends(stmt) { forgetActorState(env: &env, ctx: &ctx) }
+            if inActor, case .asyncLetBind = stmt { ctx.openChildTasks += 1 }
             if let exitValue = lowerPathStmt(stmt, env: &env, ctx: &ctx, targetType: targetType, declared: &declared) {
                 restoreScope(declared, outer: outerEnv, env: &env)
                 return BlockOutcome(value: exitValue, fallsThrough: false)
@@ -63,6 +71,7 @@ extension Verifier {
         }
         var value = bvConst(0, width: targetType.portableBitWidth ?? 32)
         if let trailing = block.trailingExpr {
+            if inActor, containsAwait(trailing) { forgetActorState(env: &env, ctx: &ctx) }
             if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
                 bindStructConstruction(trailing, layout: layout, prefix: "result", env: &env, ctx: &ctx)
             {
@@ -92,7 +101,11 @@ extension Verifier {
                     : coerceBitVec(outcome.value, from: srcTy, to: targetType)
             }
         }
+        // The children this block started are joined as it ends, after its value is computed.
+        let joinsChildren = ctx.openChildTasks > childTasksBase
+        if joinsChildren { forgetActorState(env: &env, ctx: &ctx) }
         runDefers(from: deferBase, thrown: false, env: &env, ctx: &ctx)
+        if joinsChildren { forgetActorState(env: &env, ctx: &ctx) }
         restoreScope(declared, outer: outerEnv, env: &env)
         return BlockOutcome(value: value, fallsThrough: true)
     }
@@ -136,16 +149,20 @@ extension Verifier {
                         value = isLiteralOnlyExpr(expr) ? raw : coerceBitVec(raw, from: srcTy, to: retHint)
                     }
                 }
+                if ctx.openChildTasks > 0 { forgetActorState(env: &env, ctx: &ctx) }
                 recordExit(.returned, value: value, env: env, ctx: &ctx)
                 return value ?? dead
             case .throwStmt(let expr):
                 _ = lowerExpr(expr, env: env, ctx: &ctx, hint: .i32)
+                if ctx.openChildTasks > 0 { forgetActorState(env: &env, ctx: &ctx) }
                 recordExit(.thrown, value: nil, env: env, ctx: &ctx)
                 return dead
             case .breakStmt:
+                if ctx.openChildTasks > 0 { forgetActorState(env: &env, ctx: &ctx) }
                 recordExit(.broke, value: nil, env: env, ctx: &ctx)
                 return dead
             case .continueStmt:
+                if ctx.openChildTasks > 0 { forgetActorState(env: &env, ctx: &ctx) }
                 recordExit(.continued, value: nil, env: env, ctx: &ctx)
                 return dead
             case .expr(let expr):

@@ -23,8 +23,6 @@ public enum Checker {
                 case .asyncLet: "an 'async let' initializer"
             }
         }
-        /// The isolation of the function it is written in, which the parent task still holds while it runs.
-        let parentIsolation: ActorIsolation
     }
 
     struct FunctionContext {

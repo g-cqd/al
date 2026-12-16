@@ -109,9 +109,7 @@ extension Checker {
         let saved = (ctx.isolation, ctx.detachedCode)
         // Only the closure itself is the task body, not a closure written inside it.
         ctx.nextClosureIsTaskBody = false
-        // Nested detached code keeps the outermost parent: that is the isolation still held by the running task.
-        let parent = ctx.detachedCode?.parentIsolation ?? ctx.isolation
-        ctx.detachedCode = DetachedCode(kind: kind, parentIsolation: parent)
+        ctx.detachedCode = DetachedCode(kind: kind)
         ctx.isolation = .nonisolated
         defer { (ctx.isolation, ctx.detachedCode) = saved }
         return check(&ctx)
@@ -122,23 +120,6 @@ extension Checker {
     static func checkIsolatedCall(name: String, callee: Expr, ctx: inout FunctionContext) {
         guard case .actor(let target)? = ctx.fnIsolation[name] else { return }
         let targetIsolation = ActorIsolation.actor(target)
-        // For an actor with instances the starting task holds one instance only: `self`.
-        let onHeldInstance: Bool =
-            if ctx.actorTypes.contains(target), case .member(let receiver, _) = callee {
-                receiver == .ident("self")
-            } else {
-                true
-            }
-        // A 'TaskGroup.run' is joined without suspending, so the actor that started it stays held. An
-        // 'async let' is joined at an 'await' or at the end of its scope, where the actor is released.
-        if let detached = ctx.detachedCode, detached.kind == .taskBody, onHeldInstance,
-            detached.parentIsolation.matchesDomain(targetIsolation)
-        {
-            ctx.error(
-                "calling '\(name)' in \(detached.description) started from 'isolated(\(target))' code would wait forever: the starting task holds '\(target)' until it has joined this one"
-            )
-            return
-        }
         guard !ctx.inAwait, ctx.fnName != testFunctionName else { return }
         guard ctx.isolation.matchesDomain(targetIsolation) else {
             let why = ctx.detachedCode.map {
