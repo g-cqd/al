@@ -74,7 +74,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     } { ByteRing(head: 0, tail: 0, capacity: capacity) }
 
     /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var ring: ByteRing = 8`).
-    pub fun fromIntegerLiteral(_ capacity: i64) -> ByteRing
+    pub init(integerLiteral capacity: i64)
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && ((capacity as usize) & ((capacity as usize) -% 1)) == 0

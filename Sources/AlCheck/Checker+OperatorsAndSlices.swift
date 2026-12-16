@@ -20,6 +20,8 @@ extension Checker {
         let enumNames: Set<String>
         let staticMethods: Set<String>
         let variadicParams: [String: VariadicInfo]
+        /// Argument labels (`nil` for `_`) of each type's un-overloaded `init`, by `Type.init`.
+        var singleInitLabels: [String: [String?]] = [:]
         var rangeBindings: [String: RangeBinding] = [:]
         var currentReturnType: AlType?
         var nextTempId: Int = 0
@@ -47,7 +49,10 @@ extension Checker {
         func constructorName(_ typeName: String, labels: [String?], legacy: String? = nil) -> String? {
             let mangled = "init__ov\(labels.count)_" + labels.map { $0 ?? "x" }.joined(separator: "_")
             if hasMethod(typeName, mangled) { return mangled }
-            if let single = fnSigs["\(typeName).init"], single.params.count == labels.count { return "init" }
+            // A type's only initializer keeps the name `init`: it must take exactly these labels.
+            if hasMethod(typeName, "init"), let declared = singleInitLabels["\(typeName).init"], declared == labels {
+                return "init"
+            }
             if let legacy, hasMethod(typeName, legacy) { return legacy }
             return nil
         }
@@ -160,6 +165,7 @@ extension Checker {
     ) -> SugarRewriteContext {
         var staticMethods: Set<String> = []
         var variadicParams: [String: VariadicInfo] = [:]
+        var singleInitLabels: [String: [String?]] = [:]
         func recordFnMeta(_ key: String, _ fn: FunctionDecl) {
             if let vi = extractVariadicInfo(fn, linearTypes: tables.linearTypes, enumNames: tables.enumNames) {
                 variadicParams[key] = vi
@@ -168,6 +174,11 @@ extension Checker {
         func recordStatic(_ owner: String, _ methods: [FunctionDecl]) {
             for m in methods {
                 if m.params.first?.name != "self" { staticMethods.insert("\(owner).\(m.name)") }
+                if m.name == "init" {
+                    singleInitLabels["\(owner).init"] = m.params.map { p in
+                        p.externalLabel == "_" ? nil : (p.externalLabel ?? p.name)
+                    }
+                }
                 recordFnMeta("\(owner).\(m.name)", m)
             }
         }
@@ -195,7 +206,8 @@ extension Checker {
             linearTypes: tables.linearTypes,
             enumNames: tables.enumNames,
             staticMethods: staticMethods,
-            variadicParams: variadicParams
+            variadicParams: variadicParams,
+            singleInitLabels: singleInitLabels
         )
     }
 

@@ -72,7 +72,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation!).
-    pub fun fromStringLiteral(_ text: Str) -> String {
+    pub init(stringLiteral text: Str) {
         var n: usize = 0
         for UnsafeRawBuffer.stringByte(text, at: n as u64) != 0 limit 1_000_000 { n = n +% 1 }
         if n <= 16 {

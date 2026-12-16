@@ -27,7 +27,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral {
     /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
     ///
     /// @req(FIN-001)
-    pub fun fromIntegerLiteral(_ units: i64) -> Decimal64
+    pub init(integerLiteral units: i64)
     spec {
         effects no_alloc, no_recursion
         requires units >= -100_000_000_000 && units <= 100_000_000_000

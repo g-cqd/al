@@ -302,4 +302,69 @@ struct InitializerTests {
         #expect(checked.isValid, "\(checked.diagnostics.map(\.message))")
         #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
     }
+
+    @Test("Sugar selects a constructor by its labels, never by arity; an unresolved '.(…)' is an error")
+    func sugarMatchesLabels() throws {
+        let src = """
+            mod probe.labels
+            pub struct MyCol {
+                pub var tag: u64
+                pub var sum: u64
+                pub init(tag: u64) {
+                    Self(tag: tag, sum: 0)
+                }
+                pub fun empty() -> MyCol {
+                    MyCol(tag: 99, sum: 0)
+                }
+                pub fun append(mut self, _ x: u64) {
+                    self.sum = self.sum +% x
+                }
+            }
+            pub struct MyStr {
+                pub let len: u64
+                pub init(secret: u64) {
+                    Self(len: secret)
+                }
+                pub fun fromStringLiteral(_ s: Str) -> MyStr {
+                    MyStr(len: 77)
+                }
+            }
+            pub struct Meters {
+                pub let value: u64
+                pub init(integerLiteral value: i64) {
+                    Self(value: value as u64)
+                }
+            }
+            test "by label" {
+                var c: MyCol = [10, 20, 30]
+                let s: MyStr = "hello"
+                let m: Meters = 250
+                c.tag == 99 && c.sum == 60 && s.len == 77 && m.value == 250
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "\(checked.diagnostics.map(\.message))")
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+
+        let wrong = """
+            mod probe.wronglabel
+            pub struct Tagged {
+                pub let tag: u64
+                pub init(tag: u64) {
+                    Self(tag: tag)
+                }
+            }
+            pub fun f() -> u64 {
+                let t: Tagged = .(totallyWrongLabel: 42)
+                t.tag
+            }
+            pub fun notALiteralType() -> u64 {
+                let t: Tagged = 5
+                t.tag
+            }
+            """
+        let diags = Checker.check(try Parser.parse(wrong)).diagnostics.map(\.message)
+        #expect(diags.contains { $0.contains("'.(totallyWrongLabel:)' matches no initializer") }, "\(diags)")
+        #expect(diags.contains { $0.contains("type mismatch in binding 't'") }, "\(diags)")
+    }
 }

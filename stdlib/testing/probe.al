@@ -64,7 +64,7 @@ pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
     var isOpen: bool
 
     /// Initializes an [[AsyncGate]] directly from a boolean literal (`var gate: AsyncGate = false`).
-    pub fun fromBooleanLiteral(_ open: bool) -> AsyncGate
+    pub init(booleanLiteral open: bool)
     spec { ensures result.isOpen == open } { AsyncGate(isOpen: open) }
 
     /// Value equality (`a == b`, derived `a != b`).
@@ -85,7 +85,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     var remaining: u32
 
     /// Initializes an [[AsyncLatch]] directly from an integer literal (`var latch: AsyncLatch = 2`).
-    pub fun fromIntegerLiteral(_ count: i64) -> AsyncLatch
+    pub init(integerLiteral count: i64)
     spec {
         requires count >= 0 && count <= 0xFFFFFFFF
         ensures result.remaining == count as u32

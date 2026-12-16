@@ -30,7 +30,7 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     let rawNanoseconds: u64
 
     /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
-    pub fun fromIntegerLiteral(_ raw: i64) -> Nanoseconds
+    pub init(integerLiteral raw: i64)
     spec {
         requires raw >= 0
         ensures  result.rawNanoseconds == raw as u64

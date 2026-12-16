@@ -72,7 +72,7 @@ pub struct SimulationWorld: ExpressibleByIntegerLiteral {
 
     /// Initializes a [[SimulationWorld]] directly from a 64-bit seed literal (`var w: SimulationWorld = 42`).
     /// @req(DST-001)
-    pub fun fromIntegerLiteral(_ seed: i64) -> SimulationWorld
+    pub init(integerLiteral seed: i64)
     spec {
         effects no_alloc, no_recursion
         ensures result.prngState == seed as u64

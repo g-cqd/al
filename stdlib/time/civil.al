@@ -12,7 +12,7 @@ pub struct CivilDate: Comparable, Hashable {
     pub let day: u32
 
     /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.
-    pub fun fromArrayLiteral(_ parts: Span<u64>) -> CivilDate
+    pub init(arrayLiteral parts: Span<u64>)
     spec { effects no_alloc, no_recursion } {
         if parts.count < 3 { return CivilDate(year: 1970, month: 1, day: 1) }
         CivilDate(year: parts[0] as i64, month: parts[1] as u32, day: parts[2] as u32)

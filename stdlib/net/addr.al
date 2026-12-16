@@ -9,12 +9,12 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
     let raw: u32
 
     /// Initializes [[IPv4Address]] directly from a 32-bit integer literal (`let lo: IPv4Address = 0x7F000001`).
-    pub fun fromIntegerLiteral(_ value: i64) -> IPv4Address {
+    pub init(integerLiteral value: i64) {
         IPv4Address(raw: value as u32)
     }
 
     /// Initializes [[IPv4Address]] directly from a 4-octet array literal (`let lo: IPv4Address = [127, 0, 0, 1]`).
-    pub fun fromArrayLiteral(_ octets: Span<u64>) -> IPv4Address {
+    pub init(arrayLiteral octets: Span<u64>) {
         if octets.count < 4 { return IPv4Address(raw: 0) }
         IPv4Address(raw: IPv4Address.pack(octets[0] as u8, octets[1] as u8, octets[2] as u8, octets[3] as u8))
     }

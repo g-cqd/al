@@ -260,7 +260,16 @@ extension Checker {
             case .arrayLit, .dictLit, .range, .spread:
                 return checkCollectionOrRangeExpr(expr, ctx: &ctx)
             case .keyPath: return .structType("KeyPath")
-            case .contextualInit, .contextualMember: return .void
+            case .contextualInit(let args):
+                // Every resolvable `.(…)` was rewritten to a constructor call: this one matches nothing.
+                let shown = args.map { "\($0.label ?? "_"):" }.joined()
+                ctx.error("'.(\(shown))' matches no initializer of the type expected here")
+                return .void
+            case .contextualMember(let name, _):
+                ctx.error(
+                    "cannot resolve '.\(name)': no type is expected here, or the expected type has no such member"
+                )
+                return .void
             case .ident(let name): return checkIdent(name, ctx: &ctx)
             case .moveExpr(let inner): return checkMove(inner, ctx: &ctx)
             case .mutExpr(let inner), .unary(_, let inner):

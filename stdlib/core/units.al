@@ -14,7 +14,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[Millimeters]] directly from a non-negative integer literal (`let d: Millimeters = 500`).
     /// @req(AVIONICS-001)
-    pub fun fromIntegerLiteral(_ raw: i64) -> Millimeters
+    pub init(integerLiteral raw: i64)
     spec {
         effects no_alloc, no_recursion
         requires raw >= 0 && raw <= 1_000_000_000
@@ -72,7 +72,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
     /// @req(AVIONICS-001)
-    pub fun fromIntegerLiteral(_ raw: i64) -> Meters
+    pub init(integerLiteral raw: i64)
     spec {
         effects no_alloc, no_recursion
         requires raw >= 0 && raw <= 1_000_000
@@ -155,7 +155,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
     /// @req(AVIONICS-002)
-    pub fun fromIntegerLiteral(_ raw: i64) -> Microseconds
+    pub init(integerLiteral raw: i64)
     spec {
         effects no_alloc, no_recursion
         requires raw >= 0 && raw <= 86_400_000_000
@@ -216,7 +216,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[BasisPoints]] directly from a bounded integer literal (`let fee: BasisPoints = 2500`).
     /// @req(AVIONICS-003)
-    pub fun fromIntegerLiteral(_ raw: i64) -> BasisPoints
+    pub init(integerLiteral raw: i64)
     spec {
         effects no_alloc, no_recursion
         requires raw >= 0 && raw <= 10_000
@@ -276,7 +276,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
 
     /// Initializes [[PortNumber]] directly from a valid port literal (`let https: PortNumber = 443`).
     /// @req(AVIONICS-004)
-    pub fun fromIntegerLiteral(_ raw: i64) -> PortNumber
+    pub init(integerLiteral raw: i64)
     spec {
         effects no_alloc, no_recursion
         requires raw >= 1 && raw <= 65_535

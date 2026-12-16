@@ -67,18 +67,13 @@ extension Checker {
             case .intLit, .bigIntLit, .unary(.neg, .intLit), .unary(.neg, .bigIntLit), .floatLit,
                 .unary(.neg, .floatLit),
                 .boolLit:
-                let methodName: String =
+                let kind: String =
                     switch expr {
-                        case .boolLit: "fromBooleanLiteral"
-                        case .floatLit, .unary(.neg, .floatLit): "fromFloatLiteral"
-                        default: "fromIntegerLiteral"
+                        case .boolLit: "Boolean"
+                        case .floatLit, .unary(.neg, .floatLit): "Float"
+                        default: "Integer"
                     }
-                guard ctx.hasMethod(typeName, methodName) else { return nil }
-                return .call(
-                    callee: .member(base: baseExpr, name: methodName),
-                    genericArgs: [],
-                    args: [CallArg(label: nil, mode: .borrow, value: expr)]
-                )
+                return literalConstruction(kind: kind, typeName: typeName, base: baseExpr, value: expr, ctx: ctx)
             case .stringLit:
                 // A string literal builds the value from its exact bytes (embedded NULs included): `init(bytes:)`.
                 if let fromBytes = ctx.constructorName(typeName, labels: ["bytes"], legacy: "fromBytes") {
@@ -89,12 +84,7 @@ extension Checker {
                         args: [CallArg(label: label, mode: .borrow, value: expr)]
                     )
                 }
-                guard ctx.hasMethod(typeName, "fromStringLiteral") else { return nil }
-                return .call(
-                    callee: .member(base: baseExpr, name: "fromStringLiteral"),
-                    genericArgs: [],
-                    args: [CallArg(label: nil, mode: .borrow, value: expr)]
-                )
+                return literalConstruction(kind: "String", typeName: typeName, base: baseExpr, value: expr, ctx: ctx)
             case .arrayLit(let elems):
                 if elems.contains(where: {
                     guard case .spread = $0 else { return false }
@@ -102,16 +92,36 @@ extension Checker {
                 }) {
                     return nil
                 }
-                guard ctx.hasMethod(typeName, "fromArrayLiteral") else { return nil }
+                guard ctx.constructorName(typeName, labels: ["arrayLiteral"], legacy: "fromArrayLiteral") != nil else {
+                    return nil
+                }
                 let spanExpr = lowerArrayLitToStackSpan(elems, env: env, ctx: &ctx)
-                return .call(
-                    callee: .member(base: baseExpr, name: "fromArrayLiteral"),
-                    genericArgs: [],
-                    args: [CallArg(label: nil, mode: .borrow, value: spanExpr)]
-                )
+                return literalConstruction(kind: "Array", typeName: typeName, base: baseExpr, value: spanExpr, ctx: ctx)
             default:
                 return nil
         }
+    }
+
+    /// A literal of `kind` (`Integer`, `Float`, `Boolean`, `String`, `Array`) converted to `typeName`: through
+    /// `init(integerLiteral:)` (…`floatLiteral`, `booleanLiteral`, `stringLiteral`, `arrayLiteral`), or the legacy
+    /// `fromIntegerLiteral(_:)` family while a type still declares it. `nil` when the type accepts no such literal.
+    private static func literalConstruction(
+        kind: String,
+        typeName: String,
+        base: Expr,
+        value: Expr,
+        ctx: SugarRewriteContext
+    ) -> Expr? {
+        let label = kind.prefix(1).lowercased() + kind.dropFirst() + "Literal"
+        guard let name = ctx.constructorName(typeName, labels: [label], legacy: "from\(kind)Literal") else {
+            return nil
+        }
+        let argLabel: String? = name.hasPrefix("init") ? label : nil
+        return .call(
+            callee: .member(base: base, name: name),
+            genericArgs: [],
+            args: [CallArg(label: argLabel, mode: .borrow, value: value)]
+        )
     }
 
     static func rewriteBindingWithLiteralSugar(
