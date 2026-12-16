@@ -175,4 +175,24 @@ pub struct InvariantScan {
         }
         m
     }
+
+    /// Binds memberwise constructor call arguments into `cEnv` for invariant checking.
+    pub fun bindCtorArgs(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        callN: u32, _ fHashes: Span<u32>, fCnt: usize, mut cEnv: Span<u64>
+    ) {
+        let aOff: usize = AstArena.nodeB(ast, callN) as usize
+        let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
+        var cval: Span<u64> = Span<u64>(stack: 2)
+        for i in 0..aCnt {
+            if aOff +% i >= extra.count { break }
+            let argN: u32 = extra[aOff +% i]
+            let lblTok: u32 = AstArena.nodeToken(ast, argN)
+            let fh: u32 = lblTok != 0 ? InvariantEnv.hashTok(src, tokens, lblTok -% 1) : (i < fCnt ? fHashes[i] : 0)
+            if fh != 0 {
+                let okLit: bool = InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeA(ast, argN), mut cval)
+                InvariantEnv.bindField(mut cEnv, k: fh, lo: okLit ? (cval[0] as i64) : 0, hi: okLit ? (cval[0] as i64) : 0, ub: okLit ? 0 : 3)
+            }
+        }
+    }
 }

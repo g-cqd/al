@@ -194,4 +194,63 @@ pub struct InvariantEnv {
         }
         errs
     }
+
+    /// Records a directed relational inequality `loH < hiH` (`strict == 1`) or `loH <= hiH` (`strict == 0`)
+    /// into `edges` (`[count, lo, hi, strict, ...]`) and returns `1` on a strict cycle (`a < b && b <= a`) (RT-AX-2P1-v2 M-2).
+    pub fun recordRelEdge(mut edges: Span<u32>, loH: u32, hiH: u32, strict: u32) -> u32 {
+        if loH == hiH { return strict }
+        let n: usize = edges[0] as usize
+        for i in 0..n {
+            let b: usize = 1 +% (i *% 3)
+            if b +% 2 < edges.count && edges[b] == hiH && edges[b +% 1] == loH && (strict != 0 || edges[b +% 2] != 0) {
+                return 1
+            }
+        }
+        let nb: usize = 1 +% (n *% 3)
+        if n < 16 && nb +% 2 < edges.count {
+            edges[nb] = loH
+            edges[nb +% 1] = hiH
+            edges[nb +% 2] = strict
+            edges[0] = (n +% 1) as u32
+        }
+        0
+    }
+
+    /// Returns `true` iff `initNode` matches `callN`'s exact argument count & labeled argument names (RT-AX-2P1-v2 H-1).
+    pub fun initMatchesCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, initNode: u32, callN: u32
+    ) -> bool {
+        let meta: usize = AstArena.nodeA(ast, initNode) as usize
+        if meta +% 1 >= extra.count { return false }
+        let pOff: usize = extra[meta] as usize
+        let pCnt: usize = extra[meta +% 1] as usize
+        let aOff: usize = AstArena.nodeB(ast, callN) as usize
+        let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
+        if pCnt != aCnt { return false }
+        for i in 0..aCnt {
+            if aOff +% i >= extra.count || pOff +% i >= extra.count { return false }
+            let lblTok: u32 = AstArena.nodeToken(ast, extra[aOff +% i])
+            if lblTok != 0 {
+                let pHash: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, extra[pOff +% i]))
+                if InvariantEnv.hashTok(src, tokens, lblTok -% 1) != pHash { return false }
+            }
+        }
+        true
+    }
+
+    pub fun recordFieldRel(mut edges: Span<u32>, fhL: u32, fhR: u32, op: u32) -> u32 {
+        if op == 45 || op == 50 { return InvariantEnv.recordRelEdge(mut edges, loH: fhL, hiH: fhR, strict: op == 45 ? 1 : 0) }
+        if op == 46 || op == 51 { return InvariantEnv.recordRelEdge(mut edges, loH: fhR, hiH: fhL, strict: op == 46 ? 1 : 0) }
+        (op == 49 && fhL == fhR) ? 1 : 0
+    }
+
+    pub fun isCtorUnaryKind(_ k: u32) -> bool {
+        k == AstKind.expressionStatement() || k == AstKind.returnStatement() || k == AstKind.deferStatement()
+            || k == AstKind.callArgument() || k == AstKind.unary() || k == AstKind.castExpression()
+    }
+
+    pub fun isCtorRhsKind(_ k: u32) -> bool {
+        k == AstKind.letStatement() || k == AstKind.variableStatement()
+            || k == AstKind.assignStatement() || InvariantEnv.isLoopOrCase(k)
+    }
 }

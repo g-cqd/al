@@ -142,3 +142,29 @@ test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, 
     eDefer > 0 && eRelBad > 0 && okRel == 0 && eExt > 0 && eMutArg > 0
         && eSelfAssign > 0 && eMax > 0 && eFalse > 0 && eCtorBad > 0 && okCtor == 0
 }
+
+test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow & 2-field cycle" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    // H-1: S defines `init()`, caller constructs memberwise `S(x: 999)`
+    let eInitCtor: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub init() { self.x = 0 }\n}\npub fun f() -> i32 {\n  let s: S = S(x: 999)\n  0\n}\n",
+        mut rep
+    )
+    // H-2: memberwise `S(x: 999)` hidden inside ternary
+    let eTern: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\npub fun f() -> i32 {\n  let s: S = true ? S(x: 999) : S(x: 0)\n  0\n}\n",
+        mut rep
+    )
+    // M-1: 17th defer fails closed!
+    let eDef17: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub fun f(mut self) {\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
+        mut rep
+    )
+    // M-2: 2-field relational cycle `self.a < self.b && self.b < self.a`
+    let eCycle: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var a: i64\n  private var b: i64\n  invariant { self.a < self.b && self.b < self.a }\n}\n",
+        mut rep
+    )
+    eInitCtor > 0 && eTern > 0 && eDef17 > 0 && eCycle > 0
+}
