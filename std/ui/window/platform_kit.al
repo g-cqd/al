@@ -152,8 +152,14 @@ pub struct EdgeInsets {
 
 /// Strongly-typed bridge translating high-level SwiftUI-like tokens to AppKit, UIKit, and NSKit constants.
 pub struct PlatformKit {
-    /// Returns the default `NativeToolkit` for desktop macOS builds.
-    pub fun defaultToolkit() -> NativeToolkit { .appKit }
+    /// Returns the compile-time default `NativeToolkit` for the active `Target.os`.
+    pub fun defaultToolkit() -> NativeToolkit {
+        switch Target.os {
+            case .macOS { .appKit }
+            case .iOS { .uiKit }
+            case .linux { .wayland }
+        }
+    }
 
     /// Returns the HIG typography scale multiplier for `size` (`1.0` at `.large`).
     pub fun dynamicTypeScale(_ size: DynamicTypeSize) -> f32 {

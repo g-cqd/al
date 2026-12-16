@@ -103,6 +103,7 @@ pub struct ObjCRuntime {
 
     /// Resolves an Objective-C class and verifies its defining system framework path (`ObjCImage`).
     pub fun lookupClass(_ name: Str, image: ObjCImage = .any) -> ObjCClass {
+        if Target.os == .linux { return ObjCClass.missing() }
         let raw: u64 = ObjC.cls(name)
         if raw == 0 { return ObjCClass.missing() }
         if !ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) {
@@ -113,6 +114,7 @@ pub struct ObjCRuntime {
 
     /// Resolves an Objective-C class from an obfuscated byte span, wiping plaintext immediately.
     pub fun lookupClassObfuscated(_ encoded: Span<u8>, key: u64, image: ObjCImage = .any) -> ObjCClass {
+        if Target.os == .linux { return ObjCClass.missing() }
         let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
         defer { secret.release() }
         if !secret.isValid() { return ObjCClass.missing() }
@@ -124,14 +126,18 @@ pub struct ObjCRuntime {
         ObjCClass.fromRaw(raw)
     }
 
-    /// Resolves a Darwin C symbol from an obfuscated span via `dlsym(RTLD_DEFAULT = -2)`, wiping plaintext immediately.
-    /// Note: `0xFFFF_FFFF_FFFF_FFFE` is Darwin's `RTLD_DEFAULT` (`(void*)-2`); Linux uses `NULL`.
+    /// Resolves a C symbol from an obfuscated span via `dlsym(RTLD_DEFAULT)`, wiping plaintext immediately.
+    /// Selects Darwin `RTLD_DEFAULT` (`(void*)-2`) on macOS/iOS and `NULL` (`0`) on Linux at compile time.
     pub fun resolveObfuscatedSymbol(_ encoded: Span<u8>, key: u64) -> u64 spec { effects unsafe } {
         let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
         defer { secret.release() }
         if !secret.isValid() { return 0 }
-        let darwinRtldDefault: u64 = 0xFFFF_FFFF_FFFF_FFFE
-        dlsym(darwinRtldDefault, secret.cStringAddress())
+        let rtldDefault: u64 = switch Target.os {
+            case .macOS { 0xFFFF_FFFF_FFFF_FFFE }
+            case .iOS { 0xFFFF_FFFF_FFFF_FFFE }
+            case .linux { 0 }
+        }
+        dlsym(rtldDefault, secret.cStringAddress())
     }
 
     /// Creates an autoreleased `NSString` wrapped in an `ObjCObject` (`effects unsafe`).

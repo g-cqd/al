@@ -38,26 +38,31 @@ All symbols and platform minimums below were verified directly against Apple Dev
 
 ---
 
-## Pass 3 — Deep Technical Ground & Next Research Frontiers
+## Pass 3 — Compiler-Verified Platform Selection (S1 & S3 Live) & Next Frontiers
 
-To push `al.std.ui` beyond surface wrappers to production OS-grade parity across macOS, iOS/iPadOS, and Linux, the next research & engineering waves target six deep subsystems:
+**LIVE ON `main` (verified against `2487437`, `cea1082`, `49ba464`):**
+- **S1 `static let` (landed `0d52fdc` / `cea1082`):** `135` zero-arg UI/graphics constants migrated to `pub static let`; all `191` `std/` modules doc-ratcheted across `16` clean domains (`std/platform/{gpu,objc}`, `std/graphics/{font,render,sdf,vector}`, `std/ui/{controls,core,dsl,motion,window}`, `std/math`, `std/net/{quic,tls}`, `std/http/{h1,h2,h3,server}`, `std/text/{encoding,markup}`, etc.).
+- **S3 `Target` facts (landed `2487437`, see `static-config-docs-4-pass-research.md` §4.4):**
+  - `Target.os` (`.macOS`, `.iOS`, `.linux`), `Target.arch`, `Target.pointerBits`, and `Target.isDebug` fold at compile time inside function bodies and constant initializers (`if Target.os == ...` and exhaustive `switch Target.os { case .macOS ... case .iOS ... case .linux ... }`).
+  - Untaken branches are type-checked and then removed before codegen, so OS-specific `native fun` calls inside an OS branch never link on other targets.
+  - **Already adopted live in `std/`:** `PlatformKit.defaultToolkit()` selects `.appKit` / `.uiKit` / `.wayland` exhaustively via `switch Target.os`, and `ObjCRuntime.resolveObfuscatedSymbol()` selects Darwin `RTLD_DEFAULT` (`-2`) vs Linux `NULL` (`0`) at compile time while gating `objc_lookUpClass` out on `.linux`.
+  - **Remaining compiler milestones:** declaration-level `if`/`switch` around `use` and `native fun`, `Target.minimumOS` / availability `requires` (S5 for `NSGlassEffectView` / `UIGlassEffect` `>= 26`), indirect constant-fact conditions, and `Str` fields in config structs.
+- **Abysm + Obfuscation Integration (`ca12fa5`..`6bbec27`, RT-24/25/26 verified):**
+  - Zero direct `ObjC.*` calls remain outside `std/platform/objc/{objc_object,objc_runtime}.al`; all arbitrary selector dispatch & manual release primitives require `effects unsafe`, image provenance checks `/System/Library/Frameworks/<Name>.framework/`, live method verification checks arity + return + `method_getArgumentType`, and `std/crypto/obfuscation.al` + `al obfuscate` CLI provide SplitMix64 wire-compatible obfuscation with `linear DecodedSecret` zeroization.
 
-1. **Compile-Time Platform & Availability Safety (Joint with `thread-4` S1–S5):**
-   - **S1 (`static let`):** Replace all remaining factory-function constants (`RenderBackend.metalGPU`, `MaterialThickness.ultraThin`, `Color` tokens) with zero-overhead `static let` members so `.metalGPU` / `Color.accent` / `Material.ultraThin` read natively.
-   - **S3 (`Target` facts):** Gate `AppKit` (`Target.os == .macOS`), `UIKit` (`Target.os == .iOS`), and `Wayland` (`Target.os == .linux`) bridges at compile time so iOS builds never link AppKit and Linux builds never emit Objective-C symbols.
-   - **S5 (`--min-os`, `OS.version`, availability `requires`):** Enforce `requires macOS >= 26 || iOS >= 26` on `NSGlassEffectView` / `UIGlassEffect` with statically-verified fallback branches to `NSVisualEffectView` / `UIVisualEffectView`.
-2. **Text Input, IME & Complex Shaping:**
+**Next Research & Engineering Frontiers:**
+1. **Text Input, IME & Complex Shaping:**
    - Bridge `NSTextInputClient` (AppKit) and `UITextInput` (UIKit) for dead keys, CJK/Japanese marked-text composition, accent popovers, and hardware keyboard shortcuts.
-   - Extend pure-`al` typography (`thread-10` collaboration) from TrueType `glyf`/`GPOS` to Variable Fonts (`fvar`/`gvar`/`avar`), OpenType `GSUB` ligatures/contextual alternates, and Unicode BiDi (UAX #9).
-3. **Display Pacing, ProMotion VRR & Wide-Gamut Color:**
+   - Extend pure-`al` typography from TrueType `glyf`/`GPOS` + Variable Fonts (`fvar`/`gvar`/`avar`) to OpenType `GSUB` ligatures/contextual alternates and Unicode BiDi (UAX #9).
+2. **Display Pacing, ProMotion VRR & Wide-Gamut Color:**
    - Replace fixed timers with `CAMetalDisplayLink` / `CADisplayLink` target-timestamp prediction (`targetTimestamp - CACurrentMediaTime()`) so `Spring` and `ScrollPhysics` advance to the exact photons-on-glass deadline at 10–120 Hz ProMotion VRR.
    - Support Display P3 and Extended Linear sRGB (`MTLPixelFormatRGBA16Float` / EDR headroom) in `MetalRenderer` and `ColorGamut`.
-4. **Accessibility Semantic Tree:**
+3. **Accessibility Semantic Tree:**
    - Expose declarative `View` roles (`button`, `textField`, `scrollArea`, `heading`, `group`), labels, values, and actions to `NSAccessibilityElement` (macOS), `UIAccessibilityElement` (iOS), and AT-SPI2 (Linux) directly from the flat SoA `UIScene` arena with zero per-frame object churn.
-5. **Menus, Toolbars, Sheets & Multi-Window Scene Lifecycle:**
+4. **Menus, Toolbars, Sheets & Multi-Window Scene Lifecycle:**
    - Typed `CommandMenu` (`NSMenu` / `UIMenu`), `ToolbarItem` (`NSToolbar` / `UIToolbar`), modal `Sheet`/`Popover`, and multi-window `Scene` registration (iOS 26/27 `UIWindowScene` lifecycle).
-6. **Layered Symbol & Shape Transitions (U1 Slice 2 with `thread-10`):**
-   - Wire `thread-10`'s unified flat SoA `VectorOutline` (fed by SF Symbols on Darwin, SVG, and Variable Fonts) into `SymbolTransition` (`MagicReplace` layer-ID diffing + `DrawOn`/`DrawOff` stroke trimming) and add a transient glyph-SDF cache gated by `SymbolTransition.shouldUseGlyphSDF()`.
+5. **Layered Symbol & Shape Transitions (U1 Slice 2):**
+   - Wire `std/graphics/vector/` (`VectorOutline` from SF Symbols, SVG, and Variable Fonts) into `std/ui/motion/symbol_transition.al` (`MagicReplace` layer-ID diffing + `DrawOn`/`DrawOff` stroke trimming) and add a transient glyph-SDF cache gated by `SymbolTransition.shouldUseGlyphSDF()`.
 
 ---
 
