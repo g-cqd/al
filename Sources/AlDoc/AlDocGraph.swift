@@ -137,7 +137,8 @@ public enum AlDocIndexer {
         let modName = parsed.name.joined(separator: ".")
         let rel = relativeFile ?? URL(fileURLWithPath: filePath).lastPathComponent
         let srcSlug = makeSourceSlug(rel)
-        let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = src.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.hasSuffix("\r") ? String($0.dropLast()) : String($0) }
         let inferredConstantTypes = Checker.constantTypes(parsed)
         let rawSyms = extractSymbols(
             from: parsed,
@@ -188,7 +189,8 @@ public enum AlDocIndexer {
         else { return nil }
         let rel = relativePath(of: fileURL, under: rootURL)
         let modName = parsed.name.joined(separator: ".")
-        let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = src.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.hasSuffix("\r") ? String($0.dropLast()) : String($0) }
         let resolved = ModuleLoader.resolve(parsed, filePath: fileURL.path)
         let checked = Checker.check(resolved)
         var receipts: [String: FunctionProofReceipt] = [:]

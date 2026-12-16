@@ -11,7 +11,7 @@ internal import Foundation
 #endif
 
 extension AlTestRunner {
-    private static let maxCachedTestBinaries = 64
+    private static let maxCachedTestBinaries = 512
 
     #if os(macOS)
         /// Appends a pure-LLVM `@main` harness calling each `zeroext i1 @__al_test_<i>()` with per-test `fflush(NULL)`

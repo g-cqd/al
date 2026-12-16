@@ -15,6 +15,16 @@ internal import Foundation
 struct AlCLI {
     static func main() async {
         let args = Array(CommandLine.arguments.dropFirst())
+        #if os(macOS)
+            if args.count >= 2, args[0] == "--internal-orc-worker", let resFD = Int32(args[1]) {
+                AlTestRunner.runOrcWorkerLoop(resultFD: resFD)
+            }
+            let resolvedExe = Bundle.main.executablePath ?? CommandLine.arguments.first
+            if let exePath = resolvedExe, FileManager.default.isExecutableFile(atPath: exePath) {
+                AlTestRunner.orcWorkerExecutablePath = exePath
+            }
+            defer { AlTestRunner.shutdownOrcWorkerPool() }
+        #endif
         guard !args.isEmpty else {
             if FileManager.default.fileExists(atPath: "src/lib.al") {
                 runSingleFile(cmd: "run", filePath: "src/lib.al", args: ["run", "src/lib.al"])

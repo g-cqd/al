@@ -85,6 +85,8 @@ public enum AlTestRunner {
         let sentinel = "__AL_TEST_\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))__"
 
         // Fast Path 1: In-memory LLVM ORC JIT for pure-LLVM non-Metal suites without an explicit per-test timeout.
+        // Prefers crash-isolated persistent `al --internal-orc-worker` pool (loading 162 MB libLLVM.dylib ONCE
+        // per worker instead of once per file), falling back cleanly to `lli --jit-kind=orc`.
         // Bypassed under `--sanitize=thread` (TSan) or `--timeout` (which uses the fork-isolated AOT deadline pool).
         #if os(macOS)
             let disableJIT =
@@ -92,16 +94,30 @@ public enum AlTestRunner {
                 || ProcessInfo.processInfo.environment["AL_NO_TEST_JIT"] == "1"
             if !disableJIT,
                 !llvmIR.contains("@MTLCreateSystemDefaultDevice"),
-                !llvmIR.contains("@llvm.aarch64."),
-                let lliPath = LinkerDriver.resolveLliPath(),
-                let jitOutcomes = tryRunViaOrcJIT(
-                    lliPath: lliPath,
-                    llvmIR: llvmIR,
-                    cases: indexedCases,
-                    sentinel: sentinel
-                )
+                !llvmIR.contains("@llvm.aarch64.")
             {
-                return jitOutcomes
+                let disablePool = ProcessInfo.processInfo.environment["AL_NO_ORC_POOL"] == "1"
+                if !disablePool,
+                    let workerExe = orcWorkerExecutablePath,
+                    let poolOutcomes = tryRunViaOrcWorkerPool(
+                        executablePath: workerExe,
+                        llvmIR: llvmIR,
+                        cases: indexedCases,
+                        sentinel: sentinel
+                    )
+                {
+                    return poolOutcomes
+                }
+                if let lliPath = LinkerDriver.resolveLliPath(),
+                    let jitOutcomes = tryRunViaOrcJIT(
+                        lliPath: lliPath,
+                        llvmIR: llvmIR,
+                        cases: indexedCases,
+                        sentinel: sentinel
+                    )
+                {
+                    return jitOutcomes
+                }
             }
         #endif
 
