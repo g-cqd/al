@@ -16,7 +16,7 @@ pub enum MathError {
     case divisionByZero
     case outOfBounds(usize)
 
-    pub fun code(self) -> i32 {
+    pub fun code() -> i32 {
         switch self {
             case .divisionByZero { 1 }
             case .outOfBounds(_) { 2 }
@@ -67,7 +67,7 @@ pub fun safeRatio(_ a: u64, _ b: u64) -> u64 {
 1. **`defer(on_error) { ... }`** — executes **only** when the enclosing scope throws:
 
 ```al
-pub fun trackedDivide(_ a: u64, by b: u64, mut counters: Span<u64>) throws(MathError) -> u64
+pub fun trackedDivide(_ a: u64, by b: u64, counters: inout Span<u64>) throws(MathError) -> u64
 spec {
     requires counters.count >= 2
 } {
@@ -80,7 +80,7 @@ spec {
 2. **Unified `defer { error in ... }`** — binds an optional error value so a single cleanup block can branch on success vs. failure (and works in `async` functions too):
 
 ```al
-pub fun writeTransaction(_ ok: bool, mut committed: Span<u32>) throws(MathError)
+pub fun writeTransaction(_ ok: bool, committed: inout Span<u32>) throws(MathError)
 spec {
     requires committed.count >= 2
 } {

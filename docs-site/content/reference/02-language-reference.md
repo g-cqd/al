@@ -29,7 +29,7 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | Bitwise & shifts | `&`, `|`, `^`, `<<`, `>>` | Bitwise AND, OR, XOR, left shift, right shift |
 | Comparison | `==`, `!=`, `<`, `<=`, `>`, `>=` | Evaluates to `bool` |
 | Logical | `&&`, `||`, `!` | Strict `bool`-only short-circuiting logic (linear values cannot be consumed on RHS) |
-| Assignment | `=`, `+=`, `-=`, `*=`, `/=`, `%=` | Mutates `var` bindings and `mut` fields/parameters |
+| Assignment | `=`, `+=`, `-=`, `*=`, `/=`, `%=` | Mutates `var` bindings, `inout` parameters and `mutating` receivers |
 | Selection & casts | `cond ? a : b`, `expr as T` | Ternary expression and explicit numeric type cast |
 | Ranges | `a..b` | Half-open range `[a, b)` for `for i in a..b` loops |
 
@@ -39,12 +39,30 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | --- | --- |
 | Modules & visibility | `mod`, `use`, `pub`, `private`, `local` |
 | Declarations | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `type`, `native` |
-| Bindings & ownership | `let`, `var`, `static`, `mut`, `move`, `self`, `Self`, `threadlocal` |
+| Bindings & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `self`, `Self`, `threadlocal` |
 | Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
 | Error handling | `throws`, `throw`, `try`, `do`, `catch` |
 | Concurrency | `async`, `await`, `isolated`, `nonisolated`, `observable` |
 | Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
 | Testing & literals | `suite`, `test`, `expect`, `require`, `expectTrap`, `true`, `false`, `nil`, `as`, `is`, `where` |
+
+## Receivers, Parameter Modes & Computed Properties
+
+A member `fun` of a struct, enum, actor, `extend` or protocol receives `self` implicitly; it is never written in the parameter list.
+
+| Member | Receiver | Call |
+| --- | --- | --- |
+| `fun f()` | `self` borrowed (read-only) | `x.f()` |
+| `mutating fun f()` | `self` exclusive and writable; the caller's value changes | `x.f()` on a `var` |
+| `consuming fun f()` | `self` owned by the callee, which may modify its copy; a `linear` value is consumed | `x.f()` |
+| `static fun f()` | none; `self` is an error | `T.f()` |
+| `init(...)` | builds `Self` | `T(...)` |
+
+Parameters are borrowed by default. Write the mode after the colon: `_ x: inout T` (exclusive, writable by the callee; the call site says `inout x`), `_ x: consuming T` (ownership transfers; the call site says `consume x`), `_ x: borrowing T` (explicit default).
+
+Operators and subscripts keep an explicit `self` parameter (`operator fun ==(self, _ other: Self) -> bool`, `subscript(mut self, _ index: usize, _ value: T)`), since they have no implicit receiver.
+
+Computed properties are members without storage: `var area: f32 { self.width * self.height }`, or `var side: f32 { get { ... } set { ... } }` where the setter receives `newValue` (or `set(name)`). A type-level property is `static var count: usize { ... }`, a constant is `static let name: T = value`. A property is read as `x.area` and assigned as `x.side = 2.0`; it is not callable as a method.
 
 ## Module Policies
 

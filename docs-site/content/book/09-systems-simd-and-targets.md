@@ -21,12 +21,12 @@ pub linear struct ByteSlab {
         Self(base: UnsafeRawBuffer.alloc(bytes: cap as u64), size: cap)
     }
 
-    pub fun readU8(self, at index: usize) -> u8 spec { effects unsafe } {
+    pub fun readU8(at index: usize) -> u8 spec { effects unsafe } {
         if self.base == 0 || index >= self.size { return 0 }
         UnsafeRawBuffer.load<u8>(self.base, at: index as u64)
     }
 
-    pub fun release(move self) spec { effects unsafe } {
+    pub consuming fun release() spec { effects unsafe } {
         if self.base != 0 { UnsafeRawBuffer.free(self.base) }
     }
 }
@@ -77,7 +77,7 @@ pub struct PlatformCaps {
     pub static let isApple: bool = Target.os != .linux
     pub static let isMacOS: bool = Target.os == .macOS
 
-    pub fun rtldDefault() -> u64 {
+    pub static fun rtldDefault() -> u64 {
         switch Target.os {
             case .macOS { 0xFFFF_FFFF_FFFF_FFFE }
             case .iOS { 0xFFFF_FFFF_FFFF_FFFE }

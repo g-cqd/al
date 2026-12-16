@@ -1,15 +1,15 @@
 ---
 title: "Structs, Enums, and Protocols"
-summary: "Value semantics, mut self, linear and local structs, payload enums, protocols, generics, and type aliases."
+summary: "Value semantics, mutating and consuming methods, linear and local structs, payload enums, protocols, generics, and type aliases."
 order: 5
 part: "Language Guide"
 ---
 
 Data modeling in `al` centers on value-typed `struct`s, deterministic `linear struct` resource owners, exhaustive payload `enum`s, and zero-overhead `protocol` abstractions.
 
-## Value Structs and `mut self`
+## Value Structs and `mutating fun`
 
-Regular `struct` values are copied on assignment and passed immutably unless a method declares `mut self` (or a parameter is marked `mut`):
+Regular `struct` values are copied on assignment and passed immutably. A method receives `self` implicitly and borrows it; write `mutating fun` for a method that changes `self`, or an `inout` parameter (`_ x: inout T`, called as `inout x`) for a value the caller lends for writing:
 
 ```al
 pub struct SpringState {
@@ -20,14 +20,14 @@ pub struct SpringState {
         Self(position: position, velocity: velocity)
     }
 
-    pub fun integrate(mut self, acceleration: f32, dt: f32) {
+    pub mutating fun integrate(acceleration: f32, dt: f32) {
         self.velocity = self.velocity + acceleration * dt
         self.position = self.position + self.velocity * dt
     }
 }
 ```
 
-Nested `mut self` mutations write back through field chains automatically (`outer.inner.integrate(...)`).
+Nested `mutating` calls write back through field chains automatically (`outer.inner.integrate(...)`).
 
 ## Linear Structs (`linear struct`) & Single-Owner Semantics
 
@@ -35,8 +35,8 @@ Mark resource-owning types as `linear struct` so the compiler statically enforce
 
 - A linear value cannot be silently dropped, duplicated, overwritten in a `var`, or consumed by a closure that does not own it.
 - Only another `linear struct` may hold a `linear` field.
-- Consuming methods take `move self`.
-- If a `linear struct` declares `pub fun release(move self)` (or `async fun release(move self)`), `al` automatically releases unconsumed bindings in reverse LIFO order on every exit path.
+- `consuming fun` methods take ownership of `self` (and may modify their own copy).
+- If a `linear struct` declares `pub consuming fun release()` (or `pub async consuming fun release()`), `al` automatically releases unconsumed bindings in reverse LIFO order on every exit path.
 
 ```al
 pub linear struct OwnedBuffer {
@@ -49,7 +49,7 @@ pub linear struct OwnedBuffer {
         Self(address: raw, capacity: cap)
     }
 
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.address != 0 {
             unsafe { UnsafeRawBuffer.free(self.address) }
         }
@@ -66,7 +66,7 @@ pub local struct ByteCursor {
     pub let data: Span<u8>
     pub var offset: usize
 
-    pub fun remaining(self) -> usize {
+    pub fun remaining() -> usize {
         self.offset <= self.data.count ? (self.data.count - self.offset) : 0
     }
 }
@@ -82,7 +82,7 @@ pub enum Token {
     case integer(i64)
     case slice(usize, usize)
 
-    pub fun isEOF(self) -> bool {
+    pub fun isEOF() -> bool {
         switch self {
             case .eof { true }
             default { false }
@@ -99,7 +99,7 @@ Define shared behavioral contracts with `protocol` and parameterize algorithms o
 
 ```al
 pub protocol Interpolatable {
-    fun interpolate(self, to target: Self, fraction: f32) -> Self
+    fun interpolate(to target: Self, fraction: f32) -> Self
 }
 
 pub struct Pair<A, B> {

@@ -17,14 +17,14 @@ pub actor RateLimiter {
     let capacity: u64
 
     /// Synchronous actor method; callers outside the actor invoke it with `await`.
-    pub fun tryAcquire(mut self, cost: u64) -> bool {
+    pub mutating fun tryAcquire(cost: u64) -> bool {
         if self.tokens < cost { return false }
         self.tokens -= cost
         true
     }
 
     /// Explicitly opt out of actor isolation for immutable constants or pure helpers.
-    pub nonisolated fun defaultWindowMs() -> u64 {
+    pub nonisolated static fun defaultWindowMs() -> u64 {
         1_000
     }
 }
@@ -56,7 +56,7 @@ Because other tasks can interleave while suspended, **never assume actor state r
 pub actor Account {
     var balance: u64
 
-    pub async fun debitAfterAudit(mut self, amount: u64, auditor: Auditor) -> bool {
+    pub async mutating fun debitAfterAudit(amount: u64, auditor: Auditor) -> bool {
         if self.balance < amount { return false }
         let approved: bool = await auditor.approve(amount)
         // Re-check `self.balance` after `await` because another task may have mutated it!

@@ -95,7 +95,7 @@ pub struct Rect {
         Self(x: x, y: y, width: width, height: height)
     }
 
-    pub fun area(self) -> f32 {
+    pub fun area() -> f32 {
         self.width * self.height
     }
 }
@@ -119,7 +119,7 @@ pub fun processBuffer(bytes: usize) spec { effects unsafe } {
 2. **Error-only `defer(on_error)` and error-inspecting `defer { error in ... }`** — inspect whether the scope exited normally or threw an error:
 
 ```al
-pub fun commitStep(_ shouldFail: bool, mut log: Span<u32>) throws(StepError) {
+pub fun commitStep(_ shouldFail: bool, log: inout Span<u32>) throws(StepError) {
     defer { error in
         if let error {
             log[1] = 1
@@ -131,4 +131,4 @@ pub fun commitStep(_ shouldFail: bool, mut log: Span<u32>) throws(StepError) {
 }
 ```
 
-3. **Automatic Linear Auto-Release:** Any `linear struct` implementing `pub fun release(move self)` (or `async fun release(move self)`) is released automatically in reverse LIFO order at scope exit — you do **not** need manual `defer { x.release() }` boilerplate!
+3. **Automatic Linear Auto-Release:** Any `linear struct` implementing `pub consuming fun release()` (or `pub async consuming fun release()`) is released automatically in reverse LIFO order at scope exit — you do **not** need manual `defer { x.release() }` boilerplate!

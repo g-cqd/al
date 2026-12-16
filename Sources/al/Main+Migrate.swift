@@ -82,7 +82,9 @@ extension AlCLI {
         if isDirectory(path) {
             let enumerator = FileManager.default.enumerator(atPath: path)
             while let entry = enumerator?.nextObject() as? String {
-                guard entry.hasSuffix(".al") || entry.hasSuffix(".swift"), !entry.contains(".build/") else { continue }
+                guard [".al", ".swift", ".md"].contains(where: entry.hasSuffix), !entry.contains(".build/") else {
+                    continue
+                }
                 files.append((path as NSString).appendingPathComponent(entry))
             }
             files.sort()
@@ -94,6 +96,8 @@ extension AlCLI {
             let migrated: MigratedSource
             if file.hasSuffix(".swift") {
                 migrated = migrateSwiftLiterals(source, file: file, mode: mode)
+            } else if file.hasSuffix(".md") {
+                migrated = migrateMarkdownFences(source, file: file, mode: mode)
             } else {
                 migrated = migrateOne(source, label: file, mode: mode)
             }
@@ -220,6 +224,44 @@ extension AlCLI {
             if piece.edits > 0 {
                 let pad = String(repeating: " ", count: indent)
                 let rebuilt = piece.text.components(separatedBy: "\n").map { $0.isEmpty ? $0 : pad + $0 }
+                lines.replaceSubrange((index + 1) ..< close, with: rebuilt)
+                closeLine = index + 1 + rebuilt.count
+            }
+            index = closeLine + 1
+        }
+        result.text = lines.joined(separator: "\n")
+        return result
+    }
+
+    /// Migrates every ```` ```al ```` fenced block of a markdown file (a block that is a partial snippet is left as written).
+    private static func migrateMarkdownFences(_ source: String, file: String, mode: MigrateMode) -> MigratedSource {
+        var lines = source.components(separatedBy: "\n")
+        var result = MigratedSource(text: source)
+        var index = 0
+        while index < lines.count {
+            guard lines[index].hasPrefix("```al"),
+                let close = (index + 1 ..< lines.count).first(where: { lines[$0].hasPrefix("```") })
+            else {
+                index += 1
+                continue
+            }
+            let body = Array(lines[(index + 1) ..< close])
+            let first = body.first(where: { !$0.isEmpty }) ?? ""
+            let hasHeader =
+                first.hasPrefix("mod ") || ["safe mod ", "proven mod ", "unsafe mod "].contains { first.hasPrefix($0) }
+            let piece = migrateFragment(
+                body.joined(separator: "\n"),
+                hasHeader: hasHeader,
+                label: "\(file):\(index + 1)",
+                mode: mode
+            )
+            result.edits += piece.edits
+            result.deferred += piece.deferred
+            result.unsupported += piece.unsupported
+            result.failed += piece.failed
+            var closeLine = close
+            if piece.edits > 0 {
+                let rebuilt = piece.text.components(separatedBy: "\n")
                 lines.replaceSubrange((index + 1) ..< close, with: rebuilt)
                 closeLine = index + 1 + rebuilt.count
             }

@@ -72,7 +72,7 @@ pub fun dayKind(_ day: i32) -> i32 {
 
 ## Structs and Methods
 
-`struct` types group fields and methods with clean value semantics. Methods that modify fields mark `self` as `mut self`, and shared constants use `pub static let`:
+`struct` types group fields and methods with clean value semantics. A method receives `self` implicitly; methods that modify fields are `mutating fun`, type-level functions are `static fun`, and shared constants use `pub static let`:
 
 ```al
 mod tour.structs
@@ -85,7 +85,7 @@ pub struct Counter {
         Self(value: start)
     }
 
-    pub fun increment(mut self, by step: u32 = 1) {
+    pub mutating fun increment(by step: u32 = 1) {
         let next: u32 = self.value +% step
         self.value = next <= Counter.maxValue ? next : Counter.maxValue
     }
@@ -175,7 +175,7 @@ mod tour.actors
 pub actor VisitCounter {
     var count: u64
 
-    pub fun hit(mut self) -> u64 {
+    pub mutating fun hit() -> u64 {
         self.count = self.count +% 1
         self.count
     }
