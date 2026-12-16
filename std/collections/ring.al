@@ -68,6 +68,10 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     /// Power-of-two ring capacity in bytes.
     pub let capacity: usize
 
+    invariant {
+        self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0
+    }
+
     /// Initializes a [[ByteRing]] directly from a power-of-two capacity (`var ring = ByteRing(capacity: 8)`).
     pub init(capacity: usize)
     spec {

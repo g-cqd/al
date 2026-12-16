@@ -16,6 +16,10 @@ pub struct Vector<T> {
     var elementCount: usize
     let cap: usize
 
+    invariant {
+        self.elementCount <= self.cap
+    }
+
     /// Resets `len` to `0` without reallocating backing storage (`Resettable`).
     pub fun reset(mut self) spec { ensures self.elementCount == 0 } { self.elementCount = 0 }
 

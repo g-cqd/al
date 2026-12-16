@@ -138,6 +138,7 @@ pub linear struct UIScene {
     pub let capacity: u32
     /// Maximum byte capacity of the inline UTF-8 text arena (`256..1048576`).
     pub let textCapacity: u32
+    invariant { self.capacity >= 16 && self.capacity <= 65_536 && self.textCapacity >= 256 && self.textCapacity <= 1_048_576 }
 
     /// Creates a pre-allocated declarative UI scene (`capacity` in `[16, 65_536]`, `0` allocs/frame thereafter).
     pub init(capacity: u32 = 512, textCapacity: u32 = 16_384) {

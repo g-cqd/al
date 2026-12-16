@@ -36,6 +36,10 @@ pub linear struct SymbolRenderer {
     /// Maximum square tile width/height in pixels (`32..512`, default `256`).
     pub let maxTileSize: u32
 
+    invariant {
+        self.maxTileSize >= 32 && self.maxTileSize <= 512
+    }
+
     /// Allocates reusable scratch edges and an `R8` coverage tile (`maxTileSize x maxTileSize`).
     pub init(maxTileSize: u32 = 256) {
         let clamped: u32 = maxTileSize < 32 ? 32 : (maxTileSize > 512 ? 512 : maxTileSize)

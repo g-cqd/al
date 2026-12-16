@@ -19,6 +19,12 @@ pub linear struct GlyphRasterScratch {
     /// Maximum rasterized glyph pixel width supported (`64..2048`).
     pub let maxWidth: u32
 
+    invariant {
+        self.maxPoints >= 256 && self.maxPoints <= 16_384
+            && self.maxEdges >= 512 && self.maxEdges <= 65_536
+            && self.maxWidth >= 64 && self.maxWidth <= 2048
+    }
+
     /// Allocates reusable scratch memory for outline decoding and analytical rasterization.
     pub init(maxPoints: u32 = 2048, maxEdges: u32 = 8192, maxWidth: u32 = 512) {
         let mp: u32 = maxPoints < 256 ? 256 : (maxPoints > 16_384 ? 16_384 : maxPoints)

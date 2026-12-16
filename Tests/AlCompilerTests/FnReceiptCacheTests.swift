@@ -186,6 +186,37 @@ struct FnReceiptCacheTests {
         #expect(receipt.status != .proven)
     }
 
+    @Test("RT-43 CRITICAL-3b: invalidates when self.limit() instance method inside invariant changes (852c9c7)")
+    func invalidatesOnInvariantSelfInstanceMethodChange() throws {
+        ProofCache.shared.clear()
+        let good = """
+            mod test.rt43_inv_self_good
+            pub struct Box {
+                let v: u64
+                pub fun limit(self) -> u64 spec { effects no_alloc, no_recursion } { 10 }
+                invariant { self.v < self.limit() }
+                pub fun get(self) -> u64 spec { ensures result < 10 } { self.v }
+            }
+            """
+        let bad = """
+            mod test.rt43_inv_self_bad
+            pub struct Box {
+                let v: u64
+                pub fun limit(self) -> u64 spec { effects no_alloc, no_recursion } { 99 }
+                invariant { self.v < self.limit() }
+                pub fun get(self) -> u64 spec { ensures result < 10 } { self.v }
+            }
+            """
+        let cGood = Checker.check(try Parser.parse(good))
+        #expect(cGood.isValid)
+        #expect(Verifier.verify(cGood).allProven)
+        let cBad = Checker.check(try Parser.parse(bad))
+        #expect(cBad.isValid)
+        let rBad = Verifier.verify(cBad)
+        let receipt = try #require(rBad.receipts.first(where: { $0.functionName == "Box.get" }))
+        #expect(receipt.status != .proven)
+    }
+
     @Test("RT-43 HIGH-1: ProofCache.shared.isEnabled = false disables both ProofCache and FnReceiptCache")
     func respectsProofCacheDisabledFlag() throws {
         ProofCache.shared.clear()
