@@ -1,12 +1,10 @@
 internal import AlCheck
 internal import AlEmitLLVM
 internal import AlLink
+internal import AlPackage
 internal import AlParse
 internal import Foundation
 
-#if canImport(CryptoKit)
-    internal import CryptoKit
-#endif
 #if canImport(Darwin)
     internal import Darwin
 #elseif canImport(Glibc)
@@ -99,11 +97,7 @@ extension AlCLI {
     }
 
     private static func sha256StyleHex(_ data: Data) -> String {
-        #if canImport(CryptoKit)
-            return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
-        #else
-            return AlTestRunner.sha256Hex(data)
-        #endif
+        BuildCache.sha256Hex([UInt8](data))
     }
 
     private static func constantTimeEqual(_ a: String, _ b: String) -> Bool {

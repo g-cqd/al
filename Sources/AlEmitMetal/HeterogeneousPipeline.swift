@@ -1,6 +1,5 @@
-public import Foundation
-
 #if os(macOS) && canImport(Metal)
+    public import Foundation
     internal import IOSurface
     internal import Metal
 

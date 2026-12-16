@@ -1,7 +1,6 @@
-public import Foundation
-
 #if os(macOS)
     internal import Darwin
+    public import Foundation
     public import IOSurface
     internal import ObjectiveC
     internal import Synchronization

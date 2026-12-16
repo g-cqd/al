@@ -1,8 +1,8 @@
 internal import AlIR
-public import Foundation
 
 #if os(macOS) && canImport(Metal)
     internal import Darwin
+    public import Foundation
     internal import IOSurface
     internal import Metal
     internal import ObjectiveC
