@@ -92,6 +92,7 @@ extension Checker {
                     blockConsumesOrEscapes(name, block: $0, isTailResult: isTailResult, env: env, ctx: ctx)
                 } ?? false
             case .switchExpr(let subj, let arms):
+                if case .ident(let n) = subj, n == name, case .enumType = env[name] { return true }
                 if exprTransfersOrConsumes(name, expr: subj, isTailResult: false, env: env, ctx: ctx) { return true }
                 return arms.contains {
                     blockConsumesOrEscapes(name, block: $0.body, isTailResult: isTailResult, env: env, ctx: ctx)

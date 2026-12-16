@@ -77,7 +77,12 @@ extension Checker {
         let moveParamPositions: [String: Set<Int>]
 
         func autoReleaseKind(_ ty: AlType?) -> AutoReleaseKind? {
-            guard let ty, case .linear(let name) = ty else { return nil }
+            guard let ty else { return nil }
+            let name: String
+            switch ty {
+                case .linear(let n), .enumType(let n): name = n
+                default: return nil
+            }
             if syncAutoReleasableTypes.contains(name) { return .sync }
             if asyncAutoReleasableTypes.contains(name) { return .async }
             return nil
@@ -108,6 +113,8 @@ extension Checker {
                     return tryB.trailingExpr.flatMap { inferType(of: $0, env: env) }
                 case .call(let callee, let gArgs, _):
                     return inferCallReturnType(callee: callee, genArgs: gArgs, env: env)
+                case .member(.ident(let base), _):
+                    return tables.enumNames.contains(base) ? .enumType(base) : nil
                 default:
                     return nil
             }
@@ -131,7 +138,10 @@ extension Checker {
                     {
                         return sig.returnType
                     }
-                    return tables.fnSigs["\(base).\(method)"]?.returnType
+                    if let sig = tables.fnSigs["\(base).\(method)"] {
+                        return sig.returnType
+                    }
+                    return tables.enumNames.contains(base) ? .enumType(base) : nil
                 case .member(.genericType(let baseName, let gArgs), let method):
                     if let spec = Checker.specializedStructName(baseName, args: gArgs),
                         let sig = tables.fnSigs["\(spec).\(method)"]
@@ -333,7 +343,9 @@ extension Checker {
         for param in fn.params {
             let ty: AlType =
                 if param.name == "self", let enc = enclosingType {
-                    ctx.tables.linearTypes.contains(enc) ? .linear(enc) : .structType(enc)
+                    ctx.tables.enumNames.contains(enc)
+                        ? .enumType(enc)
+                        : (ctx.tables.linearTypes.contains(enc) ? .linear(enc) : .structType(enc))
                 } else {
                     ctx.resolveTypeExpr(param.type)
                 }
