@@ -66,7 +66,21 @@ pub struct PureCapiOps {
         }
     }
 
+    private fun synthSimd2ExtName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FFA0 { "Simd2__blamka" }
+            case 0xFFFF_FFA1 { "Simd2__xar" }
+            case 0xFFFF_FFA2 { "Simd2__eor3" }
+            case 0xFFFF_FFA3 { "Simd2__reduce_xor" }
+            case 0xFFFF_FFA4 { "Simd2__swap" }
+            case 0xFFFF_FFA5 { "Simd2__blend_hl" }
+            case 0xFFFF_FFA6 { "Simd2__zip_lo" }
+            default { "Simd2__zip_hi" }
+        }
+    }
+
     private fun synthSimd2Name(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFA7 { return PureCapiOps.synthSimd2ExtName(nameTok) }
         switch nameTok {
             case 0xFFFF_FFB0 { "Simd2__lane" }
             case 0xFFFF_FFB1 { "Simd2__add" }
@@ -95,7 +109,7 @@ pub struct PureCapiOps {
     }
 
     private fun synthHeapName(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FFB0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
         if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
         if nameTok >= 0xFFFF_FFD0 && nameTok <= 0xFFFF_FFDC { return PureCapiOps.synthSimd4Name(nameTok) }
         switch nameTok {
@@ -121,6 +135,27 @@ pub struct PureCapiOps {
         len == 4 && out[0] == 109 && out[1] == 97 && out[2] == 105 && out[3] == 110
     }
 
+    private fun copySyntheticMemberName(nameTok: u32, p: usize, mut out: Span<u8>) -> bool {
+        if nameTok == 0xFFFF_FFDD {
+            let _ci: usize = PureFS.copyStr("init", mut out, at: p)
+            return true
+        }
+        if nameTok >= 0xFFFF_FF91 && nameTok <= 0xFFFF_FF96 {
+            let _co: usize = PureFS.copyStr("op_0", mut out, at: p)
+            if p +% 3 < out.count { out[p +% 3] = (48 +% (nameTok -% 0xFFFF_FF90)) as u8 }
+            return true
+        }
+        if nameTok == 0xFFFF_FF97 {
+            let _ci: usize = PureFS.copyStr("fromIntegerLiteral", mut out, at: p)
+            return true
+        }
+        if nameTok == 0xFFFF_FF98 {
+            let _ca: usize = PureFS.copyStr("fromArrayLiteral", mut out, at: p)
+            return true
+        }
+        false
+    }
+
     private fun buildFnName(
         _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, renameMain: bool, mut out: Span<u8>
     ) {
@@ -141,10 +176,7 @@ pub struct PureCapiOps {
                 p = p +% 2
             }
         }
-        if nameTok == 0xFFFF_FFDD {
-            let _ci: usize = PureFS.copyStr("init", mut out, at: p)
-            return
-        }
+        if PureCapiOps.copySyntheticMemberName(nameTok: nameTok, p: p, mut out) { return }
         p = PureCapiOps.copyTok(src, toks, ti: nameTok, mut out, at: p)
         if p < out.count { out[p] = 0 }
         if renameMain && ownerTok == 0xFFFF_FFFF && PureCapiOps.isMainName(out, len: p) {

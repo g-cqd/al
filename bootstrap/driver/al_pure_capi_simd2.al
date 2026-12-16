@@ -109,11 +109,12 @@ pub struct PureCapiSimd2 {
         let v16: u64 = ct[26]
         var ps: Span<u64> = StackBuf.alloc_u64(4)
         var ca: Span<u64> = StackBuf.alloc_u64(4)
-        // Simd2__lane(<2 x i64>, i32) -> i64
+        // Simd2__lane(<2 x i64>, i32) -> i64 (masked `& 1` to prevent LLVM poison on out-of-range lane index, RT-29)
         ps[0] = v2
         ps[1] = ct[4]
         let lnF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__lane", fty: PureCapiSimd2.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
-        let _rln: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], lnF, 0), PureCapiSimd2.c2(api[5], lnF, 1), em))
+        let lnIdx: u64 = PureCapiSimd2.c4(api[40], ct[19], PureCapiSimd2.c2(api[5], lnF, 1), PureCapiSimd2.c3(api[24], ct[4], 1, 0), em)
+        let _rln: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], lnF, 0), lnIdx, em))
         // Simd2__add & Simd2__xor (<2 x i64>, <2 x i64>) -> <2 x i64>
         ps[0] = v2
         ps[1] = v2
@@ -170,11 +171,67 @@ pub struct PureCapiSimd2 {
         let _rmc: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u16Ty, mcI, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em))
     }
 
+    private fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let v2: u64 = ct[28]
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        let c0: u64 = PureCapiSimd2.c3(api[24], ct[4], 0, 0)
+        let c1: u64 = PureCapiSimd2.c3(api[24], ct[4], 1, 0)
+        ps[0] = v2
+        ps[1] = v2
+        let b2Ty: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        // Simd2__blamka(a, b) = a + b + 2 * (lo32(a) * lo32(b))
+        let bmF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__blamka", fty: b2Ty)
+        let ba: u64 = PureCapiSimd2.c2(api[5], bmF, 0)
+        let bb: u64 = PureCapiSimd2.c2(api[5], bmF, 1)
+        let m32: u64 = PureCapiSimd2.c3(api[24], ct[5], 0xFFFF_FFFF, 0)
+        var vm32: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), m32, c0, em)
+        vm32 = PureCapiSimd2.c5(api[74], ct[19], vm32, m32, c1, em)
+        let prod: u64 = PureCapiSimd2.c4(api[37], ct[19], PureCapiSimd2.c4(api[40], ct[19], ba, vm32, em), PureCapiSimd2.c4(api[40], ct[19], bb, vm32, em), em)
+        let dbl: u64 = PureCapiSimd2.c4(api[35], ct[19], prod, prod, em)
+        let _rbm: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[35], ct[19], PureCapiSimd2.c4(api[35], ct[19], ba, bb, em), dbl, em))
+        // Simd2__xar(a, b, r) = rotr(a ^ b, r) via @llvm.fshr.v2i64
+        ps[2] = v2
+        let fshrTy: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0)
+        let fshrI: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.fshr.v2i64"), fshrTy)
+        ps[2] = ct[5]
+        let xarF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__xar", fty: PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+        let xv: u64 = PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], xarF, 0), PureCapiSimd2.c2(api[5], xarF, 1), em)
+        let rv: u64 = PureCapiSimd2.c2(api[5], xarF, 2)
+        var vrot: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), rv, c0, em)
+        vrot = PureCapiSimd2.c5(api[74], ct[19], vrot, rv, c1, em)
+        ca[0] = xv
+        ca[1] = xv
+        ca[2] = vrot
+        let _rxr: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], fshrTy, fshrI, UnsafeRawBuffer.pointerToU64(ca.ptr), 3, em))
+        // Simd2__eor3(a, b, c) = a ^ b ^ c
+        let eorF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__eor3", fty: fshrTy)
+        let _re3: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], eorF, 0), PureCapiSimd2.c2(api[5], eorF, 1), em), PureCapiSimd2.c2(api[5], eorF, 2), em))
+        // Simd2__reduce_xor(a) = a[0] ^ a[1]
+        let rxF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__reduce_xor", fty: PureCapiSimd2.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let _rrx: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rxF, 0), c0, em), PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rxF, 0), c1, em), em))
+        // Simd2__swap(a) = (a[1], a[0])
+        let swF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__swap", fty: PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let sw0: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], swF, 0), c1, em), c0, em)
+        let _rsw: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c5(api[74], ct[19], sw0, PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], swF, 0), c0, em), c1, em))
+        // Simd2__blend_hl(a, b) = (a[1], b[0]); zip_lo(a, b) = (a[0], b[0]); zip_hi(a, b) = (a[1], b[1])
+        for k in 0..3 {
+            let nm: Str = k == 0 ? "Simd2__blend_hl" : (k == 1 ? "Simd2__zip_lo" : "Simd2__zip_hi")
+            let shF: u64 = PureCapiSimd2.defFn(api, ct, nm, fty: b2Ty)
+            let l0: u64 = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], shF, 0), k == 1 ? c0 : c1, em)
+            let l1: u64 = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], shF, 1), k == 2 ? c1 : c0, em)
+            let v0: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), l0, c0, em)
+            let _rsh: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c5(api[74], ct[19], v0, l1, c1, em))
+        }
+    }
+
     /// Initializes all `Simd2<u64>` + AES-128-GCM (`aese`/`aesmc`/`pmull`) helpers into `ct[18]`.
     pub fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>) {
         PureCapiSimd2.initSimd2Constructors(api, ct)
         PureCapiSimd2.initSimd2Mem(api, ct)
         PureCapiSimd2.initSimd2OpsAndCrypto(api, ct)
+        PureCapiSimd2.initSimd2ArgonAndShuffles(api, ct)
         PureCapiSimd2.initSimd16Aes(api, ct)
     }
 }

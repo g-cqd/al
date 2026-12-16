@@ -153,19 +153,25 @@ pub struct SemaTable {
         fallbackIndex
     }
 
+    private fun resolvePackedParamTy(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pnode: u32, isNative: bool) -> u32 {
+        let paux: u32 = AstArena.nodeAux(ast, pnode)
+        if paux == 3 { return SemaTy.typeString() }
+        if paux == 2 { return SemaTy.typeUser() }
+        let baseTy: u32 = SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode))
+        let isSpan: bool = (baseTy >= 10 && baseTy <= 12) || (baseTy >= 21 && baseTy <= 24)
+        (isNative && isSpan) || (paux == 1 && baseTy == SemaTy.typeUser()) ? SemaTy.typeString() : baseTy
+    }
+
     private fun packParams(
         _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        stride: usize, mut out: Span<u64>
+        stride: usize, isNative: bool, mut out: Span<u64>
     ) {
         var lo: u64 = 0
         var hi: u64 = 0
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
         for i in 0..n {
             if pOffset +% i < extra.count {
-                let pnode: u32 = extra[pOffset +% i]
-                let paux: u32 = AstArena.nodeAux(ast, pnode)
-                let baseTy: u32 = paux == 3 ? SemaTy.typeString() : (paux == 2 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pnode)))
-                let pty: u32 = (paux == 1 && baseTy == SemaTy.typeUser()) ? SemaTy.typeString() : baseTy
+                let pty: u32 = SemaTable.resolvePackedParamTy(src, tokens, ast, pnode: extra[pOffset +% i], isNative: isNative)
                 if stride == 8 {
                     if i < 8 { lo = lo | (((pty & 0xFF) as u64) << ((i *% 8) as u64)) }
                     else { hi = hi | (((pty & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
@@ -177,6 +183,23 @@ pub struct SemaTable {
         }
         out[0] = lo
         out[1] = hi
+    }
+
+    /// Computes FNV-1a hash of `Owner.__op_<code>` for `operator fun` methods (`1=eq, 2=lt, 3=add, 4=sub, 5=mul, 6=div`).
+    pub fun opMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, opCode: u32) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
+            let ot: u64 = tokens[ownerToken as usize]
+            let oo: usize = tokenOffset(ot)
+            let ol: usize = tokenLength(ot)
+            for i in 0..ol { if oo +% i < src.count { h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211 } }
+            h = (h ^ 0x2E) *% 1_099_511_628_211
+        }
+        // Hash ".op_<opCode>"
+        h = (h ^ 111) *% 1_099_511_628_211
+        h = (h ^ 112) *% 1_099_511_628_211
+        h = (h ^ 95) *% 1_099_511_628_211
+        (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
     }
 
     private fun registerFun(
@@ -200,10 +223,13 @@ pub struct SemaTable {
         let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2])
         let stride: usize = SemaTable.symStride(syms)
         var packed: Span<u64> = StackBuf.alloc_u64(2)
-        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, stride: stride, mut packed)
+        SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, stride: stride, isNative: (fAux & 2) != 0, mut packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
-        let h: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        let opCode: u32 = (fAux >> 5) & 7
+        let h: u64 = opCode != 0
+            ? SemaTable.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode)
+            : SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
         let key: u64 = h != 0 ? h : 1
         let slot: usize = SemaTable.findInsertSlot(syms, key, fallbackIndex: idx)
         let sbase: usize = slot *% stride

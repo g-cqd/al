@@ -329,7 +329,10 @@ pub struct LlvmObjOps {
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..pCount {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }
-            if pOffset +% i < extra.count { LlvmObjOps.putTypeQuick(mut out, mut cur, LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])) }
+            if pOffset +% i < extra.count {
+                let rawTy: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
+                LlvmObjOps.putTypeQuick(mut out, mut cur, (rawTy.id >= 7 && rawTy.id <= 9) ? LlvmTy.pointerType() : rawTy)
+            }
         }
         C11Buf.putW(mut out, mut cur, 0x0A29, len: 2)
     }
@@ -351,7 +354,13 @@ pub struct LlvmObjOps {
             C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
             C11Buf.putW(mut out, mut cur, 0x5F5F, len: 2)
         }
-        C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)
+        let opCode: u32 = (AstArena.nodeAux(ast, functionNode) >> 5) & 7
+        if opCode != 0 {
+            C11Buf.putW(mut out, mut cur, 0x5F706F, len: 3)
+            C11Buf.putB(mut out, mut cur, (48 +% opCode) as u8)
+        } else {
+            C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)
+        }
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..pCount {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }

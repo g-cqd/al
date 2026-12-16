@@ -80,7 +80,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (38/38 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (45/45 PASS!)] ==="
 for tf in \
   stdlib/core/ops.al \
   stdlib/crypto/aes_gcm.al \
@@ -95,11 +95,14 @@ for tf in \
   stdlib/crypto/x25519.al \
   stdlib/encoding/base64.al \
   stdlib/encoding/leb128.al \
+  stdlib/finance/decimal.al \
   stdlib/http/h09.al \
   stdlib/http/h1/parser.al \
+  stdlib/http/h2_exchange.al \
   stdlib/http/h2_frames.al \
   stdlib/http/h2_headers.al \
   stdlib/http/h2_streams.al \
+  stdlib/http/h3_exchange.al \
   stdlib/http/hpack_codec.al \
   stdlib/http/hpack_store.al \
   stdlib/http/qpack.al \
@@ -113,6 +116,10 @@ for tf in \
   stdlib/http/tls13_record.al \
   stdlib/http/types.al \
   stdlib/http/websocket.al \
+  stdlib/net/addr.al \
+  stdlib/net/reactor.al \
+  stdlib/net/tcp.al \
+  stdlib/net/udp.al \
   stdlib/testing/assert.al \
   stdlib/text/utf8.al \
   stdlib/time/clock.al \

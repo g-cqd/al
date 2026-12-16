@@ -329,7 +329,21 @@ pub struct LlvmRender {
         }
     }
 
+    private fun synthSimd2ExtName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FFA0 { "Simd2__blamka" }
+            case 0xFFFF_FFA1 { "Simd2__xar" }
+            case 0xFFFF_FFA2 { "Simd2__eor3" }
+            case 0xFFFF_FFA3 { "Simd2__reduce_xor" }
+            case 0xFFFF_FFA4 { "Simd2__swap" }
+            case 0xFFFF_FFA5 { "Simd2__blend_hl" }
+            case 0xFFFF_FFA6 { "Simd2__zip_lo" }
+            default { "Simd2__zip_hi" }
+        }
+    }
+
     private fun synthSimd2Name(_ nameToken: u32) -> Str {
+        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFA7 { return LlvmRender.synthSimd2ExtName(nameToken) }
         switch nameToken {
             case 0xFFFF_FFB0 { "Simd2__lane" }
             case 0xFFFF_FFB1 { "Simd2__add" }
@@ -358,7 +372,7 @@ pub struct LlvmRender {
     }
 
     private fun synthBuiltinName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FFB0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
+        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
         if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
         if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRender.synthSimd4Name(nameToken) }
         switch nameToken {
@@ -378,6 +392,16 @@ pub struct LlvmRender {
             case 0xFFFF_FFEE { "Hasher__combineU64" }
             default { "HeapBuf__alloc" }
         }
+    }
+
+    private fun putCallMemberName(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, mut out: Span<u8>, mut cur: Span<u32>) {
+        if nameToken == 0xFFFF_FFDD { LlvmRender.putS("init", mut out, mut cur) }
+        else if nameToken == 0xFFFF_FF97 { LlvmRender.putS("fromIntegerLiteral", mut out, mut cur) }
+        else if nameToken == 0xFFFF_FF98 { LlvmRender.putS("fromArrayLiteral", mut out, mut cur) }
+        else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
+            C11Buf.putW(mut out, mut cur, 0x5F706F, len: 3)
+            C11Buf.putB(mut out, mut cur, (48 +% (nameToken -% 0xFFFF_FF90)) as u8)
+        } else { C11Buf.putToken(src, tokens, nameToken, mut out, mut cur) }
     }
 
     private fun renderCall(
@@ -403,8 +427,7 @@ pub struct LlvmRender {
                 C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
                 LlvmRender.putS("__", mut out, mut cur)
             }
-            if nameToken == 0xFFFF_FFDD { LlvmRender.putS("init", mut out, mut cur) }
-            else { C11Buf.putToken(src, tokens, nameToken, mut out, mut cur) }
+            LlvmRender.putCallMemberName(src, tokens, nameToken: nameToken, mut out, mut cur)
         }
         C11Buf.putB(mut out, mut cur, 40)
         for i in 0..argc {

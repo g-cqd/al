@@ -240,9 +240,10 @@ pub struct LlvmAstLower {
             LlvmAstLower.lowerLetDoCatch(src, tokens, ast, extra, syms, mut lvars, node, ty: declarationType, mut ir, mut bst, mut cpool)
             return
         }
-        let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, mut ir, mut bst, mut cpool)
+        let otokPre: u32 = declarationType.id == 13 ? LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF
+        let v: LlvmVal = LlvmExprLower.lowerTypedInitWithOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, ownerToken: otokPre, mut ir, mut bst, mut cpool)
         let ty: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
-        let otok: u32 = ty.id == 13 ? LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF
+        let otok: u32 = ty.id == 13 ? otokPre : 0xFFFF_FFFF
         if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
             LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.coerce(mut ir, mut bst, v, to: ty), ownerToken: otok, mut lvars, mut bst)
             return

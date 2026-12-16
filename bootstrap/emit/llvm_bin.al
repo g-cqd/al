@@ -60,6 +60,11 @@ pub struct LlvmBinEmit {
         if cur.count >= 9 && bst.count >= 32 { cur[8] = cur[8] +% bst[31] }
     }
 
+    private fun nativeAbiParamId(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pnode: u32) -> u32 {
+        let rawId: u32 = LlvmObjOps.parameterLLVMType(src, tokens, ast, pnode).id
+        (rawId >= 7 && rawId <= 9) ? LlvmTy.pointerType().id : rawId
+    }
+
     private fun packExternFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, pOffset: usize, pCount: usize, returnType: LlvmTy,
@@ -70,14 +75,19 @@ pub struct LlvmBinEmit {
         var packedHi: u64 = 0
         for i in 0..pCount {
             if pOffset +% i < extra.count && i < 16 {
-                let pty: LlvmTy = LlvmObjOps.parameterLLVMType(src, tokens, ast, extra[pOffset +% i])
-                if i < 8 { packedLo = packedLo | (((pty.id & 0xFF) as u64) << ((i *% 8) as u64)) }
-                else { packedHi = packedHi | (((pty.id & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
+                let pid: u32 = LlvmBinEmit.nativeAbiParamId(src, tokens, ast, extra[pOffset +% i])
+                if i < 8 { packedLo = packedLo | (((pid & 0xFF) as u64) << ((i *% 8) as u64)) }
+                else { packedHi = packedHi | (((pid & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
             }
         }
         let w0e: u64 = LlvmBinEmit.packHeader(flags: 4, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1e: u64 = (0xFFFF_FFFF as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
         LlvmBinEmit.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
+    }
+
+    private fun emitFunNameToken(_ ast: Span<u32>, functionNode: u32) -> u32 {
+        let opCode: u32 = (AstArena.nodeAux(ast, functionNode) >> 5) & 7
+        opCode != 0 ? (0xFFFF_FF90 +% opCode) : AstArena.nodeToken(ast, functionNode)
     }
 
     private fun packOneFunction(
@@ -116,8 +126,9 @@ pub struct LlvmBinEmit {
         if bst[3] == 0 { LlvmBuilder.returnDefault(mut ir, mut bst, expected: returnType) }
         LlvmBinEmit.flushMeta(bst, mut cur)
 
+        let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(ast, functionNode: functionNode)
         let w0: u64 = LlvmBinEmit.packHeader(flags: ownerToken != 0xFFFF_FFFF ? 1 : 0, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
-        let w1: u64 = (ownerToken as u64) | ((AstArena.nodeToken(ast, functionNode) as u64) << 32)
+        let w1: u64 = (ownerToken as u64) | ((emitNameTok as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
         LlvmBinEmit.writeRecord(w0, w1, w2, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
