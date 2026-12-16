@@ -83,6 +83,24 @@ extension Checker {
         return nil
     }
 
+    static func collectModuleMetadata(
+        module: ModuleFile,
+        specializedStructs: inout [StructDecl],
+        specializedFunctions: [FunctionDecl],
+        into meta: inout ModuleMetadata
+    ) {
+        for decl in module.declarations { if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) } }
+        for decl in module.declarations { collectDeclarationMetadata(decl, into: &meta) }
+        registerBuiltInConformances(into: &meta.typeConformances)
+        applyConditionalExtensions(
+            module: module,
+            specializedStructs: &specializedStructs,
+            typeConformances: &meta.typeConformances
+        )
+        for specStruct in specializedStructs { collectDeclarationMetadata(.structDecl(specStruct), into: &meta) }
+        for specFn in specializedFunctions { meta.registerFn(specFn, qualifiedName: specFn.name) }
+    }
+
     static func verifyProtocolConformances(
         meta: ModuleMetadata,
         typeAliases: [String: [String: TypeExpr]] = [:],

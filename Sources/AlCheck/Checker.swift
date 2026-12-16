@@ -248,18 +248,12 @@ public enum Checker {
             diagnostics: &meta.diagnostics
         )
         let privateFunctions = foreignPrivateFunctions(module)
-        for decl in module.declarations {
-            if case .enumDecl(let e) = decl { meta.enumNames.insert(e.name) }
-            collectDeclarationMetadata(decl, into: &meta)
-        }
-        registerBuiltInConformances(into: &meta.typeConformances)
-        applyConditionalExtensions(
+        collectModuleMetadata(
             module: module,
             specializedStructs: &specializedStructs,
-            typeConformances: &meta.typeConformances
+            specializedFunctions: specializedFunctions,
+            into: &meta
         )
-        for specStruct in specializedStructs { collectDeclarationMetadata(.structDecl(specStruct), into: &meta) }
-        for specFn in specializedFunctions { meta.registerFn(specFn, qualifiedName: specFn.name) }
         verifyProtocolConformances(
             meta: meta,
             typeAliases: collectStructTypeAliases(module: module, specialized: specializedStructs),
