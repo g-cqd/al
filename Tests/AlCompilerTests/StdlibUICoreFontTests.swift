@@ -92,9 +92,10 @@ struct StdlibUICoreFontTests {
         let probePath = Self.repoRoot.appendingPathComponent("examples/_rt22_combined_probe.al").path
         let probeChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(combinedProbe), filePath: probePath))
         #expect(probeChecked.isValid, "Combined transition + scene_dsl import failed: \(probeChecked.diagnostics)")
+    }
 
-        // RT-24 CRITICAL-1 negative-oracle: safe user modules MUST be rejected when invoking
-        // effects-unsafe ObjCObject / ObjCClass / ObjCRuntime dispatch or manual release primitives.
+    @Test("Safe user modules cannot invoke effects-unsafe ObjC dispatch or SwissLayout.setCtrl")
+    func testUnsafeStdlibPrimitivesRejectedInSafeModules() throws {
         let unsafeDispatchProbes: [(String, String)] = [
             (
                 "send1UInt",
@@ -133,12 +134,23 @@ struct StdlibUICoreFontTests {
                     0
                 }
                 """
+            ),
+            (
+                "swissSetCtrl",
+                """
+                mod probe.rt_swiss_write
+                use al.std.collections.swiss_layout
+                pub fun main() -> i32 {
+                    SwissLayout.setCtrl(0x4141_4141, slot: 0, bucketCount: 16, tag: 0xAA)
+                    0
+                }
+                """
             )
         ]
         for (label, src) in unsafeDispatchProbes {
             let p = Self.repoRoot.appendingPathComponent("examples/_rt24_\(label).al").path
             let c = Checker.check(ModuleLoader.resolve(try Parser.parse(src), filePath: p))
-            #expect(!c.isValid, "RT-24 CRITICAL-1: safe caller must not invoke \(label)")
+            #expect(!c.isValid, "safe caller must not invoke \(label)")
         }
     }
 

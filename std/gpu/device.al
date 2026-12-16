@@ -28,23 +28,27 @@ pub linear struct MetalBuffer: Releasable {
         self.handle
     }
 
-    /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory.
+    /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory (bounds-checked).
     pub fun writeU32(self, at index: usize, _ value: u32) {
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return }
         ObjC.store<u32>(self.contents, at: index, value)
     }
 
-    /// Reads a 32-bit unsigned integer from element index `index` in shared Unified Memory.
+    /// Reads a 32-bit unsigned integer from element index `index` in shared Unified Memory (`0` if out of bounds).
     pub fun readU32(self, at index: usize) -> u32 {
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return 0 }
         ObjC.load<u32>(self.contents, at: index)
     }
 
-    /// Writes an IEEE-754 `f32` at element index `index` in shared Unified Memory.
+    /// Writes an IEEE-754 `f32` at element index `index` in shared Unified Memory (bounds-checked).
     pub fun writeF32(self, at index: usize, _ value: f32) {
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return }
         ObjC.store<f32>(self.contents, at: index, value)
     }
 
-    /// Reads an IEEE-754 `f32` from element index `index` in shared Unified Memory.
+    /// Reads an IEEE-754 `f32` from element index `index` in shared Unified Memory (`0.0` if out of bounds).
     pub fun readF32(self, at index: usize) -> f32 {
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return 0.0 }
         ObjC.load<f32>(self.contents, at: index)
     }
 
@@ -189,6 +193,7 @@ pub struct MetalDevice {
 
     /// Allocates a linear `storageModeShared` zero-copy Unified Memory `MetalBuffer` of `bytes` bytes.
     pub fun newSharedBuffer(self, bytes: usize) throws(MetalError) -> MetalBuffer {
+        if bytes == 0 { throw .bufferAllocationFailed }
         let raw: u64 = ObjC.msg2(self.handle, "newBufferWithLength:options:", bytes as u64, 0)
         if raw == 0 { throw .bufferAllocationFailed }
         let ptr: u64 = ObjC.msg0(raw, "contents")
@@ -206,6 +211,11 @@ suite "MetalDevice Linear GPU Wrappers & Typed throws(MetalError)" {
         let buf: MetalBuffer = try dev.newSharedBuffer(bytes: 16384)
         buf.writeU32(at: 0, 0xCAFEBABE)
         buf.writeF32(at: 1, 3.5)
+        // Out-of-bounds accesses fail closed without memory corruption or crash.
+        buf.writeU32(at: 500_000_000, 0x4141_4141)
+        buf.writeF32(at: 500_000_000, 9.0)
+        let oobU32: u32 = buf.readU32(at: 500_000_000)
+        let oobF32: f32 = buf.readF32(at: 500_000_000)
 
         let caughtCompileError: bool = do {
             let _bad: MetalPipeline = try dev.compilePipeline(
@@ -219,6 +229,6 @@ suite "MetalDevice Linear GPU Wrappers & Typed throws(MetalError)" {
                 default { false }
             }
         }
-        buf.readU32(at: 0) == 0xCAFEBABE && buf.readF32(at: 1) == 3.5 && caughtCompileError
+        buf.readU32(at: 0) == 0xCAFEBABE && buf.readF32(at: 1) == 3.5 && oobU32 == 0 && oobF32 == 0.0 && caughtCompileError
     }
 }
