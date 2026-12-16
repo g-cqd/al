@@ -29,19 +29,23 @@ public struct PackageManifest: Sendable, Equatable {
     public let policy: SafetyPolicy
     public let dependencies: [DependencySpec]
     public let workspaceMembers: [String]
+    /// Minimum OS deployment targets from `[package].min_os` (e.g. `{ macos = "15.0", ios = "18.0" }`).
+    public let minimumOS: [TargetFacts.OperatingSystem: TargetFacts.OSVersion]
 
     public init(
         name: String,
         version: String,
         policy: SafetyPolicy,
         dependencies: [DependencySpec],
-        workspaceMembers: [String] = []
+        workspaceMembers: [String] = [],
+        minimumOS: [TargetFacts.OperatingSystem: TargetFacts.OSVersion] = [:]
     ) {
         self.name = name
         self.version = version
         self.policy = policy
         self.dependencies = dependencies
         self.workspaceMembers = workspaceMembers
+        self.minimumOS = minimumOS
     }
 
     public static func parse(_ toml: String) throws(PackageError) -> PackageManifest {
@@ -57,6 +61,7 @@ public struct PackageManifest: Sendable, Equatable {
         var policy: SafetyPolicy = .safe
         var deps: [DependencySpec] = []
         var workspaceMembers: [String] = []
+        var minimumOS: [TargetFacts.OperatingSystem: TargetFacts.OSVersion] = [:]
 
         for (section, table) in doc.root.entries {
             guard table.kind == .table else {
@@ -68,6 +73,7 @@ public struct PackageManifest: Sendable, Equatable {
                     name = pkg.name
                     version = pkg.version
                     policy = pkg.policy
+                    minimumOS = pkg.minimumOS
                 case "dependencies":
                     for (depName, depVal) in table.entries {
                         deps.append(try parseDependency(name: depName, value: depVal))
@@ -85,7 +91,8 @@ public struct PackageManifest: Sendable, Equatable {
             version: version,
             policy: policy,
             dependencies: deps,
-            workspaceMembers: workspaceMembers
+            workspaceMembers: workspaceMembers,
+            minimumOS: minimumOS
         )
     }
 
@@ -106,12 +113,20 @@ public struct PackageManifest: Sendable, Equatable {
         return true
     }
 
+    private struct ParsedPackageSection {
+        let name: String
+        let version: String
+        let policy: SafetyPolicy
+        let minimumOS: [TargetFacts.OperatingSystem: TargetFacts.OSVersion]
+    }
+
     private static func parsePackageSection(
         _ table: TOMLValue
-    ) throws(PackageError) -> (name: String, version: String, policy: SafetyPolicy) {
+    ) throws(PackageError) -> ParsedPackageSection {
         var name = ""
         var version = "0.1.0"
         var policy: SafetyPolicy = .safe
+        var minimumOS: [TargetFacts.OperatingSystem: TargetFacts.OSVersion] = [:]
         for (key, val) in table.entries {
             switch key {
                 case "name":
@@ -128,13 +143,34 @@ public struct PackageManifest: Sendable, Equatable {
                 case "policy":
                     guard let s = val.string else { throw PackageError("[package].policy must be a string") }
                     policy = try parsePolicy(s)
+                case "min_os":
+                    minimumOS = try parseMinOSSection(val)
                 case "edition", "description", "license", "authors":
                     break
                 default:
                     throw PackageError("unknown key '\(key)' in [package] section of al.toml")
             }
         }
-        return (name, version, policy)
+        return ParsedPackageSection(name: name, version: version, policy: policy, minimumOS: minimumOS)
+    }
+
+    private static func parseMinOSSection(
+        _ table: TOMLValue
+    ) throws(PackageError) -> [TargetFacts.OperatingSystem: TargetFacts.OSVersion] {
+        guard table.kind == .table else {
+            throw PackageError("[package].min_os must be a table (e.g. { macos = \"15.0\", ios = \"18.0\" })")
+        }
+        var out: [TargetFacts.OperatingSystem: TargetFacts.OSVersion] = [:]
+        for (osKey, verVal) in table.entries {
+            guard let os = TargetFacts.OperatingSystem.parse(osKey) else {
+                throw PackageError("unknown OS '\(osKey)' in [package].min_os (expected macos, ios, or linux)")
+            }
+            guard let verStr = verVal.string, let ver = TargetFacts.OSVersion.parse(verStr) else {
+                throw PackageError("invalid version for [package].min_os.\(osKey) (expected major.minor[.patch])")
+            }
+            out[os] = ver
+        }
+        return out
     }
 
     private static func parseWorkspaceSection(_ table: TOMLValue) throws(PackageError) -> [String] {

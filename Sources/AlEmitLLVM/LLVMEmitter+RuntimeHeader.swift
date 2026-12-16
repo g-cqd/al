@@ -21,6 +21,7 @@ extension LLVMEmitter {
         var needsAssume: Bool = false
         var needsThreadLocalSlot: Bool = false
         var needsObjCResizeDelegate: Bool = false
+        var needsOSVersionRuntime: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
         var overflowIntrinsics: Set<String> = []
@@ -38,7 +39,7 @@ extension LLVMEmitter {
             out += reqs.workerTypeDefs.joined(separator: "\n") + "\n\n"
         }
         out += emitSyncExterns(reqs, platform: platform)
-        out += emitMemoryAndTimingExterns(reqs)
+        out += emitMemoryAndTimingExterns(reqs, platform: platform)
         out += emitObjCHeader(reqs.needsObjC)
         if !reqs.overflowIntrinsics.isEmpty {
             out += reqs.overflowIntrinsics.sorted().joined(separator: "\n") + "\n\n"
@@ -94,7 +95,7 @@ extension LLVMEmitter {
         return out
     }
 
-    private static func emitMemoryAndTimingExterns(_ reqs: RuntimeRequirements) -> String {
+    private static func emitMemoryAndTimingExterns(_ reqs: RuntimeRequirements, platform: TargetPlatform) -> String {
         var out = ""
         if reqs.needsHeapAlloc || reqs.needsRealloc {
             out += "declare ptr @calloc(i64, i64)\ndeclare void @free(ptr)\n\n"
@@ -124,6 +125,7 @@ extension LLVMEmitter {
         }
         if reqs.needsThreadLocalSlot { out += threadLocalSlotIR }
         if reqs.needsObjCResizeDelegate { out += objcResizeDelegateIR }
+        if reqs.needsOSVersionRuntime { out += emitOSVersionRuntimeIR(platform: platform) }
         return out
     }
 

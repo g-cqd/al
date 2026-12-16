@@ -56,11 +56,13 @@ extension LLVMEmitter {
             checked: checked,
             allSigs: allSigs,
             nativeFns: nativeFns,
+            weakNativeFns: [],
             mayCapturePointerParams: Set(allSigs.keys),
             impureFunctions: Set(allSigs.keys),
             allowVerifiedAssumes: false,
             ctFunctions: [],
             platform: platform,
+            targetFacts: platform.toTargetFacts(),
             debugInfo: nil,
             schemaVariants: variantsByFn,
             schemaHitSlots: hitSlots
@@ -90,26 +92,25 @@ extension LLVMEmitter {
         return header + body
     }
 
-    static func targetHeader(for platform: TargetPlatform) -> String {
+    static func targetHeader(
+        for platform: TargetPlatform,
+        minimumOS: TargetFacts.OSVersion? = nil
+    ) -> String {
+        let facts = platform.toTargetFacts(minimumOS: minimumOS)
         switch platform {
             case .darwinArm64:
+                let tripleLine = minimumOS != nil ? "target triple = \"\(facts.llvmTriple)\"\n" : ""
                 return
-                    "target datalayout = \"e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32\"\n\n"
-            case .iosArm64:
+                    "\(tripleLine)target datalayout = \"e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32\"\n\n"
+            case .iosArm64, .iosArm64Simulator:
                 return """
-                    target triple = "arm64-apple-ios18.0"
-                    target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
-
-                    """
-            case .iosArm64Simulator:
-                return """
-                    target triple = "arm64-apple-ios18.0-simulator"
+                    target triple = "\(facts.llvmTriple)"
                     target datalayout = "e-m:o-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-n32:64-S128-Fn32"
 
                     """
             case .linuxX86_64:
                 return """
-                    target triple = "x86_64-unknown-linux-gnu"
+                    target triple = "\(facts.llvmTriple)"
                     target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-i128:128-f80:128-n8:16:32:64-S128"
 
                     """

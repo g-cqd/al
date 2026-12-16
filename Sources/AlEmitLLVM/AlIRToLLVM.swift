@@ -1,4 +1,5 @@
 public import AlIR
+internal import AlParse
 
 extension LLVMEmitter {
     /// Directly lowers an optimized unified `AlIRModule` to executable LLVM IR without falling back to the AST.
@@ -400,13 +401,11 @@ extension LLVMEmitter {
         return "0x\(hex)"
     }
 
-    private static func llvmTriple(for platform: TargetPlatform) -> String {
-        switch platform {
-            case .darwinArm64: return "arm64-apple-macosx15.0.0"
-            case .iosArm64: return "arm64-apple-ios18.0.0"
-            case .iosArm64Simulator: return "arm64-apple-ios18.0.0-simulator"
-            case .linuxX86_64: return "x86_64-unknown-linux-gnu"
-        }
+    private static func llvmTriple(
+        for platform: TargetPlatform,
+        minimumOS: TargetFacts.OSVersion? = nil
+    ) -> String {
+        platform.toTargetFacts(minimumOS: minimumOS).llvmTriple
     }
 
     private static func cpuFeatureAttributes(for profile: TargetProfile) -> String {

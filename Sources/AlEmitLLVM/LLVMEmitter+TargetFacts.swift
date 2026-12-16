@@ -1,0 +1,162 @@
+public import AlParse
+
+extension LLVMEmitter.TargetPlatform {
+    /// Converts this `TargetPlatform` to `TargetFacts` with an optional deployment-target override.
+    public func toTargetFacts(
+        minimumOS: TargetFacts.OSVersion? = nil,
+        isDebug: Bool = false
+    ) -> TargetFacts {
+        switch self {
+            case .darwinArm64:
+                return TargetFacts(
+                    os: .macOS,
+                    arch: .arm64,
+                    environment: .device,
+                    minimumOS: minimumOS,
+                    isDebug: isDebug
+                )
+            case .iosArm64:
+                return TargetFacts(
+                    os: .iOS,
+                    arch: .arm64,
+                    environment: .device,
+                    minimumOS: minimumOS,
+                    isDebug: isDebug
+                )
+            case .iosArm64Simulator:
+                return TargetFacts(
+                    os: .iOS,
+                    arch: .arm64,
+                    environment: .simulator,
+                    minimumOS: minimumOS,
+                    isDebug: isDebug
+                )
+            case .linuxX86_64:
+                return TargetFacts(
+                    os: .linux,
+                    arch: .x86_64,
+                    environment: .device,
+                    minimumOS: minimumOS,
+                    isDebug: isDebug
+                )
+        }
+    }
+
+    /// Maps a `TargetFacts` value back to the nearest Lane-2 `TargetPlatform`.
+    public static func from(_ facts: TargetFacts) -> LLVMEmitter.TargetPlatform {
+        switch facts.os {
+            case .macOS: return .darwinArm64
+            case .iOS: return facts.environment == .simulator ? .iosArm64Simulator : .iosArm64
+            case .linux: return .linuxX86_64
+        }
+    }
+}
+
+extension LLVMEmitter {
+    /// Runtime OS version helper backing `OS.version` (Slice S5):
+    /// On Darwin, calls `sysctlbyname("kern.osproductversion", ...)` once, parses `major.minor.patch`
+    /// into a 48-bit monotonic `u64` `(major << 32) | (minor << 16) | patch`, and caches it in an
+    /// atomic global (`@__al_os_ver_cache`) with zero heap allocation and zero Foundation dependency.
+    /// On Linux, returns `0`.
+    public static func emitOSVersionRuntimeIR(platform: TargetPlatform) -> String {
+        platform == .linuxX86_64 ? linuxOSVersionRuntimeIR : darwinOSVersionRuntimeIR
+    }
+
+    private static let linuxOSVersionRuntimeIR: String = """
+        define internal i64 @__al_os_version_packed() nounwind {
+        entry:
+          ret i64 0
+        }
+
+        """
+
+    private static let darwinOSVersionRuntimeIR: String = """
+        @__al_os_ver_cache = internal global i64 0, align 8
+        @__al_os_ver_key = private unnamed_addr constant [22 x i8] c"kern.osproductversion\\00", align 1
+        declare i32 @sysctlbyname(ptr, ptr, ptr, ptr, i64) nounwind
+
+        define internal i64 @__al_os_version_packed() nounwind {
+        entry:
+          %cached = load atomic i64, ptr @__al_os_ver_cache acquire, align 8
+          %has = icmp ne i64 %cached, 0
+          br i1 %has, label %ret_cached, label %query
+        ret_cached:
+          ret i64 %cached
+        query:
+          %buf = alloca [64 x i8], align 1
+          %len = alloca i64, align 8
+          store i64 63, ptr %len, align 8
+          %rc = call i32 @sysctlbyname(ptr @__al_os_ver_key, ptr %buf, ptr %len, ptr null, i64 0)
+          %ok = icmp eq i32 %rc, 0
+          br i1 %ok, label %init_parse, label %fail
+        fail:
+          ret i64 0
+        init_parse:
+          %nraw = load i64, ptr %len, align 8
+          %nclamped = icmp ugt i64 %nraw, 63
+          %n = select i1 %nclamped, i64 63, i64 %nraw
+          br label %loop
+        loop:
+          %idx = phi i64 [ 0, %init_parse ], [ %idx_next, %step ]
+          %comp = phi i32 [ 0, %init_parse ], [ %comp_next, %step ]
+          %cur = phi i64 [ 0, %init_parse ], [ %cur_next, %step ]
+          %maj = phi i64 [ 0, %init_parse ], [ %maj_next, %step ]
+          %min = phi i64 [ 0, %init_parse ], [ %min_next, %step ]
+          %pat = phi i64 [ 0, %init_parse ], [ %pat_next, %step ]
+          %done = icmp uge i64 %idx, %n
+          br i1 %done, label %finish, label %body
+        body:
+          %p = getelementptr inbounds [64 x i8], ptr %buf, i64 0, i64 %idx
+          %ch = load i8, ptr %p, align 1
+          %is_nul = icmp eq i8 %ch, 0
+          br i1 %is_nul, label %finish, label %check_dot
+        check_dot:
+          %is_dot = icmp eq i8 %ch, 46
+          br i1 %is_dot, label %on_dot, label %check_digit
+        on_dot:
+          %clamped_d = icmp ugt i64 %cur, 65535
+          %val_d = select i1 %clamped_d, i64 65535, i64 %cur
+          %is_c0 = icmp eq i32 %comp, 0
+          %is_c1 = icmp eq i32 %comp, 1
+          %maj_d = select i1 %is_c0, i64 %val_d, i64 %maj
+          %min_d = select i1 %is_c1, i64 %val_d, i64 %min
+          %comp_d = add i32 %comp, 1
+          br label %step
+        check_digit:
+          %ge0 = icmp uge i8 %ch, 48
+          %le9 = icmp ule i8 %ch, 57
+          %is_dig = and i1 %ge0, %le9
+          br i1 %is_dig, label %on_digit, label %finish
+        on_digit:
+          %sub = sub i8 %ch, 48
+          %dig = zext i8 %sub to i64
+          %mul10 = mul i64 %cur, 10
+          %acc = add i64 %mul10, %dig
+          br label %step
+        step:
+          %comp_next = phi i32 [ %comp_d, %on_dot ], [ %comp, %on_digit ]
+          %cur_next = phi i64 [ 0, %on_dot ], [ %acc, %on_digit ]
+          %maj_next = phi i64 [ %maj_d, %on_dot ], [ %maj, %on_digit ]
+          %min_next = phi i64 [ %min_d, %on_dot ], [ %min, %on_digit ]
+          %pat_next = phi i64 [ %pat, %on_dot ], [ %pat, %on_digit ]
+          %idx_next = add i64 %idx, 1
+          br label %loop
+        finish:
+          %clamped_f = icmp ugt i64 %cur, 65535
+          %val_f = select i1 %clamped_f, i64 65535, i64 %cur
+          %f_c0 = icmp eq i32 %comp, 0
+          %f_c1 = icmp eq i32 %comp, 1
+          %f_c2 = icmp eq i32 %comp, 2
+          %maj_f = select i1 %f_c0, i64 %val_f, i64 %maj
+          %min_f = select i1 %f_c1, i64 %val_f, i64 %min
+          %pat_f = select i1 %f_c2, i64 %val_f, i64 %pat
+          %maj_sh = shl i64 %maj_f, 32
+          %min_sh = shl i64 %min_f, 16
+          %p1 = or i64 %maj_sh, %min_sh
+          %packed = or i64 %p1, %pat_f
+          store atomic i64 %packed, ptr @__al_os_ver_cache release, align 8
+          ret i64 %packed
+        }
+
+        """
+}

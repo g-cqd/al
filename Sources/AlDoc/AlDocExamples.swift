@@ -163,8 +163,8 @@ public enum AlDocExampleExtractor {
         for line in code.split(separator: "\n") {
             let t = line.trimmingCharacters(in: .whitespaces)
             if t.isEmpty || t.hasPrefix("//") { continue }
-            return t.hasPrefix("mod ") || t.hasPrefix("draft mod ") || t.hasPrefix("proven mod ")
-                || t.hasPrefix("verified mod ")
+            return t.hasPrefix("mod ") || t.hasPrefix("draft mod ") || t.hasPrefix("safe mod ")
+                || t.hasPrefix("proven mod ") || t.hasPrefix("verified mod ") || t.hasPrefix("sealed mod ")
         }
         return false
     }
@@ -201,8 +201,14 @@ public enum AlDocExampleExtractor {
         } catch {
             return failed(example, "\(error)")
         }
+        if parsed.policy == .draft {
+            return failed(example, "doc examples must use 'safe', 'proven', or 'sealed' policy (not 'draft')")
+        }
         if containsNativeDecl(parsed) {
             return failed(example, "doc examples cannot declare native FFI functions")
+        }
+        if moduleContainsUnsafe(parsed) {
+            return failed(example, "doc examples cannot use unsafe blocks or raw memory intrinsics")
         }
         let res = resolveAndCheck(parsed, filePath: filePath)
         guard let checked = res.checked else {
@@ -229,8 +235,10 @@ public enum AlDocExampleExtractor {
             let trimmed = rawLine.trimmingCharacters(in: .whitespaces)
             if !sawBody, trimmed.hasPrefix("use ") {
                 useLines.append(trimmed)
+            } else if !sawBody, trimmed.isEmpty || trimmed.hasPrefix("//") {
+                bodyLines.append(rawLine)
             } else {
-                if !trimmed.isEmpty { sawBody = true }
+                sawBody = true
                 bodyLines.append(rawLine)
             }
         }
@@ -248,7 +256,7 @@ public enum AlDocExampleExtractor {
     ) -> AlDocPreparedExample {
         let (importsBlock, indentedBody) = splitImportsAndBody(code: example.code, moduleName: moduleName)
         let label = "doc:\(example.ownerHint):line_\(example.line)"
-        let probeSrc = "draft mod al_doctest_probe\n\(importsBlock)\ntest \"\(label)\" {\n\(indentedBody)\n}\n"
+        let probeSrc = "mod al_doctest_probe\n\(importsBlock)\ntest \"\(label)\" {\n\(indentedBody)\n}\n"
 
         let parsed: ModuleFile
         do {
@@ -256,15 +264,20 @@ public enum AlDocExampleExtractor {
         } catch {
             return failed(example, "\(error)")
         }
-        guard case .testDecl(let parsedTest) = parsed.declarations.first else {
-            return failed(example, "failed to wrap doc example into test block")
+        guard parsed.declarations.count == 1, case .testDecl(let parsedTest) = parsed.declarations.first else {
+            return failed(example, "doc example escaped wrapper test block (unbalanced braces or extra declarations)")
+        }
+        if containsForbiddenUnsafeInBlock(parsedTest.body) {
+            return failed(example, "doc examples cannot use unsafe blocks or raw memory intrinsics")
         }
 
         let needsThrows = blockContainsTry(parsedTest.body)
         let endsInExpr = parsedTest.body.trailingExpr != nil
-        if endsInExpr {
-            // Probe via a bool-returning `fun` first so non-bool trailing expressions (e.g. `u64`)
-            // are strictly rejected as non-bool instead of truncating their low bit to `i1`!
+        let hasReturn = blockContainsReturn(parsedTest.body)
+
+        // Probe as a bool-returning `fun` when the snippet ends in an expression or uses `return`:
+        // ensures bool expressions & `return false` are checked strictly and executed as real assertions!
+        if endsInExpr || hasReturn {
             let boolProbeFn = FunctionDecl(
                 isThrows: needsThrows,
                 target: nil,
@@ -276,7 +289,7 @@ public enum AlDocExampleExtractor {
                 body: parsedTest.body
             )
             let boolProbeMod = ModuleFile(
-                policy: .draft,
+                policy: .safe,
                 isSeam: false,
                 name: parsed.name,
                 imports: parsed.imports,
@@ -284,7 +297,7 @@ public enum AlDocExampleExtractor {
             )
             if resolveAndCheck(boolProbeMod, filePath: filePath).checked != nil {
                 let direct = ModuleFile(
-                    policy: .draft,
+                    policy: .safe,
                     isSeam: false,
                     name: parsed.name,
                     imports: parsed.imports,
@@ -301,16 +314,14 @@ public enum AlDocExampleExtractor {
             }
         }
 
-        // Non-bool trailing expression (discarded via `let _ = expr`) or statement-only snippet:
-        let wrappedStmts: [Stmt]
-        if let trailing = parsedTest.body.trailingExpr {
-            wrappedStmts = parsedTest.body.statements + [.letBind(name: "_", type: nil, value: trailing)]
-        } else {
-            wrappedStmts = parsedTest.body.statements
-        }
+        // Non-bool trailing expression or statement-only snippet (including `return false` inside `if`!):
+        // execute natively unless `al no-run` was explicitly requested.
+        let wrappedStmts =
+            parsedTest.body.statements
+            + (parsedTest.body.trailingExpr.map { [.letBind(name: "_", type: nil, value: $0)] } ?? [])
         let wrappedBody = BlockExpr(statements: wrappedStmts, trailingExpr: .boolLit(true))
         let wrappedMod = ModuleFile(
-            policy: .draft,
+            policy: .safe,
             isSeam: false,
             name: parsed.name,
             imports: parsed.imports,
@@ -323,7 +334,7 @@ public enum AlDocExampleExtractor {
         return AlDocPreparedExample(
             example: example,
             checked: checked,
-            shouldRun: !example.noRun && endsInExpr,
+            shouldRun: !example.noRun,
             error: nil
         )
     }

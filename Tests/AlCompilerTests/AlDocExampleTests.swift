@@ -75,7 +75,7 @@ struct AlDocExampleTests {
 
         let ffiSmuggle = AlDocExample(
             line: 1,
-            code: "draft mod evil\nnative fun system(_ c: Str) -> i32\ntest \"t\" { true }",
+            code: "mod evil\nnative fun system(_ c: Str) -> i32\ntest \"t\" { true }",
             noRun: false,
             ignore: false,
             ownerHint: "f"
@@ -83,6 +83,78 @@ struct AlDocExampleTests {
         let prepFFI = AlDocExampleExtractor.prepare(ffiSmuggle, moduleName: "", filePath: file.path)
         #expect(!prepFFI.isValid)
         #expect(prepFFI.error?.contains("native FFI") == true)
+
+        // RT-23 HIGH-1: `draft mod` and `UnsafeRawBuffer` raw memory writes must be rejected (no SIGSEGV!).
+        let rawWrite = AlDocExample(
+            line: 1,
+            code: "UnsafeRawBuffer.store<u8>(0x4141_4141, at: 0, 0x41)\ntrue",
+            noRun: false,
+            ignore: false,
+            ownerHint: "f"
+        )
+        let prepRaw = AlDocExampleExtractor.prepare(rawWrite, moduleName: "", filePath: file.path)
+        #expect(!prepRaw.isValid)
+
+        let draftMod = AlDocExample(
+            line: 1,
+            code: "draft mod d\ntest \"t\" { true }",
+            noRun: false,
+            ignore: false,
+            ownerHint: "f"
+        )
+        #expect(!AlDocExampleExtractor.prepare(draftMod, moduleName: "", filePath: file.path).isValid)
+
+        // RT-23 HIGH-3: brace-escape smuggling extra declarations after `}` must fail closed!
+        let braceEscape = AlDocExample(
+            line: 1,
+            code: "true\n}\nnative fun system(_ c: Str) -> i32\ntest \"tail\" { true",
+            noRun: false,
+            ignore: false,
+            ownerHint: "f"
+        )
+        let prepEscape = AlDocExampleExtractor.prepare(braceEscape, moduleName: "", filePath: file.path)
+        #expect(!prepEscape.isValid)
+    }
+
+    @Test("RT-23: statement-only return false executes & fails; leading // before use & sealed mod work")
+    func statementOnlyReturnFalseAndCommentUseAndSealedMod() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-doctest-rt23-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        let file = tmpDir.appendingPathComponent("rt23.al")
+
+        // RT-23 HIGH-2: statement-only `return false` MUST run and FAIL (never `[PASS] [check]`)!
+        let retFalse = AlDocExample(line: 1, code: "return false", noRun: false, ignore: false, ownerHint: "f")
+        let prepRetFalse = AlDocExampleExtractor.prepare(retFalse, moduleName: "", filePath: file.path)
+        #expect(prepRetFalse.isValid && prepRetFalse.shouldRun)
+        let resRetFalse = try AlTestRunner.runTests(try #require(prepRetFalse.checked))
+        #expect(resRetFalse.count == 1 && !resRetFalse[0].passed)
+
+        // RT-23 MEDIUM-4a & 4b: leading `//` before `use` & standalone `sealed mod` both succeed!
+        let cmtUse = AlDocExample(
+            line: 1,
+            code: "// leading comment\nuse al.std.core.wide_int\nmulWide(2, 3) == 6",
+            noRun: false,
+            ignore: false,
+            ownerHint: "f"
+        )
+        let prepCmtUse = AlDocExampleExtractor.prepare(
+            cmtUse,
+            moduleName: "",
+            filePath: TestSupport.repoRoot.appendingPathComponent("stdlib/core/wide_int.al").path
+        )
+        #expect(prepCmtUse.isValid && prepCmtUse.shouldRun, "unexpected error: \(prepCmtUse.error ?? "")")
+
+        let sealedMod = AlDocExample(
+            line: 1,
+            code: "sealed mod demo.sealed_ex\npub fun id(_ x: u64) -> u64 spec { ensures result == x } { x }",
+            noRun: false,
+            ignore: false,
+            ownerHint: "f"
+        )
+        let prepSealed = AlDocExampleExtractor.prepare(sealedMod, moduleName: "", filePath: file.path)
+        #expect(prepSealed.isValid, "unexpected sealed mod error: \(prepSealed.error ?? "")")
     }
 
     @Test("Compiles and runs runnable al examples, checks no-run, and catches failing assertions")

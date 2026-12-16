@@ -4,6 +4,7 @@ internal import AlEmitLLVM
 internal import AlEmitMetal
 internal import AlIR
 internal import AlLink
+internal import AlParse
 internal import AlVerify
 internal import Foundation
 
@@ -102,6 +103,27 @@ extension AlCLI {
         }
     }
 
+    private static func parseMinOSOverrides(_ args: [String]) -> [TargetFacts.OperatingSystem: TargetFacts.OSVersion] {
+        var out: [TargetFacts.OperatingSystem: TargetFacts.OSVersion] = [:]
+        var i = 0
+        while i < args.count {
+            if args[i] == "--min-os", i + 1 < args.count {
+                let raw = args[i + 1]
+                guard let parsed = TargetFacts.parseMinOSFlag(raw) else {
+                    writeStderr(
+                        "al: invalid --min-os '\(raw)' (expected <macos|ios|linux>=<major>[.<minor>[.<patch>]])\n"
+                    )
+                    exit(1)
+                }
+                out[parsed.os] = parsed.version
+                i += 2
+            } else {
+                i += 1
+            }
+        }
+        return out
+    }
+
     private static func emitLLVMTarget(
         _ checked: CheckedModule,
         target: String,
@@ -115,8 +137,11 @@ extension AlCLI {
                 case "llvm-linux": .linuxX86_64
                 default: .darwinArm64
             }
+        let minOSMap = parseMinOSOverrides(args)
+        let targetOS = llvmPlatform.toTargetFacts().os
+        let minOS = minOSMap[targetOS]
         guard args.contains("--opt") else {
-            return LLVMEmitter.emit(checked, platform: llvmPlatform, debugSourcePath: debugPath)
+            return LLVMEmitter.emit(checked, platform: llvmPlatform, minimumOS: minOS, debugSourcePath: debugPath)
         }
         let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
         let report = Verifier.verify(checked)

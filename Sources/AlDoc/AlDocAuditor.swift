@@ -16,6 +16,105 @@ public struct AlDocAuditViolation: Sendable, Equatable {
 }
 
 extension AlDocExampleExtractor {
+    static func containsForbiddenUnsafeInBlock(_ block: BlockExpr) -> Bool {
+        if block.isUnsafe { return true }
+        for stmt in block.statements where stmtContainsUnsafe(stmt) { return true }
+        return block.trailingExpr.map(exprContainsUnsafe) ?? false
+    }
+
+    static func moduleContainsUnsafe(_ mod: ModuleFile) -> Bool {
+        for decl in mod.declarations {
+            switch decl {
+                case .function(let fn):
+                    if fn.spec?.effects.contains(.unsafe) == true { return true }
+                    if containsForbiddenUnsafeInBlock(fn.body) { return true }
+                case .testDecl(let t):
+                    if containsForbiddenUnsafeInBlock(t.body) { return true }
+                case .suiteDecl(let s):
+                    if s.tests.contains(where: { containsForbiddenUnsafeInBlock($0.body) }) { return true }
+                default:
+                    break
+            }
+        }
+        return false
+    }
+
+    private static func stmtContainsUnsafe(_ stmt: Stmt) -> Bool {
+        switch stmt {
+            case .letBind(_, _, let v), .asyncLetBind(_, _, let v),
+                .ghostBind(_, _, let v), .varBind(_, _, let v),
+                .assign(_, _, let v), .memberAssign(_, _, _, let v):
+                return exprContainsUnsafe(v)
+            case .indexAssign(_, let idx, let v): return exprContainsUnsafe(idx) || exprContainsUnsafe(v)
+            case .expr(let e), .throwStmt(let e): return exprContainsUnsafe(e)
+            case .returnStmt(let e): return e.map(exprContainsUnsafe) ?? false
+            case .deferStmt(_, let b): return containsForbiddenUnsafeInBlock(b)
+            case .forRange(let f):
+                return exprContainsUnsafe(f.start) || exprContainsUnsafe(f.end)
+                    || containsForbiddenUnsafeInBlock(f.body)
+            case .forIn(let f): return exprContainsUnsafe(f.collection) || containsForbiddenUnsafeInBlock(f.body)
+            case .forCond(let f): return exprContainsUnsafe(f.cond) || containsForbiddenUnsafeInBlock(f.body)
+            case .breakStmt, .continueStmt: return false
+        }
+    }
+
+    private static func exprContainsUnsafe(_ expr: Expr) -> Bool {
+        switch expr {
+            case .ident("UnsafeRawBuffer"), .ident("ObjC"), .ident("HeapBuf"): return true
+            case .member(.ident("UnsafeRawBuffer"), _), .member(.ident("ObjC"), _), .member(.ident("HeapBuf"), _):
+                return true
+            case .unary(_, let e), .cast(let e, _), .awaitExpr(let e), .member(let e, _),
+                .spread(let e), .moveExpr(let e), .mutExpr(let e), .tryExpr(let e), .tryPropagate(let e):
+                return exprContainsUnsafe(e)
+            case .binary(_, let l, let r), .index(let l, let r), .range(let l, let r, _):
+                return exprContainsUnsafe(l) || exprContainsUnsafe(r)
+            case .call(let callee, _, let args):
+                return exprContainsUnsafe(callee) || args.contains { exprContainsUnsafe($0.value) }
+            case .contextualInit(let args): return args.contains { exprContainsUnsafe($0.value) }
+            case .contextualMember(_, let args): return args?.contains { exprContainsUnsafe($0.value) } ?? false
+            case .slice(let b, let lo, let hi, _):
+                return exprContainsUnsafe(b) || (lo.map(exprContainsUnsafe) ?? false)
+                    || (hi.map(exprContainsUnsafe) ?? false)
+            case .arrayLit(let elems): return elems.contains(where: exprContainsUnsafe)
+            case .dictLit(let entries):
+                return entries.contains { exprContainsUnsafe($0.key) || exprContainsUnsafe($0.value) }
+            case .ifExpr(let c, let t, let e):
+                return exprContainsUnsafe(c) || containsForbiddenUnsafeInBlock(t)
+                    || (e.map(containsForbiddenUnsafeInBlock) ?? false)
+            case .switchExpr(let s, let arms):
+                return exprContainsUnsafe(s)
+                    || arms.contains {
+                        ($0.guardExpr.map(exprContainsUnsafe) ?? false) || containsForbiddenUnsafeInBlock($0.body)
+                    }
+            case .doCatch(let b, _, let c):
+                return containsForbiddenUnsafeInBlock(b) || containsForbiddenUnsafeInBlock(c)
+            case .block(let b), .closure(_, let b): return containsForbiddenUnsafeInBlock(b)
+            case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .keyPath, .genericType:
+                return false
+        }
+    }
+
+    static func blockContainsReturn(_ block: BlockExpr) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .returnStmt: return true
+                case .forRange(let f): if blockContainsReturn(f.body) { return true }
+                case .forIn(let f): if blockContainsReturn(f.body) { return true }
+                case .forCond(let f): if blockContainsReturn(f.body) { return true }
+                case .deferStmt(_, let b): if blockContainsReturn(b) { return true }
+                case .expr(.ifExpr(_, let t, let e)):
+                    if blockContainsReturn(t) || (e.map(blockContainsReturn) ?? false) { return true }
+                case .expr(.switchExpr(_, let arms)):
+                    if arms.contains(where: { blockContainsReturn($0.body) }) { return true }
+                case .expr(.doCatch(let b, _, let c)):
+                    if blockContainsReturn(b) || blockContainsReturn(c) { return true }
+                case .expr(.block(let b)): if blockContainsReturn(b) { return true }
+                default: break
+            }
+        }
+        return false
+    }
+
     static func blockContainsTry(_ block: BlockExpr) -> Bool {
         for stmt in block.statements where stmtContainsTry(stmt) { return true }
         return block.trailingExpr.map(exprContainsTry) ?? false

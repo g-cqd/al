@@ -1,3 +1,4 @@
+public import AlParse
 internal import AlProcess
 internal import Foundation
 
@@ -115,16 +116,23 @@ public enum LinkerDriver {
     public static func linkObjectsDirect(
         objectPaths: [String],
         outputPath: String,
-        frameworks: [String] = []
+        frameworks: [String] = [],
+        minimumOS: TargetFacts.OSVersion? = nil
     ) throws(LinkError) {
         #if os(macOS)
             guard let sdk = resolveMacOSSDKPath() else {
-                try linkExecutable(inputs: objectPaths, outputPath: outputPath, optimization: "-O0")
+                try linkExecutable(
+                    inputs: objectPaths,
+                    outputPath: outputPath,
+                    optimization: "-O0",
+                    minimumOS: minimumOS
+                )
                 return
             }
+            let minVer = (minimumOS ?? TargetFacts.defaultMinimumOS(for: .macOS)).description
             var args = [
                 "-arch", "arm64",
-                "-platform_version", "macos", "14.0.0", "14.0.0",
+                "-platform_version", "macos", minVer, minVer,
                 "-syslibroot", sdk,
                 "-lSystem"
             ]
@@ -138,7 +146,12 @@ public enum LinkerDriver {
                 throw LinkError("ld_prime failed (exit \(status)): \(output)")
             }
         #else
-            try linkExecutable(inputs: objectPaths, outputPath: outputPath, optimization: "-O0")
+            try linkExecutable(
+                inputs: objectPaths,
+                outputPath: outputPath,
+                optimization: "-O0",
+                minimumOS: minimumOS
+            )
         #endif
     }
 
@@ -150,13 +163,15 @@ public enum LinkerDriver {
     ///   - optimization: `-O0` (dev/fast lane), `-O2`, or `-O3` (peak release lane).
     ///   - thinLTO: Enables `-flto=thin` with an incremental linker cache (`-cache_path_lto` / `--thinlto-cache-dir`).
     ///   - thinLTOCacheDir: Optional override directory for incremental ThinLTO cache entries.
+    ///   - minimumOS: Optional minimum deployment version override (defaults to `TargetFacts.defaultMinimumOS`).
     /// - Throws: ``LinkError`` if invoking the compiler or linker fails.
     public static func linkExecutable(
         inputs: [String],
         outputPath: String,
         optimization: String = "-O3",
         thinLTO: Bool = false,
-        thinLTOCacheDir: String? = nil
+        thinLTOCacheDir: String? = nil,
+        minimumOS: TargetFacts.OSVersion? = nil
     ) throws(LinkError) {
         let isDevFast = (optimization == "-O0" && !thinLTO)
         let clang = isDevFast ? resolveDevClangPath() : resolveClangPath()
@@ -174,6 +189,8 @@ public enum LinkerDriver {
             return text.contains("AppKit") || text.contains("NSApplication") || text.contains("CAMetalLayer")
         }
         #if os(macOS)
+            let minVer = (minimumOS ?? TargetFacts.defaultMinimumOS(for: .macOS)).description
+            extraFlags.append("-mmacosx-version-min=\(minVer)")
             if needsObjC {
                 extraFlags.append(contentsOf: ["-framework", "Metal", "-framework", "Foundation", "-lobjc"])
             }
