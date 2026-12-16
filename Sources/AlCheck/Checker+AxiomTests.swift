@@ -123,7 +123,7 @@ extension Checker {
             (5, nan),
             (6, inf),
             (7, .unary(.neg, inf)),
-            (8, .floatLit(isF32 ? 1.0e-40 : 5.0e-324)),
+            (8, .floatLit(isF32 ? 1.0e-40 : Double.leastNonzeroMagnitude)),
             (9, .floatLit(isF32 ? 1.0e30 : 1.0e300)),
             (10, .floatLit(isF32 ? 3.4028235e38 : 1.7976931348623157e308)),
             (11, .unary(.neg, .floatLit(isF32 ? 3.4028235e38 : 1.7976931348623157e308))),
