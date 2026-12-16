@@ -379,4 +379,46 @@ struct SendableTests {
         }
         #expect(found["harmlessChoice"] == nil, "\(found)")
     }
+
+    @Test("What crosses into another isolation, or comes back from it, is Sendable or linear")
+    func valuesCrossingIsolation() throws {
+        let found = try messages(
+            """
+            pub global actor Db { }
+            isolated(Db) pub fun store(_ c: Cell) -> u64 { 1 }
+            isolated(Db) pub fun storePoint(_ p: Point) -> u64 { p.x }
+            isolated(Db) pub fun fetch() -> Cell { Cell(address: RawAddress(bits: 1)) }
+            isolated(Db) pub fun take(move b: Buffer) -> u64 {
+                b.free()
+                1
+            }
+            isolated(Db) pub fun sameIsolation(_ c: Cell) -> u64 { store(c) }
+            pub actor Keeper {
+                var kept: u64
+                pub fun keep(mut self, _ c: Cell) -> u64 {
+                    self.kept = c.address.bits
+                    self.kept
+                }
+                pub fun onItself(mut self, _ c: Cell) -> u64 { self.keep(c) }
+                pub async fun toAnotherInstance(self, mut other: Keeper, _ c: Cell) -> u64 { await other.keep(c) }
+            }
+            pub async fun argumentCrosses(_ c: Cell) -> u64 { await store(c) }
+            pub async fun resultCrosses() -> u64 {
+                let c: Cell = await fetch()
+                c.address.bits
+            }
+            pub async fun plainValueCrosses(_ p: Point) -> u64 { await storePoint(p) }
+            pub async fun linearValueMoves() -> u64 {
+                let b: Buffer = Buffer(id: 1)
+                await take(move b)
+            }
+            """
+        )
+        #expect(found["argumentCrosses"]?.contains { $0.contains("crosses into 'isolated(Db)'") } == true, "\(found)")
+        #expect(found["resultCrosses"]?.contains { $0.contains("leaves 'isolated(Db)'") } == true, "\(found)")
+        #expect(found["Keeper.toAnotherInstance"]?.contains { $0.contains("crosses into 'isolated(Keeper)'") } == true)
+        for name in ["sameIsolation", "Keeper.onItself", "plainValueCrosses", "linearValueMoves"] {
+            #expect(found[name] == nil, "\(name): \(found)")
+        }
+    }
 }

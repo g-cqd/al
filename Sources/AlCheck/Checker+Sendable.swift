@@ -226,4 +226,41 @@ extension Checker {
             entry.value.depth != depth || (child != nil && entry.value.child != child)
         }
     }
+
+    /// A call into another isolation (another actor, or another instance of the same one) hands its arguments
+    /// to code that runs under a different lock, and hands the result back. A value that can be copied and is
+    /// not `Sendable` would then be reachable from both sides. A linear value is fine: it is moved or lent,
+    /// and the caller waits. A span is lent for the call in the same way.
+    static func checkValuesCrossingIsolation(
+        name: String,
+        callee: Expr,
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
+        guard case .actor(let target)? = ctx.fnIsolation[name], let sig = ctx.fnSigs[name] else { return }
+        var crosses = !ctx.isolation.matchesDomain(.actor(target))
+        if !crosses, ctx.actorTypes.contains(target), case .member(let receiver, _) = callee {
+            // Another instance of the same actor is another isolation; `Type.make()` names no instance.
+            let namesTheType = receiver == .ident(target) && ctx.env[target] == nil
+            crosses = receiver != .ident("self") && !namesTheType
+        }
+        guard crosses else { return }
+        func problem(_ type: AlType) -> String? {
+            if case .span = type.unwrappedSecret { return nil }
+            if ctx.isLinear(type) { return nil }
+            if let owner = structTypeName(type), ctx.structLayouts[owner]?.isLocal == true { return nil }
+            return whyNotSendable(type, ctx: ctx)
+        }
+        let shown = name.firstRange(of: "__ov").map { String(name[..<$0.lowerBound]) } ?? name
+        for (index, type) in argTypes.enumerated() {
+            if let why = problem(type) {
+                ctx.error(
+                    "argument \(index + 1) of '\(shown)' crosses into 'isolated(\(target))' and its type is not Sendable (\(why))"
+                )
+            }
+        }
+        if let why = problem(sig.returnType) {
+            ctx.error("the result of '\(shown)' leaves 'isolated(\(target))' and its type is not Sendable (\(why))")
+        }
+    }
 }
