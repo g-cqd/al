@@ -114,6 +114,28 @@ spec {
 }
 ```
 
+### Who checks a `requires`
+
+A function proven under its `requires` may drop the bounds checks that precondition makes redundant, so every
+call must satisfy it. Who checks that depends on the caller:
+
+| Caller | What happens |
+|---|---|
+| verified (`proven`, or a function the verifier models) | the verifier proves the `requires` at the call site |
+| not verified, in a `safe` or `draft` module | the compiler checks the `requires` at the call site and traps if it fails |
+| not verified, in a `proven` module | `al verify` fails: `unverified precondition: the call to 'f' ...` |
+| `effects unsafe` | **not checked**: unsafe code owns the preconditions of what it calls |
+| `constant_time` | not checked (a run-time check would branch on the data) |
+| C or other foreign code calling the function directly | not checked: no al call site exists |
+
+An `effects unsafe` function that passes a bad argument to a safe function with a `requires` therefore causes
+undefined behaviour in that callee. Treat `effects unsafe` as a trust boundary and keep such functions small;
+the standard library is being reviewed to make them safe where possible.
+
+Likewise, a function the verifier cannot model (for example, one whose receiver has a nested-struct field) that
+declares an `ensures` fails `al verify` in `safe` and `proven` modules ("unverified contract"), because nothing
+would check the `ensures`.
+
 ### Portable `usize` Verification (`arm64` + `wasm32`)
 
 Because `al` targets 32-bit WebAssembly (`wasm32`) and 64-bit native CPUs equally, portable modules verify every `usize` calculation against **32-bit worst-case bounds (`0 ..< 2^32`)** — so a proof that passes on macOS can never overflow on `wasm32`. Use `u64` explicitly for >4 GB file sizes or counters.
