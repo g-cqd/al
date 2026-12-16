@@ -28,6 +28,12 @@ extension AlCLI {
             }
             switch sub {
                 case "swift-c11":
+                    if checked.readsTarget {
+                        writeStderr(
+                            "al pkg swift-c11 error: portable C11 SwiftPM package cannot embed target-specialized branches (module reads 'Target' facts)\n"
+                        )
+                        exit(1)
+                    }
                     let art = try SwiftPackageAndXCFramework.generateTierCSwiftPackage(
                         checked: checked,
                         swiftModuleName: modName,
@@ -41,7 +47,7 @@ extension AlCLI {
                         .split(separator: ",")
                         .map(String.init)
                     let art = try SwiftPackageAndXCFramework.buildXCFramework(
-                        checked: checked,
+                        module: resolved,
                         swiftModuleName: modName,
                         outputPath: outPath,
                         platforms: plats
@@ -50,33 +56,7 @@ extension AlCLI {
                         "built Tier B XCFramework '\(art.swiftModuleName)' (\(art.slices.joined(separator: ", "))) -> \(art.outputDirectory)"
                     )
                 case "bindgen-swift":
-                    let hdr = SwiftBindgenHeader.generate(
-                        checked: checked,
-                        swiftModuleName: modName,
-                        useCABIThunks: true
-                    )
-                    let sw = SwiftBindgenWrapper.generate(
-                        checked: checked,
-                        swiftModuleName: modName,
-                        cModuleName: hdr.cModuleName,
-                        useCABIThunks: true
-                    )
-                    let dir = URL(fileURLWithPath: outPath)
-                    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                    try hdr.headerSource.write(
-                        to: dir.appendingPathComponent(hdr.headerFilename),
-                        atomically: true,
-                        encoding: .utf8
-                    )
-                    try hdr.moduleMapSource.write(
-                        to: dir.appendingPathComponent("module.modulemap"),
-                        atomically: true,
-                        encoding: .utf8
-                    )
-                    try sw.write(to: dir.appendingPathComponent("\(modName).swift"), atomically: true, encoding: .utf8)
-                    print(
-                        "generated Swift 6 bindings (\(hdr.headerFilename), module.modulemap, \(modName).swift) -> \(outPath)"
-                    )
+                    try emitBindgenSwiftFiles(checked: checked, modName: modName, outPath: outPath)
                 default:
                     break
             }
@@ -84,6 +64,34 @@ extension AlCLI {
             writeStderr("al pkg \(sub) error: \(error)\n")
             exit(1)
         }
+    }
+
+    private static func emitBindgenSwiftFiles(
+        checked: CheckedModule,
+        modName: String,
+        outPath: String
+    ) throws {
+        let hdr = SwiftBindgenHeader.generate(checked: checked, swiftModuleName: modName, useCABIThunks: true)
+        let sw = SwiftBindgenWrapper.generate(
+            checked: checked,
+            swiftModuleName: modName,
+            cModuleName: hdr.cModuleName,
+            useCABIThunks: true
+        )
+        let dir = URL(fileURLWithPath: outPath)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try hdr.headerSource.write(
+            to: dir.appendingPathComponent(hdr.headerFilename),
+            atomically: true,
+            encoding: .utf8
+        )
+        try hdr.moduleMapSource.write(
+            to: dir.appendingPathComponent("module.modulemap"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try sw.write(to: dir.appendingPathComponent("\(modName).swift"), atomically: true, encoding: .utf8)
+        print("generated Swift 6 bindings (\(hdr.headerFilename), module.modulemap, \(modName).swift) -> \(outPath)")
     }
 
     private static func defaultSwiftModuleName(from filePath: String) -> String {

@@ -10,9 +10,16 @@ internal import AlParse
 ///   - field 1 (`<valIR>`): normal return value (`i8` placeholder when returning `void`)
 ///   - field 2 (`<errIR>`): typed error value (enum, struct, or scalar)
 extension LLVMEmitter {
+    struct ActorLockDescriptor {
+        let instanceLock: (lockPtr: String, ownerPtr: String, depthPtr: String)?
+        let globalActorName: String?
+        let globalLockPtr: String?
+    }
+
     enum DeferAction {
         case block(BlockExpr)
         case mutexUnlock(ptr: String)
+        case actorReacquire(descriptor: ActorLockDescriptor, savedDepth: String)
     }
 
     struct DeferEntry {
@@ -27,6 +34,11 @@ extension LLVMEmitter {
         init(mutexUnlockPtr: String) {
             self.onError = false
             self.action = .mutexUnlock(ptr: mutexUnlockPtr)
+        }
+
+        init(actorReacquire descriptor: ActorLockDescriptor, savedDepth: String) {
+            self.onError = false
+            self.action = .actorReacquire(descriptor: descriptor, savedDepth: savedDepth)
         }
     }
 
@@ -221,6 +233,8 @@ extension LLVMEmitter {
                 _ = emitBlock(body, targetType: .void, fnReturnType: retType, into: &ir)
             case .mutexUnlock(let lockPtr):
                 emitMutexUnlockIR(lockPtr: lockPtr, into: &ir)
+            case .actorReacquire(let descriptor, let savedDepth):
+                emitActorLockReacquireForAwait(descriptor: descriptor, savedDepth: savedDepth, into: &ir)
         }
     }
 
@@ -246,7 +260,7 @@ extension LLVMEmitter {
     private static func inferBlockThrownType(_ block: BlockExpr, ir: IRBuilder) -> AlType {
         func scanExpr(_ expr: Expr) -> AlType? {
             switch expr {
-                case .tryExpr(let inner):
+                case .tryExpr(let inner), .awaitExpr(let inner):
                     return scanExpr(inner)
                 case .call(let callee, _, let args):
                     if let target = resolveThrownCalleeSig(callee: callee, ir: ir), let tt = target.thrownType {

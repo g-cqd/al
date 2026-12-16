@@ -183,9 +183,25 @@ struct TargetFactsAndMinOSTests {
         #expect(dbgBuild.status == 0, "expected --debug build to pass: \(dbgBuild.stdout)")
         #expect(dbgBuild.stdout.contains("ret i64 1"))
 
+        // Portable `--target c` MUST reject a module that reads `Target` facts (never bake host branches!).
+        let portableC = try TestSupport.runProcess(alBin, ["build", okFile.path, "--target", "c"])
+        #expect(portableC.status != 0)
+
+        // `targetMismatch` MUST also reject debug vs release mismatch!
+        let macDbg = Checker.check(parsed, target: TargetFacts(os: .macOS, arch: .arm64, isDebug: true))
+        #expect(macChecked.targetMismatch(with: macDbg.target) != nil)
+        #expect(throws: LLVMEmitter.TargetMismatchError.self) {
+            _ = try LLVMEmitter.emitChecked(macDbg, platform: .darwinArm64)
+        }
+
         let allOk = try TestSupport.runProcess(alBin, ["check", okFile.path, "--all-targets"])
         #expect(allOk.status == 0, "expected --all-targets ok: \(allOk.stdout)")
         #expect(allOk.stdout.contains("4 targets"))
+
+        // RT-32 MEDIUM-1: `--all-targets` works BEFORE `<file>` too!
+        let allBefore = try TestSupport.runProcess(alBin, ["check", "--all-targets", okFile.path])
+        #expect(allBefore.status == 0, "expected `check --all-targets <file>` ok: \(allBefore.stdout)")
+        #expect(allBefore.stdout.contains("4 targets"))
 
         // Target-specific error (fails only on Linux) vs universal error (deduplicated once, no target prefix!)
         let errFile = tmp.appendingPathComponent("target_err.al")
@@ -203,5 +219,71 @@ struct TargetFactsAndMinOSTests {
         let errorLines = allErr.stdout.split(separator: "\n").filter { $0.contains("check error") }
         #expect(errorLines.count == 1, "expected deduplicated universal error, got: \(allErr.stdout)")
         #expect(!errorLines[0].hasPrefix("[macos/"))
+    }
+
+    @Test("H4: Actor lock releases across await (deadlock-free mutual actor calls & throwing await unwind)")
+    func actorLockReleasesAndReacquiresAcrossAwait() throws {
+        // Two global actors awaiting each other in a concurrent `async let` AND a throwing `await`
+        // inside an isolated function (must re-acquire on catch so epilogue unlock does not corrupt depth!).
+        let src = """
+            mod probe.h4_actor_await
+
+            enum Boom {
+                case failed
+            }
+
+            global actor A {}
+            global actor B {}
+
+            isolated(A)
+            pub async fun helperOnA() -> u64 {
+                10
+            }
+
+            isolated(B)
+            pub async fun pingFromB() -> u64 {
+                let x: u64 = await helperOnA()
+                x +% 5
+            }
+
+            isolated(A)
+            pub async fun roundTripFromA() -> u64 {
+                let y: u64 = await pingFromB()
+                y +% 7
+            }
+
+            pub async fun failAsync() throws(Boom) -> u64 {
+                throw .failed
+            }
+
+            isolated(A)
+            pub async fun catchInsideA() -> u64 {
+                let v: u64 = do {
+                    try await failAsync()
+                } catch _ {
+                    99
+                }
+                v
+            }
+
+            pub async fun main() -> i32 {
+                async let r1: u64 = await roundTripFromA()
+                async let r2: u64 = await pingFromB()
+                let a: u64 = await r1
+                let b: u64 = await r2
+                let c: u64 = await catchInsideA()
+                (a == 22 && b == 15 && c == 99) ? 0 : 1
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let ir = LLVMEmitter.emit(checked)
+        // Verify release before await (`store i32 0, ptr @__al_actor_depth_A`) and re-acquire after!
+        #expect(ir.contains("await_depth"))
+        #expect(ir.contains("store i32 0, ptr @__al_actor_depth_A"))
+        #expect(ir.contains("store i32 0, ptr @__al_actor_depth_B"))
+        if InProcessLLVM.isAvailable {
+            #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+        }
     }
 }

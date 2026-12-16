@@ -1,7 +1,7 @@
 public import AlCheck
 internal import AlEmitC
 internal import AlEmitLLVM
-internal import AlParse
+public import AlParse
 internal import AlProcess
 internal import AlVerify
 internal import Foundation
@@ -30,6 +30,11 @@ public enum SwiftPackageAndXCFramework {
         swiftModuleName: String,
         outputDir: String
     ) throws(SwiftBindgenError) -> SwiftPackageArtifact {
+        if checked.readsTarget {
+            throw SwiftBindgenError(
+                "portable Tier C C11 Swift package cannot emit a module that reads 'Target' facts (checked for \(checked.target.displayLabel))"
+            )
+        }
         let fm = FileManager.default
         let cMod = "C\(swiftModuleName)ABI"
         let root = URL(fileURLWithPath: outputDir)
@@ -111,11 +116,51 @@ public enum SwiftPackageAndXCFramework {
     /// Compiles a multi-slice Apple `.xcframework` (`macos-arm64`, `ios-arm64`, `ios-arm64-simulator`)
     /// with portable C11-ABI thunks (`al_cabi_*`), `module.modulemap`, idiomatic Swift 6 wrapper,
     /// and embedded `FormalSAT` proof receipts (`proof-manifest.json`).
+    /// Per-slice target-checked XCFramework builder: re-checks `module` for each requested Apple slice
+    /// (`macos`, `ios`, `ios-sim`) so modules reading `Target.os`/`Target.environment` emit the exact
+    /// branch for each slice cleanly.
+    public static func buildXCFramework(
+        module: ModuleFile,
+        swiftModuleName: String,
+        outputPath: String,
+        platforms: [String] = ["macos", "ios", "ios-sim"]
+    ) throws(SwiftBindgenError) -> SwiftPackageArtifact {
+        let hostChecked = Checker.check(module, target: .host)
+        guard hostChecked.isValid else {
+            throw SwiftBindgenError(
+                "check failed: \(hostChecked.diagnostics.map(\.message).joined(separator: "; "))"
+            )
+        }
+        return try buildXCFrameworkImpl(
+            baseChecked: hostChecked,
+            sourceModule: module,
+            swiftModuleName: swiftModuleName,
+            outputPath: outputPath,
+            platforms: platforms
+        )
+    }
+
     public static func buildXCFramework(
         checked: CheckedModule,
         swiftModuleName: String,
         outputPath: String,
         platforms: [String] = ["macos", "ios", "ios-sim"]
+    ) throws(SwiftBindgenError) -> SwiftPackageArtifact {
+        try buildXCFrameworkImpl(
+            baseChecked: checked,
+            sourceModule: nil,
+            swiftModuleName: swiftModuleName,
+            outputPath: outputPath,
+            platforms: platforms
+        )
+    }
+
+    private static func buildXCFrameworkImpl(
+        baseChecked checked: CheckedModule,
+        sourceModule: ModuleFile?,
+        swiftModuleName: String,
+        outputPath: String,
+        platforms: [String]
     ) throws(SwiftBindgenError) -> SwiftPackageArtifact {
         let fm = FileManager.default
         let workDir = fm.temporaryDirectory.appendingPathComponent("al-xcfw-\(UUID().uuidString)")
@@ -147,13 +192,9 @@ public enum SwiftPackageAndXCFramework {
         var builtSlices: [String] = []
 
         for plat in platforms {
-            guard let cfg = sliceConfig(for: plat) else { continue }
-            guard sdkIsInstalled(cfg.sdk) else { continue }
-            let sliceTarget = cfg.llvmPlatform.toTargetFacts()
-            if let mismatch = checked.targetMismatch(with: sliceTarget) {
-                throw SwiftBindgenError("cannot build XCFramework slice '\(plat)': \(mismatch)")
-            }
-            let ll = LLVMEmitter.emitWithCABIThunks(checked, platform: cfg.llvmPlatform)
+            guard let cfg = sliceConfig(for: plat), sdkIsInstalled(cfg.sdk) else { continue }
+            let sliceChecked = try checkSliceModule(checked, sourceModule: sourceModule, plat: plat, cfg: cfg)
+            let ll = LLVMEmitter.emitWithCABIThunks(sliceChecked, platform: cfg.llvmPlatform)
             let llFile = workDir.appendingPathComponent("\(plat).ll")
             let objFile = workDir.appendingPathComponent("\(plat).o")
             let libFile = workDir.appendingPathComponent("lib\(header.cModuleName)_\(plat).a")
@@ -193,6 +234,28 @@ public enum SwiftPackageAndXCFramework {
             cModuleName: header.cModuleName,
             slices: builtSlices
         )
+    }
+
+    private static func checkSliceModule(
+        _ baseChecked: CheckedModule,
+        sourceModule: ModuleFile?,
+        plat: String,
+        cfg: SliceConfig
+    ) throws(SwiftBindgenError) -> CheckedModule {
+        let sliceTarget = cfg.llvmPlatform.toTargetFacts()
+        if let sourceModule {
+            let rechecked = Checker.check(sourceModule, target: sliceTarget)
+            guard rechecked.isValid else {
+                throw SwiftBindgenError(
+                    "check failed for slice '\(plat)': \(rechecked.diagnostics.map(\.message).joined(separator: "; "))"
+                )
+            }
+            return rechecked
+        }
+        if let mismatch = baseChecked.targetMismatch(with: sliceTarget) {
+            throw SwiftBindgenError("cannot build XCFramework slice '\(plat)': \(mismatch)")
+        }
+        return baseChecked
     }
 
     private static func embedProofManifestAndWrapper(

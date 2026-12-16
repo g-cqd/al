@@ -49,14 +49,14 @@ struct AlCLI {
             return
         }
 
-        guard args.count >= 2 else {
+        guard let inputTarget = firstPositionalArgument(in: Array(args.dropFirst())) else {
             printUsage()
             exit(1)
         }
-        if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(args[1]) {
+        if cmd == "test" || cmd == "lint" || cmd == "check" || cmd == "verify", isDirectory(inputTarget) {
             runDirectoryCommand(
                 cmd: cmd,
-                dirPath: args[1],
+                dirPath: inputTarget,
                 filter: optionValue(args, flag: "--filter"),
                 proofCachePath: useProofCache ? proofCachePath : nil,
                 certifyRUP: certifyRUP,
@@ -65,7 +65,28 @@ struct AlCLI {
             )
             return
         }
-        runSingleFile(cmd: cmd, filePath: args[1], args: args)
+        runSingleFile(cmd: cmd, filePath: inputTarget, args: args)
+    }
+
+    private static func firstPositionalArgument(in rest: [String]) -> String? {
+        let flagsWithValues: Set<String> = [
+            "-o", "--target", "--arch", "--filter", "--cache-dir", "--min-os",
+            "--format", "--baseline", "--update-baseline", "--accept", "--config", "--title"
+        ]
+        var i = 0
+        while i < rest.count {
+            let arg = rest[i]
+            if flagsWithValues.contains(arg) {
+                i += 2
+                continue
+            }
+            if arg.hasPrefix("-") {
+                i += 1
+                continue
+            }
+            return arg
+        }
+        return nil
     }
 
     private static func dispatchSubcommand(_ cmd: String, rest: [String]) async -> Bool {

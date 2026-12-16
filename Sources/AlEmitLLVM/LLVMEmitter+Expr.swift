@@ -70,10 +70,7 @@ extension LLVMEmitter {
                 }
                 return emitBlock(b, targetType: hint, into: &ir)
             case .awaitExpr(let i):
-                if case .ident(let name) = i, let handle = ir.asyncLetHandles[name] {
-                    return emitAsyncLetJoin(handle: handle, into: &ir)
-                }
-                return emitExpr(i, hint: hint, into: &ir)
+                return emitAwaitSuspended(i, hint: hint, into: &ir)
             case .tryExpr(let i):
                 return emitExpr(i, hint: hint, into: &ir)
             case .doCatch(let body, let binding, let catchBody):

@@ -212,10 +212,18 @@ extension LLVMEmitter {
         guard !ir.terminated, !ir.asyncLetScopes.isEmpty else { return }
         let start = min(max(0, fromDepth), ir.asyncLetScopes.count)
         let scopesToJoin = Array(ir.asyncLetScopes[start...])
+        let hasHandles = scopesToJoin.contains { !$0.isEmpty }
+        guard hasHandles else { return }
+        // H4: release any held actor lock around implicit scope-exit `pthread_join` so un-awaited
+        // `async let` workers calling into the same actor never deadlock at scope exit!
+        let suspended = emitActorLockReleaseForAwait(into: &ir)
         for scope in scopesToJoin.reversed() {
             for handle in scope.reversed() {
                 emitAsyncLetJoinOnly(handle: handle, into: &ir)
             }
+        }
+        if let (desc, savedDepth) = suspended {
+            emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
         }
     }
 

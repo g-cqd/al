@@ -273,7 +273,8 @@ extension PackageBuilder {
     private static func resolvePackageTarget(for target: String, manifest: PackageManifest) -> TargetFacts {
         let base: TargetFacts =
             switch target {
-                case "elf": TargetFacts(os: .linux, arch: .x86_64)
+                case "elf", "x86_64", "llvm-linux": TargetFacts(os: .linux, arch: .x86_64)
+                case "wasm", "wasm32": TargetFacts(os: .linux, arch: .wasm32)
                 default: .host
             }
         if let minOS = manifest.minimumOS[base.os] {

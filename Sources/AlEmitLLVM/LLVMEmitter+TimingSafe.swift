@@ -184,6 +184,117 @@ extension LLVMEmitter {
         ir.emit("store i32 \(nextDepth), ptr \(depthPtr)")
     }
 
+    /// H4: Releases the currently held actor lock (saving its recursive depth) right before an `await`
+    /// suspension point so child `async let` tasks or reentrant callbacks into the same/other actors
+    /// never deadlock. Returns `(descriptor, savedDepth)`, or `nil` if no actor lock is currently held.
+    static func emitActorLockReleaseForAwait(into ir: inout IRBuilder) -> (ActorLockDescriptor, String)? {
+        if let instLock = ir.activeActorInstanceLock {
+            let desc = ActorLockDescriptor(instanceLock: instLock, globalActorName: nil, globalLockPtr: nil)
+            let savedDepth = ir.fresh("await_depth")
+            ir.emit("\(savedDepth) = load i32, ptr \(instLock.depthPtr)")
+            ir.emit("store i32 0, ptr \(instLock.depthPtr)")
+            ir.emit("store atomic i64 0, ptr \(instLock.ownerPtr) release, align 8")
+            if ir.platform == .linuxX86_64 {
+                ir.emit("store atomic i32 0, ptr \(instLock.lockPtr) release, align 4")
+            } else {
+                ir.emit("call void @os_unfair_lock_unlock(ptr \(instLock.lockPtr))")
+            }
+            return (desc, savedDepth)
+        }
+        if let actorName = ir.activeActorLock {
+            let lockPtr = ir.activeActorLockPtr ?? "@__al_actor_lock_\(actorName)"
+            let desc = ActorLockDescriptor(instanceLock: nil, globalActorName: actorName, globalLockPtr: lockPtr)
+            let savedDepth = ir.fresh("await_depth")
+            ir.emit("\(savedDepth) = load i32, ptr @__al_actor_depth_\(actorName)")
+            ir.emit("store i32 0, ptr @__al_actor_depth_\(actorName)")
+            if ir.platform == .linuxX86_64 {
+                let rc = ir.fresh("aulk_aw")
+                ir.emit("\(rc) = call i32 @pthread_mutex_unlock(ptr \(lockPtr))")
+            } else {
+                ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")
+            }
+            return (desc, savedDepth)
+        }
+        return nil
+    }
+
+    /// H4: Re-acquires the suspended actor lock and restores `savedDepth` after an `await` completes
+    /// (called on BOTH normal continuation AND `throw`/error unwind via `DeferAction.actorReacquire`).
+    static func emitActorLockReacquireForAwait(
+        descriptor: ActorLockDescriptor,
+        savedDepth: String,
+        into ir: inout IRBuilder
+    ) {
+        if let instLock = descriptor.instanceLock {
+            ir.runtime.needsPthreadSelf = true
+            let tidPtr = ir.fresh("atid_aw_p")
+            let tidVal = ir.fresh("atid_aw")
+            ir.emit("\(tidPtr) = call ptr @pthread_self()")
+            ir.emit("\(tidVal) = ptrtoint ptr \(tidPtr) to i64")
+            if ir.platform == .linuxX86_64 {
+                let spinLbl = ir.freshLabel("actor_reacq_spin")
+                let doneLbl = ir.freshLabel("actor_reacq_done")
+                ir.emitTerminator("br label %\(spinLbl)")
+                ir.label(spinLbl)
+                let cas = ir.fresh("acas_aw")
+                let ok = ir.fresh("acas_aw_ok")
+                ir.emit("\(cas) = cmpxchg ptr \(instLock.lockPtr), i32 0, i32 1 acquire monotonic")
+                ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
+                ir.emitTerminator("br i1 \(ok), label %\(doneLbl), label %\(spinLbl)")
+                ir.label(doneLbl)
+            } else {
+                ir.emit("call void @os_unfair_lock_lock(ptr \(instLock.lockPtr))")
+            }
+            ir.emit("store atomic i64 \(tidVal), ptr \(instLock.ownerPtr) release, align 8")
+            ir.emit("store i32 \(savedDepth), ptr \(instLock.depthPtr)")
+            return
+        }
+        if let actorName = descriptor.globalActorName {
+            let lockPtr = descriptor.globalLockPtr ?? "@__al_actor_lock_\(actorName)"
+            if ir.platform == .linuxX86_64 {
+                let rc = ir.fresh("alk_aw")
+                ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
+            } else {
+                ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
+            }
+            ir.emit("store i32 \(savedDepth), ptr @__al_actor_depth_\(actorName)")
+        }
+    }
+
+    /// Emits an `await <expr>` suspension point: releases any active actor lock before waiting
+    /// (preventing nested double-release while suspended!) and re-acquires it on both normal return
+    /// and throwing unwind (H4).
+    static func emitAwaitSuspended(_ inner: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
+        let suspended = emitActorLockReleaseForAwait(into: &ir)
+        let savedInst = ir.activeActorInstanceLock
+        let savedActor = ir.activeActorLock
+        let savedLockPtr = ir.activeActorLockPtr
+        if let (desc, savedDepth) = suspended {
+            ir.deferScopes.append([DeferEntry(actorReacquire: desc, savedDepth: savedDepth)])
+            ir.activeActorInstanceLock = nil
+            ir.activeActorLock = nil
+            ir.activeActorLockPtr = nil
+        }
+
+        let result: String
+        if case .ident(let name) = inner, let handle = ir.asyncLetHandles[name] {
+            result = emitAsyncLetJoin(handle: handle, into: &ir)
+        } else {
+            result = emitExpr(inner, hint: hint, into: &ir)
+        }
+
+        if let (desc, savedDepth) = suspended {
+            _ = ir.deferScopes.popLast()
+            ir.activeActorInstanceLock = savedInst
+            ir.activeActorLock = savedActor
+            ir.activeActorLockPtr = savedLockPtr
+            if !ir.terminated {
+                emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+            }
+        }
+        return result
+    }
+
     private static func emitConstantTimeSelect(is32: Bool, args: [CallArg], into ir: inout IRBuilder) -> String {
         guard args.count >= 3 else { return "0" }
         let widthTy: AlType = is32 ? .u32 : .u64

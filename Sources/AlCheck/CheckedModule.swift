@@ -127,10 +127,15 @@ public struct CheckedModule: Sendable {
     /// Why this module cannot be emitted for `other`, or `nil` when it can.
     public func targetMismatch(with other: TargetFacts) -> String? {
         guard readsTarget else { return nil }
-        let same = target.os == other.os && target.arch == other.arch && target.environment == other.environment
+        let same =
+            target.os == other.os && target.arch == other.arch && target.environment == other.environment
+            && target.isDebug == other.isDebug
         guard !same else { return nil }
-        return "the module reads 'Target' facts and was checked for \(target.os)/\(target.arch)/\(target.environment), "
-            + "not \(other.os)/\(other.arch)/\(other.environment): check it for the target it is emitted for"
+        let curBuild = target.isDebug ? "debug" : "release"
+        let othBuild = other.isDebug ? "debug" : "release"
+        return "the module reads 'Target' facts and was checked for "
+            + "\(target.os)/\(target.arch)/\(target.environment)/\(curBuild), "
+            + "not \(other.os)/\(other.arch)/\(other.environment)/\(othBuild): check it for the target it is emitted for"
     }
 
     public init(

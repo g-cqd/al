@@ -24,8 +24,10 @@ extension AlCLI {
                 let ir = emitLLVMTarget(checked, target: target, args: args, debugPath: debugPath)
                 try writeOrPrint(bytes: Array(ir.utf8), text: ir, label: "LLVM IR (\(target))", outPath: outPath)
             case "c":
-                if let mismatch = checked.targetMismatch(with: resolveTarget(forCommand: "build", args: args)) {
-                    writeStderr("al: cannot emit 'c': \(mismatch)\n")
+                if checked.readsTarget {
+                    writeStderr(
+                        "al: cannot emit portable C11 ('--target c'): the module reads 'Target' facts and would bake \(checked.target.displayLabel) branches into portable C\n"
+                    )
                     exit(1)
                 }
                 let cSource = CEmitter.emit(checked)
@@ -204,7 +206,9 @@ extension AlCLI {
             exit(1)
         }
         let minOS = minOSMap[targetOS]
-        if let mismatch = checked.targetMismatch(with: llvmPlatform.toTargetFacts()) {
+        if let mismatch = checked.targetMismatch(
+            with: llvmPlatform.toTargetFacts(minimumOS: minOS, isDebug: args.contains("--debug"))
+        ) {
             writeStderr("al: cannot emit '\(target)': \(mismatch)\n")
             exit(1)
         }
