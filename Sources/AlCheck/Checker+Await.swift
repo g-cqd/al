@@ -15,6 +15,7 @@ extension Checker {
     }
 
     static func checkAwait(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
+        if case .ident(let child) = inner { endChildLoans(awaiting: child, ctx: &ctx) }
         // A task body may wait whatever function it is written in; any other closure is called by a function
         // that does not expect to be suspended. A test is the root of its own program.
         switch ctx.detachedCode?.kind {

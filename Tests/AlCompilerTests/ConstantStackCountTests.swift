@@ -83,4 +83,44 @@ struct ConstantStackCountTests {
             )
         }
     }
+
+    /// Round 43: the fold runs before type checking and access control, so it must not decide what they decide.
+    @Test("Folding a count does not hide a type error, another type's initializer, or a sibling's parameter")
+    func foldingStaysInItsLane() throws {
+        let found = try messages(
+            """
+            let signed: i64 = 8
+            let unsigned: u64 = 8
+            let perTarget: usize = if Target.os == .linux { 16 } else { 32 }
+            pub struct Sized {
+                pub static let count: usize = 16
+                pub fun make() -> usize {
+                    var buffer = Span<u8>(stack: count)
+                    buffer.count
+                }
+                pub fun other(_ count: usize) -> usize { count }
+            }
+            pub struct NotASpan {
+                pub let stack: u64
+                pub init(stack: u64) { self.stack = stack }
+            }
+            pub fun mixedTypes() -> u8 {
+                var s = Span<u8>(stack: signed + unsigned)
+                s[0]
+            }
+            pub fun otherInitializer() -> u64 {
+                let x: NotASpan = .(stack: signed + unsigned)
+                x.stack
+            }
+            pub fun decidedForTheTarget() -> usize {
+                var s = Span<u8>(stack: perTarget)
+                s.count
+            }
+            """
+        )
+        #expect(found["mixedTypes"]?.contains { $0.contains("needs a constant element count") } == true, "\(found)")
+        #expect(found["otherInitializer"]?.contains { $0.contains("cannot implicitly convert 'i64' to 'u64'") } == true)
+        #expect(found["Sized.make"] == nil && found["Sized.other"] == nil, "\(found)")
+        #expect(found["decidedForTheTarget"] == nil, "\(found)")
+    }
 }

@@ -66,6 +66,14 @@ public enum Checker {
         var activeDeferBlocks: [(onError: Bool, errorBinding: String?, body: BlockExpr)] = []
         /// What was still to be consumed, and how many defers were active, on entering each enclosing loop body.
         var loopLinearBaselines: [(linear: Set<String>, defers: Int)] = []
+        /// Types whose author asserts they may be shared between tasks (`: unsafe Sendable`).
+        var unsafeSendable: Set<String> = []
+        /// Outer bindings a concurrent closure may not use because their type is not `Sendable`, with the reason.
+        var concurrentOuterNonSendable: [String: String] = [:]
+        /// Set while the value being read is moved out: giving a value away is not sharing it.
+        var movingOut: Bool = false
+        /// Loans of values that are not `Sendable` to child tasks (see `Checker+Sendable`).
+        var childLoans = ChildLoans()
         /// Linear parameters the function only borrows, and whether it takes `move self`.
         var borrowedLinearParams: Set<String> = []
         var ownsSelf: Bool = false
@@ -229,7 +237,8 @@ public enum Checker {
             fnSigs: meta.fnSigs,
             fnIsolation: meta.fnIsolation,
             structLayouts: meta.structLayouts,
-            enumLayouts: meta.enumLayouts
+            enumLayouts: meta.enumLayouts,
+            unsafeSendable: typesAssertedSendable(meta.typeConformances)
         )
     }
 
@@ -267,6 +276,7 @@ public enum Checker {
             into: &meta.diagnostics
         )
         let tables = buildModuleTables(from: meta)
+        meta.diagnostics += checkDeclaredSendable(module, tables: tables)
         let desugaredModule = desugarAndSynthesizeAutoRelease(
             module: module,
             specializedStructs: &specializedStructs,
@@ -400,32 +410,6 @@ extension Checker {
         }
     }
 
-    private static func checkFunctionBodyAndLeaks(_ fn: FunctionDecl, ctx: inout FunctionContext) {
-        checkSpecLiterals(fn.spec, ctx: &ctx)
-        let bodyTy = checkBlock(fn.body, ctx: &ctx)
-        if let retTy = ctx.fnSigs[ctx.fnName]?.returnType {
-            if case .span = retTy.unwrappedSecret, let trail = fn.body.trailingExpr,
-                !exprDerivesFromInputSpan(trail, ctx: ctx)
-            {
-                ctx.error(
-                    "cannot return span derived from local storage from '\(ctx.fnName)'; returned span must derive from the input Span parameter"
-                )
-            }
-            checkReturnValueTypeAndLiteral(fn.body.trailingExpr, expected: retTy, actual: bodyTy, ctx: &ctx)
-            if bodyTy.isSecret && !retTy.isSecret {
-                ctx.error("cannot return 'secret' value from public function '\(ctx.fnName)'")
-            }
-            if bodyTy.isUntrusted && !retTy.isUntrusted {
-                ctx.error(
-                    "cannot return 'untrusted' value from trusted function '\(ctx.fnName)' without 'reflect.endorse(...)'"
-                )
-            }
-        }
-        for leaked in ctx.unconsumedLinear.sorted() {
-            ctx.error("linear value '\(leaked)' is never consumed before function exit")
-        }
-    }
-
     private static func collectCheckableFunctions(
         from declarations: [Decl],
         specialized: [StructDecl] = []
@@ -464,6 +448,7 @@ extension Checker {
         let fnIsolation: [String: ActorIsolation]
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
+        let unsafeSendable: Set<String>
     }
 
     static func makeContext(
@@ -500,6 +485,7 @@ extension Checker {
             structLayouts: tables.structLayouts,
             enumLayouts: tables.enumLayouts
         )
+        ctx.unsafeSendable = tables.unsafeSendable
         for param in fn.params {
             let ty: AlType =
                 if param.name == "self", let enc = enclosingType {

@@ -324,6 +324,24 @@ C3 as built (closes H5):
     method of the actor that waits, directly or through other methods, whether or not it takes `mut self`. What
     is written after the last wait is still known.
 
+C2, first part, as built (`Sources/AlCheck/Checker+Sendable.swift`):
+
+15. **`Sendable` is derived.** Numbers, `bool`, `Str`, and structs and enums made only of `Sendable` parts are;
+    `Atomic`, `Mutex`, `Semaphore` and actors are; a span, a `local struct`, a linear value and `RawAddress`
+    are not, nor is anything that holds one. Generic types are judged per instantiation. Nothing has to be
+    written. `struct X: Sendable` is an optional promise, checked against what the type holds.
+    `struct X: unsafe Sendable` is the author's assertion that the type synchronises itself.
+16. **Where it is checked today.** The tasks of a `TaskGroup` cannot use an outer value whose type is not
+    `Sendable` (this replaces nothing: the rules for mutable bindings and for spans stay). An `async let` may
+    be *given* such a value with `move`, or *lent* it: the code that starts the child then cannot use the
+    value until it has awaited that child in the same block. Lending to two children, or using the value
+    while one holds it, is an error.
+17. **Not built yet.** `RawAddress` is recognised by name but std does not declare or use it, so H1 (an
+    address kept in a `u64`) is still open until the std migration. Function values are not checked: a
+    closure passed to a function that runs it concurrently is covered only by the rules of C1 (no isolation,
+    no consumption of outer linear values). Arguments and results of calls that cross isolation are not
+    checked. `unsafe Sendable` is not yet listed by the audit nor reflected in receipts.
+
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
 constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`

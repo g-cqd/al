@@ -200,7 +200,14 @@ extension Parser {
         advance()
         var list: [TypeExpr] = []
         while current.kind != .lBrace && !isIdent("where") && current.kind != .eof {
-            list.append(try parseType())
+            // `unsafe Sendable`: the author's assertion that the type synchronises itself.
+            if isIdent("unsafe"), isIdent("Sendable", at: 1) {
+                advance()
+                advance()
+                list.append(.named(name: "unsafe Sendable", args: []))
+            } else {
+                list.append(try parseType())
+            }
             guard current.kind == .comma else { break }
             advance()
         }

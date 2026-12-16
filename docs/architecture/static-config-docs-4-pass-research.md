@@ -402,6 +402,11 @@ Earlier defaults, kept for the record:
   same condition is a constant in one place of a function and a local in another, both stay run-time branches.
   Not yet for `switch`, loops, test bodies, or non-boolean constants.
 
+- **Stack span counts.** `Span<u8>(stack: Limits.small * 2)` is accepted: a count that is an integer
+  expression over literals and constants is replaced by its value before stack spans are laid out. Nothing
+  is folded where the arithmetic would trap, for wrapping operators, for operands of different integer
+  types, for a private constant of an imported module, or when the function binds a local of that name.
+
 Not in this slice:
 
 - `if` at declaration level, `Target.minimumOS` and availability, `--all-targets`, and checking with the

@@ -200,6 +200,12 @@ extension Checker {
             ctx.error(
                 "data race: cannot capture mutable outer '\(name)' in concurrent 'TaskGroup'/'async let' (use 'Atomic<T>', 'Mutex<T>', or an 'actor')"
             )
+        } else if checkChildLoan(name, ctx: &ctx) {
+            // lent to one child task, or reported
+        } else if let why = ctx.concurrentOuterNonSendable[name], !ctx.movingOut {
+            ctx.error(
+                "data race: cannot use outer '\(name)' in concurrent 'TaskGroup'/'async let': its type is not Sendable (\(why))"
+            )
         }
     }
 
@@ -230,7 +236,9 @@ extension Checker {
                 consumeLinear(name, ctx: &ctx)
             } else if isTaskGroupRun, case .closure = arg.value {
                 let prevConcurrent = ctx.concurrentOuterMutable
+                let prevNonSendable = ctx.concurrentOuterNonSendable
                 ctx.concurrentOuterMutable.formUnion(outerUnsafeMutableBindings(in: ctx))
+                ctx.concurrentOuterNonSendable.merge(outerNonSendableBindings(in: ctx)) { old, _ in old }
                 if case .closure(_, let body) = arg.value, !ctx.inAwait, taskBodyWaits(body) {
                     ctx.error(
                         "this 'TaskGroup.run' waits, because its tasks use 'await' or 'async let': write 'await TaskGroup.run' (a group whose tasks only compute needs no 'await')"
@@ -240,6 +248,7 @@ extension Checker {
                 let argTy = checkExpr(arg.value, ctx: &ctx)
                 ctx.nextClosureIsTaskBody = false
                 ctx.concurrentOuterMutable = prevConcurrent
+                ctx.concurrentOuterNonSendable = prevNonSendable
                 argTypes.append(argTy)
                 if argTy.isSecret { anySecretArg = true }
             } else {

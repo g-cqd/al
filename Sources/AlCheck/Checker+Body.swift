@@ -8,7 +8,10 @@ extension Checker {
         let savedConcurrentMutable = ctx.concurrentOuterMutable
         let savedInUnsafe = ctx.inUnsafeBlock
         if block.isUnsafe { ctx.inUnsafeBlock = true }
+        ctx.childLoans.blockDepth += 1
         defer {
+            endChildLoans(ctx: &ctx)
+            ctx.childLoans.blockDepth -= 1
             ctx.immutableBindings = savedImmutable
             ctx.concurrentOuterMutable = savedConcurrentMutable
             ctx.inUnsafeBlock = savedInUnsafe
@@ -199,7 +202,14 @@ extension Checker {
         let declaredOpt = tyExpr.map {
             resolveType($0, linearTypes: ctx.linearTypes, enumNames: enumNames, fn: ctx.fnName, into: &ctx.diagnostics)
         }
-        let inferred = checkBindingInit(val: val, declared: declaredOpt, isAsyncLet: isAsyncLet, ctx: &ctx)
+        let inferred =
+            if isAsyncLet {
+                lendingToChild(name, ctx: &ctx) {
+                    checkBindingInit(val: val, declared: declaredOpt, isAsyncLet: true, ctx: &$0)
+                }
+            } else {
+                checkBindingInit(val: val, declared: declaredOpt, isAsyncLet: false, ctx: &ctx)
+            }
         if isAsyncLet {
             ctx.inAwait = prev
             ctx.concurrentOuterMutable = prevConcurrent
@@ -401,7 +411,9 @@ extension Checker {
     }
 
     private static func checkMove(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
+        ctx.movingOut = true
         let ty = checkExpr(inner, ctx: &ctx)
+        ctx.movingOut = false
         if case .ident(let name) = inner {
             consumeLinear(name, ctx: &ctx)
         } else if ctx.isLinear(ty), case .member(let base, let field) = inner {
