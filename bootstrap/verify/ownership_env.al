@@ -1,0 +1,122 @@
+/// Binding table for the pure-`al` ownership checker (Family 1 Slice P2c).
+///
+/// Each binding is one entry: `names[i]` (identifier hash), `flags[i]` (`1` mutable, `2` consumed), and
+/// `owners[i]` (type name token, or `0xFFFF_FFFF`). `state[0]` is the entry count, `state[1]` the error count.
+/// Scopes are restored by truncating the count; branch merges OR the consumed bits.
+mod bootstrap.verify.ownership_env
+
+use bootstrap.parser.cursor
+use bootstrap.ast.arena
+
+/// Flat, stack-allocated binding environment with scope truncation and branch merging.
+pub struct OwnershipEnv {
+    pub fun mutableFlag() -> u32 { 1 }
+
+    pub fun consumedFlag() -> u32 { 2 }
+
+    /// Set on bindings of `Span` type: a span is a view, so reading through it while it is passed `mut` is allowed
+    /// (only two exclusive uses of the same span in one call conflict), as in Stage-0.
+    pub fun spanFlag() -> u32 { 4 }
+
+    pub fun notFound() -> u32 { 0xFFFF_FFFF }
+
+    /// Returns the span flag when `typeToken` names `Span`, else `0`.
+    pub fun spanFlagFor(_ src: Span<u8>, _ tokens: Span<u64>, typeToken: u32) -> u32 {
+        let isSpan: bool = (typeToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeToken as usize], 0x6E617053, len: 4)
+        isSpan ? OwnershipEnv.spanFlag() : 0
+    }
+
+    /// Returns `true` iff binding flags `f` allow a write (mutable and not consumed).
+    pub fun isWritable(_ f: u32) -> bool { (f & 3) == OwnershipEnv.mutableFlag() }
+
+    /// Records one ownership error.
+    pub fun fail(mut state: Span<u32>) {
+        if state.count >= 2 { state[1] = state[1] +% 1 }
+    }
+
+    /// Returns the identifier hash of token `tok`, or `0` when out of range.
+    pub fun nameHash(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> u64 {
+        (tok as usize) < tokens.count ? AstArena.tokenHash(src, tokens[tok as usize]) : 0
+    }
+
+    /// Pushes a binding named by token `tok`; overflow is an error (fail closed).
+    pub fun push(
+        _ src: Span<u8>, _ tokens: Span<u64>, tok: u32, flags: u32, owner: u32,
+        mut names: Span<u64>, mut flagTable: Span<u32>, mut owners: Span<u32>, mut state: Span<u32>
+    ) {
+        let n: usize = state[0] as usize
+        if n >= names.count || n >= flagTable.count || n >= owners.count {
+            OwnershipEnv.fail(mut state)
+            return
+        }
+        names[n] = OwnershipEnv.nameHash(src, tokens, tok: tok)
+        flagTable[n] = flags
+        owners[n] = owner
+        state[0] = (n +% 1) as u32
+    }
+
+    /// Returns the innermost binding index named by token `tok`, or `notFound()`.
+    pub fun find(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, _ names: Span<u64>, _ state: Span<u32>) -> u32 {
+        let h: u64 = OwnershipEnv.nameHash(src, tokens, tok: tok)
+        var i: usize = state[0] as usize
+        for i > 0 limit names.count {
+            i = i -% 1
+            if i < names.count && names[i] == h { return i as u32 }
+        }
+        OwnershipEnv.notFound()
+    }
+
+    /// Copies the flags of the first `count` bindings into `out`.
+    pub fun snapshot(_ flagTable: Span<u32>, count: usize, mut out: Span<u32>) {
+        let n: usize = count <= out.count && count <= flagTable.count ? count : 0
+        for i in 0..n { out[i] = flagTable[i] }
+    }
+
+    /// Restores the first `count` binding flags from `saved`.
+    pub fun restore(mut flagTable: Span<u32>, count: usize, _ saved: Span<u32>) {
+        let n: usize = count <= saved.count && count <= flagTable.count ? count : 0
+        for i in 0..n { flagTable[i] = saved[i] }
+    }
+
+    /// ORs the consumed bit of `other` into the first `count` bindings (a value consumed on any path is consumed).
+    pub fun mergeConsumed(mut flagTable: Span<u32>, count: usize, _ other: Span<u32>) {
+        let n: usize = count <= other.count && count <= flagTable.count ? count : 0
+        for i in 0..n { flagTable[i] = flagTable[i] | (other[i] & OwnershipEnv.consumedFlag()) }
+    }
+
+    /// Returns `true` iff some binding below `count` is consumed now but was not in `before` (a loop body that consumes
+    /// an outer binding would consume it again on the next iteration).
+    pub fun consumedSince(_ flagTable: Span<u32>, count: usize, _ before: Span<u32>) -> bool {
+        let n: usize = count <= before.count && count <= flagTable.count ? count : 0
+        for i in 0..n {
+            let now: bool = (flagTable[i] & OwnershipEnv.consumedFlag()) != 0
+            if now && (before[i] & OwnershipEnv.consumedFlag()) == 0 { return true }
+        }
+        false
+    }
+
+    /// Returns the root identifier node of a place (`x`, `x.f.g`, `x[i].f`), or `0` when the place has no root binding.
+    pub fun placeRoot(_ ast: Span<u32>, _ node: u32) -> u32 {
+        var cur: u32 = node
+        for cur != 0 limit 16 {
+            let k: u32 = AstArena.nodeKind(ast, cur)
+            if k == AstKind.ident() { return cur }
+            if k != AstKind.member() && k != AstKind.index() { return 0 }
+            cur = AstArena.nodeA(ast, cur)
+        }
+        0
+    }
+
+    /// Returns the declared or constructed type-name token for a binding (`let x: T`, `let x = T(...)`).
+    pub fun ownerToken(_ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
+        if typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() { return AstArena.nodeToken(ast, typeNode) }
+        if initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call() {
+            let callee: u32 = AstArena.nodeA(ast, initNode)
+            if AstArena.nodeKind(ast, callee) == AstKind.ident() { return AstArena.nodeToken(ast, callee) }
+            if AstArena.nodeKind(ast, callee) == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident() {
+                return AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
+            }
+        }
+        0xFFFF_FFFF
+    }
+}

@@ -1,0 +1,272 @@
+/// Pure-`al` ownership checker (Family 1 Slice P2c), matching Stage-0's rules for:
+/// - immutability: assigning to a `let`, a by-value parameter, or a borrowing `self` (or through one of them), passing
+///   one as `mut` / `inout`, or calling a `mutating` method on it;
+/// - exclusivity: two `mut` / `inout` arguments, or a `mutating` receiver and a `mut` argument, rooted at one binding;
+/// - use after `consume` / `move`, including a consume on one branch and a consume inside a loop of an outer binding.
+///
+/// Spans passed around: `names` / `flags` / `owners` (see `OwnershipEnv`) and `state`: `[0]` binding count,
+/// `[1]` errors, `[2]` symbol count, `[3]` enclosing type token.
+mod bootstrap.verify.ownership
+
+use bootstrap.parser.cursor
+use bootstrap.ast.arena
+use bootstrap.sema.symbols
+use bootstrap.emit.llvm_ir_ty
+use bootstrap.verify.ownership_env
+
+/// Walks one function body and counts ownership errors.
+pub struct OwnershipCheck {
+    private fun isConsumeWord(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> bool {
+        if (tok as usize) >= tokens.count { return false }
+        let t: u64 = tokens[tok as usize]
+        AstArena.tokenIsWord(src, t, 0x65766F6D, len: 4) || AstArena.tokenIsWord(src, t, 0x656D75736E6F63, len: 7)
+    }
+
+    /// Reads identifier `node`: a consumed binding can't be used.
+    private fun readIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ names: Span<u64>, _ flags: Span<u32>, mut state: Span<u32>) {
+        if AstArena.nodeAux(ast, node) == 1 { return }
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, node), names, state)
+        if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0 { OwnershipEnv.fail(mut state) }
+    }
+
+    /// `consume x` / `move x`: reads `x`, then ends its lifetime.
+    private fun consumeOperand(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, node: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        let sub: u32 = AstArena.nodeA(ast, node)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, sub, names, mut flags, owners, mut state, depth: depth +% 1)
+        if !OwnershipCheck.isConsumeWord(src, tokens, tok: AstArena.nodeToken(ast, node)) || AstArena.nodeKind(ast, sub) != AstKind.ident() { return }
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, sub), names, state)
+        if b != OwnershipEnv.notFound() { flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag() }
+    }
+
+    /// Walks the two arms of a ternary as alternative paths (a consume on either one is a consume after it).
+    private fun walkTernary(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, node: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, mut flags, owners, mut state, depth: depth +% 1)
+        let pair: usize = AstArena.nodeB(ast, node) as usize
+        if pair +% 1 >= extra.count { return }
+        let n: usize = state[0] as usize
+        var base: Span<u32> = Span<u32>(stack: 256)
+        var thenFlags: Span<u32> = Span<u32>(stack: 256)
+        OwnershipEnv.snapshot(flags, count: n, mut base)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair], names, mut flags, owners, mut state, depth: depth +% 1)
+        OwnershipEnv.snapshot(flags, count: n, mut thenFlags)
+        OwnershipEnv.restore(mut flags, count: n, base)
+        OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair +% 1], names, mut flags, owners, mut state, depth: depth +% 1)
+        OwnershipEnv.mergeConsumed(mut flags, count: n, thenFlags)
+    }
+
+    /// Walks `count` expression nodes listed at `extra[offset...]` (call arguments are unwrapped).
+    private fun walkList(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, offset: usize, count: usize,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        for i in 0..count {
+            if offset +% i >= extra.count { return }
+            var e: u32 = extra[offset +% i]
+            if AstArena.nodeKind(ast, e) == AstKind.callArgument() { e = AstArena.nodeA(ast, e) }
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, e, names, mut flags, owners, mut state, depth: depth +% 1)
+        }
+    }
+
+    /// Walks expression `node`, checking reads and calls.
+    pub fun walkExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        if node == 0 || depth > 48 { return }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.ident() {
+            OwnershipCheck.readIdent(src, tokens, ast, node: node, names, flags, mut state)
+        } else if k == AstKind.call() {
+            OwnershipCheck.walkCall(src, tokens, ast, extra, syms, node, names, mut flags, owners, mut state, depth: depth)
+        } else if k == AstKind.tryExpression() {
+            OwnershipCheck.consumeOperand(src, tokens, ast, extra, syms, node: node, names, mut flags, owners, mut state, depth: depth)
+        } else if k == AstKind.ternary() {
+            OwnershipCheck.walkTernary(src, tokens, ast, extra, syms, node: node, names, mut flags, owners, mut state, depth: depth)
+        } else if k == AstKind.structLiteral() {
+            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, mut flags, owners, mut state, depth: depth)
+        } else {
+            OwnershipCheck.walkChildren(src, tokens, ast, extra, syms, node, names, mut flags, owners, mut state, depth: depth)
+        }
+    }
+
+    private fun hasFirstOperand(_ k: u32) -> bool {
+        k == AstKind.unary() || k == AstKind.binary() || k == AstKind.member() || k == AstKind.index() || k == AstKind.castExpression()
+    }
+
+    private fun hasSecondOperand(_ k: u32) -> bool { k == AstKind.binary() || k == AstKind.index() }
+
+    private fun hasOperandList(_ k: u32) -> bool { k == AstKind.call() || k == AstKind.ternary() || k == AstKind.structLiteral() }
+
+    private fun walkChildren(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if OwnershipCheck.hasFirstOperand(k) || k == AstKind.sliceExpression() { OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, mut flags, owners, mut state, depth: depth +% 1) }
+        if OwnershipCheck.hasSecondOperand(k) {
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, node), names, mut flags, owners, mut state, depth: depth +% 1)
+        }
+        if k == AstKind.sliceExpression() {
+            OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeB(ast, node) as usize, count: 2, names, mut flags, owners, mut state, depth: depth)
+        }
+    }
+
+    /// Checks a written place `lhs` (`x = v`, `x.f = v`, `x[i] op= v`): its root must be a mutable, live binding.
+    pub fun writePlace(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lhs: u32, reinit: bool,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>
+    ) {
+        let root: u32 = OwnershipEnv.placeRoot(ast, lhs)
+        if root != lhs { OwnershipCheck.walkPlaceIndices(src, tokens, ast, extra, syms, lhs: lhs, names, mut flags, owners, mut state) }
+        let b: u32 = root != 0 ? OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state) : OwnershipEnv.notFound()
+        if b == OwnershipEnv.notFound() || (flags[b as usize] & OwnershipEnv.mutableFlag()) == 0 {
+            OwnershipEnv.fail(mut state)
+            return
+        }
+        let consumed: bool = (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0
+        if reinit && root == lhs {
+            flags[b as usize] = flags[b as usize] & ~OwnershipEnv.consumedFlag()
+        } else if consumed {
+            OwnershipEnv.fail(mut state)
+        }
+    }
+
+    private fun walkPlaceIndices(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lhs: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>
+    ) {
+        var cur: u32 = lhs
+        for AstArena.nodeKind(ast, cur) == AstKind.member() || AstArena.nodeKind(ast, cur) == AstKind.index() limit 16 {
+            if AstArena.nodeKind(ast, cur) == AstKind.index() {
+                OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeB(ast, cur), names, mut flags, owners, mut state, depth: 1)
+            }
+            cur = AstArena.nodeA(ast, cur)
+        }
+    }
+
+    /// Returns `true` iff `x.method(...)` calls a method whose receiver is exclusive (`mutating` / `mut self`).
+    private fun isMutatingCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, callee: u32, root: u32,
+        _ names: Span<u64>, _ owners: Span<u32>, _ state: Span<u32>
+    ) -> bool {
+        if root == 0 || AstArena.nodeA(ast, callee) != root { return false }
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
+        if b == OwnershipEnv.notFound() || owners[b as usize] == 0xFFFF_FFFF { return false }
+        let s: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: owners[b as usize], nameToken: AstArena.nodeToken(ast, callee)))
+        s != 0xFFFF_FFFF && SemaTable.symbolParameterCount(syms, s) > 0 && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6
+    }
+
+    /// Records an exclusive access rooted at `root`: the binding must be mutable and live, and no other exclusive
+    /// access of the same call may share it.
+    /// `roots[0 ..< rootCount[0]]` are all exclusive roots of the call; `rootCount[1]` counts how many leading entries of
+    /// `readRoots` are non-span roots that no other operand may read. A `mutating` receiver is exclusive of other exclusive
+    /// accesses only: its by-value arguments are evaluated before the call (`self.absorb(self.pending)`, as in Stage-0).
+    private fun exclusiveAccess(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, root: u32, _ names: Span<u64>, _ flags: Span<u32>,
+        mut roots: Span<u64>, mut readRoots: Span<u64>, mut rootCount: Span<u32>, mut state: Span<u32>, exclusiveOfReads: bool
+    ) {
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
+        if b == OwnershipEnv.notFound() || !OwnershipEnv.isWritable(flags[b as usize]) {
+            OwnershipEnv.fail(mut state)
+            return
+        }
+        let h: u64 = names[b as usize]
+        if OwnershipCheck.isRoot(h, roots, count: rootCount[0] as usize) { OwnershipEnv.fail(mut state) }
+        OwnershipCheck.appendRoot(h, mut roots, mut rootCount, slot: 0)
+        if exclusiveOfReads && (flags[b as usize] & OwnershipEnv.spanFlag()) == 0 { OwnershipCheck.appendRoot(h, mut readRoots, mut rootCount, slot: 1) }
+    }
+
+    private fun appendRoot(_ h: u64, mut list: Span<u64>, mut rootCount: Span<u32>, slot: usize) {
+        let n: usize = rootCount[slot] as usize
+        if n >= list.count { return }
+        list[n] = h
+        rootCount[slot] = (n +% 1) as u32
+    }
+
+    /// Returns `true` iff expression `node` reads a binding whose hash is one of the first `count` `roots`.
+    private fun mentions(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, _ roots: Span<u64>, count: usize, depth: u32) -> bool {
+        if node == 0 || depth > 32 { return false }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.ident() { return OwnershipCheck.isRoot(OwnershipEnv.nameHash(src, tokens, tok: AstArena.nodeToken(ast, node)), roots, count: count) }
+        if OwnershipCheck.hasOperandList(k) { return OwnershipCheck.mentionsList(src, tokens, ast, extra, node, roots, count: count, depth: depth) }
+        let a: bool = (OwnershipCheck.hasFirstOperand(k) || k == AstKind.tryExpression() || k == AstKind.callArgument()) && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1)
+        a || (OwnershipCheck.hasSecondOperand(k) && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeB(ast, node), roots, count: count, depth: depth +% 1))
+    }
+
+    private fun isRoot(_ h: u64, _ roots: Span<u64>, count: usize) -> bool {
+        for i in 0..count { if i < roots.count && roots[i] == h { return true } }
+        false
+    }
+
+    private fun mentionsList(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, _ roots: Span<u64>, count: usize, depth: u32) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.call() && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1) { return true }
+        if k == AstKind.ternary() && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1) { return true }
+        let off: usize = (k == AstKind.structLiteral() ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
+        let n: usize = k == AstKind.ternary() ? 2 : (AstArena.nodeAux(ast, node) as usize)
+        for i in 0..n {
+            if off +% i < extra.count && OwnershipCheck.mentions(src, tokens, ast, extra, extra[off +% i], roots, count: count, depth: depth +% 1) { return true }
+        }
+        false
+    }
+
+    private fun isMutArgument(_ ast: Span<u32>, _ arg: u32) -> bool {
+        AstArena.nodeKind(ast, arg) == AstKind.callArgument() && (AstArena.nodeAux(ast, arg) & 1) != 0
+    }
+
+    /// Walks a call: the receiver of a `mutating` method and every `mut` / `inout` argument are exclusive accesses, and no
+    /// other operand of the same call may read a binding under exclusive access (matches Stage-0).
+    pub fun walkCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        var roots: Span<u64> = Span<u64>(stack: 16)
+        var readRoots: Span<u64> = Span<u64>(stack: 16)
+        var rootCount: Span<u32> = Span<u32>(stack: 2)
+        rootCount[0] = 0
+        rootCount[1] = 0
+        let callee: u32 = AstArena.nodeA(ast, node)
+        var readsReceiver: bool = false
+        if AstArena.nodeKind(ast, callee) == AstKind.member() {
+            let root: u32 = OwnershipEnv.placeRoot(ast, AstArena.nodeA(ast, callee))
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, callee), names, mut flags, owners, mut state, depth: depth +% 1)
+            if OwnershipCheck.isMutatingCall(src, tokens, ast, syms, callee: callee, root: root, names, owners, state) {
+                OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, mut roots, mut readRoots, mut rootCount, mut state, exclusiveOfReads: false)
+            } else {
+                readsReceiver = true
+            }
+        }
+        let off: usize = AstArena.nodeB(ast, node) as usize
+        for i in 0..(AstArena.nodeAux(ast, node) as usize) {
+            if off +% i >= extra.count { break }
+            let arg: u32 = extra[off +% i]
+            let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument() ? AstArena.nodeA(ast, arg) : arg
+            OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, v, names, mut flags, owners, mut state, depth: depth +% 1)
+            let root: u32 = OwnershipEnv.placeRoot(ast, v)
+            if OwnershipCheck.isMutArgument(ast, arg) && root != 0 { OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, mut roots, mut readRoots, mut rootCount, mut state, exclusiveOfReads: true) }
+        }
+        OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, mut state)
+    }
+
+    /// Rejects a borrowed receiver or a by-value argument that reads a binding under exclusive access in the same call.
+    private fun rejectSharedReads(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, readsReceiver: bool,
+        _ roots: Span<u64>, count: usize, mut state: Span<u32>
+    ) {
+        if count == 0 { return }
+        let callee: u32 = AstArena.nodeA(ast, node)
+        if readsReceiver && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, callee), roots, count: count, depth: 0) { OwnershipEnv.fail(mut state) }
+        let off: usize = AstArena.nodeB(ast, node) as usize
+        for i in 0..(AstArena.nodeAux(ast, node) as usize) {
+            if off +% i >= extra.count { return }
+            let arg: u32 = extra[off +% i]
+            if !OwnershipCheck.isMutArgument(ast, arg) && OwnershipCheck.mentions(src, tokens, ast, extra, arg, roots, count: count, depth: 0) { OwnershipEnv.fail(mut state) }
+        }
+    }
+}

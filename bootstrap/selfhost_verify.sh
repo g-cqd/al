@@ -239,6 +239,57 @@ for bad in \
   fi
 done
 echo "PASS: all invalid Family 1 receiver and computed-property forms rejected"
+
+echo "=== [Family 1 Slice P2c] al_pure_2 ownership: immutability, exclusivity, use after consume, unbound names ==="
+OWN_PRELUDE='mod f1own
+pub struct C {
+    pub var v: i64
+    pub mutating fun bump() { self.v = self.v +% 1 }
+    pub fun read() -> i64 { self.v }
+}
+pub fun addInto(_ t: inout i64, _ d: i64) { t = t +% d }
+pub fun sw(_ a: inout i64, _ b: inout i64) { a = b }
+pub fun eat(_ c: consuming C) -> i64 { c.v }
+pub fun put(mut s: Span<u32>, _ x: u32) { s[0] = x }
+pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
+while IFS= read -r bad; do
+  printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$bad" > "$TMP/f1own.al"
+  if "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
+    echo "FAIL: al_pure_2 accepted an ownership violation: $bad" >&2
+    exit 1
+  fi
+done <<'OWNBAD'
+    let x: i64 = 1\n    x = 2
+    p = 3
+    let c: C = C(v: 1)\n    c.bump()
+    let c: C = C(v: 1)\n    c.v = 2
+    q.bump()
+    q.v = 2
+    let x: i64 = 1\n    addInto(inout x, 1)
+    var x: i64 = 1\n    sw(inout x, inout x)
+    var x: i64 = 1\n    addInto(inout x, x)
+    var c: C = C(v: 1)\n    let a: i64 = eat(consume c)\n    let b: i64 = eat(consume c)
+    var c: C = C(v: 1)\n    let a: i64 = eat(consume c)\n    let b: i64 = c.v
+    var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) }\n    let b: i64 = c.read()
+    var c: C = C(v: 1)\n    for i in 0..3 { let a: i64 = eat(consume c) }
+    var s: Span<u32> = Span<u32>(stack: 4)\n    put2(mut s, mut s)
+    undefinedThing = 3
+    let y: i64 = undefinedThing
+OWNBAD
+while IFS= read -r good; do
+  printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
+  if ! "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then
+    echo "FAIL: al_pure_2 rejected valid ownership: $good" >&2
+    exit 1
+  fi
+done <<'OWNGOOD'
+    var x: i64 = 1\n    x = 2\n    addInto(inout x, 1)
+    var c: C = C(v: 1)\n    c.bump()\n    c.v = 5\n    let a: i64 = eat(consume c)\n    c = C(v: 2)\n    let b: i64 = c.read()
+    var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) } else { let b: i64 = eat(consume c) }
+    var a: i64 = 1\n    var b: i64 = 2\n    sw(inout a, inout b)
+    var s: Span<u32> = Span<u32>(stack: 4)\n    put(mut s, s[1])
+OWNGOOD
+echo "PASS: ownership violations rejected, valid ownership accepted"
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al
 "$TMP/al_pure_2" build -O3 -o "$TMP/sh21_from_pure" bootstrap/tests/sh21_pure_al_native_cli.al
 "$TMP/sh21_from_pure"

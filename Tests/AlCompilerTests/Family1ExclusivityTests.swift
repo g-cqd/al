@@ -149,4 +149,21 @@ struct Family1ExclusivityTests {
         let messages = try conformanceMessages("    \(member)\n    pub mutating fun bump() { }")
         #expect(messages.contains { $0.contains(expected) }, "diagnostics: \(messages)")
     }
+
+    @Test("assigning to an undeclared identifier is an error, not a silent no-op")
+    func rejectsAssignmentToUndeclaredName() throws {
+        let checked = Checker.check(
+            try Parser.parse(
+                """
+                mod p_p2c_undeclared
+                pub fun main() -> i32 {
+                    undefinedThing = 3
+                    0
+                }
+                """
+            )
+        )
+        let messages = checked.diagnostics.map(\.message)
+        #expect(messages.contains { $0.contains("assignment to undeclared identifier 'undefinedThing'") })
+    }
 }

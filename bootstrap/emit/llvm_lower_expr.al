@@ -2321,7 +2321,10 @@ pub struct LlvmExprLower {
             if cv.ty.id != 0 { return cv }
         }
         let mv: LlvmVal = LlvmExprLower.lowerScopedConstOrFn(src, tokens, syms, symbolCount: symbolCount, ownerToken: 0xFFFF_FFFF, nameToken: tok, mut ir, mut bst, mut cpool)
-        mv.ty.id != 0 ? mv : LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)
+        if mv.ty.id != 0 { return mv }
+        // An identifier bound to nothing (no local, constant or function) is rejected, never lowered as `0`.
+        if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0)
     }
 
     private fun lowerNumOrNoopLit(

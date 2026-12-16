@@ -209,6 +209,34 @@ pub struct PureCli {
         0
     }
 
+    /// Checks every file (ownership, calls, constants, effects) before code generation; prints and returns the error
+    /// count, so `build` / `run` / `test` / `emit-*` never lower a program `check` rejects.
+    private fun isCodegenMode(_ modeCode: u32) -> bool { modeCode >= 4 && modeCode <= 9 }
+
+    private fun checkErrorCount(
+        fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>,
+        _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>, symCnt: u32
+    ) -> u32 {
+        var rep: Span<u32> = Span<u32>(stack: 8)
+        for idx in 0..fileCount {
+            let fi: usize = order[idx] as usize
+            let mBase: usize = idx *% 8
+            let sOff: usize = srcMeta[fi *% 2] as usize
+            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
+            let tO: usize = fileMeta[mBase] as usize
+            let aO: usize = fileMeta[mBase +% 2] as usize
+            let eO: usize = fileMeta[mBase +% 4] as usize
+            rep[7] = idx as u32
+            let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% fileMeta[mBase +% 1] as usize)], astPool[aO..(aO +% fileMeta[mBase +% 3] as usize)], extPool[eO..(eO +% fileMeta[mBase +% 5] as usize)], syms, symCnt, fileMeta[mBase +% 6], mut rep)
+        }
+        if rep[2] != 0 {
+            PureFS.printStr("al-pure-check: ")
+            PureFS.printU32(rep[2])
+            PureFS.printStr(" errors; nothing was compiled\n")
+        }
+        rep[2]
+    }
+
     private fun runCheckOrVerify(
         t0: u64, isVerify: bool, fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
@@ -593,6 +621,7 @@ pub struct PureCli {
         if ok {
             if modeCode == 10 { rc = PureCli.runLint(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
             else if modeCode == 2 || modeCode == 3 { rc = PureCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) }
+            else if PureCli.isCodegenMode(modeCode) && PureCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) != 0 { rc = 4 }
             else if modeCode == 4 || modeCode == 5 { rc = PureCli.runEmitText(t0: t0, isC11: modeCode == 5, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
             else if modeCode == 11 { rc = PureCli.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
             else if modeCode == 12 || modeCode == 13 { rc = PureCli.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }

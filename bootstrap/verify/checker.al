@@ -18,6 +18,7 @@ use bootstrap.verify.const_check
 use bootstrap.verify.spec_verify
 use bootstrap.verify.invariant_verify
 use bootstrap.verify.protocol_axioms
+use bootstrap.verify.ownership_stmts
 use bootstrap.semir.types
 use bootstrap.semir.inst
 use bootstrap.semir.lower_expr
@@ -303,9 +304,11 @@ pub struct SelfHostCheck {
 
     private fun checkOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, functionNode: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32, mut rep: Span<u32>
     ) {
         if rep.count >= 1 { rep[0] = rep[0] +% 1 }
+        let ownErrs: u32 = OwnershipStmts.checkFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode, ownerToken: ownerToken)
+        if ownErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% ownErrs }
         if rep.count >= 7 { rep[6] = (AstArena.nodeAux(ast, functionNode) & 128) != 0 ? 1 : 0 }
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body != 0 {
@@ -342,7 +345,7 @@ pub struct SelfHostCheck {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 let m: u32 = extra[mOffset +% j]
                 SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, mut rep)
-                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, mut rep)
+                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, mut rep)
                 if idx < fnNodes.count {
                     fnNodes[idx] = m
                     idx = idx +% 1
@@ -384,7 +387,7 @@ pub struct SelfHostCheck {
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
                 SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: d, mut rep)
-                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, mut rep)
+                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, ownerToken: 0xFFFF_FFFF, mut rep)
                 if fnIdx < fnNodes.count {
                     fnNodes[fnIdx] = d
                     fnIdx = fnIdx +% 1

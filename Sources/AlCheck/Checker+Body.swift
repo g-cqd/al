@@ -118,6 +118,8 @@ extension Checker {
                             "cannot assign 'untrusted' value to trusted variable '\(target)' without 'reflect.endorse(...)'"
                         )
                     }
+                } else if !isKnownConstant(target, ctx: ctx) {
+                    ctx.error("assignment to undeclared identifier '\(target)'")
                 }
                 recordBorrowRef(binding: target, from: val, ctx: &ctx)
                 updateInputSpanDerived(binding: target, from: val, ctx: &ctx)
@@ -413,6 +415,13 @@ extension Checker {
         }
         ctx.error("use of undeclared identifier '\(name)'")
         return .i32
+    }
+
+    /// A module or type-scoped constant: writing it is reported by `rejectWriteToConstant`, not as undeclared.
+    private static func isKnownConstant(_ name: String, ctx: FunctionContext) -> Bool {
+        if ctx.fnSigs["__const_\(name)"] != nil { return true }
+        guard let owner = ctx.enclosingType else { return false }
+        return ctx.fnSigs["\(owner).__const_\(name)"] != nil
     }
 
     private static func checkMove(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
