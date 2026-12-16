@@ -1,7 +1,14 @@
 internal import AemiDigest
 internal import AemiJSON
-internal import Darwin
 internal import Foundation
+
+#if canImport(Darwin)
+    internal import Darwin
+#elseif canImport(Glibc)
+    internal import Glibc
+#elseif canImport(Musl)
+    internal import Musl
+#endif
 
 /// Typed I/O & serialization error for `AlVerify` reports and `ProofCache` persistence.
 public struct VerificationIOError: Error, Sendable, Equatable {

@@ -27,5 +27,15 @@
     "hygiene": {
       "repoHygiene": true
     }
-  }
+  },
+  "commands": [
+    {
+      "id": "llvm-macos",
+      "title": "Setup \u00b7 Install LLVM (in-process JIT)",
+      "run": "brew install llvm@23 && ls /opt/homebrew/opt/llvm@23/lib/libLLVM.dylib",
+      "before": [
+        "macos-debug"
+      ]
+    }
+  ]
 }

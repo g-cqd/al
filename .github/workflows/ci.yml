@@ -53,6 +53,10 @@ jobs:
           swiftly install 6.4.1 --use
           echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
           swift --version
+      - name: Install LLVM 23 (libLLVM.dylib: in-process JIT for `al test`, `al run`, self-host)
+        run: |
+          brew install llvm@23
+          ls /opt/homebrew/opt/llvm@23/lib/libLLVM.dylib
       - name: Build al compiler
         run: swift build -c release
       - name: Lint bootstrap and std
