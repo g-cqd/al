@@ -52,10 +52,12 @@ pub struct UIDSLInternal {
 }
 
 /// Resets `scene` in `O(1)` (`0` heap allocations), evaluates the declarative SwiftUI-style `body`,
-/// and restores any outer thread-local scene on exit.
+/// and restores any outer thread-local scene on exit (re-entry into the same active scene is ignored).
 pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
     let header: u64 = scene.headerAddress()
     if header == 0 { return 0 }
+    if UnsafeRawBuffer.load<u64>(header, at: 13) != 0 { return scene.nodeCount() }
+    UnsafeRawBuffer.store<u64>(header, at: 13, 1)
     let prevGen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
     let nextGen: u32 = prevGen == 0xFFFF_FFFF ? 1 : (prevGen + 1)
     UnsafeRawBuffer.store<u64>(header, at: 6, 0)
@@ -72,6 +74,7 @@ pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
         UnsafeRawBuffer.store<u64>(header, at: 8, 0)
     }
     let _restored: u64 = UISceneStore.swapActiveHeader(prevActive)
+    UnsafeRawBuffer.store<u64>(header, at: 13, 0)
     scene.nodeCount()
 }
 
@@ -129,7 +132,9 @@ pub fun TextBytes(_ bytes: Span<u8>, count: usize, scale: f32 = 2.0) -> View {
 }
 
 /// Interactive button with trailing action closure (`Button("7") { engine.press(7) }`).
-pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, _ action: () -> void) -> View {
+///
+/// Pass `disabled: true` (or wrap in a `.disabled(true)` container) to prevent clicks and action dispatch.
+pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, disabled: bool = false, _ action: () -> void) -> View {
     let header: u64 = UISceneStore.activeHeader()
     if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
     let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.button())
@@ -141,7 +146,12 @@ pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, _ action: () -> void
         UISceneStore.storeText(header, idx, title)
         UISceneStore.storeF32(header, idx, UIColumn.fontScale(), clamped)
         UISceneStore.storeU32(header, idx, UIColumn.alignment(), 1)
-        if hitID == (UnsafeRawBuffer.load<u64>(header, at: 12) as u32) { action() }
+        if disabled {
+            let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags()) | 2
+            UISceneStore.storeU32(header, idx, UIColumn.flags(), fl)
+        } else if hitID == (UnsafeRawBuffer.load<u64>(header, at: 12) as u32) {
+            action()
+        }
     }
     View(index: idx, generation: gen)
 }

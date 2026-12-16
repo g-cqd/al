@@ -145,6 +145,38 @@ pub struct View {
         self
     }
 
+    /// Sets an explicit TrueType font point size (e.g., `.font(size: 24.0)`).
+    pub fun font(self, size: f32) -> View {
+        let header: u64 = UISceneStore.activeHeader()
+        if self.isLive(header) {
+            let pt: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 6.0, upper: 256.0)
+            UISceneStore.storeF32(header, self.index, UIColumn.fontScale(), pt)
+            let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags()) | 8
+            UISceneStore.storeU32(header, self.index, UIColumn.flags(), flags)
+        }
+        self
+    }
+
+    /// Sets horizontal letter-spacing / tracking in points (positive widens, negative tightens).
+    pub fun tracking(self, _ points: f32) -> View {
+        let header: u64 = UISceneStore.activeHeader()
+        if self.isLive(header) {
+            let tr: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -24.0, upper: 64.0)
+            UISceneStore.storeF32(header, self.index, UIColumn.tracking(), tr)
+        }
+        self
+    }
+
+    /// Sets additional vertical line spacing (leading) in points for text labels.
+    pub fun lineSpacing(self, _ points: f32) -> View {
+        let header: u64 = UISceneStore.activeHeader()
+        if self.isLive(header) {
+            let ls: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -16.0, upper: 128.0)
+            UISceneStore.storeF32(header, self.index, UIColumn.lineSpacing(), ls)
+        }
+        self
+    }
+
     /// Foreground / text RGBA8 color.
     pub fun foregroundColor(self, _ rgba: u32) -> View {
         let header: u64 = UISceneStore.activeHeader()

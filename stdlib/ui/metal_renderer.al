@@ -57,6 +57,83 @@ pub struct MetalUIRenderer {
         ObjC.msg3(atlasBuffer, "newTextureWithDescriptor:offset:bytesPerRow:", descriptor, 0, 512)
     }
 
+    /// Copies a single-channel `R8` font atlas into a shared `MTLBuffer` (`8`-byte word copy).
+    pub fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64)
+    spec { effects unsafe } {
+        if gpuBuffer == 0 || pixels == 0 || byteCount == 0 { return }
+        let dst: u64 = ObjC.msg0(gpuBuffer, "contents")
+        if dst == 0 { return }
+        let words: usize = (byteCount / 8) as usize
+        for i in 0..words {
+            UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(pixels, at: i as u64))
+        }
+    }
+
+    /// Creates a linear `MTLPixelFormatR8Unorm` (`10`) Metal texture backed by `gpuBuffer` (`1` byte/pixel).
+    pub fun buildR8AtlasTexture(gpuBuffer: u64, pixels: u64, width: u32, height: u32) -> u64
+    spec { effects unsafe } {
+        if gpuBuffer == 0 || pixels == 0 || width == 0 || height == 0 { return 0 }
+        MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuffer, pixels: pixels, byteCount: (width as u64) * (height as u64))
+        let desc: u64 = ObjC.msg4(
+            ObjC.cls("MTLTextureDescriptor"),
+            "texture2DDescriptorWithPixelFormat:width:height:mipmapped:",
+            10,
+            width as u64,
+            height as u64,
+            0
+        )
+        ObjC.void1(desc, "setStorageMode:", 0)
+        ObjC.void1(desc, "setUsage:", 1)
+        ObjC.msg3(gpuBuffer, "newTextureWithDescriptor:offset:bytesPerRow:", desc, 0, width as u64)
+    }
+
+    /// Prepares a clear-action `MTLRenderPassDescriptor` targeting `drawable`.
+    pub fun prepareClearPass(drawable: u64, red: f64, green: f64, blue: f64) -> u64
+    spec { effects unsafe } {
+        let texture: u64 = drawable != 0 ? ObjC.msg0(drawable, "texture") : 0
+        let pass: u64 = texture != 0 ? ObjC.msg0(ObjC.cls("MTLRenderPassDescriptor"), "renderPassDescriptor") : 0
+        let attachments: u64 = pass != 0 ? ObjC.msg0(pass, "colorAttachments") : 0
+        let color0: u64 = attachments != 0 ? ObjC.msg1(attachments, "objectAtIndexedSubscript:", 0) : 0
+        if color0 == 0 { return 0 }
+        ObjC.void1(color0, "setTexture:", texture)
+        ObjC.void1(color0, "setLoadAction:", 2)
+        ObjC.void1(color0, "setStoreAction:", 1)
+        ObjC.void_f64_4(color0, "setClearColor:", red, green, blue, 1.0)
+        pass
+    }
+
+    /// Configures `NSWindow` and `CAMetalLayer` for 2-drawable Retina presentation and returns backing scale.
+    pub fun configureWindowAndLayer(
+        app: u64,
+        nsWindow: u64,
+        contentView: u64,
+        metalLayer: u64,
+        device: u64,
+        title: Str,
+        width: f32,
+        height: f32
+    ) -> f64
+    spec { effects unsafe } {
+        ObjC.void1(nsWindow, "setTitle:", ObjC.nsstring(title))
+        ObjC.void1(nsWindow, "setReleasedWhenClosed:", 0)
+        ObjC.void1(nsWindow, "setAcceptsMouseMovedEvents:", 1)
+        ObjC.void1(metalLayer, "setDevice:", device)
+        ObjC.void1(metalLayer, "setPixelFormat:", 80)
+        ObjC.void1(metalLayer, "setFramebufferOnly:", 1)
+        ObjC.void1(metalLayer, "setMaximumDrawableCount:", 2)
+        let raw: f64 = ObjC.msg_f64_0(nsWindow, "backingScaleFactor")
+        let scale: f64 = raw >= 1.0 && raw <= 4.0 ? raw : 1.0
+        ObjC.void_f64_1(metalLayer, "setContentsScale:", scale)
+        ObjC.void_f64_2(metalLayer, "setDrawableSize:", (width as f64) * scale, (height as f64) * scale)
+        ObjC.void1(contentView, "setLayer:", metalLayer)
+        ObjC.void1(contentView, "setWantsLayer:", 1)
+        ObjC.void0(nsWindow, "center")
+        ObjC.void1(nsWindow, "makeKeyAndOrderFront:", 0)
+        ObjC.void1(app, "activateIgnoringOtherApps:", 1)
+        ObjC.void0(app, "finishLaunching")
+        scale
+    }
+
     /// Releases any non-zero `+1` retained Metal initialization handles cleanly.
     pub fun releaseHandles(
         device: u64,

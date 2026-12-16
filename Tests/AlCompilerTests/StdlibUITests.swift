@@ -25,12 +25,18 @@ struct StdlibUITests {
         "stdlib/ui/raster.al",
         "stdlib/ui/input.al",
         "stdlib/ui/layout.al",
+        "stdlib/ui/font.al",
+        "stdlib/ui/font_gpos.al",
+        "stdlib/ui/text_layout.al",
         "stdlib/ui/dsl.al",
         "examples/calc_engine.al"
     ]
 
     private static let allUIModules: [String] =
         headlessModules + [
+            "stdlib/ui/font_io.al",
+            "stdlib/ui/font_outline.al",
+            "stdlib/ui/font_raster.al",
             "stdlib/ui/arena.al",
             "stdlib/ui/engine.al",
             "stdlib/ui/paint.al",
@@ -38,7 +44,8 @@ struct StdlibUITests {
             "stdlib/ui/metal_renderer.al",
             "stdlib/ui/window.al",
             "examples/ui_window.al",
-            "examples/ui_calculator.al"
+            "examples/ui_calculator.al",
+            "examples/ui_font_showcase.al"
         ]
 
     @Test("All stdlib/ui modules and examples/ui_window.al pass strict AlLinter, Checker, and FormalSAT Verifier")
@@ -80,9 +87,9 @@ struct StdlibUITests {
         }
     }
 
-    @Test("examples/ui_window.al and examples/ui_calculator.al emit exact AAPCS64 Metal/AppKit IR")
+    @Test("examples/ui_window.al, ui_calculator.al, and ui_font_showcase.al emit exact Metal/AppKit/LiveResize IR")
     func testWindowAndCalculatorExamplesEmitExactMetalAndAppKitIR() throws {
-        for rel in ["examples/ui_window.al", "examples/ui_calculator.al"] {
+        for rel in ["examples/ui_window.al", "examples/ui_calculator.al", "examples/ui_font_showcase.al"] {
             let url = Self.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
             let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
@@ -93,6 +100,7 @@ struct StdlibUITests {
             #expect(ir.contains("@objc_autoreleasePoolPop"))
             #expect(ir.contains("@objc_getClass"))
             #expect(ir.contains("@MTLCreateSystemDefaultDevice"))
+            #expect(ir.contains("@__al_attach_resize_delegate"))
             #expect(ir.contains("{ double, double }"))
             #expect(ir.contains("{ double, double, double, double }"))
             #expect(ir.contains("CAMetalLayer"))

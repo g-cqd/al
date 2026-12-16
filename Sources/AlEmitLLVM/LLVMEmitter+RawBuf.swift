@@ -76,13 +76,13 @@ extension LLVMEmitter {
             case "tlsGet":
                 ir.runtime.needsThreadLocalSlot = true
                 let val = ir.fresh("tls_v")
-                ir.emit("\(val) = load i64, ptr @__al_tls_context_slot, align 8")
+                ir.emit("\(val) = call i64 @__al_tls_get()")
                 return val
             case "tlsSet":
                 guard let vExpr = args.first?.value else { return "0" }
                 ir.runtime.needsThreadLocalSlot = true
                 let val = emitRawU64(vExpr, into: &ir)
-                ir.emit("store i64 \(val), ptr @__al_tls_context_slot, align 8")
+                ir.emit("call void @__al_tls_set(i64 \(val))")
                 return "0"
             case "argvAt", "pointerToU64", "u64ToPointer",
                 "call0", "call1", "call2", "call3", "call4", "call5", "call6", "call7":

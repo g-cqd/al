@@ -69,9 +69,43 @@ extension LLVMEmitter {
                 return emitObjCMsgHFAOut(args: args, count: 2, into: &ir)
             case "msg_rect0":
                 return emitObjCMsgHFAOut(args: args, count: 4, into: &ir)
+            case "attach_resize_delegate":
+                guard let winArg = args.first?.value else { return "0" }
+                ir.runtime.needsObjCResizeDelegate = true
+                let win = emitIntToPtr(winArg, into: &ir)
+                let res = ir.fresh("rdel")
+                ir.emit("\(res) = call i64 @__al_attach_resize_delegate(ptr \(win))")
+                return res
+            case "send_event_with_resize":
+                return emitObjCSendEventWithResize(args: args, into: &ir)
             default:
                 return nil
         }
+    }
+
+    /// Invokes `[app sendEvent:event]` while routing `windowDidResize:` synchronously to `onResize: () -> void`.
+    private static func emitObjCSendEventWithResize(args: [CallArg], into ir: inout IRBuilder) -> String {
+        guard args.count >= 3 else { return "0" }
+        ir.runtime.needsObjCResizeDelegate = true
+        let app = emitIntToPtr(args[0].value, into: &ir)
+        let ev = emitIntToPtr(args[1].value, into: &ir)
+        let clVal = emitExpr(args[2].value, hint: .fnType(params: [], returnType: .void), into: &ir)
+        let fnPtr = ir.fresh("rfn")
+        let envPtr = ir.fresh("renv")
+        let prevFn = ir.fresh("rpfn")
+        let prevEnv = ir.fresh("rpenv")
+        let sel = ir.fresh("rsel")
+        ir.emit("\(fnPtr) = extractvalue { ptr, ptr } \(clVal), 0")
+        ir.emit("\(envPtr) = extractvalue { ptr, ptr } \(clVal), 1")
+        ir.emit("\(prevFn) = load ptr, ptr @__al_resize_fn, align 8")
+        ir.emit("\(prevEnv) = load ptr, ptr @__al_resize_env, align 8")
+        ir.emit("store ptr \(fnPtr), ptr @__al_resize_fn, align 8")
+        ir.emit("store ptr \(envPtr), ptr @__al_resize_env, align 8")
+        ir.emit("\(sel) = call ptr @sel_registerName(ptr @__al_resize_send_sel)")
+        ir.emit("call void (ptr, ptr, ptr) @objc_msgSend(ptr \(app), ptr \(sel), ptr \(ev))")
+        ir.emit("store ptr \(prevFn), ptr @__al_resize_fn, align 8")
+        ir.emit("store ptr \(prevEnv), ptr @__al_resize_env, align 8")
+        return "0"
     }
 
     private static func emitObjCSel(_ expr: Expr, into ir: inout IRBuilder) -> String {

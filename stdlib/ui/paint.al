@@ -4,8 +4,10 @@ mod al.std.ui.paint
 use al.std.ui.arena
 use al.std.ui.engine
 use al.std.ui.float_math
+use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.render
+use al.std.ui.text_layout
 
 /// Clip-aware Z-order hit-tester and `DisplayList` emitter for `UIScene`.
 pub struct UISceneEngine {
@@ -45,10 +47,100 @@ pub struct UISceneEngine {
         0
     }
 
+    private fun snapPixel(_ value: f32, scale: f32) -> f32 {
+        FloatMath.floor(value * scale + 0.5) / scale
+    }
+
+    private fun measureRawRun(
+        atlasHdr: u64,
+        tBuf: u64,
+        off: u32,
+        endLim: u32,
+        pt: f32,
+        pxSize: u32,
+        invScale: f32,
+        track: f32
+    ) -> f32
+    spec { effects unsafe } {
+        var cur: u32 = off
+        var prevCP: u32 = 0
+        var textW: f32 = 0.0
+        for cur < endLim limit 256 {
+            let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, endLim)
+            if dec.byteLength == 0 { break }
+            if prevCP != 0 {
+                let k: f32 = FontAtlasStore.kerningPoints(atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: pt)
+                textW = textW + k + track
+            }
+            textW = textW + FontAtlasStore.ensure(atlasHdr, dec.codePoint, pixelSize: pxSize).advance * invScale
+            prevCP = dec.codePoint
+            cur += dec.byteLength
+        }
+        textW
+    }
+
+    private fun paintTrueTypeText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect, atlasHdr: u64, len: u32)
+    spec { effects unsafe } {
+        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
+        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let endLim: u32 = off + len <= tCap ? (off + len) : tCap
+        let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let pt: f32 = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0 ? sc : (sc * 9.0)
+        let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
+        let invScale: f32 = 1.0 / bScale
+        let pxSize: u32 = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
+        let track: f32 = UISceneStore.loadF32(header, idx, UIColumn.tracking())
+        let asc: f32 = UnsafeRawBuffer.load<f32>(header, at: 31) * pt
+        let capH: f32 = UnsafeRawBuffer.load<f32>(header, at: 34) * pt
+        let lh: f32 = UnsafeRawBuffer.load<f32>(header, at: 33) * pt + UISceneStore.loadF32(header, idx, UIColumn.lineSpacing())
+        let fg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor())
+        let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment())
+        let padH: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padH()))
+        let padV: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padV()))
+        let textW: f32 = UISceneEngine.measureRawRun(
+            atlasHdr: atlasHdr, tBuf: tBuf, off: off, endLim: endLim, pt: pt, pxSize: pxSize, invScale: invScale,
+            track: track
+        )
+        let innerW: f32 = FloatMath.max(rect.width - 2.0 * padH, 0.0)
+        let innerH: f32 = FloatMath.max(rect.height - 2.0 * padV, 0.0)
+        var penX: f32 = rect.x + padH + UISceneLayout.alignOffset(innerW, textW, align: align == 3 ? 1 : align)
+        let isBtn: bool = UISceneStore.loadU32(header, idx, UIColumn.kind()) == UINodeKind.button()
+        let rawY: f32 = isBtn
+        ? (rect.y + padV + (innerH + capH) * 0.5)
+        : (rect.y + padV + FloatMath.max((innerH - lh) * 0.5, 0.0) + asc)
+        let baselineY: f32 = UISceneEngine.snapPixel(rawY, scale: bScale)
+        var cur: u32 = off
+        var prevCP: u32 = 0
+        for cur < endLim limit 256 {
+            let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, endLim)
+            if dec.byteLength == 0 { break }
+            if prevCP != 0 {
+                let k: f32 = FontAtlasStore.kerningPoints(atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: pt)
+                penX = penX + k + track
+            }
+            let g: BakedGlyph = FontAtlasStore.ensure(atlasHdr, dec.codePoint, pixelSize: pxSize)
+            if g.pixelWidth > 0 && g.pixelHeight > 0 {
+                let gx: f32 = UISceneEngine.snapPixel(penX + g.bearingX * invScale, scale: bScale)
+                let gy: f32 = UISceneEngine.snapPixel(baselineY - g.bearingY * invScale, scale: bScale)
+                let q: Rect = Rect(x: gx, y: gy, width: (g.pixelWidth as f32) * invScale, height: (g.pixelHeight as f32) * invScale)
+                let _ok: bool = dl.glyph(q, color: fg, atlasX: g.atlasX, atlasY: g.atlasY, sourceWidth: g.pixelWidth, sourceHeight: g.pixelHeight)
+            }
+            penX = penX + g.advance * invScale
+            prevCP = dec.codePoint
+            cur += dec.byteLength
+        }
+    }
+
     private fun paintText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect)
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
         if len == 0 { return }
+        let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
+        if atlasHdr != 0 {
+            UISceneEngine.paintTrueTypeText(header, idx, dl, rect: rect, atlasHdr: atlasHdr, len: len)
+            return
+        }
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
@@ -90,9 +182,7 @@ pub struct UISceneEngine {
         if blur > 0.0 {
             let _s: bool = dl.shadow(
                 Rect(x: rect.x, y: rect.y + 3.0, width: rect.width, height: rect.height),
-                color: 0x0000_0055,
-                radius: radius,
-                blur: blur
+                color: 0x0000_0055, radius: radius, blur: blur
             )
         }
         if bg != 0 {

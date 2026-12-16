@@ -7,6 +7,7 @@
 mod al.std.ui.window
 
 use al.std.ui.float_math
+use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.input
 use al.std.ui.metal_renderer
@@ -65,12 +66,14 @@ pub linear struct NativeWindow {
             return NativeWindow.invalid()
         }
         let _retainedLayer: u64 = ObjC.msg0(metalLayer, "retain")
-        let scale: f64 = NativeWindow.configureWindowAndLayer(app: app, nsWindow: nsWindow, contentView: contentView, metalLayer: metalLayer, device: device, title: title, width: clampedW, height: clampedH)
+        let scale: f64 = MetalUIRenderer.configureWindowAndLayer(app: app, nsWindow: nsWindow, contentView: contentView, metalLayer: metalLayer, device: device, title: title, width: clampedW, height: clampedH)
         let runLoopMode: u64 = ObjC.msg0(ObjC.nsstring("kCFRunLoopDefaultMode"), "retain")
-        let scratch: u64 = allocateZeroed(96, stride: 1)
+        let scratch: u64 = allocateZeroed(128, stride: 1)
+        let resizeDel: u64 = ObjC.attach_resize_delegate(nsWindow)
         UnsafeRawBuffer.store<f64>(scratch, at: 7, (clampedW as f64) * scale)
         UnsafeRawBuffer.store<f64>(scratch, at: 8, (clampedH as f64) * scale)
         UnsafeRawBuffer.store<f64>(scratch, at: 9, scale)
+        UnsafeRawBuffer.store<u64>(scratch, at: 11, resizeDel)
         ObjC.autorelease_pop(pool)
 
         NativeWindow(
@@ -101,6 +104,56 @@ pub linear struct NativeWindow {
         ObjC.msg0(self.nsWindow, "isVisible") != 0
     }
 
+    /// Releases custom font atlas GPU handles held in `scratch`.
+    private fun releaseCustomAtlas(self) {
+        let customBuf: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 12)
+        let customTex: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 13)
+        if customTex != 0 { ObjC.void0(customTex, "release") }
+        if customBuf != 0 { ObjC.void0(customBuf, "release") }
+    }
+
+    /// Binds a dynamic `R8` `FontAtlas` (Inter / SF Pro) to this window's Metal GPU texture slot.
+    pub fun setFontAtlas(self, _ atlas: FontAtlas) -> bool {
+        if !self.isValid() || self.scratch == 0 { return false }
+        let bytes: u64 = (atlas.width as u64) * (atlas.height as u64)
+        if bytes == 0 || bytes > 16_777_216 { return false }
+        let pool: u64 = ObjC.autorelease_push()
+        let gpuBuf: u64 = ObjC.msg2(self.device, "newBufferWithLength:options:", bytes, 0)
+        let tex: u64 = MetalUIRenderer.buildR8AtlasTexture(
+            gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), width: atlas.width, height: atlas.height
+        )
+        if gpuBuf == 0 || tex == 0 {
+            if tex != 0 { ObjC.void0(tex, "release") }
+            if gpuBuf != 0 { ObjC.void0(gpuBuf, "release") }
+            ObjC.autorelease_pop(pool)
+            return false
+        }
+        self.releaseCustomAtlas()
+        UnsafeRawBuffer.store<u64>(self.scratch, at: 12, gpuBuf)
+        UnsafeRawBuffer.store<u64>(self.scratch, at: 13, tex)
+        UnsafeRawBuffer.store<u64>(self.scratch, at: 14, atlas.headerAddress())
+        UnsafeRawBuffer.store<u64>(self.scratch, at: 15, atlas.version())
+        ObjC.autorelease_pop(pool)
+        true
+    }
+
+    /// Synchronizes any newly on-demand-rasterized glyphs in `atlas` to the GPU (`0` work if unchanged!).
+    pub fun syncFontAtlas(self, _ atlas: FontAtlas) {
+        if !self.isValid() || self.scratch == 0 { return }
+        let boundHdr: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 14)
+        if boundHdr != atlas.headerAddress() {
+            let _ok: bool = self.setFontAtlas(atlas)
+            return
+        }
+        let ver: u64 = atlas.version()
+        if ver == UnsafeRawBuffer.load<u64>(self.scratch, at: 15) { return }
+        let gpuBuf: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 12)
+        MetalUIRenderer.syncR8AtlasBuffer(
+            gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), byteCount: (atlas.width as u64) * (atlas.height as u64)
+        )
+        UnsafeRawBuffer.store<u64>(self.scratch, at: 15, ver)
+    }
+
     /// Updates the native window title bar text.
     pub fun setTitle(self, _ title: Str) {
         if !self.isValid() { return }
@@ -127,9 +180,9 @@ pub linear struct NativeWindow {
     /// Polls one pending macOS AppKit event without blocking.
     pub fun pollEvent(self) -> UIEvent { self.waitEvent(timeoutSeconds: 0.0) }
 
-    /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (0.0% idle CPU when waiting).
-    /// Sanitizes `NaN`/`Inf`/negative timeouts to `0.0` and caps blocking waits at `60.0` seconds.
-    pub fun waitEvent(self, timeoutSeconds: f64) -> UIEvent {
+    /// Waits up to `timeoutSeconds` in AppKit's event loop AND invokes `onResize` synchronously on every
+    /// pixel of live window resize drag (instantaneous 60–120 Hz Metal redraw with zero resize lag!).
+    pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
         if !self.isValid() { return UIEvent.none() }
         let pool: u64 = ObjC.autorelease_push()
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
@@ -153,10 +206,16 @@ pub linear struct NativeWindow {
         }
         let nsType: u64 = ObjC.msg0(event, "type")
         let translated: UIEvent = self.translateEvent(event: event, nsType: nsType)
-        ObjC.void1(self.app, "sendEvent:", event)
+        ObjC.send_event_with_resize(self.app, event, onResize)
         ObjC.void0(self.app, "updateWindows")
         ObjC.autorelease_pop(pool)
         translated
+    }
+
+    /// Waits up to `timeoutSeconds` inside macOS AppKit's Mach event loop (0.0% idle CPU when waiting).
+    /// Sanitizes `NaN`/`Inf`/negative timeouts to `0.0` and caps blocking waits at `60.0` seconds.
+    pub fun waitEvent(self, timeoutSeconds: f64) -> UIEvent {
+        self.waitEventLive(timeoutSeconds: timeoutSeconds) {}
     }
 
     /// Renders `displayList` onto the next `CAMetalLayer` drawable and presents on screen.
@@ -170,7 +229,7 @@ pub linear struct NativeWindow {
         self.syncDrawableSizeIfChanged(pixelWidth: pixelWidth, pixelHeight: pixelHeight, scale: scale)
 
         let drawable: u64 = ObjC.msg0(self.metalLayer, "nextDrawable")
-        let pass: u64 = NativeWindow.prepareClearPass(drawable: drawable, red: clearRed, green: clearGreen, blue: clearBlue)
+        let pass: u64 = MetalUIRenderer.prepareClearPass(drawable: drawable, red: clearRed, green: clearGreen, blue: clearBlue)
         if pass == 0 {
             ObjC.autorelease_pop(pool)
             return false
@@ -185,10 +244,11 @@ pub linear struct NativeWindow {
         UnsafeRawBuffer.store<f32>(self.scratch, at: 9, pixelHeight as f32)
         UnsafeRawBuffer.store<f32>(self.scratch, at: 10, scale as f32)
         UnsafeRawBuffer.store<f32>(self.scratch, at: 11, 0.0)
+        let customAtlas: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 13)
         MetalUIRenderer.encodeDraw(
             encoder: encoder,
             pipeline: self.pipeline,
-            atlasTexture: self.atlasTexture,
+            atlasTexture: customAtlas != 0 ? customAtlas : self.atlasTexture,
             commandGpuBuffer: self.commandGpuBuffer,
             commandCapacity: self.commandCapacity,
             scratch: self.scratch,
@@ -205,6 +265,7 @@ pub linear struct NativeWindow {
     pub fun close(move self) {
         let pool: u64 = ObjC.autorelease_push()
         if self.nsWindow != 0 {
+            ObjC.void1(self.nsWindow, "setDelegate:", 0)
             ObjC.void0(self.nsWindow, "close")
             ObjC.void0(self.nsWindow, "release")
         }
@@ -218,7 +279,12 @@ pub linear struct NativeWindow {
             commandBuffer: self.commandGpuBuffer
         )
         if self.runLoopMode != 0 { ObjC.void0(self.runLoopMode, "release") }
-        if self.scratch != 0 { UnsafeRawBuffer.free(self.scratch) }
+        if self.scratch != 0 {
+            let resizeDel: u64 = UnsafeRawBuffer.load<u64>(self.scratch, at: 11)
+            if resizeDel != 0 { ObjC.void0(resizeDel, "release") }
+            self.releaseCustomAtlas()
+            UnsafeRawBuffer.free(self.scratch)
+        }
         ObjC.autorelease_pop(pool)
     }
 
@@ -230,41 +296,6 @@ pub linear struct NativeWindow {
         let _policy: u64 = ObjC.msg1(app, "setActivationPolicy:", 0)
         let allocated: u64 = ObjC.msg0(ObjC.cls("NSWindow"), "alloc")
         ObjC.msg_rect3(allocated, "initWithContentRect:styleMask:backing:defer:", 120.0, 120.0, width as f64, height as f64, 15, 2, 0)
-    }
-
-    private fun prepareClearPass(drawable: u64, red: f64, green: f64, blue: f64) -> u64 {
-        let texture: u64 = drawable != 0 ? ObjC.msg0(drawable, "texture") : 0
-        let pass: u64 = texture != 0 ? ObjC.msg0(ObjC.cls("MTLRenderPassDescriptor"), "renderPassDescriptor") : 0
-        let attachments: u64 = pass != 0 ? ObjC.msg0(pass, "colorAttachments") : 0
-        let color0: u64 = attachments != 0 ? ObjC.msg1(attachments, "objectAtIndexedSubscript:", 0) : 0
-        if color0 == 0 { return 0 }
-        ObjC.void1(color0, "setTexture:", texture)
-        ObjC.void1(color0, "setLoadAction:", 2)
-        ObjC.void1(color0, "setStoreAction:", 1)
-        ObjC.void_f64_4(color0, "setClearColor:", red, green, blue, 1.0)
-        pass
-    }
-
-    private fun configureWindowAndLayer(
-        app: u64, nsWindow: u64, contentView: u64, metalLayer: u64,
-        device: u64, title: Str, width: f32, height: f32
-    ) -> f64 {
-        ObjC.void1(nsWindow, "setTitle:", ObjC.nsstring(title))
-        ObjC.void1(nsWindow, "setReleasedWhenClosed:", 0)
-        ObjC.void1(nsWindow, "setAcceptsMouseMovedEvents:", 1)
-        ObjC.void1(metalLayer, "setDevice:", device)
-        ObjC.void1(metalLayer, "setPixelFormat:", 80)
-        ObjC.void1(metalLayer, "setFramebufferOnly:", 1)
-        let scale: f64 = NativeWindow.clampedScale(nsWindow: nsWindow)
-        ObjC.void_f64_1(metalLayer, "setContentsScale:", scale)
-        ObjC.void_f64_2(metalLayer, "setDrawableSize:", (width as f64) * scale, (height as f64) * scale)
-        ObjC.void1(contentView, "setLayer:", metalLayer)
-        ObjC.void1(contentView, "setWantsLayer:", 1)
-        ObjC.void0(nsWindow, "center")
-        ObjC.void1(nsWindow, "makeKeyAndOrderFront:", 0)
-        ObjC.void1(app, "activateIgnoringOtherApps:", 1)
-        ObjC.void0(app, "finishLaunching")
-        scale
     }
 
     private fun syncDrawableSizeIfChanged(self, pixelWidth: f64, pixelHeight: f64, scale: f64) {

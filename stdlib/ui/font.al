@@ -1,0 +1,219 @@
+/// Pure-`al` CoreFont / OpenType (`sfnt`) `FontFace` parser & glyph/metric queries (`al.std.ui.font`).
+///
+/// Parses `head`, `maxp`, `hhea`, `hmtx`, `OS/2` (`capHeight`/`xHeight`), `cmap` (Format 4 BMP +
+/// Format 12 full Unicode `U+0000..U+10FFFF`), legacy `kern` Format 0, and `loca`/`glyf` boxes.
+mod al.std.ui.font
+
+use al.std.ui.font_io
+
+/// Parsed OpenType / TrueType (`sfnt`) font face (value handle over a `FontData` mapping).
+pub struct FontFace {
+    let buffer: u64
+    pub let length: u64
+    pub let unitsPerEm: u32
+    pub let ascender: i32
+    pub let descender: i32
+    pub let lineGap: i32
+    pub let capHeight: i32
+    pub let xHeight: i32
+    pub let glyphCount: u32
+    pub let hMetricCount: u32
+    let hmtxOffset: u64
+    let cmap4Offset: u64
+    let cmap12Offset: u64
+    let locaOffset: u64
+    let glyfOffset: u64
+    let glyfLength: u64
+    let kern0Offset: u64
+    let locaIsLong: bool
+
+    /// Parses an `sfnt` font from owned `FontData`.
+    pub fun parse(_ data: FontData) throws(FontError) -> FontFace {
+        try FontFace.parseRaw(data.rawPointer(), length: data.byteCount)
+    }
+
+    private fun validateHeader(_ buffer: u64, _ length: u64) throws(FontError)
+    spec { effects unsafe } {
+        if buffer == 0 || length < 12 { throw .truncated }
+        let ver: u32 = BigEndian.readU32(buffer, length, 0)
+        if ver != 0x0001_0000 && ver != 0x7472_7565 && ver != 0x4F54_544F { throw .badMagic(ver) }
+    }
+
+    /// Parses an `sfnt` font from raw memory (`effects unsafe`, for internal loaders/tests).
+    pub fun parseRaw(_ buffer: u64, length: u64) throws(FontError) -> FontFace
+    spec { effects unsafe } {
+        try FontFace.validateHeader(buffer, length)
+        let head: u64 = (try FontTables.find(buffer, length, tag: 0x6865_6164)) >> 32
+        let maxp: u64 = (try FontTables.find(buffer, length, tag: 0x6D61_7870)) >> 32
+        let hhea: u64 = (try FontTables.find(buffer, length, tag: 0x6868_6561)) >> 32
+        let hmtx: u64 = try FontTables.find(buffer, length, tag: 0x686D_7478)
+        let cmap: u64 = (try FontTables.find(buffer, length, tag: 0x636D_6170)) >> 32
+        let magic: u32 = BigEndian.readU32(buffer, length, head +% 12)
+        if magic != 0x5F0F_3CF5 { throw .badMagic(magic) }
+        let nhm: u32 = BigEndian.readU16(buffer, length, hhea +% 34)
+        if nhm == 0 || (nhm as u64) *% 4 > (hmtx & 0xFFFF_FFFF) { throw .truncated }
+        let c4: u64 = FontTables.findCmap(buffer, length, cmap: cmap, format: 4)
+        let c12: u64 = FontTables.findCmap(buffer, length, cmap: cmap, format: 12)
+        if c4 == 0 && c12 == 0 { throw .unsupportedCmap }
+        let glyfRec: u64 = FontTables.optional(buffer, length, tag: 0x676C_7966)
+        let os2Rec: u64 = FontTables.optional(buffer, length, tag: 0x4F53_2F32)
+        let os2Off: u64 = os2Rec >> 32
+        let hasCap: bool = os2Off != 0 && (os2Rec & 0xFFFF_FFFF) >= 90 && BigEndian.readU16(buffer, length, os2Off) >= 2
+        let asc: i32 = BigEndian.readI16(buffer, length, hhea +% 4)
+        let upemRaw: u32 = BigEndian.readU16(buffer, length, head +% 18)
+        let kernTab: u64 = FontTables.optional(buffer, length, tag: 0x6B65_726E) >> 32
+        FontFace(
+            buffer: buffer,
+            length: length,
+            unitsPerEm: upemRaw == 0 ? 1000 : upemRaw,
+            ascender: asc,
+            descender: BigEndian.readI16(buffer, length, hhea +% 6),
+            lineGap: BigEndian.readI16(buffer, length, hhea +% 8),
+            capHeight: hasCap ? BigEndian.readI16(buffer, length, os2Off +% 88) : ((asc *% 7) / 10),
+            xHeight: hasCap ? BigEndian.readI16(buffer, length, os2Off +% 86) : ((asc *% 5) / 10),
+            glyphCount: BigEndian.readU16(buffer, length, maxp +% 4),
+            hMetricCount: nhm,
+            hmtxOffset: hmtx >> 32,
+            cmap4Offset: c4,
+            cmap12Offset: c12,
+            locaOffset: FontTables.optional(buffer, length, tag: 0x6C6F_6361) >> 32,
+            glyfOffset: glyfRec >> 32,
+            glyfLength: glyfRec & 0xFFFF_FFFF,
+            kern0Offset: FontTables.findKern0(buffer, length, kern: kernTab),
+            locaIsLong: BigEndian.readI16(buffer, length, head +% 50) == 1
+        )
+    }
+
+    /// Returns the raw font buffer address (`effects unsafe`, for outline rasterizers).
+    pub fun rawBuffer(self) -> u64
+    spec { effects unsafe } { self.buffer }
+
+    /// Computes scaled `FontMetrics` in points at `fontSize`.
+    pub fun metrics(self, fontSize: f32) -> FontMetrics {
+        let s: f32 = fontSize / (self.unitsPerEm as f32)
+        let asc: f32 = (self.ascender as f32) * s
+        let desc: f32 = (self.descender as f32) * s
+        let lead: f32 = (self.lineGap as f32) * s
+        FontMetrics(
+            fontSize: fontSize,
+            ascent: asc,
+            descent: desc,
+            leading: lead,
+            capHeight: (self.capHeight as f32) * s,
+            xHeight: (self.xHeight as f32) * s,
+            lineHeight: asc - desc + lead
+        )
+    }
+
+    private fun clampGlyph(self, _ g: u32) -> u32 { g < self.glyphCount ? g : 0 }
+
+    private fun lookupCmap12(self, _ cp: u32) -> u32 {
+        let nGroups: u64 = BigEndian.readU32(self.buffer, self.length, self.cmap12Offset +% 12) as u64
+        let base: u64 = self.cmap12Offset +% 16
+        var lo: u64 = 0
+        var hi: u64 = nGroups
+        for lo < hi limit 24 {
+            let mid: u64 = (lo +% hi) / 2
+            let endChar: u32 = BigEndian.readU32(self.buffer, self.length, base +% mid *% 12 +% 4)
+            if endChar < cp { lo = mid +% 1 } else { hi = mid }
+        }
+        if lo >= nGroups { return 0 }
+        let rec: u64 = base +% lo *% 12
+        let sc: u32 = BigEndian.readU32(self.buffer, self.length, rec)
+        let sg: u32 = BigEndian.readU32(self.buffer, self.length, rec +% 8)
+        cp < sc ? 0 : self.clampGlyph(sg +% (cp -% sc))
+    }
+
+    /// Maps a Unicode scalar value (`U+0000..U+10FFFF`) to a glyph index (`0` = `.notdef`).
+    pub fun glyphIndex(self, _ codePoint: u32) -> u32 {
+        if self.cmap12Offset != 0 { return self.lookupCmap12(codePoint) }
+        if self.cmap4Offset == 0 || codePoint > 0xFFFF { return 0 }
+        let segX2: u64 = BigEndian.readU16(self.buffer, self.length, self.cmap4Offset +% 6) as u64
+        let segCount: u64 = segX2 / 2
+        let ends: u64 = self.cmap4Offset +% 14
+        let starts: u64 = ends +% segX2 +% 2
+        let deltas: u64 = starts +% segX2
+        let ranges: u64 = deltas +% segX2
+        var lo: u64 = 0
+        var hi: u64 = segCount
+        for lo < hi limit 20 {
+            let mid: u64 = (lo +% hi) / 2
+            let e: u32 = BigEndian.readU16(self.buffer, self.length, ends +% mid *% 2)
+            if e < codePoint { lo = mid +% 1 } else { hi = mid }
+        }
+        if lo >= segCount { return 0 }
+        let start: u32 = BigEndian.readU16(self.buffer, self.length, starts +% lo *% 2)
+        if start > codePoint { return 0 }
+        let delta: u32 = BigEndian.readU16(self.buffer, self.length, deltas +% lo *% 2)
+        let ro: u32 = BigEndian.readU16(self.buffer, self.length, ranges +% lo *% 2)
+        if ro == 0 { return self.clampGlyph((codePoint +% delta) & 0xFFFF) }
+        let gOff: u64 = ranges +% lo *% 2 +% (ro as u64) +% ((codePoint -% start) as u64) *% 2
+        let g: u32 = BigEndian.readU16(self.buffer, self.length, gOff)
+        g == 0 ? 0 : self.clampGlyph((g +% delta) & 0xFFFF)
+    }
+
+    /// Horizontal advance width in font design units.
+    pub fun advance(self, _ glyphID: u32) -> u32 {
+        let i: u32 = glyphID < self.hMetricCount ? glyphID : (self.hMetricCount -% 1)
+        BigEndian.readU16(self.buffer, self.length, self.hmtxOffset +% (i as u64) *% 4)
+    }
+
+    /// Legacy `kern` format-0 horizontal kerning adjustment in font units (`0` if none).
+    pub fun kerning(self, left: u32, right: u32) -> i32 {
+        if self.kern0Offset == 0 { return 0 }
+        let nPairs: u64 = BigEndian.readU16(self.buffer, self.length, self.kern0Offset) as u64
+        let target: u32 = (left << 16) | (right & 0xFFFF)
+        let base: u64 = self.kern0Offset +% 8
+        var lo: u64 = 0
+        var hi: u64 = nPairs
+        for lo < hi limit 20 {
+            let mid: u64 = (lo +% hi) / 2
+            let pair: u32 = BigEndian.readU32(self.buffer, self.length, base +% mid *% 6)
+            if pair < target { lo = mid +% 1 } else { hi = mid }
+        }
+        if lo >= nPairs || BigEndian.readU32(self.buffer, self.length, base +% lo *% 6) != target { return 0 }
+        BigEndian.readI16(self.buffer, self.length, base +% lo *% 6 +% 4)
+    }
+
+    /// Returns `(glyfByteOffset << 32) | glyfByteLength` for `glyphID` (`0` if empty or non-TrueType).
+    pub fun glyphByteRange(self, _ glyphID: u32) -> u64 {
+        if self.locaOffset == 0 || self.glyfOffset == 0 || glyphID >= self.glyphCount { return 0 }
+        let g: u64 = glyphID as u64
+        let o0: u64 = self.locaIsLong
+        ? (BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4) as u64)
+        : ((BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2) as u64) *% 2)
+        let o1: u64 = self.locaIsLong
+        ? (BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4 +% 4) as u64)
+        : ((BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2 +% 2) as u64) *% 2)
+        if o1 <= o0 || o1 > self.glyfLength { return 0 }
+        ((self.glyfOffset +% o0) << 32) | ((o1 -% o0) & 0xFFFF_FFFF)
+    }
+
+    /// Glyph bounding box in font design units.
+    pub fun glyphBox(self, _ glyphID: u32) -> GlyphBox {
+        let range: u64 = self.glyphByteRange(glyphID)
+        if (range & 0xFFFF_FFFF) < 10 { return GlyphBox(xMin: 0, yMin: 0, xMax: 0, yMax: 0) }
+        let at: u64 = range >> 32
+        GlyphBox(
+            xMin: BigEndian.readI16(self.buffer, self.length, at +% 2),
+            yMin: BigEndian.readI16(self.buffer, self.length, at +% 4),
+            xMax: BigEndian.readI16(self.buffer, self.length, at +% 6),
+            yMax: BigEndian.readI16(self.buffer, self.length, at +% 8)
+        )
+    }
+}
+
+suite "Pure-al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
+    throws test "loads macOS SFNS.ttf via mmap and extracts OS/2 capHeight, xHeight, cmap12, and glyf boxes" {
+        let data: FontData = try FontCatalog.load(.system)
+        defer { data.release() }
+        let face: FontFace = try FontFace.parse(data)
+        let m: FontMetrics = face.metrics(fontSize: 24.0)
+        let gA: u32 = face.glyphIndex(65)
+        let gMul: u32 = face.glyphIndex(0x00D7)
+        let gDiv: u32 = face.glyphIndex(0x00F7)
+        let gEmDash: u32 = face.glyphIndex(0x2014)
+        face.unitsPerEm == 2048 && m.capHeight > 14.0 && m.xHeight > 10.0 && m.lineHeight > 24.0
+            && gA > 0 && gMul > 0 && gDiv > 0 && gEmDash > 0 && face.glyphBox(gA).width() > 800
+    }
+}

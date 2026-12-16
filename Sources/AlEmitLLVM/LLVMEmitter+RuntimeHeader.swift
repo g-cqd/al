@@ -20,6 +20,7 @@ extension LLVMEmitter {
         var needsTrap: Bool = false
         var needsAssume: Bool = false
         var needsThreadLocalSlot: Bool = false
+        var needsObjCResizeDelegate: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
         var needsObjC: Bool = false
         var overflowIntrinsics: Set<String> = []
@@ -121,11 +122,116 @@ extension LLVMEmitter {
         if reqs.needsAssume {
             out += "declare void @llvm.assume(i1 noundef)\n\n"
         }
-        if reqs.needsThreadLocalSlot {
-            out += "@__al_tls_context_slot = internal thread_local global i64 0, align 8\n\n"
-        }
+        if reqs.needsThreadLocalSlot { out += threadLocalSlotIR }
+        if reqs.needsObjCResizeDelegate { out += objcResizeDelegateIR }
         return out
     }
+
+    private static let threadLocalSlotIR: String = """
+        @__al_tls_key = internal global i64 0, align 8
+        @__al_tls_state = internal global i32 0, align 4
+        declare i32 @pthread_key_create(ptr, ptr) nounwind
+        declare ptr @pthread_getspecific(i64) nounwind
+        declare i32 @pthread_setspecific(i64, ptr) nounwind
+
+        define internal i64 @__al_tls_ensure_key() nounwind {
+        entry:
+          %st = load atomic i32, ptr @__al_tls_state acquire, align 4
+          %ready = icmp eq i32 %st, 2
+          br i1 %ready, label %done, label %init
+        init:
+          %cas = cmpxchg ptr @__al_tls_state, i32 0, i32 1 seq_cst acquire
+          %won = extractvalue { i32, i1 } %cas, 1
+          br i1 %won, label %create, label %spin
+        create:
+          %rc = call i32 @pthread_key_create(ptr @__al_tls_key, ptr null)
+          store atomic i32 2, ptr @__al_tls_state release, align 4
+          br label %done
+        spin:
+          %s2 = load atomic i32, ptr @__al_tls_state acquire, align 4
+          %ok2 = icmp eq i32 %s2, 2
+          br i1 %ok2, label %done, label %spin
+        done:
+          %k = load i64, ptr @__al_tls_key, align 8
+          ret i64 %k
+        }
+
+        define internal i64 @__al_tls_get() nounwind {
+          %k = call i64 @__al_tls_ensure_key()
+          %p = call ptr @pthread_getspecific(i64 %k)
+          %v = ptrtoint ptr %p to i64
+          ret i64 %v
+        }
+
+        define internal void @__al_tls_set(i64 %v) nounwind {
+          %k = call i64 @__al_tls_ensure_key()
+          %p = inttoptr i64 %v to ptr
+          %rc = call i32 @pthread_setspecific(i64 %k, ptr %p)
+          ret void
+        }
+
+
+        """
+
+    private static let objcResizeDelegateIR: String = """
+        @__al_resize_fn = internal global ptr null, align 8
+        @__al_resize_env = internal global ptr null, align 8
+        @__al_resize_cls_name = private unnamed_addr constant [23 x i8] c"AlWindowResizeDelegate\\00"
+        @__al_resize_sel_name = private unnamed_addr constant [17 x i8] c"windowDidResize:\\00"
+        @__al_resize_sig = private unnamed_addr constant [5 x i8] c"v@:@\\00"
+        @__al_resize_nsobj = private unnamed_addr constant [9 x i8] c"NSObject\\00"
+        @__al_resize_alloc_sel = private unnamed_addr constant [6 x i8] c"alloc\\00"
+        @__al_resize_init_sel = private unnamed_addr constant [5 x i8] c"init\\00"
+        @__al_resize_setdel_sel = private unnamed_addr constant [13 x i8] c"setDelegate:\\00"
+        @__al_resize_send_sel = private unnamed_addr constant [11 x i8] c"sendEvent:\\00"
+        declare ptr @objc_allocateClassPair(ptr, ptr, i64) nounwind
+        declare i1 @class_addMethod(ptr, ptr, ptr, ptr) nounwind
+        declare void @objc_registerClassPair(ptr) nounwind
+
+        define internal void @__al_objc_window_did_resize(ptr %self, ptr %cmd, ptr %notif) nounwind {
+        entry:
+          %fn = load ptr, ptr @__al_resize_fn, align 8
+          %ok = icmp ne ptr %fn, null
+          br i1 %ok, label %call_cb, label %done
+        call_cb:
+          %env = load ptr, ptr @__al_resize_env, align 8
+          call void %fn(ptr %env)
+          br label %done
+        done:
+          ret void
+        }
+
+        define internal i64 @__al_attach_resize_delegate(ptr %nsWindow) nounwind {
+        entry:
+          %existing = call ptr @objc_getClass(ptr @__al_resize_cls_name)
+          %has = icmp ne ptr %existing, null
+          br i1 %has, label %inst, label %make_cls
+        make_cls:
+          %base = call ptr @objc_getClass(ptr @__al_resize_nsobj)
+          %new_cls = call ptr @objc_allocateClassPair(ptr %base, ptr @__al_resize_cls_name, i64 0)
+          %ok_cls = icmp ne ptr %new_cls, null
+          br i1 %ok_cls, label %reg_cls, label %fail
+        reg_cls:
+          %rsel = call ptr @sel_registerName(ptr @__al_resize_sel_name)
+          %added = call i1 @class_addMethod(ptr %new_cls, ptr %rsel, ptr @__al_objc_window_did_resize, ptr @__al_resize_sig)
+          call void @objc_registerClassPair(ptr %new_cls)
+          br label %inst
+        inst:
+          %cls = phi ptr [ %existing, %entry ], [ %new_cls, %reg_cls ]
+          %s_alloc = call ptr @sel_registerName(ptr @__al_resize_alloc_sel)
+          %raw = call ptr (ptr, ptr) @objc_msgSend(ptr %cls, ptr %s_alloc)
+          %s_init = call ptr @sel_registerName(ptr @__al_resize_init_sel)
+          %del = call ptr (ptr, ptr) @objc_msgSend(ptr %raw, ptr %s_init)
+          %s_set = call ptr @sel_registerName(ptr @__al_resize_setdel_sel)
+          call void (ptr, ptr, ptr) @objc_msgSend(ptr %nsWindow, ptr %s_set, ptr %del)
+          %res = ptrtoint ptr %del to i64
+          ret i64 %res
+        fail:
+          ret i64 0
+        }
+
+
+        """
 
     /// Intercepts type-level runtime & timing-safety intrinsics (`ConstantTime`, `ObjC`, `HeapBuf`, `Semaphore`, `TaskGroup`).
     static func tryEmitTypeRuntimeCall(

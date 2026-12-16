@@ -6,6 +6,7 @@
 mod al.std.ui.arena
 
 use al.std.ui.float_math
+use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.render
 
@@ -110,6 +111,10 @@ pub struct UIColumn {
     pub fun clipX() -> u64 { 30 }
     /// Intersected clip-rect Y0 (`f32`).
     pub fun clipY() -> u64 { 31 }
+    /// Letter-spacing / tracking (`f32`).
+    pub fun tracking() -> u64 { 32 }
+    /// Extra line spacing (`f32`).
+    pub fun lineSpacing() -> u64 { 33 }
 }
 
 /// Linear flat SoA arena holding the active declarative UI tree, inline text buffer, and interaction state.
@@ -126,8 +131,8 @@ pub linear struct UIScene {
     pub init(capacity: u32 = 512, textCapacity: u32 = 16_384) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 65_536 ? 65_536 : capacity)
         let tCap: u32 = textCapacity < 256 ? 256 : (textCapacity > 1_048_576 ? 1_048_576 : textCapacity)
-        let hdr: u64 = allocateZeroed(16, stride: 8)
-        let cols: u64 = allocateZeroed((cap as u64) * 32, stride: 4)
+        let hdr: u64 = allocateZeroed(20, stride: 8)
+        let cols: u64 = allocateZeroed((cap as u64) * 34, stride: 4)
         let cHi: u64 = allocateZeroed((cap as u64) * 2, stride: 4)
         let txt: u64 = allocateZeroed(tCap as u64, stride: 1)
         let stk: u64 = allocateZeroed(256, stride: 4)
@@ -139,13 +144,8 @@ pub linear struct UIScene {
         UnsafeRawBuffer.store<u64>(hdr, at: 5, tCap as u64)
         UnsafeRawBuffer.store<u64>(hdr, at: 9, 1)
         Self(
-            header: hdr,
-            columns: cols,
-            clipsHi: cHi,
-            textBuffer: txt,
-            stackBuffer: stk,
-            capacity: cap,
-            textCapacity: tCap
+            header: hdr, columns: cols, clipsHi: cHi, textBuffer: txt, stackBuffer: stk,
+            capacity: cap, textCapacity: tCap
         )
     }
 
@@ -173,6 +173,18 @@ pub linear struct UIScene {
     /// Current frame generation counter (monotonically increments on every `renderScene`).
     pub fun generation(self) -> u32 {
         self.header == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.header, at: 9) as u32)
+    }
+
+    /// Attaches a dynamic Retina `FontAtlas` (`backingScale` = 2.0 on Retina for 1:1 physical pixels).
+    pub fun setFontAtlas(self, _ atlas: FontAtlas, backingScale: f32 = 2.0) {
+        if self.header == 0 { return }
+        let s: f32 = FloatMath.clamp(FloatMath.sanitize(backingScale, fallback: 2.0), lower: 1.0, upper: 4.0)
+        UnsafeRawBuffer.store<u64>(self.header, at: 14, atlas.headerAddress())
+        UnsafeRawBuffer.store<f32>(self.header, at: 30, s)
+        UnsafeRawBuffer.store<f32>(self.header, at: 31, atlas.ascentRatio)
+        UnsafeRawBuffer.store<f32>(self.header, at: 32, atlas.descentRatio)
+        UnsafeRawBuffer.store<f32>(self.header, at: 33, atlas.lineHeightRatio)
+        UnsafeRawBuffer.store<f32>(self.header, at: 34, atlas.capHeightRatio)
     }
 
     /// Sets the current interactive pointer state (`hoveredID`, `pressedID`, `triggeredID`) for the frame.
@@ -217,7 +229,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return 0 }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 32 { return 0 }
+        if (index as u64) >= cap || col >= 34 { return 0 }
         UnsafeRawBuffer.load<u32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64))
     }
 
@@ -226,7 +238,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 32 { return }
+        if (index as u64) >= cap || col >= 34 { return }
         UnsafeRawBuffer.store<u32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64), value)
     }
 
@@ -235,7 +247,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return 0.0 }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 32 { return 0.0 }
+        if (index as u64) >= cap || col >= 34 { return 0.0 }
         UnsafeRawBuffer.load<f32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64))
     }
 
@@ -244,7 +256,7 @@ pub struct UISceneStore {
     spec { effects unsafe } {
         if header == 0 { return }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        if (index as u64) >= cap || col >= 32 { return }
+        if (index as u64) >= cap || col >= 34 { return }
         UnsafeRawBuffer.store<f32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64), value)
     }
 
@@ -277,7 +289,7 @@ pub struct UISceneStore {
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         let cols: u64 = UnsafeRawBuffer.load<u64>(header, at: 0)
         let idx: u64 = index as u64
-        for col in 0..32 { UnsafeRawBuffer.store<u32>(cols, at: (col as u64) * cap + idx, 0) }
+        for col in 0..34 { UnsafeRawBuffer.store<u32>(cols, at: (col as u64) * cap + idx, 0) }
         UISceneStore.storeU32(header, index, UIColumn.kind(), kind)
         UISceneStore.storeU32(header, index, UIColumn.parent(), parent)
         UISceneStore.storeU32(header, index, UIColumn.firstChild(), 0xFFFF_FFFF)

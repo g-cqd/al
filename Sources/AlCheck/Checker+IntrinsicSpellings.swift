@@ -134,10 +134,10 @@ extension Checker {
 extension Checker {
     /// The Objective-C bridge intrinsics the code generator implements.
     static let objcIntrinsics: Set<String> = [
-        "autorelease_pop", "autorelease_push", "cls", "compile_library", "dispatch_1d", "dispatch_2d", "load_f32",
-        "load_u32", "metal_device", "msg0", "msg1", "msg2", "msg3", "msg4", "msg_f64_0", "msg_f64_1", "msg_point0",
-        "msg_rect0", "msg_rect3", "nsstring", "set_bytes_u32", "store_f32", "store_u32", "void0", "void1", "void2",
-        "void3", "void_f64_1", "void_f64_2", "void_f64_4"
+        "attach_resize_delegate", "autorelease_pop", "autorelease_push", "cls", "compile_library", "dispatch_1d",
+        "dispatch_2d", "load_f32", "load_u32", "metal_device", "msg0", "msg1", "msg2", "msg3", "msg4", "msg_f64_0",
+        "msg_f64_1", "msg_point0", "msg_rect0", "msg_rect3", "nsstring", "send_event_with_resize", "set_bytes_u32",
+        "store_f32", "store_u32", "void0", "void1", "void2", "void3", "void_f64_1", "void_f64_2", "void_f64_4"
     ]
 
     /// `select_u32(c, a, b)` / `select_u64(c, a, b)`: the condition is a `bool` and both operands fit the select's

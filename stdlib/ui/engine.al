@@ -6,7 +6,9 @@ mod al.std.ui.engine
 
 use al.std.ui.arena
 use al.std.ui.float_math
+use al.std.ui.font_raster
 use al.std.ui.geometry
+use al.std.ui.text_layout
 
 /// Bounded iterative layout and clip-intersection engine for `UIScene`.
 pub struct UISceneLayout {
@@ -27,6 +29,45 @@ pub struct UISceneLayout {
         align == 1 ? (slack * 0.5) : (align == 2 ? slack : 0.0)
     }
 
+    private fun measureTextSize(_ header: u64, _ idx: u32) -> Size
+    spec { effects unsafe } {
+        let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
+        if len == 0 { return Size(width: 0.0, height: 0.0) }
+        let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
+        let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
+        if atlasHdr == 0 {
+            return Size(width: ((len as f32) * 6.0 - 1.0) * sc, height: 7.0 * sc)
+        }
+        let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0
+        let pt: f32 = hasPt ? sc : (sc * 9.0)
+        let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
+        let invScale: f32 = 1.0 / bScale
+        let pxSize: u32 = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
+        let track: f32 = UISceneStore.loadF32(header, idx, UIColumn.tracking())
+        let extraLead: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing())
+        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
+        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let lim: u32 = off + len <= tCap ? (off + len) : tCap
+        var cur: u32 = off
+        var prevCP: u32 = 0
+        var advSum: f32 = 0.0
+        for cur < lim limit 256 {
+            let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, lim)
+            if dec.byteLength == 0 { break }
+            if prevCP != 0 {
+                let k: f32 = FontAtlasStore.kerningPoints(atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: pt)
+                advSum = advSum + k + track
+            }
+            let g: BakedGlyph = FontAtlasStore.ensure(atlasHdr, dec.codePoint, pixelSize: pxSize)
+            advSum = advSum + g.advance * invScale
+            prevCP = dec.codePoint
+            cur += dec.byteLength
+        }
+        let lhRatio: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 33), 1.0)
+        Size(width: FloatMath.max(advSum, 0.0), height: FloatMath.max(pt * lhRatio + extraLead, pt))
+    }
+
     private fun measureNode(_ header: u64, _ idx: u32)
     spec { effects unsafe } {
         if UISceneLayout.isHidden(header, idx) {
@@ -38,12 +79,9 @@ pub struct UISceneLayout {
         var w: f32 = 0.0
         var h: f32 = 0.0
         if kind == UINodeKind.text() || kind == UINodeKind.button() {
-            let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
-            let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
-            if len > 0 {
-                w = ((len as f32) * 6.0 - 1.0) * sc
-                h = 7.0 * sc
-            }
+            let ts: Size = UISceneLayout.measureTextSize(header, idx)
+            w = ts.width
+            h = ts.height
         }
         if kind <= UINodeKind.card() {
             let res: Size = UISceneLayout.measureChildren(header, idx, kind: kind)
@@ -85,7 +123,7 @@ pub struct UISceneLayout {
             if next <= child && next != 0xFFFF_FFFF { break }
             child = next
         }
-        if kind == UINodeKind.vStack() { return Size(width: maxCross, height: sumMain) }
+        if kind == UINodeKind.vStack() || kind == UINodeKind.card() { return Size(width: maxCross, height: sumMain) }
         if kind == UINodeKind.hStack() { return Size(width: sumMain, height: maxCross) }
         Size(width: maxW, height: maxH)
     }
@@ -214,6 +252,11 @@ pub struct UISceneLayout {
         var x1: f32 = rootW
         var y1: f32 = rootH
         if parent != 0xFFFF_FFFF && parent < idx {
+            let pFlags: u32 = UISceneStore.loadU32(header, parent, UIColumn.flags()) & 18
+            if pFlags != 0 {
+                let cFlags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags())
+                UISceneStore.storeU32(header, idx, UIColumn.flags(), cFlags | pFlags)
+            }
             x0 = UISceneStore.loadF32(header, parent, UIColumn.clipX())
             y0 = UISceneStore.loadF32(header, parent, UIColumn.clipY())
             x1 = UnsafeRawBuffer.load<f32>(cHi, at: (parent as u64) * 2)
@@ -269,7 +312,7 @@ pub struct UIScenePlacer {
             x: fx + ph, y: fy + pv, width: FloatMath.max(fw - 2.0 * ph, 0.0), height: FloatMath.max(fh - 2.0 * pv, 0.0)
         )
         let kind: u32 = UISceneStore.loadU32(header, i, UIColumn.kind())
-        if kind == UINodeKind.vStack() {
+        if kind == UINodeKind.vStack() || kind == UINodeKind.card() {
             UISceneLayout.placeStack(header, i, inner: inner, horizontal: false)
         } else if kind == UINodeKind.hStack() {
             UISceneLayout.placeStack(header, i, inner: inner, horizontal: true)

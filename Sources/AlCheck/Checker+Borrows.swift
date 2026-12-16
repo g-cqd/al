@@ -126,7 +126,7 @@ extension Checker {
                 case "load_f32": return .f32
                 case "msg_f64_0": return .f64
                 case "void0", "void1", "void2", "void3", "void_f64_1", "void_f64_2", "void_f64_4",
-                    "msg_point0", "msg_rect0", "autorelease_pop",
+                    "msg_point0", "msg_rect0", "autorelease_pop", "send_event_with_resize",
                     "set_bytes_u32", "dispatch_1d", "dispatch_2d", "store_u32", "store_f32":
                     return .void
                 default: return .u64

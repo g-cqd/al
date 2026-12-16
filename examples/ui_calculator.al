@@ -1,17 +1,20 @@
-/// Native macOS Metal-rendered Calculator written in 100% pure `al` using the SwiftUI-ergonomic
-/// declarative UI DSL (`al.std.ui.dsl` — `VStack`, `HStack`, `Text`, `TextBytes`, `Button`, `Spacer`,
-/// fluent `.padding` / `.flex` / `.frame` / `.background` / `.border` / `.shadow`, ZERO manual pixel math!).
+/// Native macOS Metal-rendered Calculator written in 100% pure `al`:
+/// - SwiftUI-ergonomic declarative UI DSL (`VStack`, `HStack`, `Text`, `TextBytes`, `Button`, `Spacer`).
+/// - Pure-`al` CoreFont / TrueType engine (`mmap` zero-copy `SFNS.ttf`, exact 1:1 Retina pixel R8
+///   dynamic glyph cache, OpenType `GPOS` kerning, perceptual gamma stem contrast, optical cap-height
+///   button centering, and real math Unicode `±`, `÷`, `×`, `−`).
+/// - Instantaneous 120 Hz live window resize via AppKit `NSWindowDelegate` (`windowDidResize:`).
 ///
 /// Build and run:
 ///   `al run examples/ui_calculator.al`
-///
-/// Supports mouse (hover + press + release-inside-button click) AND full keyboard:
-///   `0-9`, `.`, `+`, `-`, `*`/`x`, `/`, `Enter`/`=`, `Backspace`, `C`/`Esc` (AC), `Cmd+Q`/`Cmd+W` (Quit).
 mod examples.ui_calculator
 
 use al.std.ui.animation
 use al.std.ui.arena
 use al.std.ui.dsl
+use al.std.ui.font
+use al.std.ui.font_io
+use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.input
 use al.std.ui.paint
@@ -22,22 +25,24 @@ use examples.calc_engine
 
 private fun opSymbol(_ op: u32) -> Str {
     if op == 1 { return "+" }
-    if op == 2 { return "-" }
-    if op == 3 { return "X" }
-    if op == 4 { return "/" }
+    if op == 2 { return "−" }
+    if op == 3 { return "×" }
+    if op == 4 { return "÷" }
     ""
 }
 
 private fun digitButton(_ label: Str, action: i32, flex: f32, mut engine: CalcEngine) {
-    let btn: View = Button(label, scale: 2.8) { engine.press(action) }
+    let btn: View = Button(label) { engine.press(action) }
+        .font(size: 26.0)
         .frame(width: 0.0)
         .flex(flex)
         .interactiveBackground(base: 0x2A2E_3BFF, hover: 0x383D_4EFF, press: 0x4E55_6BFF, cornerRadius: 18.0)
     let _b: View = btn.border(btn.isHovered() ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
 }
 
-private fun utilButton(_ label: Str, scale: f32, action: i32, mut engine: CalcEngine) {
-    let btn: View = Button(label, scale: scale) { engine.press(action) }
+private fun utilButton(_ label: Str, size: f32, action: i32, mut engine: CalcEngine) {
+    let btn: View = Button(label) { engine.press(action) }
+        .font(size: size)
         .frame(width: 0.0)
         .flex(1.0)
         .interactiveBackground(base: 0x5054_62FF, hover: 0x666B_7DFF, press: 0x848A_9EFF, cornerRadius: 18.0)
@@ -46,10 +51,11 @@ private fun utilButton(_ label: Str, scale: f32, action: i32, mut engine: CalcEn
 
 private fun opButton(_ label: Str, opCode: u32, action: i32, mut engine: CalcEngine, mut pulse: Spring) {
     let active: bool = opCode != 0 && engine.pendingOp == opCode && !engine.entering
-    let btn: View = Button(label, scale: 2.8) {
+    let btn: View = Button(label) {
         engine.press(action)
         if action == 15 { pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 1.0, to: 0.0) }
     }
+        .font(size: 28.0)
         .frame(width: 0.0)
         .flex(1.0)
     let styled: View = active
@@ -70,55 +76,56 @@ private fun displayBezel(engine: CalcEngine, glow: f32) {
         minFrac: engine.entering ? engine.fracDigits : 0,
         mut valBuf
     )
-    let valScale: f32 = valN <= 8 ? 5.0 : (valN <= 11 ? 3.8 : 2.9)
+    let valPt: f32 = valN <= 8 ? 50.0 : (valN <= 11 ? 38.0 : 28.0)
 
-    VStack(spacing: 6.0) {
+    VStack(spacing: 4.0) {
         HStack(spacing: 6.0) {
             if engine.pendingOp != 0 {
                 Spacer()
-                TextBytes(subBuf, count: subN, scale: 2.0).foregroundColor(0x8E99_B8FF)
-                Text(opSymbol(engine.pendingOp), scale: 2.0).foregroundColor(0xFF9F_0AFF)
+                TextBytes(subBuf, count: subN).font(size: 18.0).foregroundColor(0x8E99_B8FF)
+                Text(opSymbol(engine.pendingOp)).font(size: 18.0).foregroundColor(0xFF9F_0AFF)
             } else {
-                Text("AL CALCULATOR", scale: 1.5).foregroundColor(0x5A64_80FF)
+                Text("al Calculator — SF Pro").font(size: 13.0).tracking(0.2).foregroundColor(0x6C77_96FF)
                 Spacer()
             }
-        }.frame(height: 22.0)
+        }.frame(height: 24.0)
         Spacer()
-        TextBytes(valBuf, count: valN, scale: valScale)
+        TextBytes(valBuf, count: valN)
+            .font(size: valPt)
+            .tracking(-0.8)
             .alignment(.trailing)
             .foregroundColor(engine.hasError ? 0xFF45_3AFF : 0xFFFF_FFFF)
     }
-        .padding(horizontal: 16.0, vertical: 14.0)
-        .frame(height: 138.0)
+        .padding(horizontal: 18.0, vertical: 14.0)
+        .frame(height: 142.0)
         .gradientBackground(top: 0x1619_24FF, bottom: 0x1013_1BFF, cornerRadius: 22.0)
         .border(glow > 0.15 ? 0xFF9F_0A88 : 0xFFFF_FF22, width: 1.25)
         .shadow(radius: 16.0)
 }
 
-/// Declarative SwiftUI-style calculator body: zero manual pixel coordinates!
 private fun calculatorBody(mut engine: CalcEngine, mut pulse: Spring, glow: f32) {
     VStack(spacing: 10.0) {
         displayBezel(engine: engine, glow: glow)
 
         HStack(spacing: 10.0) {
-            utilButton(engine.entering ? "C" : "AC", scale: 2.6, action: 16, mut engine)
-            utilButton("+/-", scale: 2.0, action: 17, mut engine)
-            utilButton("%", scale: 2.6, action: 18, mut engine)
-            opButton("/", opCode: 4, action: 14, mut engine, mut pulse)
+            utilButton(engine.entering ? "C" : "AC", size: 22.0, action: 16, mut engine)
+            utilButton("±", size: 24.0, action: 17, mut engine)
+            utilButton("%", size: 22.0, action: 18, mut engine)
+            opButton("÷", opCode: 4, action: 14, mut engine, mut pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
             digitButton("7", action: 7, flex: 1.0, mut engine)
             digitButton("8", action: 8, flex: 1.0, mut engine)
             digitButton("9", action: 9, flex: 1.0, mut engine)
-            opButton("X", opCode: 3, action: 13, mut engine, mut pulse)
+            opButton("×", opCode: 3, action: 13, mut engine, mut pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
             digitButton("4", action: 4, flex: 1.0, mut engine)
             digitButton("5", action: 5, flex: 1.0, mut engine)
             digitButton("6", action: 6, flex: 1.0, mut engine)
-            opButton("-", opCode: 2, action: 12, mut engine, mut pulse)
+            opButton("−", opCode: 2, action: 12, mut engine, mut pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
@@ -187,17 +194,52 @@ private fun handleEvent(
     true
 }
 
+private fun drawFrame(
+    _ window: NativeWindow,
+    _ scene: UIScene,
+    _ displayList: DisplayList,
+    _ fontAtlas: FontAtlas,
+    mut engine: CalcEngine,
+    mut pulse: Spring,
+    hoveredID: u32,
+    pressedID: u32,
+    mut triggeredID: u32,
+    glow: f32
+) {
+    let size: Size = window.contentSize()
+    scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
+    scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
+    let _n1: u32 = renderScene(scene) { calculatorBody(mut engine, mut pulse, glow: glow) }
+    if triggeredID != 0 {
+        triggeredID = 0
+        scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
+        let _n2: u32 = renderScene(scene) { calculatorBody(mut engine, mut pulse, glow: glow) }
+    }
+    let _laid: u32 = UISceneEngine.layout(scene, size: size)
+    let _drawn: u32 = UISceneEngine.paint(scene, displayList, size: size)
+    window.syncFontAtlas(fontAtlas)
+    let _ok: bool = window.present(displayList)
+}
+
 pub fun main() -> i32
 spec { effects io<window> } {
     let window: NativeWindow = NativeWindow.open(title: "al Calculator", width: 340.0, height: 540.0)
     let scene: UIScene = UIScene(capacity: 256)
-    let displayList: DisplayList = DisplayList(capacity: 512)
+    let displayList: DisplayList = DisplayList(capacity: 1024)
     defer {
         displayList.release()
         scene.release()
         window.close()
     }
     if !window.isValid() { return 1 }
+
+    let fontData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
+    defer { fontData.release() }
+    let fontFace: FontFace = do { try FontFace.parse(fontData) } catch _ { return 1 }
+    let fontAtlas: FontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
+    defer { fontAtlas.release() }
+    let _fontReady: bool = window.setFontAtlas(fontAtlas)
+    scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
 
     var engine: CalcEngine = CalcEngine()
     var pulse: Spring = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 0.0, to: 0.0)
@@ -209,35 +251,27 @@ spec { effects io<window> } {
 
     for running && window.isOpen() limit 3_600_000 {
         let animating: bool = !pulse.isSettled(tolerance: 0.002)
-        var event: UIEvent = window.waitEvent(timeoutSeconds: animating ? 0.008 : 0.25)
+        var event: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
+            drawFrame(
+                window, scene, displayList, fontAtlas,
+                mut engine, mut pulse, hoveredID: hoveredID, pressedID: pressedID, mut triggeredID, glow: 0.0
+            )
+        }
         for _ in 0..32 {
             if event.kind == EventKind.none() { break }
             needsDraw = true
             running = handleEvent(
-                event: event,
-                scene: scene,
-                mut engine,
-                mut pulse,
-                mut hoveredID,
-                mut pressedID,
-                mut triggeredID
+                event: event, scene: scene, mut engine, mut pulse, mut hoveredID, mut pressedID, mut triggeredID
             )
             if !running { break }
             event = window.pollEvent()
         }
         if animating || needsDraw {
             let glow: f32 = pulse.step(deltaTime: 0.016)
-            let size: Size = window.contentSize()
-            scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
-            let _n1: u32 = renderScene(scene) { calculatorBody(mut engine, mut pulse, glow: glow) }
-            if triggeredID != 0 {
-                triggeredID = 0
-                scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
-                let _n2: u32 = renderScene(scene) { calculatorBody(mut engine, mut pulse, glow: glow) }
-            }
-            let _laid: u32 = UISceneEngine.layout(scene, size: size)
-            let _drawn: u32 = UISceneEngine.paint(scene, displayList, size: size)
-            let _ok: bool = window.present(displayList)
+            drawFrame(
+                window, scene, displayList, fontAtlas,
+                mut engine, mut pulse, hoveredID: hoveredID, pressedID: pressedID, mut triggeredID, glow: glow
+            )
             needsDraw = false
         }
     }
