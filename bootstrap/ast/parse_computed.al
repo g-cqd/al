@@ -130,6 +130,44 @@ pub struct AstComputedParser {
         AstComputedParser.push(mut members, at: AstComputedParser.push(mut members, at: n, getter), setter)
     }
 
+    private fun sameText(_ src: Span<u8>, _ tokens: Span<u64>, _ a: u32, _ b: u32) -> bool {
+        if (a as usize) >= tokens.count || (b as usize) >= tokens.count { return false }
+        let ta: u64 = tokens[a as usize]
+        let tb: u64 = tokens[b as usize]
+        let n: usize = tokenLength(ta)
+        if n != tokenLength(tb) { return false }
+        let oa: usize = tokenOffset(ta)
+        let ob: usize = tokenOffset(tb)
+        if oa +% n > src.count || ob +% n > src.count { return false }
+        for i in 0..n { if src[oa +% i] != src[ob +% i] { return false } }
+        true
+    }
+
+    private fun accessorKind(_ ast: Span<u32>, _ node: u32) -> u32 {
+        if AstArena.nodeKind(ast, node) != AstKind.funDeclaration() { return 0 }
+        (AstArena.nodeAux(ast, node) & 0x6000) != 0 ? (AstArena.nodeAux(ast, node) & 0x6000) : 1
+    }
+
+    /// Returns `true` iff members `i` and `j` clash: an accessor sharing its name with a method (as Stage-0 rejects), or
+    /// two getters / two setters of the same name (one getter plus one setter of a property is the only allowed pair).
+    private fun clashes(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ members: Span<u32>, i: usize, j: usize) -> bool {
+        let ki: u32 = AstComputedParser.accessorKind(ast, members[i])
+        let kj: u32 = AstComputedParser.accessorKind(ast, members[j])
+        if ki <= 1 || kj == 0 { return false }
+        if !AstComputedParser.sameText(src, tokens, AstArena.nodeToken(ast, members[i]), AstArena.nodeToken(ast, members[j])) { return false }
+        kj == 1 || kj == ki
+    }
+
+    /// Rejects a computed property that shares its name with a method, or is declared twice, in the same type.
+    pub fun rejectAccessorClashes(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ members: Span<u32>, count: usize, mut st: Span<u32>) {
+        let n: usize = count <= members.count ? count : members.count
+        for i in 0..n {
+            for j in 0..n {
+                if i != j && AstComputedParser.clashes(src, tokens, ast, members, i: i, j: j) { AstArena.fail(mut st) }
+            }
+        }
+    }
+
     /// Parses `[pub|private] var name: T { ... }` at the cursor, appending the getter (and setter) to `members`.
     pub fun parseInstance(
         _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>,
@@ -151,8 +189,8 @@ pub struct AstComputedParser {
         AstComputedParser.push(mut members, at: n, getter)
     }
 
-    /// Parses `static var name: T { ... }` (cursor at `var`, after `static`) into a receiver-less getter.
-    /// Stored `static var name = ...`, a missing body, and `get`/`set` accessor lists are rejected.
+    /// Parses `static var name: T { ... }` / `{ get { ... } }` (cursor at `var`, after `static`) into a receiver-less
+    /// getter. Stored `static var name = ...`, a missing body, and a `set` accessor are rejected.
     pub fun parseStatic(
         _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, flags: u32
     ) -> u32 {
@@ -164,10 +202,33 @@ pub struct AstComputedParser {
         }
         let _colon: u32 = AstArena.bump(tokens, mut st)
         let typeNode: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
-        if tokenKind(AstArena.cur(tokens, st)) != 33 || AstComputedParser.isAccessorList(src, tokens, st) {
+        if tokenKind(AstArena.cur(tokens, st)) != 33 {
             AstArena.fail(mut st)
             return 0
         }
-        AstComputedParser.parseGetter(src, tokens, mut ast, mut extra, mut st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: true)
+        if !AstComputedParser.isAccessorList(src, tokens, st) {
+            return AstComputedParser.parseGetter(src, tokens, mut ast, mut extra, mut st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: varToken, isStatic: true)
+        }
+        AstComputedParser.parseStaticGetOnly(src, tokens, mut ast, mut extra, mut st, nameToken: nameToken, typeNode: typeNode, flags: flags)
+    }
+
+    /// Parses `{ get { ... } }` for a `static var` (a type property has no storage to set, so `set` is rejected).
+    private fun parseStaticGetOnly(
+        _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>,
+        nameToken: u32, typeNode: u32, flags: u32
+    ) -> u32 {
+        let _lb: u32 = AstArena.bump(tokens, mut st)
+        let getTok: u32 = AstArena.bump(tokens, mut st)
+        if !AstComputedParser.isGetWord(src, tokens[getTok as usize]) || tokenKind(AstArena.cur(tokens, st)) != 33 {
+            AstArena.fail(mut st)
+            return 0
+        }
+        let getter: u32 = AstComputedParser.parseGetter(src, tokens, mut ast, mut extra, mut st, nameToken: nameToken, typeNode: typeNode, flags: flags, keywordToken: getTok, isStatic: true)
+        if tokenKind(AstArena.cur(tokens, st)) != 34 {
+            AstArena.fail(mut st)
+            return 0
+        }
+        let _rb: u32 = AstArena.bump(tokens, mut st)
+        getter
     }
 }

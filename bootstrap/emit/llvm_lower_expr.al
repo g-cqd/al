@@ -440,6 +440,9 @@ pub struct LlvmExprLower {
         if baseN == 0 { return LlvmExprLower.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: mtok, mut ir, mut bst, mut cpool) }
         let btok: u32 = LlvmExprLower.resolveSelfType(src, tokens, bst, tok: AstArena.nodeToken(ast, baseN))
         if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: AstArena.nodeToken(ast, baseN)) {
+            let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: btok), nameToken: mtok, isStatic: true)
+            let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
+            if sg != 0xFFFF_FFFF { return LlvmComputedOps.emitStaticGetter(mut ir, mut bst, mut cpool, syms, sym: sg, key: sgKey) }
             let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: btok, nameToken: mtok))
             if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 { return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64) }
             if LlvmExprLower.isZeroArgTypeValue(syms, es) {
@@ -455,10 +458,10 @@ pub struct LlvmExprLower {
         LlvmExprLower.lowerMemberValue(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, mut ir, mut bst)
     }
 
-    /// `Type.name` evaluated by a 0-argument call: a `static let` constant or a `static var` computed getter.
+    /// `Type.name` evaluated by a 0-argument call to a `static let` constant.
     private fun isZeroArgTypeValue(_ syms: Span<u64>, _ es: u32) -> bool {
         if es == 0xFFFF_FFFF { return false }
-        SemaTable.symbolIsConstant(syms, es) || (SemaTable.symbolIsComputedGetter(syms, es) && SemaTable.symbolParameterCount(syms, es) == 0)
+        SemaTable.symbolIsConstant(syms, es)
     }
 
     /// Bases whose members are built in (`LlvmTy`/`LlvmOp`/`LlvmVal` values and spans), never computed properties.
@@ -472,9 +475,11 @@ pub struct LlvmExprLower {
         let none: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType())
         if LlvmExprLower.isBuiltinMemberBase(base.ty.id) { return none }
         let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
-        let key: u64 = otok != 0xFFFF_FFFF
-            ? SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok)
-            : SemaTable.qualHashFromPrefix(LlvmExprLower.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0), src, tokens, nameToken: mtok)
+        let prefix: u64 = otok != 0xFFFF_FFFF
+            ? SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok)
+            : LlvmExprLower.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0)
+        if prefix == 0 { return none }
+        let key: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: prefix, nameToken: mtok, isStatic: false)
         let sym: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: key)
         if sym == 0xFFFF_FFFF { return none }
         LlvmComputedOps.emitGetter(mut ir, mut bst, mut cpool, syms, sym: sym, key: key, recv: base)
@@ -774,6 +779,7 @@ pub struct LlvmExprLower {
             if fs == 0xFFFF_FFFF { return false }
             totalOff = totalOff +% SemaTable.symbolParameterCount(syms, fs)
             lastWid = SemaTable.symbolFieldWordWidth(syms, fs)
+            info[3] = fs
             if step > 0 {
                 prefH = SemaTable.symbolReturnOwnerHash(syms, fs)
                 if prefH == 0 { return false }
@@ -782,6 +788,59 @@ pub struct LlvmExprLower {
         info[0] = rootTok
         info[1] = totalOff
         info[2] = lastWid
+        true
+    }
+
+    /// Lowers `root.a.b = v` / `op=` on a stored field reached through nested value-struct fields: the field's word range
+    /// is replaced inside the root object, then the root is stored back (fails closed when the chain can't be resolved).
+    pub fun lowerNestedFieldAssign(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        lhs: u32, ak: u32, v: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>
+    ) {
+        var info: Span<u32> = Span<u32>(stack: 4)
+        let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, LlvmExprLower.memberRootToken(ast, lhs), lvars, bst)
+        let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
+        if !isPlace || !LlvmExprLower.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: lhs, bst, mut info) {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return
+        }
+        let ptr: LlvmVal = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+        let curObj: LlvmVal = LlvmBuilder.load(mut ir, mut bst, ptr, LlvmTy.userObject())
+        let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(mut ir, mut bst, v, to: info[2] > 1 ? LlvmTy.userObject() : fty) : LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(mut ir, mut bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
+        LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectSetRange(mut ir, mut bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject())
+    }
+
+    private fun memberRootToken(_ ast: Span<u32>, _ node: u32) -> u32 {
+        var cur: u32 = node
+        for AstArena.nodeKind(ast, cur) == AstKind.member() limit 8 { cur = AstArena.nodeA(ast, cur) }
+        AstArena.nodeKind(ast, cur) == AstKind.ident() ? AstArena.nodeToken(ast, cur) : 0xFFFF_FFFF
+    }
+
+    /// Lowers `base.path.name = v` / `op=` where `name` is a computed property of `base.path`'s type: the setter runs
+    /// on a temporary copy of `base.path`, which is then written back into the root (like a nested `mutating` call).
+    pub fun lowerComputedSetOnPath(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        lhs: u32, ak: u32, v: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> bool {
+        let recvN: u32 = AstArena.nodeA(ast, lhs)
+        let mtok: u32 = AstArena.nodeToken(ast, lhs)
+        let prefix: u64 = LlvmExprLower.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: recvN, depth: 0)
+        let getKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: prefix, nameToken: mtok, isStatic: false)
+        let getSym: u32 = prefix != 0 ? LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: getKey) : 0xFFFF_FFFF
+        if getSym == 0xFFFF_FFFF { return false }
+        let setKey: u64 = LlvmComputedOps.setterKey(src, tokens, ownerPrefix: prefix, nameToken: mtok)
+        let setSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], setKey)
+        if setSym == 0xFFFF_FFFF {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return true
+        }
+        var callMeta: Span<u32> = Span<u32>(stack: 9)
+        callMeta[8] = 0
+        let ptr: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: setSym, recvN: recvN, mut callMeta, mut ir, mut bst, mut cpool)
+        let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmComputedOps.emitGetter(mut ir, mut bst, mut cpool, syms, sym: getSym, key: getKey, recv: ptr), v)
+        LlvmComputedOps.emitSetter(mut ir, mut bst, mut cpool, syms, setSym: setSym, setKey: setKey, ptr: ptr, v: nv)
+        LlvmExprLower.writeBackMutFieldReceiver(src, tokens, ast, syms, lvars, recvN: recvN, tmpReg: callMeta[8], mut ir, mut bst)
         true
     }
 
@@ -1425,7 +1484,8 @@ pub struct LlvmExprLower {
         let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOff, argc: argc)
         let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: totArgs, allLblHash: allLblH)
         let ovSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, ovH)
-        if ovSym == 0xFFFF_FFFF { return 0 }
+        // Computed-property accessors are never call targets: a same-named method keeps its plain symbol.
+        if ovSym == 0xFFFF_FFFF || SemaTable.symbolIsComputedAccessor(syms, ovSym) { return 0 }
         let targetSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.overloadAliasTargetKey(ovH))
         targetSym != 0xFFFF_FFFF ? SemaTable.symbolPackedWord(syms, targetSym) : ovH
     }

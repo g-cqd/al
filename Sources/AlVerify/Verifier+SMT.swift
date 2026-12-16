@@ -9,6 +9,7 @@ extension Verifier {
         protocolLaws: [(proto: String, ensures: [Expr])],
         exits: [ExitRecord],
         returnType: AlType,
+        entryEnv: [String: SMTBinding],
         ctx: inout SMTContext
     ) -> [SMTObligation] {
         var obligations = ctx.safetyObligations
@@ -23,7 +24,7 @@ extension Verifier {
         guard !postconditions.isEmpty else { return obligations }
         let savedArrays = ctx.spanArrays
         for exit in exits where exit.kind == .returned {
-            var exitEnv = exit.env
+            var exitEnv = ownedParametersAtEntry(fn.params, exitEnv: exit.env, entryEnv: entryEnv)
             if let value = exit.value { exitEnv["result"] = SMTBinding(smt: value, type: returnType) }
             ctx.spanArrays = exit.spanArrays
             for post in postconditions {
@@ -36,6 +37,22 @@ extension Verifier {
         }
         ctx.spanArrays = savedArrays
         return obligations
+    }
+
+    /// An owned (`consuming` / `move`) parameter is the callee's own copy and may be reassigned (SE-0377), but the caller
+    /// only ever sees the argument: in a postcondition it names its entry value, like any other by-value parameter.
+    private static func ownedParametersAtEntry(
+        _ params: [ParamDecl],
+        exitEnv: [String: SMTBinding],
+        entryEnv: [String: SMTBinding]
+    ) -> [String: SMTBinding] {
+        var env = exitEnv
+        for param in params where param.mode == .move {
+            for (key, binding) in entryEnv where key == param.name || key.hasPrefix("\(param.name).") {
+                env[key] = binding
+            }
+        }
+        return env
     }
 
     static func smtSort(for type: AlType) -> String {

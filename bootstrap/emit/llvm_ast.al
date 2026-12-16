@@ -204,6 +204,20 @@ pub struct LlvmAstLower {
         LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectSetRange(mut ir, mut bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject())
     }
 
+    /// Lowers `x.f = v` (direct field or computed property of a local) and `x.a.f = v` (through nested fields).
+    private fun lowerMemberAssign(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        lhs: u32, ak: u32, v: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        if AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
+            if LlvmExprLower.lowerComputedSetOnPath(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst, mut cpool) { return }
+            LlvmExprLower.lowerNestedFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst)
+            return
+        }
+        if LlvmAstLower.tryLowerComputedSet(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst, mut cpool) { return }
+        LlvmAstLower.lowerFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst)
+    }
+
     /// Lowers `x.name = v` / `x.name op= v` on a computed property to `Owner__name(&x, v)` (the setter overload).
     /// A get-only property, or a receiver that is not a mutable place, is rejected (fail closed).
     private fun tryLowerComputedSet(
@@ -214,7 +228,7 @@ pub struct LlvmAstLower {
         let mtok: u32 = AstArena.nodeToken(ast, lhs)
         let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
         if otok == 0xFFFF_FFFF { return false }
-        let getKey: u64 = SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok)
+        let getKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: mtok, isStatic: false)
         let getSym: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: getKey)
         if getSym == 0xFFFF_FFFF { return false }
         let setKey: u64 = LlvmComputedOps.setterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: mtok)
@@ -259,8 +273,7 @@ pub struct LlvmAstLower {
             return
         }
         if AstArena.nodeKind(ast, lhs) == AstKind.member() {
-            if LlvmAstLower.tryLowerComputedSet(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst, mut cpool) { return }
-            LlvmAstLower.lowerFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst)
+            LlvmAstLower.lowerMemberAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst, mut cpool)
             return
         }
         let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)

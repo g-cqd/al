@@ -84,7 +84,7 @@ pub struct AstModParser {
         let defNeg: u32 = (rawEnc & 0x8000_0000) != 0 ? 8 : 0
         let tokP1: u32 = rawEnc & 0x7FFF_FFFF
         let rel: u32 = (tokP1 > 0 && (tokP1 -% 1) > nameToken) ? ((tokP1 -% 1) -% nameToken) : 0
-        isMut | defFlag | defNeg | (rel < 4096 ? (rel << 4) : 0)
+        isMut | defFlag | defNeg | (rel < 2048 ? (rel << 4) : 0)
     }
 
     private fun parseOneParameter(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
@@ -106,12 +106,13 @@ pub struct AstModParser {
         let typeMode: u32 = AstFamily1.typePositionMode(src, AstArena.cur(tokens, st), next: AstArena.peek(tokens, st, 1))
         if typeMode != 0 {
             if typeMode == 1 { isMut = 1 }
+            if typeMode == 3 { owned = AstFamily1.ownedReceiverFlag() }
             let _pm: u32 = AstArena.bump(tokens, mut st)
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
         let defFlag: u32 = AstModParser.parseDefaultValue(tokens, mut st)
         let packedAux: u32 = AstModParser.encodeDefaultAux(isMut: isMut, defFlag: defFlag, rawEnc: st[6], nameToken: nameToken)
-        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: packedAux, tok: nameToken, a: ty, b: firstToken)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: packedAux | owned, tok: nameToken, a: ty, b: firstToken)
     }
 
     private fun parseParameters(
@@ -513,6 +514,7 @@ pub struct AstModParser {
             n = AstModParser.appendStructMember(src, tokens, mut ast, mut extra, mut st, mut members, at: n)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        AstComputedParser.rejectAccessorClashes(src, tokens, ast, members, count: n, mut st)
         let off: u32 = AstArena.commitList(mut extra, mut st, members, count: n)
         AstArena.alloc(mut ast, mut st, kind: AstKind.structDeclaration(), aux: isPublic, tok: nameToken, a: off, b: n as u32)
     }
@@ -560,6 +562,7 @@ pub struct AstModParser {
             if st[0] == before { let _adv: u32 = AstArena.bump(tokens, mut st) }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        AstComputedParser.rejectAccessorClashes(src, tokens, ast, cases, count: n, mut st)
         let off: u32 = AstArena.commitList(mut extra, mut st, cases, count: n)
         AstArena.alloc(mut ast, mut st, kind: AstKind.enumDeclaration(), aux: isPublic, tok: nameToken, a: off, b: n as u32)
     }

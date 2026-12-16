@@ -8,6 +8,7 @@ mod bootstrap.emit.llvm_obj
 
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
+use bootstrap.ast.parse_family1
 use bootstrap.sema.symbols
 use bootstrap.emit.c11_buf
 use bootstrap.emit.llvm_ir_ty
@@ -91,13 +92,14 @@ pub struct LlvmObjOps {
         true
     }
 
-    /// An owned (`consuming` / `move self`, aux bit `0x8000`) receiver is the callee's own copy: bind it to a writable slot.
+    /// An owned (`consuming` / `move`, aux bit `0x8000`) receiver or parameter is the callee's own copy: bind it to a
+    /// writable slot (SE-0377).
     private fun bindOwnedReceiver(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pn: u32, pVal: LlvmVal, ownerToken: u32,
         mut lvars: Span<u64>, mut ir: Span<u64>, mut bst: Span<u32>
     ) -> bool {
         let aux: u32 = AstArena.nodeAux(ast, pn)
-        if (aux & 3) != 2 || (aux & 0x8000) == 0 { return false }
+        if (aux & 1) != 0 || (aux & AstFamily1.ownedReceiverFlag()) == 0 { return false }
         let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, pVal.ty)
         LlvmBuilder.store(mut ir, mut bst, pVal, into: slot, ty: pVal.ty)
         LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), slot, valueType: pVal.ty, ownerToken: ownerToken, mut lvars, mut bst)

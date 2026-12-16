@@ -48,6 +48,10 @@ pub struct Temperature {
 
     pub static var freezing: i64 { 32 }
 
+    pub static var boilingFahrenheit: i64 {
+        get { 212 }
+    }
+
     pub static fun boiling() -> Self { Self(celsius: 100) }
 
     pub var fahrenheit: i64 {
@@ -67,9 +71,21 @@ pub struct Temperature {
     pub consuming fun cooled(by delta: i64) -> i64 { self.celsius -% delta }
 }
 
+pub struct Thermostat {
+    pub var mode: i64
+    pub var room: Temperature
+
+    pub mutating fun reset() { self.room.fahrenheit = 32 }
+}
+
 pub fun addInto(_ target: inout i64, _ delta: i64) { target = target +% delta }
 
 pub fun takeCounter(_ c: consuming Counter) -> i64 { c.value }
+
+pub fun incremented(_ x: consuming i64) -> i64 {
+    x = x +% 1
+    x
+}
 
 pub fun peekCounter(_ c: borrowing Counter) -> i64 { c.steps }
 
@@ -103,6 +119,7 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
         let d: Counter = Counter.make(start: 9)
         expect(d.finish() == 9)
         expect(Counter.zero().discard() == 7)
+        expect(incremented(41) == 42)
     }
 
     test "enum mutating fun writes 'self' back through the receiver and reads computed properties" {
@@ -123,6 +140,18 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
         expect(t.celsius == 25)
         t.warm()
         expect(t.celsius == 35)
-        expect(t.cooled(by: 5) == 30)
+        expect(t.cooled(by: 5) == 30 && Temperature.boilingFahrenheit == 212)
+    }
+
+    test "setters write through nested places and nested stored fields write back" {
+        var h: Thermostat = Thermostat(mode: 1, room: Temperature(celsius: 10))
+        h.room.fahrenheit = 212
+        expect(h.room.celsius == 100 && h.mode == 1)
+        h.room.doubled += 20
+        expect(h.room.celsius == 110)
+        h.room.celsius -= 10
+        expect(h.room.celsius == 100)
+        h.reset()
+        expect(h.room.celsius == 0 && h.mode == 1)
     }
 }

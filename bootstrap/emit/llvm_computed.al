@@ -1,9 +1,9 @@
 /// Family 1 computed-property lowering (Slice P2b).
 ///
-/// A getter `var name: T { ... }` is the method `Owner__name(self) -> T` (or `Owner__name() -> T` when `static`),
-/// registered first under the plain `Owner.name` key; a setter is its 2-parameter overload
-/// `Owner__name(mut self, _ newValue: T)`. Calls go through the hashed-callee encoding so both the binary and
-/// text IR paths resolve them like any other overload.
+/// Accessors are always registered as overloads of the property name (`Owner__name_ovXXX`), never under the plain
+/// `Owner.name` key: the getter as `name(self) -> T` (`name() -> T` when `static`), the setter as
+/// `name(mut self, _ newValue: T)`. A method of the same name therefore keeps its own symbol (as in Stage-0 and
+/// Swift). Calls go through the hashed-callee encoding so the binary and text IR paths resolve them like overloads.
 mod bootstrap.emit.llvm_computed
 
 use bootstrap.sema.symbols
@@ -16,6 +16,11 @@ pub struct LlvmComputedOps {
     pub fun getterSymbol(_ syms: Span<u64>, symbolCount: u32, key: u64) -> u32 {
         let s: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, key)
         SemaTable.symbolIsComputedGetter(syms, s) ? s : 0xFFFF_FFFF
+    }
+
+    /// Returns the symbol key of the getter overload (`pCount` `1`, or `0` for a `static var`).
+    pub fun getterKey(_ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, isStatic: bool) -> u64 {
+        SemaTable.overloadQualHash(src, tokens, ownerPrefix: ownerPrefix, nameToken: nameToken, pCount: isStatic ? 0 : 1, allLblHash: 0)
     }
 
     /// Returns the symbol key of the setter overload for the property whose owner prefix is `ownerPrefix`.
@@ -45,6 +50,13 @@ pub struct LlvmComputedOps {
         at[0] = value.ty.id
         let rty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
         LlvmComputedOps.hashedCall(mut ir, mut bst, mut cpool, key: key, ar, at, argc: 1, returnType: rty)
+    }
+
+    /// Calls the receiver-less getter of a `static var` (symbol `sym`, key `key`).
+    pub fun emitStaticGetter(mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>, _ syms: Span<u64>, sym: u32, key: u64) -> LlvmVal {
+        var ar: Span<u32> = Span<u32>(stack: 1)
+        var at: Span<u32> = Span<u32>(stack: 1)
+        LlvmComputedOps.hashedCall(mut ir, mut bst, mut cpool, key: key, ar, at, argc: 0, returnType: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)))
     }
 
     /// Calls setter `setSym` (key `setKey`) with the receiver pointer `ptr` and the new value `v`.

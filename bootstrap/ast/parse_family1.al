@@ -40,12 +40,13 @@ pub struct AstFamily1 {
         AstFamily1.isConsumingWord(src, tok) ? 2 : 0
     }
 
-    /// Classifies a parameter-mode word in type position (`x: inout T`): `1` exclusive, `2` owned/borrowed, `0` none.
+    /// Classifies a parameter-mode word in type position (`x: inout T`): `1` exclusive, `2` borrowed, `3` owned, `0` none.
     /// Only a word followed by an identifier type name counts, so parameters typed `inout`-like names never misparse.
     pub fun typePositionMode(_ src: Span<u8>, _ tok: u64, next: u64) -> u32 {
         if tokenKind(next) != 25 { return 0 }
         if tokenKind(tok) == 13 || AstFamily1.isInoutWord(src, tok) { return 1 }
-        (AstFamily1.isMoveWord(src, tok) || AstFamily1.isConsumingWord(src, tok) || AstFamily1.isBorrowingWord(src, tok)) ? 2 : 0
+        if AstFamily1.isMoveWord(src, tok) || AstFamily1.isConsumingWord(src, tok) { return 3 }
+        AstFamily1.isBorrowingWord(src, tok) ? 2 : 0
     }
 
     /// Returns `true` iff a call-site argument starts with `inout <name>` (exclusive access, like `mut x`).
@@ -151,7 +152,8 @@ pub struct AstFamily1 {
         false
     }
 
-    /// Parameter-aux bit marking an owned (`consuming` / legacy `move self`) receiver: the callee may write its copy.
+    /// Parameter-aux bit marking an owned (`consuming` / `move`) receiver or parameter: the callee may write its own copy
+    /// (SE-0377). Bit 15 of the 16-bit node aux, above the default-value offset bits (`4..14`).
     pub fun ownedReceiverFlag() -> u32 { 0x8000 }
 
     /// Allocates the synthesized receiver parameter (`aux` `2` borrowing, `2 | 0x8000` consuming, `3` mutating).
@@ -159,7 +161,7 @@ pub struct AstFamily1 {
     /// (a keyword can never collide with a user binding).
     pub fun allocReceiver(mut ast: Span<u32>, mut st: Span<u32>, mode: u32, owned: bool, selfToken: u32, keywordToken: u32) -> u32 {
         let tok: u32 = selfToken != 0xFFFF_FFFF ? selfToken : keywordToken
-        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? 0x8000 : 0), tok: tok, a: 0, b: tok)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? AstFamily1.ownedReceiverFlag() : 0), tok: tok, a: 0, b: tok)
     }
 
     /// Resolves the receiver to synthesize for `fun` at cursor (`(`), failing on invalid Family 1 combinations.

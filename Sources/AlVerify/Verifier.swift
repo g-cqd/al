@@ -205,12 +205,14 @@ public enum Verifier {
 
         let requiresEnd = lowerRequiresClauses(req.fn.spec?.requires, env: env, ctx: &ctx)
 
+        let entryEnv = env
         let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
         let obligations = gatherObligations(
             fn: req.fn,
             protocolLaws: req.protocolLaws,
             exits: exits,
             returnType: req.sig.returnType,
+            entryEnv: entryEnv,
             ctx: &ctx
         )
 
@@ -366,12 +368,14 @@ extension Verifier {
             ctx.enclosingType = req.enclosingType
             var env = bindParameters(req: req, ctx: &ctx)
             _ = lowerRequiresClauses(req.fn.spec?.requires, env: env, ctx: &ctx)
+            let entryEnv = env
             let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
             let obligations = gatherObligations(
                 fn: req.fn,
                 protocolLaws: req.protocolLaws,
                 exits: exits,
                 returnType: req.sig.returnType,
+                entryEnv: entryEnv,
                 ctx: &ctx
             )
             let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)

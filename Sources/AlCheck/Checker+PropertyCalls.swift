@@ -23,4 +23,46 @@ extension Checker {
         ctx.error("'\(name)' is a property of '\(owner)', not a method: write '.\(name)' without '()'")
         return getter?.returnType ?? .void
     }
+
+    /// A computed property and a method of the same name in one type (including its `extend`s) are rejected at the
+    /// declaration: `x.name` and `x.name(...)` would otherwise name different members (the self-hosted compiler agrees).
+    static func propertyMethodClashes(_ module: ModuleFile) -> [CheckDiagnostic] {
+        var methods: [String: Set<String>] = [:]
+        var properties: [String: Set<String>] = [:]
+        func record(_ owner: String, _ members: [FunctionDecl]) {
+            for m in members {
+                if let prop = computedPropertyName(m.name) {
+                    properties[owner, default: []].insert(prop)
+                } else if !m.name.hasPrefix("__") {
+                    methods[owner, default: []].insert(m.name)
+                }
+            }
+        }
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s): record(s.name, s.methods)
+                case .enumDecl(let e): record(e.name, e.methods)
+                case .actorDecl(let a): record(a.name, a.methods)
+                case .extendDecl(let x): record(x.targetTypeName, x.methods)
+                default: break
+            }
+        }
+        return properties.keys.sorted()
+            .flatMap { owner in
+                (properties[owner] ?? []).intersection(methods[owner] ?? []).sorted()
+                    .map { name in
+                        CheckDiagnostic(
+                            message: "'\(owner).\(name)' is declared both as a computed property and as a method",
+                            functionName: owner
+                        )
+                    }
+            }
+    }
+
+    private static func computedPropertyName(_ member: String) -> String? {
+        for prefix in ["__get_", "__set_"] where member.hasPrefix(prefix) {
+            return String(member.dropFirst(prefix.count))
+        }
+        return nil
+    }
 }

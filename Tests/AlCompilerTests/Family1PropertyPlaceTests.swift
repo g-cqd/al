@@ -105,4 +105,60 @@ struct Family1PropertyPlaceTests {
         let messages = checked.diagnostics.map(\.message)
         #expect(messages.contains { $0.contains(expected) }, "diagnostics: \(messages)")
     }
+
+    @Test("a computed property and a method of the same name in one type are rejected at the declaration")
+    func rejectsPropertyMethodClash() throws {
+        let checked = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt66_clash
+                pub struct R {
+                    pub var w: i64
+                    pub var dbl: i64 { self.w *% 2 }
+                }
+                extend R {
+                    pub fun dbl(_ x: i64) -> i64 { x }
+                }
+                """
+            )
+        )
+        let messages = checked.diagnostics.map(\.message)
+        #expect(messages.contains { $0.contains("'R.dbl' is declared both as a computed property and as a method") })
+    }
+
+    @Test("owned scalars and receivers are reassignable locally; postconditions name the argument (RT-67)")
+    func ownedReassignmentWritesItsOwnCopy() throws {
+        let checked = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt67_owned
+                pub struct S {
+                    pub var v: i64
+                    pub consuming fun replaced() -> i64 {
+                        self = S(v: 7)
+                        self.v
+                    }
+                }
+                pub fun take(_ x: consuming i64) -> i64 spec { ensures result == x +% 1 } {
+                    x = x +% 1
+                    x
+                }
+                pub fun legacy(_ x: move i64) -> i64 {
+                    x = x +% 2
+                    x
+                }
+                test "owned reassignment" {
+                    var c: S = S(v: 1)
+                    let r: i64 = c.replaced()
+                    take(1) == 2 && legacy(1) == 3 && r == 7 && c.v == 1
+                }
+                """
+            )
+        )
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.receipts.contains { $0.functionName == "take" && $0.status == .proven })
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
+    }
 }

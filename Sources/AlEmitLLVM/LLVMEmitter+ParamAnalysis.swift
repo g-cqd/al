@@ -384,6 +384,16 @@ extension LLVMEmitter {
                     : "ptr readonly nonnull\(capAttr)"
                 paramDecls.append("\(attr) %self")
                 ir.locals["self"] = LocalSlot(irName: "%self", type: ty, isPointer: true, lenName: nil)
+                if param.mode == .move, !isActorSelf {
+                    // An owned receiver is the callee's own copy (SE-0377): writes must never reach the caller's storage.
+                    let tyIR = llvmType(ty, layouts: layouts, enumLayouts: enums)
+                    let slot = ir.fresh("self_owned")
+                    let value = ir.fresh("self_value")
+                    ir.emit("\(slot) = alloca \(tyIR)")
+                    ir.emit("\(value) = load \(tyIR), ptr %self")
+                    ir.emit("store \(tyIR) \(value), ptr \(slot)")
+                    ir.locals["self"] = LocalSlot(irName: slot, type: ty, isPointer: true, lenName: nil)
+                }
             } else if case .span = ty.unwrappedSecret {
                 let (pName, lName) = ("%\(param.name).ptr", "%\(param.name).count")
                 let mutAttr = param.mode == .mut ? "" : " readonly"
@@ -407,6 +417,13 @@ extension LLVMEmitter {
                 let scalarAttr = (ty.portableBitWidth != nil || ty.unwrappedSecret == .bool) ? " noundef" : ""
                 paramDecls.append("\(irTy)\(scalarAttr) \(pName)")
                 ir.locals[param.name] = LocalSlot(irName: pName, type: ty, isPointer: false, lenName: nil)
+                if param.mode == .move {
+                    // An owned scalar may be reassigned locally (SE-0377): give it a writable slot.
+                    let slot = ir.fresh("\(param.name)_owned")
+                    ir.emit("\(slot) = alloca \(irTy)")
+                    ir.emit("store \(irTy) \(pName), ptr \(slot)")
+                    ir.locals[param.name] = LocalSlot(irName: slot, type: ty, isPointer: true, lenName: nil)
+                }
             }
         }
         return paramDecls

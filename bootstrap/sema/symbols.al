@@ -428,7 +428,7 @@ pub struct SemaTable {
         pn: u32, paramTy: u32, defSlot: usize, mut syms: Span<u64>, mut symbolState: Span<u32>, mut out: Span<u64>
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn)
-        let rel: u32 = paux >> 4
+        let rel: u32 = (paux >> 4) & 0x7FF
         let isNeg: bool = (paux & 8) != 0
         let pv: u64 = SemaTable.packDefaultDotOrScalar(src, tokens, ast, syms, symCount: symbolState[0], ownerToken: ownerToken, pn: pn, paramTy: paramTy, rel: rel, isNeg: isNeg)
         let lh: u64 = SemaTable.paramLabelHash16(src, tokens, lblTok: AstArena.nodeB(ast, pn)) as u64
@@ -672,6 +672,11 @@ pub struct SemaTable {
         if opCode != 0 { return SemaTable.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode) }
         if (fAux & 16) != 0 { return SemaTable.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: pCount, firstLabelTok: firstLabelTok) }
         let baseH: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        if ownerToken != 0xFFFF_FFFF && (fAux & 0x6000) != 0 {
+            // Computed-property accessors always take their overload key, leaving `Owner.name` to a same-named method.
+            let accPref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+            return SemaTable.overloadQualHash(src, tokens, ownerPrefix: accPref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
+        }
         if ownerToken != 0xFFFF_FFFF {
             let ex: u32 = SemaTable.lookup(syms, symbolCount: symCount, baseH)
             if ex != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, ex) & 0xC0) == 0 {

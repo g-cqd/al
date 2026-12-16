@@ -228,7 +228,10 @@ for bad in \
   'pub mutating consuming fun bad() { }' \
   'pub static var bad: i64 = 1' \
   'pub static var bad: i64 { self.v }' \
-  'pub var bad: i64 { set { self.v = newValue } }'; do
+  'pub var bad: i64 { set { self.v = newValue } }' \
+  'pub static var bad: i64 { get { 1 } set { } }' \
+  'pub var v2: i64 { self.v }
+    pub fun v2(_ k: i64) -> i64 { k }'; do
   printf 'mod f1neg\npub struct S {\n    pub var v: i64\n    %s\n}\n' "$bad" > "$TMP/f1neg.al"
   if "$TMP/al_pure_2" check "$TMP/f1neg.al" >/dev/null 2>&1; then
     echo "FAIL: al_pure_2 accepted invalid Family 1 member: $bad" >&2
