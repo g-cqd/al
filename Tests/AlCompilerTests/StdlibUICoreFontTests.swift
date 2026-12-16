@@ -92,6 +92,54 @@ struct StdlibUICoreFontTests {
         let probePath = Self.repoRoot.appendingPathComponent("examples/_rt22_combined_probe.al").path
         let probeChecked = Checker.check(ModuleLoader.resolve(try Parser.parse(combinedProbe), filePath: probePath))
         #expect(probeChecked.isValid, "Combined transition + scene_dsl import failed: \(probeChecked.diagnostics)")
+
+        // RT-24 CRITICAL-1 negative-oracle: safe user modules MUST be rejected when invoking
+        // effects-unsafe ObjCObject / ObjCClass / ObjCRuntime dispatch or manual release primitives.
+        let unsafeDispatchProbes: [(String, String)] = [
+            (
+                "send1UInt",
+                """
+                mod probe.rt24_send1
+                use al.std.ui.objc_object
+                use al.std.ui.objc_runtime
+                pub fun main() -> i32 {
+                    let cls: ObjCClass = ObjCRuntime.lookupClass("NSString", image: .foundation)
+                    let _s: ObjCObject = cls.send1UInt("stringWithUTF8String:", 0x4141)
+                    0
+                }
+                """
+            ),
+            (
+                "releaseObject",
+                """
+                mod probe.rt24_uaf
+                use al.std.ui.objc_object
+                use al.std.ui.objc_runtime
+                pub fun main() -> i32 {
+                    let obj: ObjCObject = ObjCRuntime.lookupClass("NSObject").allocInit()
+                    obj.releaseObject()
+                    0
+                }
+                """
+            ),
+            (
+                "setUIntIfSupported",
+                """
+                mod probe.rt24_setuint
+                use al.std.ui.objc_object
+                use al.std.ui.objc_runtime
+                pub fun main() -> i32 {
+                    let _ok: bool = ObjCRuntime.setUIntIfSupported(ObjCObject.null(), selector: "addObject:", value: 1)
+                    0
+                }
+                """
+            )
+        ]
+        for (label, src) in unsafeDispatchProbes {
+            let p = Self.repoRoot.appendingPathComponent("examples/_rt24_\(label).al").path
+            let c = Checker.check(ModuleLoader.resolve(try Parser.parse(src), filePath: p))
+            #expect(!c.isValid, "RT-24 CRITICAL-1: safe caller must not invoke \(label)")
+        }
     }
 
     @Test("RT-17: linear FontFace/FontAtlas, exact packKey, strict UTF-8")

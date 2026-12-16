@@ -1,11 +1,13 @@
 /// Opaque, null-checked Objective-C object, class, and linear autorelease pool handles
 /// (`al.std.ui.objc_object`) — primary type `ObjCObject`.
 ///
-/// Replaces raw `u64` Objective-C pointers and unchecked `ObjC.*` calls across `stdlib/ui` with
-/// typed handles and compile-time-enforced `linear AutoreleaseScope`.
+/// Low-level arbitrary selector dispatch and manual release primitives are strictly gated with
+/// `spec { effects unsafe }` so `safe` user modules can never forge arbitrary selector calls or
+/// double-free Objective-C objects; only typed wrappers (`NativeKit`, `WindowBackdropHost`,
+/// `AppKitEvents`) expose safe high-level operations.
 mod al.std.ui.objc_object
 
-/// Expected Mach-O framework image defining an Objective-C class (Abysm image provenance check).
+/// Expected macOS/iOS system framework defining an Objective-C class (Abysm image provenance).
 pub enum ObjCImage {
     case any
     case appKit
@@ -20,13 +22,13 @@ pub enum ObjCImage {
 pub linear struct AutoreleaseScope {
     let token: u64
 
-    /// Pushes a new Objective-C autorelease pool frame.
-    pub fun push() -> AutoreleaseScope {
+    /// Pushes a new Objective-C autorelease pool frame (`effects unsafe`).
+    pub fun push() -> AutoreleaseScope spec { effects unsafe } {
         AutoreleaseScope(token: ObjC.autoreleasePush())
     }
 
-    /// Pops and drains the autorelease pool frame.
-    pub fun pop(move self) {
+    /// Pops and drains the autorelease pool frame (`effects unsafe`).
+    pub fun pop(move self) spec { effects unsafe } {
         if self.token != 0 { ObjC.autoreleasePop(self.token) }
     }
 }
@@ -53,44 +55,46 @@ pub struct ObjCObject {
     /// Pointer-identity equality between two Objective-C object handles.
     pub fun equals(self, _ other: ObjCObject) -> bool { self.raw == other.raw }
 
-    /// Sends a 0-argument message returning an `ObjCObject` (`nil`-safe).
-    pub fun send0(self, _ selector: Str) -> ObjCObject {
+    /// Sends a 0-argument message returning an `ObjCObject` (`effects unsafe`).
+    pub fun send0(self, _ selector: Str) -> ObjCObject spec { effects unsafe } {
         if self.raw == 0 { return ObjCObject.null() }
         ObjCObject(raw: ObjC.msg0(self.raw, selector))
     }
 
-    /// Sends a 1-object-argument message returning an `ObjCObject` (`nil`-safe).
-    pub fun send1(self, _ selector: Str, _ arg0: ObjCObject) -> ObjCObject {
+    /// Sends a 1-object-argument message returning an `ObjCObject` (`effects unsafe`).
+    pub fun send1(self, _ selector: Str, _ arg0: ObjCObject) -> ObjCObject spec { effects unsafe } {
         if self.raw == 0 { return ObjCObject.null() }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0.raw))
     }
 
-    /// Sends a 2-object-argument message returning an `ObjCObject` (`nil`-safe).
-    pub fun send2(self, _ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> ObjCObject {
+    /// Sends a 2-object-argument message returning an `ObjCObject` (`effects unsafe`).
+    pub fun send2(self, _ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> ObjCObject
+    spec { effects unsafe } {
         if self.raw == 0 { return ObjCObject.null() }
         ObjCObject(raw: ObjC.msg2(self.raw, selector, arg0.raw, arg1.raw))
     }
 
-    /// Sends a 0-argument message returning `bool` (masking low ABI byte cleanly).
-    pub fun callBool(self, _ selector: Str) -> bool {
+    /// Sends a 0-argument message returning `bool` (`effects unsafe`).
+    pub fun callBool(self, _ selector: Str) -> bool spec { effects unsafe } {
         if self.raw == 0 { return false }
         (ObjC.msg0(self.raw, selector) & 255) != 0
     }
 
-    /// Sends a 2-object-argument message returning `bool` (e.g., `setString:forType:`).
-    pub fun callBool2(self, _ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> bool {
+    /// Sends a 2-object-argument message returning `bool` (`effects unsafe`).
+    pub fun callBool2(self, _ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> bool
+    spec { effects unsafe } {
         if self.raw == 0 { return false }
         (ObjC.msg2(self.raw, selector, arg0.raw, arg1.raw) & 255) != 0
     }
 
-    /// Sends a 0-argument message returning an unsigned 64-bit integer (`NSUInteger` / enum).
-    pub fun callUInt64(self, _ selector: Str) -> u64 {
+    /// Sends a 0-argument message returning an unsigned 64-bit integer (`effects unsafe`).
+    pub fun callUInt64(self, _ selector: Str) -> u64 spec { effects unsafe } {
         if self.raw == 0 { return 0 }
         ObjC.msg0(self.raw, selector)
     }
 
-    /// Sends a 0-argument message returning a `f64` (`CGFloat` / `double`).
-    pub fun callDouble(self, _ selector: Str) -> f64 {
+    /// Sends a 0-argument message returning a `f64` (`effects unsafe`).
+    pub fun callDouble(self, _ selector: Str) -> f64 spec { effects unsafe } {
         if self.raw == 0 { return 0.0 }
         ObjC.msgFloat0(self.raw, selector)
     }
@@ -107,38 +111,40 @@ pub struct ObjCObject {
         ObjC.msgRect0(self.raw, selector, scratch)
     }
 
-    /// Sends a 0-argument `void` message (`nil`-safe).
-    pub fun callVoid(self, _ selector: Str) {
+    /// Sends a 0-argument `void` message (`effects unsafe`).
+    pub fun callVoid(self, _ selector: Str) spec { effects unsafe } {
         if self.raw != 0 { ObjC.void0(self.raw, selector) }
     }
 
-    /// Sends a 1-integer-argument `void` message (`nil`-safe).
-    pub fun callVoidUInt(self, _ selector: Str, _ arg0: u64) {
+    /// Sends a 1-integer-argument `void` message (`effects unsafe`).
+    pub fun callVoidUInt(self, _ selector: Str, _ arg0: u64) spec { effects unsafe } {
         if self.raw != 0 { ObjC.void1(self.raw, selector, arg0) }
     }
 
-    /// Sends a 1-object-argument `void` message (`nil`-safe).
-    pub fun callVoidObject(self, _ selector: Str, _ arg0: ObjCObject) {
+    /// Sends a 1-object-argument `void` message (`effects unsafe`).
+    pub fun callVoidObject(self, _ selector: Str, _ arg0: ObjCObject) spec { effects unsafe } {
         if self.raw != 0 { ObjC.void1(self.raw, selector, arg0.raw) }
     }
 
-    /// Sends a 2-integer-argument `void` message (`nil`-safe).
-    pub fun callVoid2UInt(self, _ selector: Str, _ arg0: u64, _ arg1: u64) {
+    /// Sends a 2-integer-argument `void` message (`effects unsafe`).
+    pub fun callVoid2UInt(self, _ selector: Str, _ arg0: u64, _ arg1: u64) spec { effects unsafe } {
         if self.raw != 0 { ObjC.void2(self.raw, selector, arg0, arg1) }
     }
 
-    /// Sends a 3-argument `void` message (`nil`-safe; e.g., `addSubview:positioned:relativeTo:`).
-    pub fun callVoid3(self, _ selector: Str, _ arg0: ObjCObject, _ arg1: u64, _ arg2: ObjCObject) {
+    /// Sends a 3-argument `void` message (`effects unsafe`).
+    pub fun callVoid3(self, _ selector: Str, _ arg0: ObjCObject, _ arg1: u64, _ arg2: ObjCObject)
+    spec { effects unsafe } {
         if self.raw != 0 { ObjC.void3(self.raw, selector, arg0.raw, arg1, arg2.raw) }
     }
 
-    /// Sends a 4-double `void` message (e.g., `setFrame:`).
-    pub fun callVoidRect(self, _ selector: Str, _ a: f64, _ b: f64, _ c: f64, _ d: f64) {
+    /// Sends a 4-double `void` message (`effects unsafe`).
+    pub fun callVoidRect(self, _ selector: Str, _ a: f64, _ b: f64, _ c: f64, _ d: f64)
+    spec { effects unsafe } {
         if self.raw != 0 { ObjC.voidFloat4(self.raw, selector, a, b, c, d) }
     }
 
-    /// Releases a retained Objective-C object (`-release`).
-    pub fun releaseObject(self) {
+    /// Releases a retained Objective-C object (`-release`, `effects unsafe`).
+    pub fun releaseObject(self) spec { effects unsafe } {
         if self.raw != 0 { ObjC.void0(self.raw, "release") }
     }
 }
@@ -159,22 +165,22 @@ pub struct ObjCClass {
     /// Returns `true` when the class was found and passed image provenance checks.
     pub fun isValid(self) -> bool { self.raw != 0 }
 
-    /// Allocates and default-initializes an instance (`[[cls alloc] init]`).
-    pub fun allocInit(self) -> ObjCObject {
+    /// Allocates and default-initializes an instance (`[[cls alloc] init]`, `effects unsafe`).
+    pub fun allocInit(self) -> ObjCObject spec { effects unsafe } {
         if self.raw == 0 { return ObjCObject.null() }
         let allocated: u64 = ObjC.msg0(self.raw, "alloc")
         if allocated == 0 { return ObjCObject.null() }
         ObjCObject(raw: ObjC.msg0(allocated, "init"))
     }
 
-    /// Sends a 0-argument class message returning an `ObjCObject`.
-    pub fun send0(self, _ selector: Str) -> ObjCObject {
+    /// Sends a 0-argument class message returning an `ObjCObject` (`effects unsafe`).
+    pub fun send0(self, _ selector: Str) -> ObjCObject spec { effects unsafe } {
         if self.raw == 0 { return ObjCObject.null() }
         ObjCObject(raw: ObjC.msg0(self.raw, selector))
     }
 
-    /// Sends a 1-integer-argument class message returning an `ObjCObject` (e.g., `colorWithCGColor:`).
-    pub fun send1UInt(self, _ selector: Str, _ arg0: u64) -> ObjCObject {
+    /// Sends a 1-integer-argument class message returning an `ObjCObject` (`effects unsafe`).
+    pub fun send1UInt(self, _ selector: Str, _ arg0: u64) -> ObjCObject spec { effects unsafe } {
         if self.raw == 0 { return ObjCObject.null() }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0))
     }
