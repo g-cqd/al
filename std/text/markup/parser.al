@@ -92,7 +92,7 @@ struct MarkupTagReader {
 }
 
 /// Public entry points for parsing XML 1.0, SVG, and HTML5-subset documents onto a flat tape.
-pub struct MarkupParser {
+pub struct MarkupParser: Sendable {
     private fun checkDuplicateAttr(
         _ st: MarkupParseState, _ doc: MarkupDocument, headerIdx: u32, attrCnt: u32, aName: u64
     ) throws(MarkupError)

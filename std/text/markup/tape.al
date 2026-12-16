@@ -6,7 +6,7 @@ mod al.std.text.markup.tape
 use al.std.text.scan
 
 /// Markup token tag constants packed into the upper bits of a 64-bit `TapeSlot`.
-pub struct MarkupTag {
+pub struct MarkupTag: Sendable {
     /// Start element tag (`aux = attrCount | (selfClosing << 12)`, `low = nextTokenSlot`).
     pub fun startElement() -> u8 { 1 }
     /// End element tag (`low = nextTokenSlot`, followed by `name` slot).
@@ -26,7 +26,7 @@ pub struct MarkupTag {
 }
 
 /// Well-formedness and security error codes matching `AemiXML.XMLError.Reason`.
-pub enum MarkupError {
+pub enum MarkupError: Sendable {
     case expected(u32)
     case unterminated(u32)
     case mismatchedEndTag(u32)
@@ -50,7 +50,7 @@ pub enum MarkupError {
 ///
 /// Layout: `[63..60] tag (4 bits) | [59..32] aux (28 bits) | [31..0] low (32 bits)`.
 /// For range-shaped slots: `aux = (byteLength << 1) | inScratch`, `low = byteOffset`.
-pub struct TapeSlot {
+pub struct TapeSlot: Sendable {
     /// Packs `tag` (`0..15`), `aux` (`28` bits), and `low` (`32` bits) into one `u64`.
     pub fun pack(tag: u8, aux: u32, low: u32) -> u64
     spec {
@@ -88,7 +88,7 @@ pub struct TapeSlot {
 }
 
 /// XML 1.0 (5th ed.) §2.2 character validation, UTF-8 decoding, and entity reference expansion.
-pub struct MarkupCodec {
+pub struct MarkupCodec: Sendable {
     /// Returns `true` for XML 1.0 / HTML ASCII white space (`SP`, `HT`, `LF`, `CR`).
     pub fun isSpace(_ b: u8) -> bool
     spec { ensures result == (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D) } {

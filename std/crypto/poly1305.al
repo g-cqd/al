@@ -10,7 +10,7 @@ use al.std.crypto.chacha20
 use al.std.crypto.constant_time
 
 /// RFC 8439 Poly1305 one-time authenticator (16-byte tag, 32-byte one-time key).
-pub struct Poly1305 {
+pub struct Poly1305: Sendable {
     /// Returns the RFC 8439 Poly1305 authentication tag length in bytes (`16`).
     /// @req(RFC-8439)
     pub fun tagBytes() -> usize
@@ -243,7 +243,7 @@ pub struct Poly1305 {
 }
 
 /// Complete RFC 8439 §2.8 ChaCha20-Poly1305 Authenticated Encryption with Associated Data (AEAD).
-pub struct ChaCha20Poly1305 {
+pub struct ChaCha20Poly1305: Sendable {
     /// Encrypts `pt[0..ptN]` into `ct` using NEON `ChaCha20.xorStreamSimd` and emits 16-byte `tag`.
     /// Zeroizes the Poly1305 one-time key `otk` before returning.
     /// @req(RFC-8439)

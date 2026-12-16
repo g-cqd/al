@@ -10,7 +10,7 @@ pub enum RandomError {
 }
 
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
-pub struct CSPRNG {
+pub struct CSPRNG: Sendable {
     /// Fills `output[0..length)` with CSPRNG bytes (`length <= 256` per direct syscall).
     pub fun fill(mut output: Span<u8>, length: usize) throws(RandomError)
     spec {

@@ -16,7 +16,7 @@ pub enum Argon2Variant: u32 {
 ///   - Imports `Blake2b` (`al.std.crypto.blake2b`) and `ConstantTime` (`al.std.crypto.constant_time`) via `use`
 ///   - Hardware ARMv8.4 `PSTATE.DIT` + 128-bit `Simd2<u64>` (`UMULL.2D` + `XAR` + `EOR3` + `EXT.16B`)
 ///   - Page-aligned `mmap`/`munmap` memory arena with volatile zeroing + constant-time `Argon2.verify`
-pub struct Argon2 {
+pub struct Argon2: Sendable {
     /// RFC 9106 parameter validation (proven by FormalSAT).
     pub fun validParameters(memoryKib: u32, passes: u32, lanes: u32, tagLength: u32) -> bool
     spec {

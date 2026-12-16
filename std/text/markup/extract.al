@@ -14,7 +14,7 @@ use al.std.text.markup.parser
 use al.std.text.markup.tree
 
 /// Extracts clean, whitespace-normalized readable plain text from untrusted HTML5 documents.
-pub struct HTMLExtractor {
+pub struct HTMLExtractor: Sendable {
     private fun isHeadingTag(_ doc: MarkupDocument, _ s: u64) -> bool {
         doc.rangeEqualsLower(s, "h1") || doc.rangeEqualsLower(s, "h2")
             || doc.rangeEqualsLower(s, "h3") || doc.rangeEqualsLower(s, "h4")

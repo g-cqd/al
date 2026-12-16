@@ -5,7 +5,7 @@ use al.std.core.ops
 use al.std.text.encoding.base64
 
 /// A decoded value and how many input bytes it used.
-pub struct LEB128Value: Equatable, Hashable {
+pub struct LEB128Value: Equatable, Hashable, Sendable {
     let value: u64
     let length: usize
 
@@ -22,7 +22,7 @@ pub struct LEB128Value: Equatable, Hashable {
 }
 
 /// Unsigned LEB128 varint encoder and decoder for `u64` values (DWARF, WebAssembly, protobuf).
-pub struct LEB128 {
+pub struct LEB128: Sendable {
     /// Writes the LEB128 form of `value` at `out[pos..]`; returns the number of bytes written (1–10).
     pub fun encodeU64(_ value: u64, mut out: Span<u8>, at pos: usize) -> usize
     spec {

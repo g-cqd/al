@@ -2,7 +2,7 @@
 mod al.std.platform.gpu.kernels
 
 /// Scalar reference specifications for Apple Silicon Metal compute kernels.
-pub struct GPUKernels {
+pub struct GPUKernels: Sendable {
     /// Elementwise `u32` vector addition (`out[i] = a[i] +% b[i]`).
     ///
     /// ```al

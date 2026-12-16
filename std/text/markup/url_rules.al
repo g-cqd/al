@@ -6,7 +6,7 @@ use al.std.text.markup.document
 
 /// Strict URL and `srcset` candidate validator blocking control/whitespace smuggling, backslash and
 /// slash protocol-relative URLs (`//`, `/\`, `\\`), >256-byte scheme smuggling, and unsafe schemes.
-pub struct URLRules {
+pub struct URLRules: Sendable {
     private fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
         let cap: usize = count <= 256 ? count : 256
         for i in 0..16 {

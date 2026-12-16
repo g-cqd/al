@@ -6,7 +6,7 @@ proven mod al.std.crypto.aes_gcm
 use al.std.crypto.constant_time
 
 /// Hardware-accelerated constant-time NIST FIPS 197 AES-128 & SP 800-38D AES-128-GCM (`proven`).
-pub struct AES128GCM {
+pub struct AES128GCM: Sendable {
     private fun rcon(_ round: usize) -> u8
     spec {
         effects constant_time, no_alloc, no_recursion

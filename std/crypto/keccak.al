@@ -4,7 +4,7 @@ proven mod al.std.crypto.keccak
 use al.std.crypto.constant_time
 
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`.
-pub struct Keccak: CryptographicDigest {
+pub struct Keccak: CryptographicDigest, Sendable {
     /// Default SHA3-256 digest length (`32` bytes).
     pub fun digestByteCount() -> usize spec {
         effects no_alloc, no_recursion

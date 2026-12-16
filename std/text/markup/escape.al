@@ -154,7 +154,7 @@ pub linear struct MarkupBuffer {
 
 /// WHATWG HTML5 §13.2.5.17–13.2.5.32 raw-text `<script>` / `<style>` escaping accelerated by
 /// hardware `Simd16<u8>` `ByteScan.findByte(..., needle: 60)` (ported from `AemiHTML.HTMLScriptEscape`).
-pub struct HTMLScriptEscape {
+pub struct HTMLScriptEscape: Sendable {
     private fun matchLowerAt(_ ptr: u64, at pos: u64, len: u64, _ lit: Str, litLen: u64) -> bool
     spec { effects unsafe } {
         if pos > len || litLen > len -% pos { return false }

@@ -27,7 +27,7 @@ pub linear struct UnifiedBuffer: Releasable {
 }
 
 /// Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
-pub struct Metal: ComputeDevice {
+pub struct Metal: ComputeDevice, Sendable {
     /// Returns `true` because [[Metal]] dispatches compute kernels onto the Apple Silicon GPU.
     pub fun isGPU() -> bool
     spec { ensures result == true } { true }

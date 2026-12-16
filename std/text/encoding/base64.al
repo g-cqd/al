@@ -10,7 +10,7 @@ pub enum EncodingError {
 }
 
 /// Base64 encoding and decoding (hardware-accelerated via `Simd16<u8>.tbl`).
-pub struct Base64 {
+pub struct Base64: Sendable {
     /// Encoded length (with padding) of `n` input bytes.
     pub fun encodedLength(_ n: usize) -> usize
     spec {
@@ -222,7 +222,7 @@ pub struct Base64 {
 }
 
 /// Lowercase hexadecimal.
-pub struct Hex {
+pub struct Hex: Sendable {
     /// Encoded length (`2 * n` hex digits) of `n` input bytes.
     pub fun encodedLength(_ n: usize) -> usize
     spec {

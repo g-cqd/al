@@ -9,7 +9,7 @@ proven mod al.std.crypto.x25519
 use al.std.crypto.constant_time
 
 /// RFC 7748 X25519 scalar multiplication & key agreement (`proven`, `constant_time`, `no_alloc`, `no_recursion`).
-pub struct X25519 {
+pub struct X25519: Sendable {
     private fun mask51() -> u64 spec {
         effects constant_time, no_alloc, no_recursion
         ensures result == 0x7FFFF_FFFFFFFF

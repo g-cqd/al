@@ -5,7 +5,7 @@ use al.std.crypto.constant_time
 
 /// FIPS 198-1 / RFC 2104 HMAC-SHA256 keyed message authentication code in pure `al`
 /// (`effects no_alloc, no_recursion`, constant-time tag verification, zero dynamic allocation).
-pub struct HMACSHA256: CryptographicDigest {
+pub struct HMACSHA256: CryptographicDigest, Sendable {
     /// HMAC-SHA256 digest length (`32` bytes).
     pub fun digestByteCount() -> usize spec {
         effects no_alloc, no_recursion

@@ -97,7 +97,7 @@ pub linear struct DecodedSecret {
 }
 
 /// Wire-compatible SplitMix64 Fisher-Yates + XOR string obfuscation encoder & decoder.
-pub struct ObfuscatedString {
+pub struct ObfuscatedString: Sendable {
     private fun buildPermutation(mut perm: Span<u32>, count: usize, key: u64)
     spec { requires perm.count == count && count <= 65_536 } {
         for i in 0..count { perm[i] = i as u32 }

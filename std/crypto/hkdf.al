@@ -5,7 +5,7 @@ use al.std.crypto.hmac
 use al.std.crypto.constant_time
 
 /// RFC 5869 HKDF-SHA256 key derivation (`extract`, `expand`, and TLS 1.3 / QUIC `expandLabel`).
-pub struct HKDFSHA256 {
+pub struct HKDFSHA256: Sendable {
     /// RFC 5869 §2.2: `pseudorandomKey = HMAC-SHA256(salt, inputKeyMaterial)`.
     /// If `saltLength == 0`, uses 32 zero bytes per RFC 5869 §2.2.
     pub fun extract(

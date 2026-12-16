@@ -24,6 +24,7 @@ extension Checker {
         var actors: Set<String> = []
         var conformances: [String: [TypeExpr]] = [:]
         var genericNames: Set<String> = []
+        var natives: Set<String> = []
         for decl in module.declarations {
             switch decl {
                 case .structDecl(let d):
@@ -33,6 +34,8 @@ extension Checker {
                 case .enumDecl(let d):
                     if d.isLinear { linear.insert(d.name) }
                     if !d.genericParams.isEmpty { genericNames.insert(d.name) }
+                case .function(let d) where d.isNative:
+                    natives.insert(d.name)
                 case .actorDecl(let d):
                     actors.insert(d.name)
                 case .extendDecl(let d):
@@ -75,7 +78,7 @@ extension Checker {
             } else {
                 candidates.append(name)
                 if case .structDecl(let d) = decl {
-                    let held = addressFields(of: d)
+                    let held = addressFields(of: d, natives: natives)
                     if !held.isEmpty { addressHolders[name] = held }
                 }
             }
@@ -88,13 +91,23 @@ extension Checker {
         )
     }
 
+    /// Whether a call leaves the language's own memory model: a `native fun`, or an `UnsafeRawBuffer`, `ObjC`, `Gpu`
+    /// or `Ane` intrinsic.
+    private static func reachesOutside(_ callee: Expr, natives: Set<String>) -> Bool {
+        switch callee {
+            case .ident(let name): natives.contains(name)
+            case .member(.ident(let base), _): ["UnsafeRawBuffer", "ObjC", "Gpu", "Ane"].contains(base)
+            default: false
+        }
+    }
+
     private static let addressWords = [
         "ptr", "addr", "buf", "handle", "base", "mem", "storage", "slab", "socket", "pool"
     ]
 
     /// The integer fields of `decl` that look like memory addresses: named like one, or handed by a method to an
-    /// `UnsafeRawBuffer` intrinsic (`free`, `load`, `store`, ...).
-    private static func addressFields(of decl: StructDecl) -> [String] {
+    /// native or `UnsafeRawBuffer`/`ObjC` call.
+    private static func addressFields(of decl: StructDecl, natives: Set<String>) -> [String] {
         let integers = decl.fields.filter { field in
             if case .named(let type, _) = field.type { return type == "u64" || type == "usize" }
             return false
@@ -111,7 +124,9 @@ extension Checker {
         }
         for method in decl.methods {
             ExprWalker.visit(method.body) { expr in
-                guard case .call(.member(.ident("UnsafeRawBuffer"), _), _, let args) = expr else { return }
+                guard case .call(let callee, _, let args) = expr, reachesOutside(callee, natives: natives) else {
+                    return
+                }
                 for arg in args {
                     if case .member(.ident("self"), let field) = arg.value, names.contains(field) {
                         found.insert(field)

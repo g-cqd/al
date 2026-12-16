@@ -70,7 +70,7 @@ pub struct SipState {
 }
 
 /// SipHash-c-d over byte spans and single 64-bit words.
-pub struct SipHash {
+pub struct SipHash: Sendable {
     /// 64-bit left rotation by `n` in `[1, 63]`.
     pub fun rotl(_ x: u64, _ n: u64) -> u64
     spec {

@@ -7,7 +7,7 @@ use al.std.crypto.constant_time
 ///
 /// Zero heap allocation, zero secret-dependent branches or table lookups, verified against
 /// official RFC 8439 §2.3.2 & §2.4.2 test vectors.
-pub struct ChaCha20 {
+pub struct ChaCha20: Sendable {
     /// Key size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(RFC-8439)

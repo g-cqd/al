@@ -12,7 +12,7 @@ use al.std.text.markup.parser
 use al.std.text.markup.tape
 
 /// Node kind tags stored in `MarkupTree`.
-pub struct MarkupNodeKind {
+pub struct MarkupNodeKind: Sendable {
     /// Synthetic document root (`0`).
     pub static let document: u8 = 0
     /// Element node pointing to a `MarkupTag.startElement` tape slot (`1`).
@@ -26,7 +26,7 @@ pub struct MarkupNodeKind {
 }
 
 /// Element namespace discriminators matching WHATWG HTML5 (`html`, `svg`, `mathml`).
-pub struct MarkupNamespace {
+pub struct MarkupNamespace: Sendable {
     /// Standard HTML namespace (`0`).
     pub static let html: u8 = 0
     /// Foreign SVG namespace (`1`).
@@ -36,7 +36,7 @@ pub struct MarkupNamespace {
 }
 
 /// Sentinel index indicating "no node" (`0xFFFF_FFFF`).
-pub struct MarkupNodeID {
+pub struct MarkupNodeID: Sendable {
     /// Sentinel value for absent parent/child/sibling (`0xFFFF_FFFF`).
     pub static let none: u32 = 0xFFFF_FFFF
 }

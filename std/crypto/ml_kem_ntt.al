@@ -7,7 +7,7 @@ proven mod al.std.crypto.ml_kem_ntt
 use al.std.crypto.ml_kem
 
 /// Full 256-point NIST FIPS 203 NTT engine (`Algorithms 9, 10, 11, 12`).
-pub struct MLKEMNTT {
+pub struct MLKEMNTT: Sendable {
     /// 7-bit reversal `BitRev_7(x)` used by FIPS 203 NTT twiddle indices (`0 <= result < 128`).
     /// @req(FIPS-203)
     pub fun bitReverse7(_ x: u32) -> u32

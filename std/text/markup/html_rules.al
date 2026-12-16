@@ -47,7 +47,7 @@ struct WordSet {
 }
 
 /// Zero-allocation WHATWG HTML5 tag, attribute, and URL security predicates over `MarkupDocument`.
-pub struct HTMLRules {
+pub struct HTMLRules: Sendable {
     /// Returns `true` for all 13 WHATWG HTML5 void elements (`area`, `base`, `br`, `col`, `embed`,
     /// `hr`, `img`, `input`, `link`, `meta`, `source`, `track`, `wbr`).
     pub fun isVoidTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {

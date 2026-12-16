@@ -3,7 +3,7 @@
 proven mod al.std.text.utf8
 
 /// Strict RFC 3629 UTF-8 byte-stream validator & safe codepoint-boundary truncator (`no_alloc`).
-pub struct UTF8 {
+pub struct UTF8: Sendable {
     /// Returns `true` when `byte` is a 7-bit ASCII byte (`0x00..0x7F`).
     pub fun isASCIIByte(_ byte: u8) -> bool
     spec {

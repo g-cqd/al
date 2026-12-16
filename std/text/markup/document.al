@@ -14,7 +14,7 @@ mod al.std.text.markup.document
 use al.std.text.markup.tape
 
 /// Parser mode and security limits matching `AemiXML.XMLReader.Options` + HTML5 void-element support.
-pub struct MarkupOptions {
+pub struct MarkupOptions: Sendable {
     /// Strict XML 1.0 mode (`true`) vs forgiving HTML/SVG fragment mode (`false`).
     pub let strictXML: bool
     /// Skip `<!DOCTYPE ...>` without reading declarations (`false` refuses DTD in XML mode!).

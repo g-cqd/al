@@ -97,7 +97,7 @@ pub struct MarkupParseState {
 }
 
 /// Hardware-SIMD fast-path entity decoder, name reader, and XML/HTML attribute/tag lexers.
-pub struct MarkupLexer {
+pub struct MarkupLexer: Sendable {
     private fun isIllegalCDataEnd(_ st: MarkupParseState, at pos: u64, end: u64) -> bool
     spec { effects unsafe } {
         st.opts.strictXML && pos +% 2 < end

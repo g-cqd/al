@@ -15,7 +15,7 @@ use al.std.text.markup.tape
 use al.std.text.markup.tree
 
 /// AST-based, iterative (zero-recursion), mXSS-safe HTML5 sanitizer ported from `AemiHTML.HTMLSanitizer`.
-pub struct HTMLSanitizer {
+pub struct HTMLSanitizer: Sendable {
     private fun emitOpenTag(
         _ doc: MarkupDocument, tok: u32, nameSlot: u64, allowDataImages: bool, into out: MarkupBuffer
     ) {

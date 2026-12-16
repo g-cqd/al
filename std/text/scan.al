@@ -12,7 +12,7 @@ mod al.std.text.scan
 
 /// Portable 8-byte SIMD-Within-A-Register (SWAR) predicates over little-endian `u64` words
 /// (ported from `AemiKernel.SWAR` with FormalSAT `spec` contracts).
-pub struct SWAR {
+pub struct SWAR: Sendable {
     /// Broadcasts `byte` across all 8 lanes of a `u64`.
     pub fun splat(_ byte: u8) -> u64
     spec {
@@ -77,7 +77,7 @@ pub struct SWAR {
 
 /// Hardware `Simd16<u8>` (16 bytes/cycle) + SWAR (8 bytes/op) byte scanner over raw immutable memory
 /// (ported from `AemiKernel.ByteScan` + `AemiKernels+Find`).
-pub struct ByteScan {
+pub struct ByteScan: Sendable {
     /// Finds the first offset `>= start` in `ptr[start..end)` equal to `needle`, or `end` if absent.
     /// Uses overflow-free `end -% p >= 16` and never silently skips past loop cap (returns `p` on cap).
     pub fun findByte(_ ptr: u64, from start: u64, to end: u64, needle: u8) -> u64

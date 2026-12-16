@@ -22,7 +22,7 @@ native fun method_getArgumentType(_ method: u64, _ index: u32, _ dst: u64, _ dst
 native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
 
 /// Abysm-grade Objective-C runtime lookup, image provenance, signature verification, and obfuscated FFI.
-pub struct ObjCRuntime {
+pub struct ObjCRuntime: Sendable {
     private fun isTypeQualifier(_ b: u8) -> bool {
         // ObjC type qualifiers: 'r'(114) 'n'(110) 'N'(78) 'o'(111) 'O'(79) 'R'(82) 'V'(86)
         b == 114 || b == 110 || b == 78 || b == 111 || b == 79 || b == 82 || b == 86

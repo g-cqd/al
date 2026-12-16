@@ -7,7 +7,7 @@ use al.std.collections.sequence
 use al.std.collections.array
 
 /// Typed error domain for linear heap-growing [[String]] operations.
-pub enum StringError {
+pub enum StringError: Sendable {
     case allocationFailed
     case indexOutOfBounds(usize)
 }

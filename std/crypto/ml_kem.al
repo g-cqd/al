@@ -2,7 +2,7 @@ proven mod al.std.crypto.ml_kem
 
 /// NIST FIPS 203 ML-KEM (Post-Quantum Kyber) constant-time modular ring arithmetic (`Z_q`, `q = 3329`,
 /// `n = 256`) with `FormalSAT`-proven range bounds and zero dynamic allocation (`effects no_alloc, no_recursion`).
-pub struct MLKEM {
+pub struct MLKEM: Sendable {
     /// FIPS 203 prime modulus `q = 3329` (`13 * 2^8 + 1`).
     ///
     /// @req(FIPS-203)
