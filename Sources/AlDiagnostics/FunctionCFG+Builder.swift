@@ -88,7 +88,7 @@ struct CFGBuilder {
 
     mutating func lowerStmt(_ stmt: Stmt, in bb: Int) -> Int? {
         switch stmt {
-            case .deferStmt(let onError, let body):
+            case .deferStmt(let onError, _, let body):
                 if !deferScopes.isEmpty {
                     deferScopes[deferScopes.count - 1].append((onError, body))
                 }

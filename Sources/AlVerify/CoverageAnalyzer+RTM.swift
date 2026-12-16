@@ -201,7 +201,7 @@ extension CoverageAnalyzer {
                     d += 1
                     c += countAtomicConditions(l.cond)
                     countBlockMCDC(l.body, d: &d, c: &c)
-                case .deferStmt(_, let db): countBlockMCDC(db, d: &d, c: &c)
+                case .deferStmt(_, _, let db): countBlockMCDC(db, d: &d, c: &c)
                 case .breakStmt, .continueStmt: break
             }
         }

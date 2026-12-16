@@ -120,7 +120,7 @@ extension Verifier {
     ) -> String? {
         let dead = bvConst(0, width: targetType.portableBitWidth ?? 32)
         switch stmt {
-            case .deferStmt(let onError, let body):
+            case .deferStmt(let onError, _, let body):
                 ctx.deferStack.append((onError: onError, body: body))
                 return nil
             case .returnStmt(let expr):

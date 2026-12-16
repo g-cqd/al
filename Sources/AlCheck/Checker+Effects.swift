@@ -423,7 +423,7 @@ extension Checker {
                 case .forIn(let l):
                     scanExprForEffects(l.collection, state: &state)
                     collectCallsAndAllocs(in: l.body, state: &state)
-                case .deferStmt(_, let db):
+                case .deferStmt(_, _, let db):
                     collectCallsAndAllocs(in: db, state: &state)
                 case .breakStmt, .continueStmt: break
             }

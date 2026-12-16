@@ -264,8 +264,12 @@ extension Checker {
                     body: body
                 )
                 return .forIn(fi)
-            case .deferStmt(let onErr, let body):
-                return .deferStmt(onError: onErr, body: rewriteOverloadBlock(body, ctx: ctx, returnType: nil))
+            case .deferStmt(let onErr, let isAsync, let body):
+                return .deferStmt(
+                    onError: onErr,
+                    isAsync: isAsync,
+                    body: rewriteOverloadBlock(body, ctx: ctx, returnType: nil)
+                )
             case .expr(let e):
                 return .expr(rewriteOverloadExpr(e, ctx: ctx, expectedType: nil))
             case .breakStmt, .continueStmt:

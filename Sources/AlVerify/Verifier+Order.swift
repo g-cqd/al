@@ -148,7 +148,7 @@ extension Verifier {
                 case .forIn(let l):
                     scanExprCallees(l.collection, enclosing: enclosing, into: &out)
                     scanBlockCallees(l.body, enclosing: enclosing, into: &out)
-                case .deferStmt(_, let d):
+                case .deferStmt(_, _, let d):
                     scanBlockCallees(d, enclosing: enclosing, into: &out)
                 case .breakStmt, .continueStmt:
                     break

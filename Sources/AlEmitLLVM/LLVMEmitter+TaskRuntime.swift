@@ -245,7 +245,7 @@ extension LLVMEmitter {
                     case .forCond(let fc):
                         scanExpr(fc.cond)
                         scanBlock(fc.body)
-                    case .deferStmt(_, let db): scanBlock(db)
+                    case .deferStmt(_, _, let db): scanBlock(db)
                     case .throwStmt(let e): scanExpr(e)
                     case .breakStmt, .continueStmt: break
                 }

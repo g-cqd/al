@@ -29,7 +29,7 @@ extension Checker {
             case .returnStmt(let v):
                 return v.map { exprTransfersOrConsumes(name, expr: $0, isTailResult: true, env: env, ctx: ctx) }
                     ?? false
-            case .deferStmt(_, let body):
+            case .deferStmt(_, _, let body):
                 return blockConsumesOrEscapes(name, block: body, isTailResult: false, env: env, ctx: ctx)
             case .letBind(_, _, let v), .varBind(_, _, let v), .asyncLetBind(_, _, let v):
                 return exprTransfersOrConsumes(name, expr: v, isTailResult: true, env: env, ctx: ctx)
@@ -164,6 +164,157 @@ extension Checker {
                 return "\(base).\(method)"
             default:
                 return nil
+        }
+    }
+
+    static func rewriteStmtAutoRelease(
+        _ stmt: Stmt,
+        env: [String: AlType],
+        inAsync: Bool,
+        ctx: AutoReleaseContext
+    ) -> Stmt {
+        func rw(_ e: Expr, asyncCtx: Bool = inAsync) -> Expr {
+            rewriteExprAutoRelease(e, env: env, inAsync: asyncCtx, ctx: ctx)
+        }
+        switch stmt {
+            case .letBind(let n, let t, let v):
+                return .letBind(name: n, type: t, value: rw(v))
+            case .varBind(let n, let t, let v):
+                return .varBind(name: n, type: t, value: rw(v))
+            case .asyncLetBind(let n, let t, let v):
+                return .asyncLetBind(name: n, type: t, value: rw(v, asyncCtx: true))
+            case .ghostBind(let n, let t, let v):
+                return .ghostBind(name: n, type: t, value: rw(v))
+            case .assign(let n, let op, let v):
+                return .assign(target: n, op: op, value: rw(v))
+            case .memberAssign(let t, let field, let op, let v):
+                return .memberAssign(target: t, field: field, op: op, value: rw(v))
+            case .indexAssign(let t, let idx, let v):
+                return .indexAssign(target: t, index: rw(idx), value: rw(v))
+            case .returnStmt(let v):
+                return .returnStmt(v.map { rw($0) })
+            case .throwStmt(let v):
+                return .throwStmt(rw(v))
+            case .deferStmt(let onErr, let isAsync, let body):
+                return .deferStmt(
+                    onError: onErr,
+                    isAsync: isAsync,
+                    body: rewriteBlockAutoRelease(body, env: env, inAsync: isAsync, ctx: ctx)
+                )
+            case .forRange, .forCond, .forIn:
+                return rewriteLoopAutoRelease(stmt, env: env, inAsync: inAsync, ctx: ctx)
+            case .expr(let e):
+                return .expr(rw(e))
+            case .breakStmt, .continueStmt:
+                return stmt
+        }
+    }
+
+    private static func rewriteLoopAutoRelease(
+        _ stmt: Stmt,
+        env: [String: AlType],
+        inAsync: Bool,
+        ctx: AutoReleaseContext
+    ) -> Stmt {
+        func rw(_ e: Expr) -> Expr { rewriteExprAutoRelease(e, env: env, inAsync: inAsync, ctx: ctx) }
+        switch stmt {
+            case .forRange(let fr):
+                var loopEnv = env
+                loopEnv[fr.binding] = .usize
+                return .forRange(
+                    ForRangeStmt(
+                        binding: fr.binding,
+                        start: rw(fr.start),
+                        end: rw(fr.end),
+                        inclusive: fr.inclusive,
+                        invariant: fr.invariant,
+                        limit: fr.limit,
+                        body: rewriteBlockAutoRelease(fr.body, env: loopEnv, inAsync: inAsync, ctx: ctx)
+                    )
+                )
+            case .forCond(let fc):
+                return .forCond(
+                    ForCondStmt(
+                        cond: rw(fc.cond),
+                        invariant: fc.invariant,
+                        limit: fc.limit,
+                        body: rewriteBlockAutoRelease(fc.body, env: env, inAsync: inAsync, ctx: ctx)
+                    )
+                )
+            case .forIn(let fi):
+                return .forIn(
+                    ForInStmt(
+                        binding: fi.binding,
+                        collection: rw(fi.collection),
+                        invariant: fi.invariant,
+                        limit: fi.limit,
+                        body: rewriteBlockAutoRelease(fi.body, env: env, inAsync: inAsync, ctx: ctx)
+                    )
+                )
+            default:
+                return stmt
+        }
+    }
+
+    private static func isAutoReleaseTaskGroupRun(_ callee: Expr) -> Bool {
+        if case .member(.genericType("TaskGroup", _), "run") = callee { return true }
+        if case .member(.ident("TaskGroup"), "run") = callee { return true }
+        return false
+    }
+
+    static func rewriteExprAutoRelease(
+        _ expr: Expr,
+        env: [String: AlType],
+        inAsync: Bool,
+        ctx: AutoReleaseContext
+    ) -> Expr {
+        func rw(_ e: Expr) -> Expr { rewriteExprAutoRelease(e, env: env, inAsync: inAsync, ctx: ctx) }
+        func rwb(_ b: BlockExpr, asyncCtx: Bool = inAsync) -> BlockExpr {
+            rewriteBlockAutoRelease(b, env: env, inAsync: asyncCtx, ctx: ctx)
+        }
+        switch expr {
+            case .block(let b):
+                return .block(rwb(b))
+            case .ifExpr(let cond, let t, let e):
+                return .ifExpr(cond: rw(cond), thenBranch: rwb(t), elseBranch: e.map { rwb($0) })
+            case .switchExpr(let subj, let arms):
+                return .switchExpr(
+                    subject: rw(subj),
+                    arms: arms.map { arm in
+                        SwitchArm(
+                            patterns: arm.patterns,
+                            guardExpr: arm.guardExpr.map(rw),
+                            isDefault: arm.isDefault,
+                            body: rwb(arm.body)
+                        )
+                    }
+                )
+            case .doCatch(let tryB, let errName, let catchB):
+                return .doCatch(body: rwb(tryB), errorBinding: errName, catchBody: rwb(catchB))
+            case .call(let callee, let genArgs, let args):
+                let taskArg = isAutoReleaseTaskGroupRun(callee)
+                return .call(
+                    callee: rw(callee),
+                    genericArgs: genArgs,
+                    args: args.map { arg in
+                        if taskArg, case .closure(let params, let body) = arg.value {
+                            return CallArg(
+                                label: arg.label,
+                                mode: arg.mode,
+                                value: .closure(params: params, body: rwb(body, asyncCtx: true))
+                            )
+                        }
+                        return CallArg(label: arg.label, mode: arg.mode, value: rw(arg.value))
+                    }
+                )
+            case .closure(let params, let body):
+                return .closure(params: params, body: rwb(body, asyncCtx: false))
+            case .tryExpr(let inner):
+                return .tryExpr(rw(inner))
+            case .awaitExpr(let inner):
+                return .awaitExpr(rw(inner))
+            default:
+                return expr
         }
     }
 }

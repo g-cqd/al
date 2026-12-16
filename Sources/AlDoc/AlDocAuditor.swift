@@ -48,7 +48,7 @@ extension AlDocExampleExtractor {
             case .indexAssign(_, let idx, let v): return exprContainsUnsafe(idx) || exprContainsUnsafe(v)
             case .expr(let e), .throwStmt(let e): return exprContainsUnsafe(e)
             case .returnStmt(let e): return e.map(exprContainsUnsafe) ?? false
-            case .deferStmt(_, let b): return containsForbiddenUnsafeInBlock(b)
+            case .deferStmt(_, _, let b): return containsForbiddenUnsafeInBlock(b)
             case .forRange(let f):
                 return exprContainsUnsafe(f.start) || exprContainsUnsafe(f.end)
                     || containsForbiddenUnsafeInBlock(f.body)
@@ -101,7 +101,7 @@ extension AlDocExampleExtractor {
                 case .forRange(let f): if blockContainsReturn(f.body) { return true }
                 case .forIn(let f): if blockContainsReturn(f.body) { return true }
                 case .forCond(let f): if blockContainsReturn(f.body) { return true }
-                case .deferStmt(_, let b): if blockContainsReturn(b) { return true }
+                case .deferStmt(_, _, let b): if blockContainsReturn(b) { return true }
                 case .expr(.ifExpr(_, let t, let e)):
                     if blockContainsReturn(t) || (e.map(blockContainsReturn) ?? false) { return true }
                 case .expr(.switchExpr(_, let arms)):
@@ -130,7 +130,7 @@ extension AlDocExampleExtractor {
                 return exprContainsTry(idx) || exprContainsTry(value)
             case .expr(let e), .throwStmt(let e): return exprContainsTry(e)
             case .returnStmt(let e): return e.map(exprContainsTry) ?? false
-            case .deferStmt(_, let b): return blockContainsTry(b)
+            case .deferStmt(_, _, let b): return blockContainsTry(b)
             case .forRange(let f):
                 return exprContainsTry(f.start) || exprContainsTry(f.end) || blockContainsTry(f.body)
             case .forIn(let f): return exprContainsTry(f.collection) || blockContainsTry(f.body)

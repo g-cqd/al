@@ -7,7 +7,7 @@ extension Parser {
     enum BlockContainer {
         case root
         case blockExpr(isUnsafe: Bool)
-        case deferStmt(onError: Bool)
+        case deferStmt(onError: Bool, isAsync: Bool)
         case forRange(binding: String, start: Expr, end: Expr, inclusive: Bool, invariant: Expr?, limit: Expr?)
         case forIn(binding: String, collection: Expr, invariant: Expr?, limit: Expr?)
         case forCond(cond: Expr, invariant: Expr?, limit: Expr?)
@@ -190,7 +190,10 @@ extension Parser {
         } else if current.kind == .kwFor {
             container = try parseForHeaderIterative()
         } else if current.kind == .kwDefer {
-            container = .deferStmt(onError: try parseDeferHeader())
+            container = .deferStmt(onError: try parseDeferHeader(), isAsync: false)
+        } else if isIdent("async"), peek().kind == .kwDefer {
+            advance()
+            container = .deferStmt(onError: try parseDeferHeader(), isAsync: true)
         } else if isIdent("unsafe") && peek().kind == .lBrace {
             advance()
             container = .blockExpr(isUnsafe: true)
@@ -218,8 +221,8 @@ extension Parser {
                     ? BlockExpr(statements: completed.statements, trailingExpr: completed.trailingExpr, isUnsafe: true)
                     : completed
                 try finishChildStmt(.expr(.block(blk)), into: &frames)
-            case .deferStmt(let onErr):
-                try finishChildStmt(.deferStmt(onError: onErr, body: completed), into: &frames)
+            case .deferStmt(let onErr, let isAsync):
+                try finishChildStmt(.deferStmt(onError: onErr, isAsync: isAsync, body: completed), into: &frames)
             case .forRange(let b, let s, let e, let inc, let inv, let lim):
                 let stmt = ForRangeStmt(
                     binding: b,

@@ -165,7 +165,7 @@ extension HeapOwnership {
                 return false
             case .expr(let expr):
                 return walkExpr(expr)
-            case .deferStmt(let onError, let body):
+            case .deferStmt(let onError, _, let body):
                 scopes[scopes.count - 1].defers.append((onError, body))
                 return true
             case .forRange(let loop):

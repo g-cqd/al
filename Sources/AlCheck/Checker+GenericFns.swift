@@ -213,7 +213,7 @@ private struct GenericFnScanner {
                 case .forCond(let l):
                     scanExpr(l.cond)
                     scanBlock(l.body)
-                case .deferStmt(_, let b): scanBlock(b)
+                case .deferStmt(_, _, let b): scanBlock(b)
                 case .breakStmt, .continueStmt: break
             }
         }
@@ -346,7 +346,8 @@ private struct GenericFnSubstitutor {
                             body: substBlock(l.body)
                         )
                     )
-                case .deferStmt(let onErr, let db): .deferStmt(onError: onErr, body: substBlock(db))
+                case .deferStmt(let onErr, let isAsync, let db):
+                    .deferStmt(onError: onErr, isAsync: isAsync, body: substBlock(db))
                 default: stmt
             }
         }

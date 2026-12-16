@@ -63,7 +63,7 @@ public enum ExprWalker {
                 stack.append(.expr(idx))
             case .returnStmt(let v):
                 if let v { stack.append(.expr(v)) }
-            case .deferStmt(_, let body):
+            case .deferStmt(_, _, let body):
                 stack.append(.block(body))
             case .forRange(let loop):
                 stack.append(.block(loop.body))

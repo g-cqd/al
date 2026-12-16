@@ -13,11 +13,31 @@ extension Checker {
             ctx.concurrentOuterMutable = savedConcurrentMutable
             ctx.inUnsafeBlock = savedInUnsafe
         }
-        var localDefers: [(onError: Bool, body: BlockExpr)] = []
+        var localDefers: [(onError: Bool, isAsync: Bool, body: BlockExpr)] = []
         for stmt in block.statements {
-            if case .deferStmt(let onError, let body) = stmt {
-                localDefers.append((onError, body))
-                ctx.activeDeferBlocks.append((onError, body))
+            if case .deferStmt(let onError, let isAsync, let body) = stmt {
+                if isAsync {
+                    let allowedAsync: Bool =
+                        switch ctx.detachedCode?.kind {
+                            case .taskBody?, .asyncLet?: true
+                            case .closure?: false
+                            case nil: ctx.isAsync || ctx.fnName == testFunctionName
+                        }
+                    if !allowedAsync {
+                        ctx.error("'async defer' can only be used inside an 'async' function")
+                    }
+                }
+                if onError {
+                    var errCtx = ctx
+                    errCtx.diagnostics = []
+                    errCtx.activeDeferBlocks = []
+                    checkDeferBody(body, isAsync: isAsync, ctx: &errCtx)
+                    ctx.diagnostics.append(contentsOf: errCtx.diagnostics)
+                    ctx.resolvedCallees.formUnion(errCtx.resolvedCallees)
+                    ctx.resolvedUnguardedCallees.formUnion(errCtx.resolvedUnguardedCallees)
+                }
+                localDefers.append((onError, isAsync, body))
+                ctx.activeDeferBlocks.append((onError, isAsync, body))
             } else {
                 checkStmt(stmt, ctx: &ctx)
             }
@@ -31,9 +51,16 @@ extension Checker {
         }
         ctx.activeDeferBlocks.removeLast(ctx.activeDeferBlocks.count - savedDeferCount)
         for entry in localDefers.reversed() where !entry.onError {
-            _ = checkBlock(entry.body, ctx: &ctx)
+            checkDeferBody(entry.body, isAsync: entry.isAsync, ctx: &ctx)
         }
         return result
+    }
+
+    private static func checkDeferBody(_ body: BlockExpr, isAsync: Bool, ctx: inout FunctionContext) {
+        let savedDeferMode = ctx.deferMode
+        ctx.deferMode = isAsync ? .async : .sync
+        _ = checkBlock(body, ctx: &ctx)
+        ctx.deferMode = savedDeferMode
     }
 
     static func verifyLinearExitSafety(
@@ -51,7 +78,7 @@ extension Checker {
             sim.consumedLinear.insert(returningName)
         }
         for entry in ctx.activeDeferBlocks.reversed() where !entry.onError || isErrorExit {
-            _ = checkBlock(entry.body, ctx: &sim)
+            checkDeferBody(entry.body, isAsync: entry.isAsync, ctx: &sim)
         }
         let exitKind = isErrorExit ? "throw" : "early return"
         for leaked in sim.unconsumedLinear.sorted() {
@@ -147,8 +174,8 @@ extension Checker {
                 }
                 checkLoopBodyLinearSafety(loop.body, loopCond: loop.cond, ctx: &ctx)
 
-            case .deferStmt(_, let body):
-                _ = checkBlock(body, ctx: &ctx)
+            case .deferStmt(_, let isAsync, let body):
+                checkDeferBody(body, isAsync: isAsync, ctx: &ctx)
 
             case .expr(let expr):
                 checkExpressionStatement(expr, ctx: &ctx)
@@ -168,6 +195,17 @@ extension Checker {
         ctx.ghostBindings.insert(name)
     }
 
+    private static func validateAsyncLetContext(ctx: inout FunctionContext) {
+        if ctx.deferMode == .sync {
+            ctx.error("'async let' inside a 'defer' block requires 'async defer'")
+            return
+        }
+        let inDetachedAsync = ctx.detachedCode?.kind == .taskBody || ctx.detachedCode?.kind == .asyncLet
+        if !ctx.isAsync, ctx.fnName != testFunctionName, !inDetachedAsync {
+            ctx.error("'async let' can only be used inside an 'async' function")
+        }
+    }
+
     private static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
@@ -176,9 +214,7 @@ extension Checker {
         isMutable: Bool,
         ctx: inout FunctionContext
     ) {
-        if isAsyncLet, !ctx.isAsync, ctx.fnName != testFunctionName {
-            ctx.error("'async let' can only be used inside an 'async' function")
-        }
+        if isAsyncLet { validateAsyncLetContext(ctx: &ctx) }
         let prev = ctx.inAwait
         let prevConcurrent = ctx.concurrentOuterMutable
         if isAsyncLet {

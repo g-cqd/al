@@ -36,7 +36,7 @@ enum AlSourceOrder {
                 expr(v, "\(p).thr", &out)
             case .expr(let e):
                 expr(e, "\(p).x", &out)
-            case .deferStmt(_, let body):
+            case .deferStmt(_, _, let body):
                 block(body, "\(p).body", &out)
             case .forRange(let l):
                 expr(l.start, "\(p).lo", &out)

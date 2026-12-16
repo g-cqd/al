@@ -100,7 +100,7 @@ public enum DeadStores {
         forEachStatement(in: body) { stmt in
             switch stmt {
                 case .varBind(let n, _, _): vars.insert(n)
-                case .deferStmt(_, let b): captured.formUnion(ExprWalker.identifiers(in: b))
+                case .deferStmt(_, _, let b): captured.formUnion(ExprWalker.identifiers(in: b))
                 default: break
             }
         }
@@ -128,7 +128,7 @@ public enum DeadStores {
                     case .forRange(let l): walk(l.body)
                     case .forIn(let l): walk(l.body)
                     case .forCond(let l): walk(l.body)
-                    case .deferStmt(_, let d): walk(d)
+                    case .deferStmt(_, _, let d): walk(d)
                     case .expr(let e), .letBind(_, _, let e), .varBind(_, _, let e), .assign(_, _, let e),
                         .asyncLetBind(_, _, let e):
                         nested(e)

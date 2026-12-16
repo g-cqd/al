@@ -248,7 +248,7 @@ extension Verifier {
             case .forCond(let fc):
                 return scanExprForSelfWrites(fc.cond, scanCtx: scanCtx, into: &written)
                     && scanBlockForSelfWrites(fc.body, scanCtx: scanCtx, into: &written)
-            case .deferStmt(_, let body):
+            case .deferStmt(_, _, let body):
                 return scanBlockForSelfWrites(body, scanCtx: scanCtx, into: &written)
             case .breakStmt, .continueStmt:
                 return true

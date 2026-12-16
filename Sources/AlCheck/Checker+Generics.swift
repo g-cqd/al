@@ -203,7 +203,7 @@ private struct GenericScanner {
             case .forCond(let fc):
                 scanExpr(fc.cond)
                 scanBlock(fc.body)
-            case .deferStmt(_, let b): scanBlock(b)
+            case .deferStmt(_, _, let b): scanBlock(b)
             case .throwStmt(let e): scanExpr(e)
             case .breakStmt, .continueStmt: break
         }

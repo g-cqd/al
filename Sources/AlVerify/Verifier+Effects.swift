@@ -151,7 +151,7 @@ extension Verifier {
                 case .forRange(let l): collectIndexWrites(in: l.body, into: &out)
                 case .forIn(let l): collectIndexWrites(in: l.body, into: &out)
                 case .forCond(let l): collectIndexWrites(in: l.body, into: &out)
-                case .deferStmt(_, let b): collectIndexWrites(in: b, into: &out)
+                case .deferStmt(_, _, let b): collectIndexWrites(in: b, into: &out)
                 case .expr(let e), .letBind(_, _, let e), .varBind(_, _, let e), .assign(_, _, let e):
                     forEachNestedBlock(in: e) { collectIndexWrites(in: $0, into: &out) }
                 default: break
@@ -189,7 +189,7 @@ extension Verifier {
             case .forCond(let l):
                 collectExprEffects(l.cond, resolver: resolver, into: &out)
                 out.formUnion(collectModifiedVars(in: l.body, resolver: resolver))
-            case .deferStmt(_, let body):
+            case .deferStmt(_, _, let body):
                 out.formUnion(collectModifiedVars(in: body, resolver: resolver))
             case .returnStmt(nil), .breakStmt, .continueStmt:
                 break

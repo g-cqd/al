@@ -211,7 +211,7 @@ public enum TrustBoundaryAuditor {
                 case .forCond(let l):
                     scanExprRawSites(l.cond, owner: owner, into: &out)
                     scanBlockRawSites(l.body, owner: owner, into: &out)
-                case .deferStmt(_, let db): scanBlockRawSites(db, owner: owner, into: &out)
+                case .deferStmt(_, _, let db): scanBlockRawSites(db, owner: owner, into: &out)
                 case .breakStmt, .continueStmt: break
             }
         }

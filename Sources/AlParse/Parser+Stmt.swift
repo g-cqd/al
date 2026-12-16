@@ -18,17 +18,7 @@ extension Parser {
                 }
                 return .returnStmt(try parseExpr())
             case .kwDefer:
-                advance()
-                var onErr = isIdent("on_err") || isIdent("on_error")
-                if onErr {
-                    advance()
-                } else if current.kind == .lParen {
-                    advance()
-                    onErr = isIdent("on_err") || isIdent("on_error")
-                    if onErr { advance() }
-                    try expect(.rParen, "')'")
-                }
-                return .deferStmt(onError: onErr, body: try parseBlock())
+                return try parseDeferStmt(isAsync: false)
             case .kwFor:
                 return try parseForStmt()
             default:
@@ -39,6 +29,10 @@ extension Parser {
                 if isIdent("async"), peek().kind == .kwLet {
                     advance()
                     return try parseAsyncLetStmt()
+                }
+                if isIdent("async"), peek().kind == .kwDefer {
+                    advance()
+                    return try parseDeferStmt(isAsync: true)
                 }
                 if isIdent("ghost"), peek().kind == .kwLet || peek().kind == .kwVar {
                     advance()
@@ -143,6 +137,20 @@ extension Parser {
                 case .set: .add
             }
         return .binary(binOp, lhs, rhs)
+    }
+
+    private mutating func parseDeferStmt(isAsync: Bool) throws(ParseError) -> Stmt {
+        advance()
+        var onErr = isIdent("on_err") || isIdent("on_error")
+        if onErr {
+            advance()
+        } else if current.kind == .lParen {
+            advance()
+            onErr = isIdent("on_err") || isIdent("on_error")
+            if onErr { advance() }
+            try expect(.rParen, "')'")
+        }
+        return .deferStmt(onError: onErr, isAsync: isAsync, body: try parseBlock())
     }
 
     private mutating func parseAsyncLetStmt() throws(ParseError) -> Stmt {

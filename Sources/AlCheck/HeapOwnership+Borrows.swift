@@ -73,7 +73,7 @@ extension HeapOwnership {
                 case .forRange(let l): accumulateScoped(l.body, into: &locals)
                 case .forIn(let l): accumulateScoped(l.body, into: &locals)
                 case .forCond(let l): accumulateScoped(l.body, into: &locals)
-                case .deferStmt(_, let d): accumulateScoped(d, into: &locals)
+                case .deferStmt(_, _, let d): accumulateScoped(d, into: &locals)
                 case .expr(let e), .returnStmt(let e?), .throwStmt(let e), .ghostBind(_, _, let e):
                     accumulateNested(in: e, into: &locals)
                 case .indexAssign(_, let idx, let v):

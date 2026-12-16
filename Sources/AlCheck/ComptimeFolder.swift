@@ -131,8 +131,8 @@ enum ComptimeFolder {
                         )
                     )
                 ]
-            case .deferStmt(let onErr, let b):
-                return [.deferStmt(onError: onErr, body: foldBlock(b, constMethods: constMethods))]
+            case .deferStmt(let onErr, let isAsync, let b):
+                return [.deferStmt(onError: onErr, isAsync: isAsync, body: foldBlock(b, constMethods: constMethods))]
             case .throwStmt(let e):
                 return [.throwStmt(foldExpr(e, constMethods: constMethods))]
             case .expr(let expr):
@@ -360,7 +360,7 @@ extension ComptimeFolder {
                     {
                         return true
                     }
-                case .deferStmt(_, let b):
+                case .deferStmt(_, _, let b):
                     if blockMentionsTypeParam(b, names: names) { return true }
                 case .throwStmt(let e):
                     if exprMentionsTypeParam(e, names: names) { return true }

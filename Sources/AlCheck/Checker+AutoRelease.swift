@@ -36,8 +36,9 @@ extension Checker {
         specializedFunctions: inout [FunctionDecl],
         tables: ModuleTables
     ) -> ModuleFile {
-        let autoTypes = collectAutoReleasableTypes(tables: tables)
-        guard !autoTypes.isEmpty else { return module }
+        let asyncReleases = collectAsyncReleaseMethods(module: module, specializedStructs: specializedStructs)
+        let (syncTypes, asyncTypes) = collectAutoReleasableTypes(tables: tables, asyncReleases: asyncReleases)
+        guard !syncTypes.isEmpty || !asyncTypes.isEmpty else { return module }
         let moveParams = collectMoveParamPositions(
             module: module,
             specializedStructs: specializedStructs,
@@ -45,7 +46,8 @@ extension Checker {
         )
         let ctx = AutoReleaseContext(
             tables: tables,
-            autoReleasableTypes: autoTypes,
+            syncAutoReleasableTypes: syncTypes,
+            asyncAutoReleasableTypes: asyncTypes,
             moveParamPositions: moveParams
         )
 
@@ -63,15 +65,22 @@ extension Checker {
         )
     }
 
+    enum AutoReleaseKind {
+        case sync
+        case async
+    }
+
     struct AutoReleaseContext {
         let tables: ModuleTables
-        let autoReleasableTypes: Set<String>
+        let syncAutoReleasableTypes: Set<String>
+        let asyncAutoReleasableTypes: Set<String>
         let moveParamPositions: [String: Set<Int>]
 
-        func isAutoReleasable(_ ty: AlType?) -> Bool {
-            guard let ty else { return false }
-            if case .linear(let name) = ty { return autoReleasableTypes.contains(name) }
-            return false
+        func autoReleaseKind(_ ty: AlType?) -> AutoReleaseKind? {
+            guard let ty, case .linear(let name) = ty else { return nil }
+            if syncAutoReleasableTypes.contains(name) { return .sync }
+            if asyncAutoReleasableTypes.contains(name) { return .async }
+            return nil
         }
 
         func resolveTypeExpr(_ te: TypeExpr) -> AlType {
@@ -143,18 +152,50 @@ extension Checker {
         }
     }
 
-    private static func collectAutoReleasableTypes(tables: ModuleTables) -> Set<String> {
+    private static func collectAsyncReleaseMethods(
+        module: ModuleFile,
+        specializedStructs: [StructDecl]
+    ) -> Set<String> {
         var result: Set<String> = []
+        func scan(_ typeName: String, _ methods: [FunctionDecl]) {
+            for m in methods where m.name == "release" {
+                if m.isAsync || (m.spec?.effects.contains(.async) ?? false) {
+                    result.insert("\(typeName).release")
+                }
+            }
+        }
+        for decl in module.declarations {
+            switch decl {
+                case .structDecl(let s): scan(s.name, s.methods)
+                case .enumDecl(let e): scan(e.name, e.methods)
+                case .extendDecl(let ext): scan(ext.targetTypeName, ext.methods)
+                default: break
+            }
+        }
+        for s in specializedStructs { scan(s.name, s.methods) }
+        return result
+    }
+
+    private static func collectAutoReleasableTypes(
+        tables: ModuleTables,
+        asyncReleases: Set<String>
+    ) -> (sync: Set<String>, async: Set<String>) {
+        var syncResult: Set<String> = []
+        var asyncResult: Set<String> = []
         for linearName in tables.linearTypes {
             let key = "\(linearName).release"
             if tables.consumingMethods.contains(key),
                 let sig = tables.fnSigs[key],
                 sig.params.count == 1
             {
-                result.insert(linearName)
+                if asyncReleases.contains(key) {
+                    asyncResult.insert(linearName)
+                } else {
+                    syncResult.insert(linearName)
+                }
             }
         }
-        return result
+        return (syncResult, asyncResult)
     }
 
     private static func collectMoveParamPositions(
@@ -217,7 +258,7 @@ extension Checker {
             isThrows: t.isThrows,
             paramName: t.paramName,
             paramCases: t.paramCases,
-            body: rewriteBlockAutoRelease(t.body, env: [:], ctx: ctx)
+            body: rewriteBlockAutoRelease(t.body, env: [:], inAsync: true, ctx: ctx)
         )
     }
 
@@ -274,8 +315,9 @@ extension Checker {
         ctx: AutoReleaseContext
     ) -> FunctionDecl {
         guard !fn.isNative, fn.genericParams.isEmpty else { return fn }
+        let inAsync = fn.isAsync || (fn.spec?.effects.contains(.async) ?? false)
         var env: [String: AlType] = [:]
-        var autoMoveParams: [String] = []
+        var autoMoveParams: [(name: String, kind: AutoReleaseKind)] = []
         for param in fn.params {
             let ty: AlType =
                 if param.name == "self", let enc = enclosingType {
@@ -284,14 +326,16 @@ extension Checker {
                     ctx.resolveTypeExpr(param.type)
                 }
             env[param.name] = ty
-            if param.mode == .move, param.name != "self", ctx.isAutoReleasable(ty) {
-                autoMoveParams.append(param.name)
+            if param.mode == .move, param.name != "self", let kind = ctx.autoReleaseKind(ty) {
+                if kind == .sync || inAsync {
+                    autoMoveParams.append((param.name, kind))
+                }
             }
         }
-        var newBody = rewriteBlockAutoRelease(fn.body, env: env, ctx: ctx)
+        var newBody = rewriteBlockAutoRelease(fn.body, env: env, inAsync: inAsync, ctx: ctx)
         if !autoMoveParams.isEmpty {
             var prefix: [Stmt] = []
-            for pName in autoMoveParams {
+            for (pName, kind) in autoMoveParams {
                 let consumed = isBindingConsumedOrEscaping(
                     pName,
                     inStatements: newBody.statements,
@@ -300,7 +344,7 @@ extension Checker {
                     ctx: ctx
                 )
                 if !consumed {
-                    prefix.append(makeAutoReleaseDefer(for: pName))
+                    prefix.append(makeAutoReleaseDefer(for: pName, isAsync: kind == .async))
                 }
             }
             if !prefix.isEmpty {
@@ -325,21 +369,22 @@ extension Checker {
         )
     }
 
-    private static func rewriteBlockAutoRelease(
+    static func rewriteBlockAutoRelease(
         _ block: BlockExpr,
         env outerEnv: [String: AlType],
+        inAsync: Bool,
         ctx: AutoReleaseContext
     ) -> BlockExpr {
         var env = outerEnv
         var out: [Stmt] = []
         let stmts = block.statements
         for idx in stmts.indices {
-            let rewritten = rewriteStmtAutoRelease(stmts[idx], env: env, ctx: ctx)
+            let rewritten = rewriteStmtAutoRelease(stmts[idx], env: env, inAsync: inAsync, ctx: ctx)
             out.append(rewritten)
             if let (name, tyExpr, val) = extractBinding(rewritten) {
                 let boundTy = tyExpr.map { ctx.resolveTypeExpr($0) } ?? ctx.inferType(of: val, env: env)
                 if let boundTy { env[name] = boundTy }
-                if ctx.isAutoReleasable(boundTy) {
+                if let kind = ctx.autoReleaseKind(boundTy), kind == .sync || inAsync {
                     let remaining = Array(stmts[(idx + 1)...])
                     let consumed = isBindingConsumedOrEscaping(
                         name,
@@ -349,12 +394,12 @@ extension Checker {
                         ctx: ctx
                     )
                     if !consumed {
-                        out.append(makeAutoReleaseDefer(for: name))
+                        out.append(makeAutoReleaseDefer(for: name, isAsync: kind == .async))
                     }
                 }
             }
         }
-        let newTrailing = block.trailingExpr.map { rewriteExprAutoRelease($0, env: env, ctx: ctx) }
+        let newTrailing = block.trailingExpr.map { rewriteExprAutoRelease($0, env: env, inAsync: inAsync, ctx: ctx) }
         return BlockExpr(statements: out, trailingExpr: newTrailing, isUnsafe: block.isUnsafe)
     }
 
@@ -367,122 +412,13 @@ extension Checker {
         }
     }
 
-    private static func makeAutoReleaseDefer(for name: String) -> Stmt {
+    private static func makeAutoReleaseDefer(for name: String, isAsync: Bool) -> Stmt {
         let call = Expr.call(
             callee: .member(base: .ident(name), name: "release"),
             genericArgs: [],
             args: []
         )
-        return .deferStmt(onError: false, body: BlockExpr(statements: [], trailingExpr: call))
-    }
-
-    private static func rewriteStmtAutoRelease(_ stmt: Stmt, env: [String: AlType], ctx: AutoReleaseContext) -> Stmt {
-        switch stmt {
-            case .letBind(let n, let t, let v):
-                return .letBind(name: n, type: t, value: rewriteExprAutoRelease(v, env: env, ctx: ctx))
-            case .varBind(let n, let t, let v):
-                return .varBind(name: n, type: t, value: rewriteExprAutoRelease(v, env: env, ctx: ctx))
-            case .asyncLetBind(let n, let t, let v):
-                return .asyncLetBind(name: n, type: t, value: rewriteExprAutoRelease(v, env: env, ctx: ctx))
-            case .ghostBind(let n, let t, let v):
-                return .ghostBind(name: n, type: t, value: rewriteExprAutoRelease(v, env: env, ctx: ctx))
-            case .assign(let n, let op, let v):
-                return .assign(target: n, op: op, value: rewriteExprAutoRelease(v, env: env, ctx: ctx))
-            case .memberAssign(let t, let field, let op, let v):
-                return .memberAssign(
-                    target: t,
-                    field: field,
-                    op: op,
-                    value: rewriteExprAutoRelease(v, env: env, ctx: ctx)
-                )
-            case .indexAssign(let t, let idx, let v):
-                return .indexAssign(
-                    target: t,
-                    index: rewriteExprAutoRelease(idx, env: env, ctx: ctx),
-                    value: rewriteExprAutoRelease(v, env: env, ctx: ctx)
-                )
-            case .returnStmt(let v):
-                return .returnStmt(v.map { rewriteExprAutoRelease($0, env: env, ctx: ctx) })
-            case .throwStmt(let v):
-                return .throwStmt(rewriteExprAutoRelease(v, env: env, ctx: ctx))
-            case .deferStmt(let onErr, let body):
-                return .deferStmt(onError: onErr, body: rewriteBlockAutoRelease(body, env: env, ctx: ctx))
-            case .forRange(let fr):
-                var loopEnv = env
-                loopEnv[fr.binding] = .usize
-                return .forRange(
-                    ForRangeStmt(
-                        binding: fr.binding,
-                        start: rewriteExprAutoRelease(fr.start, env: env, ctx: ctx),
-                        end: rewriteExprAutoRelease(fr.end, env: env, ctx: ctx),
-                        inclusive: fr.inclusive,
-                        invariant: fr.invariant,
-                        limit: fr.limit,
-                        body: rewriteBlockAutoRelease(fr.body, env: loopEnv, ctx: ctx)
-                    )
-                )
-            case .forCond(let fc):
-                return .forCond(
-                    ForCondStmt(
-                        cond: rewriteExprAutoRelease(fc.cond, env: env, ctx: ctx),
-                        invariant: fc.invariant,
-                        limit: fc.limit,
-                        body: rewriteBlockAutoRelease(fc.body, env: env, ctx: ctx)
-                    )
-                )
-            case .forIn(let fi):
-                return .forIn(
-                    ForInStmt(
-                        binding: fi.binding,
-                        collection: rewriteExprAutoRelease(fi.collection, env: env, ctx: ctx),
-                        invariant: fi.invariant,
-                        limit: fi.limit,
-                        body: rewriteBlockAutoRelease(fi.body, env: env, ctx: ctx)
-                    )
-                )
-            case .expr(let e):
-                return .expr(rewriteExprAutoRelease(e, env: env, ctx: ctx))
-            case .breakStmt, .continueStmt:
-                return stmt
-        }
-    }
-
-    private static func rewriteExprAutoRelease(_ expr: Expr, env: [String: AlType], ctx: AutoReleaseContext) -> Expr {
-        switch expr {
-            case .block(let b):
-                return .block(rewriteBlockAutoRelease(b, env: env, ctx: ctx))
-            case .ifExpr(let cond, let t, let e):
-                return .ifExpr(
-                    cond: rewriteExprAutoRelease(cond, env: env, ctx: ctx),
-                    thenBranch: rewriteBlockAutoRelease(t, env: env, ctx: ctx),
-                    elseBranch: e.map { rewriteBlockAutoRelease($0, env: env, ctx: ctx) }
-                )
-            case .switchExpr(let subj, let arms):
-                return .switchExpr(
-                    subject: rewriteExprAutoRelease(subj, env: env, ctx: ctx),
-                    arms: arms.map { arm in
-                        SwitchArm(
-                            patterns: arm.patterns,
-                            guardExpr: arm.guardExpr.map { rewriteExprAutoRelease($0, env: env, ctx: ctx) },
-                            isDefault: arm.isDefault,
-                            body: rewriteBlockAutoRelease(arm.body, env: env, ctx: ctx)
-                        )
-                    }
-                )
-            case .doCatch(let tryB, let errName, let catchB):
-                return .doCatch(
-                    body: rewriteBlockAutoRelease(tryB, env: env, ctx: ctx),
-                    errorBinding: errName,
-                    catchBody: rewriteBlockAutoRelease(catchB, env: env, ctx: ctx)
-                )
-            case .closure(let params, let body):
-                return .closure(params: params, body: rewriteBlockAutoRelease(body, env: env, ctx: ctx))
-            case .tryExpr(let inner):
-                return .tryExpr(rewriteExprAutoRelease(inner, env: env, ctx: ctx))
-            case .awaitExpr(let inner):
-                return .awaitExpr(rewriteExprAutoRelease(inner, env: env, ctx: ctx))
-            default:
-                return expr
-        }
+        let trailing: Expr = isAsync ? .awaitExpr(call) : call
+        return .deferStmt(onError: false, isAsync: isAsync, body: BlockExpr(statements: [], trailingExpr: trailing))
     }
 }

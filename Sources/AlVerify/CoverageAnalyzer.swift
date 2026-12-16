@@ -374,7 +374,7 @@ public enum CoverageAnalyzer {
                 case .forCond(let l):
                     scanExpr(l.cond, into: &out)
                     scanBlock(l.body, into: &out)
-                case .deferStmt(_, let db): scanBlock(db, into: &out)
+                case .deferStmt(_, _, let db): scanBlock(db, into: &out)
                 case .breakStmt, .continueStmt: break
             }
         }

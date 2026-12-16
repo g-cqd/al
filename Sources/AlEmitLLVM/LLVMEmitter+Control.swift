@@ -159,7 +159,7 @@ extension LLVMEmitter {
             case .forCond(let loop):
                 emitForCond(loop, retType: retType, into: &ir)
 
-            case .deferStmt(let onError, let body):
+            case .deferStmt(let onError, _, let body):
                 if !ir.deferScopes.isEmpty {
                     ir.deferScopes[ir.deferScopes.count - 1].append(DeferEntry(onError: onError, body: body))
                 }
