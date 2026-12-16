@@ -99,7 +99,7 @@ pub struct TaskGroup<T> {
 suite "Task<T> & TaskGroup<T>" {
     test "Task lifecycle, MainActor tag, async compute_and_commit & cooperative cancellation" {
         let s1: u8 = Task<u32>.start(0)
-        let committed: u32 = Task<u32>.computeAndCommit(41)
+        let committed: u32 = await Task<u32>.computeAndCommit(41)
         s1 == 1 && Task<u32>.cancel(s1) == 3 && Task<u32>.cancel(2) == 2
             && MainActor.executorTag() == 1 && committed == 42
     }

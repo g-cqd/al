@@ -147,6 +147,42 @@ extension Verifier {
         return suspends(BlockExpr(statements: [stmt], trailingExpr: nil))
     }
 
+    /// Whether `expr` calls, on `self`, a method of the actor that waits, directly or through other methods of
+    /// the actor. Such a call releases the actor like a wait written here, whether or not it takes `mut self`.
+    static func callsWaitingMethod(_ expr: Expr, ctx: SMTContext) -> Bool {
+        guard let owner = ctx.enclosingType, ctx.structLayouts[owner]?.isActor == true else { return false }
+        var found = false
+        ExprWalker.visit(expr) { inner in
+            if case .call(.member(.ident("self"), let method), _, _) = inner,
+                methodWaits("\(owner).\(method)", owner: owner, ctx: ctx, visiting: [])
+            {
+                found = true
+            }
+        }
+        return found
+    }
+
+    static func callsWaitingMethod(_ stmt: Stmt, ctx: SMTContext) -> Bool {
+        guard isActorCode(ctx) else { return false }
+        var found = false
+        ExprWalker.visit(stmt) { if !found, callsWaitingMethod($0, ctx: ctx) { found = true } }
+        return found
+    }
+
+    private static func methodWaits(_ key: String, owner: String, ctx: SMTContext, visiting: Set<String>) -> Bool {
+        guard !visiting.contains(key), let body = ctx.functions[key]?.decl.body else { return false }
+        if suspends(body) { return true }
+        var found = false
+        ExprWalker.visit(body) { inner in
+            if case .call(.member(.ident("self"), let method), _, _) = inner,
+                methodWaits("\(owner).\(method)", owner: owner, ctx: ctx, visiting: visiting.union([key]))
+            {
+                found = true
+            }
+        }
+        return found
+    }
+
     /// Whether the code being lowered belongs to an actor, whose state other calls may change while it waits.
     static func isActorCode(_ ctx: SMTContext) -> Bool {
         ctx.enclosingType.flatMap { ctx.structLayouts[$0]?.isActor } ?? false

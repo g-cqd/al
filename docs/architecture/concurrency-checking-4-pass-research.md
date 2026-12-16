@@ -304,18 +304,25 @@ C3 as built (closes H5):
     `TaskGroup.run`, and in an `async let` initializer. Not in any other closure: the function that calls it
     does not expect to be suspended. A test may also start `async let` children. An actor shared by eight
     workers through `await counter.bump()` now compiles and counts correctly (OBSERVED: 800 000 of 800 000).
-13. **The actor's lock is released while waiting** (thread-9, `9a3a9c8`, `73f6f5d`): at every `await`, at the
-    join of an `async let`, and while a `TaskGroup.run` started from actor code runs, on the error path too. A
-    child task or a group task may therefore call back into the actor that started it, and two actors may
-    await each other. No "would wait forever" rule is left in the checker. One consequence to revisit: a
-    `TaskGroup.run` in a method of an actor releases the actor without any `await` being written.
+13. **The actor's lock is released while waiting** (thread-9, `9a3a9c8`, `73f6f5d`): at every `await` and at
+    the join of an `async let`, on the error path too. A child task may therefore call back into the actor
+    that started it, and two actors may await each other. The release is lexical: only a wait written in the
+    actor's own method, or in a method of the same actor that it calls, releases the actor; a plain function
+    called from actor code never does (confirmed against the code generator).
+13b. **A wait is always written** (round 36, agreed by threads 6 and 9). Calling an `async` function requires
+    `await`, from anywhere. A `TaskGroup.run` whose tasks wait (their closure uses `await` or `async let`)
+    must itself be written `await TaskGroup.run`, which makes the function that runs it `async` and its
+    callers `await` it. A group whose tasks only compute needs no `await`: its tasks cannot enter any actor,
+    since doing so takes an `await`. So no code can wait, or start tasks that enter an actor, behind a call
+    that does not say `await`, and the hang through a plain helper is a compile error.
 14. **The verifier forgets an actor's state at every `await`** in the actor's methods, directly or through a
     method that awaits. Within one expression that contains an `await`, each read of a field of `self` is a
     separate unknown, since the wait may fall between two reads. The state is forgotten before any statement
     that waits (which covers a wait in the condition of an `if`, a loop or a `switch`), at each iteration of a
     loop whose condition waits, and where the children of an `async let` are joined: the end of their block,
-    and any `return`, `throw`, `break` or `continue` that leaves it. A `TaskGroup.run` counts as a wait. What is
-    written after the last wait is still known.
+    and any `return`, `throw`, `break` or `continue` that leaves it. A `TaskGroup.run` counts as a wait, and so does a call on `self` to a
+    method of the actor that waits, directly or through other methods, whether or not it takes `mut self`. What
+    is written after the last wait is still known.
 
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static

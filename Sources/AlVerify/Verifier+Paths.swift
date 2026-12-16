@@ -62,8 +62,12 @@ extension Verifier {
         let inActor = isActorCode(ctx)
         for stmt in block.statements {
             // What was read before a statement that waits says nothing about the state it sees afterwards.
-            if inActor, suspends(stmt) { forgetActorState(env: &env, ctx: &ctx) }
+            let callsWaiter = inActor && callsWaitingMethod(stmt, ctx: ctx)
+            if inActor, callsWaiter || suspends(stmt) { forgetActorState(env: &env, ctx: &ctx) }
             if inActor, case .asyncLetBind = stmt { ctx.openChildTasks += 1 }
+            // A method that waits may have read the state before waiting: what it returned says nothing
+            // about the state after the call.
+            defer { if callsWaiter { forgetActorState(env: &env, ctx: &ctx) } }
             if let exitValue = lowerPathStmt(stmt, env: &env, ctx: &ctx, targetType: targetType, declared: &declared) {
                 restoreScope(declared, outer: outerEnv, env: &env)
                 return BlockOutcome(value: exitValue, fallsThrough: false)
@@ -71,7 +75,9 @@ extension Verifier {
         }
         var value = bvConst(0, width: targetType.portableBitWidth ?? 32)
         if let trailing = block.trailingExpr {
-            if inActor, containsAwait(trailing) { forgetActorState(env: &env, ctx: &ctx) }
+            let callsWaiter = inActor && callsWaitingMethod(trailing, ctx: ctx)
+            if inActor, callsWaiter || containsAwait(trailing) { forgetActorState(env: &env, ctx: &ctx) }
+            defer { if callsWaiter { forgetActorState(env: &env, ctx: &ctx) } }
             if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
                 bindStructConstruction(trailing, layout: layout, prefix: "result", env: &env, ctx: &ctx)
             {

@@ -422,6 +422,7 @@ extension Checker {
     }
 
     static func checkIf(cond: Expr, thenB: BlockExpr, elseB: BlockExpr?, ctx: inout FunctionContext) -> AlType {
+        recordCondition(cond, ctx: &ctx)
         if checkExpr(cond, ctx: &ctx).isSecret {
             ctx.error("branching on a 'secret' condition is forbidden (timing side-channel)")
         }

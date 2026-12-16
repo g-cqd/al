@@ -396,11 +396,14 @@ Earlier defaults, kept for the record:
   fact (`CheckedModule.targetMismatch(with:)`); `al build --target llvm-linux` on a host-checked module that
   reads `Target` stops with an error instead of shipping the host's branches.
 
+- **Through a constant.** `static let isApple = Target.os != .linux`, then `if isApple { … }`, is decided the
+  same way: an `if` whose condition is built from boolean constants (with `!`, `&&`, `||`, `==`, `!=`), each
+  known at compile time, keeps only its chosen branch. A name that a local hides is a run-time value; if the
+  same condition is a constant in one place of a function and a local in another, both stay run-time branches.
+  Not yet for `switch`, loops, test bodies, or non-boolean constants.
+
 Not in this slice:
 
-- A condition that reads a fact through a constant (`static let isApple = Target.os != .linux`, then
-  `if isApple`) is an ordinary run-time branch: both sides are compiled. Name the fact in the condition to
-  select code.
 - `if` at declaration level, `Target.minimumOS` and availability, `--all-targets`, and checking with the
   target given on the command line (the CLI still checks for the host).
 - Since both branches are checked on every target, a branch cannot yet use a declaration that exists on one

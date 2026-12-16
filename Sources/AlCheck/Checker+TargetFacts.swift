@@ -278,8 +278,13 @@ extension Checker {
     /// Keeps only the chosen branch of every `if` whose condition is decided. Run after checking, so the branch
     /// that is dropped was still type-checked; what reaches the verifier and the code generators is the code of
     /// this target only.
-    static func pruneDecidedBranches() -> ExprRewriter {
+    static func pruneDecidedBranches(decided: [(condition: Expr, value: Bool)] = []) -> ExprRewriter {
         ExprRewriter { expr in
+            if !decided.isEmpty, case .ifExpr(let condition, let thenBranch, let elseBranch) = expr,
+                let taken = decided.first(where: { $0.condition == condition })?.value
+            {
+                return blockValue(taken ? thenBranch : elseBranch ?? BlockExpr(statements: [], trailingExpr: nil))
+            }
             switch expr {
                 // Operands that short-circuit evaluation never reaches, and operands that decide nothing.
                 case .binary(.and, .boolLit(false), _): return .boolLit(false)
@@ -325,16 +330,50 @@ extension Checker {
     static func selectingDecidedBranches(
         _ module: ModuleFile,
         specializedStructs: [StructDecl],
-        specializedFunctions: [FunctionDecl]
+        specializedFunctions: [FunctionDecl],
+        decided recorded: [String: ConditionValues]
     ) -> (module: ModuleFile, structs: [StructDecl], functions: [FunctionDecl]) {
-        let pruner = pruneDecidedBranches()
-        let structs = specializedStructs.compactMap { decl -> StructDecl? in
-            if case .structDecl(let pruned) = pruner.decl(.structDecl(decl)) { pruned } else { nil }
+        let literals = pruneDecidedBranches()
+        let decided = recorded.mapValues(decidedConditions).filter { !$0.value.isEmpty }
+        func selected(_ function: FunctionDecl, as qualified: String) -> FunctionDecl {
+            guard let conditions = decided[qualified] else { return literals.function(function) }
+            return pruneDecidedBranches(decided: conditions).function(literals.function(function))
         }
-        return (
-            pruner.module(module, isTrustedStdlib: module.isTrustedStdlib), structs,
-            specializedFunctions.map(pruner.function)
+        func methods(_ owner: String, _ list: [FunctionDecl]) -> [FunctionDecl] {
+            list.map { selected($0, as: "\(owner).\($0.name)") }
+        }
+        func selected(_ decl: Decl) -> Decl {
+            guard !decided.isEmpty else { return literals.decl(decl) }
+            switch decl {
+                case .function(let d): return .function(selected(d, as: d.name))
+                case .structDecl(let d):
+                    guard
+                        case .structDecl(let pruned) = literals.decl(
+                            .structDecl(d.withMembers(fields: d.fields, methods: []))
+                        )
+                    else { return decl }
+                    return .structDecl(pruned.withMembers(fields: pruned.fields, methods: methods(d.name, d.methods)))
+                case .enumDecl(let d): return .enumDecl(d.withMethods(methods(d.name, d.methods)))
+                case .actorDecl(let d):
+                    return .actorDecl(d.withMembers(fields: d.fields, methods: methods(d.name, d.methods)))
+                case .extendDecl(let d): return .extendDecl(d.withMethods(methods(d.targetTypeName, d.methods)))
+                default: return literals.decl(decl)
+            }
+        }
+        let structs = specializedStructs.compactMap { decl -> StructDecl? in
+            if case .structDecl(let pruned) = selected(.structDecl(decl)) { pruned } else { nil }
+        }
+        let selectedModule = ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: module.declarations.map(selected),
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
+        return (selectedModule, structs, specializedFunctions.map { selected($0, as: $0.name) })
     }
 }
 

@@ -22,9 +22,9 @@ struct AuditRemediationH3Tests {
                 let v: i32 = await bg
                 v
             }
-            pub fun main() -> i32 {
-                let a: i32 = earlyExit(true)
-                let b: i32 = earlyExit(false)
+            pub async fun main() -> i32 {
+                let a: i32 = await earlyExit(true)
+                let b: i32 = await earlyExit(false)
                 if a == 7 && b == 42 { 0 } else { 1 }
             }
             """

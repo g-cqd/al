@@ -2,6 +2,28 @@ internal import AlParse
 
 /// Compile-time data-race prevention for `TaskGroup.run` and `async let` concurrent captures.
 extension Checker {
+    /// Code written inside a function but run outside its isolation.
+    struct DetachedCode {
+        enum Kind {
+            /// A closure handed to a function: it runs when and where that function calls it.
+            case closure
+            /// The closure given to `TaskGroup.run`: the body of each worker task.
+            case taskBody
+            /// The initializer of an `async let`: the body of one child task.
+            case asyncLet
+        }
+
+        let kind: Kind
+        /// How diagnostics name it.
+        var description: String {
+            switch kind {
+                case .closure: "a closure"
+                case .taskBody: "a 'TaskGroup' task"
+                case .asyncLet: "an 'async let' initializer"
+            }
+        }
+    }
+
     static func isThreadSafeSyncType(_ ty: AlType, actorTypes: Set<String>) -> Bool {
         switch ty.unwrappedSecret {
             case .structType(let n), .linear(let n):
@@ -118,6 +140,12 @@ extension Checker {
     /// A call to an isolated function must be marked `await` unless the caller already holds that isolation.
     /// Holding it means the same actor and, for an actor with instances, the same instance: `self`.
     static func checkIsolatedCall(name: String, callee: Expr, ctx: inout FunctionContext) {
+        // A function that may wait is called with 'await', wherever it is called from: the mark is what tells
+        // the caller, the compiler and the verifier that the caller's actor is released meanwhile.
+        if ctx.fnSigs[name]?.isAsync == true, !ctx.inAwait {
+            ctx.error("calling 'async' function '\(name.replacing(constantPrefix, with: ""))' requires 'await'")
+            return
+        }
         guard case .actor(let target)? = ctx.fnIsolation[name] else { return }
         let targetIsolation = ActorIsolation.actor(target)
         guard !ctx.inAwait, ctx.fnName != testFunctionName else { return }
@@ -138,6 +166,18 @@ extension Checker {
         ctx.error(
             "calling '\(name)' on another instance of actor '\(target)' requires 'await': a method is isolated to 'self' only"
         )
+    }
+
+    /// Whether the tasks of a group may wait: they then may enter an actor, so the code that starts the group
+    /// has to release its own actor while they run, which is what `await` on the group does.
+    static func taskBodyWaits(_ body: BlockExpr) -> Bool {
+        var waits = false
+        ExprWalker.visitAll(
+            body,
+            onStmt: { if case .asyncLetBind = $0 { waits = true } },
+            onExpr: { if case .awaitExpr = $0 { waits = true } }
+        )
+        return waits
     }
 
     /// A brace block in argument position is a closure when the parameter is a function, which is only known
@@ -183,6 +223,11 @@ extension Checker {
             } else if isTaskGroupRun, case .closure = arg.value {
                 let prevConcurrent = ctx.concurrentOuterMutable
                 ctx.concurrentOuterMutable.formUnion(outerUnsafeMutableBindings(in: ctx))
+                if case .closure(_, let body) = arg.value, !ctx.inAwait, taskBodyWaits(body) {
+                    ctx.error(
+                        "this 'TaskGroup.run' waits, because its tasks use 'await' or 'async let': write 'await TaskGroup.run' (a group whose tasks only compute needs no 'await')"
+                    )
+                }
                 ctx.nextClosureIsTaskBody = true
                 let argTy = checkExpr(arg.value, ctx: &ctx)
                 ctx.nextClosureIsTaskBody = false

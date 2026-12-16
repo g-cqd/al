@@ -61,7 +61,7 @@ struct SelfHostPrepTests {
                 x + y
             }
             test "per-instance actor locks run independently" {
-                run() == 47
+                await run() == 47
             }
             """
         let checked = Checker.check(try Parser.parse(src))

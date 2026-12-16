@@ -340,20 +340,31 @@ struct ConcurrencyIsolationSoundnessTests {
                     self.count
                 }
             }
-            pub fun workers(mut counter: Counter) {
-                TaskGroup<u64>.run(workers: 2) { wid in
+            pub async fun workers(mut counter: Counter) {
+                await TaskGroup<u64>.run(workers: 2) { wid in
                     let _a: u64 = await query(wid as u64)
                     let _b: u64 = await counter.bump()
                 }
             }
-            pub async fun plainClosure() -> u64 { apply({ x in await query(x) }) }
-            pub fun closureInsideTask() {
+            pub fun unmarkedGroup() {
                 TaskGroup<u64>.run(workers: 2) { wid in
+                    let _a: u64 = await query(wid as u64)
+                }
+            }
+            pub fun computeOnly() {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let _a: u64 = wid as u64
+                }
+            }
+            pub async fun unmarkedCall() -> u64 { work(1) }
+            pub async fun plainClosure() -> u64 { apply({ x in await query(x) }) }
+            pub async fun closureInsideTask() {
+                await TaskGroup<u64>.run(workers: 2) { wid in
                     let _r: u64 = apply({ x in await query(x) })
                 }
             }
-            isolated(Db) pub fun workersCallBack() {
-                TaskGroup<u64>.run(workers: 2) { wid in
+            isolated(Db) pub async fun workersCallBack() {
+                await TaskGroup<u64>.run(workers: 2) { wid in
                     let _r: u64 = await query(wid as u64)
                 }
             }
@@ -371,14 +382,17 @@ struct ConcurrencyIsolationSoundnessTests {
         #expect(messages("plainClosure").contains { $0.contains("'await' cannot be used in a closure") })
         #expect(messages("closureInsideTask").contains { $0.contains("'await' cannot be used in a closure") })
         // The starter of a group is released while its tasks run, so they may call into its actor.
-        #expect(messages("workersCallBack").isEmpty)
+        #expect(messages("workersCallBack").isEmpty && messages("computeOnly").isEmpty)
+        // A group whose tasks wait is itself a wait, and has to say so; so has a call to an 'async' function.
+        #expect(messages("unmarkedGroup").contains { $0.contains("write 'await TaskGroup.run'") })
+        #expect(messages("unmarkedCall").contains { $0.contains("calling 'async' function 'work' requires 'await'") })
         #expect(messages("notAsync").contains { $0.contains("can only be used inside an 'async' function") })
         let clean = checked.diagnostics.filter {
             let name = $0.functionName ?? ""
             return name == "workers" || name.hasPrefix("test ") || name == "Counter.bump"
         }
         #expect(clean.isEmpty, "\(clean)")
-        #expect(Set(checked.diagnostics.compactMap(\.functionName)).count == 3, "\(checked.diagnostics)")
+        #expect(Set(checked.diagnostics.compactMap(\.functionName)).count == 5, "\(checked.diagnostics)")
     }
 
     /// Round 35: a wait in the condition of an 'if', a loop or a 'switch', and the join of an 'async let' that
@@ -476,7 +490,7 @@ struct ConcurrencyIsolationSoundnessTests {
             pub global actor Db { }
             isolated(Db) pub fun query(_ x: u64) -> u64 { x +% 1 }
             isolated(Db) pub async fun nestedChild() -> u64 {
-                TaskGroup<u64>.run(workers: 2) { _ in
+                await TaskGroup<u64>.run(workers: 2) { _ in
                     async let r: u64 = query(1)
                     let _v: u64 = await r
                 }
@@ -484,6 +498,21 @@ struct ConcurrencyIsolationSoundnessTests {
             }
             pub actor Counter {
                 pub var count: u64
+                pub fun group(self) {
+                    TaskGroup<u64>.run(workers: 1) { wid in
+                        let _x: u64 = wid as u64
+                    }
+                }
+                pub fun throughHelpers(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    self.viaGroup()
+                    before
+                }
+                pub fun viaGroup(self) { self.group() }
                 pub fun acrossGroup(self) -> u64
                 spec {
                     ensures result == self.count
@@ -499,7 +528,10 @@ struct ConcurrencyIsolationSoundnessTests {
             """
         let checked = Checker.check(try Parser.parse(source))
         #expect(checked.isValid, "\(checked.diagnostics)")
-        let receipt = Verifier.verify(checked).receipts.first { $0.functionName == "Counter.acrossGroup" }
-        #expect(receipt != nil && receipt?.status != .proven)
+        let receipts = Verifier.verify(checked).receipts
+        for name in ["Counter.acrossGroup", "Counter.throughHelpers"] {
+            let receipt = receipts.first { $0.functionName == name }
+            #expect(receipt != nil && receipt?.status != .proven, "\(name) must not be proven")
+        }
     }
 }

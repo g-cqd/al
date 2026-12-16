@@ -3,28 +3,6 @@ public import AlParse
 /// Static semantic, linearity (`Free`/`Linear`), secrecy (`secret` + `constant_time`),
 /// safety-policy (`draft`/`safe`/`proven`/`sealed`), and loop-bound checker for `al`.
 public enum Checker {
-    /// Code written inside a function but run outside its isolation.
-    struct DetachedCode {
-        enum Kind {
-            /// A closure handed to a function: it runs when and where that function calls it.
-            case closure
-            /// The closure given to `TaskGroup.run`: the body of each worker task.
-            case taskBody
-            /// The initializer of an `async let`: the body of one child task.
-            case asyncLet
-        }
-
-        let kind: Kind
-        /// How diagnostics name it.
-        var description: String {
-            switch kind {
-                case .closure: "a closure"
-                case .taskBody: "a 'TaskGroup' task"
-                case .asyncLet: "an 'async let' initializer"
-            }
-        }
-    }
-
     struct FunctionContext {
         let policy: SafetyPolicy
         let isCT: Bool
@@ -38,6 +16,10 @@ public enum Checker {
         var detachedCode: DetachedCode?
         /// Set while the argument being checked is the closure of `TaskGroup.run`.
         var nextClosureIsTaskBody: Bool = false
+        /// Boolean constants known at compile time, by carrier name (see `constantBooleans`).
+        var constantBooleans: [String: Bool] = [:]
+        /// The condition of every `if` checked so far in this function, with its compile-time value if any.
+        var conditionValues: ConditionValues = []
         let fnName: String
         let enclosingType: String?
         let linearTypes: Set<String>
@@ -164,7 +146,8 @@ public enum Checker {
                 params: pTypes,
                 paramModes: f.params.map(\.mode),
                 returnType: rType,
-                thrownType: thrownTy
+                thrownType: thrownTy,
+                isAsync: f.isAsync
             )
             if f.isolation == .inherited, let enc = enclosingType, actorTypes.contains(enc) {
                 fnIsolation[qualifiedName] = .actor(enc)
@@ -295,7 +278,7 @@ public enum Checker {
         let checkableFns =
             collectCheckableFunctions(from: desugaredModule.declarations, specialized: specializedStructs)
             + specializedFunctions.map { (qualified: $0.name, enclosing: nil as String?, fn: $0) }
-        let (callEdges, unguardedCallEdges) = checkFunctionBodies(
+        let (callEdges, unguardedCallEdges, decided) = checkFunctionBodies(
             checkableFns,
             module: desugaredModule,
             tables: tables,
@@ -324,7 +307,8 @@ public enum Checker {
         let selected = selectingDecidedBranches(
             desugaredModule,
             specializedStructs: specializedStructs,
-            specializedFunctions: specializedFunctions
+            specializedFunctions: specializedFunctions,
+            decided: decided
         )
         let semantics = buildSemantics(selected.module, callEdges: callEdges, tables: tables, meta: &meta)
 
@@ -339,9 +323,14 @@ extension Checker {
         tables: ModuleTables,
         visibility: (localNames: Set<String>, hiddenFields: [String: Set<String>], privateFunctions: Set<String>),
         into diagnostics: inout [CheckDiagnostic]
-    ) -> (callEdges: [String: Set<String>], unguardedCallEdges: [String: Set<String>]) {
+    ) -> (
+        callEdges: [String: Set<String>], unguardedCallEdges: [String: Set<String>],
+        conditions: [String: ConditionValues]
+    ) {
         var callEdges: [String: Set<String>] = [:]
         var unguardedCallEdges: [String: Set<String>] = [:]
+        var conditions: [String: ConditionValues] = [:]
+        let booleans = constantBooleans(checkableFns)
         for item in checkableFns where !item.fn.isNative {
             var ctx = makeContext(
                 fn: item.fn,
@@ -350,6 +339,7 @@ extension Checker {
                 policy: module.policy,
                 tables: tables
             )
+            ctx.constantBooleans = booleans
             if isLocalFunction(item.qualified, localNames: visibility.localNames) {
                 ctx.foreignHiddenFields = visibility.hiddenFields
                 ctx.foreignPrivateFunctions = visibility.privateFunctions
@@ -361,8 +351,9 @@ extension Checker {
             diagnostics.append(contentsOf: ctx.diagnostics)
             callEdges[item.qualified, default: []].formUnion(ctx.resolvedCallees)
             unguardedCallEdges[item.qualified, default: []].formUnion(ctx.resolvedUnguardedCallees)
+            if !ctx.conditionValues.isEmpty { conditions[item.qualified, default: []] += ctx.conditionValues }
         }
-        return (callEdges, unguardedCallEdges)
+        return (callEdges, unguardedCallEdges, conditions)
     }
 
     static func collectDeclarationMetadata(_ decl: Decl, into meta: inout ModuleMetadata) {

@@ -5,6 +5,8 @@ public struct FunctionSignature: Sendable, Equatable {
     public let paramModes: [ParamMode]
     public let returnType: AlType
     public let thrownType: AlType?
+    /// Declared `async`: the function may wait, so a call to it is written `await`.
+    public let isAsync: Bool
 
     public var isThrows: Bool { thrownType != nil }
 
@@ -12,8 +14,10 @@ public struct FunctionSignature: Sendable, Equatable {
         params: [AlType],
         paramModes: [ParamMode] = [],
         returnType: AlType,
-        thrownType: AlType? = nil
+        thrownType: AlType? = nil,
+        isAsync: Bool = false
     ) {
+        self.isAsync = isAsync
         self.params = params
         self.paramModes = paramModes
         self.returnType = returnType

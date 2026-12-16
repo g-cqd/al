@@ -193,4 +193,67 @@ struct TargetFactsTests {
         )
         #expect(diagnostics.contains { $0.functionName == "binding" && $0.message.contains("binds nothing") })
     }
+
+    @Test("A condition on boolean constants is decided like one that names the fact")
+    func selectionThroughConstants() throws {
+        let source = """
+            mod probe.through_constants
+            let isLinux: bool = Target.os == .linux
+            pub struct Config {
+                pub static let wide: bool = Target.pointerBits == 64
+                pub static let wideLinux: bool = wide && isLinux
+                pub fun viaOwn() -> u64 {
+                    if wide { 1 } else { 2 }
+                }
+                pub fun viaDerived() -> u64 {
+                    if wideLinux { 1 } else { 2 }
+                }
+            }
+            pub fun viaModule() -> u64 {
+                if isLinux { 1 } else { 2 }
+            }
+            pub fun viaQualified() -> u64 {
+                if !Config.wide || isLinux { 1 } else { 2 }
+            }
+            pub fun shadowed(_ isLinux: bool) -> u64 {
+                if isLinux { 1 } else { 2 }
+            }
+            pub fun shadowedLater() -> u64 {
+                let first: u64 = if isLinux { 1 } else { 2 }
+                let isLinux: bool = first == 7
+                let second: u64 = if isLinux { 3 } else { 4 }
+                first + second
+            }
+            """
+        func bodies(on target: TargetFacts) throws -> [String: BlockExpr] {
+            let checked = Checker.check(try Parser.parse(source), target: target)
+            #expect(checked.isValid, "\(checked.diagnostics)")
+            var found: [String: BlockExpr] = [:]
+            for decl in checked.module.declarations {
+                if case .function(let function) = decl { found[function.name] = function.body }
+                if case .structDecl(let type) = decl {
+                    for method in type.methods { found["\(type.name).\(method.name)"] = method.body }
+                }
+            }
+            return found
+        }
+        let mac = try bodies(on: TargetFacts(os: .macOS, arch: .arm64))
+        let linux = try bodies(on: TargetFacts(os: .linux, arch: .x86_64))
+        #expect(mac["Config.viaOwn"]?.trailingExpr == .intLit(1))
+        #expect(mac["Config.viaDerived"]?.trailingExpr == .intLit(2))
+        #expect(linux["Config.viaDerived"]?.trailingExpr == .intLit(1))
+        #expect(mac["viaModule"]?.trailingExpr == .intLit(2))
+        #expect(linux["viaModule"]?.trailingExpr == .intLit(1))
+        #expect(mac["viaQualified"]?.trailingExpr == .intLit(2))
+        #expect(linux["viaQualified"]?.trailingExpr == .intLit(1))
+        // A local of the same name is a run-time value: the branch stays, here and wherever the same
+        // condition also names the constant in that function.
+        for name in ["shadowed", "shadowedLater"] {
+            var keepsBranch = false
+            if let body = linux[name] {
+                ExprWalker.visitAll(body, onStmt: { _ in }, onExpr: { if case .ifExpr = $0 { keepsBranch = true } })
+            }
+            #expect(keepsBranch, "\(name) must keep its run-time branch")
+        }
+    }
 }
