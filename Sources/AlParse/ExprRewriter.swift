@@ -319,6 +319,16 @@ extension ActorDecl {
 extension FunctionDecl {
     /// The same function with new generic parameters, parameters and body.
     public func with(genericParams: [GenericParam], params: [ParamDecl], body: BlockExpr) -> FunctionDecl {
+        with(genericParams: genericParams, params: params, returnType: returnType, body: body)
+    }
+
+    /// The same function with new generic parameters, parameters, result type and body.
+    public func with(
+        genericParams: [GenericParam],
+        params: [ParamDecl],
+        returnType: TypeExpr?,
+        body: BlockExpr
+    ) -> FunctionDecl {
         FunctionDecl(
             visibility: visibility,
             isNative: isNative,

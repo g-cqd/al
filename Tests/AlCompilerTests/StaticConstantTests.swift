@@ -445,7 +445,7 @@ struct StaticConstantTests {
         #expect(found.first?.contains("expands to more than 10000 terms") == true, "\(found)")
     }
 
-    @Test("'const', 'static var', a module 'var' and a constant without type or value are refused with the fix")
+    @Test("'const', 'static var', a module 'var' and a constant without a value are refused with the fix")
     func spellings() {
         #expect(parseError("mod p\nconst x: u8 = 1\n").contains("write 'static let name: T = value' in a type"))
         #expect(
@@ -456,7 +456,62 @@ struct StaticConstantTests {
         )
         #expect(parseError("mod p\nstatic let x: u8 = 1\n").contains("'static' belongs inside a type"))
         #expect(parseError("mod p\nvar x: u8 = 1\n").contains("a module cannot hold mutable state"))
-        #expect(parseError("mod p\nlet x = 1\n").contains("a constant needs its type"))
         #expect(parseError("mod p\nlet x: u8\n").contains("a constant needs a value"))
+    }
+
+    @Test("The type of a constant may be left out when its value makes it evident")
+    func inferredTypes() throws {
+        let source = """
+            mod probe.inferred
+            pub struct Point {
+                pub let x: u32
+                pub let y: u32
+                pub static let origin = Point(x: 0, y: 0)
+                pub static let unit = Point(x: 1, y: 1)
+                pub static let same = unit
+                pub static let unitX = unit.x
+            }
+            pub enum Mode {
+                case on
+                case off
+                pub static let fallback = Mode.off
+            }
+            let enabled = true
+            let title = "hello"
+            let limit: u32 = 64
+            let double = limit * 2
+            let small = limit < 100
+            let wide = limit as u64
+            let far = Point(x: limit, y: double)
+            pub fun sum() -> u32
+            spec {
+                ensures result == 64 + 128 + 1 + 1
+            } {
+                far.x + far.y + Point.same.y + Point.unitX
+            }
+            test "inferred" {
+                sum() == 194 && enabled && small && wide == 64 && Point.origin.x == 0 && Mode.fallback == .off
+            }
+            """
+        let parsed = try Parser.parse(source)
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "\(checked.diagnostics)")
+        #expect(Verifier.verify(checked).allProven)
+        #expect(try AlTestRunner.runTests(checked).map(\.passed) == [true])
+
+        let types = Checker.constantTypes(parsed).mapValues { "\($0)" }
+        #expect(types["Point.origin"] == "Point" && types["Point.unitX"] == "u32" && types["Mode.fallback"] == "Mode")
+        #expect(types["enabled"] == "bool" && types["title"] == "Str" && types["double"] == "u32")
+        #expect(types["small"] == "bool" && types["wide"] == "u64" && types["far"] == "Point")
+
+        // A literal number, an array literal and a bare `.case` show no type.
+        let unclear = try messages(
+            "mod probe.unclear\nlet count = 4\nlet ratio = 0.5\nlet items = [1, 2]\nlet which = .on\n"
+        )
+        for name in ["count", "ratio", "items", "which"] {
+            let fragment = "the type of constant '\(name)' is not evident from its value"
+            #expect(unclear.contains { $0.contains(fragment) }, "\(unclear)")
+        }
+        #expect(unclear.count == 4, "\(unclear)")
     }
 }

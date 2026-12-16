@@ -110,13 +110,15 @@ extension Parser {
         let name = try expectIdent("constant name")
         let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
         defer { syntaxBuilder.endNode(node, endTokenExclusive: cursor, qualifiedName: qualified) }
-        guard current.kind == .colon else {
-            throw ParseError(message: "a constant needs its type: write '\(name): T = value'", offset: current.offset)
+        // The type may be left out when the value makes it evident (`let origin = Point(x: 0, y: 0)`): the
+        // checker fills it in.
+        var ty: TypeExpr?
+        if current.kind == .colon {
+            advance()
+            ty = try parseType()
         }
-        advance()
-        let ty = try parseType()
         guard current.kind == .eq else {
-            throw ParseError(message: "a constant needs a value: write '\(name): T = value'", offset: current.offset)
+            throw ParseError(message: "a constant needs a value: write '\(name) = value'", offset: current.offset)
         }
         advance()
         let val = try parseExpr()

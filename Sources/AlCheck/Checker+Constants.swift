@@ -1,4 +1,4 @@
-internal import AlParse
+public import AlParse
 
 /// Constants: `static let name: T = value` in a type and `let name: T = value` in a module.
 ///
@@ -41,6 +41,17 @@ extension Checker {
         if ctx.foreignPrivateFunctions.contains(key) {
             ctx.error("'\(shown)' is private to the module that declares it")
         }
+    }
+
+    /// The type of every constant of a parsed module, by source name (`limit`, `Color.red`): the type written, else
+    /// the one the value makes evident. For tools that read the parsed module without checking it.
+    public static func constantTypes(_ module: ModuleFile) -> [String: TypeExpr] {
+        let index = ConstantIndex(module)
+        var types: [String: TypeExpr] = [:]
+        for key in index.constantKeys {
+            if let type = index.evidentType(of: key) { types[key] = type }
+        }
+        return types
     }
 
     /// The constant a path starts at (`Size.unit.w`, `origin.x`, `limit`), when no local hides it.
@@ -119,12 +130,15 @@ struct ConstantIndex {
     private(set) var moduleConstants: Set<String> = []
     /// Constant names by owning type.
     private(set) var typeConstants: [String: Set<String>] = [:]
-    private var enumCases: [String: Set<String>] = [:]
-    private var structs: Set<String> = []
+    private(set) var enumCases: [String: Set<String>] = [:]
+    private(set) var structs: Set<String> = []
     private var linearTypes: Set<String> = []
     private var genericTypes: Set<String> = []
     /// Initializer of each constant by qualified key (`limit`, `Color.red`), with whether it is a local declaration.
-    private var initializers: [String: (value: Expr, position: Int)] = [:]
+    private(set) var initializers: [String: (value: Expr, position: Int)] = [:]
+    /// The type each constant was written with, and the field types of each struct, to read evident types.
+    private(set) var writtenTypes: [String: TypeExpr] = [:]
+    private(set) var fieldTypes: [String: [String: TypeExpr]] = [:]
 
     /// Names declared more than once among this module's own functions and constants.
     private var clashingModuleNames: Set<String> = []
@@ -134,6 +148,7 @@ struct ConstantIndex {
     private var staticFunctions: [String: Set<String>] = [:]
 
     var isEmpty: Bool { moduleConstants.isEmpty && typeConstants.isEmpty }
+    var constantKeys: [String] { initializers.keys.sorted() }
 
     init(_ module: ModuleFile) {
         var localNames: [String: Int] = [:]
@@ -146,6 +161,7 @@ struct ConstantIndex {
                     }
                 case .structDecl(let decl):
                     structs.insert(decl.name)
+                    fieldTypes[decl.name] = Dictionary(decl.fields.map { ($0.name, $0.type) }) { first, _ in first }
                     if decl.isLinear { linearTypes.insert(decl.name) }
                     if !decl.genericParams.isEmpty { genericTypes.insert(decl.name) }
                     decl.methods.forEach { record($0, owner: decl.name, position: position) }
@@ -170,14 +186,15 @@ struct ConstantIndex {
             }
             return
         }
+        let key = owner.map { "\($0).\(name)" } ?? name
         if let owner {
             constantCounts[owner, default: [:]][name, default: 0] += 1
             typeConstants[owner, default: []].insert(name)
-            initializers["\(owner).\(name)"] = (value, position)
         } else {
             moduleConstants.insert(name)
-            initializers[name] = (value, position)
         }
+        initializers[key] = (value, position)
+        writtenTypes[key] = function.returnType
     }
 
     // MARK: Qualification and shape
@@ -232,7 +249,12 @@ struct ConstantIndex {
     private func qualify(_ function: FunctionDecl, owner: String?, problems: inout [CheckDiagnostic]) -> FunctionDecl {
         guard let name = Checker.constantName(function), let value = function.body.trailingExpr else { return function }
         let label = owner.map { "\($0).\(name)" } ?? name
-        if let reason = function.returnType.flatMap(unshareable) {
+        let type = function.returnType ?? evidentType(of: label)
+        if type == nil {
+            let text = "the type of constant '\(label)' is not evident from its value: write '\(name): T = value'"
+            problems.append(.init(message: text, functionName: label, code: constantCode))
+        }
+        if let reason = type.flatMap(unshareable) {
             let text = "constant '\(label)' cannot have \(reason): a constant is copied to every use"
             problems.append(.init(message: text, functionName: label, code: constantCode))
         }
@@ -252,6 +274,7 @@ struct ConstantIndex {
         return function.with(
             genericParams: function.genericParams,
             params: function.params,
+            returnType: type,
             body: BlockExpr(statements: [], trailingExpr: qualified)
         )
     }
@@ -312,95 +335,4 @@ struct ConstantIndex {
             default: return "it calls a function, which runs code at each use"
         }
     }
-
-    // MARK: Cycles
-
-    /// A constant that needs its own value has none.
-    func cycles(localFrom localStart: Int) -> [CheckDiagnostic] {
-        var state: [String: Int] = [:]  // 1 = on the path, 2 = done
-        var reported: Set<String> = []
-        var found: [CheckDiagnostic] = []
-        func visit(_ key: String, path: [String]) {
-            guard let entry = initializers[key] else { return }
-            if state[key] == 2 { return }
-            if state[key] == 1 {
-                let loop = Array(path.drop { $0 != key }) + [key]
-                if entry.position >= localStart, reported.insert(key).inserted {
-                    let chain = loop.map { "'\($0)'" }.joined(separator: " -> ")
-                    found.append(
-                        .init(
-                            message: "constant '\(key)' depends on itself: \(chain)",
-                            functionName: key,
-                            code: constantCode
-                        )
-                    )
-                }
-                return
-            }
-            state[key] = 1
-            for next in references(in: entry.value) { visit(next, path: path + [key]) }
-            state[key] = 2
-        }
-        for key in initializers.keys.sorted() { visit(key, path: []) }
-        return found
-    }
-
-    /// Each use of a constant reads its whole value, so a chain such as `a = b + b`, `b = c + c` doubles at every
-    /// step. A constant whose expansion passes this many terms is rejected instead of being expanded.
-    static let expansionLimit = 10_000
-
-    func oversized(localFrom localStart: Int) -> [CheckDiagnostic] {
-        var sizes: [String: Int] = [:]
-        var open: Set<String> = []
-        func size(_ key: String) -> Int {
-            if let known = sizes[key] { return known }
-            guard let entry = initializers[key], open.insert(key).inserted else { return 1 }
-            defer { open.remove(key) }
-            let collector = ConstantReferences()
-            countTerms(entry.value, into: collector)
-            var total = collector.terms
-            for next in references(in: entry.value) {
-                total = min(Self.expansionLimit + 1, total + size(next))
-            }
-            sizes[key] = total
-            return total
-        }
-        return initializers.keys.sorted()
-            .compactMap { key in
-                guard let entry = initializers[key], entry.position >= localStart, size(key) > Self.expansionLimit,
-                    references(in: entry.value).allSatisfy({ size($0) <= Self.expansionLimit })  // the first one only
-                else { return nil }
-                let text =
-                    "constant '\(key)' expands to more than \(Self.expansionLimit) terms: give the repeated part a simpler value"
-                return CheckDiagnostic(message: text, functionName: key, code: constantCode)
-            }
-    }
-
-    private func countTerms(_ value: Expr, into collector: ConstantReferences) {
-        _ = ExprRewriter { expr in
-            collector.terms += 1
-            return expr
-        }
-        .expr(value)
-    }
-
-    private func references(in value: Expr) -> [String] {
-        let collector = ConstantReferences()
-        _ = ExprRewriter { expr in
-            switch expr {
-                case .ident(let name) where moduleConstants.contains(name): collector.keys.append(name)
-                case .member(.ident(let owner), let name) where typeConstants[owner]?.contains(name) == true:
-                    collector.keys.append("\(owner).\(name)")
-                default: break
-            }
-            return expr
-        }
-        .expr(value)
-        return collector.keys
-    }
-}
-
-private final class ConstantReferences {
-    var keys: [String] = []
-    var terms = 0
 }

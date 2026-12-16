@@ -3,7 +3,7 @@ internal import AlParse
 extension Checker {
     static func inferSugarType(_ expr: Expr, env: [String: AlType], ctx: SugarRewriteContext) -> AlType? {
         switch expr {
-            case .ident(let name): return env[name]
+            case .ident(let name): return env[name] ?? ctx.fnSigs[constantPrefix + name]?.returnType
             case .intLit, .bigIntLit: return .i64
             case .floatLit: return .f64
             case .boolLit: return .bool
@@ -45,6 +45,11 @@ extension Checker {
         ctx: SugarRewriteContext
     ) -> AlType? {
         if field == "utf8" { return .span(.u8) }
+        // `Mode.off`, `Mode.fallback`: an enum case or a constant of the type, unless a local hides the type.
+        if case .ident(let owner) = base, env[owner] == nil {
+            if ctx.enumLayouts[owner]?.case(field) != nil { return .enumType(owner) }
+            if let constant = ctx.fnSigs["\(owner).\(constantPrefix)\(field)"] { return constant.returnType }
+        }
         if case .genericType(let baseName, let gArgs) = base,
             let spec = specializedStructName(baseName, args: gArgs),
             let sig = ctx.fnSigs["\(spec).__get_\(field)"] ?? ctx.fnSigs["\(spec).\(field)"]
