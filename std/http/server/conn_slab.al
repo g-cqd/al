@@ -17,7 +17,7 @@ use al.std.http.server.server
 /// `+6: reqs_served`, `+7: next_free_slot`.
 /// `ctrl[0..12)`: `[free_head, active, cap, watermark, is_saturated, change_count, last_tick, ingress_fd,
 ///                  header_timeout_ns, idle_timeout_ns, max_reqs_per_conn, is_draining]`.
-pub struct ConnectionSlab {
+pub struct ConnectionSlab: Sendable {
     /// Per-connection receive buffer slice stride (`8192` bytes).
     pub static let receiveStride: usize = 8_192
     /// Per-connection transmit buffer slice stride (`16384` bytes).

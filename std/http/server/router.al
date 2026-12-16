@@ -7,7 +7,7 @@ proven mod al.std.http.server.router
 use al.std.http.types
 
 /// Matched route IDs and extracted `:param` byte slice offsets.
-pub struct RouteMatch {
+pub struct RouteMatch: Sendable {
     /// Matched route ID (see [[Router]] constants; `Router.notFound` on miss).
     pub let routeIdentifier: u32
     /// Start byte offset of a captured path parameter inside the target slice.
@@ -17,7 +17,7 @@ pub struct RouteMatch {
 }
 
 /// Zero-allocation route matcher (`proven`, `no_alloc`, `no_recursion`).
-pub struct Router {
+pub struct Router: Sendable {
     /// Route ID indicating no matching route (`404 Not Found`).
     pub static let notFound: u32 = 0
     /// Route ID for `GET /plaintext`.

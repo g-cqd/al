@@ -17,7 +17,7 @@ use al.std.http.h2.h2
 use al.std.http.h2.h2_frames
 
 /// Result of looking up, opening, or stepping a stream in `HTTP2StreamTable`.
-pub struct HTTP2StreamResult {
+pub struct HTTP2StreamResult: Sendable {
     /// `true` when the stream transition or allocation succeeded.
     pub let ok: bool
     /// Index of the affected slot inside the flat SoA stream table.

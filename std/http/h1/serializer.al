@@ -10,7 +10,7 @@ use al.std.http.types
 use al.std.http.validation
 
 /// Zero-allocation HTTP/1.x wire serializer (`proven`, `no_alloc`, `no_recursion`).
-pub struct HTTP1Serializer {
+pub struct HTTP1Serializer: Sendable {
     /// Writes `len` little-endian ASCII bytes from `word` into `out[pos..pos+len)`.
     pub fun writeWord(mut out: Span<u8>, at position: usize, _ word: u64, length n: usize) -> usize
     spec {

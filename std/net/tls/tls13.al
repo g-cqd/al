@@ -51,7 +51,7 @@ pub linear struct VerifiedFinishedMac {
 }
 
 /// RFC 8446 §7.1 TLS 1.3 key-schedule & record sequence limit proofs (`proven`, `no_alloc`, `no_recursion`).
-pub struct TLS13Schedule {
+pub struct TLS13Schedule: Sendable {
     /// RFC 8446 §5.3 / RFC 9001: ChaCha20-Poly1305 & AES-GCM nonce construction (`iv XOR pad64(seq)`).
     pub fun buildRecordNonce(_ iv12: Span<u8>, seq: u64, mut nonce12: Span<u8>)
     spec {

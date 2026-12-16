@@ -5,7 +5,7 @@ proven mod al.std.http.sse
 use al.std.http.server.supervisor
 
 /// WHATWG Server-Sent Events (SSE) wire encoder with strict CR/LF/NUL injection prevention (`proven`).
-pub struct SSECodec {
+pub struct SSECodec: Sendable {
     private fun hasLineBreakOrNull(_ s: Span<u8>, length: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -98,7 +98,7 @@ pub struct SSECodec {
 }
 
 /// Erlang/OTP Supervision Strategy identifiers (`proven`).
-pub struct SupervisionStrategy {
+pub struct SupervisionStrategy: Sendable {
     /// Restart only the single failed child (`0`).
     pub static let oneForOne: u8 = 0
     /// Restart all supervised children when any child fails (`1`).

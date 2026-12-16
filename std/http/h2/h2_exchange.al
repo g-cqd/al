@@ -13,7 +13,7 @@ use al.std.http.h2.hpack_huffman
 use al.std.net.tcp
 
 /// Pure-`al` HTTP/2 server & client frame exchange over linear `TCPStream` sockets.
-pub struct HTTP2Exchange {
+pub struct HTTP2Exchange: Sendable {
     /// Sends `length` bytes from `buffer[offset..offset+length)` over `stream`.
     pub fun writeAll(_ stream: TCPStream, _ buffer: Span<u8>, at offset: usize, length: usize) throws(NetError) -> bool
     spec {

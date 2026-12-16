@@ -5,7 +5,7 @@
 proven mod al.std.http.h2.hpack_huffman_table
 
 /// RFC 7541 Appendix B 256-symbol canonical Huffman table (`proven`).
-pub struct HPACKHuffmanTable {
+pub struct HPACKHuffmanTable: Sendable {
     private fun range0(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30

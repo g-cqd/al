@@ -5,7 +5,7 @@ use al.std.core.ops
 use al.std.core.literals
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
-pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let raw: u32
 
     /// Initializes [[IPv4Address]] directly from a 32-bit integer literal (`let lo: IPv4Address = 0x7F000001`).
@@ -87,7 +87,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// IPv4 socket endpoint (`addr:port`).
-pub struct SocketAddressV4: Equatable, Hashable {
+pub struct SocketAddressV4: Equatable, Hashable, Sendable {
     /// Host-order 32-bit IPv4 address.
     pub let ip: u32
     /// Host-order 16-bit TCP/UDP port number.

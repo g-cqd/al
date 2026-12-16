@@ -15,7 +15,7 @@ use al.std.http.h2.hpack_huffman
 use al.std.http.h2.hpack_store
 
 /// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena`.
-pub struct QPACKDecodeResult {
+pub struct QPACKDecodeResult: Sendable {
     /// `true` when the RFC 9204 QPACK header block decoded cleanly.
     pub let ok: bool
     /// Number of decoded header entries written into the output index span.
@@ -34,7 +34,7 @@ private struct QPACKCursor {
 }
 
 /// RFC 9204 QPACK static table + field section codec (`proven`, zero heap, zero recursion).
-pub struct QPACKCodec {
+pub struct QPACKCodec: Sendable {
     private fun copyLiteral(_ src: Span<u8>, mut dst: Span<u8>, at dstOffset: usize) -> HPACKHuffmanResult
     spec {
         effects no_alloc, no_recursion

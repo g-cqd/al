@@ -10,7 +10,7 @@ use al.std.http.h1.serializer
 use al.std.http.server.server
 
 /// Client response summary returned by `HttpClient.request_h1` / `HttpClient.get_h09`.
-pub struct ClientResponse {
+pub struct ClientResponse: Sendable {
     /// Parse or transport status code (`HTTPError.ok` on success).
     pub let status: u32
     /// Numeric HTTP response status code (e.g. `200`, `404`).
@@ -22,7 +22,7 @@ pub struct ClientResponse {
 }
 
 /// Pure-`al` sans-I/O + live-socket HTTP/0.9 & HTTP/1.1 client (`proven`, zero heap).
-pub struct HTTPClient {
+pub struct HTTPClient: Sendable {
     /// Performs a live TCP HTTP/0.9 Simple-Request (`GET <path>\r\n`) to `127.0.0.1:port`,
     /// reading raw response bytes into `rx_buf` until EOF.
     pub fun getHTTP09(

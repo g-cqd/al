@@ -4,7 +4,7 @@ proven mod al.std.http.h3.h3
 use al.std.net.quic.quic
 
 /// RFC 9114 §7.2 HTTP/3 frame type constants.
-pub struct HTTP3FrameType {
+pub struct HTTP3FrameType: Sendable {
     /// RFC 9114 §7.2.1 `DATA` frame (`0x00`).
     pub static let data: u64 = 0
     /// RFC 9114 §7.2.2 `HEADERS` frame (`0x01`).
@@ -31,7 +31,7 @@ pub struct HTTP3FrameType {
 }
 
 /// Decoded HTTP/3 frame header (`frame_type`, `payload_len`, `header_bytes`).
-pub struct HTTP3FrameHeader {
+pub struct HTTP3FrameHeader: Sendable {
     /// `true` when both `Type` and `Length` varints decoded cleanly.
     pub let ok: bool
     /// Decoded 62-bit HTTP/3 frame type identifier (see [[HTTP3FrameType]]).
@@ -43,7 +43,7 @@ pub struct HTTP3FrameHeader {
 }
 
 /// RFC 9114 HTTP/3 varint frame codec & RFC 9204 QPACK stream caps (`proven`, `no_alloc`, `no_recursion`).
-pub struct HTTP3Codec {
+pub struct HTTP3Codec: Sendable {
     /// Encodes one HTTP/3 frame header (`varint(type) || varint(len)`) into `out[off..)`.
     pub fun encodeFrameHeader(mut out: Span<u8>, at offset: usize, frameType: u64, payloadLength: u64) -> usize
     spec {

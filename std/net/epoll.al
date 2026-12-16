@@ -2,7 +2,7 @@
 mod al.std.net.epoll
 
 /// Linux `epoll(7)` I/O multiplexing constants, event bitmask helpers & `FormalSAT`-proven bounds.
-pub struct Epoll {
+pub struct Epoll: Sendable {
     /// File descriptor is available for `read(2)` operations (`EPOLLIN = 0x0001`).
     pub static let epollIn: u32 = 0x0001
     /// File descriptor is available for `write(2)` operations (`EPOLLOUT = 0x0004`).

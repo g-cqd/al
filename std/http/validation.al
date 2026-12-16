@@ -8,7 +8,7 @@ proven mod al.std.http.validation
 use al.std.http.headers
 
 /// Strict zero-allocation RFC 9110 / 9112 security validators (`proven`, `no_alloc`, `no_recursion`).
-pub struct FieldValidation {
+pub struct FieldValidation: Sendable {
     /// RFC 9112 §3.2 request-target validation: non-empty visible ASCII (`0x21..0x7E`, no CTLs/SP/DEL).
     pub fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {

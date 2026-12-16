@@ -10,7 +10,7 @@ use al.std.http.server.responder
 use al.std.http.server.router
 
 /// Zero-allocation HTTP/0.9, 1.0 & 1.1 connection processor & pipelining dispatcher (`proven`).
-pub struct HTTPServer {
+pub struct HTTPServer: Sendable {
     /// Decodes a chunked request body and dispatches the route directly at `tx_out[tx_off..]`.
     /// `info`: `[route_id, param_off, param_len, version, omit_body, keep_alive, consumed, framing, content_length]`.
     private fun dispatchChunkedAt(

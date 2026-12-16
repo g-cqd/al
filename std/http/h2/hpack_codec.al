@@ -10,7 +10,7 @@ use al.std.http.h2.hpack_huffman
 use al.std.http.h2.hpack_store
 
 /// Configuration limits for decoding an RFC 7541 header block.
-pub struct HPACKDecodeLimits {
+pub struct HPACKDecodeLimits: Sendable {
     /// Length in bytes of the incoming HPACK header block fragment.
     pub let wireLength: usize
     /// Negotiated `SETTINGS_HEADER_TABLE_SIZE` upper bound in octets.
@@ -22,7 +22,7 @@ pub struct HPACKDecodeLimits {
 }
 
 /// Result of decoding a complete RFC 7541 header block (`outHeaderMeta` = 5 `u32` words/header).
-pub struct HPACKBlockDecodeResult {
+pub struct HPACKBlockDecodeResult: Sendable {
     /// `true` when the entire header block decoded cleanly within RFC 7541 limits.
     pub let ok: bool
     /// Number of decoded header entries written into the output index span.
@@ -46,7 +46,7 @@ private struct HPACKDecodeCursor {
 }
 
 /// Complete RFC 7541 header block decoder (`proven`, zero heap, zero recursion).
-pub struct HPACKCodec {
+pub struct HPACKCodec: Sendable {
     private fun fail(_ dynByteCursor: usize) -> HPACKBlockDecodeResult
     spec { effects no_alloc, no_recursion } {
         HPACKBlockDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0, dynByteCursor: dynByteCursor)

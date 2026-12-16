@@ -8,7 +8,7 @@ use al.std.http.h09
 use al.std.http.h1.head_scan
 
 /// Parsed HTTP/0.9, 1.0 or 1.1 request head (`status == 0` on success, `1` if incomplete).
-pub struct HTTP1RequestHead {
+pub struct HTTP1RequestHead: Sendable {
     /// Parse status code (`HTTPError.ok` on success).
     pub let status: u32
     /// Negotiated HTTP wire version (see [[HTTPVersion]]).
@@ -32,7 +32,7 @@ pub struct HTTP1RequestHead {
 }
 
 /// Parsed HTTP/1.0 or 1.1 client response head (`status == 0` on success).
-pub struct HTTP1ResponseHead {
+pub struct HTTP1ResponseHead: Sendable {
     /// Parse status code (`HTTPError.ok` on success).
     pub let status: u32
     /// Parsed HTTP wire version (see [[HTTPVersion]]).
@@ -52,7 +52,7 @@ pub struct HTTP1ResponseHead {
 }
 
 /// High-throughput SIMD HTTP/0.9, 1.0 & 1.1 parser (`proven`, `no_alloc`, `no_recursion`).
-pub struct HTTP1Parser {
+pub struct HTTP1Parser: Sendable {
     /// Detects exact 24-byte RFC 9113 §3.4 HTTP/2 prior-knowledge connection preface
     /// (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
     pub fun isH2CPreface(_ buffer: Span<u8>, length n: usize) -> bool

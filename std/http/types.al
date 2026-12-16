@@ -2,7 +2,7 @@
 proven mod al.std.http.types
 
 /// Wire protocol version constants shared by HTTP/0.9, 1.0, 1.1, 2 & 3 servers and clients.
-pub struct HTTPVersion {
+pub struct HTTPVersion: Sendable {
     /// Legacy HTTP/0.9 (`0`).
     pub static let http09: u8 = 0
     /// HTTP/1.0 (`1`).
@@ -16,7 +16,7 @@ pub struct HTTPVersion {
 }
 
 /// HTTP request method codes with O(1) SWAR recognition (RFC 9110 §9).
-pub struct HTTPMethod {
+pub struct HTTPMethod: Sendable {
     /// Unrecognized or extension HTTP method (`0`).
     pub static let unknown: u8 = 0
     /// `GET` method (`1`).
@@ -75,7 +75,7 @@ pub struct HTTPMethod {
 }
 
 /// Parse & protocol status codes (0 = OK, 1 = INCOMPLETE, >= 2 = fail-closed protocol errors).
-pub struct HTTPError {
+pub struct HTTPError: Sendable {
     /// Parse succeeded (`0`).
     pub static let ok: u32 = 0
     /// More bytes are required before parsing can complete (`1`).
@@ -140,7 +140,7 @@ pub struct HTTPError {
 }
 
 /// Framing modes resolved by HTTP/0.9, 1.0 & 1.1 parsers (RFC 9112 §6).
-pub struct BodyFraming {
+pub struct BodyFraming: Sendable {
     /// Message carries no body (`0`).
     pub static let none: u8 = 0
     /// Body length is delimited by `Content-Length` (`1`).
@@ -152,7 +152,7 @@ pub struct BodyFraming {
 }
 
 /// Hard protocol & resource bounds enforced before buffering any request payload (`AemiHTTP` parity).
-pub struct HTTPLimits {
+pub struct HTTPLimits: Sendable {
     /// Maximum request-line byte length (`8192` default).
     pub let maximumRequestLine: u32
     /// Maximum number of header fields per message (`100` default).

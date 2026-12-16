@@ -25,7 +25,7 @@ pub enum ReactorError {
 }
 
 /// Darwin `struct kevent` (32-byte ARM64/x86_64) layout helpers & reactor socket API (`proven`).
-pub struct Reactor {
+pub struct Reactor: Sendable {
     /// Darwin `EVFILT_READ` (`-1`, `0xFFFF`) read-readiness filter identifier.
     pub static let eventFilterRead: u16 = 0xFFFF
     /// Darwin `EVFILT_WRITE` (`-2`, `0xFFFE`) write-readiness filter identifier.

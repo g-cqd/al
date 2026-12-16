@@ -4,7 +4,7 @@ proven mod al.std.http.h2.h2_frames
 use al.std.http.h2.h2
 
 /// RFC 9113 §7 HTTP/2 error codes (`proven`).
-pub struct HTTP2ErrorCode {
+pub struct HTTP2ErrorCode: Sendable {
     /// Graceful shutdown with no error (`NO_ERROR = 0x0`).
     pub static let noError: u32 = 0x0
     /// Unspecific protocol violation (`PROTOCOL_ERROR = 0x1`).
@@ -36,7 +36,7 @@ pub struct HTTP2ErrorCode {
 }
 
 /// RFC 9113 §6 frame flags (`proven`).
-pub struct HTTP2Flags {
+pub struct HTTP2Flags: Sendable {
     /// `END_STREAM` (`0x01`): marks the last frame for the stream.
     pub static let endStream: u8 = 0x01
     /// `ACK` (`0x01`): acknowledges a `SETTINGS` or `PING` frame.
@@ -50,7 +50,7 @@ pub struct HTTP2Flags {
 }
 
 /// RFC 9113 §6.5.2 SETTINGS identifiers (`proven`).
-pub struct HTTP2SettingID {
+pub struct HTTP2SettingID: Sendable {
     /// `SETTINGS_HEADER_TABLE_SIZE` (`0x1`): maximum HPACK dynamic table size in octets.
     pub static let headerTableSize: u16 = 0x1
     /// `SETTINGS_ENABLE_PUSH` (`0x2`): enables or disables server push (`0` or `1`).
@@ -66,7 +66,7 @@ pub struct HTTP2SettingID {
 }
 
 /// Concrete stream states mirroring `HTTP2StreamSession` (`0=idle..6=closed`).
-pub struct HTTP2StreamState {
+pub struct HTTP2StreamState: Sendable {
     /// Stream has not yet been opened (`0`).
     pub static let idle: u8 = 0
     /// Stream reserved locally via `PUSH_PROMISE` (`1`).
@@ -84,7 +84,7 @@ pub struct HTTP2StreamState {
 }
 
 /// RFC 9113 wire frame encoders for preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY (`proven`).
-pub struct HTTP2FrameEncoder {
+pub struct HTTP2FrameEncoder: Sendable {
     /// Big-endian 31-bit integer reader (clears reserved MSB per RFC 9113).
     pub fun readBe31(_ buf: Span<u8>, at off: usize) -> u32
     spec {

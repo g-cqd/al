@@ -9,7 +9,7 @@ use al.std.net.quic.quic
 use al.std.net.tls.tls13
 
 /// Outcome of unprotecting & authenticating a QUIC v1 Short-Header (`1-RTT`) or Initial packet.
-pub struct QUICPacketOpenResult {
+pub struct QUICPacketOpenResult: Sendable {
     /// `true` when header protection removal and AEAD opening succeeded.
     pub let ok: bool
     /// Reconstructed 62-bit QUIC packet number.
@@ -19,7 +19,7 @@ pub struct QUICPacketOpenResult {
 }
 
 /// Decoded RFC 9000 §19.8 `STREAM` frame header & slice offsets.
-pub struct QUICStreamFrameResult {
+pub struct QUICStreamFrameResult: Sendable {
     /// `true` when the `STREAM` frame decoded cleanly.
     pub let ok: bool
     /// 62-bit QUIC stream identifier.
@@ -37,7 +37,7 @@ pub struct QUICStreamFrameResult {
 }
 
 /// RFC 9001 QUIC v1 cryptographic packet protection & RFC 9000 frame codec (`proven`, zero heap).
-pub struct QUICPacket {
+pub struct QUICPacket: Sendable {
     /// RFC 9001 §5.2 QUIC v1 Initial salt (`0x38762cf7f55934b34d179ae6a4c80cadccbb7f0a`).
     private fun writeV1Salt(mut salt20: Span<u8>)
     spec {

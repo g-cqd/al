@@ -127,7 +127,7 @@ pub linear struct TCPListener: Releasable {
 }
 
 /// Live POSIX BSD TCP transport constants and helpers delegating to `POSIXNet`.
-pub struct TCP: SocketTransport {
+pub struct TCP: SocketTransport, Sendable {
     /// Returns `false` because [[TCP]] uses real OS sockets.
     pub fun isFake() -> bool spec { ensures result == false } { false }
     /// IPv4 address family (`AF_INET = 2`).

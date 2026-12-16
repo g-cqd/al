@@ -24,7 +24,7 @@ pub enum UDPError {
 }
 
 /// UDP helper facade delegating to shared `POSIXNet` (`proven`).
-pub struct UDP {
+pub struct UDP: Sendable {
     /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port`.
     pub fun encodeLoopback(mut address: Span<u8>, port: u16)
     spec {

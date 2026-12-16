@@ -7,7 +7,7 @@ proven mod al.std.http.h2.hpack
 use al.std.collections.ring
 
 /// Result of decoding an RFC 7541 §5.1 variable-length prefix integer.
-pub struct HPACKIntegerResult {
+pub struct HPACKIntegerResult: Sendable {
     /// `true` when the RFC 7541 §5.1 integer decoded without truncation or overflow.
     pub let ok: bool
     /// Decoded unsigned integer value.
@@ -17,7 +17,7 @@ pub struct HPACKIntegerResult {
 }
 
 /// RFC 7541 §5.1 prefix-integer codec & dynamic table accounting (`proven`, `no_alloc`, `no_recursion`).
-pub struct HPACK {
+pub struct HPACK: Sendable {
     /// RFC 7541 §4.1 entry overhead constant (32 octets).
     pub fun entryOverhead() -> u32 spec { ensures result == 32 } { 32 }
 

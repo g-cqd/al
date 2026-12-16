@@ -7,7 +7,7 @@ use al.std.http.h2.hpack_huffman
 use al.std.http.h2.hpack_static
 
 /// Result of decoding an RFC 7541 §5.2 string literal.
-pub struct HPACKStringResult {
+pub struct HPACKStringResult: Sendable {
     /// `true` when the HPACK string literal decoded cleanly.
     pub let ok: bool
     /// Number of wire bytes consumed from the input buffer.
@@ -17,7 +17,7 @@ pub struct HPACKStringResult {
 }
 
 /// Zero-allocation RFC 7541 dynamic table backing store + string literal decoder (`proven`).
-pub struct HPACKStore {
+pub struct HPACKStore: Sendable {
     private fun copyRange(
         _ src: Span<u8>,
         from srcOffset: usize,

@@ -12,7 +12,7 @@ use al.std.crypto.x25519
 use al.std.net.tls.tls13
 
 /// RFC 8446 TLS 1.3 cipher suite & named group identifiers (`proven`).
-pub struct TLS13Constants {
+pub struct TLS13Constants: Sendable {
     /// `TLS_AES_128_GCM_SHA256` cipher suite (`0x1301`).
     pub static let aes128GcmSha256: u16 = 0x1301
     /// `TLS_CHACHA20_POLY1305_SHA256` cipher suite (`0x1303`).
@@ -30,7 +30,7 @@ pub struct TLS13Constants {
 }
 
 /// Outcome of opening one RFC 8446 §5.2 `TLSCiphertext` record.
-pub struct TLS13RecordOpenResult {
+pub struct TLS13RecordOpenResult: Sendable {
     /// `true` when AEAD tag authentication and inner content-type unpadding succeeded.
     pub let ok: bool
     /// Decrypted RFC 8446 §5.2 inner content type (see [[TLS13Constants]]).
@@ -40,7 +40,7 @@ pub struct TLS13RecordOpenResult {
 }
 
 /// Complete RFC 8446 §7.1 Key Schedule & §5.2 AEAD Record Layer (`proven`, `no_alloc`, `no_recursion`).
-pub struct TLS13RecordLayer {
+pub struct TLS13RecordLayer: Sendable {
     /// RFC 8446 §7.1 `Derive-Secret(secret, label, transcriptHash32)` -> 32-byte secret.
     pub fun deriveSecret(
         _ secret32: Span<u8>, _ label: Span<u8>, labelLength: usize, _ transcriptHash32: Span<u8>, mut out32: Span<u8>

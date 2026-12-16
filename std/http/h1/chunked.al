@@ -4,7 +4,7 @@ proven mod al.std.http.h1.chunked
 use al.std.http.types
 
 /// Result of decoding one chunked HTTP/1.1 payload from `src[0..n)` into `dst`.
-pub struct ChunkDecodeResult {
+pub struct ChunkDecodeResult: Sendable {
     /// Decode status code (`HTTPError.ok` on success, `HTTPError.incomplete` if truncated).
     pub let status: u32
     /// Decoded payload bytes written into the output buffer.
@@ -14,7 +14,7 @@ pub struct ChunkDecodeResult {
 }
 
 /// RFC 9112 §7.1 chunked transfer-encoding codec (`proven`, `no_alloc`, `no_recursion`).
-pub struct ChunkedCodec {
+pub struct ChunkedCodec: Sendable {
     private fun hexValue(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
         if b >= 48 && b <= 57 { return b -% 48 }

@@ -5,7 +5,7 @@ use al.std.http.h2.hpack
 use al.std.http.h2.hpack_huffman
 
 /// RFC 7541 §5.2 & §6 header field wire encoder (`proven`, zero heap, zero recursion).
-pub struct HPACKEncoder {
+pub struct HPACKEncoder: Sendable {
     /// Encodes a string literal into `out[outOffset..)` using Huffman if `useHuffman` is true and shorter.
     pub fun encodeString(
         _ src: Span<u8>,

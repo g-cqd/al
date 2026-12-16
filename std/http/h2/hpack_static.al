@@ -4,7 +4,7 @@ proven mod al.std.http.h2.hpack_static
 use al.std.http.h2.hpack_huffman
 
 /// RFC 7541 Appendix A 61-entry static table writer into caller-owned arena spans (`proven`).
-pub struct HPACKStaticTable {
+pub struct HPACKStaticTable: Sendable {
     private fun copyLiteral(_ src: Span<u8>, mut dst: Span<u8>, at dstOffset: usize) -> HPACKHuffmanResult
     spec {
         effects no_alloc, no_recursion

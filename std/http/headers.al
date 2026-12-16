@@ -2,7 +2,7 @@
 proven mod al.std.http.headers
 
 /// Bitmask IDs for hot HTTP headers — enables O(1) presence checks with zero string hashing.
-pub struct KnownHeader {
+pub struct KnownHeader: Sendable {
     /// Unclassified / extension header (`0`).
     pub static let other: u8 = 0
     /// `Host` header (`1`).
@@ -28,7 +28,7 @@ pub struct KnownHeader {
 }
 
 /// Zero-copy header index packing & RFC 9110 byte validators (`proven`, `no_alloc`, `no_recursion`).
-pub struct HeaderCodec {
+pub struct HeaderCodec: Sendable {
     /// Packs `(name_off: 20 | name_len: 12 | val_off: 20 | val_len: 12)` into one 64-bit SoA slot.
     pub fun packEntry(nameOffset: u32, nameLength: u32, valueOffset: u32, valueLength: u32) -> u64
     spec {

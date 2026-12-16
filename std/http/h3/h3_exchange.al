@@ -9,7 +9,7 @@ use al.std.net.quic.quic_packet
 use al.std.net.udp
 
 /// Pure-`al` HTTP/3 over QUIC v1 request/response framing & live loopback UDP exchange.
-pub struct HTTP3Exchange {
+pub struct HTTP3Exchange: Sendable {
     /// Encodes an HTTP/3 `GET /` request (`HEADERS` frame containing RFC 9204 QPACK Huffman fields) into `out[0..)`.
     pub fun encodeGetRequest(mut out: Span<u8>, authority: Span<u8>) -> usize
     spec {

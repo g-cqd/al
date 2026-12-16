@@ -3,7 +3,7 @@
 proven mod al.std.net.quic.quic
 
 /// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`).
-pub struct QUICVariableIntegerResult {
+pub struct QUICVariableIntegerResult: Sendable {
     /// `true` when the RFC 9000 §16 variable-length integer decoded without truncation.
     pub let ok: bool
     /// Decoded 62-bit unsigned integer value.
@@ -13,7 +13,7 @@ pub struct QUICVariableIntegerResult {
 }
 
 /// RFC 9000 & RFC 9001 QUIC wire primitives (`proven`, `no_alloc`, `no_recursion`).
-pub struct QUICWire {
+pub struct QUICWire: Sendable {
     /// Maximum RFC 9000 §16 62-bit variable-length integer (`2^62 - 1`).
     pub static let maximumVariableInteger: u64 = 4_611_686_018_427_387_903
 

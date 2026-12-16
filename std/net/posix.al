@@ -14,7 +14,7 @@ native fun shutdown(_ fileDescriptor: i32, _ how: i32) -> i32
 native fun close(_ fileDescriptor: i32) -> i32
 
 /// Shared POSIX/Darwin socket constants, `sockaddr_in` helpers, and zero-allocation syscall wrappers (`proven`).
-pub struct POSIXNet {
+pub struct POSIXNet: Sendable {
     /// IPv4 Internet address family (`AF_INET = 2`).
     pub static let afInet: i32 = 2
     /// IPv6 Internet address family on Darwin (`AF_INET6 = 30`).

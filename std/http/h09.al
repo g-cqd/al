@@ -7,7 +7,7 @@ proven mod al.std.http.h09
 use al.std.http.types
 
 /// Parsed HTTP/0.9 Simple-Request result (`GET <SP> <request-URI> <CRLF|LF>`).
-pub struct H09Request {
+pub struct H09Request: Sendable {
     /// Parse status code (`HTTPError.ok` on success).
     pub let status: u32
     /// Byte offset of the request path inside the input buffer.
@@ -19,7 +19,7 @@ pub struct H09Request {
 }
 
 /// Sans-I/O HTTP/0.9 request parser, raw response writer & client request encoder (`proven`).
-pub struct HTTP09 {
+pub struct HTTP09: Sendable {
     private fun findLineFeed(_ buffer: Span<u8>, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion

@@ -6,7 +6,7 @@ use al.std.http.headers
 use al.std.http.validation
 
 /// Low-level SIMD CRLF scanner and zero-copy header section parser (`proven`).
-pub struct HTTP1Scanner {
+pub struct HTTP1Scanner: Sendable {
     /// 16-byte-at-a-time NEON/AVX2 `Simd16<u8>` scan for `'\n'` (`0x0A`) in `buf[start..lim)`.
     pub fun simdFindLineFeed(_ buffer: Span<u8>, from start: usize, limit: usize) -> usize
     spec {

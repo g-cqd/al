@@ -33,7 +33,7 @@ private struct HTTP2PseudoState {
 }
 
 /// RFC 9113 §8.1.2 / §8.2.2 / §8.3.1 request header smuggling validator (`proven`, zero heap).
-pub struct HTTP2HeaderValidator {
+pub struct HTTP2HeaderValidator: Sendable {
     private fun bytesEqual(_ a: Span<u8>, at aOff: usize, length aLen: usize, _ literal: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
         if aLen != literal.count || aOff > a.count || aLen > (a.count -% aOff) { return false }

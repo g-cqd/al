@@ -6,7 +6,7 @@
 proven mod al.std.http.server.deadline_wheel
 
 /// O(1) intrusive 256-bucket timing wheel (50 ms quantized ticks, 0 heap allocs, `proven`).
-pub struct DeadlineWheel {
+pub struct DeadlineWheel: Sendable {
     /// Sentinel empty-link index (`0xFFFF_FFFF`).
     pub static let none: u32 = 0xFFFF_FFFF
     /// Duration of one timing-wheel tick (`50_000_000` ns = 50 ms).
@@ -84,7 +84,7 @@ pub struct DeadlineWheel {
 }
 
 /// 87.5% hysteresis admission gate (`AemiHTTP` `ConnectionAdmission` parity, `proven`).
-pub struct AdmissionGate {
+pub struct AdmissionGate: Sendable {
     /// Initializes `gate[0..4)` (`[active, capacity, lowWatermark = 7/8 capacity, saturated]`).
     pub fun initialize(mut gate: Span<u64>, capacity: usize)
     spec {

@@ -11,7 +11,7 @@ proven mod al.std.net.websocket
 use al.std.text.encoding.base64
 
 /// RFC 6455 §5.2 WebSocket opcodes (`proven`).
-pub struct WebSocketOpcode {
+pub struct WebSocketOpcode: Sendable {
     /// Continuation frame (`0x0`).
     pub static let continuation: u8 = 0x0
     /// UTF-8 text frame (`0x1`).
@@ -32,7 +32,7 @@ pub struct WebSocketOpcode {
 }
 
 /// Decoded RFC 6455 WebSocket frame header & payload offsets.
-pub struct WebSocketFrame {
+pub struct WebSocketFrame: Sendable {
     /// `true` when the RFC 6455 frame header passed all wire invariants.
     pub let ok: bool
     /// `true` when the `FIN` bit (`0x80`) marks the final fragment of a message.
@@ -52,7 +52,7 @@ pub struct WebSocketFrame {
 }
 
 /// Pure-`al` RFC 6455 WebSocket handshake & framing engine (`proven`, zero heap).
-pub struct WebSocket {
+pub struct WebSocket: Sendable {
     private fun rotl32(_ x: u32, _ n: u32) -> u32
     spec {
         effects no_alloc, no_recursion

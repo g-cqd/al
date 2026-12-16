@@ -6,7 +6,7 @@ use al.std.http.h2.h2
 use al.std.http.h2.h2_frames
 
 /// Outcome of validating one incoming HTTP/2 frame.
-pub struct HTTP2FrameCheck {
+pub struct HTTP2FrameCheck: Sendable {
     /// `true` when the frame passed all RFC 9113 validation checks.
     pub let ok: bool
     /// RFC 9113 §7 error code (`HTTP2ErrorCode.noError` on success).

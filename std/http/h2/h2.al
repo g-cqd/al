@@ -17,7 +17,7 @@ session HTTP2StreamSession {
 }
 
 /// HTTP/2 frame type & flag constants (RFC 9113 §6).
-pub struct HTTP2FrameType {
+pub struct HTTP2FrameType: Sendable {
     /// RFC 9113 §6.1 `DATA` frame type (`0x00`).
     pub static let data: u8 = 0
     /// RFC 9113 §6.2 `HEADERS` frame type (`0x01`).
@@ -41,7 +41,7 @@ pub struct HTTP2FrameType {
 }
 
 /// Decoded 9-byte HTTP/2 frame header (RFC 9113 §4.1).
-pub struct HTTP2FrameHeader {
+pub struct HTTP2FrameHeader: Sendable {
     /// 24-bit frame payload length in bytes.
     pub let length: u32
     /// 8-bit frame type identifier (see [[HTTP2FrameType]]).
@@ -53,7 +53,7 @@ pub struct HTTP2FrameHeader {
 }
 
 /// RFC 9113 9-byte frame header codec & `FormalSAT`-proven flow-control window math (`proven`).
-pub struct HTTP2Codec {
+pub struct HTTP2Codec: Sendable {
     /// Maximum legal HTTP/2 flow-control window (`2^31 - 1`, RFC 9113 §6.9.1).
     pub static let maximumWindow: u32 = 2_147_483_647
 
