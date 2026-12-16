@@ -81,7 +81,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (118/118 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (130/130 PASS!)] ==="
 for tf in \
   std/collections/ring.al \
   std/concurrency/atomic.al \
@@ -192,7 +192,19 @@ for tf in \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   std/graphics/render/color_science.al \
+  std/graphics/render/oklab.al \
+  std/platform/gpu/metal.al \
+  std/text/markup/extract.al \
+  std/ui/dsl/commands.al \
+  std/ui/dsl/menu_dsl.al \
   std/ui/motion/color_transition.al \
+  std/ui/motion/frame_pacer.al \
+  std/ui/motion/scroll_physics.al \
+  std/ui/motion/symbol_outline_bridge.al \
+  std/ui/motion/symbol_renderer.al \
+  std/ui/motion/symbol_transition.al \
+  std/ui/motion/transition_shape.al \
+  std/ui/window/platform.al \
   std/ui/window/platform_kit.al \
   std/ui/window/render_backend.al \
   std/ui/dsl/environment.al \

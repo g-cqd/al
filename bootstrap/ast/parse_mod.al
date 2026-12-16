@@ -30,6 +30,15 @@ pub struct AstModParser {
     private fun isOpenDelim(_ k: u8) -> bool { k == 35 || k == 37 || k == 33 }
     private fun isCloseDelim(_ k: u8) -> bool { k == 36 || k == 38 || k == 34 }
 
+    private fun isZeroArgFactoryDefault(_ tokens: Span<u64>, firstIdx: u32, count: u32) -> bool {
+        if count != 5 || ((firstIdx +% 4) as usize) >= tokens.count { return false }
+        tokenKind(tokens[firstIdx as usize]) == 25
+            && tokenKind(tokens[(firstIdx +% 1) as usize]) == 42
+            && tokenKind(tokens[(firstIdx +% 2) as usize]) == 25
+            && tokenKind(tokens[(firstIdx +% 3) as usize]) == 35
+            && tokenKind(tokens[(firstIdx +% 4) as usize]) == 36
+    }
+
     private fun recordDefaultLiteral(_ tokens: Span<u64>, firstIdx: u32, count: u32) -> u32 {
         if count == 1 { return firstIdx +% 1 }
         if count == 2 && (firstIdx as usize) < tokens.count {
@@ -44,7 +53,7 @@ pub struct AstModParser {
         {
             return firstIdx +% 3
         }
-        0
+        AstModParser.isZeroArgFactoryDefault(tokens, firstIdx: firstIdx, count: count) ? ((firstIdx +% 3) | 0x8000_0000) : 0
     }
 
     /// Captures a simple scalar (or negated scalar) default literal token index into `st[6]` (`0` if complex/non-literal)

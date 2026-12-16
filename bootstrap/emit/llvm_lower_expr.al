@@ -1567,19 +1567,49 @@ pub struct LlvmExprLower {
         negExp ? LlvmBuilder.binop(mut ir, mut bst, LlvmOp.udiv(), mv, sv) : LlvmBuilder.binop(mut ir, mut bst, LlvmOp.mul(), mv, sv)
     }
 
+    private fun tryEmitDefaultFactoryCall(
+        _ syms: Span<u64>, symIdx: u32, defSlot: usize, expTy: LlvmTy,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        var fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
+        if fnKey == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let factorySlot: usize = defSlot >= 6 ? (defSlot +% 16) : defSlot
+        var dfSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.defaultFactoryKey(fnKey, factorySlot))
+        if dfSym == 0xFFFF_FFFF {
+            let tSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.overloadAliasTargetKey(fnKey))
+            if tSym != 0xFFFF_FFFF {
+                fnKey = SemaTable.symbolPackedWord(syms, tSym)
+                dfSym = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.defaultFactoryKey(fnKey, factorySlot))
+            }
+        }
+        if dfSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, dfSym) != 0x80 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let ch: u64 = SemaTable.symbolPackedWord(syms, dfSym)
+        let rTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, dfSym))
+        let emptyA: Span<u32> = Span<u32>(stack: 1)
+        let callV: LlvmVal = LlvmBuilder.callDirect(
+            mut ir, mut bst, mut cpool,
+            ownerToken: 0xFFFE_0000 | ((ch & 0xFFFF) as u32),
+            nameToken: ((ch >> 16) & 0xFFFF_FFFF) as u32,
+            emptyA, emptyA, argc: 0, returnType: rTy
+        )
+        LlvmBuilder.coerce(mut ir, mut bst, callV, to: expTy)
+    }
+
     private fun emitDefaultArgVal(
-        _ syms: Span<u64>, symIdx: u32, pi: usize, defSlot: usize, mut ir: Span<u64>, mut bst: Span<u32>
+        _ syms: Span<u64>, symIdx: u32, pi: usize, defSlot: usize, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
         let expTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
         if expTy.id == 6 {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmBuilder.fnRef(mut ir, mut bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)
         }
-        if !SemaTable.symbolDefaultIsValid(syms, symIdx, defSlot) {
+        if !SemaTable.symbolDefaultIsValidWithCount(syms, symCount: bst[25], symIdx, defSlot) {
+            let fv: LlvmVal = LlvmExprLower.tryEmitDefaultFactoryCall(syms, symIdx: symIdx, defSlot: defSlot, expTy: expTy, mut ir, mut bst, mut cpool)
+            if fv.ty.id != 0 { return fv }
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmBuilder.coerce(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), to: expTy)
         }
-        let raw32: u32 = SemaTable.symbolDefaultValue(syms, symIdx, defSlot)
+        let raw32: u32 = SemaTable.symbolDefaultValueWithCount(syms, symCount: bst[25], symIdx, defSlot)
         if LlvmTy.isFloat(expTy) { return LlvmExprLower.emitFloatDefaultVal(raw32, expTy, mut ir, mut bst) }
         if LlvmTy.isSigned(expTy) {
             let v64: u64 = (raw32 & 0x8000_0000) != 0 ? ((raw32 as u64) | 0xFFFF_FFFF_0000_0000) : (raw32 as u64)
@@ -1589,35 +1619,35 @@ pub struct LlvmExprLower {
     }
 
     private fun shouldSkipDefaultParam(
-        _ syms: Span<u64>, symIdx: u32, pi: usize, minP: usize, fullP: usize, argH: u32
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, minP: usize, fullP: usize, argH: u32
     ) -> bool {
         if pi < minP || argH == 0 { return false }
-        let curH: u32 = SemaTable.symbolDefaultLabelHash(syms, symIdx, pi -% minP)
+        let curH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pi -% minP)
         if curH == argH { return false }
         var pj: usize = pi +% 1
-        for pj < fullP limit 8 {
-            if SemaTable.symbolDefaultLabelHash(syms, symIdx, pj -% minP) == argH { return true }
+        for pj < fullP limit 12 {
+            if SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pj -% minP) == argH { return true }
             pj = pj +% 1
         }
         false
     }
 
     private fun shouldFillNonTrailDefault(
-        _ syms: Span<u64>, symIdx: u32, pi: usize, ntMask: u32, defCur: usize, hasArg: bool, argH: u32
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, ntMask: u32, defCur: usize, hasArg: bool, argH: u32
     ) -> bool {
         if (ntMask & (1 << (pi as u32))) == 0 { return false }
         if !hasArg { return true }
-        argH != 0 && SemaTable.symbolDefaultLabelHash(syms, symIdx, defCur) != argH
+        argH != 0 && SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, defCur) != argH
     }
 
     private fun shouldFillDefaultArg(
-        _ syms: Span<u64>, symIdx: u32, pi: usize, minP: usize, fullP: usize,
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, minP: usize, fullP: usize,
         ntMask: u32, defCur: usize, hasArg: bool, argH: u32
     ) -> bool {
         if ntMask != 0 {
-            return LlvmExprLower.shouldFillNonTrailDefault(syms, symIdx: symIdx, pi: pi, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH)
+            return LlvmExprLower.shouldFillNonTrailDefault(syms, symCount: symCount, symIdx: symIdx, pi: pi, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH)
         }
-        !hasArg || LlvmExprLower.shouldSkipDefaultParam(syms, symIdx, pi: pi, minP: minP, fullP: fullP, argH: argH)
+        !hasArg || LlvmExprLower.shouldSkipDefaultParam(syms, symCount: symCount, symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, argH: argH)
     }
 
     private fun emitMissingArgFallback(_ syms: Span<u64>, symIdx: u32, pi: usize, mut ir: Span<u64>, mut bst: Span<u32>) -> LlvmVal {
@@ -1646,8 +1676,8 @@ pub struct LlvmExprLower {
             let hasArg: bool = ai < argc && argOff +% ai < extra.count
             let rawLbl: u32 = hasArg ? AstArena.nodeToken(ast, extra[argOff +% ai]) : 0
             let argH: u32 = rawLbl > 0 ? SemaTable.paramLabelHash16(src, tokens, lblTok: rawLbl -% 1) : 0
-            if LlvmExprLower.shouldFillDefaultArg(syms, symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH) {
-                let dv: LlvmVal = LlvmExprLower.emitDefaultArgVal(syms, symIdx, pi: pi, defSlot: ntMask != 0 ? defCur : (pi -% minP), mut ir, mut bst)
+            if LlvmExprLower.shouldFillDefaultArg(syms, symCount: bst[25], symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH) {
+                let dv: LlvmVal = LlvmExprLower.emitDefaultArgVal(syms, symIdx, pi: pi, defSlot: ntMask != 0 ? defCur : (pi -% minP), mut ir, mut bst, mut cpool)
                 argumentRegisters[pi] = dv.reg
                 argumentTypes[pi] = dv.ty.id
             } else if hasArg {

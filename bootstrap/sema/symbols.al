@@ -383,6 +383,14 @@ pub struct SemaTable {
         SemaTable.packNumDefault(src, t, k: k, isNeg: isNeg, paramTy: paramTy)
     }
 
+    /// Computes the 64-bit FNV-1a lookup key `"#df:<fnKey>:<defSlot>"` for zero-arg static factory default calls.
+    pub fun defaultFactoryKey(_ fnKey: u64, _ defSlot: usize) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 0x4446_4341_4C4C_3131
+        h = (h ^ fnKey) *% 1_099_511_628_211
+        h = (h ^ (defSlot as u64)) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+
     private fun packDefaultDotOrScalar(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerToken: u32,
         pn: u32, paramTy: u32, rel: u32, isNeg: bool
@@ -395,22 +403,53 @@ pub struct SemaTable {
             let dotOwner: u32 = isQual ? (defTok -% 2) : AstArena.nodeToken(ast, AstArena.nodeA(ast, pn))
             return SemaTable.lookupEnumCaseDefaultScalar(src, tokens, syms, symCount: symCount, typeTok: dotOwner, caseTokIdx: defTok)
         }
+        if isNeg && defTok >= 2 && ((defTok +% 2) as usize) < tokens.count && tokenKind(tokens[(defTok -% 1) as usize]) == 42 {
+            return 0x2_0000_0000
+        }
         SemaTable.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: defTok, isNeg: isNeg, paramTy: paramTy)
     }
 
+    private fun registerDefaultFactoryCall(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        fnKey: u64, pn: u32, rel: u32, defSlot: usize,
+        mut syms: Span<u64>, mut symbolState: Span<u32>
+    ) {
+        let defTok: u32 = AstArena.nodeToken(ast, pn) +% rel
+        if defTok < 2 || (defTok as usize) >= tokens.count { return }
+        let calleeH: u64 = SemaTable.qualHash(src, tokens, ownerToken: defTok -% 2, nameToken: defTok)
+        let cs: u32 = SemaTable.lookup(syms, symbolCount: symbolState[0], calleeH)
+        if cs == 0xFFFF_FFFF || SemaTable.symbolParameterCount(syms, cs) != 0 { return }
+        let fk: u64 = SemaTable.defaultFactoryKey(fnKey, defSlot)
+        SemaTable.registerEntry(fk, returnType: SemaTable.symbolReturnType(syms, cs), parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: calleeH, mut syms, mut symbolState)
+    }
+
     private fun packOneDefaultSlot(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerToken: u32,
-        pn: u32, paramTy: u32, defSlot: usize, mut out: Span<u64>
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnKey: u64, ownerToken: u32,
+        pn: u32, paramTy: u32, defSlot: usize, mut syms: Span<u64>, mut symbolState: Span<u32>, mut out: Span<u64>
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn)
-        let pv: u64 = SemaTable.packDefaultDotOrScalar(src, tokens, ast, syms, symCount: symCount, ownerToken: ownerToken, pn: pn, paramTy: paramTy, rel: paux >> 4, isNeg: (paux & 8) != 0)
+        let rel: u32 = paux >> 4
+        let isNeg: bool = (paux & 8) != 0
+        let pv: u64 = SemaTable.packDefaultDotOrScalar(src, tokens, ast, syms, symCount: symbolState[0], ownerToken: ownerToken, pn: pn, paramTy: paramTy, rel: rel, isNeg: isNeg)
+        let lh: u64 = SemaTable.paramLabelHash16(src, tokens, lblTok: AstArena.nodeB(ast, pn)) as u64
+        let defSlotKey: u64 = SemaTable.defaultFactoryKey(fnKey, defSlot)
+        if defSlot >= 6 {
+            let extraPacked: u64 = (pv & 0xFFFF_FFFF) | ((lh & 0xFFFF) << 32) | (((pv >> 32) & 3) << 48)
+            SemaTable.registerEntry(defSlotKey, returnType: 0, parameterCount: 0, flags: 0x81, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: extraPacked, mut syms, mut symbolState)
+            if (pv & 0x2_0000_0000) != 0 {
+                SemaTable.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot +% 16, mut syms, mut symbolState)
+            }
+            return
+        }
         let wordIdx: usize = defSlot / 2
         let shift: u64 = ((defSlot & 1) *% 32) as u64
         out[wordIdx] = out[wordIdx] | ((pv & 0xFFFF_FFFF) << shift)
-        let lh: u64 = SemaTable.paramLabelHash16(src, tokens, lblTok: AstArena.nodeB(ast, pn)) as u64
         if defSlot < 4 { out[3] = out[3] | (lh << ((defSlot *% 16) as u64)) }
         else { out[4] = out[4] | (lh << (((defSlot -% 4) *% 16) as u64)) }
         if (pv & 0x1_0000_0000) != 0 { out[4] = out[4] | ((1 as u64) << ((32 +% defSlot) as u64)) }
+        if (pv & 0x2_0000_0000) != 0 {
+            SemaTable.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot, mut syms, mut symbolState)
+        }
     }
 
     private fun unpackedParamTy(_ packedParams: Span<u64>, _ i: usize) -> u32 {
@@ -421,9 +460,10 @@ pub struct SemaTable {
     /// directly into `syms[sbase+5..9]` when `stride == 10`.
     private fun storeDefaults(
         _ pOffset: usize, _ pCount: u32, _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ packedParams: Span<u64>, ownerToken: u32, symCount: u32, sbase: usize, stride: usize, mut syms: Span<u64>
+        _ packedParams: Span<u64>, ownerToken: u32, sbase: usize, stride: usize, mut syms: Span<u64>, mut symbolState: Span<u32>
     ) {
         if stride < 10 || sbase +% 9 >= syms.count { return }
+        let fnKey: u64 = syms[sbase]
         var out: Span<u64> = Span<u64>(stack: 6)
         for w in 0..5 { out[w] = 0 }
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
@@ -436,8 +476,8 @@ pub struct SemaTable {
             let pn: u32 = extra[pOffset +% i]
             if (AstArena.nodeAux(ast, pn) & 4) != 0 {
                 seenDef = true
-                if defSlot < 6 {
-                    SemaTable.packOneDefaultSlot(src, tokens, ast, syms, symCount: symCount, ownerToken: ownerToken, pn: pn, paramTy: SemaTable.unpackedParamTy(packedParams, i), defSlot: defSlot, mut out)
+                if defSlot < 12 {
+                    SemaTable.packOneDefaultSlot(src, tokens, ast, fnKey: fnKey, ownerToken: ownerToken, pn: pn, paramTy: SemaTable.unpackedParamTy(packedParams, i), defSlot: defSlot, mut syms, mut symbolState, mut out)
                     defMask = defMask | ((1 as u64) << (i as u64))
                     defSlot = defSlot +% 1
                 }
@@ -794,7 +834,7 @@ pub struct SemaTable {
             SemaTable.storeConstantMeta(src, tokens, ast, extra, functionNode: functionNode, retTypeNode: meta[5], meta, sbase: sbase, stride: stride, mut syms, mut symbolState)
             return
         }
-        SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], symCount: symbolState[0], sbase: sbase, stride: stride, mut syms)
+        SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, mut syms, mut symbolState)
         if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
             let rt: u32 = AstArena.nodeToken(ast, meta[5])
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
@@ -890,6 +930,8 @@ pub struct SemaTable {
             for w in 0..stride { syms[ab +% w] = syms[sbase +% w] }
             syms[ab] = aKey
             symbolState[0] = symbolState[0] +% 1
+            let tk: u64 = SemaTable.overloadAliasTargetKey(aKey)
+            SemaTable.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], mut syms, mut symbolState)
         }
     }
 
@@ -1300,6 +1342,38 @@ pub struct SemaTable {
         let fl: u32 = SemaTable.metadataFlags(syms[sbase +% 1])
         if (fl & 0x40) != 0 { return syms[sbase +% 3] }
         (fl & 0xF0) == 0 ? syms[sbase +% 2] : 0
+    }
+
+    private fun lookupOverflowDefault(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> u64 {
+        var fnKey: u64 = SemaTable.symbolKey(syms, symbolIndex)
+        if fnKey == 0 { return 0 }
+        var os: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.defaultFactoryKey(fnKey, defIndex))
+        if os == 0xFFFF_FFFF {
+            let ts: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.overloadAliasTargetKey(fnKey))
+            if ts != 0xFFFF_FFFF {
+                fnKey = SemaTable.symbolPackedWord(syms, ts)
+                os = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.defaultFactoryKey(fnKey, defIndex))
+            }
+        }
+        (os != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, os) == 0x81) ? SemaTable.symbolPackedWord(syms, os) : 0
+    }
+
+    /// Returns the packed 32-bit default value for default-slot `defIndex` (`0..11`).
+    pub fun symbolDefaultValueWithCount(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> u32 {
+        if defIndex >= 6 { return (SemaTable.lookupOverflowDefault(syms, symCount: symCount, symbolIndex, defIndex) & 0xFFFF_FFFF) as u32 }
+        SemaTable.symbolDefaultValue(syms, symbolIndex, defIndex)
+    }
+
+    /// Returns the 16-bit parameter label hash for default-slot `defIndex` (`0..11`).
+    pub fun symbolDefaultLabelHashWithCount(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> u32 {
+        if defIndex >= 6 { return ((SemaTable.lookupOverflowDefault(syms, symCount: symCount, symbolIndex, defIndex) >> 32) & 0xFFFF) as u32 }
+        SemaTable.symbolDefaultLabelHash(syms, symbolIndex, defIndex)
+    }
+
+    /// Returns `true` iff default-slot `defIndex` (`0..11`) holds an exact scalar default value.
+    pub fun symbolDefaultIsValidWithCount(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> bool {
+        if defIndex >= 6 { return ((SemaTable.lookupOverflowDefault(syms, symCount: symCount, symbolIndex, defIndex) >> 48) & 1) != 0 }
+        SemaTable.symbolDefaultIsValid(syms, symbolIndex, defIndex)
     }
 
     /// Returns the packed 32-bit default value for default-slot `defIndex` (`0..5`, matching trailing default params).

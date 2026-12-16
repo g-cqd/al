@@ -34,13 +34,28 @@ pub struct MixCfg {
     pub static let modeA: u32 = 10
     pub static let modeB: u32 = 20
 
+    pub fun defaultScale() -> i64 { 2 }
+    pub fun defaultBias() -> i64 { 7 }
+
     pub fun compute(
         mode: u32 = MixCfg.modeA,
         base: i64,
-        scale: i64 = 2,
+        scale: i64 = MixCfg.defaultScale(),
         offset: i64
     ) -> i64 {
         (mode as i64) +% base *% scale +% offset
+    }
+
+    pub fun sevenDefaults(
+        a: i64 = 1,
+        b: i64 = 2,
+        c: i64 = 3,
+        d: i64 = 4,
+        e: i64 = 5,
+        f: i64 = 6,
+        g: i64 = MixCfg.defaultBias()
+    ) -> i64 {
+        a +% b +% c +% d +% e +% f +% g
     }
 }
 
@@ -66,5 +81,8 @@ suite "Slice 5o: Overloaded Methods & Non-Trailing Qualified Defaults" {
         expect(a == 23)
         expect(b == 33)
         expect(c == 43)
+        expect(MixCfg.sevenDefaults() == 28)
+        expect(MixCfg.sevenDefaults(a: 10) == 37)
+        expect(MixCfg.sevenDefaults(g: 100) == 121)
     }
 }
