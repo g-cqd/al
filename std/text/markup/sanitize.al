@@ -1,0 +1,169 @@
+/// AST-based, iterative (zero-recursion), mXSS-safe HTML5 sanitizer (`al.std.text.markup.sanitize`)
+/// ported & upgraded from `AemiHTML.HTMLSanitizer`.
+///
+/// Parses untrusted HTML into `MarkupDocument` + `MarkupTree`, drops foreign SVG/MathML namespaces
+/// and dangerous subtrees (`script`, `style`, `iframe`, `template`, `noscript`, etc.), filters tags,
+/// attributes, and URL schemes via `HTMLRules`, and re-serializes deterministically into
+/// `MarkupBuffer` (satisfying the mXSS idempotency invariant `sanitize(sanitize(x)) == sanitize(x)`).
+mod al.std.text.markup.sanitize
+
+use al.std.text.markup.document
+use al.std.text.markup.escape
+use al.std.text.markup.html_rules
+use al.std.text.markup.parser
+use al.std.text.markup.tape
+use al.std.text.markup.tree
+
+/// AST-based, iterative (zero-recursion), mXSS-safe HTML5 sanitizer ported from `AemiHTML.HTMLSanitizer`.
+pub struct HTMLSanitizer {
+    private fun emitOpenTag(
+        _ doc: MarkupDocument, tok: u32, nameSlot: u64, allowDataImages: bool, into out: MarkupBuffer
+    ) {
+        out.pushByte(60)
+        out.pushLowerRange(doc, nameSlot)
+        let cnt: usize = doc.attributeCount(tok) as usize
+        for a in 0..cnt {
+            let aName: u64 = doc.slot(tok +% 2 +% ((a as u32) *% 2))
+            let aVal: u64 = doc.slot(tok +% 3 +% ((a as u32) *% 2))
+            if !HTMLRules.isAllowedAttribute(doc, aName, onTag: nameSlot) { continue }
+            if HTMLRules.isURLAttribute(doc, aName)
+                && !HTMLRules.isSafeURL(doc, aVal, allowDataImages: allowDataImages) { continue }
+            out.pushByte(32)
+            out.pushLowerRange(doc, aName)
+            out.pushStr("=\"")
+            out.pushEscapedAttr(doc, aVal)
+            out.pushByte(34)
+        }
+        out.pushByte(62)
+    }
+
+    private fun closeUnwound(
+        _ doc: MarkupDocument, _ tree: MarkupTree, _ stack: Span<u32>, mut top: usize,
+        untilDepth: u32, into out: MarkupBuffer
+    ) {
+        for _ in 0..256 {
+            if top == 0 || top > 256 { break }
+            let idx: usize = top - 1
+            let openNode: u32 = stack[idx]
+            if tree.depth(openNode) < untilDepth { break }
+            top = idx
+            out.pushStr("</")
+            out.pushLowerRange(doc, doc.elementNameSlot(tree.tokenSlot(openNode)))
+            out.pushByte(62)
+        }
+    }
+
+    private fun visitNode(
+        _ doc: MarkupDocument, _ tree: MarkupTree, cur: u32, root: u32, allowDataImages: bool,
+        mut closeStack: Span<u32>, mut closeTop: usize, into out: MarkupBuffer
+    ) -> u32 {
+        let k: u8 = tree.kind(cur)
+        if k == MarkupNodeKind.text {
+            out.pushEscapedText(doc, doc.slot(tree.tokenSlot(cur)))
+            return tree.nextPreorder(after: cur, within: root)
+        }
+        if k != MarkupNodeKind.element { return tree.nextAfterSubtree(skipping: cur, within: root) }
+        let tok: u32 = tree.tokenSlot(cur)
+        let nameSlot: u64 = doc.elementNameSlot(tok)
+        if tree.namespace(cur) != MarkupNamespace.html || HTMLRules.isDropSubtreeTag(doc, nameSlot) {
+            return tree.nextAfterSubtree(skipping: cur, within: root)
+        }
+        if HTMLRules.isAllowedProseTag(doc, nameSlot) {
+            HTMLSanitizer.emitOpenTag(doc, tok: tok, nameSlot: nameSlot, allowDataImages: allowDataImages, into: out)
+            if !HTMLRules.isVoidTag(doc, nameSlot) && closeTop < 256 {
+                closeStack[closeTop] = cur
+                closeTop = closeTop +% 1
+            }
+        }
+        tree.nextPreorder(after: cur, within: root)
+    }
+
+    /// Sanitizes an already-parsed `MarkupDocument` into an mXSS-safe, deterministic `MarkupBuffer`.
+    pub fun sanitizeDocument(_ doc: MarkupDocument, allowDataImages: bool = false) -> MarkupBuffer {
+        let tree: MarkupTree = MarkupTree.build(from: doc)
+        defer { tree.release() }
+        let body: u32 = tree.findFirstElement(doc, tagLower: "body")
+        let root: u32 = body != MarkupNodeID.none ? body : 0
+        let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
+        let out: MarkupBuffer = MarkupBuffer.create(capacity: estCap)
+        if !tree.isValid() || !out.isValid() { return out }
+        var closeStack: Span<u32> = Span<u32>(stack: 256)
+        var closeTop: usize = 0
+        var cur: u32 = tree.firstChild(root)
+        for _ in 0..1_048_576 {
+            if cur == MarkupNodeID.none { break }
+            HTMLSanitizer.closeUnwound(doc, tree, closeStack, mut closeTop, untilDepth: tree.depth(cur), into: out)
+            cur = HTMLSanitizer.visitNode(
+                doc, tree, cur: cur, root: root, allowDataImages: allowDataImages,
+                mut closeStack, mut closeTop, into: out
+            )
+        }
+        HTMLSanitizer.closeUnwound(doc, tree, closeStack, mut closeTop, untilDepth: 0, into: out)
+        out
+    }
+
+    /// Parses and sanitizes an untrusted HTML string into an mXSS-safe, idempotent `MarkupBuffer`.
+    ///
+    /// ```al
+    /// let raw: Str = "<p onclick=\"x\"><a href=\"javascript:x\">bad</a><a href=\"https://ex.io\">ok</a></p>"
+    /// let clean: MarkupBuffer = HTMLSanitizer.sanitize(raw)
+    /// defer { clean.release() }
+    /// !clean.containsLower("onclick") && !clean.containsLower("javascript:")
+    ///     && clean.containsLower("https://ex.io")
+    /// ```
+    pub fun sanitize(_ html: Str, allowDataImages: bool = false) -> MarkupBuffer {
+        do {
+            let doc: MarkupDocument = try MarkupParser.parseString(html, options: MarkupOptions.html())
+            defer { doc.release() }
+            HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
+        } catch _ {
+            MarkupBuffer.create(capacity: 64)
+        }
+    }
+
+    /// Parses and sanitizes borrowed raw UTF-8 HTML bytes `ptr[0..length)`.
+    pub fun sanitizeBytes(_ ptr: u64, length: u64, allowDataImages: bool = false) -> MarkupBuffer
+    spec { effects unsafe } {
+        do {
+            let doc: MarkupDocument = try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.html())
+            defer { doc.release() }
+            HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
+        } catch _ {
+            MarkupBuffer.create(capacity: 64)
+        }
+    }
+}
+
+suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSanitizer" {
+    test "neutralizes script/style tags, blocks mXSS/javascript:/on* handlers, and is idempotent" {
+        let js: MarkupBuffer = HTMLScriptEscape.escapeScript("const s = \"<!-- <SCRIPT>alert(1)</ScRiPt>\";")
+        defer { js.release() }
+        let css: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
+        defer { css.release() }
+        let escOK: bool = !js.containsLower("<!--") && !js.containsLower("<script")
+            && !js.containsLower("</script") && !css.containsLower("</style")
+
+        let p1: Str = "<p onclick=\"alert(1)\">Hi <a href=\"  JaVa\tScRiPt:alert(1)\">bad</a></p>"
+        let p2: Str = "<svg><desc><img src=x onerror=alert(1)></desc></svg><script>evil()</script><strong>ok</strong>"
+        let p3: Str = "<math><mtext><table><mglyph><style><!--</style><img title=\"--&gt;&lt;img src=1 onerror=x&gt;\">"
+        let c1: MarkupBuffer = HTMLSanitizer.sanitize(p1)
+        let c2: MarkupBuffer = HTMLSanitizer.sanitize(p2)
+        let c3: MarkupBuffer = HTMLSanitizer.sanitize(p3)
+        defer {
+            c3.release()
+            c2.release()
+            c1.release()
+        }
+        let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes(), length: c1.byteCount()) }
+        let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes(), length: c3.byteCount()) }
+        defer {
+            idem3.release()
+            idem1.release()
+        }
+        escOK && !c1.containsLower("onclick") && !c1.containsLower("javascript:")
+            && !c2.containsLower("<svg") && !c2.containsLower("<script") && !c2.containsLower("onerror")
+            && c2.containsLower("<strong>ok</strong>")
+            && !c3.containsLower("<math") && !c3.containsLower("onerror")
+            && c1.equals(idem1) && c3.equals(idem3)
+    }
+}

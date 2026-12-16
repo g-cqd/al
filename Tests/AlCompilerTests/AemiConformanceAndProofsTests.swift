@@ -84,6 +84,11 @@ struct AemiConformanceAndProofsTests {
     func testRT10SecurityRegressions() throws {
         try runAlProbe(RT10SecurityProbes.rt10RegressionsSource, virtualFile: "probe_rt10_security.al")
     }
+
+    @Test("AemiHTML security & Arena DOM parity: mXSS, entity-decoded javascript:, //evil, forged nodes, escape")
+    func testAemiHTMLSecurityAndArenaDOM() throws {
+        try runAlProbe(AemiHTMLSecurityProbes.htmlSecuritySource, virtualFile: "probe_aemi_html_security.al")
+    }
 }
 
 private enum AemiConformanceProbes {
@@ -404,6 +409,70 @@ private enum RT10SecurityProbes {
                     && FloatMath.abs(outSvg.pointY(4) - 1.0) < 0.01
 
                 crit1OK && crit2OK && high1OK && high2Comment && high2Unbal && high3OK && high4OK && medOK
+            }
+        }
+        """#
+}
+
+private enum AemiHTMLSecurityProbes {
+    static let htmlSecuritySource: String = #"""
+        mod probe.aemi_html_security
+
+        use al.std.text.markup.document
+        use al.std.text.markup.escape
+        use al.std.text.markup.html_rules
+        use al.std.text.markup.parser
+        use al.std.text.markup.sanitize
+        use al.std.text.markup.tape
+        use al.std.text.markup.tree
+
+        suite "AemiHTML HTMLSecurityTests, URL smuggling & forged MarkupTree safety" {
+            test "blocks entity-decoded javascript:, //evil.com, data:text/html, forged node IDs, and keeps idempotency" {
+                // 1. Entity-decoded javascript: + protocol-relative //evil.com + data:text/html vs safe https/data:image
+                let pEntity: Str = "<a href=\"&#106;avascript:alert(1)\">e1</a><a href=\"//evil.com/x\">e2</a>"
+                let pData: Str = "<img src=\"data:text/html,<script>1</script>\"><img src=\"data:image/png;base64,AA\" alt=\"ok\">"
+                let cEntity: MarkupBuffer = HTMLSanitizer.sanitize(pEntity)
+                let cDataOff: MarkupBuffer = HTMLSanitizer.sanitize(pData, allowDataImages: false)
+                let cDataOn: MarkupBuffer = HTMLSanitizer.sanitize(pData, allowDataImages: true)
+                defer {
+                    cDataOn.release()
+                    cDataOff.release()
+                    cEntity.release()
+                }
+                let urlOK: bool = !cEntity.containsLower("javascript:")
+                    && !cEntity.containsLower("evil.com")
+                    && !cDataOff.containsLower("data:")
+                    && !cDataOn.containsLower("text/html")
+                    && cDataOn.containsLower("data:image/png;")
+
+                // 2. Forged MarkupNodeID & forged TapeSlot in 100% safe code never trap or OOB read
+                let doc: MarkupDocument = do {
+                    try MarkupParser.parseString("<div><p>hi</p></div>", options: MarkupOptions.html())
+                } catch _ { return false }
+                defer { doc.release() }
+                let tree: MarkupTree = MarkupTree.build(from: doc)
+                defer { tree.release() }
+                let forgedSlot: u64 = TapeSlot.packRange(tag: MarkupTag.text(), offset: 0x7FFF_FFFF, length: 64, inScratch: false)
+                let safeOK: bool = doc.rangeSafeLength(forgedSlot) == 0
+                    && doc.rangeByte(forgedSlot, at: 0) == 0
+                    && !doc.rangeHasPrefixLower(forgedSlot, "on")
+                    && tree.kind(999_999) == 0
+                    && tree.parent(999_999) == MarkupNodeID.none
+                    && tree.nextPreorder(after: 999_999, within: 0) == MarkupNodeID.none
+
+                // 3. Raw-text <script> containing '<' and '<!--' does not break HTML parser and is stripped cleanly
+                let rawScript: Str = "<script>if (a < b && c <!-- d) { alert(1); }</script><p>visible</p>"
+                let cRaw: MarkupBuffer = HTMLSanitizer.sanitize(rawScript)
+                defer { cRaw.release() }
+                let rawOK: bool = !cRaw.containsLower("alert") && cRaw.containsLower("<p>visible</p>")
+
+                // 4. All-`<!--` worst-case 2.25x expansion in HTMLScriptEscape does not truncate
+                let lots: Str = "<!--<!--<!--<!--<!--<!--<!--<!--<!--<!--"
+                let esc: MarkupBuffer = HTMLScriptEscape.escapeScript(lots)
+                defer { esc.release() }
+                let escOK: bool = !esc.containsLower("<!--") && esc.byteCount() == 90
+
+                urlOK && safeOK && rawOK && escOK
             }
         }
         """#

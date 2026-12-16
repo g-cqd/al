@@ -3,6 +3,7 @@
 mod al.std.text.markup.parser
 
 use al.std.text.markup.document
+use al.std.text.markup.html_rules
 use al.std.text.markup.lexer
 use al.std.text.markup.tape
 use al.std.text.scan
@@ -150,6 +151,23 @@ pub struct MarkupParser {
         attrCnt
     }
 
+    private fun finishOpenElement(
+        _ st: MarkupParseState, _ doc: MarkupDocument, d: u32, nameSlot: u64, selfClosing: bool, mut pos: u64
+    ) throws(MarkupError)
+    spec { effects unsafe } {
+        if selfClosing {
+            let eHdr: u32 = try doc.pushSlot(0)
+            let _en: u32 = try doc.pushSlot(nameSlot)
+            doc.setSlot(at: eHdr, TapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
+            return
+        }
+        UnsafeRawBuffer.store<u64>(st.openStack, at: d as u64, nameSlot)
+        st.setDepth(d +% 1)
+        if !st.opts.strictXML && HTMLRules.isHTMLRawTextTag(doc, nameSlot) {
+            try HTMLRules.emitHTMLRawText(doc, ptr: st.ptr, len: st.len, nameSlot: nameSlot, mut pos)
+        }
+    }
+
     private fun readStartTag(_ st: MarkupParseState, _ doc: MarkupDocument, mut pos: u64) throws(MarkupError)
     spec { effects unsafe } {
         let start: u64 = pos
@@ -164,20 +182,11 @@ pub struct MarkupParser {
         let attrCnt: u32 = try MarkupParser.readStartAttrs(
             st, doc, headerIdx: headerIdx, start: start, mut pos, mut selfClosing
         )
-        let nOff: u64 = TapeSlot.low(nameSlot) as u64
-        let nEnd: u64 = nOff +% (TapeSlot.rangeLength(nameSlot) as u64)
-        if !selfClosing && !st.opts.strictXML && st.isHTMLVoid(start: nOff, end: nEnd) { selfClosing = true }
+        if !selfClosing && !st.opts.strictXML && HTMLRules.isVoidTag(doc, nameSlot) { selfClosing = true }
         let aux: u32 = (attrCnt & 0x0FFF) | (selfClosing ? 0x1000 : 0)
         doc.setSlot(at: headerIdx, TapeSlot.pack(tag: MarkupTag.startElement(), aux: aux, low: doc.slotCount()))
         st.markRoot()
-        if selfClosing {
-            let eHdr: u32 = try doc.pushSlot(0)
-            let _en: u32 = try doc.pushSlot(nameSlot)
-            doc.setSlot(at: eHdr, TapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
-        } else {
-            UnsafeRawBuffer.store<u64>(st.openStack, at: d as u64, nameSlot)
-            st.setDepth(d +% 1)
-        }
+        try MarkupParser.finishOpenElement(st, doc, d: d, nameSlot: nameSlot, selfClosing: selfClosing, mut pos)
     }
 
     private fun readEndTag(_ st: MarkupParseState, _ doc: MarkupDocument, mut pos: u64) throws(MarkupError)
@@ -194,9 +203,10 @@ pub struct MarkupParser {
         let topOpen: u64 = d > 0 ? UnsafeRawBuffer.load<u64>(st.openStack, at: (d - 1) as u64) : 0
         if d == 0 || !st.sameSlice(topOpen, startB: nOff, endB: nEnd) {
             if st.opts.strictXML { throw .mismatchedEndTag(start as u32) }
-            return
+            st.unwindHTMLOpenStack(startB: nOff, endB: nEnd)
+        } else {
+            st.setDepth(d - 1)
         }
-        st.setDepth(d - 1)
         let eHdr: u32 = try doc.pushSlot(0)
         let _en: u32 = try doc.pushSlot(nameSlot)
         doc.setSlot(at: eHdr, TapeSlot.pack(tag: MarkupTag.endElement(), aux: 0, low: doc.slotCount()))
@@ -206,32 +216,23 @@ pub struct MarkupParser {
     spec { effects unsafe } {
         if st.matches(at: pos, "<?") {
             try MarkupTagReader.readPI(st, doc, mut pos)
-            return
-        }
-        if st.matches(at: pos, "<!--") || st.matches(at: pos, "<![CDATA[") {
+        } else if st.matches(at: pos, "<!--") || st.matches(at: pos, "<![CDATA[") {
             try MarkupTagReader.readCommentOrCData(st, doc, mut pos)
-            return
-        }
-        if st.matches(at: pos, "<!DOCTYPE") || (!st.opts.strictXML && st.matches(at: pos, "<!doctype")) {
+        } else if st.matches(at: pos, "<!DOCTYPE") || (!st.opts.strictXML && st.matches(at: pos, "<!doctype")) {
             try MarkupLexer.skipDoctype(st, mut pos)
-            return
-        }
-        if st.matches(at: pos, "</") {
+        } else if st.matches(at: pos, "</") {
             try MarkupParser.readEndTag(st, doc, mut pos)
-            return
+        } else {
+            try MarkupParser.readStartTag(st, doc, mut pos)
         }
-        try MarkupParser.readStartTag(st, doc, mut pos)
     }
 
     private fun runLoop(_ st: MarkupParseState, _ doc: MarkupDocument, startPos: u64) throws(MarkupError) -> u64
     spec { effects unsafe } {
         var pos: u64 = startPos
         for pos < st.len limit 1_048_576 {
-            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 60 {
-                try MarkupTagReader.readTextRun(st, doc, mut pos)
-            } else {
-                try MarkupParser.stepMarkup(st, doc, mut pos)
-            }
+            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 60 { try MarkupTagReader.readTextRun(st, doc, mut pos) }
+            else { try MarkupParser.stepMarkup(st, doc, mut pos) }
         }
         if pos < st.len { throw .capacityExceeded(pos as u32) }
         pos

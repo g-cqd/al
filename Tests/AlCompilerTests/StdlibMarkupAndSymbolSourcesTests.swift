@@ -17,8 +17,12 @@ struct StdlibMarkupAndSymbolSourcesTests {
         "std/text/scan.al",
         "std/text/markup/tape.al",
         "std/text/markup/document.al",
+        "std/text/markup/html_rules.al",
         "std/text/markup/lexer.al",
         "std/text/markup/parser.al",
+        "std/text/markup/tree.al",
+        "std/text/markup/escape.al",
+        "std/text/markup/sanitize.al",
         "std/graphics/vector/vector_types.al",
         "std/graphics/vector/vector_outline.al",
         "std/graphics/vector/vector_morph.al",
@@ -31,19 +35,23 @@ struct StdlibMarkupAndSymbolSourcesTests {
         "std/graphics/vector/svg_path.al",
         "std/graphics/vector/svg_shapes.al",
         "std/graphics/vector/svg.al",
-        "std/graphics/vector/sf_symbols.al"
+        "std/graphics/vector/sf_symbols.al",
+        "std/ui/motion/symbol_outline_bridge.al"
     ]
 
     private static let testedSuites: [String] = [
         "std/text/scan.al",
         "std/text/markup/parser.al",
+        "std/text/markup/tree.al",
+        "std/text/markup/sanitize.al",
         "std/graphics/vector/vector_outline.al",
         "std/graphics/vector/vector_morph.al",
         "std/graphics/vector/vector_raster.al",
         "std/graphics/font/font_var.al",
         "std/graphics/font/font_var_glyph.al",
         "std/graphics/vector/svg.al",
-        "std/graphics/vector/sf_symbols.al"
+        "std/graphics/vector/sf_symbols.al",
+        "std/ui/motion/symbol_outline_bridge.al"
     ]
 
     @Test("All markup, SIMD scan, variable font, SVG, and SF Symbols modules pass AlLinter, Checker & Verifier")

@@ -64,21 +64,18 @@ pub struct MarkupParseState {
         moved
     }
 
-    /// Returns `true` for standard HTML5 void elements (`br`, `hr`, `img`, `meta`, `link`, `input`, `source`).
-    pub fun isHTMLVoid(self, start: u64, end: u64) -> bool
+    /// Unwinds `openStack` in HTML mode when a closing tag matches an open ancestor.
+    pub fun unwindHTMLOpenStack(self, startB: u64, endB: u64)
     spec { effects unsafe } {
-        let len: u64 = end -% start
-        if len < 2 || len > 6 { return false }
-        let b0: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: start) | 32
-        if b0 == 98 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "br") }
-        if b0 == 104 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "hr") }
-        if b0 == 105 {
-            return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "img")
-                || MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "input")
+        var d: u32 = self.depth()
+        for d > 0 limit 256 {
+            let slot: u64 = UnsafeRawBuffer.load<u64>(self.openStack, at: (d - 1) as u64)
+            if self.sameSlice(slot, startB: startB, endB: endB) {
+                self.setDepth(d - 1)
+                return
+            }
+            d = d - 1
         }
-        if b0 == 109 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "meta") }
-        if b0 == 108 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "link") }
-        b0 == 115 && MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "source")
     }
 
     /// Compares source name slot `slotA` against `ptr[startB..endB]` (exact in XML, case-folded in HTML).

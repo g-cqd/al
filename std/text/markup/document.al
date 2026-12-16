@@ -96,6 +96,8 @@ pub linear struct MarkupDocument {
 
     /// Number of 64-bit slots recorded on the tape.
     pub fun slotCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 0) as u32) }
+    /// Total byte length of the backing source buffer.
+    pub fun sourceLength(self) -> u64 { self.sourceLen }
     /// Number of decoded bytes written into `scratch`.
     pub fun scratchCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 1) as u32) }
     /// Raw source buffer address (`effects unsafe`).
@@ -148,6 +150,42 @@ pub linear struct MarkupDocument {
     /// Resolves the backing byte pointer (`source` or `scratch`) for range-shaped `slot` (`effects unsafe`).
     pub fun rangeBuffer(self, _ rangeSlot: u64) -> u64 spec { effects unsafe } {
         TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+    }
+
+    /// Returns the bounds-checked valid byte length of `rangeSlot` (`0` if out of range).
+    pub fun rangeSafeLength(self, _ rangeSlot: u64) -> u32 {
+        let inSc: bool = TapeSlot.inScratch(rangeSlot)
+        let buf: u64 = inSc ? self.scratch : self.source
+        let cap: u64 = inSc ? self.scratchCap : self.sourceLen
+        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        if buf == 0 || off > cap || len > cap -% off { return 0 }
+        len as u32
+    }
+
+    /// Reads one byte at `index` within `rangeSlot` (bounds-checked; returns `0` if out of range).
+    pub fun rangeByte(self, _ rangeSlot: u64, at index: u32) -> u8 {
+        let safeLen: u32 = self.rangeSafeLength(rangeSlot)
+        if index >= safeLen { return 0 }
+        let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        UnsafeRawBuffer.load<u8>(buf, at: off +% (index as u64))
+    }
+
+    /// Returns `true` when `rangeSlot` begins with lowercase ASCII `prefix` (case-insensitive, bounds-checked).
+    pub fun rangeHasPrefixLower(self, _ rangeSlot: u64, _ prefix: Str) -> bool {
+        let safeLen: u32 = self.rangeSafeLength(rangeSlot)
+        let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        for i in 0..64 {
+            let pb: u8 = UnsafeRawBuffer.stringByte(prefix, at: i as u64)
+            if pb == 0 { return true }
+            if (i as u32) >= safeLen { return false }
+            let rb: u8 = UnsafeRawBuffer.load<u8>(buf, at: off +% (i as u64))
+            let low: u8 = (rb >= 65 && rb <= 90) ? (rb + 32) : rb
+            if low != pb { return false }
+        }
+        false
     }
 
     /// Compares a range-shaped `slot` against static string `lit` (case-sensitive, bounds-checked!).
