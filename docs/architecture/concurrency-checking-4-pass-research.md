@@ -357,6 +357,26 @@ Round 44, fixed in code:
 20. **The promise is checked on enums and generic types** (every instantiation, and the fields that do not
     depend on the parameters). `unsafe Sendable` is refused on a linear type and on a `local struct`.
 
+Decided by the user, and built (`33811e0`, `02b91bb`):
+
+21. **A public type states `Sendable`.** A `pub struct`, or a `pub enum` with a payload, is `Sendable` only if
+    its declaration (or an extension) says `: Sendable`, which is checked against what it holds, or
+    `: unsafe Sendable`. A type that is not public is still judged by what it holds. Adding a field to a
+    public type can therefore never silently change what its users may do with it.
+22. **`sendable` on a function-typed parameter** (`f: sendable (A) -> B`). Only such a parameter may be run on
+    other tasks: used in a task body or an `async let`, handed to another `sendable` parameter, or passed into
+    another isolation. A closure given for it may only have captured immutable `Sendable` values. A plain
+    function-typed parameter can be called and handed on to another plain parameter. This replaces the
+    whole-program inference of item 19; what a local closure captured is still recorded when it is made.
+23. **`T: Sendable`** on a generic parameter of a function, a method or a type. An instantiation with a type
+    that is not `Sendable` is an error that names the requirement. A generic type that promises `Sendable`
+    must bound the parameters its fields use.
+
+State of H1 (an address kept in an integer): the original program is rejected, because its type is public
+and does not state `Sendable`; the same type holding a `RawAddress` (`std/core/raw_address.al`, thread-9
+`48ee9aa`) is rejected whatever its visibility. A type that is not public and keeps the address in a `u64`
+is still accepted: that closes only as std and user code move their address fields to `RawAddress`.
+
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
 constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`
