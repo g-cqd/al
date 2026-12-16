@@ -106,9 +106,15 @@ pub struct AstModParser {
     ) -> u32 {
         let cur: u64 = AstArena.cur(tokens, st)
         if AstModParser.isSpecClauseKw(src, cur) {
-            let isEns: u32 = tokenLength(cur) == 7 ? 1 : 0
+            var isEns: u32 = tokenLength(cur) == 7 ? 1 : 0
             let kwTok: u32 = AstArena.bump(tokens, mut st)
             let exprN: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            if tokenKind(AstArena.cur(tokens, st)) == 48 && (st[0] as usize) +% 1 < tokens.count && tokenKind(tokens[(st[0] as usize) +% 1]) == 46 {
+                let _e1: u32 = AstArena.bump(tokens, mut st)
+                let _e2: u32 = AstArena.bump(tokens, mut st)
+                let _rhs: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+                isEns = 2
+            }
             let cnt: usize = cntBox[0] as usize
             if exprN != 0 && cnt < clauses.count {
                 clauses[cnt] = AstArena.alloc(mut ast, mut st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
