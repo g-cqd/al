@@ -390,7 +390,7 @@ extension Checker {
         var returnedName: String?
         if let expr {
             let retValTy = checkExpr(expr, ctx: &ctx)
-            if let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType {
+            if ctx.detachedCode == nil, let expectedRet = ctx.fnSigs[ctx.fnName]?.returnType {
                 if case .span = expectedRet.unwrappedSecret, !exprDerivesFromInputSpan(expr, ctx: ctx) {
                     ctx.error(
                         "cannot return span derived from local storage from '\(ctx.fnName)'; returned span must derive from the input Span parameter"
@@ -418,7 +418,9 @@ extension Checker {
                 consumeLinear(name, ctx: &ctx)
             }
         }
-        verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
+        if ctx.detachedCode == nil {
+            verifyLinearExitSafety(isErrorExit: false, returningName: returnedName, ctx: &ctx)
+        }
     }
 
     static func checkStructMemberAccess(

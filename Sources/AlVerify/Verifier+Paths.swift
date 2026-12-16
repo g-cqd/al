@@ -369,7 +369,9 @@ extension Verifier {
                 env[errName] = SMTBinding(smt: tagVal, type: .i32)
             }
             // Isolate bare `return` inside `defer` (e.g. `guard let error else { return }`) in its own
-            // exit frame so it exits ONLY this defer body and merges cleanly before outer defers run.
+            // exit frame AND save/restore `ctx.pathGuard` so an early-returning branch inside `defer`
+            // (e.g. `if flag { x = 1; return }`) never leaks `(not flag)` into the enclosing function!
+            let savedPathGuard = ctx.pathGuard
             ctx.exitFrames.append(ExitFrame(isLoop: false, deferDepth: ctx.deferStack.count))
             let outcome = lowerBlockPaths(saved[idx].body, env: &env, ctx: &ctx, targetType: .void)
             let frame = ctx.exitFrames.removeLast()
@@ -385,6 +387,7 @@ extension Verifier {
                     )
                 )
             }
+            ctx.pathGuard = savedPathGuard
             if let last = exits.last {
                 var mergedEnv = last.env
                 var mergedArrays = last.spanArrays

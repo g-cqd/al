@@ -128,12 +128,38 @@ extension Checker {
         ctx: inout FunctionContext,
         _ check: (inout FunctionContext) -> AlType
     ) -> AlType {
-        let saved = (ctx.isolation, ctx.detachedCode)
+        let saved = (
+            ctx.isolation,
+            ctx.detachedCode,
+            ctx.deferDepth,
+            ctx.loopDepthInDefer,
+            ctx.deferLinearBaselines,
+            ctx.deferDeferBaselines,
+            ctx.deferReturnUnconsumed,
+            ctx.deferReturnConsumed
+        )
         // Only the closure itself is the task body, not a closure written inside it.
         ctx.nextClosureIsTaskBody = false
         ctx.detachedCode = DetachedCode(kind: kind)
         ctx.isolation = .nonisolated
-        defer { (ctx.isolation, ctx.detachedCode) = saved }
+        ctx.deferDepth = 0
+        ctx.loopDepthInDefer = 0
+        ctx.deferLinearBaselines = []
+        ctx.deferDeferBaselines = []
+        ctx.deferReturnUnconsumed = []
+        ctx.deferReturnConsumed = []
+        defer {
+            (
+                ctx.isolation,
+                ctx.detachedCode,
+                ctx.deferDepth,
+                ctx.loopDepthInDefer,
+                ctx.deferLinearBaselines,
+                ctx.deferDeferBaselines,
+                ctx.deferReturnUnconsumed,
+                ctx.deferReturnConsumed
+            ) = saved
+        }
         return check(&ctx)
     }
 
