@@ -320,7 +320,8 @@ C3 as built (closes H5):
     separate unknown, since the wait may fall between two reads. The state is forgotten before any statement
     that waits (which covers a wait in the condition of an `if`, a loop or a `switch`), at each iteration of a
     loop whose condition waits, and where the children of an `async let` are joined: the end of their block,
-    and any `return`, `throw`, `break` or `continue` that leaves it. A `TaskGroup.run` counts as a wait, and so does a call on `self` to a
+    and any `return`, `throw`, `break` or `continue` that leaves it. An awaited `TaskGroup.run` is a wait like any `await` (a compute-only group keeps the
+    actor held, thread-9 `4e0ff77`, and is not one), and so is a call on `self` to a
     method of the actor that waits, directly or through other methods, whether or not it takes `mut self`. What
     is written after the last wait is still known.
 

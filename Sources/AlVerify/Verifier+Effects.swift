@@ -199,9 +199,6 @@ extension Verifier {
     static func collectExprEffects(_ expr: Expr, resolver: WriteSetResolver, into out: inout Set<String>) {
         switch expr {
             case .call(let callee, _, let args):
-                if isWait(expr), let owner = resolver.enclosingType, resolver.structLayouts[owner]?.isActor == true {
-                    out.insert("self.*")
-                }
                 if case .member(.ident(let base), let method) = callee, resolver.receiverMayMutate(base, method) {
                     out.insert("\(base).*")
                 }

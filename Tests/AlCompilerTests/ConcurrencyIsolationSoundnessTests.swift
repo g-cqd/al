@@ -482,7 +482,7 @@ struct ConcurrencyIsolationSoundnessTests {
 
     /// The starter of a task group is released while the group runs: its tasks, and anything nested in them,
     /// may call into its actor, and so the verifier must not carry the actor's state across the group.
-    @Test("A task group started from actor code may call into that actor, and is a wait for the verifier")
+    @Test("A task group that waits releases its starter, for the checker and for the verifier")
     func taskGroupReleasesItsStarter() throws {
         let source = """
             mod probe.nested_tasks
@@ -524,14 +524,43 @@ struct ConcurrencyIsolationSoundnessTests {
                     }
                     before
                 }
+                pub async fun acrossWaitingGroup(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    await TaskGroup<u64>.run(workers: 2) { wid in
+                        let _x: u64 = await query(wid as u64)
+                    }
+                    before
+                }
+                pub async fun waitingHelper(self) {
+                    await TaskGroup<u64>.run(workers: 1) { wid in
+                        let _x: u64 = await query(wid as u64)
+                    }
+                }
+                pub async fun throughWaitingHelper(self) -> u64
+                spec {
+                    ensures result == self.count
+                }
+                {
+                    let before: u64 = self.count
+                    await self.waitingHelper()
+                    before
+                }
             }
             """
         let checked = Checker.check(try Parser.parse(source))
         #expect(checked.isValid, "\(checked.diagnostics)")
         let receipts = Verifier.verify(checked).receipts
-        for name in ["Counter.acrossGroup", "Counter.throughHelpers"] {
+        for name in ["Counter.acrossWaitingGroup", "Counter.throughWaitingHelper"] {
             let receipt = receipts.first { $0.functionName == name }
             #expect(receipt != nil && receipt?.status != .proven, "\(name) must not be proven")
+        }
+        // A group whose tasks only compute keeps the actor held, and its tasks cannot reach the actor's state.
+        for name in ["Counter.acrossGroup", "Counter.throughHelpers"] {
+            #expect(receipts.first { $0.functionName == name }?.status == .proven, "\(name) should be proven")
         }
     }
 }

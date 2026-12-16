@@ -120,14 +120,11 @@ extension Verifier {
         return found
     }
 
-    /// An `await`, or a `TaskGroup.run`: the actor that starts a group is released until its tasks are done.
+    /// A wait: an `await`. A task group whose tasks wait is written `await TaskGroup.run`, so it is one too; a
+    /// group whose tasks only compute keeps its starter's actor held, and its tasks cannot reach the actor.
     static func isWait(_ expr: Expr) -> Bool {
-        switch expr {
-            case .awaitExpr: true
-            case .call(.member(.ident("TaskGroup"), "run"), _, _): true
-            case .call(.member(.genericType("TaskGroup", _), "run"), _, _): true
-            default: false
-        }
+        if case .awaitExpr = expr { return true }
+        return false
     }
 
     /// Whether running `block` can release the actor it runs on: an `await`, or an `async let`, whose child is
