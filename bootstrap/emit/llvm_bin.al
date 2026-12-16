@@ -171,11 +171,31 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.writeRecord(w0, w1, w2, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
 
+    private fun isFloatExprNode(_ ast: Span<u32>, _ node: u32) -> bool {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1 { return true }
+        k == AstKind.unary() && AstArena.nodeAux(ast, node) == 53 && AstArena.nodeKind(ast, AstArena.nodeA(ast, node)) == AstKind.intLiteral() && AstArena.nodeAux(ast, AstArena.nodeA(ast, node)) == 1
+    }
+
+    private fun paramArraySpanType(_ ast: Span<u32>, _ extra: Span<u32>, iterN: u32, mut bst: Span<u32>) -> LlvmTy {
+        if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral() { return LlvmTy.spanU64() }
+        let cnt: usize = AstArena.nodeAux(ast, iterN) as usize
+        let off: usize = AstArena.nodeA(ast, iterN) as usize
+        if cnt == 0 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmTy.spanU64()
+        }
+        if off < extra.count && LlvmBinEmit.isFloatExprNode(ast, extra[off]) { return LlvmTy.spanF64() }
+        LlvmTy.spanU64()
+    }
+
     private fun lowerParamTest(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, fnode: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) {
-        let sp: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, fnode), ty: LlvmTy.spanU64(), mut ir, mut bst, mut cpool)
+        let iterN: u32 = AstArena.nodeA(ast, fnode)
+        let spTy: LlvmTy = LlvmBinEmit.paramArraySpanType(ast, extra, iterN: iterN, mut bst)
+        let sp: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: iterN, ty: spTy, mut ir, mut bst, mut cpool)
         let highV: LlvmVal = LlvmBuilder.spanLength(mut ir, mut bst, sp)
         let islot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.i64())
         LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())
@@ -198,7 +218,12 @@ pub struct LlvmBinEmit {
             let sn: u32 = extra[off +% i]
             if i +% 1 == cnt && AstArena.nodeKind(ast, sn) == AstKind.expressionStatement() {
                 let cv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, sn), mut ir, mut bst, mut cpool)
-                LlvmBuilder.conditionBranch(mut ir, mut bst, LlvmBuilder.coerce(mut ir, mut bst, cv, to: LlvmTy.i1()), thenL: ls, elseL: lf)
+                let failed: LlvmVal = LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), LlvmTy.i1())
+                var okV: LlvmVal = LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpEquals(), failed, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0))
+                if cv.ty.id != 0 {
+                    okV = LlvmBuilder.binop(mut ir, mut bst, LlvmOp.bitAnd(), LlvmBuilder.coerce(mut ir, mut bst, cv, to: LlvmTy.i1()), okV)
+                }
+                LlvmBuilder.conditionBranch(mut ir, mut bst, okV, thenL: ls, elseL: lf)
             } else { LlvmAstLower.lowerStatement(src, tokens, ast, extra, syms, mut lvars, sn, tailReturn: false, mut ir, mut bst, mut cpool) }
         }
         LlvmBuilder.br(mut ir, mut bst, to: ls)
@@ -223,12 +248,15 @@ pub struct LlvmBinEmit {
         LlvmBuilder.initialize(mut bst)
         bst[24] = LlvmTy.i1().id
         bst[26] = cur.count >= 10 ? cur[9] : 0
+        LlvmAstLower.initTestFailSlot(mut ir, mut bst)
         if AstArena.nodeAux(ast, testNode) == 1 {
             LlvmBinEmit.lowerParamTest(src, tokens, ast, extra, syms, mut lvars, fnode: AstArena.nodeA(ast, testNode), mut ir, mut bst, mut cpool)
         } else {
             LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
         }
-        if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
+        if bst[3] == 0 {
+            LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: LlvmTy.i1(), mut ir, mut bst)
+        }
         LlvmBinEmit.flushMeta(bst, mut cur)
         let w0: u64 = LlvmBinEmit.packHeader(flags: 2, returnIdentifier: LlvmTy.i1().id, pCount: 0, testIdentifier: tid)
         let w1: u64 = 0xFFFF_FFFF_FFFF_FFFF

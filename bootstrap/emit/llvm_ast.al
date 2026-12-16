@@ -551,6 +551,42 @@ pub struct LlvmAstLower {
         }
     }
 
+    /// Initializes the per-test assertion failure slot (`bst[75]`) and seen-assertion flag (`bst[76]`).
+    pub fun initTestFailSlot(mut ir: Span<u64>, mut bst: Span<u32>) {
+        if bst.count < 77 { return }
+        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.i1())
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), into: slot, ty: LlvmTy.i1())
+        bst[75] = slot.reg
+        bst[76] = 0
+    }
+
+    /// Emits a return value, combining with the per-test assertion failure slot when inside a `test` body.
+    pub fun emitTestReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, mut ir: Span<u64>, mut bst: Span<u32>) {
+        if bst.count < 77 || bst[75] == 0 {
+            LlvmBuilder.ret(mut ir, mut bst, v, expected: expected)
+            return
+        }
+        if isVoidVal {
+            if bst[76] == 0 {
+                LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+                return
+            }
+            let failed: LlvmVal = LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), LlvmTy.i1())
+            let ok: LlvmVal = LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpEquals(), failed, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0))
+            LlvmBuilder.ret(mut ir, mut bst, ok, expected: LlvmTy.i1())
+            return
+        }
+        let tv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, v, to: LlvmTy.i1())
+        if bst[76] == 0 {
+            LlvmBuilder.ret(mut ir, mut bst, tv, expected: LlvmTy.i1())
+            return
+        }
+        let failed: LlvmVal = LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), LlvmTy.i1())
+        let noFail: LlvmVal = LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpEquals(), failed, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0))
+        let comb: LlvmVal = LlvmBuilder.binop(mut ir, mut bst, LlvmOp.bitAnd(), tv, noFail)
+        LlvmBuilder.ret(mut ir, mut bst, comb, expected: LlvmTy.i1())
+    }
+
     private fun lowerReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, mut lvars: Span<u64>, rv: u32, returnType: LlvmTy, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         if rv == 0 {
             LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: 0, isError: false, mut ir, mut bst, mut cpool)
@@ -560,7 +596,7 @@ pub struct LlvmAstLower {
         let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, mut ir, mut bst, mut cpool)
         LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, mut lvars, mut ir, mut bst, mut cpool)
         LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: 0, isError: false, mut ir, mut bst, mut cpool)
-        LlvmBuilder.ret(mut ir, mut bst, v, expected: returnType)
+        LlvmAstLower.emitTestReturn(v, isVoidVal: false, expected: returnType, mut ir, mut bst)
     }
 
     /// Lowers one AST statement (exported for `LlvmBinEmit.lowerParamTest`).
@@ -576,10 +612,10 @@ pub struct LlvmAstLower {
                 let v: LlvmVal = tailReturn
                     ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, mut ir, mut bst, mut cpool)
                     : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, mut ir, mut bst, mut cpool)
-                if tailReturn {
+                if tailReturn && bst[3] == 0 {
                     LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, mut lvars, mut ir, mut bst, mut cpool)
                     LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: 0, isError: false, mut ir, mut bst, mut cpool)
-                    LlvmBuilder.ret(mut ir, mut bst, v, expected: returnType)
+                    LlvmAstLower.emitTestReturn(v, isVoidVal: v.ty.id == 0, expected: returnType, mut ir, mut bst)
                 }
             }
             default { LlvmAstLower.lowerCtrlStatement(src, tokens, ast, extra, syms, mut lvars, node, tailReturn: tailReturn, mut ir, mut bst, mut cpool) }
@@ -660,8 +696,11 @@ pub struct LlvmAstLower {
         LlvmBuilder.initialize(mut bst)
         bst[24] = LlvmTy.i1().id
         bst[26] = cur.count >= 10 ? cur[9] : 0
+        LlvmAstLower.initTestFailSlot(mut ir, mut bst)
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, testNode), tailReturn: true, mut ir, mut bst, mut cpool)
-        if bst[3] == 0 { LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1()) }
+        if bst[3] == 0 {
+            LlvmAstLower.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: LlvmTy.i1(), mut ir, mut bst)
+        }
         LlvmAstLower.flushMeta(bst, mut cur)
         if bst.count >= 28 && bst[27] != 0 { LlvmRender.renderStringGlobals(src, tokens, ir, instructionCount: bst[0] as usize, mut out, mut cur) }
         C11Buf.putW(mut out, mut cur, 0x20656E69666564, len: 7)

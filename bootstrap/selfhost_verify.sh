@@ -81,7 +81,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (109/109 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (111/111 PASS!)] ==="
 for tf in \
   std/collections/ring.al \
   std/concurrency/atomic.al \
@@ -167,6 +167,7 @@ for tf in \
   std/platform/gpu/kernels.al \
   std/reactive/signal.al \
   std/testing/assert.al \
+  std/testing/expect.al \
   std/testing/property.al \
   std/testing/registry.al \
   std/testing/simulator.al \
@@ -191,7 +192,8 @@ for tf in \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \
-  bootstrap/tests/sh19_slices_forin_decomp.al; do
+  bootstrap/tests/sh19_slices_forin_decomp.al \
+  bootstrap/tests/sh22_test_assertions.al; do
   "$TMP/al_pure_2" test --auto "$tf"
 done
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al

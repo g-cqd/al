@@ -1297,11 +1297,52 @@ pub struct LlvmExprLower {
         rv.ty.id == 0 ? LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType()) : rv
     }
 
+    private fun testAssertKind(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ tgt: Span<u32>, rtk: u32, callee: u32, _ bst: Span<u32>
+    ) -> u32 {
+        if tgt[1] != 0xFFFF_FFFF || rtk != 0 || tgt[0] != 0xFFFF_FFFF { return 0 }
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() { return 0 }
+        if bst.count < 77 || bst[75] == 0 { return 0 }
+        let tok: u64 = tokens[AstArena.nodeToken(ast, callee) as usize]
+        if AstArena.tokenIsWord(src, tok, 0x746365707865, len: 6) { return 1 }
+        AstArena.tokenIsWord(src, tok, 0x65726975716572, len: 7) ? 2 : 0
+    }
+
+    private fun tryLowerTestAssert(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ tgt: Span<u32>, rtk: u32, node: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let kind: u32 = LlvmExprLower.testAssertKind(src, tokens, ast, tgt, rtk: rtk, callee: AstArena.nodeA(ast, node), bst)
+        if kind == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff: usize = AstArena.nodeB(ast, node) as usize
+        if argc == 0 || argOff >= extra.count { return LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType()) }
+        bst[76] = 1
+        let condExpr: u32 = AstArena.nodeA(ast, extra[argOff])
+        let condRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, condExpr, mut ir, mut bst, mut cpool)
+        let condVal: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, condRaw, to: LlvmTy.i1())
+        let lOk: u32 = LlvmBuilder.nextLabel(mut bst)
+        let lFail: u32 = LlvmBuilder.nextLabel(mut bst)
+        LlvmBuilder.conditionBranch(mut ir, mut bst, condVal, thenL: lOk, elseL: lFail)
+        LlvmBuilder.label(mut ir, mut bst, lFail)
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
+        if kind == 2 {
+            LlvmBuilder.ret(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 0), expected: LlvmTy.i1())
+        } else {
+            LlvmBuilder.br(mut ir, mut bst, to: lOk)
+        }
+        LlvmBuilder.label(mut ir, mut bst, lOk)
+        LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+    }
+
     private fun lowerSpecialOrIndirect(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, _ tgt: Span<u32>, rtk: u32, node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
+        let assertV: LlvmVal = LlvmExprLower.tryLowerTestAssert(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
+        if assertV.reg == 0xFFFF_FFFF { return assertV }
         let indV: LlvmVal = LlvmExprLower.tryLowerIndirectCall(src, tokens, ast, extra, syms, lvars, tgt, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
         if indV.ty.id != 0 || indV.reg == 0xFFFF_FFFF { return indV }
         LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
