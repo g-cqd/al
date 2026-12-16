@@ -16,7 +16,7 @@ proven mod al.std.concurrency.worksteal
 use al.std.concurrency.atomic
 
 /// Verified Chase-Lev work-stealing deque index algebra & lock-free C11/LLVM-sound ring buffer (`capacity = 2^k`).
-pub struct ChaseLevDeque {
+pub struct ChaseLevDeque: Sendable {
     /// Computes the circular ring index `cursor & (capacity - 1)` for a power-of-two `capacity`.
     pub fun slotIndex(cursor: u64, capacity: u64) -> u64
     spec {

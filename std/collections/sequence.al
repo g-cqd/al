@@ -63,7 +63,7 @@ pub struct CountIterator: IteratorProtocol {
 }
 
 /// Lazy integer range sequence conforming to `Sequence`.
-pub struct CountSequence: Sequence {
+pub struct CountSequence: Sequence, Sendable {
     type Element = u64
     type Iterator = CountIterator
     /// Exclusive upper bound of the generated sequence (`0 ..< limitValue`).

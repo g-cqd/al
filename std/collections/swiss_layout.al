@@ -5,7 +5,7 @@ use al.std.crypto.siphash
 use al.std.crypto.csprng
 
 /// Layout and seeding utilities for 16-byte SIMD SwissTable hash maps.
-pub struct SwissLayout {
+pub struct SwissLayout: Sendable {
     /// Overflow-checked allocation size (`count * stride`), returning `0` on overflow or zero stride.
     pub fun checkedAllocBytes(_ count: usize, stride: u64) -> u64 {
         if stride == 0 || (count as u64) > (0x1FFF_FFFF_FFFF_FFFF / stride) { return 0 }

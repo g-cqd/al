@@ -26,7 +26,7 @@ pub protocol ControllableClock: ClockSource {
 }
 
 /// Monotonic nanosecond instant unit conforming to [[Instant]], [[Comparable]], and [[ExpressibleByIntegerLiteral]].
-pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let rawNanoseconds: u64
 
     /// Initializes [[Nanoseconds]] directly from a non-negative integer literal (`let dt: Nanoseconds = 500_000`).
@@ -65,7 +65,7 @@ extend Nanoseconds {
 }
 
 /// Live monotonic OS clock seam (`SystemClock: ClockSource`).
-pub struct SystemClock: ClockSource {
+pub struct SystemClock: ClockSource, Sendable {
     /// Returns `false` because [[SystemClock]] tracks real monotonic OS wall time.
     pub fun isDeterministic() -> bool
     spec { ensures result == false } { false }

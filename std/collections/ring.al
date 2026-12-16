@@ -7,7 +7,7 @@ use al.std.core.ops
 use al.std.core.literals
 
 /// Power-of-2 circular buffer index math with machine-checked bounds & wrap invariants.
-pub struct RingMath {
+pub struct RingMath: Sendable {
     /// Returns `true` iff `capacity` is a non-zero power of two (`capacity > 0 && (capacity & (capacity - 1)) == 0`).
     pub fun isPowerOfTwo(_ capacity: usize) -> bool
     spec {

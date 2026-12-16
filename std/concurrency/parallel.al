@@ -3,7 +3,7 @@ mod al.std.concurrency.parallel
 
 /// Apple Silicon cache-line-aligned parallel work partitioning (`Parallel`)
 /// and bounded lock-free ring math (`RingBuffer`).
-pub struct Parallel {
+pub struct Parallel: Sendable {
     /// Apple Silicon (M1–M4) L1/L2 cache-line size is 128 bytes.
     pub fun cachelineBytes() -> usize
     spec { ensures result == 128 } { 128 }

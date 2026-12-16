@@ -2,7 +2,7 @@
 mod al.std.testing.assert
 
 /// Formally verified assertion helpers organized on the `Assert` value namespace.
-pub struct Assert {
+pub struct Assert: Sendable {
     /// Checks exact 32-bit signed integer equality (`actual == expected`).
     ///
     /// @param actual Observed value under test.

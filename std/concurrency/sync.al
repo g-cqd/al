@@ -134,7 +134,7 @@ pub struct Semaphore {
 }
 
 /// Cyclic synchronization barrier (`Barrier`) for multi-thread phase rendezvous.
-pub struct Barrier {
+pub struct Barrier: Sendable {
     let parties: u32
 
     /// Records one arriving thread, wrapping to `0` when all `parties` have arrived.

@@ -27,7 +27,7 @@ pub enum TaskRole: u8 {
 }
 
 /// Zero-overhead production task seam forwarding directly to `Task`.
-pub struct LiveTaskProvider {
+pub struct LiveTaskProvider: Sendable {
     /// Returns `false` because production tasks are not intercepted by a spy handle registry.
     pub fun tracksHandles() -> bool
     spec { ensures result == false } { false }

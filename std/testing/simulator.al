@@ -19,7 +19,7 @@ pub session TwoPhaseCommit {
 
 /// Fault-injection profile for FoundationDB / TigerBeetle-style Deterministic Simulation Testing.
 /// All probabilities are expressed in exact basis points (`0..10_000`).
-pub struct SimulationFaultConfig: Equatable {
+pub struct SimulationFaultConfig: Equatable, Sendable {
     let dropPacketBasisPoints: u16
     let tornWriteBasisPoints: u16
     let maximumClockSkewNanoseconds: u64

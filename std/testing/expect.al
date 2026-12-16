@@ -2,7 +2,7 @@
 mod al.std.testing.expect
 
 /// Zero-allocation expectation predicates for floating-point tolerances, spans, and verified integer bounds.
-pub struct Expect {
+pub struct Expect: Sendable {
     /// Returns `true` iff `actual` and `expected` are both non-NaN and `|actual - expected| <= tolerance`.
     ///
     /// @param actual Observed `f64` value.

@@ -15,7 +15,7 @@ pub session ConnectionSession {
 
 /// Tagged algebraic `enum` carrying heterogeneous payloads (`%enum.Outcome = type { i8, i64 }`)
 /// with compile-time exhaustive `switch` checking in `AlCheck`.
-pub enum Outcome {
+pub enum Outcome: Sendable {
     case empty
     case ok(i64)
     case failed(i32)

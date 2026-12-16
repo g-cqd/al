@@ -6,7 +6,7 @@ use al.std.core.literals
 use al.std.collections.sequence
 
 /// Typed error domain for linear heap-growing [[OwnedVectorU64]] and [[OwnedMapU64]] containers.
-pub enum OwnedError {
+pub enum OwnedError: Sendable {
     case allocationFailed
     case outOfBounds(usize)
     case empty

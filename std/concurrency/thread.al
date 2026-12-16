@@ -5,7 +5,7 @@ mod al.std.concurrency.thread
 native fun sysconf(_ name: i32) -> i64
 
 /// OS hardware thread topology helpers written directly in `al` via `native` syscalls.
-pub struct Thread {
+pub struct Thread: Sendable {
     /// Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
     ///
     /// @returns POSIX sysconf constant for online processor count.

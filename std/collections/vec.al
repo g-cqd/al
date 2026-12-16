@@ -4,7 +4,7 @@ mod al.std.collections.vec
 use al.std.core.ops
 
 /// Typed error domain for checked generic [[Vector]] operations.
-pub enum VectorError {
+pub enum VectorError: Sendable {
     case capacityExceeded
     case outOfBounds(usize)
     case empty
