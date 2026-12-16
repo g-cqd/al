@@ -1,0 +1,280 @@
+/// Hardware-SIMD (`Simd16<u8>` via `ByteScan`) markup lexer primitives (`al.std.markup.lexer`)
+/// backing `al.std.markup.parser` — ported from `AemiXML.XMLReader+Lexing` + `AemiHTML.HTMLTokenizer`.
+mod al.std.markup.lexer
+
+use al.std.markup.document
+use al.std.markup.tape
+use al.std.text.scan
+
+/// Mutable open-element stack (`256` x `u64` name slots) and cursor state for `MarkupParser`.
+pub struct MarkupParseState {
+    /// Raw UTF-8 source pointer.
+    pub let ptr: u64
+    /// Source byte length.
+    pub let len: u64
+    /// Security and mode options.
+    pub let opts: MarkupOptions
+    /// Flat `256 * 8`-byte open-element name slot stack.
+    pub let openStack: u64
+    /// Small `[depth, sawRoot]` scratch words.
+    pub let stateVars: u64
+
+    /// Current element nesting depth.
+    pub fun depth(self) -> u32
+    spec { effects unsafe } { UnsafeRawBuffer.load<u32>(self.stateVars, at: 0) }
+    /// Updates current element nesting depth.
+    pub fun setDepth(self, _ d: u32)
+    spec { effects unsafe } { UnsafeRawBuffer.store<u32>(self.stateVars, at: 0, d) }
+    /// Returns `true` after the first root element has been opened.
+    pub fun sawRoot(self) -> bool
+    spec { effects unsafe } { UnsafeRawBuffer.load<u32>(self.stateVars, at: 1) != 0 }
+    /// Marks that the root element has been seen.
+    pub fun markRoot(self)
+    spec { effects unsafe } { UnsafeRawBuffer.store<u32>(self.stateVars, at: 1, 1) }
+
+    /// Returns `true` when `ptr[pos..]` starts with static literal `lit`.
+    pub fun matches(self, at pos: u64, _ lit: Str) -> bool
+    spec { effects unsafe } {
+        for i in 0..32 {
+            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            if b == 0 { return true }
+            if pos +% (i as u64) >= self.len || UnsafeRawBuffer.load<u8>(self.ptr, at: pos +% (i as u64)) != b {
+                return false
+            }
+        }
+        false
+    }
+
+    /// SIMD-accelerated search for literal `lit` starting at `start` (`0xFFFF_FFFF_FFFF_FFFF` if absent).
+    pub fun findBytes(self, from start: u64, _ lit: Str) -> u64
+    spec { effects unsafe } {
+        let b0: u8 = UnsafeRawBuffer.stringByte(lit, at: 0)
+        var p: u64 = start
+        for p < self.len limit 1_048_576 {
+            p = ByteScan.findByte(self.ptr, from: p, to: self.len, needle: b0)
+            if p >= self.len { return 0xFFFF_FFFF_FFFF_FFFF }
+            if self.matches(at: p, lit) { return p }
+            p = p +% 1
+        }
+        0xFFFF_FFFF_FFFF_FFFF
+    }
+
+    /// SIMD-accelerated whitespace skipper; returns `true` iff at least one space byte was skipped.
+    pub fun skipSpaces(self, mut pos: u64) -> bool
+    spec { effects unsafe } {
+        let next: u64 = ByteScan.skipSpaces(self.ptr, from: pos, to: self.len)
+        let moved: bool = next > pos
+        pos = next
+        moved
+    }
+
+    /// Returns `true` for standard HTML5 void elements (`br`, `hr`, `img`, `meta`, `link`, `input`, `source`).
+    pub fun isHTMLVoid(self, start: u64, end: u64) -> bool
+    spec { effects unsafe } {
+        let len: u64 = end -% start
+        if len < 2 || len > 6 { return false }
+        let b0: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: start) | 32
+        if b0 == 98 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "br") }
+        if b0 == 104 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "hr") }
+        if b0 == 105 {
+            return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "img")
+                || MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "input")
+        }
+        if b0 == 109 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "meta") }
+        if b0 == 108 { return MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "link") }
+        b0 == 115 && MarkupCodec.eqLowerASCII(self.ptr, start: start, end: end, "source")
+    }
+
+    /// Compares source name slot `slotA` against `ptr[startB..endB]` (exact in XML, case-folded in HTML).
+    pub fun sameSlice(self, slotA: u64, startB: u64, endB: u64) -> bool
+    spec { effects unsafe } {
+        let lenA: u64 = TapeSlot.rangeLength(slotA) as u64
+        if lenA != endB -% startB { return false }
+        let offA: u64 = TapeSlot.low(slotA) as u64
+        for i in 0..(lenA as usize) {
+            let a: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: offA +% (i as u64))
+            let b: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: startB +% (i as u64))
+            let eq: bool = self.opts.strictXML
+            ? (a == b)
+            : (((a >= 65 && a <= 90) ? (a + 32) : a) == ((b >= 65 && b <= 90) ? (b + 32) : b))
+            if !eq { return false }
+        }
+        true
+    }
+}
+
+/// Hardware-SIMD fast-path entity decoder, name reader, and XML/HTML attribute/tag lexers.
+pub struct MarkupLexer {
+    private fun isIllegalCDataEnd(_ st: MarkupParseState, at pos: u64, end: u64) -> bool
+    spec { effects unsafe } {
+        st.opts.strictXML && pos +% 2 < end
+            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos) == 93
+            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 1) == 93
+            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 2) == 62
+    }
+
+    private fun checkFastPath(_ st: MarkupParseState, start: u64, end: u64, isAttr: bool) throws(MarkupError) -> bool
+    spec { effects unsafe } {
+        if isAttr {
+            let stop: u64 = ByteScan.findAny4(st.ptr, from: start, to: end, 38, 0x0D, 0x0A, 0x09)
+            return stop >= end
+        }
+        var p: u64 = start
+        for p < end limit 65_536 {
+            let stop: u64 = ByteScan.findAny4(st.ptr, from: p, to: end, 38, 0x0D, 93, 93)
+            if stop >= end { return true }
+            let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: stop)
+            if b == 38 || b == 0x0D { return false }
+            if MarkupLexer.isIllegalCDataEnd(st, at: stop, end: end) {
+                throw .expected(stop as u32)
+            }
+            p = stop +% 1
+        }
+        p >= end
+    }
+
+    private fun decodeAmpersand(
+        _ st: MarkupParseState, mut cur: u64, end: u64, dst: u64, mut outPos: u64, scCap: u64
+    ) throws(MarkupError)
+    spec { effects unsafe } {
+        let semiLim: u64 = cur +% 32 < end ? (cur +% 32) : end
+        let semi: u64 = ByteScan.findByte(st.ptr, from: cur +% 1, to: semiLim, needle: 59)
+        if semi >= semiLim {
+            if st.opts.strictXML { throw .unterminated(cur as u32) }
+            if outPos >= scCap { throw .capacityExceeded(cur as u32) }
+            UnsafeRawBuffer.store<u8>(dst, at: outPos, 38)
+            outPos = outPos +% 1
+            cur = cur +% 1
+            return
+        }
+        try MarkupCodec.expandEntity(
+            st.ptr, start: cur +% 1, end: semi, dst: dst, mut outPos, cap: scCap, strict: st.opts.strictXML
+        )
+        cur = semi +% 1
+    }
+
+    private fun stepDecodeByte(
+        _ st: MarkupParseState, mut cur: u64, end: u64, dst: u64, mut outPos: u64, scCap: u64, isAttr: bool
+    ) throws(MarkupError)
+    spec { effects unsafe } {
+        let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: cur)
+        if b == 38 {
+            try MarkupLexer.decodeAmpersand(st, mut cur, end: end, dst: dst, mut outPos, scCap: scCap)
+            return
+        }
+        if !isAttr && MarkupLexer.isIllegalCDataEnd(st, at: cur, end: end) {
+            throw .expected(cur as u32)
+        }
+        if outPos >= scCap { throw .capacityExceeded(cur as u32) }
+        if b == 0x0D {
+            UnsafeRawBuffer.store<u8>(dst, at: outPos, isAttr ? 0x20 : 0x0A)
+            outPos = outPos +% 1
+            if cur +% 1 < end && UnsafeRawBuffer.load<u8>(st.ptr, at: cur +% 1) == 0x0A { cur = cur +% 1 }
+        } else {
+            let outB: u8 = (isAttr && (b == 0x0A || b == 0x09)) ? 0x20 : b
+            UnsafeRawBuffer.store<u8>(dst, at: outPos, outB)
+            outPos = outPos +% 1
+        }
+        cur = cur +% 1
+    }
+
+    /// Zero-copy `Simd16<u8>` fast path: returns raw source slice when unchanged, else decodes once into `scratch`.
+    pub fun decodeRange(
+        _ st: MarkupParseState, _ doc: MarkupDocument, tag: u8, start: u64, end: u64, isAttr: bool
+    ) throws(MarkupError) -> u64
+    spec { effects unsafe } {
+        if end -% start > 16_777_216 { throw .capacityExceeded(start as u32) }
+        if try MarkupLexer.checkFastPath(st, start: start, end: end, isAttr: isAttr) {
+            return TapeSlot.packRange(tag: tag, offset: start as u32, length: (end -% start) as u32, inScratch: false)
+        }
+        let scStart: u64 = doc.scratchCount() as u64
+        let scCap: u64 = doc.scratchCapacity()
+        let dst: u64 = doc.rawScratch()
+        var outPos: u64 = scStart
+        var cur: u64 = start
+        for cur < end limit 16_777_216 {
+            try MarkupLexer.stepDecodeByte(
+                st, mut cur, end: end, dst: dst, mut outPos, scCap: scCap, isAttr: isAttr
+            )
+        }
+        if cur < end { throw .capacityExceeded(cur as u32) }
+        doc.setScratchCount(outPos)
+        TapeSlot.packRange(tag: tag, offset: scStart as u32, length: (outPos -% scStart) as u32, inScratch: true)
+    }
+
+    /// Reads an XML/HTML name slice starting at `pos`.
+    pub fun readName(_ st: MarkupParseState, mut pos: u64) throws(MarkupError) -> u64
+    spec { effects unsafe } {
+        let start: u64 = pos
+        if pos >= st.len || !MarkupCodec.isNameStart(UnsafeRawBuffer.load<u8>(st.ptr, at: pos)) {
+            throw .expected(pos as u32)
+        }
+        pos = pos +% 1
+        for pos < st.len limit 256 {
+            if !MarkupCodec.isNameByte(UnsafeRawBuffer.load<u8>(st.ptr, at: pos)) { break }
+            pos = pos +% 1
+        }
+        TapeSlot.packRange(tag: MarkupTag.name(), offset: start as u32, length: (pos -% start) as u32, inScratch: false)
+    }
+
+    private fun stepDoctypeByte(b: u8, mut quote: u8, mut depth: i32) -> bool {
+        if quote != 0 {
+            if b == quote { quote = 0 }
+            return false
+        }
+        if b == 34 || b == 39 {
+            quote = b
+            return false
+        }
+        if b == 91 { depth = depth +% 1 }
+        if b == 93 { depth = depth -% 1 }
+        b == 62 && depth <= 0
+    }
+
+    /// Skips `<!DOCTYPE ...>` (including bracketed internal subsets) without expanding any entity declarations.
+    pub fun skipDoctype(_ st: MarkupParseState, mut pos: u64) throws(MarkupError)
+    spec { effects unsafe } {
+        let start: u64 = pos
+        if !st.opts.skipDoctype || (st.opts.strictXML && st.sawRoot()) { throw .doctypeNotAllowed(start as u32) }
+        var depth: i32 = 0
+        var quote: u8 = 0
+        for pos < st.len limit 65_536 {
+            let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
+            pos = pos +% 1
+            if MarkupLexer.stepDoctypeByte(b: b, mut quote, mut depth) { return }
+        }
+        throw .unterminated(start as u32)
+    }
+
+    private fun readQuotedValue(
+        _ st: MarkupParseState, _ doc: MarkupDocument, mut pos: u64, q: u8
+    ) throws(MarkupError) -> u64
+    spec { effects unsafe } {
+        pos = pos +% 1
+        let vStart: u64 = pos
+        let stop: u64 = st.opts.strictXML
+        ? ByteScan.findAny2(st.ptr, from: vStart, to: st.len, q, 60)
+        : ByteScan.findByte(st.ptr, from: vStart, to: st.len, needle: q)
+        if stop >= st.len { throw .unterminated(vStart as u32) }
+        if st.opts.strictXML && UnsafeRawBuffer.load<u8>(st.ptr, at: stop) == 60 { throw .expected(stop as u32) }
+        pos = stop +% 1
+        try MarkupLexer.decodeRange(st, doc, tag: MarkupTag.value(), start: vStart, end: stop, isAttr: true)
+    }
+
+    /// Reads one quoted (or HTML unquoted) attribute value using `Simd16<u8>` scanning.
+    pub fun readAttrValue(_ st: MarkupParseState, _ doc: MarkupDocument, mut pos: u64) throws(MarkupError) -> u64
+    spec { effects unsafe } {
+        let _sp: bool = st.skipSpaces(mut pos)
+        if pos >= st.len { throw .expected(pos as u32) }
+        let q: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
+        if q == 34 || q == 39 { return try MarkupLexer.readQuotedValue(st, doc, mut pos, q: q) }
+        if st.opts.strictXML { throw .expected(pos as u32) }
+        let uStart: u64 = pos
+        for pos < st.len limit 1024 {
+            let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
+            if MarkupCodec.isSpace(b) || b == 62 || b == 47 { break }
+            pos = pos +% 1
+        }
+        try MarkupLexer.decodeRange(st, doc, tag: MarkupTag.value(), start: uStart, end: pos, isAttr: true)
+    }
+}

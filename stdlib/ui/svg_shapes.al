@@ -1,0 +1,65 @@
+/// SVG basic shape contour emitters (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`)
+/// (`al.std.ui.svg_shapes`) feeding `VectorOutline`.
+mod al.std.ui.svg_shapes
+
+use al.std.ui.svg_math
+use al.std.ui.vector_outline
+use al.std.ui.vector_types
+
+/// SVG basic shape contour emitters (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`).
+pub struct SVGShapes {
+    /// Appends a transformed point into `out`.
+    pub fun pushPt(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, tag: u8) {
+        let _p: u32 = out.pushPoint(x: xf.mapX(x: x, y: y), y: xf.mapY(x: x, y: y), tag: tag)
+    }
+
+    /// Emits a 4-cubic closed ellipse contour (`rx`, `ry`) centered at `(cx, cy)`.
+    pub fun emitEllipse(_ out: VectorOutline, _ xf: SVGMatrix, cx: f32, cy: f32, rx: f32, ry: f32) {
+        if rx <= 0.0 || ry <= 0.0 { return }
+        let kx: f32 = rx * 0.5522848
+        let ky: f32 = ry * 0.5522848
+        let c0: u32 = out.pointCount()
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy + ky, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx + kx, y: cy + ry, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx, y: cy + ry, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: cx - kx, y: cy + ry, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy + ky, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: cx - rx, y: cy - ky, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx - kx, y: cy - ry, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx, y: cy - ry, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: cx + kx, y: cy - ry, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy - ky, tag: VectorPointTag.cubicControl())
+        SVGShapes.pushPt(out, xf, x: cx + rx, y: cy, tag: VectorPointTag.onCurve())
+        let _c: u32 = out.pushContour(firstPoint: c0, pointCount: out.pointCount() -% c0, isClosed: true)
+    }
+
+    /// Emits a closed rectangle contour `(x, y, w, h)`.
+    pub fun emitRect(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, w: f32, h: f32) {
+        if w <= 0.0 || h <= 0.0 { return }
+        let c0: u32 = out.pointCount()
+        SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: x + w, y: y, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: x + w, y: y + h, tag: VectorPointTag.onCurve())
+        SVGShapes.pushPt(out, xf, x: x, y: y + h, tag: VectorPointTag.onCurve())
+        let _c: u32 = out.pushContour(firstPoint: c0, pointCount: 4, isClosed: true)
+    }
+
+    /// Emits an open (`polyline`) or closed (`polygon`) vertex list contour.
+    pub fun emitPoly(_ ptr: u64, start: u64, end: u64, _ out: VectorOutline, _ xf: SVGMatrix, closed: bool)
+    spec { effects unsafe } {
+        let c0: u32 = out.pointCount()
+        var pos: u64 = start
+        for pos < end limit 2048 {
+            var okX: bool = false
+            var okY: bool = false
+            let x: f32 = SVGScanner.parseFloat(ptr, mut pos, end: end, mut okX)
+            let y: f32 = SVGScanner.parseFloat(ptr, mut pos, end: end, mut okY)
+            if !okX || !okY { break }
+            SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve())
+        }
+        let n: u32 = out.pointCount() -% c0
+        if n >= 2 { let _c: u32 = out.pushContour(firstPoint: c0, pointCount: n, isClosed: closed) }
+    }
+}

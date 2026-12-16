@@ -1,0 +1,182 @@
+/// Flat-tape zero-object XML 1.0 & HTML5-subset tokenizer and DOM document (`al.std.markup.document`) —
+/// ported and improved from `AemiHTML` (`HTMLTokens` flat tape) + `AemiXML` (`XMLReader` / `XMLTree`).
+///
+/// Security invariants (inherited from `AemiXML` & `AemiHTML`):
+/// - **XXE-proof by construction:** `<!DOCTYPE>` is refused by default (or skipped without reading
+///   internal subset declarations in `skipDoctype` / HTML mode — zero external entities ever expanded).
+/// - **XML 1.0 §2.2 validated:** rejects illegal C0 controls, overlong UTF-8, surrogates, `U+FFFE/U+FFFF`.
+/// - **Zero per-node heap objects:** entire document lives in 1 flat 64-bit token tape + 1 scratch
+///   byte arena (only populated when `&entity;` or `\r\n` normalization actually modifies bytes!).
+/// - **Bounded depth & attribute limits** (`maxDepth <= 256`, `maxAttrs <= 256`), duplicate attribute
+///   rejection, and strict end-tag matching in XML mode.
+mod al.std.markup.document
+
+use al.std.markup.tape
+
+/// Parser mode and security limits matching `AemiXML.XMLReader.Options` + HTML5 void-element support.
+pub struct MarkupOptions {
+    /// Strict XML 1.0 mode (`true`) vs forgiving HTML/SVG fragment mode (`false`).
+    pub let strictXML: bool
+    /// Skip `<!DOCTYPE ...>` without reading declarations (`false` refuses DTD in XML mode!).
+    pub let skipDoctype: bool
+    /// Maximum element nesting depth (`1..256`).
+    pub let maxDepth: u32
+    /// Maximum attributes per start element (`1..256`).
+    pub let maxAttributes: u32
+
+    /// Strict W3C XML 1.0 security-first defaults (refuses DTD, validates UTF-8 + XML 1.0 §2.2).
+    pub fun xmlStrict() -> MarkupOptions {
+        MarkupOptions(strictXML: true, skipDoctype: false, maxDepth: 256, maxAttributes: 256)
+    }
+
+    /// XML 1.0 mode suitable for SVG files (allows skipping `<!DOCTYPE svg ...>` without expanding entities).
+    pub fun svg() -> MarkupOptions {
+        MarkupOptions(strictXML: true, skipDoctype: true, maxDepth: 128, maxAttributes: 128)
+    }
+
+    /// Forgiving HTML5-subset mode (void tags `br/hr/img/meta/link/input`, unquoted attrs).
+    pub fun html() -> MarkupOptions {
+        MarkupOptions(strictXML: false, skipDoctype: true, maxDepth: 256, maxAttributes: 256)
+    }
+}
+
+/// Linear flat-tape parsed XML / HTML / SVG document (`0` per-element heap allocations!).
+///
+/// Tape slot stream format (ported from `AemiHTML.HTMLTokens`):
+/// - `startElement`: `aux = attrCount | (selfClosing << 12)`, `low = nextTokenIndex`;
+///   followed by `slot+1 = name`, then `attrCount` pairs of `(name, value)`.
+/// - `endElement`: `low = nextTokenIndex`; followed by `slot+1 = name`.
+/// - `text` / `cdata` / `comment`: range slot (`nextTokenIndex = slot + 1`).
+/// - `processingInstruction`: `low = nextTokenIndex`; followed by `slot+1 = target`, `slot+2 = data`.
+pub linear struct MarkupDocument {
+    let source: u64
+    let sourceLen: u64
+    let ownsSource: bool
+    let tape: u64
+    let tapeCap: u64
+    let scratch: u64
+    let scratchCap: u64
+    let meta: u64
+
+    /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with flat tape & scratch capacities.
+    pub fun create(
+        source: u64, sourceLen: u64, ownsSource: bool, tapeCap: u32 = 16_384, scratchCap: u32 = 65_536
+    ) -> MarkupDocument
+    spec { effects unsafe } {
+        let tc: u64 = (tapeCap < 64 ? 64 : (tapeCap > 262_144 ? 262_144 : tapeCap)) as u64
+        let sc: u64 = (scratchCap < 256 ? 256 : (scratchCap > 4_194_304 ? 4_194_304 : scratchCap)) as u64
+        MarkupDocument(
+            source: source, sourceLen: sourceLen, ownsSource: ownsSource,
+            tape: UnsafeRawBuffer.alloc(bytes: tc *% 8), tapeCap: tc,
+            scratch: UnsafeRawBuffer.alloc(bytes: sc), scratchCap: sc,
+            meta: UnsafeRawBuffer.alloc(bytes: 32)
+        )
+    }
+
+    /// Deterministically frees tape, scratch, and owned source copy (`defer { doc.release() }`).
+    pub fun release(move self) {
+        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
+        if self.scratch != 0 { UnsafeRawBuffer.free(self.scratch) }
+        if self.tape != 0 { UnsafeRawBuffer.free(self.tape) }
+        if self.ownsSource && self.source != 0 { UnsafeRawBuffer.free(self.source) }
+    }
+
+    /// Number of 64-bit slots recorded on the tape.
+    pub fun slotCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 0) as u32) }
+    /// Number of decoded bytes written into `scratch`.
+    pub fun scratchCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 1) as u32) }
+    /// Raw source buffer address (`effects unsafe`).
+    pub fun rawSource(self) -> u64 { self.source }
+    /// Raw scratch buffer address (`effects unsafe`).
+    pub fun rawScratch(self) -> u64 { self.scratch }
+    /// Scratch buffer capacity in bytes.
+    pub fun scratchCapacity(self) -> u64 { self.scratchCap }
+
+    /// Appends one 64-bit `slot` to the tape and returns its slot index.
+    pub fun pushSlot(self, _ slot: u64) throws(MarkupError) -> u32
+    spec { effects unsafe } {
+        let n: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+        if n >= self.tapeCap { throw .capacityExceeded(n as u32) }
+        UnsafeRawBuffer.store<u64>(self.tape, at: n, slot)
+        UnsafeRawBuffer.store<u64>(self.meta, at: 0, n +% 1)
+        n as u32
+    }
+
+    /// Overwrites an existing tape slot (used to backpatch `nextTokenIndex` and `attrCount`).
+    pub fun setSlot(self, at idx: u32, _ slot: u64)
+    spec { effects unsafe } {
+        if (idx as u64) < self.tapeCap { UnsafeRawBuffer.store<u64>(self.tape, at: idx as u64, slot) }
+    }
+
+    /// Reads 64-bit tape slot `idx` (`0` if out of bounds).
+    pub fun slot(self, _ idx: u32) -> u64 {
+        if self.tape == 0 || (idx as u64) >= (self.slotCount() as u64) { return 0 }
+        UnsafeRawBuffer.load<u64>(self.tape, at: idx as u64)
+    }
+
+    /// Updates scratch write cursor after decoding entities or normalizing line breaks.
+    pub fun setScratchCount(self, _ newLen: u64)
+    spec { effects unsafe } {
+        if self.meta != 0 && newLen <= self.scratchCap { UnsafeRawBuffer.store<u64>(self.meta, at: 1, newLen) }
+    }
+
+    /// Returns the next token slot index following token `idx`.
+    pub fun nextToken(self, _ idx: u32) -> u32 {
+        let s: u64 = self.slot(idx)
+        let t: u8 = TapeSlot.tag(s)
+        if t == MarkupTag.startElement() || t == MarkupTag.endElement()
+            || t == MarkupTag.processingInstruction() {
+            return TapeSlot.low(s)
+        }
+        idx +% 1
+    }
+
+    /// Resolves the backing byte pointer (`source` or `scratch`) for range-shaped `slot`.
+    pub fun rangeBuffer(self, _ rangeSlot: u64) -> u64 {
+        TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+    }
+
+    /// Compares a range-shaped `slot` against static string `lit` (case-sensitive).
+    pub fun rangeEquals(self, _ rangeSlot: u64, _ lit: Str) -> bool {
+        let buf: u64 = self.rangeBuffer(rangeSlot)
+        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        MarkupCodec.eqBytes(buf, start: off, end: off +% len, lit)
+    }
+
+    /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, ideal for HTML).
+    pub fun rangeEqualsLower(self, _ rangeSlot: u64, _ lit: Str) -> bool {
+        let buf: u64 = self.rangeBuffer(rangeSlot)
+        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        MarkupCodec.eqLowerASCII(buf, start: off, end: off +% len, lit)
+    }
+
+    /// Returns the number of attributes on a `startElement` token at `idx`.
+    pub fun attributeCount(self, _ idx: u32) -> u32 {
+        let s: u64 = self.slot(idx)
+        TapeSlot.tag(s) == MarkupTag.startElement() ? (TapeSlot.aux(s) & 0x0FFF) : 0
+    }
+
+    /// Returns `true` when the `startElement` token at `idx` was self-closing (`<tag/>`).
+    pub fun isSelfClosing(self, _ idx: u32) -> bool {
+        let s: u64 = self.slot(idx)
+        TapeSlot.tag(s) == MarkupTag.startElement() && (TapeSlot.aux(s) & 0x1000) != 0
+    }
+
+    /// Returns the name slot of a `startElement` or `endElement` token at `idx`.
+    pub fun elementNameSlot(self, _ idx: u32) -> u64 { self.slot(idx +% 1) }
+
+    /// Finds the decoded value slot for attribute `name` on `startElement` at `idx` (`0` if absent).
+    pub fun findAttributeValue(self, tokenIdx: u32, _ name: Str, caseInsensitive: bool = false) -> u64 {
+        let cnt: usize = self.attributeCount(tokenIdx) as usize
+        for a in 0..cnt {
+            let nSlot: u64 = self.slot(tokenIdx +% 2 +% ((a as u32) *% 2))
+            let matched: bool = caseInsensitive
+            ? self.rangeEqualsLower(nSlot, name)
+            : self.rangeEquals(nSlot, name)
+            if matched { return self.slot(tokenIdx +% 3 +% ((a as u32) *% 2)) }
+        }
+        0
+    }
+}
