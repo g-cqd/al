@@ -217,7 +217,8 @@ pub struct FormatSemi {
             if hasCode { pos = FormatSemi.clampPos(FormatHelpers.emitByte(mut out, at: pos, 32)) }
         }
         if hasCode {
-            pos = FormatSemi.clampPos(FormatHelpers.emitSpacedCode(src, from: lo, to: hi, mut out, at: pos, codeFlags: cFlags))
+            let segFlagsWithDepth: u32 = (cFlags & 0xFF) | (((state[1] <= 64 ? state[1] : 64) as u32) << 8)
+            pos = FormatSemi.clampPos(FormatHelpers.emitSpacedCode(src, from: lo, to: hi, mut out, at: pos, codeFlags: segFlagsWithDepth))
             emitted = true
         }
         pos = FormatSemi.emitSegTail(src, appendOpen: appendOpen, withCmt: withCmt, emitted: emitted, cmtAt: cmtAt, tHi: tHi, mut out, at: pos)

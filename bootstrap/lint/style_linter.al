@@ -153,7 +153,7 @@ pub struct AlStyleLinter {
         pts
     }
 
-    private fun lineHasRedundantVoid(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    private fun lineHasRedundantVoid(_ src: Span<u8>, from lo: usize, to hi: usize, startParenDepth: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -162,7 +162,7 @@ pub struct AlStyleLinter {
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i { i = nxt }
-            else if FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) { return true }
+            else if FormatHelpers.isReturnVoidAt(src, from: lo, at: i, to: hi, startParenDepth: startParenDepth) { return true }
             else { i += 1 }
         }
         false
@@ -195,21 +195,38 @@ pub struct AlStyleLinter {
         false
     }
 
+    private fun applyParenDepthByte(_ c: u8, mut st: Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires st.count >= 21
+    } {
+        if c == 40 || c == 91 { if st[20] < 64 { st[20] = st[20] + 1 } }
+        else if (c == 41 || c == 93) && st[20] > 0 { st[20] = st[20] - 1 }
+    }
+
+    private fun applyDepthByte(_ c: u8, mut st: Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires st.count >= 21
+    } {
+        if c == 123 {
+            if st[0] < 64 { st[0] = st[0] + 1 }
+            if st[2] != 0 && st[0] > st[6] { st[6] = st[0] }
+        } else if c == 125 && st[0] > 0 { st[0] = st[0] - 1 }
+        else { AlStyleLinter.applyParenDepthByte(c, mut st) }
+    }
+
     private fun updateBraceDepth(_ src: Span<u8>, from lo: usize, to hi: usize, mut st: Span<usize>)
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && st.count >= 16
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && st.count >= 21
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if nxt > i { i = nxt }
             else {
-                let c: u8 = src[i]
-                if c == 123 {
-                    if st[0] < 64 { st[0] = st[0] + 1 }
-                    if st[2] != 0 && st[0] > st[6] { st[6] = st[0] }
-                } else if c == 125 && st[0] > 0 { st[0] = st[0] - 1 }
+                AlStyleLinter.applyDepthByte(src[i], mut st)
                 i += 1
             }
         }
@@ -240,7 +257,7 @@ pub struct AlStyleLinter {
     )
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && bounds.count >= 6 && cfg.count >= 16 && st.count >= 16
+        requires src.count <= 200_000_000 && bounds.count >= 6 && cfg.count >= 16 && st.count >= 21
         requires diagLines.count == diagCodes.count && dCount.count >= 1
     } {
         let lo: usize = AlStyleLinter.clampRange(bounds[0], lo: 0, hi: src.count)
@@ -255,7 +272,7 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkOneLineFlagRule(cfg[1] > 0 && cleanHi - lo > (cfg[1] as usize), lineNo: lineNo, code: 1, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule(hasSemi, lineNo: lineNo, code: 10, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
-        AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleLinter.lineHasRedundantVoid(src, from: tLo, to: codeHi), lineNo: lineNo, code: 11, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
+        AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleLinter.lineHasRedundantVoid(src, from: tLo, to: codeHi, startParenDepth: st[20]), lineNo: lineNo, code: 11, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 128) != 0 && FormatHelpers.lineHasTrailingComma(src, from: tLo, to: codeHi), lineNo: lineNo, code: 14, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
         AlStyleLinter.checkOneLineFlagRule(cmtAt < tHi && AlStyleLinter.lineHasTodoComment(src, from: cmtAt, to: tHi), lineNo: lineNo, code: 15, suppressMask: sup, mut diagLines, mut diagCodes, mut dCount)
     }
@@ -428,7 +445,7 @@ pub struct AlStyleLinter {
     )
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16 && st.count >= 20
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16 && st.count >= 21
         requires diagLines.count == diagCodes.count && dCount.count >= 1
     } {
         let cleanHi: usize = (hi > lo && src[hi - 1] == 13) ? hi - 1 : hi
@@ -481,7 +498,7 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && cfg.count >= 16 && diagLines.count == diagCodes.count
     } {
         if src.count == 0 { return 0 }
-        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var st: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var dCount: Span<usize> = [0]
         var cur: usize = 0
         var lineNo: u32 = 0

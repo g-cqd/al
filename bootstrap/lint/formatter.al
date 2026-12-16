@@ -112,13 +112,15 @@ pub struct AlFormatter {
     } {
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let rawCodeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
-        let cFlags: u32 = ((flags & 64) != 0 ? 1 : 0) | ((flags & 128) != 0 ? 2 : 0)
+        let baseFlags: u32 = ((flags & 64) != 0 ? 1 : 0) | ((flags & 128) != 0 ? 2 : 0)
         if (flags & 2) != 0 && FormatHelpers.lineHasSemicolon(src, from: tLo, to: rawCodeHi) {
-            return FormatSemi.emitSplitSemiLine(src, from: tLo, to: rawCodeHi, cmtAt: cmtAt, tHi: tHi, mut state, indentWidth: indentWidth, cFlags: cFlags, mut out, at: startPos)
+            return FormatSemi.emitSplitSemiLine(src, from: tLo, to: rawCodeHi, cmtAt: cmtAt, tHi: tHi, mut state, indentWidth: indentWidth, cFlags: baseFlags, mut out, at: startPos)
         }
         let spaces: usize = AlFormatter.computeLineSpaces(src, from: tLo, to: tHi, state, indentWidth: indentWidth)
         var pos: usize = AlFormatter.clampPos(FormatHelpers.emitSpaces(mut out, at: startPos, count: spaces))
         let codeHi: usize = AlFormatter.trimCodeTrailingSemi(src, from: tLo, to: rawCodeHi, stripSemi: (flags & 2) != 0)
+        let pDepthBits: u32 = ((state[1] <= 64 ? state[1] : 64) as u32) << 8
+        let cFlags: u32 = baseFlags | pDepthBits
         if codeHi > tLo {
             pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, mut out, at: pos, codeFlags: cFlags))
             if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 32)) }

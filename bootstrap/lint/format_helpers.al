@@ -373,6 +373,102 @@ pub struct FormatHelpers {
         s + 4 <= hi ? s + 4 : hi
     }
 
+    private fun isWord4At(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
+        if hi - i < 4 || src[i] != b0 || src[i + 1] != b1 || src[i + 2] != b2 || src[i + 3] != b3 { return false }
+        i + 4 == hi || !FormatHelpers.isWordByte(src[i + 4])
+    }
+
+    private fun isWord5Where(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
+    } {
+        if hi - i < 5 || src[i] != 119 || src[i + 1] != 104 || src[i + 2] != 101 || src[i + 3] != 114 || src[i + 4] != 101 { return false }
+        i + 5 == hi || !FormatHelpers.isWordByte(src[i + 5])
+    }
+
+    private fun isVoidReturnFollower(_ src: Span<u8>, at after: usize, to hi: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && after <= hi && hi <= src.count
+    } {
+        if after >= hi || src[after] == 123 { return true }
+        FormatHelpers.isWord4At(src, at: after, to: hi, 115, 112, 101, 99) || FormatHelpers.isWord5Where(src, at: after, to: hi)
+    }
+
+    private fun isScopeResetByte(_ c: u8) -> bool
+    spec { effects no_alloc, no_recursion } { c == 123 || c == 125 || c == 59 }
+
+    private fun stepVoidPrefixTopLevel(_ src: Span<u8>, lo: usize, at k: usize, to limitIdx: usize, mut st: Span<usize>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= k && k < limitIdx && limitIdx <= src.count && st.count >= 3
+        ensures  result > k && result <= limitIdx
+    } {
+        let c: u8 = src[k]
+        if c == 60 && k > lo && FormatHelpers.isWordByte(src[k - 1]) {
+            if st[1] < 16 { st[1] = st[1] + 1 }
+        } else if c == 62 && st[1] > 0 {
+            st[1] = st[1] - 1
+        } else if FormatHelpers.isScopeResetByte(c) {
+            st[1] = 0
+            st[2] = 0
+        } else if (c == 58 && st[1] == 0) || c == 61 {
+            st[1] = 0
+            st[2] = 1
+        } else if FormatHelpers.isTwoBytesAt(src, at: k, to: limitIdx, 45, 62) {
+            st[2] = 1
+            return k + 2
+        }
+        k + 1
+    }
+
+    private fun stepVoidPrefixScan(_ src: Span<u8>, lo: usize, at k: usize, to limitIdx: usize, mut st: Span<usize>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= k && k < limitIdx && limitIdx <= src.count && st.count >= 3
+        ensures  result > k && result <= limitIdx
+    } {
+        let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: k, to: limitIdx)
+        if nxt > k { return nxt }
+        let c: u8 = src[k]
+        if c == 40 || c == 91 {
+            if st[0] < 64 { st[0] = st[0] + 1 }
+            st[1] = 0
+            return k + 1
+        }
+        if c == 41 || c == 93 {
+            if st[0] > 0 { st[0] = st[0] - 1 }
+            return k + 1
+        }
+        st[0] != 0 ? k + 1 : FormatHelpers.stepVoidPrefixTopLevel(src, lo: lo, at: k, to: limitIdx, mut st)
+    }
+
+    /// Returns `true` iff `src[i..hi)` is a function's own redundant `-> void` return clause —
+    /// NEVER matching function-type expressions like `_ cb: () -> void`, `let f: () -> void`,
+    /// `typealias F = () -> void`, `fun make() -> () -> void`, or `{ () -> void in ... }`.
+    pub fun isReturnVoidAt(_ src: Span<u8>, from lo: usize, at i: usize, to hi: usize, startParenDepth: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= i && i < hi && hi <= src.count
+    } {
+        if !FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) { return false }
+        let endVoid: usize = FormatHelpers.skipRedundantVoid(src, at: i, to: hi)
+        let after: usize = FormatHelpers.trimStart(src, from: endVoid, to: hi)
+        if !FormatHelpers.isVoidReturnFollower(src, at: after, to: hi) { return false }
+        if startParenDepth == 0 && lo < i && src[lo] == 40 { return false }
+        var st: Span<usize> = [startParenDepth <= 64 ? startParenDepth : 64, 0, 0]
+        var k: usize = lo
+        for k < i invariant k >= lo && k <= i limit i - k {
+            k = FormatHelpers.stepVoidPrefixScan(src, lo: lo, at: k, to: i, mut st)
+        }
+        st[0] == 0 && st[2] == 0
+    }
+
     private fun shouldSpaceBrace(_ prev: u8, _ next: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if prev == 0 || prev == 32 || prev == 40 || prev == 91 || prev == 123 { return false }
@@ -456,12 +552,12 @@ pub struct FormatHelpers {
         pos
     }
 
-    private fun shouldStripVoid(_ src: Span<u8>, at i: usize, to hi: usize, enabled: bool) -> bool
+    private fun shouldStripVoid(_ src: Span<u8>, from lo: usize, at i: usize, to hi: usize, enabled: bool, startParenDepth: usize) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires src.count <= 1_000_000_000 && i <= hi && hi <= src.count
+        requires src.count <= 200_000_000 && lo <= i && i < hi && hi <= src.count
     } {
-        enabled && FormatHelpers.isRedundantVoidAt(src, at: i, to: hi)
+        enabled && FormatHelpers.isReturnVoidAt(src, from: lo, at: i, to: hi, startParenDepth: startParenDepth)
     }
 
     private fun clampPos(_ v: usize) -> usize
@@ -478,7 +574,8 @@ pub struct FormatHelpers {
     }
 
     /// Emits a single code slice `src[lo..hi)` (before any `//` comment) with canonical token spacing,
-    /// preserving all string/char literals verbatim. `codeFlags`: bit 0 = strip `-> void`, bit 1 = strip trailing `,`.
+    /// preserving all string/char literals verbatim.
+    /// `codeFlags`: bit 0 = strip `-> void`, bit 1 = strip trailing `,`, bits 8..15 = starting paren depth.
     pub fun emitSpacedCode(
         _ src: Span<u8>,
         from lo: usize,
@@ -493,6 +590,7 @@ pub struct FormatHelpers {
     } {
         let stripVoid: bool = (codeFlags & 1) != 0
         let stripComma: bool = (codeFlags & 2) != 0
+        let startParen: usize = ((codeFlags >> 8) & 0xFF) as usize
         var pos: usize = startPos
         var i: usize = lo
         var prev: u8 = 0
@@ -507,7 +605,7 @@ pub struct FormatHelpers {
                 if np > pos { prev = 32 }
                 pos = FormatHelpers.clampPos(np)
                 i = FormatHelpers.trimStart(src, from: i + 1, to: hi)
-            } else if FormatHelpers.shouldStripVoid(src, at: i, to: hi, enabled: stripVoid) {
+            } else if FormatHelpers.shouldStripVoid(src, from: lo, at: i, to: hi, enabled: stripVoid, startParenDepth: startParen) {
                 if pos > startPos && prev == 32 {
                     pos -= 1
                     prev = 41
