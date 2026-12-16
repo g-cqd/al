@@ -55,8 +55,11 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         for (index, (argTy, paramTy)) in zip(argTypes, params).enumerated() {
-            if index < args.count {
-                checkLiteralFits(args[index].value, as: paramTy, what: "argument \(index + 1) of '\(name)'", ctx: &ctx)
+            let site = (index: index, name: name)
+            if index < args.count,
+                checkBlockClosureArgument(args[index].value, type: argTy, param: paramTy, at: site, ctx: &ctx)
+            {
+                continue
             }
             if index < args.count, case .closure(let cParams, let cBody) = args[index].value,
                 case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret
@@ -125,6 +128,35 @@ extension Checker {
                 )
             }
         }
+    }
+
+    /// A `{ … }` block passed where a zero-parameter function is expected is that function's body
+    /// (`stack(spacing: 12) { leaf(5) }`): its value is checked against the function's return type. Returns
+    /// whether the argument was such a block.
+    private static func checkBlockClosureArgument(
+        _ arg: Expr,
+        type argTy: AlType,
+        param paramTy: AlType,
+        at site: (index: Int, name: String),
+        ctx: inout FunctionContext
+    ) -> Bool {
+        let (index, name) = site
+        guard case .block(let body) = arg, case .fnType(let expParams, let expRet) = paramTy.unwrappedSecret,
+            expParams.isEmpty
+        else {
+            // Any other argument: a constant must fit the parameter's type.
+            checkLiteralFits(arg, as: paramTy, what: "argument \(index + 1) of '\(name)'", ctx: &ctx)
+            return false
+        }
+        guard expRet != .void else { return true }
+        let what = "closure argument \(index + 1) of '\(name)'"
+        // An integer literal result adopts the function's return type; its range is checked instead.
+        let literalResult = body.trailingExpr.map(isPureIntegerLiteral) ?? false
+        if !(literalResult && expRet.unwrappedSecret.isInt) {
+            checkConcreteTypeCompatibility(expected: expRet, actual: argTy, what: what, ctx: &ctx)
+        }
+        checkLiteralFits(arg, as: expRet, what: what, ctx: &ctx)
+        return true
     }
 
     /// A struct or enum value where an integer, float, bool, span or function is expected, or the reverse. Returns
