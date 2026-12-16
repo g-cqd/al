@@ -7,7 +7,7 @@ extension Parser {
     enum BlockContainer {
         case root
         case blockExpr(isUnsafe: Bool)
-        case deferStmt(onError: Bool, isAsync: Bool)
+        case deferStmt(onError: Bool, errorBinding: String?)
         case forRange(binding: String, start: Expr, end: Expr, inclusive: Bool, invariant: Expr?, limit: Expr?)
         case forIn(binding: String, collection: Expr, invariant: Expr?, limit: Expr?)
         case forCond(cond: Expr, invariant: Expr?, limit: Expr?)
@@ -53,11 +53,16 @@ extension Parser {
         if current.kind == .kwLet {
             advance()
             let binding = try expectIdent("optional binding name")
-            try expect(.eq, "'='")
-            let saved = disallowTrailingBlock
-            disallowTrailingBlock = true
-            let subject = try parseExpr()
-            disallowTrailingBlock = saved
+            let subject: Expr
+            if current.kind == .eq {
+                advance()
+                let saved = disallowTrailingBlock
+                disallowTrailingBlock = true
+                subject = try parseExpr()
+                disallowTrailingBlock = saved
+            } else {
+                subject = .ident(binding)
+            }
             kind = .ifLetThen(binding: binding, subject: subject, isExprRoot: true)
         } else {
             let saved = disallowTrailingBlock
@@ -138,19 +143,27 @@ extension Parser {
         )
     }
 
+    private mutating func parseOptionalBindingHeader() throws(ParseError) -> (binding: String, subject: Expr) {
+        advance()
+        let binding = try expectIdent("optional binding name")
+        if current.kind == .eq {
+            advance()
+            let saved = disallowTrailingBlock
+            disallowTrailingBlock = true
+            let subject = try parseExpr()
+            disallowTrailingBlock = saved
+            return (binding, subject)
+        }
+        return (binding, .ident(binding))
+    }
+
     private mutating func tryBeginCompoundBlockStmt() throws(ParseError) -> BlockFrame? {
         let container: BlockContainer
         if isIdent("guard") {
             let guardOffset = current.offset
             advance()
             if current.kind == .kwLet {
-                advance()
-                let binding = try expectIdent("optional binding name")
-                try expect(.eq, "'='")
-                let saved = disallowTrailingBlock
-                disallowTrailingBlock = true
-                let subject = try parseExpr()
-                disallowTrailingBlock = saved
+                let (binding, subject) = try parseOptionalBindingHeader()
                 try expect(.kwElse, "'else'")
                 container = .guardLetElse(binding: binding, subject: subject, offset: guardOffset)
             } else {
@@ -164,13 +177,7 @@ extension Parser {
         } else if current.kind == .kwIf {
             advance()
             if current.kind == .kwLet {
-                advance()
-                let binding = try expectIdent("optional binding name")
-                try expect(.eq, "'='")
-                let saved = disallowTrailingBlock
-                disallowTrailingBlock = true
-                let subject = try parseExpr()
-                disallowTrailingBlock = saved
+                let (binding, subject) = try parseOptionalBindingHeader()
                 container = .ifLetThen(binding: binding, subject: subject, isExprRoot: false)
             } else {
                 let saved = disallowTrailingBlock
@@ -190,10 +197,20 @@ extension Parser {
         } else if current.kind == .kwFor {
             container = try parseForHeaderIterative()
         } else if current.kind == .kwDefer {
-            container = .deferStmt(onError: try parseDeferHeader(), isAsync: false)
-        } else if isIdent("async"), peek().kind == .kwDefer {
-            advance()
-            container = .deferStmt(onError: try parseDeferHeader(), isAsync: true)
+            let onErr = try parseDeferHeader()
+            let bNode = syntaxBuilder.beginNode(.block, startToken: cursor)
+            try expect(.lBrace, "'{'")
+            var errBinding: String? = nil
+            if current.kind == .ident, peek().kind == .kwIn {
+                errBinding = text(advance())
+                advance()
+            }
+            return BlockFrame(
+                nodeID: bNode,
+                stmts: [],
+                activeStmtNode: nil,
+                kind: .deferStmt(onError: onErr, errorBinding: errBinding)
+            )
         } else if isIdent("unsafe") && peek().kind == .lBrace {
             advance()
             container = .blockExpr(isUnsafe: true)
@@ -221,8 +238,11 @@ extension Parser {
                     ? BlockExpr(statements: completed.statements, trailingExpr: completed.trailingExpr, isUnsafe: true)
                     : completed
                 try finishChildStmt(.expr(.block(blk)), into: &frames)
-            case .deferStmt(let onErr, let isAsync):
-                try finishChildStmt(.deferStmt(onError: onErr, isAsync: isAsync, body: completed), into: &frames)
+            case .deferStmt(let onErr, let errBinding):
+                try finishChildStmt(
+                    .deferStmt(onError: onErr, errorBinding: errBinding, body: completed),
+                    into: &frames
+                )
             case .forRange(let b, let s, let e, let inc, let inv, let lim):
                 let stmt = ForRangeStmt(
                     binding: b,

@@ -195,11 +195,11 @@ extension Checker {
                 return .returnStmt(v.map { rw($0) })
             case .throwStmt(let v):
                 return .throwStmt(rw(v))
-            case .deferStmt(let onErr, let isAsync, let body):
+            case .deferStmt(let onErr, let errBinding, let body):
                 return .deferStmt(
                     onError: onErr,
-                    isAsync: isAsync,
-                    body: rewriteBlockAutoRelease(body, env: env, inAsync: isAsync, ctx: ctx)
+                    errorBinding: errBinding,
+                    body: rewriteBlockAutoRelease(body, env: env, inAsync: inAsync, ctx: ctx)
                 )
             case .forRange, .forCond, .forIn:
                 return rewriteLoopAutoRelease(stmt, env: env, inAsync: inAsync, ctx: ctx)

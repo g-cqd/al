@@ -34,15 +34,10 @@ public enum Checker {
         var foreignHiddenFields: [String: Set<String>] = [:]
         /// Qualified names of `private` functions and methods of imported modules; empty for imported code.
         var foreignPrivateFunctions: Set<String> = []
-        enum DeferMode {
-            case none
-            case sync
-            case async
-        }
-
         var inAwait: Bool = false
         var inTry: Bool = false
-        var deferMode: DeferMode = .none
+        var deferDepth: Int = 0
+        var loopDepthInDefer: Int = 0
         var inGhostContext: Bool = false
         var catchDepth: Int = 0
         var catchLinearBaselines: [Set<String>] = []
@@ -68,7 +63,7 @@ public enum Checker {
         var constSpanLengths: [String: Int64] = [:]
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
-        var activeDeferBlocks: [(onError: Bool, isAsync: Bool, body: BlockExpr)] = []
+        var activeDeferBlocks: [(onError: Bool, errorBinding: String?, body: BlockExpr)] = []
         var diagnostics: [CheckDiagnostic] = []
         /// Qualified keys of every function the checker resolved a call to in this body (call graph edges).
         var resolvedCallees: Set<String> = []

@@ -125,10 +125,10 @@ extension Checker {
                 return .forIn(
                     ForInStmt(binding: l.binding, collection: c, invariant: l.invariant, limit: l.limit, body: b)
                 )
-            case .deferStmt(let onErr, let isAsync, let b):
+            case .deferStmt(let onErr, let errB, let b):
                 return .deferStmt(
                     onError: onErr,
-                    isAsync: isAsync,
+                    errorBinding: errB,
                     body: rewriteBlock(b, rctx: rctx, initialScope: scope, diagnostics: &diagnostics)
                 )
             case .expr(let e):

@@ -346,8 +346,8 @@ private struct GenericFnSubstitutor {
                             body: substBlock(l.body)
                         )
                     )
-                case .deferStmt(let onErr, let isAsync, let db):
-                    .deferStmt(onError: onErr, isAsync: isAsync, body: substBlock(db))
+                case .deferStmt(let onErr, let errB, let db):
+                    .deferStmt(onError: onErr, errorBinding: errB, body: substBlock(db))
                 default: stmt
             }
         }

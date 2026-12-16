@@ -13,31 +13,20 @@ extension Checker {
             ctx.concurrentOuterMutable = savedConcurrentMutable
             ctx.inUnsafeBlock = savedInUnsafe
         }
-        var localDefers: [(onError: Bool, isAsync: Bool, body: BlockExpr)] = []
+        var localDefers: [(onError: Bool, errorBinding: String?, body: BlockExpr)] = []
         for stmt in block.statements {
-            if case .deferStmt(let onError, let isAsync, let body) = stmt {
-                if isAsync {
-                    let allowedAsync: Bool =
-                        switch ctx.detachedCode?.kind {
-                            case .taskBody?, .asyncLet?: true
-                            case .closure?: false
-                            case nil: ctx.isAsync || ctx.fnName == testFunctionName
-                        }
-                    if !allowedAsync {
-                        ctx.error("'async defer' can only be used inside an 'async' function")
-                    }
-                }
+            if case .deferStmt(let onError, let errorBinding, let body) = stmt {
                 if onError {
                     var errCtx = ctx
                     errCtx.diagnostics = []
                     errCtx.activeDeferBlocks = []
-                    checkDeferBody(body, isAsync: isAsync, ctx: &errCtx)
+                    checkDeferBody(body, errorBinding: errorBinding, ctx: &errCtx)
                     ctx.diagnostics.append(contentsOf: errCtx.diagnostics)
                     ctx.resolvedCallees.formUnion(errCtx.resolvedCallees)
                     ctx.resolvedUnguardedCallees.formUnion(errCtx.resolvedUnguardedCallees)
                 }
-                localDefers.append((onError, isAsync, body))
-                ctx.activeDeferBlocks.append((onError, isAsync, body))
+                localDefers.append((onError, errorBinding, body))
+                ctx.activeDeferBlocks.append((onError, errorBinding, body))
             } else {
                 checkStmt(stmt, ctx: &ctx)
             }
@@ -51,16 +40,9 @@ extension Checker {
         }
         ctx.activeDeferBlocks.removeLast(ctx.activeDeferBlocks.count - savedDeferCount)
         for entry in localDefers.reversed() where !entry.onError {
-            checkDeferBody(entry.body, isAsync: entry.isAsync, ctx: &ctx)
+            checkDeferBody(entry.body, errorBinding: entry.errorBinding, ctx: &ctx)
         }
         return result
-    }
-
-    private static func checkDeferBody(_ body: BlockExpr, isAsync: Bool, ctx: inout FunctionContext) {
-        let savedDeferMode = ctx.deferMode
-        ctx.deferMode = isAsync ? .async : .sync
-        _ = checkBlock(body, ctx: &ctx)
-        ctx.deferMode = savedDeferMode
     }
 
     static func verifyLinearExitSafety(
@@ -78,7 +60,7 @@ extension Checker {
             sim.consumedLinear.insert(returningName)
         }
         for entry in ctx.activeDeferBlocks.reversed() where !entry.onError || isErrorExit {
-            checkDeferBody(entry.body, isAsync: entry.isAsync, ctx: &sim)
+            checkDeferBody(entry.body, errorBinding: entry.errorBinding, ctx: &sim)
         }
         let exitKind = isErrorExit ? "throw" : "early return"
         for leaked in sim.unconsumedLinear.sorted() {
@@ -147,35 +129,26 @@ extension Checker {
                 checkIndexAssign(target: target, idx: idx, val: val, ctx: &ctx)
 
             case .returnStmt(let expr):
+                if ctx.deferDepth > 0 {
+                    ctx.error("'return' cannot transfer control out of a 'defer' block")
+                }
                 checkReturnStmt(expr, ctx: &ctx)
             case .throwStmt(let expr):
+                if ctx.deferDepth > 0, ctx.catchDepth == 0 {
+                    ctx.error("'throw' cannot exit a 'defer' block (handle errors inside 'do { ... } catch')")
+                }
                 checkThrowStmt(expr, ctx: &ctx)
 
             case .breakStmt, .continueStmt:
-                break
-
-            case .forRange(let loop):
-                _ = checkExpr(loop.start, ctx: &ctx)
-                if checkExpr(loop.end, ctx: &ctx).isSecret {
-                    ctx.error("secret value cannot control loop bound (timing side-channel)")
+                if ctx.deferDepth > 0, ctx.loopDepthInDefer == 0 {
+                    ctx.error("'break' / 'continue' cannot transfer control out of a 'defer' block")
                 }
-                ctx.env[loop.binding] = .usize
-                checkLoopBodyLinearSafety(loop.body, ctx: &ctx)
 
-            case .forIn(let loop):
-                checkForInStmt(loop, ctx: &ctx)
+            case .forRange, .forIn, .forCond:
+                checkForLoopInStmt(stmt, ctx: &ctx)
 
-            case .forCond(let loop):
-                if ctx.policy >= .safe, !ctx.allowsDiv, loop.limit == nil {
-                    ctx.error("conditional 'for' loop requires a 'limit <expr>' termination bound (or 'effects div')")
-                }
-                if checkExpr(loop.cond, ctx: &ctx).isSecret {
-                    ctx.error("secret value cannot control conditional loop (timing side-channel)")
-                }
-                checkLoopBodyLinearSafety(loop.body, loopCond: loop.cond, ctx: &ctx)
-
-            case .deferStmt(_, let isAsync, let body):
-                checkDeferBody(body, isAsync: isAsync, ctx: &ctx)
+            case .deferStmt(_, let errorBinding, let body):
+                checkDeferBody(body, errorBinding: errorBinding, ctx: &ctx)
 
             case .expr(let expr):
                 checkExpressionStatement(expr, ctx: &ctx)
@@ -196,10 +169,6 @@ extension Checker {
     }
 
     private static func validateAsyncLetContext(ctx: inout FunctionContext) {
-        if ctx.deferMode == .sync {
-            ctx.error("'async let' inside a 'defer' block requires 'async defer'")
-            return
-        }
         let inDetachedAsync = ctx.detachedCode?.kind == .taskBody || ctx.detachedCode?.kind == .asyncLet
         if !ctx.isAsync, ctx.fnName != testFunctionName, !inDetachedAsync {
             ctx.error("'async let' can only be used inside an 'async' function")
@@ -339,6 +308,9 @@ extension Checker {
             case .awaitExpr(let inner):
                 return checkAwait(inner, ctx: &ctx)
             case .tryExpr(let inner):
+                if ctx.deferDepth > 0, ctx.catchDepth == 0 {
+                    ctx.error("'try' cannot propagate errors out of a 'defer' block (handle inside 'do { ... } catch')")
+                }
                 let prevTry = ctx.inTry
                 ctx.inTry = true
                 let res = checkExpr(inner, ctx: &ctx)

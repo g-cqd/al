@@ -294,6 +294,18 @@ extension Checker {
                         }
                     )
                 )
+            case .actorDecl(let a):
+                return .actorDecl(
+                    ActorDecl(
+                        isPublic: a.isPublic,
+                        isGlobal: a.isGlobal,
+                        name: a.name,
+                        genericParams: a.genericParams,
+                        conformances: a.conformances,
+                        fields: a.fields,
+                        methods: a.methods.map { rewriteFnAutoRelease($0, enclosingType: a.name, ctx: ctx) }
+                    )
+                )
             case .testDecl(let t):
                 return .testDecl(rewriteTestAutoRelease(t, ctx: ctx))
             case .suiteDecl(let suite):
@@ -419,6 +431,6 @@ extension Checker {
             args: []
         )
         let trailing: Expr = isAsync ? .awaitExpr(call) : call
-        return .deferStmt(onError: false, isAsync: isAsync, body: BlockExpr(statements: [], trailingExpr: trailing))
+        return .deferStmt(onError: false, errorBinding: nil, body: BlockExpr(statements: [], trailingExpr: trailing))
     }
 }

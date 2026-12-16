@@ -159,9 +159,12 @@ extension LLVMEmitter {
             case .forCond(let loop):
                 emitForCond(loop, retType: retType, into: &ir)
 
-            case .deferStmt(let onError, _, let body):
+            case .deferStmt(let onError, let errorBinding, let body):
                 if !ir.deferScopes.isEmpty {
-                    ir.deferScopes[ir.deferScopes.count - 1].append(DeferEntry(onError: onError, body: body))
+                    ir.deferScopes[ir.deferScopes.count - 1]
+                        .append(
+                            DeferEntry(onError: onError, errorBinding: errorBinding, body: body)
+                        )
                 }
 
             case .expr(let expr):
@@ -169,6 +172,8 @@ extension LLVMEmitter {
                     emitIfStmt(cond: cond, thenB: thenB, elseB: elseB, retType: retType, into: &ir)
                 } else if case .doCatch(let body, let binding, let catchBody) = expr {
                     _ = emitDoCatch(body: body, errorBinding: binding, catchBody: catchBody, hint: .void, into: &ir)
+                } else if case .switchExpr = expr {
+                    _ = emitExpr(expr, hint: .void, into: &ir)
                 } else {
                     _ = emitExpr(expr, hint: retType, into: &ir)
                 }

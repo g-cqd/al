@@ -9,6 +9,7 @@ extension Checker {
         var shadowedNil: Bool = false
         var enclosing: String?
         var fnRetOpt: String?
+        var activeErrOpt: String? = "__AlOpt_i32"
     }
 
     private static func rewriteTestOptionalBody(_ t: TestDecl, tables: inout OptionalRewriteTables) -> TestDecl {
@@ -31,31 +32,11 @@ extension Checker {
             case .structDecl(let s) where s.genericParams.isEmpty:
                 return .structDecl(rewriteStructOptionalBodies(s, tables: &tables))
             case .enumDecl(let e) where e.genericParams.isEmpty:
-                return .enumDecl(
-                    EnumDecl(
-                        isPublic: e.isPublic,
-                        isLinear: e.isLinear,
-                        isPacked: e.isPacked,
-                        name: e.name,
-                        genericParams: e.genericParams,
-                        rawType: e.rawType,
-                        cases: e.cases,
-                        methods: e.methods.map { rewriteFnOptionalBody($0, enclosing: e.name, tables: &tables) }
-                    )
-                )
+                return .enumDecl(rewriteEnumOptionalBodies(e, tables: &tables))
             case .extendDecl(let ext) where ext.genericParams.isEmpty:
-                return .extendDecl(
-                    ExtendDecl(
-                        targetTypeName: ext.targetTypeName,
-                        genericParams: ext.genericParams,
-                        isolation: ext.isolation,
-                        conformances: ext.conformances,
-                        whereConstraints: ext.whereConstraints,
-                        methods: ext.methods.map {
-                            rewriteFnOptionalBody($0, enclosing: ext.targetTypeName, tables: &tables)
-                        }
-                    )
-                )
+                return .extendDecl(rewriteExtendOptionalBodies(ext, tables: &tables))
+            case .actorDecl(let a) where a.genericParams.isEmpty:
+                return .actorDecl(rewriteActorOptionalBodies(a, tables: &tables))
             case .testDecl(let t):
                 return .testDecl(rewriteTestOptionalBody(t, tables: &tables))
             case .suiteDecl(let suite):
@@ -95,9 +76,16 @@ extension Checker {
         tables: inout OptionalRewriteTables
     ) -> FunctionDecl {
         guard !fn.isNative, fn.genericParams.isEmpty else { return fn }
+        let fnErrOpt: String? =
+            if fn.isThrows {
+                "__AlOpt_\(mangleOptionalType(fn.thrownType ?? .named(name: "i32", args: [])))"
+            } else {
+                "__AlOpt_i32"
+            }
         var scope = OptionalBodyScope(
             enclosing: enclosing,
-            fnRetOpt: optEnumName(of: fn.returnType, known: tables.optEnumsByName)
+            fnRetOpt: optEnumName(of: fn.returnType, known: tables.optEnumsByName),
+            activeErrOpt: fnErrOpt
         )
         if let enc = enclosing { scope.varTypeName["self"] = enc }
         for p in fn.params {
@@ -241,6 +229,14 @@ extension Checker {
                         body: rewriteOptBlock(l.body, expectedOpt: nil, scope: &scope, tables: &tables)
                     )
                 )
+            case .deferStmt(let onErr, let errBinding, let body):
+                let savedScope = scope
+                if let errBinding, let errOpt = scope.activeErrOpt, tables.optEnumsByName[errOpt] != nil {
+                    scope.varOpt[errBinding] = errOpt
+                }
+                let rewritten = rewriteOptBlock(body, expectedOpt: nil, scope: &scope, tables: &tables)
+                scope = savedScope
+                return .deferStmt(onError: onErr, errorBinding: errBinding, body: rewritten)
             case .expr(let e):
                 return .expr(rewriteOptExpr(e, expectedOpt: nil, scope: scope, tables: &tables))
             default:

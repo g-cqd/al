@@ -131,8 +131,8 @@ enum ComptimeFolder {
                         )
                     )
                 ]
-            case .deferStmt(let onErr, let isAsync, let b):
-                return [.deferStmt(onError: onErr, isAsync: isAsync, body: foldBlock(b, constMethods: constMethods))]
+            case .deferStmt(let onErr, let errB, let b):
+                return [.deferStmt(onError: onErr, errorBinding: errB, body: foldBlock(b, constMethods: constMethods))]
             case .throwStmt(let e):
                 return [.throwStmt(foldExpr(e, constMethods: constMethods))]
             case .expr(let expr):

@@ -264,10 +264,10 @@ extension Checker {
                     body: body
                 )
                 return .forIn(fi)
-            case .deferStmt(let onErr, let isAsync, let body):
+            case .deferStmt(let onErr, let errB, let body):
                 return .deferStmt(
                     onError: onErr,
-                    isAsync: isAsync,
+                    errorBinding: errB,
                     body: rewriteOverloadBlock(body, ctx: ctx, returnType: nil)
                 )
             case .expr(let e):

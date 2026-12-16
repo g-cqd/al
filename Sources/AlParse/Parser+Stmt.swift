@@ -18,7 +18,7 @@ extension Parser {
                 }
                 return .returnStmt(try parseExpr())
             case .kwDefer:
-                return try parseDeferStmt(isAsync: false)
+                return try parseDeferStmt()
             case .kwFor:
                 return try parseForStmt()
             default:
@@ -29,10 +29,6 @@ extension Parser {
                 if isIdent("async"), peek().kind == .kwLet {
                     advance()
                     return try parseAsyncLetStmt()
-                }
-                if isIdent("async"), peek().kind == .kwDefer {
-                    advance()
-                    return try parseDeferStmt(isAsync: true)
                 }
                 if isIdent("ghost"), peek().kind == .kwLet || peek().kind == .kwVar {
                     advance()
@@ -139,7 +135,7 @@ extension Parser {
         return .binary(binOp, lhs, rhs)
     }
 
-    private mutating func parseDeferStmt(isAsync: Bool) throws(ParseError) -> Stmt {
+    private mutating func parseDeferStmt() throws(ParseError) -> Stmt {
         advance()
         var onErr = isIdent("on_err") || isIdent("on_error")
         if onErr {
@@ -150,7 +146,30 @@ extension Parser {
             if onErr { advance() }
             try expect(.rParen, "')'")
         }
-        return .deferStmt(onError: onErr, isAsync: isAsync, body: try parseBlock())
+        let blockNode = syntaxBuilder.beginNode(.block, startToken: cursor)
+        try expect(.lBrace, "'{'")
+        var errBinding: String? = nil
+        if current.kind == .ident, peek().kind == .kwIn {
+            errBinding = text(advance())
+            advance()
+        }
+        var stmts: [Stmt] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            stmts.append(try parseStmt())
+            try endStatement()
+        }
+        try expect(.rBrace, "'}'")
+        syntaxBuilder.endNode(blockNode, endTokenExclusive: cursor)
+        var trailing: Expr?
+        if let last = stmts.last, case .expr(let t) = last {
+            stmts.removeLast()
+            trailing = t
+        }
+        return .deferStmt(
+            onError: onErr,
+            errorBinding: errBinding,
+            body: BlockExpr(statements: stmts, trailingExpr: trailing)
+        )
     }
 
     private mutating func parseAsyncLetStmt() throws(ParseError) -> Stmt {

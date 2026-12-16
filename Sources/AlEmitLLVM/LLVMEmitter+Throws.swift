@@ -17,7 +17,7 @@ extension LLVMEmitter {
     }
 
     enum DeferAction {
-        case block(BlockExpr)
+        case block(errorBinding: String?, body: BlockExpr)
         case mutexUnlock(ptr: String)
         case actorReacquire(descriptor: ActorLockDescriptor, savedDepth: String)
     }
@@ -26,9 +26,9 @@ extension LLVMEmitter {
         let onError: Bool
         let action: DeferAction
 
-        init(onError: Bool, body: BlockExpr) {
+        init(onError: Bool, errorBinding: String? = nil, body: BlockExpr) {
             self.onError = onError
-            self.action = .block(body)
+            self.action = .block(errorBinding: errorBinding, body: body)
         }
 
         init(mutexUnlockPtr: String) {
@@ -88,11 +88,17 @@ extension LLVMEmitter {
 
     static func emitThrowValue(errVal: String, errType: AlType, into ir: inout IRBuilder) {
         if let target = ir.catchTargets.last {
-            emitActiveDefers(fromDepth: target.deferDepth, isErrorPath: true, retType: ir.currentReturnType, into: &ir)
+            let coercedForDefer = coerceValue(errVal, from: errType, to: target.errType, into: &ir)
+            emitActiveDefers(
+                fromDepth: target.deferDepth,
+                isErrorPath: true,
+                retType: ir.currentReturnType,
+                thrownErr: (val: coercedForDefer, type: target.errType),
+                into: &ir
+            )
             if let slot = target.errSlot {
-                let coercedErr = coerceValue(errVal, from: errType, to: target.errType, into: &ir)
                 let errIR = llvmType(target.errType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-                ir.emit("store \(errIR) \(coercedErr), ptr \(slot)")
+                ir.emit("store \(errIR) \(coercedForDefer), ptr \(slot)")
             }
             ir.emitTerminator("br label %\(target.catchLabel)")
             return
@@ -100,7 +106,14 @@ extension LLVMEmitter {
 
         let fnRet = ir.currentReturnType
         let thrownTy = ir.currentThrownType ?? errType
-        emitActiveDefers(fromDepth: 0, isErrorPath: true, retType: fnRet, into: &ir)
+        let coercedErr = coerceValue(errVal, from: errType, to: thrownTy, into: &ir)
+        emitActiveDefers(
+            fromDepth: 0,
+            isErrorPath: true,
+            retType: fnRet,
+            thrownErr: (val: coercedErr, type: thrownTy),
+            into: &ir
+        )
         emitFunctionEpilogueGuards(into: &ir)
 
         let aggIR = throwingReturnIRType(
@@ -110,7 +123,6 @@ extension LLVMEmitter {
             enumLayouts: ir.enumLayouts
         )
         let errIR = llvmType(thrownTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-        let coercedErr = coerceValue(errVal, from: errType, to: thrownTy, into: &ir)
         let r1 = ir.fresh("err_r1")
         let r2 = ir.fresh("err_r2")
         ir.emit("\(r1) = insertvalue \(aggIR) zeroinitializer, i8 1, 0")
@@ -227,10 +239,49 @@ extension LLVMEmitter {
         return out
     }
 
-    static func emitDeferEntry(_ entry: DeferEntry, retType: AlType, into ir: inout IRBuilder) {
+    private static func emitDeferOptionalErrorSlot(
+        thrownErr: (val: String, type: AlType)?,
+        into ir: inout IRBuilder
+    ) -> LocalSlot? {
+        let baseErrTy: AlType = thrownErr?.type ?? ir.catchTargets.last?.errType ?? ir.currentThrownType ?? .i32
+        let optName = Checker.optionalEnumNameForAlType(baseErrTy)
+        guard let layout = ir.enumLayouts[optName] else { return nil }
+        let slot = ir.fresh("defer_err")
+        ir.emit("\(slot) = alloca %enum.\(optName), align 8")
+        ir.emit("store %enum.\(optName) zeroinitializer, ptr \(slot)")
+        if let thrownErr, let someCase = layout.case("some") {
+            let tagPtr = ir.fresh("defer_etp")
+            ir.emit("\(tagPtr) = getelementptr inbounds %enum.\(optName), ptr \(slot), i32 0, i32 0")
+            ir.emit("store i8 \(someCase.tag), ptr \(tagPtr)")
+            if let payloadTy = someCase.payloadType {
+                let coerced = coerceValue(thrownErr.val, from: thrownErr.type, to: payloadTy, into: &ir)
+                let pIR = llvmType(payloadTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+                let payPtr = ir.fresh("defer_epp")
+                ir.emit("\(payPtr) = getelementptr inbounds %enum.\(optName), ptr \(slot), i32 0, i32 1")
+                ir.emit("store \(pIR) \(coerced), ptr \(payPtr)")
+            }
+        } else if let noneCase = layout.case("none") {
+            let tagPtr = ir.fresh("defer_etp")
+            ir.emit("\(tagPtr) = getelementptr inbounds %enum.\(optName), ptr \(slot), i32 0, i32 0")
+            ir.emit("store i8 \(noneCase.tag), ptr \(tagPtr)")
+        }
+        return LocalSlot(irName: slot, type: .enumType(optName), isPointer: true, lenName: nil)
+    }
+
+    static func emitDeferEntry(
+        _ entry: DeferEntry,
+        retType: AlType,
+        thrownErr: (val: String, type: AlType)? = nil,
+        into ir: inout IRBuilder
+    ) {
         switch entry.action {
-            case .block(let body):
+            case .block(let errorBinding, let body):
+                let savedLocals = ir.locals
+                if let errorBinding, let errSlot = emitDeferOptionalErrorSlot(thrownErr: thrownErr, into: &ir) {
+                    ir.locals[errorBinding] = errSlot
+                }
                 _ = emitBlock(body, targetType: .void, fnReturnType: retType, into: &ir)
+                ir.locals = savedLocals
             case .mutexUnlock(let lockPtr):
                 emitMutexUnlockIR(lockPtr: lockPtr, into: &ir)
             case .actorReacquire(let descriptor, let savedDepth):
@@ -247,6 +298,7 @@ extension LLVMEmitter {
         fromDepth: Int,
         isErrorPath: Bool,
         retType: AlType,
+        thrownErr: (val: String, type: AlType)? = nil,
         into ir: inout IRBuilder
     ) {
         emitActiveAsyncLetJoins(fromDepth: fromDepth, into: &ir)
@@ -256,7 +308,7 @@ extension LLVMEmitter {
         ir.deferScopes = Array(saved[..<start])
         for scope in toRun.reversed() {
             for entry in scope.reversed() where !entry.onError || isErrorPath {
-                emitDeferEntry(entry, retType: retType, into: &ir)
+                emitDeferEntry(entry, retType: retType, thrownErr: isErrorPath ? thrownErr : nil, into: &ir)
             }
         }
         ir.deferScopes = saved

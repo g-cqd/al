@@ -452,10 +452,10 @@ extension Checker {
                 )
             case .forIn(let fi):
                 desugarForIn(fi, env: &env, ctx: &ctx, into: &out)
-            case .deferStmt(let onErr, let isAsync, let body):
+            case .deferStmt(let onErr, let errB, let body):
                 var dEnv = env
                 out.append(
-                    .deferStmt(onError: onErr, isAsync: isAsync, body: rewriteBlockSugar(body, env: &dEnv, ctx: &ctx))
+                    .deferStmt(onError: onErr, errorBinding: errB, body: rewriteBlockSugar(body, env: &dEnv, ctx: &ctx))
                 )
             case .expr(let e):
                 let re = rewriteExprSugar(e, env: env, ctx: &ctx)

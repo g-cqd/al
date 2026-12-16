@@ -17,9 +17,6 @@ extension Checker {
     static func checkAwait(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
         // A task body may wait whatever function it is written in; any other closure is called by a function
         // that does not expect to be suspended. A test is the root of its own program.
-        if ctx.deferMode == .sync {
-            ctx.error("'await' inside a 'defer' block requires 'async defer'")
-        }
         switch ctx.detachedCode?.kind {
             case .taskBody?, .asyncLet?: break
             case .closure?:

@@ -96,6 +96,6 @@ public enum Stmt: Sendable, Equatable {
     case forRange(ForRangeStmt)
     case forIn(ForInStmt)
     case forCond(ForCondStmt)
-    case deferStmt(onError: Bool, isAsync: Bool = false, body: BlockExpr)
+    case deferStmt(onError: Bool, errorBinding: String? = nil, body: BlockExpr)
     case expr(Expr)
 }

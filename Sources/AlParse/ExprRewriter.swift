@@ -137,8 +137,8 @@ public struct ExprRewriter {
                         body: block(l.body)
                     )
                 )
-            case .deferStmt(let onError, let isAsync, let b):
-                return .deferStmt(onError: onError, isAsync: isAsync, body: block(b))
+            case .deferStmt(let onError, let errBinding, let b):
+                return .deferStmt(onError: onError, errorBinding: errBinding, body: block(b))
             case .expr(let e): return .expr(expr(e))
         }
     }

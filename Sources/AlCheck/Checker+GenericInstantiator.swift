@@ -181,8 +181,8 @@ struct GenericInstantiator {
                         body: substBlock(fc.body)
                     )
                 )
-            case .deferStmt(let onErr, let isAsync, let b):
-                return .deferStmt(onError: onErr, isAsync: isAsync, body: substBlock(b))
+            case .deferStmt(let onErr, let errB, let b):
+                return .deferStmt(onError: onErr, errorBinding: errB, body: substBlock(b))
             case .throwStmt(let e):
                 return .throwStmt(substExpr(e))
             case .expr(let v):
