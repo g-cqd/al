@@ -139,6 +139,24 @@ pub struct ObjCRuntime {
         ObjCObject.fromRaw(ObjC.nsstring(text))
     }
 
+    /// Acquires the system default Metal GPU device (`MTLCreateSystemDefaultDevice`, `effects unsafe`).
+    pub fun metalDevice() -> ObjCObject spec { effects unsafe } {
+        ObjCObject.fromRaw(ObjC.metalDevice())
+    }
+
+    /// Attaches the synchronous live-resize AppKit window delegate (`effects unsafe`).
+    pub fun attachResizeDelegate(_ window: ObjCObject) -> ObjCObject spec { effects unsafe } {
+        if window.isNull() { return ObjCObject.null() }
+        ObjCObject.fromRaw(ObjC.attachResizeDelegate(window.rawAddress()))
+    }
+
+    /// Dispatches an AppKit `NSEvent` while invoking `onResize` synchronously during live resize (`effects unsafe`).
+    pub fun sendEventWithResize(_ app: ObjCObject, _ event: ObjCObject, _ onResize: () -> void)
+    spec { effects unsafe } {
+        if app.isNull() || event.isNull() { return }
+        ObjC.sendEventWithResize(app.rawAddress(), event.rawAddress(), onResize)
+    }
+
     private fun resolveMethod(_ cls: u64, selector: Str, isClassMethod: bool) -> u64 spec { effects unsafe } {
         if cls == 0 { return 0 }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
