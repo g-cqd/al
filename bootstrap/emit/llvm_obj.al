@@ -91,16 +91,30 @@ pub struct LlvmObjOps {
         true
     }
 
+    /// An owned (`consuming` / `move self`, aux bit `0x8000`) receiver is the callee's own copy: bind it to a writable slot.
+    private fun bindOwnedReceiver(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pn: u32, pVal: LlvmVal, ownerToken: u32,
+        mut lvars: Span<u64>, mut ir: Span<u64>, mut bst: Span<u32>
+    ) -> bool {
+        let aux: u32 = AstArena.nodeAux(ast, pn)
+        if (aux & 3) != 2 || (aux & 0x8000) == 0 { return false }
+        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, pVal.ty)
+        LlvmBuilder.store(mut ir, mut bst, pVal, into: slot, ty: pVal.ty)
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), slot, valueType: pVal.ty, ownerToken: ownerToken, mut lvars, mut bst)
+        true
+    }
+
     /// Binds function parameter `pn` at index `paramIdx` into `lvars` (using address-slot binding for `mut` scalar params).
     pub fun bindFunctionParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, mut lvars: Span<u64>, mut bst: Span<u32>
+        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, mut lvars: Span<u64>, mut ir: Span<u64>, mut bst: Span<u32>
     ) {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         let pVal: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: paramIdx, pty)
         if paux == 1 && pty.id == 6 && LlvmObjOps.bindMutScalarParam(src, tokens, ast, syms, pn: pn, pVal: pVal, mut lvars, mut bst) { return }
         if LlvmObjOps.bindFnPtrParam(src, tokens, ast, syms, pn: pn, pVal: pVal, mut lvars, mut bst) { return }
         let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
+        if LlvmObjOps.bindOwnedReceiver(src, tokens, ast, pn: pn, pVal: pVal, ownerToken: pOtok, mut lvars, mut ir, mut bst) { return }
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, mut lvars, mut bst)
         if pOtok != 0xFFFF_FFFF && (pOtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[pOtok as usize], 0x63696D6F7441, len: 6) {
             let aw: u32 = LlvmObjOps.atomicWidthCode(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)

@@ -1,5 +1,6 @@
 /// Pure-`al` self-host verification of Family 1 Slice P2: `static fun`, `mutating fun`, `consuming fun`,
-/// implicit borrowing `self`, `inout` / `consuming` / `borrowing` parameters, and `inout x` / `consume x`.
+/// implicit borrowing `self`, `inout` / `consuming` / `borrowing` parameters, `inout x` / `consume x`,
+/// computed properties (`get` / `set` / `newValue`, `static var`), and `Self`.
 mod bootstrap.tests.sh25_family1_syntax
 
 pub struct Counter {
@@ -36,6 +37,34 @@ pub enum Phase {
     pub fun isActive() -> bool { self == Phase.running }
 
     pub static fun initial() -> Phase { Phase.idle }
+
+    pub mutating fun start() { self = Self.running }
+
+    pub var isIdle: bool { self == Phase.idle }
+}
+
+pub struct Temperature {
+    pub var celsius: i64
+
+    pub static var freezing: i64 { 32 }
+
+    pub static fun boiling() -> Self { Self(celsius: 100) }
+
+    pub var fahrenheit: i64 {
+        get { self.celsius *% 9 / 5 +% 32 }
+        set { self.celsius = (newValue -% Self.freezing) *% 5 / 9 }
+    }
+
+    pub var kelvin: i64 { self.celsius +% 273 }
+
+    pub var doubled: i64 {
+        get { self.celsius *% 2 }
+        set(value) { self.celsius = value / 2 }
+    }
+
+    pub mutating fun warm() { self.fahrenheit = self.fahrenheit +% 18 }
+
+    pub consuming fun cooled(by delta: i64) -> i64 { self.celsius -% delta }
 }
 
 pub fun addInto(_ target: inout i64, _ delta: i64) { target = target +% delta }
@@ -74,5 +103,26 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
         let d: Counter = Counter.make(start: 9)
         expect(d.finish() == 9)
         expect(Counter.zero().discard() == 7)
+    }
+
+    test "enum mutating fun writes 'self' back through the receiver and reads computed properties" {
+        var p: Phase = Phase.initial()
+        expect(p.isIdle)
+        p.start()
+        expect(p.isActive() && !p.isIdle)
+    }
+
+    test "computed get/set/newValue, static var, Self, compound assignment and consuming receivers" {
+        var t: Temperature = Temperature.boiling()
+        expect(t.fahrenheit == 212 && t.kelvin == 373 && Temperature.freezing == 32)
+        t.fahrenheit = 32
+        expect(t.celsius == 0)
+        t.doubled = 40
+        expect(t.celsius == 20 && t.doubled == 40)
+        t.doubled += 10
+        expect(t.celsius == 25)
+        t.warm()
+        expect(t.celsius == 35)
+        expect(t.cooled(by: 5) == 30)
     }
 }

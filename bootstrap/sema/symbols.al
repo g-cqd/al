@@ -835,6 +835,7 @@ pub struct SemaTable {
             return
         }
         SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, mut syms, mut symbolState)
+        SemaTable.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, mut syms)
         if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
             let rt: u32 = AstArena.nodeToken(ast, meta[5])
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
@@ -1444,6 +1445,30 @@ pub struct SemaTable {
         if stride < 10 { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
         wordIdx < syms.count && ((syms[wordIdx] >> 38) & 1) != 0
+    }
+
+    /// Marks computed-property accessors in `syms[sbase+9]`: bit 42 getter (`aux 0x4000`), bit 43 setter (`aux 0x2000`).
+    /// Accessors take no defaults, so bits 32..47 carry no default-validity data for them.
+    private fun markComputedAccessor(fAux: u32, sbase: usize, stride: usize, mut syms: Span<u64>) {
+        if stride < 10 || sbase +% 9 >= syms.count { return }
+        if (fAux & 0x4000) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 42) }
+        if (fAux & 0x2000) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 43) }
+    }
+
+    /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).
+    pub fun symbolIsComputedGetter(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> 42) & 1) != 0
+    }
+
+    /// Returns `true` iff symbol `symbolIndex` is a computed-property getter or setter (never callable as a method).
+    pub fun symbolIsComputedAccessor(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> 42) & 3) != 0
     }
 
     /// Returns `true` iff a `.name` dot-alias slot had colliding constant declarations from multiple types.

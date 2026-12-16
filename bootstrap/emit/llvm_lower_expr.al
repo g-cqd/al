@@ -12,6 +12,7 @@ use bootstrap.sema.symbols
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_obj
+use bootstrap.emit.llvm_computed
 use bootstrap.emit.llvm_rt_hdr
 use bootstrap.verify.target_facts
 
@@ -437,11 +438,11 @@ pub struct LlvmExprLower {
         let baseN: u32 = AstArena.nodeA(ast, node)
         let mtok: u32 = AstArena.nodeToken(ast, node)
         if baseN == 0 { return LlvmExprLower.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: mtok, mut ir, mut bst, mut cpool) }
-        let btok: u32 = AstArena.nodeToken(ast, baseN)
-        if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: btok) {
+        let btok: u32 = LlvmExprLower.resolveSelfType(src, tokens, bst, tok: AstArena.nodeToken(ast, baseN))
+        if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: baseN, nameToken: AstArena.nodeToken(ast, baseN)) {
             let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: btok, nameToken: mtok))
             if es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 { return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64) }
-            if es != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, es) {
+            if LlvmExprLower.isZeroArgTypeValue(syms, es) {
                 return LlvmExprLower.lowerConstCall(syms, ownerToken: btok, nameToken: mtok, symIdx: es, mut ir, mut bst, mut cpool)
             }
             if es != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, es) & 0xE0) == 0 {
@@ -449,7 +450,40 @@ pub struct LlvmExprLower {
             }
         }
         let base: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, baseN, mut ir, mut bst, mut cpool)
+        let computed: LlvmVal = LlvmExprLower.tryLowerComputedGet(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, mtok: mtok, mut ir, mut bst, mut cpool)
+        if computed.ty.id != 0 { return computed }
         LlvmExprLower.lowerMemberValue(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, mut ir, mut bst)
+    }
+
+    /// `Type.name` evaluated by a 0-argument call: a `static let` constant or a `static var` computed getter.
+    private fun isZeroArgTypeValue(_ syms: Span<u64>, _ es: u32) -> bool {
+        if es == 0xFFFF_FFFF { return false }
+        SemaTable.symbolIsConstant(syms, es) || (SemaTable.symbolIsComputedGetter(syms, es) && SemaTable.symbolParameterCount(syms, es) == 0)
+    }
+
+    /// Bases whose members are built in (`LlvmTy`/`LlvmOp`/`LlvmVal` values and spans), never computed properties.
+    private fun isBuiltinMemberBase(_ id: u32) -> bool { id == 10 || id == 11 || id == 12 || LlvmExprLower.isSpanType(id) }
+
+    /// Lowers `x.name` to the computed getter `Owner__name(x)` when `name` is a computed property of `x`'s type.
+    private fun tryLowerComputedGet(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        _ base: LlvmVal, baseN: u32, mtok: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> LlvmVal {
+        let none: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        if LlvmExprLower.isBuiltinMemberBase(base.ty.id) { return none }
+        let otok: u32 = AstArena.nodeKind(ast, baseN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst) : 0xFFFF_FFFF
+        let key: u64 = otok != 0xFFFF_FFFF
+            ? SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok)
+            : SemaTable.qualHashFromPrefix(LlvmExprLower.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0), src, tokens, nameToken: mtok)
+        let sym: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: key)
+        if sym == 0xFFFF_FFFF { return none }
+        LlvmComputedOps.emitGetter(mut ir, mut bst, mut cpool, syms, sym: sym, key: key, recv: base)
+    }
+
+    /// Resolves the `Self` type token to the enclosing type's name token (`bst[28]`); other tokens are returned as is.
+    private fun resolveSelfType(_ src: Span<u8>, _ tokens: Span<u64>, _ bst: Span<u32>, tok: u32) -> u32 {
+        let isSelf: bool = (tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6553, len: 4)
+        (isSelf && bst.count >= 29 && bst[28] != 0xFFFF_FFFF) ? bst[28] : tok
     }
 
     private fun isSpanType(_ id: u32) -> bool { (id >= 7 && id <= 9) || id == 23 || id == 24 }
@@ -520,7 +554,7 @@ pub struct LlvmExprLower {
         let inner: u32 = AstArena.nodeA(ast, recvN)
         let ik: u32 = AstArena.nodeKind(ast, inner)
         let itok: u32 = AstArena.nodeToken(ast, inner)
-        if ik == AstKind.ident() && LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) { return itok }
+        if ik == AstKind.ident() && LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) { return LlvmExprLower.resolveSelfType(src, tokens, bst, tok: itok) }
         if ik != AstKind.member() || depth >= 8 { return 0xFFFF_FFFF }
         let innerO: u32 = LlvmExprLower.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: inner, depth: depth +% 1)
         if innerO == 0xFFFF_FFFF { return 0xFFFF_FFFF }
@@ -536,7 +570,7 @@ pub struct LlvmExprLower {
             if co != 0xFFFF_FFFF { return co }
         }
         let btok: u32 = AstArena.nodeToken(ast, recvN)
-        if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: btok) { return btok }
+        if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: btok) { return LlvmExprLower.resolveSelfType(src, tokens, bst, tok: btok) }
         let eo: u32 = LlvmExprLower.resolveEnumCaseRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
         if eo != 0xFFFF_FFFF { return eo }
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
@@ -1739,6 +1773,8 @@ pub struct LlvmExprLower {
         if LlvmExprLower.checkArityForDefaults(ast, syms, mut callMeta, mut bst) {
             return LlvmExprLower.collectCallArgsWithDefaults(src, tokens, ast, extra, syms, lvars, mut callMeta, mut argumentRegisters, mut argumentTypes, mut ir, mut bst, mut cpool)
         }
+        // Computed-property accessors are reached only through `x.name` / `x.name = v`, never called as methods.
+        if SemaTable.symbolIsComputedAccessor(syms, callMeta[0]) && bst.count >= 32 { bst[31] = bst[31] +% 1 }
         let node: u32 = callMeta[5]
         let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
         let argc: usize = AstArena.nodeAux(ast, node) as usize

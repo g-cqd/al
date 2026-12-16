@@ -124,13 +124,13 @@ pub struct LlvmBinEmit {
 
     private fun bindOnePackedParam(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        pn: u32, idx: usize, ownerToken: u32, mut packed: Span<u64>, mut lvars: Span<u64>, mut bst: Span<u32>
+        pn: u32, idx: usize, ownerToken: u32, mut packed: Span<u64>, mut lvars: Span<u64>, mut ir: Span<u64>, mut bst: Span<u32>
     ) {
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, pn), mut bst)
         let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
         if idx < 8 { packed[0] = packed[0] | (((pty.id & 0xFF) as u64) << ((idx *% 8) as u64)) }
         else if idx < 16 { packed[1] = packed[1] | (((pty.id & 0xFF) as u64) << (((idx -% 8) *% 8) as u64)) }
-        LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut bst)
+        LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut ir, mut bst)
     }
 
     private fun packOneFunction(
@@ -158,7 +158,7 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), mut bst)
         for i in 0..pCount {
             if pOffset +% i < extra.count {
-                LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, mut packed, mut lvars, mut bst)
+                LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, mut packed, mut lvars, mut ir, mut bst)
             }
         }
         let packedLo: u64 = packed[0]

@@ -1,0 +1,65 @@
+/// Family 1 computed-property lowering (Slice P2b).
+///
+/// A getter `var name: T { ... }` is the method `Owner__name(self) -> T` (or `Owner__name() -> T` when `static`),
+/// registered first under the plain `Owner.name` key; a setter is its 2-parameter overload
+/// `Owner__name(mut self, _ newValue: T)`. Calls go through the hashed-callee encoding so both the binary and
+/// text IR paths resolve them like any other overload.
+mod bootstrap.emit.llvm_computed
+
+use bootstrap.sema.symbols
+use bootstrap.emit.llvm_ir_ty
+use bootstrap.emit.llvm_builder
+
+/// Getter / setter resolution and call emission for computed properties.
+pub struct LlvmComputedOps {
+    /// Returns the symbol index of the computed getter registered under `key`, or `0xFFFF_FFFF`.
+    pub fun getterSymbol(_ syms: Span<u64>, symbolCount: u32, key: u64) -> u32 {
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, key)
+        SemaTable.symbolIsComputedGetter(syms, s) ? s : 0xFFFF_FFFF
+    }
+
+    /// Returns the symbol key of the setter overload for the property whose owner prefix is `ownerPrefix`.
+    pub fun setterKey(_ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32) -> u64 {
+        SemaTable.overloadQualHash(src, tokens, ownerPrefix: ownerPrefix, nameToken: nameToken, pCount: 2, allLblHash: 0)
+    }
+
+    /// Emits a direct call to the function registered under symbol `key` (hashed-callee encoding).
+    pub fun hashedCall(
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>, key: u64,
+        _ args: Span<u32>, _ types: Span<u32>, argc: usize, returnType: LlvmTy
+    ) -> LlvmVal {
+        let ot: u32 = 0xFFFE_0000 | ((key & 0xFFFF) as u32)
+        let nt: u32 = ((key >> 16) & 0xFFFF_FFFF) as u32
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ot, nameToken: nt, args, types, argc: argc, returnType: returnType)
+    }
+
+    /// Calls getter `sym` (key `key`) on receiver `recv`, loading it first when it is a pointer (`mut self`, slot).
+    pub fun emitGetter(
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>, _ syms: Span<u64>, sym: u32, key: u64, recv: LlvmVal
+    ) -> LlvmVal {
+        let recvTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
+        let value: LlvmVal = recv.ty.id == 6 && recvTy.id != 6 ? LlvmBuilder.load(mut ir, mut bst, recv, recvTy) : recv
+        var ar: Span<u32> = Span<u32>(stack: 1)
+        var at: Span<u32> = Span<u32>(stack: 1)
+        ar[0] = value.reg
+        at[0] = value.ty.id
+        let rty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
+        LlvmComputedOps.hashedCall(mut ir, mut bst, mut cpool, key: key, ar, at, argc: 1, returnType: rty)
+    }
+
+    /// Calls setter `setSym` (key `setKey`) with the receiver pointer `ptr` and the new value `v`.
+    pub fun emitSetter(
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>, _ syms: Span<u64>, setSym: u32, setKey: u64,
+        ptr: LlvmVal, v: LlvmVal
+    ) {
+        let vTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, setSym, 1))
+        let nv: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, v, to: vTy)
+        var ar: Span<u32> = Span<u32>(stack: 2)
+        var at: Span<u32> = Span<u32>(stack: 2)
+        ar[0] = ptr.reg
+        at[0] = LlvmTy.pointerType().id
+        ar[1] = nv.reg
+        at[1] = nv.ty.id
+        let _r: LlvmVal = LlvmComputedOps.hashedCall(mut ir, mut bst, mut cpool, key: setKey, ar, at, argc: 2, returnType: LlvmTy.voidType())
+    }
+}

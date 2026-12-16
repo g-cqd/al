@@ -14,6 +14,7 @@ use bootstrap.emit.c11_buf
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_obj
+use bootstrap.emit.llvm_computed
 use bootstrap.emit.llvm_render
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.verify.target_facts
@@ -203,6 +204,50 @@ pub struct LlvmAstLower {
         LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectSetRange(mut ir, mut bst, curObj, fieldIndex: fidx, width: fwid, nv), into: ptrV, ty: LlvmTy.userObject())
     }
 
+    /// Lowers `x.name = v` / `x.name op= v` on a computed property to `Owner__name(&x, v)` (the setter overload).
+    /// A get-only property, or a receiver that is not a mutable place, is rejected (fail closed).
+    private fun tryLowerComputedSet(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        lhs: u32, ak: u32, v: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) -> bool {
+        let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, lhs))
+        let mtok: u32 = AstArena.nodeToken(ast, lhs)
+        let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
+        if otok == 0xFFFF_FFFF { return false }
+        let getKey: u64 = SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok)
+        let getSym: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: getKey)
+        if getSym == 0xFFFF_FFFF { return false }
+        let setKey: u64 = LlvmComputedOps.setterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: otok), nameToken: mtok)
+        let setSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], setKey)
+        let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, btok, lvars, bst)
+        let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
+        if setSym == 0xFFFF_FFFF || !isPlace || AstArena.nodeKind(ast, AstArena.nodeA(ast, lhs)) != AstKind.ident() {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return true
+        }
+        let ptr: LlvmVal = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmComputedOps.emitGetter(mut ir, mut bst, mut cpool, syms, sym: getSym, key: getKey, recv: ptr), v)
+        LlvmComputedOps.emitSetter(mut ir, mut bst, mut cpool, syms, setSym: setSym, setKey: setKey, ptr: ptr, v: nv)
+        true
+    }
+
+    /// `self` bound to an exclusive (`mutating` / `mut self`) receiver is an SSA pointer to the caller's value.
+    private fun isPointerReceiver(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, si: LlvmVal) -> bool {
+        let tok: u32 = AstArena.nodeToken(ast, lhs)
+        si.ty.id == 6 && si.reg >= 0x10000 && AstArena.nodeKind(ast, lhs) == AstKind.ident()
+            && (tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x666C6573, len: 4)
+    }
+
+    /// Lowers `self = v` / `self op= v` through a pointer receiver, storing the value's own type (enum tag or object).
+    private fun assignThroughReceiver(si: LlvmVal, ak: u32, v: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>) {
+        let ptr: LlvmVal = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        if ak == 47 {
+            LlvmBuilder.store(mut ir, mut bst, v, into: ptr, ty: v.ty)
+            return
+        }
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.binop(mut ir, mut bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(mut ir, mut bst, ptr, v.ty), v), into: ptr, ty: v.ty)
+    }
+
     private fun lowerAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>) {
         let lhs: u32 = AstArena.nodeA(ast, node)
         let ak: u32 = AstArena.nodeAux(ast, node)
@@ -214,10 +259,15 @@ pub struct LlvmAstLower {
             return
         }
         if AstArena.nodeKind(ast, lhs) == AstKind.member() {
+            if LlvmAstLower.tryLowerComputedSet(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst, mut cpool) { return }
             LlvmAstLower.lowerFieldAssign(src, tokens, ast, syms, lvars, lhs: lhs, ak: ak, v: v, mut ir, mut bst)
             return
         }
         let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
+        if LlvmAstLower.isPointerReceiver(src, tokens, ast, lhs: lhs, si: si) {
+            LlvmAstLower.assignThroughReceiver(si: si, ak: ak, v: v, mut ir, mut bst)
+            return
+        }
         let pointerV: LlvmVal = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType())
         if ak == 47 {
             LlvmBuilder.store(mut ir, mut bst, v, into: pointerV, ty: si.ty)
@@ -767,7 +817,7 @@ pub struct LlvmAstLower {
             if pOffset +% i < extra.count {
                 let pn: u32 = extra[pOffset +% i]
                 let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
-                LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: i as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut bst)
+                LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: i as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut ir, mut bst)
             }
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0

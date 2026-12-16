@@ -98,17 +98,17 @@ pub struct AstFamily1 {
         k == 34 || (k == 4 && !(i > 0 && tokenKind(tokens[i -% 1]) == 72))
     }
 
-    /// Scans a member signature, `spec { ... }`, and body starting at token `from` (the parameter list) and returns
-    /// the index of the first `self` token, or `0xFFFF_FFFF`. Stops after the body's closing brace, at a
-    /// sibling `fun`, or at the enclosing type's `}`.
-    pub fun findSelfToken(_ src: Span<u8>, _ tokens: Span<u64>, from: u32) -> u32 {
+    /// Scans a member signature, `spec { ... }`, and body starting at token `from` (the parameter list or body `{`) and
+    /// returns the index of the first identifier spelling `word` (`len` bytes), or `0xFFFF_FFFF`. Stops after the body's
+    /// closing brace, at a sibling `fun`, or at the enclosing type's `}`.
+    private fun findWordToken(_ src: Span<u8>, _ tokens: Span<u64>, from: u32, word: u64, len: usize) -> u32 {
         var depth: u32 = 0
         var inSpec: bool = false
         var i: usize = from as usize
         for i < tokens.count limit tokens.count {
             if AstFamily1.endsMemberScan(tokens, i, depth: depth) { return 0xFFFF_FFFF }
             let k: u8 = tokenKind(tokens[i])
-            if AstFamily1.isSelfWord(src, tokens[i]) { return i as u32 }
+            if AstArena.tokenIsWord(src, tokens[i], word, len: len) { return i as u32 }
             if AstFamily1.isOpenKind(k) {
                 if depth == 0 && k == 33 { inSpec = i > 0 && AstFamily1.isSpecWord(src, tokens, i -% 1) }
                 depth = depth +% 1
@@ -121,12 +121,45 @@ pub struct AstFamily1 {
         0xFFFF_FFFF
     }
 
-    /// Allocates the synthesized receiver parameter (`aux` `2` borrowing/consuming, `3` mutating).
+    /// Returns the index of the first `self` token in the member starting at `from`, or `0xFFFF_FFFF`.
+    pub fun findSelfToken(_ src: Span<u8>, _ tokens: Span<u64>, from: u32) -> u32 {
+        AstFamily1.findWordToken(src, tokens, from: from, word: 0x666C6573, len: 4)
+    }
+
+    /// Returns the index of the first implicit setter `newValue` token in the body starting at `from`, or `0xFFFF_FFFF`.
+    pub fun findNewValueToken(_ src: Span<u8>, _ tokens: Span<u64>, from: u32) -> u32 {
+        AstFamily1.findWordToken(src, tokens, from: from, word: 0x65756C615677656E, len: 8)
+    }
+
+    /// Returns `true` iff the cursor starts `[pub] [private] var name: T {` (a computed instance property):
+    /// the type must be followed by `{` on the same line, before any `=` or line break.
+    pub fun isComputedVarStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
+        var o: usize = 0
+        if tokenKind(AstArena.peek(tokens, st, o)) == 3 { o = o +% 1 }
+        if AstArena.tokenIsWord(src, AstArena.peek(tokens, st, o), 0x65746176697270, len: 7) { o = o +% 1 }
+        if tokenKind(AstArena.peek(tokens, st, o)) != 12 || tokenKind(AstArena.peek(tokens, st, o +% 2)) != 41 { return false }
+        AstFamily1.typeEndsInBrace(tokens, st, from: o +% 3)
+    }
+
+    private fun typeEndsInBrace(_ tokens: Span<u64>, _ st: Span<u32>, from: usize) -> bool {
+        for j in 0..64 {
+            let t: u64 = AstArena.peek(tokens, st, from +% j)
+            let k: u8 = tokenKind(t)
+            if k == 0 || k == 47 || (j > 0 && tokenNewline(t)) { return false }
+            if k == 33 { return j > 0 }
+        }
+        false
+    }
+
+    /// Parameter-aux bit marking an owned (`consuming` / legacy `move self`) receiver: the callee may write its copy.
+    pub fun ownedReceiverFlag() -> u32 { 0x8000 }
+
+    /// Allocates the synthesized receiver parameter (`aux` `2` borrowing, `2 | 0x8000` consuming, `3` mutating).
     /// Its name token is the first `self` reference, or the modifier keyword when the body never names `self`
     /// (a keyword can never collide with a user binding).
-    pub fun allocReceiver(mut ast: Span<u32>, mut st: Span<u32>, mode: u32, selfToken: u32, keywordToken: u32) -> u32 {
+    pub fun allocReceiver(mut ast: Span<u32>, mut st: Span<u32>, mode: u32, owned: bool, selfToken: u32, keywordToken: u32) -> u32 {
         let tok: u32 = selfToken != 0xFFFF_FFFF ? selfToken : keywordToken
-        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: mode, tok: tok, a: 0, b: tok)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? 0x8000 : 0), tok: tok, a: 0, b: tok)
     }
 
     /// Resolves the receiver to synthesize for `fun` at cursor (`(`), failing on invalid Family 1 combinations.
