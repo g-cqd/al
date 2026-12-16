@@ -305,6 +305,28 @@ declaration sits under.
 - Declaration files for intrinsics must not become a second place where signatures can disagree with the
   checker: the checker reads them, or a test compares them.
 
+### 4.1b Rules adopted from the adversarial design review (thread-6, round 26)
+
+1. A substituted constant keeps its declared type: it is a typed literal, never a bare one that the use site
+   could re-read at another width or signedness.
+2. `f32` constants are evaluated in binary32 and `f64` in binary64, operation by operation. A constant
+   expression that yields NaN or an infinity is rejected.
+3. Each constant is evaluated once and memoised (no exponential re-expansion). A private constant used in a
+   public default argument is substituted before the declaration is exported.
+4. Enum cases, `static let` and zero-argument static functions share one namespace per type: a duplicate name
+   is an error at the declaration, so `.name` has one meaning everywhere.
+5. A version comparison names its operating system and is false on every other one. It is never a bare number.
+6. Availability is enforced by the checker under every policy, `draft` included; it does not depend on the
+   prover running.
+7. A `native fun` available only above the deployment minimum is emitted as a weak import, or the loader
+   refuses to start the program on the older system.
+8. `Target` and `OS` are reserved names. The target valuation is part of the proof-cache key and of the receipt.
+9. A package states the targets it supports; all-target checking covers that list, not every target the
+   compiler knows.
+10. Examples in comments run under the `safe` policy with no file, network or process effects unless the block
+    opts in, and untrusted runs can skip those. A test asserts that the intrinsic declaration files and the
+    compiler's intrinsic tables agree one to one.
+
 ### 4.2 Open decisions (defaults in force until changed)
 
 1. Type annotation on `static let`: required on public constants, inferred on private ones.
@@ -368,8 +390,11 @@ type, no interpolation protocol, no path type and no symbol asset.
 1. Identity: `id: u32 = 0` cannot match views across frames. Structural identity, explicit identifiers, or both.
 2. Where the previous frame's geometry lives so that a frame still allocates nothing.
 3. An interpolation protocol that is safe when a spring overshoots outside 0…1.
-4. The symbol asset: its layer and identity format, and its source. SF Symbols' layer data is private and its
-   licence limits use to Apple platforms, so an own format is the safe default (user decision).
+4. The symbol asset: its layer and identity format. **Sources (user decision):** SF Symbols, SVG files, and
+   type characters including variable fonts. One internal layered-outline model has to be fed by all three.
+   OBSERVED: the font code reads `glyf` outlines only; there is no `fvar`/`gvar`/`avar` (variable-font axes
+   and deltas), no CFF, and no SVG parser. SF Symbols' layer annotations are in a private format and its
+   licence limits use to Apple platforms, so that source has to be conditional on the target (3.2).
 5. Glyph-to-glyph morphing needs a distance field per glyph during the transition, while text at rest keeps
    the exact coverage atlas.
 6. Reduced motion, interruption with preserved velocity, and return to 0% CPU once settled.
