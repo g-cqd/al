@@ -1,12 +1,14 @@
 /// Strongly-typed safe bridge over AppKit, NSKit, and UIKit system services
 /// (`al.std.ui.kit_bridge`) — primary type `NativeKit`.
 ///
-/// Hides all Objective-C class lookups, selectors, and autorelease pools behind strongly-typed
-/// `al` enums (`PointerCursor`, `HapticStyle`, `UIEnvironment`) so application and DSL code
-/// never touches raw `u64` pointers or unchecked selector strings.
+/// Built on `al.std.ui.objc_runtime` (`Abysm`-grade image-verified class lookup, signature-checked
+/// dispatch, opaque `ObjCObject`/`ObjCClass` handles, and linear `AutoreleaseScope`) with zero
+/// raw `ObjC.*` calls or unchecked `u64` pointers.
 mod al.std.ui.kit_bridge
 
 use al.std.ui.environment
+use al.std.ui.objc_object
+use al.std.ui.objc_runtime
 use al.std.ui.platform_kit
 
 /// Strongly-typed AppKit / NSKit / UIKit platform service bridge.
@@ -33,52 +35,38 @@ pub struct NativeKit {
         }
     }
 
-    /// Sets the active pointer cursor via AppKit `NSCursor` (no-op when unavailable).
+    /// Sets the active pointer cursor via image- & signature-verified AppKit `NSCursor`.
     pub fun setCursor(_ cursor: PointerCursor) -> bool {
-        let pool: u64 = ObjC.autoreleasePush()
-        let cls: u64 = ObjC.cls("NSCursor")
-        if cls == 0 {
-            ObjC.autoreleasePop(pool)
-            return false
-        }
-        let obj: u64 = ObjC.msg0(cls, NativeKit.cursorSelector(cursor))
-        if obj != 0 { ObjC.void0(obj, "set") }
-        ObjC.autoreleasePop(pool)
-        obj != 0
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSCursor", image: .appKit)
+        let obj: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: NativeKit.cursorSelector(cursor))
+        if obj.isNull() { return false }
+        obj.callVoid("set")
+        true
     }
 
-    /// Triggers tactile haptic feedback via AppKit `NSHapticFeedbackManager` (Force Touch trackpad).
+    /// Triggers tactile haptic feedback via image-verified AppKit `NSHapticFeedbackManager`.
     pub fun performHaptic(_ style: HapticStyle) -> bool {
-        let pool: u64 = ObjC.autoreleasePush()
-        let cls: u64 = ObjC.cls("NSHapticFeedbackManager")
-        if cls == 0 {
-            ObjC.autoreleasePop(pool)
-            return false
-        }
-        let performer: u64 = ObjC.msg0(cls, "defaultPerformer")
-        if performer != 0 {
-            ObjC.void2(
-                performer,
-                "performFeedbackPattern:performanceTime:",
-                NativeKit.appKitHapticPattern(style),
-                1
-            )
-        }
-        ObjC.autoreleasePop(pool)
-        performer != 0
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSHapticFeedbackManager", image: .appKit)
+        let performer: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "defaultPerformer")
+        if performer.isNull() { return false }
+        performer.callVoid2UInt(
+            "performFeedbackPattern:performanceTime:",
+            NativeKit.appKitHapticPattern(style),
+            1
+        )
+        true
     }
 
-    private fun workspaceFlag(_ selector: Str) -> bool spec { effects unsafe } {
-        let pool: u64 = ObjC.autoreleasePush()
-        let cls: u64 = ObjC.cls("NSWorkspace")
-        if cls == 0 {
-            ObjC.autoreleasePop(pool)
-            return false
-        }
-        let ws: u64 = ObjC.msg0(cls, "sharedWorkspace")
-        let flag: bool = ws != 0 && ((ObjC.msg0(ws, selector) & 255) != 0)
-        ObjC.autoreleasePop(pool)
-        flag
+    private fun workspaceFlag(_ selector: Str) -> bool {
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
+        let ws: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "sharedWorkspace")
+        ws.callBool(selector)
     }
 
     /// Queries macOS System Settings -> Accessibility -> Reduce Motion.
@@ -120,23 +108,15 @@ pub struct NativeKit {
 
     /// Copies UTF-8 text to the macOS general clipboard (`NSPasteboard.generalPasteboard`).
     pub fun copyToClipboard(_ text: Str) -> bool {
-        let pool: u64 = ObjC.autoreleasePush()
-        let cls: u64 = ObjC.cls("NSPasteboard")
-        if cls == 0 {
-            ObjC.autoreleasePop(pool)
-            return false
-        }
-        let pb: u64 = ObjC.msg0(cls, "generalPasteboard")
-        if pb == 0 {
-            ObjC.autoreleasePop(pool)
-            return false
-        }
-        let _chg: u64 = ObjC.msg0(pb, "clearContents")
-        let nsText: u64 = ObjC.nsstring(text)
-        let nsType: u64 = ObjC.nsstring("public.utf8-plain-text")
-        let ok: bool = nsText != 0 && nsType != 0
-            && ((ObjC.msg2(pb, "setString:forType:", nsText, nsType) & 255) != 0)
-        ObjC.autoreleasePop(pool)
-        ok
+        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        defer { pool.pop() }
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSPasteboard", image: .appKit)
+        let pb: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "generalPasteboard")
+        if pb.isNull() { return false }
+        let _chg: u64 = pb.callUInt64("clearContents")
+        let nsText: ObjCObject = ObjCRuntime.nsString(text)
+        let nsType: ObjCObject = ObjCRuntime.nsString("public.utf8-plain-text")
+        if nsText.isNull() || nsType.isNull() { return false }
+        pb.callBool2("setString:forType:", nsText, nsType)
     }
 }

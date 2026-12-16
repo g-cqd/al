@@ -14,6 +14,9 @@ struct StdlibUICoreFontTests {
         .deletingLastPathComponent()
 
     private static let splitUIModules: [String] = [
+        "stdlib/crypto/obfuscation.al",
+        "stdlib/ui/objc_object.al",
+        "stdlib/ui/objc_runtime.al",
         "stdlib/ui/appkit_events.al",
         "stdlib/ui/window_style.al",
         "stdlib/ui/glass_style.al",
@@ -35,6 +38,7 @@ struct StdlibUICoreFontTests {
     ]
 
     private static let u1TransitionModules: [String] = [
+        "stdlib/crypto/obfuscation.al",
         "stdlib/ui/transition_identity.al",
         "stdlib/ui/transition_shape.al",
         "stdlib/ui/symbol_transition.al",
