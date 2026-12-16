@@ -44,11 +44,8 @@ extension Checker {
         }
         guard let baseTy = ctx.env[target], let typeName = structTypeName(baseTy) else { return }
         if let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field) {
-            if layout.isActor, ctx.enclosingType != typeName {
-                ctx.error(
-                    "actor field '\(typeName).\(field)' is actor-isolated and cannot be mutated directly outside '\(typeName)'"
-                )
-            }
+            _ = layout
+            rejectActorStateAccess(typeName: typeName, field: field, writing: true, ctx: &ctx)
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
             }

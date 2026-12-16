@@ -245,10 +245,43 @@ shared references makes the simpler model sufficient.
 - **Existing code.** 65 stdlib structs have `unsafe` in a method. They become non-`Sendable`. Only values that
   are actually captured by a concurrent closure are affected (2 `TaskGroup.run`, 10 `async let` today).
 
+### 4.1b Corrections from the adversarial design review (thread-6)
+
+The review broke three parts of Pass 3. These replace them.
+
+1. **The `unsafe`-in-a-method rule does not close H1.** A struct with an address in a `u64` and *no* methods
+   derives `Sendable`; a free function, or an `extend` in another module, then does the unsafe access. The fix
+   is the one 3.1 called long-term: **an address type distinct from `u64`** (`RawAddress`), which is not
+   `Sendable`. Converting an integer to an address is an `unsafe` operation, and the `UnsafeRawBuffer`
+   intrinsics take addresses. Any type holding one is then non-`Sendable` by structure, wherever the unsafe
+   code lives. `unsafe Sendable` remains the explicit assertion. The method rule is dropped.
+2. **Transfer by `move` is only sound for values that cannot be copied.** An ordinary struct is copied by
+   value, so `let copy = cell` followed by `work(move cell)` leaves `copy` with the same address. Rule: a
+   non-`Sendable` value crosses only if its type is `linear`, or it is a uniquely owned heap `Span`. A
+   copyable non-`Sendable` struct never crosses. In addition, `move x` is rejected while a span or closure
+   still borrows `x`, and inside a closure that runs more than once (`TaskGroup.run`, a loop).
+3. **`guarded(by:)`.** The lock must be an immutable static. A closure that touches a guarded static cannot
+   leave the `withLock` it was created in. Acquiring a lock already held is an error (the lock is not
+   recursive), and so is `await` while any lock is held.
+4. **Sequential proofs** also need every concurrent child joined on every exit path, including `throw`, so no
+   task outlives a stack span. Inside an actor the invariant is checked before each `await`, `throw` and early
+   `return`.
+5. **Proof cache and receipts.** The initialiser of a static with storage is never read as its value. The
+   invariants of every shared static, monitor and actor a function reads are part of its cache key. The
+   "assumes an unsafe static" mark is inherited by callers, so it cannot be laundered into `proven`.
+6. **Run-time detector.** One 64-bit atomic word per static: a writer bit, a reader count, and the writer's
+   thread, with enter and exit around the whole load or store, so concurrent readers are legal and a torn
+   multi-word read is caught.
+
+Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
+no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
+constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`
+invocation does not add it.
+
 ### 4.2 Open decisions (defaults in force until changed)
 
 1. The predicate is named `Sendable`, as in Swift.
-2. A type with `unsafe` in a method is not `Sendable` unless it says `unsafe Sendable`.
+2. Addresses get their own non-`Sendable` type; a type holding one is `Sendable` only by `unsafe Sendable`.
 3. `unsafe static var` cannot be public.
 4. The run-time detector is on in debug and test builds and off in release builds.
 5. `guarded(by:)` and `threadlocal` are added as safe forms, not left to convention.
@@ -258,8 +291,8 @@ shared references makes the simpler model sufficient.
 
 | # | Slice | Owner | Depends on |
 |---|---|---|---|
-| C1 | Close H2 and H3: `nonisolated` cannot touch actor state; isolation is part of a function type | thread-4 | — |
-| C2 | `Sendable` derivation, `unsafe Sendable`, checks at captures and isolation crossings (closes H1) | thread-4 | — |
+| C1 | Close H2 and H3: `nonisolated` cannot touch actor state; an isolated function is not a plain function value (**landed**) | thread-4 | — |
+| C2 | `RawAddress` type; `Sendable` derivation, `unsafe Sendable`, checks at captures and isolation crossings; transfer only for linear values and owned heap spans (closes H1) | thread-4, with each stdlib area's owner for the `u64` to `RawAddress` migration | — |
 | C3 | `await` in `TaskGroup` closures and in `test` bodies (H5) | thread-4 | — |
 | C4 | Statics with storage: synchronised `static let`; stored state in global actors and isolated `static var` (H6) | thread-4 (checker, verifier), thread-9 (code generation), thread-1 (self-hosted compiler) | C2 |
 | C5 | `guarded(by:)` with the lockset check; `threadlocal static var` | thread-4, thread-9 | C4 |

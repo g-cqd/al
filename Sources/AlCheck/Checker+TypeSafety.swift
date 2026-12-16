@@ -370,11 +370,8 @@ extension Checker {
                 let layout = ctx.structLayouts[owner],
                 let fInfo = layout.field(seg)
             else { return nil }
-            if layout.isActor, ctx.enclosingType != owner {
-                ctx.error(
-                    "actor field '\(owner).\(seg)' is actor-isolated and cannot be mutated directly outside '\(owner)'"
-                )
-            }
+            _ = layout
+            rejectActorStateAccess(typeName: owner, field: seg, writing: true, ctx: &ctx)
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(seg)' on '\(owner)'")
             }
@@ -420,11 +417,8 @@ extension Checker {
 
     static func checkStructMemberAccess(typeName: String, name: String, ctx: inout FunctionContext) -> AlType {
         if let layout = ctx.structLayouts[typeName], let field = layout.field(name) {
-            if layout.isActor, ctx.enclosingType != typeName {
-                ctx.error(
-                    "actor field '\(typeName).\(name)' is actor-isolated and cannot be read directly outside '\(typeName)'"
-                )
-            }
+            _ = layout
+            rejectActorStateAccess(typeName: typeName, field: name, writing: false, ctx: &ctx)
             return field.type
         }
         if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {

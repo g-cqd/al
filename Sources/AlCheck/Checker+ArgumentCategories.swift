@@ -229,6 +229,7 @@ extension Checker {
                 default: nil
             }
         guard let key, let sig = ctx.fnSigs[key] else { return }
+        rejectIsolatedFunctionValue(key, ctx: &ctx)
         checkConcreteTypeCompatibility(
             expected: .fnType(params: expParams, returnType: expRet),
             actual: .fnType(params: sig.params, returnType: sig.returnType),

@@ -35,6 +35,53 @@ extension Checker {
         return unsafe
     }
 
+    /// An actor's state belongs to the actor: only code isolated to it may touch its fields. Inside the actor a
+    /// `nonisolated` or `concurrent` method, or one isolated to another actor, runs without the actor's lock, so
+    /// it may only read `let` fields. Returns whether the access was rejected.
+    @discardableResult
+    static func rejectActorStateAccess(
+        typeName: String,
+        field: String,
+        writing: Bool,
+        ctx: inout FunctionContext
+    ) -> Bool {
+        guard let layout = ctx.structLayouts[typeName], layout.isActor, let info = layout.field(field) else {
+            return false
+        }
+        let verb = writing ? "mutated" : "read"
+        if ctx.enclosingType != typeName {
+            ctx.error(
+                "actor field '\(typeName).\(field)' is actor-isolated and cannot be \(verb) directly outside '\(typeName)'"
+            )
+            return true
+        }
+        let outsideIsolation: String? =
+            switch ctx.isolation {
+                case .nonisolated: "a 'nonisolated' method"
+                case .concurrent: "a 'concurrent' method"
+                case .actor(let other) where ActorIsolation.actor(other).canonicalActorName != typeName:
+                    "a method isolated to '\(other)'"
+                default: nil
+            }
+        guard let outsideIsolation, writing || info.isMutable else { return false }
+        ctx.error(
+            "actor field '\(typeName).\(field)' cannot be \(verb) from \(outsideIsolation): it runs without the actor's isolation (only 'let' fields can be read there)"
+        )
+        return true
+    }
+
+    /// A function isolated to an actor is only callable with `await` from outside it. As a plain function value
+    /// it would be callable from anywhere with no `await`, so it cannot be used as one.
+    static func rejectIsolatedFunctionValue(_ key: String, ctx: inout FunctionContext) {
+        guard case .actor(let actor)? = ctx.fnIsolation[key], !ctx.isolation.matchesDomain(.actor(actor)) else {
+            return
+        }
+        let shown = key.replacing(constantPrefix, with: "")
+        ctx.error(
+            "'\(shown)' is isolated to '\(actor)' and cannot be used as a function value here: it could then be called without 'await'"
+        )
+    }
+
     static func checkConcurrentCapture(_ name: String, ctx: inout FunctionContext) {
         if ctx.concurrentOuterMutable.contains(name) {
             ctx.error(
