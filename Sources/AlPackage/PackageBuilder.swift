@@ -270,7 +270,7 @@ public enum PackageBuilder {
 }
 
 extension PackageBuilder {
-    private static func resolvePackageTarget(for target: String, manifest: PackageManifest) -> TargetFacts {
+    static func resolvePackageTarget(for target: String, manifest: PackageManifest) -> TargetFacts {
         let base: TargetFacts =
             switch target {
                 case "elf", "x86_64", "llvm-linux": TargetFacts(os: .linux, arch: .x86_64)

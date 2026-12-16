@@ -319,10 +319,11 @@ extension LLVMEmitter {
         return tryEmitIndirectFnCall(callee: callee, args: args, into: &ir)
     }
 
-    private static func emitCall(
+    static func emitCall(
         callee: Expr,
         genericArgs: [TypeExpr],
         args: [CallArg],
+        suspendActorLock: Bool = false,
         into ir: inout IRBuilder
     ) -> String {
         if let special = tryEmitSpecialCall(callee: callee, genericArgs: genericArgs, args: args, into: &ir) {
@@ -363,6 +364,10 @@ extension LLVMEmitter {
                 argPieces.append("\(llvmType(pTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)) \(val)")
             }
         }
+        // RT-33 HIGH-1: When awaiting a call, ALL receiver & argument expressions (e.g. `self.count`)
+        // have ALREADY been evaluated under the actor lock above. Release ONLY around the call itself,
+        // and immediately re-acquire BEFORE unwrapping a throwing aggregate (RT-33 CRITICAL-1)!
+        let suspended = suspendActorLock ? emitActorLockReleaseForAwait(into: &ir) : nil
         if let thrownTy = sig.thrownType {
             let aggIR = throwingReturnIRType(
                 returnType: sig.returnType,
@@ -372,17 +377,26 @@ extension LLVMEmitter {
             )
             let rawAgg = ir.fresh("tcall")
             ir.emit("\(rawAgg) = call \(aggIR) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
+            if let (desc, savedDepth) = suspended {
+                emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+            }
             return emitThrowingCallUnwrap(rawAgg: rawAgg, calleeSig: sig, into: &ir)
         }
         let retStr = llvmReturnType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let callSig = (isNative && key == "open") ? "i32 (ptr, i32, ...)" : retStr
+        let result: String
         if sig.returnType == .void {
             ir.emit("call void @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
-            return "0"
+            result = "0"
+        } else {
+            let dst = ir.fresh("call")
+            ir.emit("\(dst) = call \(callSig) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
+            result = dst
         }
-        let dst = ir.fresh("call")
-        ir.emit("\(dst) = call \(callSig) @\(llvmSym)(\(argPieces.joined(separator: ", ")))")
-        return dst
+        if let (desc, savedDepth) = suspended {
+            emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+        }
+        return result
     }
 
     /// Pure scalar `&&` / `||`: emits `and i1` / `or i1` when RHS cannot produce poison

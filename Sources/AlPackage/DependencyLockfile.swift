@@ -84,10 +84,11 @@ extension DependencyGraph {
             let depHashes = node.directDependencyNames.compactMap { dep in
                 computedIfaceByName[dep].map { "\(dep)=\($0)" }
             }
+            let buildTarget = PackageBuilder.resolvePackageTarget(for: target, manifest: node.manifest)
             let hash = PackageBuilder.packageContentKey(
                 dir: node.directory,
                 source: source,
-                target: target,
+                target: "\(target)|\(buildTarget.cacheKey)",
                 policy: node.manifest.policy,
                 auditSpecs: node.auditSpecs,
                 depHashes: depHashes
@@ -98,7 +99,7 @@ extension DependencyGraph {
                     filePath: srcURL.path,
                     searchRoots: allSrcRoots
                 )
-                let checked = Checker.check(resolved)
+                let checked = Checker.check(resolved, target: buildTarget)
                 let ver = Verifier.verify(checked)
                 computedIfaceByName[node.name] = AlModInterface.build(checked: checked, verification: ver).interfaceHash
             } else {

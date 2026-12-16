@@ -45,6 +45,9 @@ extension LLVMEmitter {
             parentIR: &ir
         )
 
+        // Release any active actor lock around TaskGroup.run worker dispatch & join so child workers
+        // calling into the starting actor never deadlock (H4 parity with `async let` join)!
+        let suspended = emitActorLockReleaseForAwait(into: &ir)
         emitPooledDispatchOrFallback(
             argTyName: argTyName,
             fnName: fnName,
@@ -52,6 +55,9 @@ extension LLVMEmitter {
             captures: captures,
             into: &ir
         )
+        if let (desc, savedDepth) = suspended {
+            emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+        }
         return "0"
     }
 

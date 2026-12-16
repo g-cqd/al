@@ -261,38 +261,56 @@ extension LLVMEmitter {
         }
     }
 
-    /// Emits an `await <expr>` suspension point: releases any active actor lock before waiting
-    /// (preventing nested double-release while suspended!) and re-acquires it on both normal return
-    /// and throwing unwind (H4).
+    /// Emits an `await <expr>` suspension point (H4, RT-33 CRITICAL-1 & HIGH-1):
+    /// - For `await call(args...)` / `await try call(args...)`: evaluates receiver & all arguments
+    ///   WHILE STILL HOLDING the actor lock (zero data race on `self.*` arguments!), releases only
+    ///   around the `call` instruction, and re-acquires BEFORE unwrapping any thrown error.
+    /// - For `await handle` (`async let` join): releases the actor lock around `pthread_join`, then re-acquires.
+    /// - Fallback for arbitrary expressions: releases with `DeferAction.actorReacquire` (restoring active lock
+    ///   descriptors on throw/unwind so `emitFunctionEpilogueGuards` always unlocks cleanly).
     static func emitAwaitSuspended(_ inner: Expr, hint: AlType, into ir: inout IRBuilder) -> String {
-        let suspended = emitActorLockReleaseForAwait(into: &ir)
-        let savedInst = ir.activeActorInstanceLock
-        let savedActor = ir.activeActorLock
-        let savedLockPtr = ir.activeActorLockPtr
-        if let (desc, savedDepth) = suspended {
-            ir.deferScopes.append([DeferEntry(actorReacquire: desc, savedDepth: savedDepth)])
-            ir.activeActorInstanceLock = nil
-            ir.activeActorLock = nil
-            ir.activeActorLockPtr = nil
+        switch inner {
+            case .call(let callee, let genArgs, let args):
+                return emitCall(callee: callee, genericArgs: genArgs, args: args, suspendActorLock: true, into: &ir)
+            case .tryExpr(.call(let callee, let genArgs, let args)):
+                return emitCall(callee: callee, genericArgs: genArgs, args: args, suspendActorLock: true, into: &ir)
+            case .tryPropagate(.call(let callee, let genArgs, let args)):
+                return emitTryPropagate(
+                    inner: .awaitExpr(.call(callee: callee, genericArgs: genArgs, args: args)),
+                    hint: hint,
+                    into: &ir
+                )
+            case .ident(let name) where ir.asyncLetHandles[name] != nil:
+                let handle = ir.asyncLetHandles[name]!
+                let suspended = emitActorLockReleaseForAwait(into: &ir)
+                let val = emitAsyncLetJoin(handle: handle, into: &ir)
+                if let (desc, savedDepth) = suspended {
+                    emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+                }
+                return val
+            default:
+                let suspended = emitActorLockReleaseForAwait(into: &ir)
+                let savedInst = ir.activeActorInstanceLock
+                let savedActor = ir.activeActorLock
+                let savedLockPtr = ir.activeActorLockPtr
+                if let (desc, savedDepth) = suspended {
+                    ir.deferScopes.append([DeferEntry(actorReacquire: desc, savedDepth: savedDepth)])
+                    ir.activeActorInstanceLock = nil
+                    ir.activeActorLock = nil
+                    ir.activeActorLockPtr = nil
+                }
+                let result = emitExpr(inner, hint: hint, into: &ir)
+                if let (desc, savedDepth) = suspended {
+                    _ = ir.deferScopes.popLast()
+                    ir.activeActorInstanceLock = savedInst
+                    ir.activeActorLock = savedActor
+                    ir.activeActorLockPtr = savedLockPtr
+                    if !ir.terminated {
+                        emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
+                    }
+                }
+                return result
         }
-
-        let result: String
-        if case .ident(let name) = inner, let handle = ir.asyncLetHandles[name] {
-            result = emitAsyncLetJoin(handle: handle, into: &ir)
-        } else {
-            result = emitExpr(inner, hint: hint, into: &ir)
-        }
-
-        if let (desc, savedDepth) = suspended {
-            _ = ir.deferScopes.popLast()
-            ir.activeActorInstanceLock = savedInst
-            ir.activeActorLock = savedActor
-            ir.activeActorLockPtr = savedLockPtr
-            if !ir.terminated {
-                emitActorLockReacquireForAwait(descriptor: desc, savedDepth: savedDepth, into: &ir)
-            }
-        }
-        return result
     }
 
     private static func emitConstantTimeSelect(is32: Bool, args: [CallArg], into ir: inout IRBuilder) -> String {

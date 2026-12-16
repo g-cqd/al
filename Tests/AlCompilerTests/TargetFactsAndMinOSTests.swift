@@ -221,67 +221,100 @@ struct TargetFactsAndMinOSTests {
         #expect(!errorLines[0].hasPrefix("[macos/"))
     }
 
-    @Test("H4: Actor lock releases across await (deadlock-free mutual actor calls & throwing await unwind)")
+    private static let h4ActorAwaitSource = """
+        mod probe.h4_actor_await
+
+        enum Boom {
+            case failed
+        }
+
+        global actor A {}
+        global actor B {}
+
+        isolated(A)
+        pub async fun helperOnA() -> u64 {
+            10
+        }
+
+        isolated(B)
+        pub async fun pingFromB() -> u64 {
+            let x: u64 = await helperOnA()
+            x +% 5
+        }
+
+        isolated(A)
+        pub async fun roundTripFromA() -> u64 {
+            let y: u64 = await pingFromB()
+            y +% 7
+        }
+
+        pub async fun failAsync() throws(Boom) -> u64 {
+            throw .failed
+        }
+
+        isolated(A)
+        pub async fun catchInsideA() -> u64 {
+            let v: u64 = do {
+                try await failAsync()
+            } catch _ {
+                99
+            }
+            v
+        }
+
+        isolated(A)
+        pub async fun propFail() throws(Boom) -> u64 {
+            try await failAsync()
+        }
+
+        pub async fun remoteAdd(_ v: u64) -> u64 {
+            v +% 1
+        }
+
+        pub actor Counter {
+            pub var count: u64
+            pub async fun step(self) -> u64 {
+                await remoteAdd(self.count)
+            }
+        }
+
+        pub async fun main() -> i32 {
+            async let r1: u64 = await roundTripFromA()
+            async let r2: u64 = await pingFromB()
+            let a: u64 = await r1
+            let b: u64 = await r2
+            let c: u64 = await catchInsideA()
+            let d: u64 = do {
+                try await propFail()
+            } catch _ {
+                77
+            }
+            async let afterProp: u64 = await helperOnA()
+            let e: u64 = await afterProp
+            let ctr = Counter(count: 41)
+            let f: u64 = await ctr.step()
+            (a == 22 && b == 15 && c == 99 && d == 77 && e == 10 && f == 42) ? 0 : 1
+        }
+        """
+
+    @Test("H4: Actor lock releases across await (deadlock-free mutual actor calls, throw unwind & arg order)")
     func actorLockReleasesAndReacquiresAcrossAwait() throws {
-        // Two global actors awaiting each other in a concurrent `async let` AND a throwing `await`
-        // inside an isolated function (must re-acquire on catch so epilogue unlock does not corrupt depth!).
-        let src = """
-            mod probe.h4_actor_await
-
-            enum Boom {
-                case failed
-            }
-
-            global actor A {}
-            global actor B {}
-
-            isolated(A)
-            pub async fun helperOnA() -> u64 {
-                10
-            }
-
-            isolated(B)
-            pub async fun pingFromB() -> u64 {
-                let x: u64 = await helperOnA()
-                x +% 5
-            }
-
-            isolated(A)
-            pub async fun roundTripFromA() -> u64 {
-                let y: u64 = await pingFromB()
-                y +% 7
-            }
-
-            pub async fun failAsync() throws(Boom) -> u64 {
-                throw .failed
-            }
-
-            isolated(A)
-            pub async fun catchInsideA() -> u64 {
-                let v: u64 = do {
-                    try await failAsync()
-                } catch _ {
-                    99
-                }
-                v
-            }
-
-            pub async fun main() -> i32 {
-                async let r1: u64 = await roundTripFromA()
-                async let r2: u64 = await pingFromB()
-                let a: u64 = await r1
-                let b: u64 = await r2
-                let c: u64 = await catchInsideA()
-                (a == 22 && b == 15 && c == 99) ? 0 : 1
-            }
-            """
-        let checked = Checker.check(try Parser.parse(src))
+        let checked = Checker.check(try Parser.parse(Self.h4ActorAwaitSource))
         #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
         let ir = LLVMEmitter.emit(checked)
-        // Verify release before await (`store i32 0, ptr @__al_actor_depth_A`) and re-acquire after!
         #expect(ir.contains("await_depth"))
         #expect(ir.contains("store i32 0, ptr @__al_actor_depth_A"))
         #expect(ir.contains("store i32 0, ptr @__al_actor_depth_B"))
+        // RT-33 HIGH-1: in Counter.step, `self.count` MUST be loaded BEFORE `os_unfair_lock_unlock`!
+        if let stepRange = ir.range(of: "define i64 @Counter__step(") {
+            let tail = ir[stepRange.lowerBound...]
+            let endIdx = tail.range(of: "\n}\n")?.lowerBound ?? tail.endIndex
+            let stepIR = String(tail[..<endIdx])
+            let loadCountIdx = stepIR.range(of: "getelementptr inbounds %struct.Counter, ptr %self, i32 0, i32 0")?
+                .lowerBound
+            let unlockIdx = stepIR.range(of: "call void @os_unfair_lock_unlock(")?.lowerBound
+            #expect(loadCountIdx != nil && unlockIdx != nil && loadCountIdx! < unlockIdx!)
+        }
         if InProcessLLVM.isAvailable {
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-h4-actor-\(UUID().uuidString)")
             try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)

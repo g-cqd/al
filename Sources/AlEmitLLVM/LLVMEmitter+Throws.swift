@@ -235,6 +235,11 @@ extension LLVMEmitter {
                 emitMutexUnlockIR(lockPtr: lockPtr, into: &ir)
             case .actorReacquire(let descriptor, let savedDepth):
                 emitActorLockReacquireForAwait(descriptor: descriptor, savedDepth: savedDepth, into: &ir)
+                // RT-33 CRITICAL-1: restore active actor lock descriptors so subsequent epilogue guards
+                // on throw / `?` unwind paths unlock the re-acquired actor instead of leaking it locked!
+                ir.activeActorInstanceLock = descriptor.instanceLock
+                ir.activeActorLock = descriptor.globalActorName
+                ir.activeActorLockPtr = descriptor.globalLockPtr
         }
     }
 
