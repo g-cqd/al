@@ -283,7 +283,15 @@ struct TargetFactsAndMinOSTests {
         #expect(ir.contains("store i32 0, ptr @__al_actor_depth_A"))
         #expect(ir.contains("store i32 0, ptr @__al_actor_depth_B"))
         if InProcessLLVM.isAvailable {
-            #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("al-h4-actor-\(UUID().uuidString)")
+            try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            let obj = tmp.appendingPathComponent("h4.o").path
+            let bin = tmp.appendingPathComponent("h4").path
+            try InProcessLLVM.compile(llvmIR: ir, outputPath: obj, optimization: "-O2")
+            try LinkerDriver.linkObjectsDirect(objectPaths: [obj], outputPath: bin)
+            let run = try TestSupport.runProcess(bin, [])
+            #expect(run.status == 0, "H4 actor-await binary exited \(run.status): \(run.stdout)")
         }
     }
 }
