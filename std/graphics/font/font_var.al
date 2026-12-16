@@ -9,7 +9,7 @@ use al.std.graphics.font.sfnt_tables
 use al.std.math.float_math
 
 /// Standard 4-byte OpenType variation axis and `MVAR` metric tags.
-pub struct VarAxisTag {
+pub struct VarAxisTag: Sendable {
     /// Weight axis (`'wght'`).
     pub static let wght: u32 = 0x7767_6874
     /// Width axis (`'wdth'`).
@@ -31,7 +31,7 @@ pub struct VarAxisTag {
 }
 
 /// One OpenType `fvar` variation axis record in design-space units.
-pub struct VariationAxis {
+pub struct VariationAxis: Sendable {
     /// 4-byte OpenType axis tag.
     pub let tag: u32
     /// Minimum design value.
@@ -43,7 +43,7 @@ pub struct VariationAxis {
 }
 
 /// Pure-`al` OpenType variable-font table evaluator (`fvar`, `avar`, `HVAR`, `MVAR`).
-pub struct FontVariation {
+pub struct FontVariation: Sendable {
     /// Returns the number of `fvar` variation axes (`0` for static fonts, capped at `16`).
     pub fun axisCount(_ face: FontFace) -> u32 {
         let buf: u64 = face.rawBuffer()

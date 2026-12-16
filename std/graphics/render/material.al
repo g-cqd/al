@@ -10,7 +10,7 @@ use al.std.graphics.render.window_style
 ///
 /// Kinds: `0 = none`, `1 = ultraThin`, `2 = thin`, `3 = regular`, `4 = thick`, `5 = ultraThick`,
 /// `6 = clearGlass`, `7 = liquidGlass`, `8 = frosted`, `9 = acrylic`.
-pub struct SurfaceMaterial {
+pub struct SurfaceMaterial: Sendable {
     /// Material preset discriminator (`0..9`).
     pub let kind: u32
     /// Packed RGBA8 tint color composited atop the blurred backdrop.

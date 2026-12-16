@@ -15,7 +15,7 @@ pub protocol Interpolatable {
 }
 
 /// Overshoot-safe interpolation helpers separating linear spatial bounce from positive-domain invariants.
-pub struct MorphMath {
+pub struct MorphMath: Sendable {
     /// Linearly interpolates spatial values while preserving organic spring overshoot outside `[0, 1]`.
     pub fun lerpUnclamped(_ from: f32, _ to: f32, _ t: f32) -> f32 {
         let a: f32 = FloatMath.sanitize(from, fallback: 0.0)
@@ -55,7 +55,7 @@ pub struct MorphMath {
 }
 
 /// Parametric SDF shape descriptor supporting rounded boxes, circles, capsules, superellipses, and diamonds.
-pub struct ShapeDescriptor: Interpolatable {
+pub struct ShapeDescriptor: Interpolatable, Sendable {
     /// `0` = roundedRect, `1` = circle, `2` = capsule, `3` = superellipse, `4` = diamond.
     pub let kind: u32
     /// Bounding rectangle in window points.
@@ -155,7 +155,7 @@ pub struct ShapeDescriptor: Interpolatable {
 }
 
 /// Liquid Glass container transition modes matching Apple `GlassEffectTransition` (macOS 26 / iOS 26).
-pub struct GlassTransitionMode {
+pub struct GlassTransitionMode: Sendable {
     /// No geometry morph; immediate identity swap (`0`).
     pub fun identity() -> u32 { 0 }
     /// Continuous SDF morph / liquid merge between matched shapes (`1`).

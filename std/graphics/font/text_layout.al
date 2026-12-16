@@ -9,7 +9,7 @@ use al.std.graphics.font.font_raster
 use al.std.graphics.font.utf8_decoder
 
 /// Measured wrapped line range `[byteStart ..< byteEnd)` (CoreText `CTLine` equivalent).
-pub struct TextLine {
+pub struct TextLine: Sendable {
     /// Starting UTF-8 byte offset of this line in the source text.
     pub let byteStart: usize
     /// Exclusive ending UTF-8 byte offset of visible text on this line.
@@ -23,7 +23,7 @@ pub struct TextLine {
 }
 
 /// CoreText `CTLine` / `CTTypesetter` / `CTFramesetter` equivalent over dynamic `FontAtlas` & OpenType `GPOS`.
-pub struct TextLayout {
+pub struct TextLayout: Sendable {
     private fun pxForPt(_ fontSize: f32, backingScale: f32) -> u32 {
         FloatMath.clamp(FloatMath.floor(fontSize * backingScale + 0.5), lower: 8.0, upper: 256.0) as u32
     }

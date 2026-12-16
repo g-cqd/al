@@ -18,7 +18,7 @@ use al.std.ui.window.window
 use al.std.ui.window.window_backdrop
 
 /// Rendering backend selector (`0 = metalGPU`, `1 = cpuSoftware`, `2 = hybridAdaptive`).
-pub struct RenderBackend {
+pub struct RenderBackend: Sendable {
     /// Hardware-accelerated Apple Metal GPU pipeline (`120 Hz` animations, high primitive counts).
     pub static let metalGPU: u32 = 0
     /// 100% Pure-CPU CoreGraphics `Framebuffer` pipeline (zero Metal/GPU allocation, deterministic readback).
@@ -28,7 +28,7 @@ pub struct RenderBackend {
 }
 
 /// Workload descriptor used by `RenderPolicy` to pick the most efficient backend for a frame or pass.
-pub struct RenderWorkload {
+pub struct RenderWorkload: Sendable {
     /// `true` when active spring or transition animations require high-frequency redraws.
     pub let isAnimating: bool
     /// Number of draw commands recorded in the current frame's `DisplayList`.
@@ -53,7 +53,7 @@ pub struct RenderWorkload {
 }
 
 /// Cost-model selector choosing the optimal execution backend (`metalGPU` vs `cpuSoftware`) per pass.
-pub struct RenderPolicy {
+pub struct RenderPolicy: Sendable {
     /// Selects the optimal backend (`RenderBackend.metalGPU` or `RenderBackend.cpuSoftware`) for `workload`:
     /// - Deterministic pixel readback / optical CPU readback (`needsPixelReadback`) -> CPU (avoids GPU stall).
     /// - Strict low-memory budget without active high-FPS animation -> CPU (avoids Metal/IOAccelerator RSS).

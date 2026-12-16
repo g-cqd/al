@@ -10,7 +10,7 @@ mod al.std.graphics.sdf.sdf
 use al.std.math.float_math
 
 /// Declarative corner curve configuration shared by `View`, `DisplayList`, `Framebuffer`, and Metal `UIShader`.
-pub struct CornerCurve {
+pub struct CornerCurve: Sendable {
     /// `0` = Apple Exact Continuous, `1` = Circular (L2), `2` = Classic Superellipse (custom Lp `exponent`).
     pub let mode: u32
     /// Custom superellipse exponent `p` in `[1.0, 32.0]` (used when `mode == 2`).
@@ -77,7 +77,7 @@ struct AppleCubicSDF {
 }
 
 /// Exact analytical signed distance evaluators mirrored 1:1 between CPU `Framebuffer` and Metal `UIShader`.
-pub struct CornerSDF {
+pub struct CornerSDF: Sendable {
     /// Exact quarter-circle L2 Euclidean rounded-box SDF (`RoundedCornerStyle.circular`).
     pub fun circular(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
         let r: f32 = FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(halfWidth, halfHeight))

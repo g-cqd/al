@@ -17,7 +17,7 @@ use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
 /// Immutable snapshot of one semantic node inside `AccessibilityTree`.
-pub struct AccessibilityNode {
+pub struct AccessibilityNode: Sendable {
     /// Corresponding index inside the source `UIScene` (`0xFFFF_FFFF` if invalid).
     pub let sceneIndex: u32
     /// Parent node index inside `AccessibilityTree` (`0xFFFF_FFFF` for root).

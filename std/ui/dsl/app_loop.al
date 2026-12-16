@@ -20,7 +20,7 @@ use al.std.ui.motion.frame_pacer
 use al.std.ui.window.render_backend
 
 /// Event dispatch, focus/wheel routing, and RenderBox-style dirty-hash frame loops (`al.std.ui` internal).
-pub struct UIAppLoop {
+pub struct UIAppLoop: Sendable {
     /// Routes pointer hover (with hover-change coalescing), click/focus, and scroll-wheel events.
     pub fun dispatchPointer(
         event: UIEvent,

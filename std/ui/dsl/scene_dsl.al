@@ -32,7 +32,7 @@ pub enum NativeViewKind {
 }
 
 /// Strongly-typed descriptor mirroring SwiftUI `NSViewRepresentable` / `UIViewRepresentable`.
-pub struct NativeViewDescriptor {
+pub struct NativeViewDescriptor: Sendable {
     /// Target native UI toolkit hosting this view.
     pub let toolkit: NativeToolkit
     /// Semantic kind of embedded native control.
@@ -74,7 +74,7 @@ pub struct NativeViewDescriptor {
 }
 
 /// SwiftUI-like declarative `WindowGroup` scene builder wrapping AppKit / UIKit / NSKit window config.
-pub struct WindowGroup {
+pub struct WindowGroup: Sendable {
     /// Initial content width in logical points.
     pub let width: f32
     /// Initial content height in logical points.

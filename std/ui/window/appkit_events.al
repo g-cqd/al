@@ -9,7 +9,7 @@ use al.std.platform.objc.objc_object
 use al.std.ui.core.input
 
 /// Strict AppKit `NSEvent` translator shared by `NativeWindow` (Metal) and `CPUWindow` (CoreGraphics).
-pub struct AppKitEvents {
+pub struct AppKitEvents: Sendable {
     private fun inContent(_ x: f32, _ y: f32, _ size: Size) -> bool {
         x >= 0.0 && x < size.width && y >= 0.0 && y < size.height
     }

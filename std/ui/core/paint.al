@@ -14,7 +14,7 @@ use al.std.ui.core.interaction
 use al.std.ui.core.text_render
 
 /// Clip-aware Z-order hit-tester and `DisplayList` emitter for `UIScene`.
-pub struct UISceneEngine {
+pub struct UISceneEngine: Sendable {
     /// Runs bounded iterative layout on `scene` inside `size` (`O(N)`).
     pub fun layout(_ scene: UIScene, size: Size) -> u32 {
         UISceneLayout.layout(scene, size: size)

@@ -5,7 +5,7 @@ mod al.std.graphics.font.sfnt_tables
 use al.std.graphics.font.font_io
 
 /// Bounds-proven big-endian integer readers over raw immutable font blobs.
-pub struct BigEndian {
+pub struct BigEndian: Sendable {
     /// Returns `true` iff `[offset, offset + count)` lies within `length` bytes (overflow-free).
     pub fun fits(_ offset: u64, _ count: u64, _ length: u64) -> bool
     spec {
@@ -45,7 +45,7 @@ pub struct BigEndian {
 }
 
 /// SFNT table directory locator helpers.
-pub struct FontTables {
+pub struct FontTables: Sendable {
     /// Finds SFNT table `tag` and returns `(offset << 32) | length`, validated in-bounds.
     pub fun find(_ buffer: u64, _ length: u64, tag: u32) throws(FontError) -> u64
     spec { effects unsafe } {

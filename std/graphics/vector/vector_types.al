@@ -4,7 +4,7 @@ mod al.std.graphics.vector.vector_types
 use al.std.math.float_math
 
 /// Symbol source provenance tags stored on `VectorOutline`.
-pub struct VectorSourceKind {
+pub struct VectorSourceKind: Sendable {
     /// TrueType / OpenType (static or variable) font glyph outline.
     pub static let fontGlyph: u32 = 0
     /// Parsed SVG vector graphic / custom SF Symbol template.
@@ -14,7 +14,7 @@ pub struct VectorSourceKind {
 }
 
 /// Winding fill-rule constants for vector layers.
-pub struct VectorFillRule {
+pub struct VectorFillRule: Sendable {
     /// Standard OpenType / SVG `nonzero` winding rule.
     pub static let nonZero: u8 = 0
     /// SVG `evenodd` parity winding rule.
@@ -22,7 +22,7 @@ pub struct VectorFillRule {
 }
 
 /// Semantic tint role for hierarchical / palette / multicolor symbol rendering.
-pub struct VectorTintRole {
+pub struct VectorTintRole: Sendable {
     /// Primary foreground accent / monochrome tint.
     pub static let primary: u8 = 0
     /// Secondary hierarchical layer tint.
@@ -34,7 +34,7 @@ pub struct VectorTintRole {
 }
 
 /// Layer paint role constants (`fill`, `stroke`, `fillAndStroke`, or `drawOnCenterline`).
-pub struct VectorRenderRole {
+pub struct VectorRenderRole: Sendable {
     /// Filled closed contour(s).
     pub static let fill: u8 = 0
     /// Stroked path contour(s) using `strokeWidth`.
@@ -46,7 +46,7 @@ pub struct VectorRenderRole {
 }
 
 /// Point curve tag constants in the flat SoA point stream.
-pub struct VectorPointTag {
+pub struct VectorPointTag: Sendable {
     /// On-curve anchor vertex (`M`, `L`, endpoint of `Q`/`C`).
     pub static let onCurve: u8 = 0
     /// Off-curve quadratic Bézier control point (`glyf` / SVG `Q`).
@@ -56,7 +56,7 @@ pub struct VectorPointTag {
 }
 
 /// Immutable descriptor for one named vector layer inside a `VectorOutline`.
-pub struct VectorLayer {
+pub struct VectorLayer: Sendable {
     /// Stable 64-bit FNV-1a hash of the layer's `id` / semantic name (for `MagicReplace` matching).
     pub let idHash: u64
     /// First outline contour index in `VectorOutline`.
@@ -84,7 +84,7 @@ pub struct VectorLayer {
 }
 
 /// Immutable descriptor for one contour slice inside a `VectorOutline`.
-pub struct VectorContour {
+pub struct VectorContour: Sendable {
     /// First point index in the outline's flat point arrays.
     pub let firstPoint: u32
     /// Number of points in this contour.
@@ -96,7 +96,7 @@ pub struct VectorContour {
 }
 
 /// Bounding box and typographic metrics for a `VectorOutline`.
-pub struct VectorMetrics {
+pub struct VectorMetrics: Sendable {
     /// Minimum X coordinate in outline space.
     pub let minX: f32
     /// Minimum Y coordinate in outline space.
@@ -136,7 +136,7 @@ pub struct VectorMetrics {
 }
 
 /// Deterministic FNV-1a 64-bit hashing helpers for stable cross-frame / `MagicReplace` layer IDs.
-pub struct VectorHash {
+pub struct VectorHash: Sendable {
     /// Computes deterministic 64-bit FNV-1a hash of a static string `name` (layer `idHash`).
     pub fun str64(_ name: Str) -> u64 {
         var h: u64 = 0xCBF2_9CE4_8422_2325

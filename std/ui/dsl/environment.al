@@ -11,7 +11,7 @@ use al.std.ui.window.platform_kit
 use al.std.ui.core.theme
 
 /// Immutable environment snapshot mirroring SwiftUI `EnvironmentValues`.
-pub struct UIEnvironment {
+pub struct UIEnvironment: Sendable {
     /// Active underlying platform kit (`.appKit`, `.uiKit`, `.nsKit`, `.wayland`, `.headless`).
     pub let toolkit: NativeToolkit
     /// Current light or dark appearance.

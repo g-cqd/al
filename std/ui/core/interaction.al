@@ -9,7 +9,7 @@ use al.std.ui.core.arena
 use al.std.math.float_math
 
 /// Per-frame focus, keyboard, and scroll-wheel routing stored inside `UIScene`.
-pub struct UISceneInput {
+pub struct UISceneInput: Sendable {
     /// Sets the focused interactive control ID (`0` = none).
     pub fun setFocused(_ scene: UIScene, id: u32) {
         let h: u64 = scene.headerAddress()

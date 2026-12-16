@@ -25,7 +25,7 @@ struct TextRunStyle {
 }
 
 /// Pure-`al` UTF-8 TrueType run measurement and greedy word-wrapping helpers.
-pub struct UITextWrap {
+pub struct UITextWrap: Sendable {
     /// Measures a single UTF-8 slice `tBuf[off..endLim]` in points (GPOS kerning + tracking).
     pub fun measureRun(_ style: TextRunStyle, off: u32, endLim: u32) -> f32
     spec { effects unsafe } {
@@ -89,7 +89,7 @@ pub struct UITextWrap {
 }
 
 /// Pure-`al` 4-bin subpixel TrueType line & paragraph painter with underline support.
-pub struct UITextRenderer {
+pub struct UITextRenderer: Sendable {
     private fun snapPixel(_ value: f32, scale: f32) -> f32 {
         FloatMath.floor(value * scale + 0.5) / scale
     }

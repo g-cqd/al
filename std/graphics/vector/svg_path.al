@@ -108,7 +108,7 @@ struct SVGArcConverter {
 }
 
 /// Complete W3C SVG 1.1 path data (`M/L/H/V/C/S/Q/T/A/Z`) compiler into `VectorOutline`.
-pub struct SVGPathParser {
+pub struct SVGPathParser: Sendable {
     private fun finishContour(_ out: VectorOutline, _ st: PathCursor, closed: bool) {
         if !st.hasOpen { return }
         let cnt: u32 = out.pointCount() -% st.contourStart

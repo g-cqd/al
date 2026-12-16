@@ -20,7 +20,7 @@ pub enum PlatformBackend {
 }
 
 /// Hardware and compositor capabilities exposed by a `PlatformBackend`.
-pub struct SurfaceCapabilities {
+pub struct SurfaceCapabilities: Sendable {
     /// Maximum supported 2D texture dimension in pixels.
     pub let maxTextureSize: u32
     /// `true` when window live-resize presents synchronously without visual lag.
@@ -35,7 +35,7 @@ pub struct SurfaceCapabilities {
 
 /// Declarative window geometry, font, backend (`metalGPU` / `cpuSoftware`), and `WindowStyle`
 /// (Opaque / Liquid Glass / Vibrancy / Desktop Blur) passed to `UIApp.runSpec`.
-pub struct WindowSpec {
+pub struct WindowSpec: Sendable {
     /// Initial window content width in logical points.
     pub let width: f32
     /// Initial window content height in logical points.
@@ -148,7 +148,7 @@ pub struct WindowSpec {
 }
 
 /// Runtime presentation telemetry counters (tracks identical-frame GPU skips and command density).
-pub struct FrameMetrics {
+pub struct FrameMetrics: Sendable {
     /// Total number of rendered frames presented to the surface.
     pub let presentedFrames: u64
     /// Total number of identical frames skipped via content-hash deduplication.
@@ -165,7 +165,7 @@ pub struct FrameMetrics {
 }
 
 /// Platform runtime capability queries.
-pub struct PlatformRuntime {
+pub struct PlatformRuntime: Sendable {
     /// Returns the compile-time default native backend for the active `Target.os`.
     pub fun currentBackend() -> PlatformBackend {
         switch Target.os {

@@ -15,7 +15,7 @@ use al.std.graphics.font.sfnt_tables
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Baked glyph entry inside a `FontAtlas` (in exact physical pixels at the requested `pixelSize`).
-pub struct BakedGlyph {
+pub struct BakedGlyph: Sendable {
     /// X origin of the glyph bitmap inside the atlas texture in texels.
     pub let atlasX: u32
     /// Y origin of the glyph bitmap inside the atlas texture in texels.
@@ -33,7 +33,7 @@ pub struct BakedGlyph {
 }
 
 /// Dynamic on-demand exact-Retina-pixel `R8` glyph atlas & 2048-slot cache (`al.std.ui` internal).
-pub struct FontAtlasStore {
+pub struct FontAtlasStore: Sendable {
     private fun packKey(_ codePoint: u32, pixelSize: u32, subpixelBin: u32, fontSlot: u32) -> u32 {
         let px: u32 = pixelSize < 8 ? 8 : (pixelSize > 256 ? 256 : pixelSize)
         let bin: u32 = px <= 36 ? (subpixelBin & 3) : 0

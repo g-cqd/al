@@ -20,7 +20,7 @@ use al.std.ui.core.theme
 use al.std.ui.dsl.view
 
 /// Internal zero-allocation numeric formatting helpers for declarative UI components.
-pub struct ComponentFormat {
+pub struct ComponentFormat: Sendable {
     /// Formats signed 64-bit integer `value` into `out` (`>= 24` bytes) safely (handles `i64.min`).
     pub fun signed64(_ value: i64, mut out: Span<u8>) -> usize {
         if out.count < 24 { return 0 }

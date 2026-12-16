@@ -9,7 +9,7 @@ use al.std.graphics.render.render
 use al.std.math.geometry
 
 /// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`32..126`).
-pub struct BuiltinFont5x7 {
+pub struct BuiltinFont5x7: Sendable {
     /// Returns the 35-bit 5x7 bitmap for ASCII byte `byte` (rows 0..6, 5 bits/row).
     pub fun bitmap(_ byte: u8) -> u64 {
         let upper: u8 = (byte >= 97 && byte <= 122) ? (byte - 32) : byte
@@ -104,7 +104,7 @@ pub struct BuiltinFont5x7 {
 }
 
 /// 128x64 RGBA8 glyph atlas (16x8 cells of 8x8 texels) ready for zero-copy Metal upload.
-pub struct GlyphAtlas {
+pub struct GlyphAtlas: Sendable {
     /// Fixed atlas texture width in texels (`128`).
     pub static let width: u32 = 128
     /// Fixed atlas texture height in texels (`64`).

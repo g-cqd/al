@@ -12,7 +12,7 @@ use al.std.math.float_math
 use al.std.math.geometry
 
 /// Adaptive cubic/quadratic Bézier flattener and `DrawOn` stroke-centerline expander.
-pub struct VectorFlattener {
+pub struct VectorFlattener: Sendable {
     /// Flattens cubic Bézier `(p0 -> c1 -> c2 -> p3)` adaptively into `GlyphRasterScratch` edges.
     pub fun flattenCubic(
         _ scratch: GlyphRasterScratch,
@@ -220,7 +220,7 @@ pub struct VectorFlattener {
 }
 
 /// Analytical scanline rasterizer for `VectorOutline` supporting BOTH `nonZero` and `evenOdd` fill rules.
-pub struct VectorRasterizer {
+pub struct VectorRasterizer: Sendable {
     private fun coverageForRule(_ rawWinding: f32, evenOdd: bool) -> u8 {
         if !evenOdd {
             return (FloatMath.clamp(FloatMath.abs(rawWinding), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8

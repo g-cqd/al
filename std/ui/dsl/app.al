@@ -25,7 +25,7 @@ use al.std.ui.window.platform
 use al.std.ui.window.render_backend
 
 /// Declarative native application host (`UIApp`).
-pub struct UIApp {
+pub struct UIApp: Sendable {
     /// Checks standard macOS quit shortcuts (`Cmd+Q`, `Cmd+W`, or `Esc` when `escapeQuits` is true).
     pub fun isQuitKey(keyCode: u32, modifiers: u32, escapeQuits: bool = true) -> bool {
         if KeyboardShortcut.quit.matchesAppKit(keyCode: keyCode, flags: modifiers)

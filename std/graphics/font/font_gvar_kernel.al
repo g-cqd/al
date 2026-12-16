@@ -5,7 +5,7 @@ use al.std.math.float_math
 use al.std.graphics.font.sfnt_tables
 
 /// Simple `glyf` flags and delta coordinate decoder.
-pub struct GlyfDecoder {
+pub struct GlyfDecoder: Sendable {
     /// Decodes one `glyf` coordinate axis (X or Y) into `outArr` (`f32`) advancing `pos`.
     pub fun decodeGlyfAxis(
         _ buf: u64, _ len: u64, mut pos: u64, nPts: u32, flags: u64, outArr: u64, bits: u32
@@ -51,7 +51,7 @@ pub struct GlyfDecoder {
 }
 
 /// OpenType `gvar` packed point/delta & IUP kernel (`al.std.ui` internal).
-pub struct GvarKernel {
+pub struct GvarKernel: Sendable {
     /// Overflow-free bounds check (`[off, off + count) <= len`).
     pub fun inRange(_ off: u64, _ count: u64, _ len: u64) -> bool {
         off <= len && count <= len -% off

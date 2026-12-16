@@ -11,7 +11,7 @@ use al.std.math.float_math
 use al.std.math.geometry
 
 /// Node kind identifiers stored in the flat SoA arena.
-pub struct UINodeKind {
+pub struct UINodeKind: Sendable {
     /// Root scene container node (`0`).
     pub static let root: u32 = 0
     /// Vertical stack container (`1`).
@@ -50,7 +50,7 @@ pub enum EdgeSet {
 }
 
 /// Column offsets (each 4-byte word, `32` columns = `128` bytes/node) inside `UIScene`'s flat SoA storage.
-pub struct UIColumn {
+pub struct UIColumn: Sendable {
     /// Node kind (`UINodeKind.*`).
     pub static let kind: u64 = 0
     /// Parent node index (`0xFFFF_FFFF` for root).
@@ -215,7 +215,7 @@ pub linear struct UIScene {
 }
 
 /// Low-level checked SoA column accessors operating on an active `UIScene` header (`al.std.ui` internal).
-pub struct UISceneStore {
+pub struct UISceneStore: Sendable {
     /// Returns the active thread-local scene header (`0` outside a `renderScene` scope).
     pub fun activeHeader() -> u64 spec { effects unsafe } { UnsafeRawBuffer.tlsGet() }
 

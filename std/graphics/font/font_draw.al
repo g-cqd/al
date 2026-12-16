@@ -9,7 +9,7 @@ use al.std.graphics.render.render
 use al.std.graphics.font.utf8_decoder
 
 /// 1:1 Retina pixel-snapped TrueType text & glyph renderer for `DisplayList` supporting dual `FontAtlas` slots.
-pub struct FontDraw {
+pub struct FontDraw: Sendable {
     private fun snap(_ v: f32, scale: f32) -> f32 { FloatMath.floor(v * scale + 0.5) / scale }
 
     private fun pxSize(_ fontSize: f32, scale: f32) -> u32 {

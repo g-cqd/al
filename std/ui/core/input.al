@@ -5,7 +5,7 @@ mod al.std.ui.core.input
 use al.std.math.float_math
 
 /// Normalized platform-neutral UI event kinds.
-pub struct EventKind {
+pub struct EventKind: Sendable {
     /// No pending event (`0`).
     pub static let none: u32 = 0
     /// Primary pointer button pressed (`1`).
@@ -23,7 +23,7 @@ pub struct EventKind {
 }
 
 /// Platform-neutral virtual key codes (macOS hardware keycodes normalized where needed).
-pub struct KeyCode {
+pub struct KeyCode: Sendable {
     /// Key `A` (`0`).
     pub static let keyA: u32 = 0
     /// Key `Z` (`6`).
@@ -71,7 +71,7 @@ pub struct KeyCode {
 }
 
 /// Normalized UI event in top-left logical points (all floats guaranteed finite).
-pub struct UIEvent {
+pub struct UIEvent: Sendable {
     /// Event kind discriminator (see `EventKind`).
     pub let kind: u32
     /// Pointer X coordinate in top-left logical points.

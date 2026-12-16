@@ -6,7 +6,7 @@ mod al.std.graphics.render.oklab
 use al.std.math.float_math
 
 /// Floating-point sRGB color (`[0.0, 1.0]` per channel) with optional opacity (`alpha`).
-pub struct ColorRGB {
+pub struct ColorRGB: Sendable {
     /// Red channel in `[0.0, 1.0]`.
     pub let r: f32
     /// Green channel in `[0.0, 1.0]`.
@@ -78,7 +78,7 @@ pub struct ColorRGB {
 }
 
 /// Björn Ottosson's OKLab perceptual color space (2020) — exact forward and inverse matrices.
-pub struct OKLab {
+pub struct OKLab: Sendable {
     /// Perceptual lightness `L` in `[0.0, 1.0]`.
     pub let l: f32
     /// Green-red opponent axis `a`.
@@ -151,7 +151,7 @@ pub struct OKLab {
 }
 
 /// Polar form of Björn Ottosson's OKLab: perceptual lightness, chroma, and hue angle in degrees `[0, 360)`.
-pub struct OKLCH {
+pub struct OKLCH: Sendable {
     /// Perceptual lightness `L` in `[0.0, 1.0]`.
     pub let l: f32
     /// Chroma `C >= 0.0`.

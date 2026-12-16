@@ -124,7 +124,7 @@ pub enum WindowChromeStyle {
 }
 
 /// Safe-area or layout edge insets in logical points (NaN-sanitized, non-negative).
-pub struct EdgeInsets {
+pub struct EdgeInsets: Sendable {
     /// Top inset in points.
     pub let top: f32
     /// Leading inset in points.
@@ -151,7 +151,7 @@ pub struct EdgeInsets {
 }
 
 /// Strongly-typed bridge translating high-level SwiftUI-like tokens to AppKit, UIKit, and NSKit constants.
-pub struct PlatformKit {
+pub struct PlatformKit: Sendable {
     /// Compile-time constant: `true` on Apple Darwin platforms (`.macOS` and `.iOS`).
     pub static let isApple: bool = Target.os != .linux
     /// Compile-time constant: `true` on macOS (AppKit host).

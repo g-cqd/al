@@ -7,7 +7,7 @@ use al.std.math.geometry
 use al.std.graphics.render.protocols
 
 /// Parent size proposal passed down during SwiftUI-style `sizeThatFits` measurement.
-pub struct ProposedSize {
+pub struct ProposedSize: Sendable {
     /// Proposed width in logical points (`>= 0`).
     pub let width: f32
     /// Proposed height in logical points (`>= 0`).
@@ -28,7 +28,7 @@ pub struct ProposedSize {
 }
 
 /// Pure single-pass stack placement helpers (`VStack`, `HStack`) without heap allocation.
-pub struct StackLayout {
+pub struct StackLayout: Sendable {
     /// Computes aligned cross-axis origin inside `[origin, origin + container)` for a child of `childSize`.
     pub fun alignCross(origin: f32, container: f32, childSize: f32, alignment: Alignment) -> f32 {
         let gap: f32 = FloatMath.max(container - childSize, 0.0)

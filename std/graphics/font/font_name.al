@@ -4,7 +4,7 @@ mod al.std.graphics.font.font_name
 use al.std.graphics.font.sfnt_tables
 
 /// OpenType `name` table reader extracting Family (`nameID 16`/`1`) and Subfamily (`nameID 17`/`2`).
-pub struct OpenTypeName {
+pub struct OpenTypeName: Sendable {
     private fun copyText(_ buf: u64, _ len: u64, off: u64, byteLen: u32, dst: u64, maxOut: u32, isUTF16: bool) -> u32
     spec { effects unsafe } {
         let count: usize = (isUTF16 ? (byteLen / 2) : byteLen) as usize

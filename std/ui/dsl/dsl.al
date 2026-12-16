@@ -14,7 +14,7 @@ use al.std.ui.core.paint
 use al.std.ui.dsl.view
 
 /// Internal helpers for declarative container & leaf emission.
-pub struct UIDSLInternal {
+pub struct UIDSLInternal: Sendable {
     /// Returns the active frame generation counter for `header`.
     pub fun currentGen(_ header: u64) -> u32
     spec { effects unsafe } {

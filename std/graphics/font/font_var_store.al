@@ -5,7 +5,7 @@ use al.std.math.float_math
 use al.std.graphics.font.sfnt_tables
 
 /// Low-level OpenType `ItemVariationStore` (`IVS`) and `DeltaSetIndexMap` binary evaluator.
-pub struct ItemVarStore {
+pub struct ItemVarStore: Sendable {
     /// Overflow-free range check (`[offset, offset + count) <= length`).
     pub fun inRange(_ offset: u64, _ count: u64, _ length: u64) -> bool
     spec { ensures result == (offset <= length && count <= length -% offset) } {

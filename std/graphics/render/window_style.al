@@ -6,7 +6,7 @@ use al.std.math.float_math
 
 /// System material thickness constants matching Sunset `Configuration.MaterialThickness`
 /// and macOS `NSVisualEffectView.Material` raw values.
-pub struct MaterialThickness {
+pub struct MaterialThickness: Sendable {
     /// Ultra-thin translucent backdrop (`NSVisualEffectView.Material.hudWindow = 13`).
     pub static let ultraThin: u32 = 13
     /// Thin popover backdrop (`NSVisualEffectView.Material.popover = 6`).
@@ -26,7 +26,7 @@ pub struct MaterialThickness {
 }
 
 /// Top-level window backdrop mode matching Sunset `WindowBackdrop`.
-pub struct WindowMaterialKind {
+pub struct WindowMaterialKind: Sendable {
     /// Solid opaque window background (`NSWindow.isOpaque = true`).
     pub static let opaque: u32 = 0
     /// Transparent window tinted with RGBA color + optional hardware WindowServer blur (`0..100pt`).
@@ -38,7 +38,7 @@ pub struct WindowMaterialKind {
 }
 
 /// Complete declarative macOS window backdrop style (Sunset `WindowLook` parity).
-pub struct WindowStyle {
+pub struct WindowStyle: Sendable {
     /// Backdrop mode discriminator (see `WindowMaterialKind`).
     pub let kind: u32
     /// System vibrancy thickness preset (see `MaterialThickness`).

@@ -23,7 +23,7 @@ use al.std.text.markup.parser
 use al.std.text.markup.tape
 
 /// Apple SF Symbol scale preset constants matching `NSImage.SymbolScale`.
-pub struct SFSymbolScale {
+pub struct SFSymbolScale: Sendable {
     /// Small symbol scale (`NSImageSymbolScaleSmall = 1`).
     pub static let small: i64 = 1
     /// Medium symbol scale (`NSImageSymbolScaleMedium = 2`).
@@ -33,7 +33,7 @@ pub struct SFSymbolScale {
 }
 
 /// Apple SF Symbol weight constants matching `NSFontWeight` (`-0.8..+0.62`).
-pub struct SFSymbolWeight {
+pub struct SFSymbolWeight: Sendable {
     /// Ultralight (`-0.8`).
     pub static let ultralight: f64 = -0.8
     /// Light (`-0.4`).
@@ -51,7 +51,7 @@ pub struct SFSymbolWeight {
 }
 
 /// Public-API Darwin SF Symbol descriptor (size metrics & live availability).
-pub struct SFSymbolInfo {
+pub struct SFSymbolInfo: Sendable {
     /// `true` when the named SF Symbol exists on the current Darwin host.
     pub let available: bool
     /// Logical width in points at the configured `pointSize` / `weight`.
@@ -63,7 +63,7 @@ pub struct SFSymbolInfo {
 }
 
 /// Public Darwin-only SF Symbols runtime query & SF Symbols SVG template loader.
-pub struct SFSymbols {
+pub struct SFSymbols: Sendable {
     /// Returns `true` when the current host is Darwin with AppKit `NSImage` SF Symbol support available.
     pub fun isSupportedHost() -> bool {
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSImage", image: .appKit)

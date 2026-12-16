@@ -11,7 +11,7 @@ pub enum ThemeMode {
 }
 
 /// Complete semantic color palette for declarative `al.std.ui` apps.
-pub struct UITheme {
+pub struct UITheme: Sendable {
     /// `true` for dark appearance palettes, `false` for light palettes.
     pub let isDark: bool
     /// Top stop RGBA color of the window background gradient.

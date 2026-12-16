@@ -43,7 +43,7 @@ struct MetalArchiveCache {
 }
 
 /// Metal render pipeline and texture helpers shared by macOS AppKit and iOS UIKit window hosts.
-pub struct MetalUIRenderer {
+pub struct MetalUIRenderer: Sendable {
     /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
     pub fun buildPipeline(device: u64) -> u64
     spec { effects unsafe } {

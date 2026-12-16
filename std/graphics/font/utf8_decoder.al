@@ -3,7 +3,7 @@
 mod al.std.graphics.font.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
-pub struct UTF8Scalar {
+pub struct UTF8Scalar: Sendable {
     /// Decoded Unicode scalar value (`0xFFFD` on invalid UTF-8).
     pub let codePoint: u32
     /// Number of UTF-8 source bytes consumed (`1..4`).
@@ -12,7 +12,7 @@ pub struct UTF8Scalar {
 
 /// Zero-allocation strict UTF-8 scalar decoder over raw memory or `Span<u8>`.
 /// Rejects overlong sequences, UTF-16 surrogates (`U+D800..U+DFFF`), and code points `> U+10FFFF`.
-pub struct UTF8Decoder {
+pub struct UTF8Decoder: Sendable {
     private fun isCont(_ b: u32) -> bool { (b & 0xC0) == 0x80 }
 
     private fun isValid3(_ cp: u32) -> bool { cp >= 0x0800 && (cp < 0xD800 || cp > 0xDFFF) }

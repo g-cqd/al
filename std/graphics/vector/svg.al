@@ -83,7 +83,7 @@ struct SVGStateStack {
 }
 
 /// Pure-`al` SVG 1.1 importer compiling `MarkupDocument` flat tapes into layered `VectorOutline` trees.
-pub struct SVGImporter {
+pub struct SVGImporter: Sendable {
     private fun attrFloat(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: f32) -> f32
     spec { effects unsafe } {
         let val: u64 = doc.findAttributeValue(tokenIdx: tok, name)

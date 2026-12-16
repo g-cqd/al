@@ -4,7 +4,7 @@ mod al.std.graphics.vector.svg_math
 use al.std.math.float_math
 
 /// 2D SVG affine transformation matrix (`x' = a*x + c*y + e`, `y' = b*x + d*y + f`).
-pub struct SVGMatrix {
+pub struct SVGMatrix: Sendable {
     /// X scale / cos component.
     pub let a: f32
     /// Y skew / sin component.
@@ -40,7 +40,7 @@ pub struct SVGMatrix {
 }
 
 /// Hardened SVG color and `transform="..."` attribute parser.
-pub struct SVGAttrParser {
+pub struct SVGAttrParser: Sendable {
     private fun hexNibble(_ b: u8) -> u32 {
         if b >= 48 && b <= 57 { return (b - 48) as u32 }
         if b >= 65 && b <= 70 { return (b - 55) as u32 }
@@ -214,7 +214,7 @@ pub struct SVGAttrParser {
 }
 
 /// Hardened SVG number and arc-flag scanner over raw UTF-8 bytes.
-pub struct SVGScanner {
+pub struct SVGScanner: Sendable {
     /// Returns `true` for ASCII whitespace or comma separator.
     pub fun isSep(_ b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 || b == 44 }
     /// Returns `true` for ASCII decimal digit `'0'..'9'`.

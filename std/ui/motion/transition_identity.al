@@ -8,7 +8,7 @@ use al.std.graphics.render.render
 use al.std.graphics.sdf.sdf
 
 /// Stable 64-bit transition identity combining explicit (`matchedGeometry`) and structural tree paths.
-pub struct TransitionID {
+pub struct TransitionID: Sendable {
     /// Non-zero 64-bit identity token (`0` represents an untracked view).
     pub let raw: u64
 
@@ -44,7 +44,7 @@ pub struct TransitionID {
 }
 
 /// Captured per-view geometry and shape metadata for one frame.
-pub struct GeometrySnapshot {
+pub struct GeometrySnapshot: Sendable {
     /// Resolved 64-bit view or matched-geometry identity (`0` if empty/missing).
     pub let id: u64
     /// Layout frame in window points.

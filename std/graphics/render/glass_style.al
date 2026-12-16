@@ -5,7 +5,7 @@ mod al.std.graphics.render.glass_style
 use al.std.math.float_math
 
 /// Backdrop blur & color-filter recipe with adaptive capture scaling.
-pub struct BlurRecipe {
+pub struct BlurRecipe: Sendable {
     /// Gaussian blur radius in logical points (`0..100`).
     pub let radius: f32
     /// Backdrop color saturation multiplier (`1.0` = neutral).
@@ -36,7 +36,7 @@ pub struct BlurRecipe {
 
 /// Optical Clear Glass model: circular-arc rim refraction pull, directional specular rim light,
 /// neutral veil with luma falloff, and outer anti-aliased ring.
-pub struct ClearGlassStyle {
+pub struct ClearGlassStyle: Sendable {
     /// Interior backdrop blur radius in logical points.
     pub let blurRadius: f32
     /// Maximum inward circular-arc refraction pull at the glass rim.

@@ -6,7 +6,7 @@ use al.std.math.float_math
 use al.std.graphics.font.font_scratch
 
 /// Adaptive quadratic Bézier contour flattener writing pixel-space edges into `GlyphRasterScratch`.
-pub struct ContourFlattener {
+pub struct ContourFlattener: Sendable {
     /// Appends a single non-horizontal pixel-space line segment into `scratch`.
     pub fun pushEdge(_ scratch: GlyphRasterScratch, count: u32, x0: f32, y0: f32, x1: f32, y1: f32) -> u32
     spec { effects unsafe } {

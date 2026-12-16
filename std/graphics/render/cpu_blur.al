@@ -5,7 +5,7 @@ use al.std.math.float_math
 use al.std.graphics.render.material
 
 /// Separable O(W*H) horizontal/vertical box blur & pre-shading helpers for `CPUMaterialRenderer`.
-pub struct CPUBlur {
+pub struct CPUBlur: Sendable {
     /// Clamps a float channel `[0..255]` to `u32`.
     pub fun clampU8(_ v: f32) -> u32 {
         let i: i32 = FloatMath.roundToInt32(FloatMath.clamp(v, lower: 0.0, upper: 255.0))

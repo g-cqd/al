@@ -11,7 +11,7 @@ use al.std.graphics.font.font_io
 use al.std.graphics.font.sfnt_tables
 
 /// OpenType `GPOS` PairPos (`'kern'`) lookup engine.
-pub struct OpenTypeGPOS {
+pub struct OpenTypeGPOS: Sendable {
     private fun popcount8(_ v: u32) -> u64 {
         var x: u32 = v & 0xFF
         var c: u64 = 0

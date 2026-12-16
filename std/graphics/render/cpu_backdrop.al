@@ -39,7 +39,7 @@ private struct SurfacePass {
 }
 
 /// Fast pure-CPU optical material compositor & TrueType `FontAtlas` blitter over `Framebuffer`.
-pub struct CPUMaterialRenderer {
+pub struct CPUMaterialRenderer: Sendable {
     private fun sampleBilinearFast(_ buf: u64, w: u32, h: u32, x: f32, y: f32) -> u32 spec { effects unsafe } {
         if w == 0 || h == 0 { return 0 }
         let fx: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: FloatMath.max((w as f32) - 1.001, 0.0))

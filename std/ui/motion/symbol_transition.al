@@ -9,7 +9,7 @@ use al.std.ui.motion.animation
 use al.std.ui.motion.transition_shape
 
 /// Symbol transition effect kinds matching Apple SF Symbols 5/6/7 semantics.
-pub struct SymbolEffectKind {
+pub struct SymbolEffectKind: Sendable {
     /// Standard symbol replacement (`downUp`, `upUp`, or `offUp`).
     pub static let replace: u32 = 0
     /// Layer-matched morph (`MagicReplace`) keeping shared layers and animating diffs with fallback.
@@ -21,7 +21,7 @@ pub struct SymbolEffectKind {
 }
 
 /// Direction presets for `Replace` and `MagicReplace` fallback (`ReplaceSymbolEffect`).
-pub struct SymbolReplaceStyle {
+pub struct SymbolReplaceStyle: Sendable {
     /// Outgoing layer scales down, incoming layer scales up (`0`).
     pub fun downUp() -> u32 { 0 }
     /// Outgoing layer scales up and fades out, incoming layer scales up from below (`1`).
@@ -31,7 +31,7 @@ pub struct SymbolReplaceStyle {
 }
 
 /// Scope controlling whether layers animate individually or as a single rigid symbol.
-pub struct SymbolTransitionScope {
+pub struct SymbolTransitionScope: Sendable {
     /// Animate each semantic layer / motion group with stagger (`0`).
     pub fun byLayer() -> u32 { 0 }
     /// Animate the entire symbol uniformly (`1`).
@@ -39,7 +39,7 @@ pub struct SymbolTransitionScope {
 }
 
 /// Lightweight per-layer descriptor fed by SF Symbols, SVG, or Variable Font layered outlines.
-pub struct SymbolLayerRef {
+pub struct SymbolLayerRef: Sendable {
     /// Stable semantic layer identity hash (`0` if anonymous).
     pub let layerId: u64
     /// Motion group index for staggered `DrawOn`/`DrawOff` or `byLayer` choreography.
@@ -55,7 +55,7 @@ pub struct SymbolLayerRef {
 }
 
 /// Evaluated per-layer animated pose for one frame (overshoot-safe and ready for CPU/Metal draw).
-pub struct LayerTransitionPose {
+pub struct LayerTransitionPose: Sendable {
     /// Horizontal translation offset in points.
     pub let offsetX: f32
     /// Vertical translation offset in points.

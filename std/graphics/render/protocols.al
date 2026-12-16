@@ -21,7 +21,7 @@ pub enum Alignment {
 }
 
 /// Fixed-size GPU paint descriptor produced by any `ShapeStyle` (solid or vertical linear gradient).
-pub struct PaintDescriptor {
+pub struct PaintDescriptor: Sendable {
     /// Paint command kind (`1` = solid fill, `5` = vertical linear gradient).
     pub let kind: u32
     /// Primary (or top gradient stop) packed RGBA8 color.
@@ -49,7 +49,7 @@ pub protocol ShapeStyle {
 }
 
 /// Solid RGBA color conforming to `ShapeStyle`.
-pub struct ColorStyle: ShapeStyle {
+pub struct ColorStyle: ShapeStyle, Sendable {
     /// Packed RGBA8 color value.
     pub let rgba: u32
 
@@ -61,7 +61,7 @@ pub struct ColorStyle: ShapeStyle {
 }
 
 /// Vertical linear gradient conforming to `ShapeStyle`.
-pub struct LinearGradientStyle: ShapeStyle {
+pub struct LinearGradientStyle: ShapeStyle, Sendable {
     /// Top stop packed RGBA8 color.
     pub let top: u32
     /// Bottom stop packed RGBA8 color.
@@ -75,7 +75,7 @@ pub struct LinearGradientStyle: ShapeStyle {
 }
 
 /// Adaptive light/dark semantic color conforming to `ShapeStyle`.
-pub struct AdaptiveStyle: ShapeStyle {
+pub struct AdaptiveStyle: ShapeStyle, Sendable {
     /// Packed RGBA8 color used in light appearance.
     pub let lightRGBA: u32
     /// Packed RGBA8 color used in dark appearance.
@@ -88,7 +88,7 @@ pub struct AdaptiveStyle: ShapeStyle {
 }
 
 /// Result of pairing any `Shape` with any `ShapeStyle` (`shape.fill(style)`).
-pub struct FilledShape {
+pub struct FilledShape: Sendable {
     /// Signed-distance-field primitive kind (`1` = circular rect, `2` = continuous squircle).
     pub let sdfKind: u32
     /// Corner radius in logical points.
@@ -117,7 +117,7 @@ pub protocol InsettableShape: Shape {
 }
 
 /// Continuous-corner rounded rectangle (squircle SDF fast path) conforming to `InsettableShape`.
-pub struct RoundedRectangle: InsettableShape {
+pub struct RoundedRectangle: InsettableShape, Sendable {
     /// Corner radius in logical points.
     pub let radius: f32
     /// Uses Apple continuous curvature when `true`, circular corners when `false`.
@@ -157,7 +157,7 @@ pub protocol EnvironmentKey {
 }
 
 /// Accent color environment key with built-in Apple system-blue default.
-pub struct AccentColorKey: EnvironmentKey {
+pub struct AccentColorKey: EnvironmentKey, Sendable {
     /// Zero-size key marker byte.
     pub let marker: u8 = 0
     /// Returns the default Apple system-blue accent color (`0x0A84_FFFF`).

@@ -13,7 +13,7 @@ use al.std.math.float_math
 use al.std.ui.motion.animation
 
 /// WCAG 2.1 contrast adaptation helpers powered by perceptual OKLCH lightness stepping.
-pub struct ContrastAdaptiveColor {
+pub struct ContrastAdaptiveColor: Sendable {
     /// Exact WCAG 2.1 relative-luminance crossover where pure black (`0.0`) and pure white (`1.0`)
     /// yield identical contrast (`sqrt(1.05 * 0.05) - 0.05 ≈ 0.17912878`, contrast `~4.58:1`).
     private static let wcagEqualCrossover: f32 = 0.17912878

@@ -177,7 +177,7 @@ struct GvarExecutor {
 }
 
 /// Pure-`al` variable-font glyph outline extractor (`glyf` + `gvar` + IUP + `HVAR` -> `VectorOutline`).
-pub struct VariableGlyphOutline {
+pub struct VariableGlyphOutline: Sendable {
     private fun runSlice(
         _ sl: GvarSlice, gd: u64, tvRaw: u32, serInit: u64, work: GlyphPointWork, coords: Span<f32>, coordCount: u32
     )

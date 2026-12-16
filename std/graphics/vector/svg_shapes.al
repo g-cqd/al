@@ -7,7 +7,7 @@ use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
 
 /// SVG basic shape contour emitters (`rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`).
-pub struct SVGShapes {
+pub struct SVGShapes: Sendable {
     /// Appends a transformed point into `out`.
     pub fun pushPt(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, tag: u8) {
         let _p: u32 = out.pushPoint(x: xf.mapX(x: x, y: y), y: xf.mapY(x: x, y: y), tag: tag)

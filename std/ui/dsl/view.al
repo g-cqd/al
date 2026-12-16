@@ -68,7 +68,7 @@ struct ViewUtil {
 }
 
 /// Value-type generational handle to a node inside the active `UIScene` (`8` bytes).
-pub struct View {
+pub struct View: Sendable {
     /// Zero-based node slot index inside the owning `UIScene`.
     pub let index: u32
     /// Monotonic arena generation token used to reject stale handles.

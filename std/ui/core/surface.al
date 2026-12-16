@@ -16,7 +16,7 @@ use al.std.graphics.render.raster
 use al.std.graphics.render.render
 
 /// Pixel conversion helpers for Linux Wayland `wl_shm` (`WL_SHM_FORMAT_ARGB8888` / `XRGB8888`).
-pub struct WaylandPixelFormat {
+pub struct WaylandPixelFormat: Sendable {
     /// Converts `al.std.ui` packed RGBA8 (`0xRRGGBBAA`) to Wayland `ARGB8888` (`0xAARRGGBB`).
     pub fun rgbaToARGB8888(_ rgba: u32) -> u32 {
         let r: u32 = (rgba >> 24) & 0xFF

@@ -8,7 +8,7 @@ use al.std.math.float_math
 use al.std.math.geometry
 
 /// Physical spring parameters with SwiftUI-compatible `response` / `dampingFraction` construction.
-pub struct SpringParameters {
+pub struct SpringParameters: Sendable {
     /// Attached body mass (`> 0`).
     pub let mass: f32
     /// Spring stiffness coefficient `k` (`> 0`).
@@ -48,7 +48,7 @@ pub struct SpringParameters {
 }
 
 /// Exact analytical solutions returning `Point2D(x: displacement, y: velocity)`.
-pub struct SpringSolver {
+pub struct SpringSolver: Sendable {
     /// Evaluates `(displacement, velocity)` at `elapsed` seconds across all damping regimes.
     pub fun evaluate(_ parameters: SpringParameters, displacement: f32, velocity: f32, elapsed: f32) -> Point2D {
         let safeTime: f32 = FloatMath.max(FloatMath.sanitize(elapsed, fallback: 0.0), 0.0)

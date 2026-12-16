@@ -9,7 +9,7 @@ use al.std.math.geometry
 use al.std.ui.core.arena
 
 /// Exact 4-corner concentric radii (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`).
-pub struct ConcentricRadii {
+pub struct ConcentricRadii: Sendable {
     /// Top-left corner radius in logical points.
     pub let topLeft: f32
     /// Top-right corner radius in logical points.
@@ -37,7 +37,7 @@ pub struct ConcentricRadii {
 }
 
 /// Pure mathematical concentric corner-radius laws preserving shared superellipse arc centers.
-pub struct ConcentricMath {
+pub struct ConcentricMath: Sendable {
     /// Clamps `radius` to `[0, min(rect.width, rect.height) * 0.5]`.
     pub fun clampForRect(_ radius: f32, _ rect: Rect) -> f32 {
         let cap: f32 = FloatMath.min(FloatMath.max(rect.width, 0.0), FloatMath.max(rect.height, 0.0)) * 0.5

@@ -10,7 +10,7 @@ use al.std.math.float_math
 use al.std.math.geometry
 
 /// Draw operation opcodes shared by the CPU rasterizer and Metal `UIShader`.
-pub struct DrawOp {
+pub struct DrawOp: Sendable {
     /// Solid or circular-rounded rectangle fill (`1`).
     pub static let rect: u32 = 1
     /// Apple continuous-corner squircle fill (`2`).
@@ -278,7 +278,7 @@ pub linear struct DisplayList {
 }
 
 /// Unified macOS / iOS Metal Shading Language (MSL) source over the 16-word `DisplayList` layout.
-pub struct UIShader {
+pub struct UIShader: Sendable {
     /// Metal compute kernel entry-point name (`"ui_raster"`).
     pub static let rasterEntry: Str = "ui_raster"
     /// Metal render pipeline vertex function name (`"ui_vertex"`).

@@ -6,7 +6,7 @@ use al.std.graphics.font.font_scratch
 use al.std.math.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
-pub struct TrueTypeRasterizer {
+pub struct TrueTypeRasterizer: Sendable {
     private fun addPixelArea(_ scanBuf: u64, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
         let base: u64 = col << 1
         UnsafeRawBuffer.store<f32>(scanBuf, at: base, UnsafeRawBuffer.load<f32>(scanBuf, at: base) + area)

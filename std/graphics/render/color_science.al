@@ -7,7 +7,7 @@ use al.std.graphics.render.oklab
 use al.std.math.float_math
 
 /// Color interpolation spaces matching W3C CSS Color 4/5 `color-mix()`.
-pub struct ColorSpace {
+pub struct ColorSpace: Sendable {
     /// Gamma-encoded sRGB interpolation (`0`).
     pub static let srgb: u32 = 0
     /// Physically linear sRGB interpolation (`1`).
@@ -19,7 +19,7 @@ pub struct ColorSpace {
 }
 
 /// Cylindrical hue interpolation strategies matching W3C CSS Color 4 §12.4.
-pub struct HueMethod {
+pub struct HueMethod: Sendable {
     /// Shortest arc on the hue circle (`0`, default).
     pub static let shorter: u32 = 0
     /// Longest arc on the hue circle (`1`).
@@ -31,7 +31,7 @@ pub struct HueMethod {
 }
 
 /// Physiological Color-Vision-Deficiency (CVD) dichromat types (Machado et al., IEEE TVCG 2009).
-pub struct CVDKind {
+pub struct CVDKind: Sendable {
     /// Protanopia (L-cone deficiency, `0`).
     pub static let protanopia: u32 = 0
     /// Deuteranopia (M-cone deficiency, `1`).
@@ -42,7 +42,7 @@ pub struct CVDKind {
 
 /// W3C CSS Color 4/5 compliant `color-mix()` engine with premultiplied alpha, percentage
 /// normalization (`p1 + p2 < 100%` alpha multiplier), and cylindrical OKLCH hue interpolation.
-pub struct ColorMix {
+pub struct ColorMix: Sendable {
     private fun adjustArc(mut h1: f32, mut h2: f32, longer: bool) {
         let diff: f32 = h2 - h1
         if !longer {
@@ -167,7 +167,7 @@ pub struct ColorMix {
 }
 
 /// WCAG 2.1 contrast ratio (`1..21`) and APCA-W3 0.0.98G-4g signed lightness contrast (`Lc` in `[-108, +106]`).
-pub struct ColorContrast {
+pub struct ColorContrast: Sendable {
     /// WCAG 2.1 symmetric contrast ratio in `[1.0, 21.0]` (`>= 4.5` AA body, `>= 7.0` AAA).
     pub fun wcagRatio(_ first: ColorRGB, _ second: ColorRGB) -> f32 {
         let l1: f32 = FloatMath.clamp(first.relativeLuminance(), lower: 0.0, upper: 1.0)
@@ -207,7 +207,7 @@ pub struct ColorContrast {
 }
 
 /// Physiological Color-Vision-Deficiency (CVD) dichromat simulator (Machado et al., IEEE TVCG 2009).
-pub struct CVD {
+pub struct CVD: Sendable {
     /// Simulates how `color` appears under full dichromatic vision (`CVDKind.protanopia`/`deuteranopia`/`tritanopia`).
     pub fun simulate(_ color: ColorRGB, kind: u32) -> ColorRGB {
         let r: f32 = ColorRGB.sRGBToLinear(color.r)

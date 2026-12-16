@@ -13,7 +13,7 @@ use al.std.platform.objc.objc_runtime
 use al.std.ui.window.platform_kit
 
 /// Strongly-typed AppKit / NSKit / UIKit platform service bridge.
-pub struct NativeKit {
+pub struct NativeKit: Sendable {
     private fun cursorSelector(_ cursor: PointerCursor) -> Str {
         switch cursor {
             case .arrow { "arrowCursor" }

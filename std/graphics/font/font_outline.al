@@ -10,7 +10,7 @@ use al.std.graphics.font.font_scratch
 use al.std.graphics.font.sfnt_tables
 
 /// TrueType `glyf` simple + composite outline decoder.
-pub struct TrueTypeOutline {
+pub struct TrueTypeOutline: Sendable {
     private fun decodeAxis(
         buf: u64,
         len: u64,

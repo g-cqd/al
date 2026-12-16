@@ -14,7 +14,7 @@ use al.std.ui.core.concentric
 use al.std.ui.core.text_render
 
 /// Bounded iterative layout and clip-intersection engine for `UIScene`.
-pub struct UISceneLayout {
+pub struct UISceneLayout: Sendable {
     /// Clamps any float extent to finite `[0.0, 1_000_000.0]`.
     pub fun clampExtent(_ v: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
@@ -300,7 +300,7 @@ pub struct UISceneLayout {
 }
 
 /// Internal child-placement dispatcher for `UISceneLayout`.
-pub struct UIScenePlacer {
+pub struct UIScenePlacer: Sendable {
     /// Places children of a clipped vertical `ScrollView` offset by `-scrollOffset` without truncation.
     pub fun placeScroll(_ header: u64, _ idx: u32, inner: Rect)
     spec { effects unsafe } {

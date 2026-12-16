@@ -13,7 +13,7 @@ mod al.std.ui.motion.scroll_metrics
 use al.std.math.float_math
 
 /// SwiftUI-equivalent `ScrollBounceBehavior` (`0 = automatic`, `1 = always`, `2 = basedOnSize`, `3 = never`).
-pub struct ScrollBounceBehavior {
+pub struct ScrollBounceBehavior: Sendable {
     /// Platform default (bounces when scrollable).
     pub static let automatic: u32 = 0
     /// Always allows elastic rubber-band bounce even when content fits inside the viewport.
@@ -25,7 +25,7 @@ pub struct ScrollBounceBehavior {
 }
 
 /// SwiftUI-equivalent `ScrollTargetBehavior` (`0 = free`, `1 = paging`, `2 = viewAligned`).
-pub struct ScrollTargetBehavior {
+pub struct ScrollTargetBehavior: Sendable {
     /// Free-flowing AppKit Cates momentum without target snapping.
     pub static let free: u32 = 0
     /// Container-aligned paging (`PagingScrollTargetBehavior`, snaps to multiples of `viewportExtent`).
@@ -35,7 +35,7 @@ pub struct ScrollTargetBehavior {
 }
 
 /// Complete SwiftUI-parity scroll configuration (`scrollBounceBehavior`, `scrollTargetBehavior`, `scrollDisabled`).
-pub struct ScrollConfig {
+pub struct ScrollConfig: Sendable {
     /// Elastic overscroll policy (see `ScrollBounceBehavior`).
     pub let bounceBehavior: u32
     /// Target snapping behavior (see `ScrollTargetBehavior`).
@@ -77,7 +77,7 @@ pub struct ScrollConfig {
 }
 
 /// Closed-form macOS AppKit scroll momentum, acceleration, target snapping, and hyperbolic rubber-band math.
-pub struct ScrollMetrics {
+pub struct ScrollMetrics: Sendable {
     /// Apple `_NSScrollingMomentumBasCalculator` normal per-millisecond deceleration rate (`0.998`).
     pub fun basDecelerationRate() -> f32 { 0.998 }
     /// Apple `_NSScrollingRubberbandFilter` exact hyperbolic coefficient (`0.55`).

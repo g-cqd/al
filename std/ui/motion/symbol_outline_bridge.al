@@ -12,7 +12,7 @@ use al.std.math.geometry
 use al.std.ui.motion.symbol_transition
 
 /// Evaluates `SymbolTransition` poses and zero-alloc `VectorMorph` blends directly over `VectorOutline`.
-pub struct SymbolOutlineBridge {
+pub struct SymbolOutlineBridge: Sendable {
     /// Computes total authored centerline stroke length for `layerIdx` in `outline` (`0.0` if fill-only).
     pub fun layerStrokeLength(_ outline: VectorOutline, layerIdx: u32) -> f32 {
         if layerIdx >= outline.layerCount() { return 0.0 }

@@ -14,7 +14,7 @@ use al.std.ui.dsl.commands
 use al.std.ui.window.platform_kit
 
 /// Standard cross-platform menu action identifiers (`0` = no match).
-pub struct MenuAction {
+pub struct MenuAction: Sendable {
     /// Sentinel indicating no menu item matched (`0`).
     pub static let none: u32 = 0
     /// Application Quit command (`⌘Q`, `1`).
@@ -54,7 +54,7 @@ pub enum MenuRole {
 }
 
 /// Immutable descriptor of one entry inside a `MenuBar`.
-pub struct MenuEntry {
+pub struct MenuEntry: Sendable {
     /// Logical menu section (`CommandMenu.sectionID`).
     pub let sectionID: u32
     /// Command identifier dispatched when invoked (`MenuAction.*` or custom `>= 1000`).
@@ -89,7 +89,7 @@ pub struct MenuEntry {
 }
 
 /// Strongly-typed top-level menu section descriptor (mirrors SwiftUI `CommandMenu`).
-pub struct CommandMenu {
+pub struct CommandMenu: Sendable {
     /// Stable section identifier (`1` App, `2` File, `3` Edit, `4` View, `5` Window, `>= 100` Custom).
     pub let sectionID: u32
 

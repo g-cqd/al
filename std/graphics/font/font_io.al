@@ -9,7 +9,7 @@ native fun mmap(_ addr: u64, _ len: usize, _ prot: i32, _ flags: i32, _ fd: i32,
 native fun munmap(_ addr: u64, _ len: usize) -> i32
 
 /// Typed font parsing and loading errors.
-pub enum FontError {
+pub enum FontError: Sendable {
     case ioFailed
     case truncated
     case badMagic(u32)
@@ -26,7 +26,7 @@ pub enum FontFamily {
 }
 
 /// Resolved CoreFont vertical metrics in points at a given `fontSize`.
-pub struct FontMetrics {
+pub struct FontMetrics: Sendable {
     /// Requested point size.
     pub let fontSize: f32
     /// Scaled ascender above baseline in points.
@@ -44,7 +44,7 @@ pub struct FontMetrics {
 }
 
 /// Axis-aligned glyph bounding box in font design units.
-pub struct GlyphBox {
+pub struct GlyphBox: Sendable {
     /// Leftmost design-space X coordinate.
     pub let xMin: i32
     /// Bottommost design-space Y coordinate.
@@ -61,7 +61,7 @@ pub struct GlyphBox {
 }
 
 /// System font catalog resolving semantic `FontFamily` values to macOS/system TrueType paths.
-pub struct FontCatalog {
+pub struct FontCatalog: Sendable {
     /// Returns the primary TrueType font path for `family`.
     pub fun primaryPath(_ family: FontFamily) -> Str {
         switch family {

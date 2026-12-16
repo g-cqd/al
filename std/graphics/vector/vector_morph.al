@@ -8,7 +8,7 @@ use al.std.math.float_math
 use al.std.math.geometry
 
 /// Topology compatibility, layer bounds/centroid anchors, and overshoot-safe point morphing.
-pub struct VectorMorph {
+pub struct VectorMorph: Sendable {
     /// Computes the tight bounding rectangle of layer `layerIdx` (for `Replace` / `matchedGeometry` anchors).
     pub fun layerBounds(_ outline: VectorOutline, _ layerIdx: u32) -> Rect {
         let layer: VectorLayer = outline.layer(layerIdx)

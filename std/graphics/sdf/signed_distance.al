@@ -7,7 +7,7 @@ use al.std.math.geometry
 use al.std.graphics.sdf.sdf
 
 /// Analytic signed distance fields and integer source-over blending matching `UIShader`.
-pub struct SignedDistance {
+pub struct SignedDistance: Sendable {
     /// Evaluates circular L2 rounded-box signed distance.
     pub fun roundedBox(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
         CornerSDF.circular(px, py, halfWidth, halfHeight, radius)

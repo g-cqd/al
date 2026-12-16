@@ -8,7 +8,7 @@ mod al.std.ui.dsl.commands
 use al.std.ui.core.input
 
 /// Strongly-typed OptionSet of keyboard modifier keys (mirrors SwiftUI `EventModifiers`).
-pub struct KeyModifiers {
+pub struct KeyModifiers: Sendable {
     /// Raw modifier bitmask (`bit 0 = shift, 1 = control, 2 = option, 3 = command`).
     pub let rawValue: u32
 
@@ -51,7 +51,7 @@ pub struct KeyModifiers {
 }
 
 /// Strongly-typed keyboard shortcut pairing a `KeyCode` with exact `KeyModifiers`.
-pub struct KeyboardShortcut {
+pub struct KeyboardShortcut: Sendable {
     /// Virtual key code (`KeyCode.*`).
     pub let keyCode: u32
     /// Required modifier set (`KeyModifiers`).
@@ -111,7 +111,7 @@ pub enum AccessibilityRole {
 }
 
 /// Strongly-typed OptionSet of accessibility state traits.
-pub struct AccessibilityTraits {
+pub struct AccessibilityTraits: Sendable {
     /// Raw trait bitmask (`bit 0 = selected, 1 = disabled, 2 = updatesFrequently, 3 = isHeader, 4 = hidden`).
     pub let rawValue: u32
 
@@ -140,7 +140,7 @@ pub struct AccessibilityTraits {
 }
 
 /// Compact per-view accessibility descriptor attachable to `UIScene` nodes.
-pub struct ViewAccessibility {
+pub struct ViewAccessibility: Sendable {
     /// Semantic role announced by VoiceOver / AT-SPI2.
     pub let role: AccessibilityRole
     /// Combined state traits (`AccessibilityTraits`).
