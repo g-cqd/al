@@ -146,6 +146,10 @@ extension AlCLI {
             exit(1)
         }
         let minOS = minOSMap[targetOS]
+        if let mismatch = checked.targetMismatch(with: llvmPlatform.toTargetFacts()) {
+            writeStderr("al: cannot emit '\(target)': \(mismatch)\n")
+            exit(1)
+        }
         guard args.contains("--opt") else {
             return LLVMEmitter.emit(checked, platform: llvmPlatform, minimumOS: minOS, debugSourcePath: debugPath)
         }

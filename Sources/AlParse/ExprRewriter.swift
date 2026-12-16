@@ -17,7 +17,7 @@ public struct ExprRewriter {
         self.blockOverride = blocks
     }
 
-    public func module(_ m: ModuleFile) -> ModuleFile {
+    public func module(_ m: ModuleFile, isTrustedStdlib: Bool = false) -> ModuleFile {
         ModuleFile(
             policy: m.policy,
             isSeam: m.isSeam,
@@ -25,7 +25,8 @@ public struct ExprRewriter {
             imports: m.imports,
             declarations: m.declarations.map(decl),
             syntax: m.syntax,
-            localDeclStartIndex: m.localDeclStartIndex
+            localDeclStartIndex: m.localDeclStartIndex,
+            isTrustedStdlib: isTrustedStdlib
         )
     }
 

@@ -116,7 +116,22 @@ public struct CheckedModule: Sendable {
     /// Compiler-native dense semantic side-table populated directly by `Checker.check(_:)` (zero `IndexStoreDB`).
     public let semantics: SemanticSideTable
 
+    /// The target this module was checked for: its target conditions are already decided for it.
+    public let target: TargetFacts
+    /// Whether any code in the module reads a target fact. When it does, emitting for another target would
+    /// ship the branches chosen for this one.
+    public let readsTarget: Bool
+
     public var isValid: Bool { diagnostics.isEmpty }
+
+    /// Why this module cannot be emitted for `other`, or `nil` when it can.
+    public func targetMismatch(with other: TargetFacts) -> String? {
+        guard readsTarget else { return nil }
+        let same = target.os == other.os && target.arch == other.arch && target.environment == other.environment
+        guard !same else { return nil }
+        return "the module reads 'Target' facts and was checked for \(target.os)/\(target.arch)/\(target.environment), "
+            + "not \(other.os)/\(other.arch)/\(other.environment): check it for the target it is emitted for"
+    }
 
     public init(
         module: ModuleFile,
@@ -126,8 +141,12 @@ public struct CheckedModule: Sendable {
         enumLayouts: [String: EnumLayout] = [:],
         specializedStructs: [StructDecl] = [],
         specializedFunctions: [FunctionDecl] = [],
-        semantics: SemanticSideTable = .empty
+        semantics: SemanticSideTable = .empty,
+        target: TargetFacts = .host,
+        readsTarget: Bool = false
     ) {
+        self.target = target
+        self.readsTarget = readsTarget
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes

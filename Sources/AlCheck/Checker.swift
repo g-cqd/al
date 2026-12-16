@@ -228,9 +228,11 @@ public enum Checker {
         )
     }
 
-    public static func check(_ parsedModule: ModuleFile) -> CheckedModule {
+    /// Checks `parsedModule` as compiled for `target` (the machine running the compiler unless given). Target
+    /// facts are decided for that target; the checked module records it, and must be emitted for it.
+    public static func check(_ parsedModule: ModuleFile, target: TargetFacts = .host) -> CheckedModule {
         var meta = ModuleMetadata()
-        let folded = desugarSourceForms(parsedModule, diagnostics: &meta.diagnostics)
+        let (folded, readsTarget) = desugarSourceForms(parsedModule, target: target, diagnostics: &meta.diagnostics)
         let hiddenFields = foreignHiddenFields(folded)
         let localNames = localFunctionNames(folded)
         meta.diagnostics += checkForeignMemberwiseConstruction(folded)
@@ -298,18 +300,14 @@ public enum Checker {
             specializedFunctions
         )
 
-        let semantics = buildSemantics(desugaredModule, callEdges: callEdges, tables: tables, meta: &meta)
-
-        return CheckedModule(
-            module: desugaredModule,
-            diagnostics: presentConstantDiagnostics(meta.diagnostics),
-            functionTypes: meta.fnSigs,
-            structLayouts: meta.structLayouts,
-            enumLayouts: meta.enumLayouts,
+        let selected = selectingDecidedBranches(
+            desugaredModule,
             specializedStructs: specializedStructs,
-            specializedFunctions: specializedFunctions,
-            semantics: semantics
+            specializedFunctions: specializedFunctions
         )
+        let semantics = buildSemantics(selected.module, callEdges: callEdges, tables: tables, meta: &meta)
+
+        return checkedModule(selected, meta: meta, semantics: semantics, on: (target, readsTarget))
     }
 }
 

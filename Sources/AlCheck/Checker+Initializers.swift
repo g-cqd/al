@@ -26,13 +26,19 @@ extension Checker {
 
     /// The source-level rewrites that run before type checking: intrinsic spellings, initializer calls, exact
     /// literal folding.
-    static func desugarSourceForms(_ parsed: ModuleFile, diagnostics: inout [CheckDiagnostic]) -> ModuleFile {
-        let constants = checkAndQualifyConstants(parsed, diagnostics: &diagnostics)
+    static func desugarSourceForms(
+        _ parsed: ModuleFile,
+        target: TargetFacts,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> (module: ModuleFile, readsTarget: Bool) {
+        // Target facts first: a constant may be initialised from one.
+        let (onTarget, readsTarget) = foldTargetFacts(parsed, target: target, diagnostics: &diagnostics)
+        let constants = checkAndQualifyConstants(onTarget, diagnostics: &diagnostics)
         let spelled = canonicalizeIntrinsicSpellings(constants, diagnostics: &diagnostics)
         let (canonical, initDiagnostics) = rewriteInitializerCalls(spelled)
         diagnostics += initDiagnostics
         diagnostics += untypedSelectsInSpecs(canonical)
-        return foldLiteralExpressions(canonical, diagnostics: &diagnostics)
+        return (foldLiteralExpressions(canonical, diagnostics: &diagnostics), readsTarget)
     }
 
     static func initializerTypes(_ module: ModuleFile) -> [String: InitializerTypeInfo] {

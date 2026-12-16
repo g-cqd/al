@@ -376,6 +376,39 @@ Earlier defaults, kept for the record:
 
 ---
 
+### 4.4 Target conditions as built (first slice)
+
+`Checker.check(_:target:)` checks a module for one target, the host unless given. In code
+(`Sources/AlCheck/Checker+TargetFacts.swift`):
+
+- **Facts.** `Target.pointerBits` and `Target.isDebug` are values. `Target.os`, `Target.arch` and
+  `Target.environment` have no run-time value yet: they can be compared with `==` or `!=` against a case
+  (`.macOS`, `.iOS`, `.linux`; `.arm64`, `.x86_64`, `.wasm32`; `.device`, `.simulator`) or be the subject of a
+  `switch`. An unknown case or fact is an error. `Target` is a reserved name.
+- **Deciding.** Facts are replaced before the constants pass, so a constant can be initialised from one.
+  `&&`, `||`, `!` and comparisons over decided operands are folded. `switch Target.os` becomes a chain of
+  decided `if`s; it must name every case or have a `default`.
+- **Both branches are checked, one is kept.** The checker sees the whole `if`. After checking, an `if` whose
+  condition is `true` or `false` is replaced by its chosen branch, and `false && x` and `true || x` lose `x`.
+  The verifier and the code generators only see the code of the target. This holds for every decided
+  condition, not only those that read a fact.
+- **Emitting for another target is refused.** The checked module records its target and whether it read a
+  fact (`CheckedModule.targetMismatch(with:)`); `al build --target llvm-linux` on a host-checked module that
+  reads `Target` stops with an error instead of shipping the host's branches.
+
+Not in this slice:
+
+- A condition that reads a fact through a constant (`static let isApple = Target.os != .linux`, then
+  `if isApple`) is an ordinary run-time branch: both sides are compiled. Name the fact in the condition to
+  select code.
+- `if` at declaration level, `Target.minimumOS` and availability, `--all-targets`, and checking with the
+  target given on the command line (the CLI still checks for the host).
+- Since both branches are checked on every target, a branch cannot yet use a declaration that exists on one
+  target only. That comes with declaration-level conditions, and is when `--all-targets` becomes necessary.
+- The target is not yet part of a receipt or of the proof cache key. The code that is proven is the selected
+  code, so a proof is of the right program; a cache shared between targets is the open question.
+- A local or a parameter named `Target` is not rejected and would be read as the namespace.
+
 ## Handover: symbol- and shape-aware transitions (thread-8)
 
 **OBSERVED in `stdlib/ui`.** `animation.al` has an analytic scalar `Spring` with `retarget(to:)` and
