@@ -138,12 +138,17 @@ pub struct PureCapiOps {
             case 0xFFFF_FF51 { "Atomic__store" }
             case 0xFFFF_FF52 { "Atomic__fetchAdd" }
             case 0xFFFF_FF53 { "Atomic__fetchSubtract" }
-            default { "Atomic__compareExchange" }
+            case 0xFFFF_FF54 { "Atomic__compareExchange" }
+            case 0xFFFF_FF55 { "Atomic32__load" }
+            case 0xFFFF_FF56 { "Atomic32__store" }
+            case 0xFFFF_FF57 { "Atomic32__fetchAdd" }
+            case 0xFFFF_FF58 { "Atomic32__fetchSubtract" }
+            default { "Atomic32__compareExchange" }
         }
     }
 
     private fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF54 { return PureCapiOps.synthAtomicName(nameTok) }
+        if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 { return PureCapiOps.synthAtomicName(nameTok) }
         if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F { return PureCapiOps.synthModernSpellingName(nameTok) }
         if nameTok == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
         nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""

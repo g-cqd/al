@@ -1,0 +1,159 @@
+/// Pure-`al` compile-time `Target` fact evaluator and validator (S3 parity with `Checker+TargetFacts.swift`).
+///
+/// Target fact encoding (`targetCode` packed in `bst[63]` / `bcur[10]`):
+/// - `0`: host default (`os = .macOS`, `arch = .arm64`, `environment = .device`, `pointerBits = 64`, `isDebug = false`)
+/// - `1`: `x86_64` Linux (`os = .linux`, `arch = .x86_64`, `environment = .device`, `pointerBits = 64`)
+/// - `2`: `wasm32` (`os = .linux`, `arch = .wasm32`, `environment = .device`, `pointerBits = 32`)
+/// - `bit 8` (`256`): `isDebug = true` (when `-O0` or `--debug`)
+/// - `bit 9` (`512`): `os = .iOS`
+/// - `bit 10` (`1024`): `environment = .simulator`
+mod bootstrap.verify.target_facts
+
+use bootstrap.parser.cursor
+use bootstrap.ast.arena
+
+/// Compile-time `Target.*` fact evaluator and static misuse validator.
+pub struct TargetFactsEval {
+    /// Returns `true` iff `tok` is the reserved identifier `Target`.
+    pub fun isTargetWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x746567726154, len: 6)
+    }
+
+    /// Returns fact kind code for `Target.<fact>`:
+    /// `1 = os`, `2 = arch`, `3 = environment`, `4 = pointerBits`, `5 = isDebug`, `99 = minimumOS/unknown`.
+    pub fun factKind(_ src: Span<u8>, _ tokens: Span<u64>, factTok: u32) -> u32 {
+        if (factTok as usize) >= tokens.count { return 99 }
+        let t: u64 = tokens[factTok as usize]
+        if AstArena.tokenIsWord(src, t, 0x736F, len: 2) { return 1 }
+        if AstArena.tokenIsWord(src, t, 0x68637261, len: 4) { return 2 }
+        if AstArena.tokenIsLongWord(src, t, 0x6D6E6F7269766E65, 0x746E65, len: 11) { return 3 }
+        if AstArena.tokenIsLongWord(src, t, 0x427265746E696F70, 0x737469, len: 11) { return 4 }
+        AstArena.tokenIsWord(src, t, 0x67756265447369, len: 7) ? 5 : 99
+    }
+
+    /// Returns `Target.<fact>` fact kind if `node` is a `Target.<fact>` member access, else `0`.
+    pub fun targetMemberKind(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.member() { return 0 }
+        let baseN: u32 = AstArena.nodeA(ast, node)
+        if baseN == 0 || AstArena.nodeKind(ast, baseN) != AstKind.ident() { return 0 }
+        let bt: u32 = AstArena.nodeToken(ast, baseN)
+        if (bt as usize) >= tokens.count || !TargetFactsEval.isTargetWord(src, tokens[bt as usize]) { return 0 }
+        TargetFactsEval.factKind(src, tokens, factTok: AstArena.nodeToken(ast, node))
+    }
+
+    /// Returns the active enum case ordinal (`1..3`) for fact kind `fk` (`1=os, 2=arch, 3=env`) on `targetCode`.
+    pub fun activeCase(_ fk: u32, targetCode: u32) -> u32 {
+        let base: u32 = targetCode & 3
+        if fk == 1 {
+            if (targetCode & 512) != 0 { return 2 } // .iOS
+            return base == 0 ? 1 : 3                // .macOS (1) vs .linux (3)
+        }
+        if fk == 2 { return base == 0 ? 1 : (base == 1 ? 2 : 3) } // .arm64(1), .x86_64(2), .wasm32(3)
+        (targetCode & 1024) != 0 ? 2 : 1                          // .device(1), .simulator(2)
+    }
+
+    /// Returns the active scalar value for `pointerBits` (`4`) or `isDebug` (`5`) on `targetCode`.
+    pub fun activeScalar(_ fk: u32, targetCode: u32) -> u64 {
+        if fk == 4 { return (targetCode & 3) == 2 ? 32 : 64 }
+        (targetCode & 256) != 0 ? 1 : 0
+    }
+
+    private fun caseOrdinalOs(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenIsWord(src, t, 0x534F63616D, len: 5) { return 1 }
+        if AstArena.tokenIsWord(src, t, 0x534F69, len: 3) { return 2 }
+        AstArena.tokenIsWord(src, t, 0x78756E696C, len: 5) ? 3 : 0
+    }
+
+    private fun caseOrdinalArch(_ src: Span<u8>, _ t: u64) -> u32 {
+        if AstArena.tokenIsWord(src, t, 0x34366D7261, len: 5) { return 1 }
+        if AstArena.tokenIsWord(src, t, 0x34365F363878, len: 6) { return 2 }
+        AstArena.tokenIsWord(src, t, 0x32336D736177, len: 6) ? 3 : 0
+    }
+
+    /// Maps a leading-dot case token `.name` to its ordinal (`1..3`) for fact kind `fk`, or `0` if invalid.
+    pub fun caseOrdinal(_ src: Span<u8>, _ tokens: Span<u64>, fk: u32, caseTok: u32) -> u32 {
+        if (caseTok as usize) >= tokens.count { return 0 }
+        let t: u64 = tokens[caseTok as usize]
+        if fk == 1 { return TargetFactsEval.caseOrdinalOs(src, t) }
+        if fk == 2 { return TargetFactsEval.caseOrdinalArch(src, t) }
+        if fk == 3 {
+            if AstArena.tokenIsWord(src, t, 0x656369766564, len: 6) { return 1 }
+            return AstArena.tokenIsLongWord(src, t, 0x6F74616C756D6973, 0x72, len: 9) ? 2 : 0
+        }
+        0
+    }
+
+    /// Extracts the `.case` token from a leading-dot expression node, or `0xFFFF_FFFF` if not a leading-dot node.
+    pub fun dotCaseToken(_ ast: Span<u32>, node: u32) -> u32 {
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k == AstKind.member() && AstArena.nodeA(ast, node) == 0 { return AstArena.nodeToken(ast, node) }
+        if k == AstKind.ident() && AstArena.nodeAux(ast, node) == 1 { return AstArena.nodeToken(ast, node) }
+        0xFFFF_FFFF
+    }
+
+    private fun pickEnumFact(_ fl: u32, _ fr: u32) -> u32 {
+        if fl >= 1 && fl <= 3 { return fl }
+        if fr >= 1 && fr <= 3 { return fr }
+        (fl == 99 || fr == 99) ? 99 : 0
+    }
+
+    /// Evaluates a compile-time `Target.os/arch/environment == / != .case` comparison.
+    /// Returns: `0` = not a target-enum comparison, `1` = false, `2` = true, `3` = static error (unknown fact/case/op).
+    pub fun evalEnumCompare(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, targetCode: u32) -> u32 {
+        let lhs: u32 = AstArena.nodeA(ast, node)
+        let rhs: u32 = AstArena.nodeB(ast, node)
+        let fl: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: lhs)
+        let fr: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: rhs)
+        let fk: u32 = TargetFactsEval.pickEnumFact(fl, fr)
+        if fk == 0 { return 0 }
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if fk == 99 || (op != 48 && op != 49) { return 3 }
+        let cTok: u32 = TargetFactsEval.dotCaseToken(ast, node: (fl >= 1 && fl <= 3) ? rhs : lhs)
+        let ord: u32 = cTok != 0xFFFF_FFFF ? TargetFactsEval.caseOrdinal(src, tokens, fk: fk, caseTok: cTok) : 0
+        if ord == 0 { return 3 }
+        let eq: bool = ord == TargetFactsEval.activeCase(fk, targetCode: targetCode)
+        (op == 48 ? eq : !eq) ? 2 : 1
+    }
+
+    private fun scanTargetSwitchArm(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fk: u32, active: u32, arm: u32, mut state: Span<u32>
+    ) -> bool {
+        let pn: usize = AstArena.nodeAux(ast, arm) as usize
+        let poff: usize = AstArena.nodeA(ast, arm) as usize
+        let blk: u32 = AstArena.nodeB(ast, arm)
+        if pn == 0 {
+            state[1] = 1
+            state[3] = blk
+            return true
+        }
+        for j in 0..pn {
+            if poff +% j >= extra.count { break }
+            let cTok: u32 = TargetFactsEval.dotCaseToken(ast, node: extra[poff +% j])
+            let ord: u32 = cTok != 0xFFFF_FFFF ? TargetFactsEval.caseOrdinal(src, tokens, fk: fk, caseTok: cTok) : 0
+            if ord == 0 { return false }
+            state[0] = state[0] | (1 << (ord -% 1))
+            if ord == active && state[2] == 0 { state[2] = blk }
+        }
+        true
+    }
+
+    /// Validates an exhaustive `switch Target.<fact>` and returns the chosen arm's block node (`0` if invalid -> caller sets error).
+    pub fun resolveTargetSwitch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        fk: u32, armOffset: usize, armN: usize, targetCode: u32
+    ) -> u32 {
+        if fk < 1 || fk > 3 { return 0 }
+        let wantMask: u32 = fk == 3 ? 3 : 7
+        let active: u32 = TargetFactsEval.activeCase(fk, targetCode: targetCode)
+        var state: Span<u32> = Span<u32>(stack: 4)
+        for i in 0..armN {
+            if armOffset +% i >= extra.count { break }
+            if !TargetFactsEval.scanTargetSwitchArm(src, tokens, ast, extra, fk: fk, active: active, arm: extra[armOffset +% i], mut state) {
+                return 0
+            }
+        }
+        if state[1] == 0 && (state[0] & wantMask) != wantMask { return 0 }
+        state[2] != 0 ? state[2] : state[3]
+    }
+}

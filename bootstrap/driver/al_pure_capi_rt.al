@@ -383,6 +383,35 @@ pub struct PureCapiRt {
         ekF
     }
 
+    private fun initAtomicOps32(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        let b: u64 = ct[19]
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        // Atomic32__load(ptr) -> i32 & Atomic32__store(ptr, i32) -> void (seq_cst, align 4)
+        ps[0] = ct[6]
+        let ldF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic32__load", fty: PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let ldV: u64 = PureCapiRt.c4(api[33], b, ct[4], PureCapiRt.c2(api[5], ldF, 0), empty)
+        let _la: u64 = PureCapiRt.c2(api[68], ldV, 4)
+        let _lo: u64 = PureCapiRt.c2(api[92], ldV, 7)
+        let _rl: u64 = PureCapiRt.c2(api[55], b, ldV)
+        ps[1] = ct[4]
+        let stF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic32__store", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let stV: u64 = PureCapiRt.c3(api[34], b, PureCapiRt.c2(api[5], stF, 1), PureCapiRt.c2(api[5], stF, 0))
+        let _sa: u64 = PureCapiRt.c2(api[68], stV, 4)
+        let _so: u64 = PureCapiRt.c2(api[92], stV, 7)
+        let _rs: u64 = PureCapiRt.c1(api[56], b)
+        let rmwTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        for k in 0..2 {
+            let fnV: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "Atomic32__fetchAdd" : "Atomic32__fetchSubtract", fty: rmwTy)
+            let oldV: u64 = PureCapiRt.c6(api[91], b, k == 0 ? 1 : 2, PureCapiRt.c2(api[5], fnV, 0), PureCapiRt.c2(api[5], fnV, 1), 7, 0)
+            let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+        }
+        ps[2] = ct[4]
+        let casF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic32__compareExchange", fty: PureCapiRt.c4(api[13], ct[1], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+        let pair: u64 = PureCapiRt.c7(api[93], b, PureCapiRt.c2(api[5], casF, 0), PureCapiRt.c2(api[5], casF, 1), PureCapiRt.c2(api[5], casF, 2), 7, 7, 0)
+        let _rc: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[51], b, pair, 1, empty))
+    }
+
     private fun initAtomicOps(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
         let b: u64 = ct[19]
@@ -558,6 +587,7 @@ pub struct PureCapiRt {
         PureCapiRt.initRawBufFloatAndU16(api, ct)
         PureCapiRt.initRawBufTls(api, ct)
         PureCapiRt.initAtomicOps(api, ct)
+        PureCapiRt.initAtomicOps32(api, ct)
         let _keep: u64 = rbTrap
     }
 

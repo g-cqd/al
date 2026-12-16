@@ -16,6 +16,7 @@ use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_obj
 use bootstrap.emit.llvm_render
 use bootstrap.emit.llvm_lower_expr
+use bootstrap.verify.target_facts
 
 /// Strongly-typed statement & module lowering engine (zero text generation during lowering!).
 pub struct LlvmAstLower {
@@ -52,9 +53,20 @@ pub struct LlvmAstLower {
         _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, tailReturn: bool,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) {
-        let scrut: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
+        let scrutN: u32 = AstArena.nodeA(ast, node)
         let armOffset: usize = AstArena.nodeB(ast, node) as usize
         let armN: usize = AstArena.nodeAux(ast, node) as usize
+        let tfk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: scrutN)
+        if tfk != 0 {
+            let chosen: u32 = TargetFactsEval.resolveTargetSwitch(src, tokens, ast, extra, fk: tfk, armOffset: armOffset, armN: armN, targetCode: bst.count >= 64 ? bst[63] : 0)
+            if chosen == 0 {
+                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+                return
+            }
+            LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, chosen, tailReturn: tailReturn, mut ir, mut bst, mut cpool)
+            return
+        }
+        let scrut: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, scrutN, mut ir, mut bst, mut cpool)
         let lEnd: u32 = LlvmBuilder.nextLabel(mut bst)
         for i in 0..armN {
             if armOffset +% i >= extra.count { break }
@@ -189,6 +201,7 @@ pub struct LlvmAstLower {
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) {
         if blk == 0 { return }
+        let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let cnt: usize = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
@@ -197,11 +210,16 @@ pub struct LlvmAstLower {
                 if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.expressionStatement() {
                     let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, mut ir, mut bst, mut cpool)
                     LlvmBuilder.store(mut ir, mut bst, v, into: slot, ty: targetTy)
+                    LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, mut lvars, mut ir, mut bst, mut cpool)
                 } else {
                     LlvmAstLower.lowerStatement(src, tokens, ast, extra, syms, mut lvars, stN, tailReturn: false, mut ir, mut bst, mut cpool)
                 }
             }
         }
+        if bst[3] == 0 {
+            LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: savedDefers, isError: false, mut ir, mut bst, mut cpool)
+        }
+        if bst.count >= 33 { bst[32] = savedDefers }
     }
 
     private fun lowerLetDoCatch(
@@ -214,10 +232,13 @@ pub struct LlvmAstLower {
         let lCatch: u32 = LlvmBuilder.nextLabel(mut bst)
         let lDone: u32 = LlvmBuilder.nextLabel(mut bst)
         let prev: u32 = bst.count >= 31 ? bst[30] : 0
+        let prevDoDef: u32 = bst.count >= 64 ? bst[57] : 0
         if bst.count >= 31 { bst[30] = lCatch +% 1 }
+        if bst.count >= 64 { bst[57] = bst[32] }
         LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeA(ast, dcNode), slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
         LlvmBuilder.br(mut ir, mut bst, to: lDone)
         if bst.count >= 31 { bst[30] = prev }
+        if bst.count >= 64 { bst[57] = prevDoDef }
         LlvmBuilder.label(mut ir, mut bst, lCatch)
         LlvmObjOps.clearError(mut ir, mut bst)
         let etok: u32 = AstArena.nodeToken(ast, dcNode)
@@ -229,28 +250,107 @@ pub struct LlvmAstLower {
         LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), slot, ty, ownerToken: otok, mut lvars, mut bst)
     }
 
+    private fun resolveLocalOwner(_ ast: Span<u32>, typeN: u32, initializeN: u32, ty: LlvmTy, otokPre: u32) -> u32 {
+        if ty.id == 13 { return otokPre != 0xFFFF_FFFF ? otokPre : LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) }
+        (ty.id == 4 && typeN != 0) ? AstArena.nodeToken(ast, typeN) : 0xFFFF_FFFF
+    }
+
+    private fun lowerRuntimeSwitchIntoSlot(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, swNode: u32,
+        slot: LlvmVal, ty: LlvmTy, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        let scrut: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, swNode), mut ir, mut bst, mut cpool)
+        let armOffset: usize = AstArena.nodeB(ast, swNode) as usize
+        let armN: usize = AstArena.nodeAux(ast, swNode) as usize
+        let lEnd: u32 = LlvmBuilder.nextLabel(mut bst)
+        for i in 0..armN {
+            if armOffset +% i >= extra.count { break }
+            let arm: u32 = extra[armOffset +% i]
+            let pn: usize = AstArena.nodeAux(ast, arm) as usize
+            let poff: usize = AstArena.nodeA(ast, arm) as usize
+            if pn == 0 {
+                LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, arm), slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
+                LlvmBuilder.br(mut ir, mut bst, to: lEnd)
+                break
+            }
+            let lHit: u32 = LlvmBuilder.nextLabel(mut bst)
+            let lNext: u32 = LlvmBuilder.nextLabel(mut bst)
+            let pv: LlvmVal = poff < extra.count ? LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, extra[poff], mut ir, mut bst, mut cpool) : LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i32(), 0)
+            LlvmBuilder.conditionBranch(mut ir, mut bst, LlvmBuilder.icmp(mut ir, mut bst, LlvmOp.icmpEquals(), scrut, pv), thenL: lHit, elseL: lNext)
+            LlvmBuilder.label(mut ir, mut bst, lHit)
+            LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, arm), slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
+            LlvmBuilder.br(mut ir, mut bst, to: lEnd)
+            LlvmBuilder.label(mut ir, mut bst, lNext)
+        }
+        LlvmBuilder.br(mut ir, mut bst, to: lEnd)
+        LlvmBuilder.label(mut ir, mut bst, lEnd)
+    }
+
+    private fun lowerLetSwitch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32, ty: LlvmTy,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        let swNode: u32 = AstArena.nodeB(ast, node)
+        let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, ty)
+        let tfk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: AstArena.nodeA(ast, swNode))
+        if tfk != 0 {
+            let chosen: u32 = TargetFactsEval.resolveTargetSwitch(src, tokens, ast, extra, fk: tfk, armOffset: AstArena.nodeB(ast, swNode) as usize, armN: AstArena.nodeAux(ast, swNode) as usize, targetCode: bst.count >= 64 ? bst[63] : 0)
+            if chosen == 0 {
+                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            } else {
+                LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, chosen, slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
+            }
+        } else {
+            LlvmAstLower.lowerRuntimeSwitchIntoSlot(src, tokens, ast, extra, syms, mut lvars, swNode: swNode, slot: slot, ty: ty, mut ir, mut bst, mut cpool)
+        }
+        let otok: u32 = (ty.id == 13 || ty.id == 4) && AstArena.nodeA(ast, node) != 0 ? AstArena.nodeToken(ast, AstArena.nodeA(ast, node)) : 0xFFFF_FFFF
+        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), slot, ty, ownerToken: otok, mut lvars, mut bst)
+    }
+
+    private fun checkReservedTarget(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, mut bst: Span<u32>) {
+        if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) && bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+    }
+
+    private fun isAtomic32Local(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, otok: u32, typeN: u32, initializeN: u32) -> bool {
+        otok != 0xFFFF_FFFF && (otok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[otok as usize], 0x63696D6F7441, len: 6)
+            && LlvmObjOps.isAtomic32Node(src, tokens, ast, typeNode: typeN, initNode: initializeN)
+    }
+
     private fun lowerLet(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) {
+        LlvmAstLower.checkReservedTarget(src, tokens, tok: AstArena.nodeToken(ast, node), mut bst)
         let typeN: u32 = AstArena.nodeA(ast, node)
         let initializeN: u32 = AstArena.nodeB(ast, node)
         let declarationType: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], typeN)).id : 5)
-        if AstArena.nodeAux(ast, node) == 1 {
+        let laux: u32 = AstArena.nodeAux(ast, node)
+        if laux == 1 {
             LlvmAstLower.lowerLetDoCatch(src, tokens, ast, extra, syms, mut lvars, node, ty: declarationType, mut ir, mut bst, mut cpool)
+            return
+        }
+        if laux == 2 {
+            LlvmAstLower.lowerLetSwitch(src, tokens, ast, extra, syms, mut lvars, node, ty: declarationType, mut ir, mut bst, mut cpool)
             return
         }
         let otokPre: u32 = declarationType.id == 13 ? LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF
         let v: LlvmVal = LlvmExprLower.lowerTypedInitWithOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, ownerToken: otokPre, mut ir, mut bst, mut cpool)
         let ty: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
-        let otok: u32 = ty.id == 13 ? (otokPre != 0xFFFF_FFFF ? otokPre : LlvmAstLower.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN)) : 0xFFFF_FFFF
+        let otok: u32 = LlvmAstLower.resolveLocalOwner(ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
+        let isA32: bool = LlvmAstLower.isAtomic32Local(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN)
         if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
             LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.coerce(mut ir, mut bst, v, to: ty), ownerToken: otok, mut lvars, mut bst)
+            if isA32 { LlvmObjOps.markLastLvarAtomic32(mut lvars, bst) }
             return
         }
         let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, ty)
         LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), slot, ty, ownerToken: otok, mut lvars, mut bst)
+        if isA32 { LlvmObjOps.markLastLvarAtomic32(mut lvars, bst) }
         LlvmBuilder.store(mut ir, mut bst, v, into: slot, ty: ty)
     }
 
@@ -262,10 +362,13 @@ pub struct LlvmAstLower {
         let lCatch: u32 = LlvmBuilder.nextLabel(mut bst)
         let lDone: u32 = LlvmBuilder.nextLabel(mut bst)
         let prev: u32 = bst.count >= 31 ? bst[30] : 0
+        let prevDoDef: u32 = bst.count >= 64 ? bst[57] : 0
         if bst.count >= 31 { bst[30] = lCatch +% 1 }
+        if bst.count >= 64 { bst[57] = bst[32] }
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeA(ast, node), tailReturn: tailReturn, mut ir, mut bst, mut cpool)
         LlvmBuilder.br(mut ir, mut bst, to: lDone)
         if bst.count >= 31 { bst[30] = prev }
+        if bst.count >= 64 { bst[57] = prevDoDef }
         LlvmBuilder.label(mut ir, mut bst, lCatch)
         LlvmObjOps.clearError(mut ir, mut bst)
         let etok: u32 = AstArena.nodeToken(ast, node)
@@ -335,13 +438,54 @@ pub struct LlvmAstLower {
         // Only lowerBlock restores bst[32] on block exit; no mutation on early exit since savedDepth restored above.
     }
 
+    private fun emitOneTryDeferStub(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, lbl: u32, catchTag: u32, fromD: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        LlvmBuilder.label(mut ir, mut bst, lbl)
+        LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: fromD, isError: true, mut ir, mut bst, mut cpool)
+        if catchTag != 0 { LlvmBuilder.br(mut ir, mut bst, to: catchTag -% 1) }
+        else { LlvmBuilder.returnDefault(mut ir, mut bst, expected: LlvmTy.fromIdentifier(bst[24])) }
+    }
+
+    private fun flushTryDefers(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, mut lvars: Span<u64>, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
+    ) {
+        if bst.count < 64 || bst[58] == 0 { return }
+        let cnt: usize = bst[58] as usize
+        let lim: usize = cnt <= 4 ? cnt : 4
+        var labels: Span<u32> = Span<u32>(stack: 4)
+        for i in 0..lim { labels[i] = bst[59 +% i] }
+        bst[58] = 0
+        let wasTerm: u32 = bst[3]
+        let lCont: u32 = wasTerm == 0 ? LlvmBuilder.nextLabel(mut bst) : 0
+        if wasTerm == 0 { LlvmBuilder.br(mut ir, mut bst, to: lCont) }
+        let catchTag: u32 = bst[30]
+        let fromD: u32 = catchTag != 0 ? bst[57] : 0
+        for i in 0..lim {
+            LlvmAstLower.emitOneTryDeferStub(src, tokens, ast, extra, syms, mut lvars, lbl: labels[i], catchTag: catchTag, fromD: fromD, mut ir, mut bst, mut cpool)
+        }
+        if wasTerm == 0 { LlvmBuilder.label(mut ir, mut bst, lCont) }
+        else { bst[3] = 1 }
+    }
+
     private fun lowerThrowStmt(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, mut lvars: Span<u64>, _ node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) {
         let ev: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
-        LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: 0, isError: true, mut ir, mut bst, mut cpool)
+        let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
+        let fromD: u32 = (catchTag != 0 && bst.count >= 64) ? bst[57] : 0
+        LlvmAstLower.runDefers(src, tokens, ast, extra, syms, mut lvars, fromDepth: fromD, isError: true, mut ir, mut bst, mut cpool)
+        if catchTag != 0 {
+            let e64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, ev, to: LlvmTy.i64())
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: e64.reg, rhs: 0, aux: 0)
+            LlvmBuilder.br(mut ir, mut bst, to: catchTag -% 1)
+            return
+        }
         LlvmObjOps.emitThrow(mut ir, mut bst, ev, returnType: LlvmTy.fromIdentifier(bst[24]))
     }
 
@@ -406,6 +550,7 @@ pub struct LlvmAstLower {
             }
             default { LlvmAstLower.lowerCtrlStatement(src, tokens, ast, extra, syms, mut lvars, node, tailReturn: tailReturn, mut ir, mut bst, mut cpool) }
         }
+        LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, mut lvars, mut ir, mut bst, mut cpool)
     }
 
     pub fun lowerBlock(
@@ -511,6 +656,23 @@ pub struct LlvmAstLower {
         }
     }
 
+    private fun emitTopDecl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, declNode: u32,
+        mut ir: Span<u64>, mut bst: Span<u32>, mut lvars: Span<u64>, mut cpool: Span<u32>,
+        mut out: Span<u8>, mut cur: Span<u32>
+    ) {
+        let dk: u32 = AstArena.nodeKind(ast, declNode)
+        if dk == AstKind.funDeclaration() {
+            bst[28] = 0xFFFF_FFFF
+            LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: declNode, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
+        } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            LlvmAstLower.emitStructFunctions(src, tokens, ast, extra, syms, stateNode: declNode, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
+        } else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
+            LlvmAstLower.emitTestFunction(src, tokens, ast, extra, syms, testNode: declNode, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
+        }
+    }
+
     /// Lowers & renders an entire parsed module using strictly-typed `LlvmBuilder` + `LlvmRender`.
     pub fun emitModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -522,18 +684,12 @@ pub struct LlvmAstLower {
         var lvars: Span<u64> = Span<u64>(stack: 256)
         var cpool: Span<u32> = Span<u32>(stack: 1024)
         bst[25] = symbolCount
+        bst[63] = cur.count >= 11 ? cur[10] : 0
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
             if dOffset +% i >= extra.count { break }
-            let d: u32 = extra[dOffset +% i]
-            let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
-                bst[28] = 0xFFFF_FFFF
-                LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
-            }
-            else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() { LlvmAstLower.emitStructFunctions(src, tokens, ast, extra, syms, stateNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur) }
-            else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 { LlvmAstLower.emitTestFunction(src, tokens, ast, extra, syms, testNode: d, mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur) }
+            LlvmAstLower.emitTopDecl(src, tokens, ast, extra, syms, declNode: extra[dOffset +% i], mut ir, mut bst, mut lvars, mut cpool, mut out, mut cur)
         }
         cur.count > 0 ? (cur[0] as usize) : 0
     }

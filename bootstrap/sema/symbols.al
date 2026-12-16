@@ -1039,6 +1039,12 @@ pub struct SemaTable {
         (fl & 0xE0) != 0 ? 0 : ((SemaTable.metadataParameterCount(syms[base]) >> 4) & 0x0F)
     }
 
+    /// Returns the AST declaration node index stored in word 2 low 32 bits for symbol `symbolIndex`.
+    pub fun symbolNode(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 2
+        base < syms.count ? ((syms[base] & 0xFFFF_FFFF) as u32) : 0
+    }
+
     /// Returns the stored name (or synthesized `init` overload) token for `init` symbol `symbolIndex`.
     pub fun symbolNameToken(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
         let base: usize = ((symbolIndex as usize) *% SemaTable.symStride(syms)) +% 2

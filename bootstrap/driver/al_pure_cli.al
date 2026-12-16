@@ -267,6 +267,7 @@ pub struct PureCli {
         var binMeta: Span<u32> = Span<u32>(stack: 1024)
         var bcur: Span<u32> = Span<u32>(stack: 32)
         bcur[7] = modeCode == 8 ? 1 : 0
+        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         let syms: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)), 40_960)
         let cacheDir: Str = UnsafeRawBuffer.u64ToPointer((fileMeta[4098] as u64) | ((fileMeta[4099] as u64) << 32))
         let symCnt: u32 = fileMeta[4103]

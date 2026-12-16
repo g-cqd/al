@@ -14,6 +14,7 @@ use bootstrap.emit.llvm_obj
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.emit.llvm_ast
 use bootstrap.verify.const_check
+use bootstrap.verify.target_facts
 
 /// Pure-`al` zero-text binary typed-IR module emitter.
 pub struct LlvmBinEmit {
@@ -110,6 +111,23 @@ pub struct LlvmBinEmit {
         }
     }
 
+    private fun checkTargetReserved(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, mut bst: Span<u32>) {
+        if (tok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[tok as usize]) && bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+    }
+
+    private fun bindOnePackedParam(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        pn: u32, idx: usize, ownerToken: u32, mut packed: Span<u64>, mut lvars: Span<u64>, mut bst: Span<u32>
+    ) {
+        LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, pn), mut bst)
+        let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
+        if idx < 8 { packed[0] = packed[0] | (((pty.id & 0xFF) as u64) << ((idx *% 8) as u64)) }
+        else if idx < 16 { packed[1] = packed[1] | (((pty.id & 0xFF) as u64) << (((idx -% 8) *% 8) as u64)) }
+        LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: idx as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut bst)
+    }
+
     private fun packOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, functionNode: u32,
@@ -131,17 +149,15 @@ pub struct LlvmBinEmit {
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmBinEmit.checkConstDecl(src, tokens, ast, extra, syms, ownerToken: ownerToken, functionNode: functionNode, mut bst)
-        var packedLo: u64 = 0
-        var packedHi: u64 = 0
+        var packed: Span<u64> = Span<u64>(stack: 2)
+        LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), mut bst)
         for i in 0..pCount {
             if pOffset +% i < extra.count {
-                let pn: u32 = extra[pOffset +% i]
-                let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], ownerToken: ownerToken, pn)
-                if i < 8 { packedLo = packedLo | (((pty.id & 0xFF) as u64) << ((i *% 8) as u64)) }
-                else if i < 16 { packedHi = packedHi | (((pty.id & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
-                LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: i as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut bst)
+                LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, mut packed, mut lvars, mut bst)
             }
         }
+        let packedLo: u64 = packed[0]
+        let packedHi: u64 = packed[1]
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
         let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(mut ir, mut bst, ownerToken: ownerToken, mut lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), mut ir, mut bst, mut cpool)
@@ -227,6 +243,8 @@ pub struct LlvmBinEmit {
         mut binaryOutput: Span<u64>, mut cur: Span<u32>
     ) {
         if bst.count >= 29 { bst[28] = AstArena.nodeToken(ast, stateNode) }
+        let stTok: u32 = AstArena.nodeToken(ast, stateNode)
+        if (stTok as usize) < tokens.count && TargetFactsEval.isTargetWord(src, tokens[stTok as usize]) && cur.count >= 9 { cur[8] = cur[8] +% 1 }
         if AstArena.nodeKind(ast, stateNode) == AstKind.structDeclaration() {
             let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, stateNode)))
             if ss != 0xFFFF_FFFF && SemaTable.symbolStructHasCycle(syms, ss) && cur.count >= 9 { cur[8] = cur[8] +% 1 }
@@ -251,6 +269,7 @@ pub struct LlvmBinEmit {
         var cpool: Span<u32> = Span<u32>(stack: 1024)
         bst[25] = symbolCount
         bst[23] = moduleRoot
+        if cur.count >= 11 { bst[63] = cur[10] }
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
