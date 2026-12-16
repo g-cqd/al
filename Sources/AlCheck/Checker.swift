@@ -239,6 +239,7 @@ public enum Checker {
     public static func check(_ parsedModule: ModuleFile, target: TargetFacts = .host) -> CheckedModule {
         var meta = ModuleMetadata()
         let (folded, readsTarget) = desugarSourceForms(parsedModule, target: target, diagnostics: &meta.diagnostics)
+        meta.diagnostics += privateNamesInDefaultArguments(folded)
         let hiddenFields = foreignHiddenFields(folded)
         let localNames = localFunctionNames(folded)
         meta.diagnostics += checkForeignMemberwiseConstruction(folded)

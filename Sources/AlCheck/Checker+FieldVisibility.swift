@@ -48,6 +48,65 @@ extension Checker {
         return names.filter { !$0.split(separator: ".").contains { $0.hasPrefix("__al_") } }
     }
 
+    /// A default argument is evaluated where the function is called, which may be another module. So in a
+    /// function other modules can call, it may not use a `private` function or constant: the caller could not
+    /// name it either.
+    static func privateNamesInDefaultArguments(_ module: ModuleFile) -> [CheckDiagnostic] {
+        let start = min(module.localDeclStartIndex, module.declarations.count)
+        let local = module.declarations[start...]
+        var privateTopLevel: Set<String> = []
+        for case .function(let function) in local where function.visibility == .private {
+            privateTopLevel.insert(function.name)
+        }
+        var found: [CheckDiagnostic] = []
+        func check(_ function: FunctionDecl, owner: String?, privateMethods: Set<String>) {
+            guard function.visibility != .private else { return }
+            let qualified = owner.map { "\($0).\(function.name)" } ?? function.name
+            let parameters = Set(function.params.map(\.name))
+            // A constant is used by its source name and declared under its carrier's.
+            func isPrivate(_ name: String, among names: Set<String>) -> Bool {
+                names.contains(name) || names.contains(constantPrefix + name)
+            }
+            for param in function.params {
+                guard let value = param.defaultValue else { continue }
+                ExprWalker.visit(value) { expr in
+                    let used: String? =
+                        switch expr {
+                            case .ident(let name), .call(.ident(let name), _, _):
+                                !parameters.contains(name)
+                                    && (isPrivate(name, among: privateTopLevel)
+                                        || isPrivate(name, among: privateMethods))
+                                    ? name : nil
+                            case .member(.ident(let type), let name), .call(.member(.ident(let type), let name), _, _):
+                                type == owner && isPrivate(name, among: privateMethods) ? name : nil
+                            default: nil
+                        }
+                    guard let used else { return }
+                    let shown = used.replacing(constantPrefix, with: "")
+                    let message =
+                        "the default value of '\(param.name)' uses '\(shown)', which is private: a default value is evaluated by the caller, so a function other modules can call may only use what they can"
+                    if !found.contains(where: { $0.message == message && $0.functionName == qualified }) {
+                        found.append(CheckDiagnostic(message: message, functionName: qualified))
+                    }
+                }
+            }
+        }
+        for decl in local {
+            let (owner, methods): (String?, [FunctionDecl]) =
+                switch decl {
+                    case .function(let d): (nil, [d])
+                    case .structDecl(let d): (d.name, d.methods)
+                    case .enumDecl(let d): (d.name, d.methods)
+                    case .actorDecl(let d): (d.name, d.methods)
+                    case .extendDecl(let d): (d.targetTypeName, d.methods)
+                    default: (nil, [])
+                }
+            let privateMethods = owner == nil ? [] : Set(methods.filter { $0.visibility == .private }.map(\.name))
+            for method in methods { check(method, owner: owner, privateMethods: privateMethods) }
+        }
+        return found
+    }
+
     /// Qualified names (`f`, `Type.method`) of the functions declared in the module being checked.
     static func localFunctionNames(_ module: ModuleFile) -> Set<String> {
         var names: Set<String> = []

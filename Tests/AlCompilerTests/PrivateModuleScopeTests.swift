@@ -71,4 +71,37 @@ struct PrivateModuleScopeTests {
             #expect(hidesIt?.params.contains { $0.name == condition && $0.externalLabel == "flag" } == true)
         }
     }
+
+    /// A default value is expanded at the call site, where a private name of the declaring module means
+    /// nothing. Reported where the function is declared, under the name the author wrote.
+    @Test("A function other modules can call may not use a private name in a default value")
+    func defaultValuesUseOnlyWhatCallersCan() throws {
+        let source = """
+            mod probe.defaults
+            private fun helper() -> i32 { 42 }
+            private let base: i32 = 7
+            pub fun open() -> i32 { 1 }
+            pub fun usesFunction(_ x: i32 = helper()) -> i32 { x }
+            pub fun usesConstant(_ x: i32 = base) -> i32 { x }
+            pub fun usesPublic(_ x: i32 = open()) -> i32 { x }
+            pub fun usesParameter(_ base: i32, _ y: i32 = base) -> i32 { y }
+            private fun inner(_ x: i32 = helper()) -> i32 { x }
+            pub fun callsInner() -> i32 { inner() }
+            pub struct Holder {
+                pub let v: i32
+                private fun secret() -> i32 { 3 }
+                pub fun method(self, _ x: i32 = Holder.secret()) -> i32 { x }
+            }
+            """
+        let diagnostics = Checker.check(try Parser.parse(source)).diagnostics
+        func reported(_ name: String) -> String? {
+            diagnostics.first { $0.functionName == name && $0.message.contains("which is private") }?.message
+        }
+        #expect(reported("usesFunction")?.contains("uses 'helper'") == true, "\(diagnostics)")
+        #expect(reported("usesConstant")?.contains("uses 'base'") == true, "\(diagnostics)")
+        #expect(reported("Holder.method")?.contains("uses 'secret'") == true, "\(diagnostics)")
+        for name in ["usesPublic", "usesParameter", "inner", "callsInner"] {
+            #expect(reported(name) == nil, "\(name): \(diagnostics)")
+        }
+    }
 }
