@@ -30,6 +30,11 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
+    /// AX-1 CT gate violation: a `secret`-tainted or `constant_time` instruction carries a proof-driven LLVM opt flag!
+    pub fun diagSecretProofOpt() -> u32 spec {
+        effects no_alloc, no_recursion
+        ensures result == 4
+    } { 4 }
 
     /// Returns `true` if `typeID` is a 64-bit scalar type capable of forming an Apple Silicon DMP pointer pattern.
     pub fun isWide64Scalar(_ typeID: u32) -> bool
@@ -73,27 +78,22 @@ pub struct SemCtDmpAudit {
         SemCtDmpAudit.diagOk()
     }
 
-    /// Audits a single `SemInst` at index `id` for constant-time and M1/M2 DMP safety.
-    pub fun auditInst(_ words: Span<u64>, at id: usize) -> u32
+    private fun violatesProofOptCt(qual: u8, flags: u16, isConstantTimeFn: bool) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires words.count <= 2_000_000 && id < 250_000
-        ensures  result <= 3
+        requires qual <= 15
     } {
-        let w0: u64 = SemInstBuf.readWord0(words, id: id as u32)
-        let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
-        let op: u8 = SemInstBuf.unpackOp(w0)
-        let qual: u8 = SemInstBuf.unpackQualifiers(w0)
-        let flags: u16 = SemInstBuf.unpackFlags(w0)
-        let arg0: u32 = SemInstBuf.unpackArg0(w1)
-        let arg1: u32 = SemInstBuf.unpackArg1(w1)
+        (isConstantTimeFn || !SemType.canBranchOrIndex(qual)) && (flags & SemOp.flagProofOptMask()) != 0
+    }
 
-        if op == SemOp.opCondBr() {
-            let condQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
-            return (!SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(condQ))
-                ? SemCtDmpAudit.diagSecretBranch()
-                : SemCtDmpAudit.diagOk()
-        }
+    private fun auditMemOp(
+        _ words: Span<u64>, op: u8, qual: u8, flags: u16, typeID: u32, arg0: u32, arg1: u32
+    ) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && qual <= 15
+        ensures  result <= 4
+    } {
         if op == SemOp.opLoadSpan() {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
             let secretAccess: bool = !SemType.canBranchOrIndex(idxQ) || !SemType.canBranchOrIndex(qual)
@@ -103,15 +103,72 @@ pub struct SemCtDmpAudit {
         }
         if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
             return SemCtDmpAudit.auditStoreDmp(
-                words, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0),
+                words, qual: qual, flags: flags, typeID: typeID,
                 arg0: arg0, arg1: arg1, isSpanStore: op == SemOp.opStoreSpan()
             )
         }
         SemCtDmpAudit.diagOk()
     }
 
-    /// Scans `words[0..<instCount]` recording any CT/DMP violations into `diagCodes`/`diagInsts`.
+    /// Audits a single `SemInst` at index `id` for constant-time, M1/M2 DMP, and AX-1 proof-opt CT gate safety.
+    pub fun auditInst(_ words: Span<u64>, at id: usize, isConstantTimeFn: bool = false) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && id < 250_000
+        ensures  result <= 4
+    } {
+        let w0: u64 = SemInstBuf.readWord0(words, id: id as u32)
+        let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
+        let op: u8 = SemInstBuf.unpackOp(w0)
+        let qual: u8 = SemInstBuf.unpackQualifiers(w0)
+        let flags: u16 = SemInstBuf.unpackFlags(w0)
+        let arg0: u32 = SemInstBuf.unpackArg0(w1)
+        let arg1: u32 = SemInstBuf.unpackArg1(w1)
+
+        if SemCtDmpAudit.violatesProofOptCt(qual: qual, flags: flags, isConstantTimeFn: isConstantTimeFn) {
+            return SemCtDmpAudit.diagSecretProofOpt()
+        }
+        if op == SemOp.opCondBr() {
+            let condQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
+            return (!SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(condQ))
+                ? SemCtDmpAudit.diagSecretBranch()
+                : SemCtDmpAudit.diagOk()
+        }
+        SemCtDmpAudit.auditMemOp(
+            words, op: op, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0), arg0: arg0, arg1: arg1
+        )
+    }
+
+    /// Scans `words[0..<instCount]` recording any CT/DMP/AX-1 violations into `diagCodes`/`diagInsts`.
     /// Returns the total violation count (`0` means proven constant-time & DMP-safe!).
+    pub fun auditFunctionWithCt(
+        _ words: Span<u64>,
+        instCount: usize,
+        isConstantTimeFn: bool,
+        mut diagCodes: Span<u32>,
+        mut diagInsts: Span<u32>
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && instCount <= 65_536
+        requires diagCodes.count == diagInsts.count
+        ensures  result <= instCount
+    } {
+        var errs: usize = 0
+        for i in 0..instCount invariant errs <= i {
+            let code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
+            if code != 0 {
+                if errs < diagCodes.count {
+                    diagCodes[errs] = code
+                    diagInsts[errs] = i as u32
+                }
+                errs = errs + 1
+            }
+        }
+        errs
+    }
+
+    /// Backward-compatible CT/DMP function audit (non-`constant_time` function; still audits all `secret` values).
     pub fun auditFunction(
         _ words: Span<u64>,
         instCount: usize,
@@ -124,17 +181,8 @@ pub struct SemCtDmpAudit {
         requires diagCodes.count == diagInsts.count
         ensures  result <= instCount
     } {
-        var errs: usize = 0
-        for i in 0..instCount invariant errs <= i {
-            let code: u32 = SemCtDmpAudit.auditInst(words, at: i)
-            if code != 0 {
-                if errs < diagCodes.count {
-                    diagCodes[errs] = code
-                    diagInsts[errs] = i as u32
-                }
-                errs = errs + 1
-            }
-        }
-        errs
+        SemCtDmpAudit.auditFunctionWithCt(
+            words, instCount: instCount, isConstantTimeFn: false, mut diagCodes, mut diagInsts
+        )
     }
 }

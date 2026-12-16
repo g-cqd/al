@@ -94,3 +94,24 @@ test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps
         && badSecStore == 2 && llvmChecks == 2 && c11Checks == 2
         && c11ACur[0] == 5 && c11A[0] == 118 && c11A[1] == 49 && c11A[4] == 48 && c11FnCur[0] > 0
 }
+
+test "AX-1 R7: SemCtDmpAudit rejects forged proof-opt flag on secret OR constant_time instruction" {
+    var words: Span<u64> = Span<u64>(stack: 16)
+    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var dCodes: Span<u32> = Span<u32>(stack: 8)
+    var dInsts: Span<u32> = Span<u32>(stack: 8)
+    cnt[0] = 0
+    let _v0: u32 = SemInstBuf.append(
+        mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
+        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: 0, arg1: 0
+    )
+    let _v1: u32 = SemInstBuf.append(
+        mut words, mut cnt, op: SemOp.opOr(), qualifiers: 0,
+        flags: SemOp.flagDisjoint(), typeID: SemType.typeU64(), arg0: 0, arg1: 0
+    )
+    let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 2, mut dCodes, mut dInsts)
+    let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, mut dCodes, mut dInsts)
+    secErrs == 1 && ctErrs == 2
+        && dCodes[0] == SemCtDmpAudit.diagSecretProofOpt()
+        && dCodes[1] == SemCtDmpAudit.diagSecretProofOpt()
+}

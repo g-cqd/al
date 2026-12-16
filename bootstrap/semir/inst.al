@@ -90,8 +90,24 @@ pub struct SemOp {
         effects no_alloc, no_recursion
         ensures result == 20
     } { 20 }
+    pub fun opOr() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 21
+    } { 21 }
+    pub fun opLshr() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 22
+    } { 22 }
+    pub fun opUdiv() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 23
+    } { 23 }
+    pub fun opZext() -> u8 spec {
+        effects no_alloc, no_recursion
+        ensures result == 24
+    } { 24 }
 
-    // 16-bit instruction proof/safety flags
+    // 16-bit instruction proof/safety flags (bits 0..3: core safety/DMP/CT; bits 4..11: AX-1 proof-guided LLVM opt)
     pub fun flagOverflowProven() -> u16 spec {
         effects no_alloc, no_recursion
         ensures result == 1
@@ -108,6 +124,52 @@ pub struct SemOp {
         effects no_alloc, no_recursion
         ensures result == 8
     } { 8 }
+    /// Unsigned no-wrap proven (`add nuw` / `sub nuw` / `mul nuw`, bit 4).
+    pub fun flagNuw() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 16
+    } { 16 }
+    /// Signed no-wrap proven (`add nsw` / `sub nsw` / `mul nsw`, bit 5).
+    pub fun flagNsw() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 32
+    } { 32 }
+    /// Divisor provably non-zero (`!= 0`, elides div/rem-by-zero trap, bit 6).
+    pub fun flagNonZero() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 64
+    } { 64 }
+    /// Exact division / logical right shift proven (`udiv exact` / `lshr exact`, bit 7).
+    pub fun flagExact() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 128
+    } { 128 }
+    /// Non-negative operand proven (`zext nneg` -> ARM64 `uxtw` addressing fold, bit 8).
+    pub fun flagNneg() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 256
+    } { 256 }
+    /// Disjoint bitmasks proven (`or disjoint` -> ARM64 `bfi`/`ubfiz` fold, bit 9).
+    pub fun flagDisjoint() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 512
+    } { 512 }
+    /// Base pointer / offset provably 16-byte aligned (bit 10 -> operand-bundle `align 16`).
+    pub fun flagAlign16() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 1024
+    } { 1024 }
+    /// Result interval strictly finite inside `[-FLT_MAX, +FLT_MAX]` (bit 11 -> `nnan ninf`).
+    pub fun flagFiniteFloat() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 2048
+    } { 2048 }
+    /// Bitmask of ALL AX-1 proof-driven LLVM optimization flags (`bits 4..11 == 0x0FF0`).
+    /// Must be `0` on every `secret`-tainted or `constant_time` instruction (enforced by `SemCtDmpAudit`)!
+    pub fun flagProofOptMask() -> u16 spec {
+        effects no_alloc, no_recursion
+        ensures result == 0x0FF0
+    } { 0x0FF0 }
 
     /// Returns `true` for CFG terminator opcodes (`opBranch`, `opCondBr`, `opRet`, `opThrow`).
     pub fun isTerminator(_ op: u8) -> bool

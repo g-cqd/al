@@ -4,6 +4,7 @@ proven mod bootstrap.semir.verify_tests
 use bootstrap.semir.types
 use bootstrap.semir.inst
 use bootstrap.semir.verify_tnum
+use bootstrap.semir.verify_facts
 use bootstrap.semir.verify_pentagon
 use bootstrap.semir.verify_lrat
 use bootstrap.semir.verify_pass
@@ -167,4 +168,82 @@ test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained
     let promoted: u32 = SemVerifyPass.runPass(mut words, instCount: cnt[0] as usize, mut slots, ltRows, leRows)
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addP))
     promoted == 0 && (addFlags & SemOp.flagOverflowProven()) == 0
+}
+
+test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 & LLVM-legal !range" {
+    var words: Span<u64> = Span<u64>(stack: 48)
+    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var slots: Span<u64> = Span<u64>(stack: 96)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
+    SemPentagon.clear(mut ltRows, mut leRows)
+    cnt[0] = 0
+
+    // v0 = 0x10 (16, aligned 16, exact >> 4, non-zero, non-neg)
+    let v0: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 16, arg1: 0)
+    // v1 = 0x03 (disjoint from 0x10!), v2 = 4 (shift amount)
+    let v1: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 3, arg1: 0)
+    let v2: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 4, arg1: 0)
+    // v3 = v0 + v1 -> flagOverflowProven | flagNuw | flagNsw
+    let v3: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
+    // v4 = v0 | v1 -> flagDisjoint (0x10 & 0x03 == 0!)
+    let v4: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opOr(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
+    // v5 = v0 >> 4 -> flagExact (low 4 bits of 16 are 0!)
+    let v5: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opLshr(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v2)
+    // v6 = v0 / v1 -> flagNonZero (v1 == 3 != 0!)
+    let v6: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opUdiv(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
+    // v7 = zext(v1) -> flagNneg
+    let v7: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opZext(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v1, arg1: 0)
+    // v8 = loadSpan(spanLen=v3(19), idx=v0(16)) -> flagBoundsProven | flagAlign16!
+    let v8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v3, arg1: v0)
+    // v9 = unconstrained param -> must NOT get valid !range (full domain rejected!)
+    let v9: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
+
+    let _p: u32 = SemVerifyPass.runPass(mut words, instCount: cnt[0] as usize, mut slots, ltRows, leRows)
+    var ranges: Span<u64> = Span<u64>(stack: 48)
+    let rCnt: u32 = SemVerifyPass.extractRangeTable(words, instCount: cnt[0] as usize, slots, isConstantTimeFn: false, mut ranges)
+
+    let f3: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v3))
+    let f4: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v4))
+    let f5: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v5))
+    let f6: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v6))
+    let f7: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v7))
+    let f8: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v8))
+
+    (f3 & SemOp.flagNuw()) != 0
+        && (f3 & SemOp.flagNsw()) != 0
+        && (f4 & SemOp.flagDisjoint()) != 0
+        && (f5 & SemOp.flagExact()) != 0
+        && (f6 & SemOp.flagNonZero()) != 0
+        && (f7 & SemOp.flagNneg()) != 0
+        && (f8 & SemOp.flagBoundsProven()) != 0
+        && (f8 & SemOp.flagAlign16()) != 0
+        && rCnt > 0
+        && ranges[(v3 as usize) * 3 + 2] == 1
+        && ranges[(v3 as usize) * 3] == 19
+        && ranges[(v9 as usize) * 3 + 2] == 0
+        && !SemProofFacts.isValidLlvmRange(lo: 0, hi: 0xFFFF_FFFF, bitWidth: 32)
+        && !SemProofFacts.isValidLlvmRange(lo: 10, hi: 5, bitWidth: 32)
+}
+
+test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags & zero !range" {
+    var words: Span<u64> = Span<u64>(stack: 32)
+    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var slots: Span<u64> = Span<u64>(stack: 64)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
+    SemPentagon.clear(mut ltRows, mut leRows)
+    cnt[0] = 0
+
+    let v0: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: 16, arg1: 0)
+    let v1: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: 3, arg1: 0)
+    let v2: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
+    let v3: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opOr(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
+
+    let _p: u32 = SemVerifyPass.runPassWithCt(mut words, instCount: 4, isConstantTimeFn: true, mut slots, ltRows, leRows)
+    var ranges: Span<u64> = Span<u64>(stack: 16)
+    let rCnt: u32 = SemVerifyPass.extractRangeTable(words, instCount: 4, slots, isConstantTimeFn: true, mut ranges)
+    let f2: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v2))
+    let f3: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v3))
+    (f2 & SemOp.flagProofOptMask()) == 0 && (f3 & SemOp.flagProofOptMask()) == 0 && rCnt == 0
 }

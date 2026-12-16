@@ -231,6 +231,23 @@ Notice how **`SemTnum` (`verify_tnum.al`) already tracks exact bitmasks `(value,
 | **R9** | **`ProofCache` & cross-target poisoning** | Fold `target.cacheKey` + transitive `invariant`/`lemma`/protocol-witness digests into every `SemHash` / `ProofCache` key (`64-bit` proof never reused on `wasm32`!). |
 | **R10** | **Self-host (`bootstrap/`) vs. Swift compiler parity drift** | Shared corpus of ≥10 positive + ≥10 adversarial negative tests MUST agree identically between `al_pure` and Stage-0 Swift, PLUS Stage-1 == Stage-2 == `proofs=off` differential oracle! |
 
+### 4.1b Refinements Adopted from Adversarial Design Review (`thread-6`, pre-AX-1)
+1. **FFI / `UnsafeRawBuffer.load<T>` Invariant Boundary & LLVM `!range` Legality (refines R3 & R5):**
+   - Never emit `!range` on `pub` FFI-exported entry points or structs materialized via `UnsafeRawBuffer.load<T>` (forbid raw untyped loads of invariant-bearing structs in `safe`/`proven` modules without explicit checked validation).
+   - Enforce LLVM's half-open `[lo, hi)` `!range` verifier rules via `SemTnum.isValidLlvmRange(lo, hi, bitWidth)`: strictly reject inverted (`lo > hi`) AND full-domain (`lo == 0 && hi == max`) intervals so LLVM IR verification can never crash on `!range !{iN 0, iN 0}`!
+2. **`flagFiniteFloat` (`nnan ninf`) Must Bound the *Result* Interval, Not Just Inputs (refines R8):**
+   - Two finite `f32` values (`1e38 + 1e38`) can still overflow to `+Inf`, which becomes `poison` under `ninf`. Only set `flagFiniteFloat` when the **result interval** is strictly proven inside `[-FLT_MAX, +FLT_MAX]` (and divisor `|d| >= eps > 0`).
+3. **Nested `struct` Re-Entrancy, `extend` & `init` Discipline (refines R3 & R4):**
+   - Re-prove `Outer`'s invariant after passing `mut self.inner` inside `Outer`'s own `mut self` method; require `extend` `mut self` methods in other modules to preserve the target type's `invariant { ... }`; forbid calling `self.method()` inside `init` before the invariant is established.
+4. **Trap/Side-Effect Equivalence in `opt_aegraph.al` (refines AX-4):**
+   - Only apply algebraic rewrites `LHS -> RHS` when every function symbol in `LHS` is proven **`total` + `pure` (`no_alloc`, `no_recursion`, non-`throws`, non-`unsafe`, zero runtime traps)** AND non-`secret` / non-`constant_time`!
+
+### 4.1c Additional Soundness Traps Adopted from Second-Opinion Review (`thread-11`, pre-AX-1)
+1. **Runtime `invariant` Guards at `draft` / FFI Construction Boundaries:** Emit runtime `invariant` trap checks at construction sites inside `draft` modules and at `extern`/FFI boundaries so a `draft` caller can never pass an invalid struct into a `proven` method with `!range` metadata.
+2. **Joint (Not Pairwise) Satisfiability for `unsafe axiom` Sets:** Check **joint** satisfiability of the entire active `unsafe axiom` conjunction (`A_1 ∧ A_2 ∧ ... ∧ A_k`), never merely pairwise consistency (3 pairwise-consistent axioms can still be jointly `UNSAT`!). Never allow `unsafe axiom`-derived facts to set any `PROOF_OPT_MASK` bit.
+3. **No Reassociation on Checked Signed `+` Without Aggregate Sum Bound:** Because `(-100 + 100) + 100` succeeds while `-100 + (100 + 100)` traps in `i8`, restrict `aegraph` associative 4-way reduction widening strictly to wrapping `+%` or when an aggregate `sum(|x_i|) <= MAX` bound proves every reassociated tree overflow-free.
+4. **Strict Purity of Protocol `axiom` Methods:** Every method referenced in a protocol `axiom` (`encode`, `decode`, `equals`) MUST be statically pure & total (`no_alloc`, zero `io`/global state) so 2-safety self-composition and `aegraph` rewrites can never drop or reorder side effects.
+
 ### 4.2 Open Decisions (Defaults in Force Unless You Prefer Otherwise)
 1. **Syntax for type invariants:** `invariant { ... }` block inside `struct` / `actor` (default; avoids `inv` local variable collision in `std/`).
 2. **Memberwise construction on invariant-bearing structs:** Require an explicit `init` OR verify the invariant at every memberwise `S(...)` call site (default: verify at every `S(...)` construction site so small value structs like `ColorRGB` / `Rect` stay ergonomic!).
