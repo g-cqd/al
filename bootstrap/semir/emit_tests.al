@@ -95,23 +95,39 @@ test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps
         && c11ACur[0] == 5 && c11A[0] == 118 && c11A[1] == 49 && c11A[4] == 48 && c11FnCur[0] > 0
 }
 
-test "AX-1 R7: SemCtDmpAudit rejects forged proof-opt flag on secret OR constant_time instruction" {
+test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret inst, secret operand, OR CT fn" {
     var words: Span<u64> = Span<u64>(stack: 16)
     var cnt: Span<u32> = Span<u32>(stack: 1)
     var dCodes: Span<u32> = Span<u32>(stack: 8)
     var dInsts: Span<u32> = Span<u32>(stack: 8)
     cnt[0] = 0
-    let _v0: u32 = SemInstBuf.append(
+    let secP: u32 = SemInstBuf.append(
+        mut words, mut cnt, op: SemOp.opParam(), qualifiers: SemType.qualSecret(),
+        flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0
+    )
+    let pubC: u32 = SemInstBuf.append(
+        mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0,
+        flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0
+    )
+    // v2: secret-qualified inst with forged flagNuw
+    let _v2: u32 = SemInstBuf.append(
         mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
-        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: 0, arg1: 0
+        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
     )
-    let _v1: u32 = SemInstBuf.append(
+    // v3: public-qualified inst taking SECRET operand secP with forged flagNuw!
+    let _v3: u32 = SemInstBuf.append(
+        mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0,
+        flags: SemOp.flagNuw(), typeID: SemType.typeU64(), arg0: secP, arg1: pubC
+    )
+    // v4: pure public inst with flagDisjoint (valid in non-CT fn, rejected in CT fn!)
+    let _v4: u32 = SemInstBuf.append(
         mut words, mut cnt, op: SemOp.opOr(), qualifiers: 0,
-        flags: SemOp.flagDisjoint(), typeID: SemType.typeU64(), arg0: 0, arg1: 0
+        flags: SemOp.flagDisjoint(), typeID: SemType.typeU64(), arg0: pubC, arg1: pubC
     )
-    let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 2, mut dCodes, mut dInsts)
-    let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 2, isConstantTimeFn: true, mut dCodes, mut dInsts)
-    secErrs == 1 && ctErrs == 2
+    let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 5, mut dCodes, mut dInsts)
+    let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 5, isConstantTimeFn: true, mut dCodes, mut dInsts)
+    secErrs == 2 && ctErrs == 3
         && dCodes[0] == SemCtDmpAudit.diagSecretProofOpt()
         && dCodes[1] == SemCtDmpAudit.diagSecretProofOpt()
+        && dCodes[2] == SemCtDmpAudit.diagSecretProofOpt()
 }

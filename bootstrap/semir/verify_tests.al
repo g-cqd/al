@@ -194,7 +194,7 @@ test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 &
     let v6: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opUdiv(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
     // v7 = zext(v1) -> flagNneg
     let v7: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opZext(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v1, arg1: 0)
-    // v8 = loadSpan(spanLen=v3(19), idx=v0(16)) -> flagBoundsProven | flagAlign16!
+    // v8 = loadSpan(spanLen=v3(19), idx=v0(16)) -> flagBoundsProven (NO flagAlign16 without proven base ptr!)
     let v8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: v3, arg1: v0)
     // v9 = unconstrained param -> must NOT get valid !range (full domain rejected!)
     let v9: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
@@ -217,13 +217,50 @@ test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 &
         && (f6 & SemOp.flagNonZero()) != 0
         && (f7 & SemOp.flagNneg()) != 0
         && (f8 & SemOp.flagBoundsProven()) != 0
-        && (f8 & SemOp.flagAlign16()) != 0
+        && (f8 & SemOp.flagAlign16()) == 0
         && rCnt > 0
         && ranges[(v3 as usize) * 3 + 2] == 1
         && ranges[(v3 as usize) * 3] == 19
         && ranges[(v9 as usize) * 3 + 2] == 0
         && !SemProofFacts.isValidLlvmRange(lo: 0, hi: 0xFFFF_FFFF, bitWidth: 32)
         && !SemProofFacts.isValidLlvmRange(lo: 10, hi: 5, bitWidth: 32)
+        && SemProofFacts.llvmRangeUpper(hi: 0xFF, bitWidth: 8) == 0
+}
+
+test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 NEVER promoted" {
+    var words: Span<u64> = Span<u64>(stack: 48)
+    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var slots: Span<u64> = Span<u64>(stack: 96)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
+    SemPentagon.clear(mut ltRows, mut leRows)
+    cnt[0] = 0
+
+    // 1. u8 200 + 100 overflows u8!
+    let c200: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 200, arg1: 0)
+    let c100: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 100, arg1: 0)
+    let addU8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c200, arg1: c100)
+    // 2. zext i8 200 (-56 signed!) to i64 must NOT get flagNneg!
+    let zextNeg: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opZext(), qualifiers: 0, flags: 0, typeID: SemType.typeI64(), arg0: c200, arg1: 0)
+    // 3. i32 0x7FFF_FFFF + 1 overflows signed i32!
+    let i32Max: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: 0x7FFF_FFFF, arg1: 0)
+    let c1: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: 1, arg1: 0)
+    let addI32: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: i32Max, arg1: c1)
+    // 4. i32 0x8000_0000 - 1 underflows signed i32!
+    let i32Min: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: 0x8000_0000, arg1: 0)
+    let subI32: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opSubChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeI32(), arg0: i32Min, arg1: c1)
+    // 5. u8 0 >> 10 oversized shift must NOT get flagExact!
+    let c0u8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 0, arg1: 0)
+    let c10u8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 10, arg1: 0)
+    let shrU8: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opLshr(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: c0u8, arg1: c10u8)
+
+    let promoted: u32 = SemVerifyPass.runPass(mut words, instCount: cnt[0] as usize, mut slots, ltRows, leRows)
+    let fAddU8: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addU8))
+    let fZext: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: zextNeg))
+    let fAddI32: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addI32))
+    let fSubI32: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: subI32))
+    let fShrU8: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: shrU8))
+    promoted == 0 && fAddU8 == 0 && fZext == 0 && fAddI32 == 0 && fSubI32 == 0 && fShrU8 == 0
 }
 
 test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags & zero !range" {

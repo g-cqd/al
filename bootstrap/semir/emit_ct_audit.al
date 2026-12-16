@@ -78,12 +78,31 @@ pub struct SemCtDmpAudit {
         SemCtDmpAudit.diagOk()
     }
 
-    private fun violatesProofOptCt(qual: u8, flags: u16, isConstantTimeFn: bool) -> bool
+    private fun hasSecretOperand(_ words: Span<u64>, op: u8, arg0: u32, arg1: u32) -> bool
     spec {
         effects no_alloc, no_recursion
-        requires qual <= 15
+        requires words.count <= 2_000_000
     } {
-        (isConstantTimeFn || !SemType.canBranchOrIndex(qual)) && (flags & SemOp.flagProofOptMask()) != 0
+        if op == SemOp.opConst() || op == SemOp.opParam() { return false }
+        let q0: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
+        if !SemType.canBranchOrIndex(q0) { return true }
+        if op == SemOp.opZext() || op == SemOp.opMove() || op == SemOp.opRelease() || op == SemOp.opRet() {
+            return false
+        }
+        let q1: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
+        !SemType.canBranchOrIndex(q1)
+    }
+
+    private fun violatesProofOptCt(
+        _ words: Span<u64>, op: u8, qual: u8, flags: u16, arg0: u32, arg1: u32, isConstantTimeFn: bool
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires words.count <= 2_000_000 && qual <= 15
+    } {
+        if (flags & SemOp.flagProofOptMask()) == 0 { return false }
+        isConstantTimeFn || !SemType.canBranchOrIndex(qual)
+            || SemCtDmpAudit.hasSecretOperand(words, op: op, arg0: arg0, arg1: arg1)
     }
 
     private fun auditMemOp(
@@ -125,7 +144,9 @@ pub struct SemCtDmpAudit {
         let arg0: u32 = SemInstBuf.unpackArg0(w1)
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
 
-        if SemCtDmpAudit.violatesProofOptCt(qual: qual, flags: flags, isConstantTimeFn: isConstantTimeFn) {
+        if SemCtDmpAudit.violatesProofOptCt(
+            words, op: op, qual: qual, flags: flags, arg0: arg0, arg1: arg1, isConstantTimeFn: isConstantTimeFn
+        ) {
             return SemCtDmpAudit.diagSecretProofOpt()
         }
         if op == SemOp.opCondBr() {
