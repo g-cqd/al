@@ -49,6 +49,7 @@ extension AlCLI {
         filter: String? = nil,
         sanitizeThread: Bool = false
     ) -> [(outcome: AlTestOutcome, error: String?)] {
+        guard source.contains("```") else { return [] }
         let examples = AlDocExampleExtractor.extract(from: source)
         guard !examples.isEmpty else { return [] }
         var results: [(AlTestOutcome, String?)] = []
@@ -87,6 +88,17 @@ extension AlCLI {
         return results
     }
 
+    private final class DocExampleResultsBox: @unchecked Sendable {
+        private let lock = NSLock()
+        var items: [[(outcome: AlTestOutcome, error: String?)]]
+        init(count: Int) { self.items = Array(repeating: [], count: count) }
+        func set(_ index: Int, _ value: [(outcome: AlTestOutcome, error: String?)]) {
+            lock.lock()
+            items[index] = value
+            lock.unlock()
+        }
+    }
+
     private static func verifyDocGraphAndExamples(graph: AlDocGraph, rootPath: String) -> Bool {
         var failed = false
         let missing = AlDocAuditor.findMissingDocs(in: graph, rootPath: rootPath)
@@ -102,12 +114,20 @@ extension AlCLI {
         let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
         var isDir: ObjCBool = false
         let rootIsDir = FileManager.default.fileExists(atPath: rootURL.path, isDirectory: &isDir) && isDir.boolValue
-        var exTotal = 0
-        var exFailed = 0
-        for mod in graph.modules {
+        let modules = graph.modules
+        let exampleIndices = modules.indices.filter { modules[$0].source.contains("```") }
+        let resultsBox = DocExampleResultsBox(count: exampleIndices.count)
+        DispatchQueue.concurrentPerform(iterations: exampleIndices.count) { slot in
+            let mod = modules[exampleIndices[slot]]
             let fileURL = rootIsDir ? rootURL.appendingPathComponent(mod.relativeFile) : rootURL
             let outcomes = runDocExamples(source: mod.source, filePath: fileURL.path, moduleName: mod.name)
-            for (outcome, err) in outcomes {
+            resultsBox.set(slot, outcomes)
+        }
+        var exTotal = 0
+        var exFailed = 0
+        for (slot, modIdx) in exampleIndices.enumerated() {
+            let mod = modules[modIdx]
+            for (outcome, err) in resultsBox.items[slot] {
                 exTotal += 1
                 if !outcome.passed {
                     exFailed += 1

@@ -8,6 +8,7 @@ extension AlDocIndexer {
         let moduleName: String
         let relFile: String
         let lines: [String]
+        let strippedLines: [StrippedLine]
         let receipts: [String: FunctionProofReceipt]
         let inferredConstantTypes: [String: TypeExpr]
     }
@@ -24,6 +25,7 @@ extension AlDocIndexer {
             moduleName: moduleName,
             relFile: relFile,
             lines: lines,
+            strippedLines: precomputeStrippedLines(lines),
             receipts: receipts,
             inferredConstantTypes: inferredConstantTypes
         )
@@ -77,7 +79,12 @@ extension AlDocIndexer {
             case .sessionDecl(let sess):
                 extractSession(sess, ctx: ctx, into: &out)
             case .extendDecl(let ext):
-                let range = findTypeScope(keyword: "extend", name: ext.targetTypeName, in: ctx.lines)
+                let range = findTypeScope(
+                    keyword: "extend",
+                    name: ext.targetTypeName,
+                    in: ctx.lines,
+                    stripped: ctx.strippedLines
+                )
                 var usedLines: Set<Int> = [range.lowerBound]
                 for m in ext.methods where m.visibility != .private {
                     let sym = makeFn(m, owner: ext.targetTypeName, scopeLines: range, ctx: ctx, excluding: usedLines)
@@ -96,7 +103,7 @@ extension AlDocIndexer {
     }
 
     private static func extractStruct(_ s: StructDecl, ctx: ExtractCtx, into out: inout [RawSymbol]) {
-        let range = findTypeScope(keyword: "struct", name: s.name, in: ctx.lines)
+        let range = findTypeScope(keyword: "struct", name: s.name, in: ctx.lines, stripped: ctx.strippedLines)
         let kind = s.isLinear ? "linear struct" : "struct"
         let gen = formatGenerics(s.genericParams)
         let conf = s.conformances.isEmpty ? "" : ": \(s.conformances.map(\.description).joined(separator: ", "))"
@@ -109,6 +116,7 @@ extension AlDocIndexer {
                     kind: .field(isMutable: f.isMutable),
                     name: f.name,
                     in: ctx.lines,
+                    stripped: ctx.strippedLines,
                     within: range,
                     excluding: usedFieldLines
                 )
@@ -145,7 +153,7 @@ extension AlDocIndexer {
     }
 
     private static func extractEnum(_ e: EnumDecl, ctx: ExtractCtx, into out: inout [RawSymbol]) {
-        let range = findTypeScope(keyword: "enum", name: e.name, in: ctx.lines)
+        let range = findTypeScope(keyword: "enum", name: e.name, in: ctx.lines, stripped: ctx.strippedLines)
         let gen = formatGenerics(e.genericParams)
         let raw = e.rawType.map { ": \($0)" } ?? ""
         let vis = e.isPublic ? "pub " : ""
@@ -166,6 +174,7 @@ extension AlDocIndexer {
                 kind: .enumCase,
                 name: c.name,
                 in: ctx.lines,
+                stripped: ctx.strippedLines,
                 within: range,
                 excluding: usedCaseLines
             )
@@ -202,7 +211,7 @@ extension AlDocIndexer {
     }
 
     private static func extractProtocol(_ p: ProtocolDecl, ctx: ExtractCtx, into out: inout [RawSymbol]) {
-        let range = findTypeScope(keyword: "protocol", name: p.name, in: ctx.lines)
+        let range = findTypeScope(keyword: "protocol", name: p.name, in: ctx.lines, stripped: ctx.strippedLines)
         let gen = formatGenerics(p.genericParams)
         let inh =
             p.inheritedProtocols.isEmpty
@@ -214,6 +223,7 @@ extension AlDocIndexer {
                 kind: .protocolRequirement(rawName: req.name),
                 name: req.name,
                 in: ctx.lines,
+                stripped: ctx.strippedLines,
                 within: range,
                 excluding: usedReqLines
             )
@@ -244,7 +254,7 @@ extension AlDocIndexer {
     }
 
     private static func extractActor(_ a: ActorDecl, ctx: ExtractCtx, into out: inout [RawSymbol]) {
-        let range = findTypeScope(keyword: "actor", name: a.name, in: ctx.lines)
+        let range = findTypeScope(keyword: "actor", name: a.name, in: ctx.lines, stripped: ctx.strippedLines)
         let kind = a.isGlobal ? "global actor" : "actor"
         let vis = a.isPublic ? "pub " : ""
         var usedFieldLines: Set<Int> = [range.lowerBound]
@@ -254,6 +264,7 @@ extension AlDocIndexer {
                     kind: .field(isMutable: f.isMutable),
                     name: f.name,
                     in: ctx.lines,
+                    stripped: ctx.strippedLines,
                     within: range,
                     excluding: usedFieldLines
                 )
@@ -290,7 +301,7 @@ extension AlDocIndexer {
     }
 
     private static func extractSession(_ sess: SessionDecl, ctx: ExtractCtx, into out: inout [RawSymbol]) {
-        let range = findTypeScope(keyword: "session", name: sess.name, in: ctx.lines)
+        let range = findTypeScope(keyword: "session", name: sess.name, in: ctx.lines, stripped: ctx.strippedLines)
         let badge = ctx.receipts["session.\(sess.name)"]?.status == .proven ? "IC3 PROVEN" : nil
         let vis = sess.isPublic ? "pub " : ""
         var usedTransLines: Set<Int> = [range.lowerBound]
@@ -299,6 +310,7 @@ extension AlDocIndexer {
                 kind: .sessionTransition,
                 name: t.from,
                 in: ctx.lines,
+                stripped: ctx.strippedLines,
                 within: range,
                 excluding: usedTransLines
             )
@@ -427,8 +439,9 @@ extension AlDocIndexer {
     ) {
         let lexed = Lexer.lex(source)
         let bytes = Array(source.utf8)
-        let lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let lines = source.split(separator: "\n", omittingEmptySubsequences: false)
         var lineStarts = [0]
+        lineStarts.reserveCapacity(lines.count)
         for (i, b) in bytes.enumerated() where b == 0x0A { lineStarts.append(i + 1) }
 
         func lineNumber(for offset: Int) -> Int {
@@ -441,31 +454,39 @@ extension AlDocIndexer {
             return lo + 1
         }
 
+        var trimmedCache: [Int: String] = [:]
+        func trimmedLine(_ ln: Int) -> String {
+            if let cached = trimmedCache[ln] { return cached }
+            let val = ln - 1 < lines.count ? lines[ln - 1].trimmingCharacters(in: .whitespaces) : ""
+            trimmedCache[ln] = val
+            return val
+        }
+
         let toks = lexed.tokens
         for i in toks.indices where toks[i].kind == .ident {
             let start = Int(toks[i].offset)
             let end = min(start + Int(toks[i].length), bytes.count)
             let word = String(decoding: bytes[start ..< end], as: UTF8.self)
-            let ln = lineNumber(for: start)
-            let snippet = ln - 1 < lines.count ? lines[ln - 1].trimmingCharacters(in: .whitespaces) : ""
-
+            var matchedQualified: String?
             if i + 2 < toks.count, toks[i + 1].kind == .dot, toks[i + 2].kind == .ident {
                 let mStart = Int(toks[i + 2].offset)
                 let mEnd = min(mStart + Int(toks[i + 2].length), bytes.count)
                 let member = String(decoding: bytes[mStart ..< mEnd], as: UTF8.self)
                 let qualified = "\(word).\(member)"
                 if targets.contains(qualified) {
-                    refs[qualified, default: []]
-                        .append(
-                            AlDocReference(fromModule: moduleName, fromFile: relFile, line: ln, snippet: snippet)
-                        )
+                    matchedQualified = qualified
                 }
             }
-            if targets.contains(word) {
-                refs[word, default: []]
-                    .append(
-                        AlDocReference(fromModule: moduleName, fromFile: relFile, line: ln, snippet: snippet)
-                    )
+            let matchedWord = targets.contains(word)
+            guard matchedQualified != nil || matchedWord else { continue }
+
+            let ln = lineNumber(for: start)
+            let ref = AlDocReference(fromModule: moduleName, fromFile: relFile, line: ln, snippet: trimmedLine(ln))
+            if let qualified = matchedQualified {
+                refs[qualified, default: []].append(ref)
+            }
+            if matchedWord {
+                refs[word, default: []].append(ref)
             }
         }
     }

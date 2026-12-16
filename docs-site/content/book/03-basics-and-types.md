@@ -1,6 +1,6 @@
 ---
 title: "Basics and Types"
-summary: "Bindings, fixed-width integers, checked vs wrapping arithmetic, floating-point numbers, strings, spans, tuples, and compile-time constants."
+summary: "Bindings, fixed-width integers, checked vs wrapping arithmetic, floating-point numbers, strings, spans, value structs, and type aliases."
 order: 3
 part: "Language Guide"
 ---
@@ -86,17 +86,22 @@ pub fun sumBytes(_ data: Span<u8>) -> u64 {
 }
 ```
 
-## Tuples & Type Aliases (`type`)
+## Value Structs & Type Aliases (`type`)
 
-Group lightweight multiple return values with tuples, or declare named aliases with `type`:
+Return multiple values cleanly with lightweight stack-allocated value structs, or declare named aliases with `type`:
 
 ```al
 pub type PixelCoord = i32
 
-pub fun divRem(_ a: u64, by b: u64) -> (u64, u64)
+pub struct DivRem {
+    pub let quotient: u64
+    pub let remainder: u64
+}
+
+pub fun divRem(_ a: u64, by b: u64) -> DivRem
 spec {
     requires b != 0
 } {
-    (a / b, a % b)
+    DivRem(quotient: a / b, remainder: a % b)
 }
 ```

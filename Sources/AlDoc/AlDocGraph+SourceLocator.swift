@@ -10,6 +10,27 @@ extension AlDocIndexer {
         case sessionTransition
     }
 
+    /// Pre-stripped representation of a single source line with comment/literal state after stripping.
+    struct StrippedLine: Sendable {
+        let code: String
+        let blockCommentDepthAfter: Int
+        let inTripleQuoteAfter: Bool
+    }
+
+    /// Pre-strips comments and string literals once per file in O(N) UTF-8 bytes so member/constant/type
+    /// locators never re-scan or allocate `[Character]` arrays repeatedly.
+    static func precomputeStrippedLines(_ lines: [String]) -> [StrippedLine] {
+        var result: [StrippedLine] = []
+        result.reserveCapacity(lines.count)
+        var bc = 0
+        var tq = false
+        for line in lines {
+            let code = stripCommentsAndLiterals(line, blockCommentDepth: &bc, inTripleQuote: &tq)
+            result.append(StrippedLine(code: code, blockCommentDepthAfter: bc, inTripleQuoteAfter: tq))
+        }
+        return result
+    }
+
     /// Strips `//`, nested `/* ... */`, `"..."`, `'...'`, and `"""..."""` from `line` while updating
     /// cross-line block comment and triple-quote state so brace depth is never fooled by comments/literals.
     static func stripCommentsAndLiterals(
@@ -17,84 +38,83 @@ extension AlDocIndexer {
         blockCommentDepth: inout Int,
         inTripleQuote: inout Bool
     ) -> String {
-        let chars = Array(line)
-        let n = chars.count
-        var out: [Character] = []
+        let bytes = Array(line.utf8)
+        let n = bytes.count
+        var out: [UInt8] = []
         out.reserveCapacity(n)
         var i = 0
         while i < n {
             if inTripleQuote {
-                if i + 2 < n, chars[i] == "\"", chars[i + 1] == "\"", chars[i + 2] == "\"" {
+                if i + 2 < n, bytes[i] == 0x22, bytes[i + 1] == 0x22, bytes[i + 2] == 0x22 {
                     inTripleQuote = false
                     i += 3
                 } else {
                     i += 1
                 }
             } else if blockCommentDepth > 0 {
-                if i + 1 < n, chars[i] == "/", chars[i + 1] == "*" {
+                if i + 1 < n, bytes[i] == 0x2F, bytes[i + 1] == 0x2A {
                     blockCommentDepth += 1
                     i += 2
-                } else if i + 1 < n, chars[i] == "*", chars[i + 1] == "/" {
+                } else if i + 1 < n, bytes[i] == 0x2A, bytes[i + 1] == 0x2F {
                     blockCommentDepth -= 1
                     i += 2
                 } else {
                     i += 1
                 }
-            } else if i + 1 < n, chars[i] == "/", chars[i + 1] == "/" {
+            } else if i + 1 < n, bytes[i] == 0x2F, bytes[i + 1] == 0x2F {
                 break
-            } else if i + 1 < n, chars[i] == "/", chars[i + 1] == "*" {
+            } else if i + 1 < n, bytes[i] == 0x2F, bytes[i + 1] == 0x2A {
                 blockCommentDepth = 1
                 i += 2
-            } else if i + 2 < n, chars[i] == "\"", chars[i + 1] == "\"", chars[i + 2] == "\"" {
+            } else if i + 2 < n, bytes[i] == 0x22, bytes[i + 1] == 0x22, bytes[i + 2] == 0x22 {
                 inTripleQuote = true
                 i += 3
-            } else if chars[i] == "\"" || chars[i] == "'" {
-                let q = chars[i]
+            } else if bytes[i] == 0x22 || bytes[i] == 0x27 {
+                let q = bytes[i]
                 i += 1
                 var esc = false
                 while i < n {
                     if esc {
                         esc = false
-                    } else if chars[i] == "\\" {
+                    } else if bytes[i] == 0x5C {
                         esc = true
-                    } else if chars[i] == q {
+                    } else if bytes[i] == q {
                         i += 1
                         break
                     }
                     i += 1
                 }
             } else {
-                out.append(chars[i])
+                out.append(bytes[i])
                 i += 1
             }
         }
-        return String(out)
+        return String(decoding: out, as: UTF8.self)
     }
 
     /// Finds the exact 1-based line range `{ ... }` of a top-level type declaration using word boundaries.
-    static func findTypeScope(keyword: String, name: String, in lines: [String]) -> ClosedRange<Int> {
+    static func findTypeScope(
+        keyword: String,
+        name: String,
+        in lines: [String],
+        stripped: [StrippedLine]? = nil
+    ) -> ClosedRange<Int> {
         let total = max(1, lines.count)
-        var bc = 0
-        var tq = false
-        for idx in lines.indices {
-            let code = stripCommentsAndLiterals(lines[idx], blockCommentDepth: &bc, inTripleQuote: &tq)
-            if bc == 0, !tq, matchesDeclHeader(code, keyword: keyword, name: name, requireParen: false) {
+        let pre = stripped ?? precomputeStrippedLines(lines)
+        for idx in pre.indices {
+            let entry = pre[idx]
+            if entry.blockCommentDepthAfter == 0, !entry.inTripleQuoteAfter,
+                matchesDeclHeader(entry.code, keyword: keyword, name: name, requireParen: false)
+            {
                 let startLine = idx + 1
                 var depth = 0
                 var sawOpen = false
-                var scopeBC = 0
-                var scopeTQ = false
-                for j in idx ..< lines.count {
-                    let sCode = stripCommentsAndLiterals(
-                        lines[j],
-                        blockCommentDepth: &scopeBC,
-                        inTripleQuote: &scopeTQ
-                    )
-                    for ch in sCode {
-                        if ch == "{" {
+                for j in idx ..< pre.count {
+                    for b in pre[j].code.utf8 {
+                        if b == 0x7B {
                             depth += 1
                             sawOpen = true
-                        } else if ch == "}" {
+                        } else if b == 0x7D {
                             depth -= 1
                             if sawOpen, depth <= 0 {
                                 return startLine ... (j + 1)
@@ -115,6 +135,7 @@ extension AlDocIndexer {
         kind: MemberLocatorKind,
         name: String,
         in lines: [String],
+        stripped: [StrippedLine]? = nil,
         within scopeLines: ClosedRange<Int>,
         excluding usedLines: Set<Int> = []
     ) -> Int? {
@@ -122,28 +143,27 @@ extension AlDocIndexer {
         let lo = AlDocContracts.scopeStartIndex(lowerLine: scopeLines.lowerBound, lineCount: lines.count)
         let hi = AlDocContracts.scopeEndIndex(upperLine: scopeLines.upperBound, lineCount: lines.count)
         guard lo <= hi else { return nil }
+        let pre = stripped ?? precomputeStrippedLines(lines)
         var depth = 0
         var parenDepth = 0
-        var bc = 0
-        var tq = false
         for idx in lo ... hi {
             let depthAtLineStart = depth
             let parenAtLineStart = parenDepth
-            let code = stripCommentsAndLiterals(lines[idx], blockCommentDepth: &bc, inTripleQuote: &tq)
+            let code = pre[idx].code
             let line1 = idx + 1
             if depthAtLineStart == 1, parenAtLineStart == 0, !usedLines.contains(line1),
                 matchesMemberLine(code, kind: kind, name: name)
             {
                 return line1
             }
-            for ch in code {
-                if ch == "{" {
+            for b in code.utf8 {
+                if b == 0x7B {
                     depth += 1
-                } else if ch == "}" {
+                } else if b == 0x7D {
                     depth = max(0, depth - 1)
-                } else if ch == "(" || ch == "[" {
+                } else if b == 0x28 || b == 0x5B {
                     parenDepth += 1
-                } else if ch == ")" || ch == "]" {
+                } else if b == 0x29 || b == 0x5D {
                     parenDepth = max(0, parenDepth - 1)
                 }
             }
@@ -248,6 +268,7 @@ extension AlDocIndexer {
             name: sourceName,
             isStatic: owner != nil,
             in: ctx.lines,
+            stripped: ctx.strippedLines,
             within: scopeLines,
             excluding: usedLines
         )
@@ -311,6 +332,7 @@ extension AlDocIndexer {
         name: String,
         isStatic: Bool,
         in lines: [String],
+        stripped: [StrippedLine]? = nil,
         within scopeLines: ClosedRange<Int>,
         excluding usedLines: Set<Int> = []
     ) -> Int {
@@ -318,13 +340,12 @@ extension AlDocIndexer {
         let lo = AlDocContracts.scopeStartIndex(lowerLine: scopeLines.lowerBound, lineCount: lines.count)
         let hi = AlDocContracts.scopeEndIndex(upperLine: scopeLines.upperBound, lineCount: lines.count)
         guard lo <= hi else { return scopeLines.lowerBound }
+        let pre = stripped ?? precomputeStrippedLines(lines)
         let targetDepth = isStatic ? 1 : 0
         var depth = 0
-        var bc = 0
-        var tq = false
         for idx in lo ... hi {
             let depthAtStart = depth
-            let code = stripCommentsAndLiterals(lines[idx], blockCommentDepth: &bc, inTripleQuote: &tq)
+            let code = pre[idx].code
             let line1 = idx + 1
             if depthAtStart == targetDepth, !usedLines.contains(line1),
                 matchesDeclHeader(code, keyword: "let", name: name, requireParen: false),
@@ -332,10 +353,10 @@ extension AlDocIndexer {
             {
                 return line1
             }
-            for ch in code {
-                if ch == "{" {
+            for b in code.utf8 {
+                if b == 0x7B {
                     depth += 1
-                } else if ch == "}" {
+                } else if b == 0x7D {
                     depth = max(0, depth - 1)
                 }
             }

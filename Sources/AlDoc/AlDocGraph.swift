@@ -171,6 +171,75 @@ public enum AlDocIndexer {
         }
     }
 
+    private final class ParallelSlotBox<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        var items: [T?]
+        init(count: Int) { self.items = Array(repeating: nil, count: count) }
+        func set(_ index: Int, _ value: T?) {
+            lock.lock()
+            items[index] = value
+            lock.unlock()
+        }
+    }
+
+    private static func indexSingleFile(_ fileURL: URL, under rootURL: URL) -> RawModuleEntry? {
+        guard let src = try? String(contentsOfFile: fileURL.path, encoding: .utf8),
+            let parsed = try? Parser.parse(src)
+        else { return nil }
+        let rel = relativePath(of: fileURL, under: rootURL)
+        let modName = parsed.name.joined(separator: ".")
+        let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let resolved = ModuleLoader.resolve(parsed, filePath: fileURL.path)
+        let checked = Checker.check(resolved)
+        var receipts: [String: FunctionProofReceipt] = [:]
+        if checked.isValid {
+            for r in Verifier.verify(checked).receipts { receipts[r.functionName] = r }
+        }
+        let inferredConstantTypes = Checker.constantTypes(parsed)
+        let rawSyms = extractSymbols(
+            from: parsed,
+            moduleName: modName,
+            relFile: rel,
+            lines: lines,
+            receipts: receipts,
+            inferredConstantTypes: inferredConstantTypes
+        )
+        let modSummary = extractModuleSummary(lines: lines, symbols: rawSyms)
+        return RawModuleEntry(
+            parsed: parsed,
+            relFile: rel,
+            source: src,
+            moduleSummary: modSummary,
+            rawSymbols: rawSyms
+        )
+    }
+
+    private static func collectAllReferencesParallel(
+        rawModules: [RawModuleEntry],
+        targets: Set<String>
+    ) -> [String: [AlDocReference]] {
+        let refSlots = ParallelSlotBox<[String: [AlDocReference]]>(count: rawModules.count)
+        DispatchQueue.concurrentPerform(iterations: rawModules.count) { idx in
+            let item = rawModules[idx]
+            var localRefs: [String: [AlDocReference]] = [:]
+            collectReferences(
+                source: item.source,
+                moduleName: item.parsed.name.joined(separator: "."),
+                relFile: item.relFile,
+                targets: targets,
+                into: &localRefs
+            )
+            refSlots.set(idx, localRefs)
+        }
+        var refsByTarget: [String: [AlDocReference]] = [:]
+        for localRefs in refSlots.items.compactMap({ $0 }) {
+            for (key, list) in localRefs {
+                refsByTarget[key, default: []].append(contentsOf: list)
+            }
+        }
+        return refsByTarget
+    }
+
     public static func index(rootPath: String, title: String = "al API Reference") -> AlDocGraph {
         let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
         // Load persistent ProofCache so indexing reuses proven obligations instead of re-solving from scratch.
@@ -181,35 +250,25 @@ public enum AlDocIndexer {
             ProofCache.shared.load(fromPath: cachePath)
         }
         let files = discoverAlFiles(at: rootURL)
-        var rawModules: [RawModuleEntry] = []
-        var symbolLookup: [String: AlDocTarget] = [:]
+        let moduleSlots = ParallelSlotBox<RawModuleEntry>(count: files.count)
+        let initialMisses = ProofCache.shared.stats.misses
 
-        for fileURL in files {
-            guard let src = try? String(contentsOf: fileURL, encoding: .utf8),
-                let parsed = try? Parser.parse(src)
-            else { continue }
-            let rel = relativePath(of: fileURL, under: rootURL)
-            let modName = parsed.name.joined(separator: ".")
-            let modSlug = makeModuleSlug(modName)
-            let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-            let resolved = ModuleLoader.resolve(parsed, filePath: fileURL.path)
-            let checked = Checker.check(resolved)
-            var receipts: [String: FunctionProofReceipt] = [:]
-            if checked.isValid {
-                for r in Verifier.verify(checked).receipts { receipts[r.functionName] = r }
+        DispatchQueue.concurrentPerform(iterations: files.count) { idx in
+            if let entry = indexSingleFile(files[idx], under: rootURL) {
+                moduleSlots.set(idx, entry)
             }
+        }
+        if ProofCache.shared.stats.misses > initialMisses {
+            try? ProofCache.shared.save(toPath: cachePath)
+        }
 
-            let inferredConstantTypes = Checker.constantTypes(parsed)
-            let rawSyms = extractSymbols(
-                from: parsed,
-                moduleName: modName,
-                relFile: rel,
-                lines: lines,
-                receipts: receipts,
-                inferredConstantTypes: inferredConstantTypes
-            )
-            let modSummary = extractModuleSummary(lines: lines, symbols: rawSyms)
-            for sym in rawSyms {
+        var rawModules: [RawModuleEntry] = []
+        rawModules.reserveCapacity(files.count)
+        var symbolLookup: [String: AlDocTarget] = [:]
+        for entry in moduleSlots.items.compactMap({ $0 }) {
+            let modName = entry.parsed.name.joined(separator: ".")
+            let modSlug = makeModuleSlug(modName)
+            for sym in entry.rawSymbols {
                 let anchor = makeAnchor(sym.qualifiedName)
                 let target = AlDocTarget(moduleName: modName, moduleSlug: modSlug, anchor: anchor)
                 symbolLookup[sym.qualifiedName] = target
@@ -225,33 +284,16 @@ public enum AlDocIndexer {
                     }
                 }
             }
-            rawModules.append(
-                RawModuleEntry(
-                    parsed: parsed,
-                    relFile: rel,
-                    source: src,
-                    moduleSummary: modSummary,
-                    rawSymbols: rawSyms
-                )
-            )
+            rawModules.append(entry)
         }
 
-        var refsByTarget: [String: [AlDocReference]] = [:]
-        let allTargetNames = Set(symbolLookup.keys)
-        for item in rawModules {
-            collectReferences(
-                source: item.source,
-                moduleName: item.parsed.name.joined(separator: "."),
-                relFile: item.relFile,
-                targets: allTargetNames,
-                into: &refsByTarget
-            )
-        }
-
+        let refsByTarget = collectAllReferencesParallel(
+            rawModules: rawModules,
+            targets: Set(symbolLookup.keys)
+        )
         let modules = buildModules(rawModules: rawModules, refsByTarget: refsByTarget)
         return AlDocGraph(rootTitle: title, modules: modules, symbolLookup: symbolLookup)
     }
-
     private static func extractMemberIdentifier(from member: AlDocMemberDetail) -> String? {
         let sig = member.signature.trimmingCharacters(in: .whitespaces)
         switch member.kind {
