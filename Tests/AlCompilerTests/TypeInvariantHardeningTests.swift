@@ -2,6 +2,7 @@ internal import AlCheck
 internal import AlEmitLLVM
 internal import AlParse
 internal import AlVerify
+internal import Foundation
 internal import Testing
 
 @Suite("AX-2 RT-AX-2P2 Soundness & Encapsulation Hardening")

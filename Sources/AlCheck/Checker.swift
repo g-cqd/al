@@ -247,7 +247,9 @@ public enum Checker {
             diagnostics: &meta.diagnostics
         )
         meta.diagnostics += privateNamesInDefaultArguments(folded)
-        meta.diagnostics += propertyMethodClashes(folded) + oneLetterTypeDiagnostics(folded)
+        meta.diagnostics +=
+            propertyMethodClashes(folded) + oneLetterTypeDiagnostics(folded)
+            + genericEnumDiagnostics(folded)
         let hiddenFields = foreignHiddenFields(folded)
         let localNames = localFunctionNames(folded)
         meta.diagnostics += checkForeignMemberwiseConstruction(folded)

@@ -101,6 +101,23 @@ extension Checker {
         return found
     }
 
+    /// A generic `enum` is rejected at its declaration: only structs and functions are specialized, so a generic
+    /// enum's layout is never instantiated and code using it would not compile.
+    static func genericEnumDiagnostics(_ module: ModuleFile) -> [CheckDiagnostic] {
+        let start = min(module.localDeclStartIndex, module.declarations.count)
+        var found: [CheckDiagnostic] = []
+        for case .enumDecl(let decl) in module.declarations[start...] where !decl.genericParams.isEmpty {
+            let parameters = decl.genericParams.map(\.name).joined(separator: ", ")
+            found.append(
+                CheckDiagnostic(
+                    message: "generic enums are not supported yet: '\(decl.name)<\(parameters)>'",
+                    functionName: decl.name
+                )
+            )
+        }
+        return found
+    }
+
     static func specializedStructName(_ base: String, args: [TypeExpr]) -> String? {
         guard !args.isEmpty else { return nil }
         var parts: [String] = []
