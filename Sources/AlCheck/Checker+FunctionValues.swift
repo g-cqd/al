@@ -33,7 +33,9 @@ extension Checker {
             case .closure(let params, let body): capturedNames(params: params, in: body, ctx: ctx)
             case .block(let body): capturedNames(in: body, ctx: ctx)
             case .ident(let name): ctx.closureCaptures[name]
-            default: nil
+            // A value chosen among several (`flag ? a : b`, an `if` or a `switch`) may be any of them: it
+            // carries what every closure named or written in the expression captured.
+            default: capturedNames(in: BlockExpr(statements: [], trailingExpr: expr), ctx: ctx)
         }
     }
 
@@ -45,39 +47,34 @@ extension Checker {
         // A closure without parameters is written as a brace block.
         guard let captures = capturesOfFunctionValue(value, ctx: ctx) else { return }
         ctx.closureCaptures[name] = captures
-        // What makes a capture unfit for other tasks is decided now, from the bindings the closure really
-        // captured: a later binding of the same name is another value.
-        var hazards: [String: String] = [:]
-        if case .ident(let other) = value { hazards = ctx.closureHazards[other] ?? [:] }
+        ctx.closureHazards[name] = hazards(of: value, capturing: captures, ctx: ctx)
+    }
+
+    /// What makes a function value unfit for other tasks: each capture that is mutable or not `Sendable`, with
+    /// the words that say so. It is decided here, from the bindings the value captures now; a closure made
+    /// earlier and named in `value` brings what was decided when it was made, since a later binding of the same
+    /// name is another value.
+    static func hazards(of value: Expr, capturing captures: Set<String>, ctx: FunctionContext) -> [String: String] {
+        var found: [String: String] = [:]
+        var earlier: Set<String> = []
+        ExprWalker.visit(value) { expr in
+            guard case .ident(let name) = expr, let known = ctx.closureHazards[name] else { return }
+            found.merge(known) { old, _ in old }
+            earlier.formUnion(ctx.closureCaptures[name] ?? [])
+        }
         // Inside a task, only what comes from outside the task is shared; the task's own locals are its own.
         let inTask = ctx.detachedCode?.inTask == true
         let mutable = inTask ? ctx.concurrentOuterMutable : outerUnsafeMutableBindings(in: ctx)
         let nonSendable = inTask ? ctx.concurrentOuterNonSendable : outerNonSendableBindings(in: ctx)
-        for captured in captures {
+        // A name an earlier closure captured was judged then, whatever it names now.
+        for captured in captures where found[captured] == nil && !earlier.contains(captured) {
             if mutable.contains(captured) {
-                hazards[captured] = "captured mutable '\(captured)'"
+                found[captured] = "captured mutable '\(captured)'"
             } else if let why = nonSendable[captured] {
-                hazards[captured] = "captured '\(captured)', whose type is not Sendable (\(why))"
-            }
-            for (inner, reason) in ctx.closureHazards[captured] ?? [:] { hazards[inner] = reason }
-        }
-        ctx.closureHazards[name] = hazards
-    }
-
-    /// Reports each captured name that tasks cannot share: a mutable binding, or a value whose type is not
-    /// `Sendable`.
-    static func rejectUnsendableCaptures(_ captures: Set<String>, of what: String, ctx: inout FunctionContext) {
-        let mutable = outerUnsafeMutableBindings(in: ctx)
-        let nonSendable = outerNonSendableBindings(in: ctx)
-        for name in captures.sorted() {
-            if mutable.contains(name) {
-                ctx.error("data race: \(what) runs on other tasks and captures mutable '\(name)'")
-            } else if let why = nonSendable[name] {
-                ctx.error(
-                    "data race: \(what) runs on other tasks and captures '\(name)', whose type is not Sendable (\(why))"
-                )
+                found[captured] = "captured '\(captured)', whose type is not Sendable (\(why))"
             }
         }
+        return found
     }
 
     /// A use of a local closure: inside a task body it brings what it captured with it, and while one of its
@@ -106,14 +103,12 @@ extension Checker {
         // A method's signature starts with its receiver.
         let offset = declared == args.count + 1 ? 1 : 0
         for (index, arg) in args.enumerated() where concurrent.contains(index + offset) {
-            let what = "argument \(index + 1) of '\(base)'"
-            if case .ident(let closure) = arg.value, let hazards = ctx.closureHazards[closure] {
-                // A closure made earlier: judged by what it captured then.
-                for captured in hazards.keys.sorted() {
-                    ctx.error("data race: \(what) runs on other tasks and \(hazards[captured] ?? "")")
-                }
-            } else if let captures = capturesOfFunctionValue(arg.value, ctx: ctx) {
-                rejectUnsendableCaptures(captures, of: what, ctx: &ctx)
+            guard let captures = capturesOfFunctionValue(arg.value, ctx: ctx) else { continue }
+            let found = hazards(of: arg.value, capturing: captures, ctx: ctx)
+            for captured in found.keys.sorted() {
+                ctx.error(
+                    "data race: argument \(index + 1) of '\(base)' runs on other tasks and \(found[captured] ?? "")"
+                )
             }
         }
     }

@@ -233,13 +233,13 @@ struct SendableTests {
         )
         #expect(
             found["throughAHelper"]?
-                .contains { $0.contains("argument 1 of 'runs' runs on other tasks and captures 'c'") } == true
+                .contains { $0.contains("argument 1 of 'runs' runs on other tasks and captured 'c'") } == true
         )
         #expect(
             found["throughTwoHelpers"]?.contains { $0.contains("argument 1 of 'forwards' runs on other tasks") } == true
         )
         #expect(
-            found["mutableThroughAHelper"]?.contains { $0.contains("captures mutable 'total'") } == true,
+            found["mutableThroughAHelper"]?.contains { $0.contains("captured mutable 'total'") } == true,
             "\(found)"
         )
         #expect(found["sequentialIsFine"] == nil && found["shareableIsFine"] == nil, "\(found)")
@@ -336,5 +336,47 @@ struct SendableTests {
         )
         #expect(found["throughAClosureOfTheTask"]?.contains { $0.contains("captured 'c'") } == true, "\(found)")
         #expect(found["aTaskOwnsItsLocals"] == nil, "\(found)")
+    }
+
+    /// Round 46: a function value chosen among several may be any of them.
+    @Test("A function value chosen by a conditional carries what every candidate captured")
+    func chosenFunctionValues() throws {
+        let found = try messages(
+            """
+            pub fun runs(_ f: () -> void) {
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun nothing() { }
+            pub fun chosenThenBound(_ c: Cell, _ flag: bool) {
+                let a: () -> void = { c.add(1) }
+                let b: () -> void = { nothing() }
+                let f: () -> void = flag ? a : b
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun chosenByIf(_ c: Cell, _ flag: bool) {
+                let a: () -> void = { c.add(1) }
+                let f: () -> void = if flag { a } else { { nothing() } }
+                runs(f)
+            }
+            pub fun chosenAsArgument(_ c: Cell, _ flag: bool) {
+                let a: () -> void = { c.add(1) }
+                let b: () -> void = { nothing() }
+                runs(flag ? a : b)
+            }
+            pub fun harmlessChoice(_ flag: bool) {
+                let a: () -> void = { nothing() }
+                let b: () -> void = { nothing() }
+                let f: () -> void = flag ? a : b
+                runs(f)
+            }
+            """
+        )
+        for name in ["chosenThenBound", "chosenByIf", "chosenAsArgument"] {
+            #expect(
+                found[name]?.contains { $0.contains("captured 'c', whose type is not Sendable") } == true,
+                "\(name): \(found)"
+            )
+        }
+        #expect(found["harmlessChoice"] == nil, "\(found)")
     }
 }
