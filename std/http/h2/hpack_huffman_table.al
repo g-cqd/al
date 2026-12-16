@@ -2,7 +2,7 @@
 ///
 /// Maps every byte symbol `0..=255` to its exact RFC 7541 Appendix B `(code << 8) | bitLength`
 /// in O(1) with zero heap allocation, split into 8-way 32-symbol helpers to keep every function concise.
-proven mod al.std.http.hpack_huffman_table
+proven mod al.std.http.h2.hpack_huffman_table
 
 /// RFC 7541 Appendix B 256-symbol canonical Huffman table (`proven`).
 pub struct HPACKHuffmanTable {

@@ -2,7 +2,7 @@
 ///
 /// Replaces external Python/Z3/fcheck state-machine harnesses with compiler-native `session` IC3
 /// unbounded verification (`forbid protocol_violation`) + `FormalSAT` window overflow proofs!
-proven mod al.std.http.h2
+proven mod al.std.http.h2.h2
 
 /// IC3/PDR-verified RFC 9113 §5.1 HTTP/2 stream lifecycle state machine.
 session HTTP2StreamSession {

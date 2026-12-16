@@ -72,14 +72,14 @@ struct AlDocTests {
         }
 
         // Cross-file reference check: `MetalDevice` defined in gpu/device.al is referenced in gpu/metal.al!
-        let deviceMod = graph.modules.first { $0.name == "al.std.gpu.device" }
+        let deviceMod = graph.modules.first { $0.name == "al.std.platform.gpu.device" }
         let metalDeviceSym = deviceMod?.symbols.first { $0.qualifiedName == "MetalDevice" }
         #expect(metalDeviceSym != nil)
         #expect(metalDeviceSym?.references.contains { $0.fromFile.hasSuffix("gpu/metal.al") } == true)
         #expect(deviceMod?.symbols.first { $0.qualifiedName == "MetalError" }?.members.count == 6)
 
         // Symbol lookup resolves both qualified & top-level names for [[Symbol]] cross-links.
-        #expect(graph.symbolLookup["MetalDevice"]?.moduleSlug == "al-std-gpu-device")
+        #expect(graph.symbolLookup["MetalDevice"]?.moduleSlug == "al-std-platform-gpu-device")
         #expect(graph.symbolLookup["MetalDevice.compilePipeline"]?.anchor == "metaldevice-compilepipeline")
 
         // Round-trip JSON encoding for Esperluette consumption.

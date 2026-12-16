@@ -96,29 +96,29 @@ for tf in \
   std/crypto/sha256.al \
   std/crypto/siphash.al \
   std/crypto/x25519.al \
-  std/encoding/base64.al \
-  std/encoding/leb128.al \
+  std/text/encoding/base64.al \
+  std/text/encoding/leb128.al \
   std/math/decimal.al \
   std/http/h09.al \
   std/http/h1/parser.al \
-  std/http/h2_exchange.al \
-  std/http/h2_frames.al \
-  std/http/h2_headers.al \
-  std/http/h2_streams.al \
-  std/http/h3_exchange.al \
-  std/http/hpack_codec.al \
-  std/http/hpack_store.al \
-  std/http/qpack.al \
-  std/http/quic_packet.al \
+  std/http/h2/h2_exchange.al \
+  std/http/h2/h2_frames.al \
+  std/http/h2/h2_headers.al \
+  std/http/h2/h2_streams.al \
+  std/http/h3/h3_exchange.al \
+  std/http/h2/hpack_codec.al \
+  std/http/h2/hpack_store.al \
+  std/http/h3/qpack.al \
+  std/net/quic/quic_packet.al \
   std/http/server/conn_slab.al \
   std/http/server/deadline_wheel.al \
   std/http/server/router.al \
   std/http/server/supervisor.al \
   std/http/sse.al \
-  std/http/tls13.al \
-  std/http/tls13_record.al \
+  std/net/tls/tls13.al \
+  std/net/tls/tls13_record.al \
   std/http/types.al \
-  std/http/websocket.al \
+  std/net/websocket.al \
   std/markup/parser.al \
   std/net/addr.al \
   std/net/reactor.al \

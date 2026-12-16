@@ -76,7 +76,7 @@ pub struct TaskGroup<T> {
 
 /// Low-level Objective-C / Metal / AppKit runtime C-ABI intrinsics.
 ///
-/// Prefer the safe `al.std.gpu.device` (`MetalDevice`, `MetalBuffer`) and `al.std.ui` wrappers in application code.
+/// Prefer the safe `al.std.platform.gpu.device` (`MetalDevice`, `MetalBuffer`) and `al.std.ui` wrappers in application code.
 pub struct ObjC {
     /// Returns the system default Apple Silicon `MTLDevice` handle (`MTLCreateSystemDefaultDevice`).
     pub native "intrinsic" fun metalDevice() -> u64

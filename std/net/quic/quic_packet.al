@@ -1,12 +1,12 @@
 /// RFC 9000 / RFC 9001 QUIC v1 Packet Protection, Header Protection (AES-128-ECB),
 /// Initial Key Derivation (`RFC 9001 §5.2`) & Core Frame Codecs (`STREAM`, `CRYPTO`, `ACK`, `proven`).
-proven mod al.std.http.quic_packet
+proven mod al.std.net.quic.quic_packet
 
 use al.std.crypto.aes_gcm
 use al.std.crypto.constant_time
 use al.std.crypto.hkdf
-use al.std.http.quic
-use al.std.http.tls13
+use al.std.net.quic.quic
+use al.std.net.tls.tls13
 
 /// Outcome of unprotecting & authenticating a QUIC v1 Short-Header (`1-RTT`) or Initial packet.
 pub struct QUICPacketOpenResult {

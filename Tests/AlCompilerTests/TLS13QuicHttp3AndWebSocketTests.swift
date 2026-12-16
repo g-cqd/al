@@ -15,11 +15,11 @@ struct TLS13QuicHttp3AndWebSocketTests {
         let modules = [
             "std/crypto/x25519.al",
             "std/crypto/aes_gcm.al",
-            "std/http/tls13_record.al",
-            "std/http/quic_packet.al",
-            "std/http/qpack.al",
-            "std/http/h3_exchange.al",
-            "std/http/websocket.al",
+            "std/net/tls/tls13_record.al",
+            "std/net/quic/quic_packet.al",
+            "std/http/h3/qpack.al",
+            "std/http/h3/h3_exchange.al",
+            "std/net/websocket.al",
             "std/http/sse.al"
         ]
         for rel in modules {
@@ -35,7 +35,7 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 return false
             }
             #expect(!anyFailed, "\(rel) verify failed: \(report.receipts)")
-            if rel != "std/http/h3_exchange.al" {
+            if rel != "std/http/h3/h3_exchange.al" {
                 #expect(report.allProven, "\(rel) expected allProven: \(report.receipts)")
             }
             let outcomes = try AlTestRunner.runTests(checked)
@@ -50,13 +50,13 @@ struct TLS13QuicHttp3AndWebSocketTests {
         let root = TestSupport.repoRoot
         let probe = """
             mod probe.rt19_all
-            use al.std.http.qpack
-            use al.std.http.tls13_record
-            use al.std.http.h3
-            use al.std.http.h3_exchange
+            use al.std.http.h3.qpack
+            use al.std.net.tls.tls13_record
+            use al.std.http.h3.h3
+            use al.std.http.h3.h3_exchange
             use al.std.http.sse
-            use al.std.http.websocket
-            use al.std.http.quic_packet
+            use al.std.net.websocket
+            use al.std.net.quic.quic_packet
 
             test "RT-19 #1-#6 security reproducers all strictly rejected" {
                 // #1: QPACK S=1 (0x80) rejected AND static index 31 decodes to "gzip, deflate, br" (17 bytes, NOT empty!)

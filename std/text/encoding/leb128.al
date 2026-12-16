@@ -1,8 +1,8 @@
 /// Unsigned LEB128 (DWARF, WebAssembly, protobuf varints): 7 bits per byte, high bit set on every byte but the last.
-proven mod al.std.encoding.leb128
+proven mod al.std.text.encoding.leb128
 
 use al.std.core.ops
-use al.std.encoding.base64
+use al.std.text.encoding.base64
 
 /// A decoded value and how many input bytes it used.
 pub struct LEB128Value: Equatable, Hashable {

@@ -1,15 +1,15 @@
 /// RFC 9113 HTTP/2 Pure-`al` End-to-End Server & Client Exchange (`safe`, zero external deps).
-mod al.std.http.h2_exchange
+mod al.std.http.h2.h2_exchange
 
-use al.std.http.h2
-use al.std.http.h2_connection
-use al.std.http.h2_frames
-use al.std.http.h2_headers
-use al.std.http.h2_streams
-use al.std.http.hpack
-use al.std.http.hpack_codec
-use al.std.http.hpack_encode
-use al.std.http.hpack_huffman
+use al.std.http.h2.h2
+use al.std.http.h2.h2_connection
+use al.std.http.h2.h2_frames
+use al.std.http.h2.h2_headers
+use al.std.http.h2.h2_streams
+use al.std.http.h2.hpack
+use al.std.http.h2.hpack_codec
+use al.std.http.h2.hpack_encode
+use al.std.http.h2.hpack_huffman
 use al.std.net.tcp
 
 /// Pure-`al` HTTP/2 server & client frame exchange over linear `TCPStream` sockets.

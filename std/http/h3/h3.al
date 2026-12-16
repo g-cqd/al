@@ -1,7 +1,7 @@
 /// RFC 9114 HTTP/3 frame codec & RFC 9204 QPACK static-table / blocked-stream guard (`proven`, zero heap).
-proven mod al.std.http.h3
+proven mod al.std.http.h3.h3
 
-use al.std.http.quic
+use al.std.net.quic.quic
 
 /// RFC 9114 §7.2 HTTP/3 frame type constants.
 pub struct HTTP3FrameType {

@@ -1,10 +1,10 @@
 /// RFC 7541 Dynamic Table Arena & String/Field Helpers (`proven`, `no_alloc`, `no_recursion`).
-proven mod al.std.http.hpack_store
+proven mod al.std.http.h2.hpack_store
 
 use al.std.collections.ring
-use al.std.http.hpack
-use al.std.http.hpack_huffman
-use al.std.http.hpack_static
+use al.std.http.h2.hpack
+use al.std.http.h2.hpack_huffman
+use al.std.http.h2.hpack_static
 
 /// Result of decoding an RFC 7541 §5.2 string literal.
 pub struct HPACKStringResult {

@@ -7,12 +7,12 @@
 /// - Indexed Field Line (`§4.5.2`, `11xxxxxx` static), Literal Field Line with Static Name Reference (`§4.5.4`, `01N1xxxx`),
 ///   and Literal Field Line with Literal Name (`§4.5.6`, `001NHxxx`) with RFC 7541 Huffman support.
 /// - Strict anti-bomb `maxHeaderListSize` & rejects non-zero Required Insert Count when dynamic table is disabled (`§4.5.1`).
-proven mod al.std.http.qpack
+proven mod al.std.http.h3.qpack
 
-use al.std.http.hpack
-use al.std.http.hpack_encode
-use al.std.http.hpack_huffman
-use al.std.http.hpack_store
+use al.std.http.h2.hpack
+use al.std.http.h2.hpack_encode
+use al.std.http.h2.hpack_huffman
+use al.std.http.h2.hpack_store
 
 /// Result of decoding an RFC 9204 QPACK field section into `outHeaderMeta` (5 `u32` words/header) & `arena`.
 pub struct QPACKDecodeResult {

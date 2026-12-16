@@ -2,9 +2,9 @@
 ///
 /// Full 256-symbol + EOS (256) RFC 7541 Appendix B encoder & decoder with strict RFC 7541 §5.2
 /// validation (EOS rejection, non-1-bit padding rejection, overlong `>= 8`-bit padding rejection).
-proven mod al.std.http.hpack_huffman
+proven mod al.std.http.h2.hpack_huffman
 
-use al.std.http.hpack_huffman_table
+use al.std.http.h2.hpack_huffman_table
 
 /// Result of encoding or decoding an RFC 7541 Appendix B Huffman string.
 pub struct HPACKHuffmanResult {

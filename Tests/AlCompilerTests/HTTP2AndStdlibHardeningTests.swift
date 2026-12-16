@@ -12,17 +12,17 @@ struct HTTP2AndStdlibHardeningTests {
     func testHTTP2AndHPACKStackEndToEnd() throws {
         let root = TestSupport.repoRoot
         let modules = [
-            "std/http/hpack_huffman_table.al",
-            "std/http/hpack_huffman.al",
-            "std/http/hpack_static.al",
-            "std/http/hpack_encode.al",
-            "std/http/hpack_store.al",
-            "std/http/hpack_codec.al",
-            "std/http/h2_frames.al",
-            "std/http/h2_headers.al",
-            "std/http/h2_connection.al",
-            "std/http/h2_streams.al",
-            "std/http/h2_exchange.al"
+            "std/http/h2/hpack_huffman_table.al",
+            "std/http/h2/hpack_huffman.al",
+            "std/http/h2/hpack_static.al",
+            "std/http/h2/hpack_encode.al",
+            "std/http/h2/hpack_store.al",
+            "std/http/h2/hpack_codec.al",
+            "std/http/h2/h2_frames.al",
+            "std/http/h2/h2_headers.al",
+            "std/http/h2/h2_connection.al",
+            "std/http/h2/h2_streams.al",
+            "std/http/h2/h2_exchange.al"
         ]
         for rel in modules {
             let src = try String(contentsOf: root.appendingPathComponent(rel), encoding: .utf8)
@@ -37,7 +37,7 @@ struct HTTP2AndStdlibHardeningTests {
                 return false
             }
             #expect(!anyFailed, "\(rel) verify failed: \(report.receipts)")
-            if rel != "std/http/h2_exchange.al" {
+            if rel != "std/http/h2/h2_exchange.al" {
                 #expect(report.allProven, "\(rel) expected allProven: \(report.receipts)")
             }
             let outcomes = try AlTestRunner.runTests(checked)
@@ -112,7 +112,7 @@ struct HTTP2AndStdlibHardeningTests {
         let root = TestSupport.repoRoot
         let probe = """
             mod probe.b64_hardening
-            use al.std.encoding.base64
+            use al.std.text.encoding.base64
 
             test "Base64.decode enforces canonical pad bits & never writes past decoded length" {
                 var out = Span<u8>(capacity: 4)
@@ -203,11 +203,11 @@ struct HTTP2AndStdlibHardeningTests {
 
         let hpackProbe = """
             mod probe.rt17_hpack
-            use al.std.http.hpack
-            use al.std.http.hpack_encode
-            use al.std.http.hpack_store
-            use al.std.http.hpack_codec
-            use al.std.http.hpack_huffman
+            use al.std.http.h2.hpack
+            use al.std.http.h2.hpack_encode
+            use al.std.http.h2.hpack_store
+            use al.std.http.h2.hpack_codec
+            use al.std.http.h2.hpack_huffman
 
             test "RT-17 #1 & #2: ring wrap FIFO eviction & partial dynamic table shrink" {
                 var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
@@ -253,10 +253,10 @@ struct HTTP2AndStdlibHardeningTests {
         let root = TestSupport.repoRoot
         let h2Probe = """
             mod probe.rt17_h2
-            use al.std.http.h2
-            use al.std.http.h2_frames
-            use al.std.http.h2_connection
-            use al.std.http.h2_headers
+            use al.std.http.h2.h2
+            use al.std.http.h2.h2_frames
+            use al.std.http.h2.h2_connection
+            use al.std.http.h2.h2_headers
 
             test "RT-17 #3-#5: client response HEADERS, PUSH_PROMISE reject & H2 smuggling reject" {
                 var cli: HTTP2Connection = HTTP2Connection(isServer: false, maxConcurrentStreams: 64, maxResetsAllowed: 8)

@@ -45,9 +45,9 @@ struct StdlibTests {
         "std/net/addr.al",
         "std/net/tcp.al",
         "std/net/epoll.al",
-        "std/gpu/device.al",
-        "std/gpu/metal.al",
-        "std/gpu/kernels.al",
+        "std/platform/gpu/device.al",
+        "std/platform/gpu/metal.al",
+        "std/platform/gpu/kernels.al",
         "std/math/simd.al",
         "std/core/arena.al",
         "std/collections/vec.al",
@@ -58,8 +58,8 @@ struct StdlibTests {
 
     private static let darwinOnlyRuntimeFiles: Set<String> = [
         "std/concurrency/task.al",
-        "std/gpu/device.al",
-        "std/gpu/metal.al",
+        "std/platform/gpu/device.al",
+        "std/platform/gpu/metal.al",
         "std/io/file.al",
         "std/net/tcp.al"
     ]

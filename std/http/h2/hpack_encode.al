@@ -1,8 +1,8 @@
 /// RFC 7541 §5.2 & §6 HPACK String & Header Field Encoder (`proven`, `no_alloc`, `no_recursion`).
-proven mod al.std.http.hpack_encode
+proven mod al.std.http.h2.hpack_encode
 
-use al.std.http.hpack
-use al.std.http.hpack_huffman
+use al.std.http.h2.hpack
+use al.std.http.h2.hpack_huffman
 
 /// RFC 7541 §5.2 & §6 header field wire encoder (`proven`, zero heap, zero recursion).
 pub struct HPACKEncoder {

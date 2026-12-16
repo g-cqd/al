@@ -1,6 +1,6 @@
 /// RFC 4648 Base64 (standard and URL-safe alphabets) with Muła-Lemire `Simd16<u8>.tbl` NEON acceleration,
 /// plus lowercase hexadecimal, encoding/decoding in caller-provided buffers (zero allocation).
-proven mod al.std.encoding.base64
+proven mod al.std.text.encoding.base64
 
 /// Why decoding failed.
 pub enum EncodingError {

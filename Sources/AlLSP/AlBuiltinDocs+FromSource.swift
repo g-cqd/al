@@ -11,7 +11,7 @@ extension AlBuiltinDocs {
         "intrinsics/memory.al",
         "intrinsics/simd.al",
         "intrinsics/runtime.al",
-        "gpu/device.al",
+        "platform/gpu/device.al",
         "crypto/constant_time.al",
         "concurrency/atomic.al",
         "concurrency/sync.al",

@@ -6,9 +6,9 @@
 /// - Enforces client-to-server `MASK == 1` and server-to-client `MASK == 0`.
 /// - Enforces control frames (`opcode >= 8`) have `FIN == 1` and `payloadLength <= 125`.
 /// - Rejects reserved opcodes (`3..7`, `11..15`) and non-minimal length encodings (`126` < 126, `127` < 65536 or bit 63 set).
-proven mod al.std.http.websocket
+proven mod al.std.net.websocket
 
-use al.std.encoding.base64
+use al.std.text.encoding.base64
 
 /// RFC 6455 §5.2 WebSocket opcodes (`proven`).
 pub struct WebSocketOpcode {

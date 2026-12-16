@@ -2,7 +2,7 @@
 ///
 /// Static table (RFC 7541 Appendix A hot entries) + power-of-2 ring-buffer dynamic table with
 /// machine-checked eviction bounds (`used_bytes <= max_size`), zero heap allocation, zero recursion.
-proven mod al.std.http.hpack
+proven mod al.std.http.h2.hpack
 
 use al.std.collections.ring
 

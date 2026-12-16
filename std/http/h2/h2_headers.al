@@ -7,7 +7,7 @@
 ///   (no SP/CTLs, starts with `/` or `*` for `OPTIONS`), and `:authority` = non-empty `Host` (no `@` userinfo).
 /// - Rejects pseudo-headers after regular headers, duplicate/unknown/response-only (`:status`) pseudo-headers,
 ///   connection-specific headers, non-`"trailers"` `te`, conflicting `content-length`, and `host` != `:authority`.
-proven mod al.std.http.h2_headers
+proven mod al.std.http.h2.h2_headers
 
 use al.std.http.headers
 use al.std.http.validation

@@ -115,7 +115,7 @@ struct C11AndHttpHardeningTests {
             use al.std.http.types
             use al.std.http.h1.chunked
             use al.std.http.h1.parser
-            use al.std.http.hpack
+            use al.std.http.h2.hpack
             use al.std.http.server.conn_slab
 
             pub fun main() -> i32 {

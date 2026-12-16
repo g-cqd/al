@@ -1,11 +1,11 @@
 /// RFC 9114 HTTP/3 over RFC 9000/9001 QUIC v1 Pure-`al` Live UDP Exchange (`safe`, zero external deps).
-mod al.std.http.h3_exchange
+mod al.std.http.h3.h3_exchange
 
-use al.std.http.h2_headers
-use al.std.http.h3
-use al.std.http.qpack
-use al.std.http.quic
-use al.std.http.quic_packet
+use al.std.http.h2.h2_headers
+use al.std.http.h3.h3
+use al.std.http.h3.qpack
+use al.std.net.quic.quic
+use al.std.net.quic.quic_packet
 use al.std.net.udp
 
 /// Pure-`al` HTTP/3 over QUIC v1 request/response framing & live loopback UDP exchange.

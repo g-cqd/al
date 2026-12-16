@@ -1,6 +1,6 @@
 /// RFC 9000 §16 QUIC variable-length integer codec, RFC 9000 §8.1 3× anti-amplification &
 /// RFC 9001 §6.6 AEAD confidentiality/integrity limit guards (`proven`, zero heap).
-proven mod al.std.http.quic
+proven mod al.std.net.quic.quic
 
 /// Result of decoding an RFC 9000 §16 QUIC variable-length integer (`0 .. 2^62 - 1`).
 pub struct QUICVariableIntegerResult {

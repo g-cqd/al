@@ -73,8 +73,8 @@ public enum AlBuiltinDocs {
             name: "use",
             signature: "use a.b.c",
             summary:
-                "Imports non-`private` declarations from another module (such as `al.std.crypto.blake2b` or `al.std.gpu.device`). Checked by `TLC.TarjanSCC` for import cycles.",
-            example: "use al.std.gpu.device"
+                "Imports non-`private` declarations from another module (such as `al.std.crypto.blake2b` or `al.std.platform.gpu.device`). Checked by `TLC.TarjanSCC` for import cycles.",
+            example: "use al.std.platform.gpu.device"
         ),
         Entry(
             name: "proven",

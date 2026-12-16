@@ -1,6 +1,6 @@
 /// RFC 8446 TLS 1.3 Full Key Schedule, PQ Hybrid `X25519MLKEM768` (`0x11EC`) Combiner
 /// & Encrypted Record Layer (`TLS_AES_128_GCM_SHA256` + `TLS_CHACHA20_POLY1305_SHA256`, `proven`).
-proven mod al.std.http.tls13_record
+proven mod al.std.net.tls.tls13_record
 
 use al.std.crypto.aes_gcm
 use al.std.crypto.constant_time
@@ -9,7 +9,7 @@ use al.std.crypto.hmac
 use al.std.crypto.poly1305
 use al.std.crypto.sha256
 use al.std.crypto.x25519
-use al.std.http.tls13
+use al.std.net.tls.tls13
 
 /// RFC 8446 TLS 1.3 cipher suite & named group identifiers (`proven`).
 pub struct TLS13Constants {

@@ -2,12 +2,12 @@
 ///
 /// Supports Indexed (`§6.1`), Literal Incremental/Without/Never (`§6.2`), and Dynamic Table Size Updates
 /// (`§6.3`, strictly at block start & `<= protocolMaxTableSize`), with anti-HPACK-bomb `maxHeaderListSize`.
-proven mod al.std.http.hpack_codec
+proven mod al.std.http.h2.hpack_codec
 
-use al.std.http.hpack
-use al.std.http.hpack_encode
-use al.std.http.hpack_huffman
-use al.std.http.hpack_store
+use al.std.http.h2.hpack
+use al.std.http.h2.hpack_encode
+use al.std.http.h2.hpack_huffman
+use al.std.http.h2.hpack_store
 
 /// Configuration limits for decoding an RFC 7541 header block.
 pub struct HPACKDecodeLimits {

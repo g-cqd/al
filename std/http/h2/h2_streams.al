@@ -11,10 +11,10 @@
 ///   temporary negative send windows while rejecting overflow past `2^31 - 1`!).
 /// - RFC 9218 Extensible Priorities (`urgency ∈ 0..7`, `incremental: bool`) O(1) bitmask scheduling with
 ///   round-robin fairness for `incremental` streams and FIFO ordering for non-incremental streams.
-proven mod al.std.http.h2_streams
+proven mod al.std.http.h2.h2_streams
 
-use al.std.http.h2
-use al.std.http.h2_frames
+use al.std.http.h2.h2
+use al.std.http.h2.h2_frames
 
 /// Result of looking up, opening, or stepping a stream in `HTTP2StreamTable`.
 pub struct HTTP2StreamResult {

@@ -1,5 +1,5 @@
 /// Typed linear Apple Silicon Metal GPU primitives (`MetalDevice`, `MetalQueue`, `MetalPipeline`, `MetalBuffer`, `MetalEncoder`) with `throws(MetalError)`.
-mod al.std.gpu.device
+mod al.std.platform.gpu.device
 
 use al.std.core.ops
 

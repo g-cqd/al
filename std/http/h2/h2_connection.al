@@ -1,9 +1,9 @@
 /// RFC 9113 HTTP/2 Connection Frame Validator, SETTINGS Negotiation, CONTINUATION Lock
 /// & CVE-2023-44487 Rapid-Reset Defense (`proven`, zero heap).
-proven mod al.std.http.h2_connection
+proven mod al.std.http.h2.h2_connection
 
-use al.std.http.h2
-use al.std.http.h2_frames
+use al.std.http.h2.h2
+use al.std.http.h2.h2_frames
 
 /// Outcome of validating one incoming HTTP/2 frame.
 pub struct HTTP2FrameCheck {

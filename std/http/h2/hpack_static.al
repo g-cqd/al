@@ -1,7 +1,7 @@
 /// RFC 7541 Appendix A 61-Entry Static Header Table (`proven`, `no_alloc`, `no_recursion`).
-proven mod al.std.http.hpack_static
+proven mod al.std.http.h2.hpack_static
 
-use al.std.http.hpack_huffman
+use al.std.http.h2.hpack_huffman
 
 /// RFC 7541 Appendix A 61-entry static table writer into caller-owned arena spans (`proven`).
 pub struct HPACKStaticTable {

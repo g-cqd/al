@@ -1,7 +1,7 @@
 /// RFC 9113 HTTP/2 Wire Frame Encoders & Constants (`proven`, `no_alloc`, `no_recursion`).
-proven mod al.std.http.h2_frames
+proven mod al.std.http.h2.h2_frames
 
-use al.std.http.h2
+use al.std.http.h2.h2
 
 /// RFC 9113 §7 HTTP/2 error codes (`proven`).
 pub struct HTTP2ErrorCode {
