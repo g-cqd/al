@@ -384,6 +384,11 @@ extension AlDocIndexer {
             if isInit, matchesInitHeader(lines[idx]) {
                 return idx + 1
             }
+            if let prop = computedPropertyName(name),
+                matchesDeclHeader(lines[idx], keyword: "var", name: prop, requireParen: false)
+            {
+                return idx + 1
+            }
             if matchesDeclHeader(lines[idx], keyword: "fun", name: name, requireParen: true) {
                 return idx + 1
             }
@@ -393,6 +398,14 @@ extension AlDocIndexer {
             }
         }
         return scopeLines.lowerBound
+    }
+
+    /// The property a synthesized computed-property accessor (`__get_bits`, `__set_bits`) belongs to.
+    static func computedPropertyName(_ accessor: String) -> String? {
+        for prefix in ["__get_", "__set_"] where accessor.hasPrefix(prefix) {
+            return String(accessor.dropFirst(prefix.count))
+        }
+        return nil
     }
 
     static func matchesDeclHeader(

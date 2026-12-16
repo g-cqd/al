@@ -1,0 +1,28 @@
+safe mod al.std.core.raw_address
+
+/// A raw machine address: an integer that stands for a place in memory.
+///
+/// Unlike a bare `u64`, a `RawAddress` is not `Sendable` (it reaches memory that may be shared), and making
+/// one from an integer is `effects unsafe`. Reading its `bits` is safe. It is one `u64` field, so it is
+/// passed and stored exactly like a `u64`.
+pub struct RawAddress {
+    private let raw: u64
+
+    /// Treats the integer `bits` as a machine address (`effects unsafe`: nothing checks it points anywhere).
+    pub init(bits: u64) spec { effects unsafe } { Self(raw: bits) }
+
+    /// The address as an integer.
+    pub var bits: u64 { self.raw }
+
+    /// Whether this is the null address (`0`), as `UnsafeRawBuffer.alloc` returns on failure.
+    pub var isNull: bool { self.raw == 0 }
+
+    /// Allocates `bytes` of zero-initialized heap memory (`UnsafeRawBuffer.alloc`); null on failure.
+    pub static fun allocate(bytes: u64) -> RawAddress spec { effects unsafe } {
+        RawAddress(bits: UnsafeRawBuffer.alloc(bytes: bytes))
+    }
+
+    /// Frees memory from `allocate` (`UnsafeRawBuffer.free`).
+    pub fun free(self) spec { effects unsafe } { UnsafeRawBuffer.free(self.raw) }
+
+}
