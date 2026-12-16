@@ -365,6 +365,8 @@ pub struct PureCli {
         var bout: Span<u8> = Span<u8>.allocate(count: 16_777_216)
         var pcur: Span<u32> = Span<u32>(stack: 32)
         var bcur: Span<u32> = Span<u32>(stack: 32)
+        let optFlags: u32 = fileMeta[4104]
+        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
         let symCnt: u32 = fileMeta[4103]
         if isC11 { al_emit_c11_prelude(mut pout, mut pcur) }
         for idx in 0..fileCount {
@@ -420,6 +422,7 @@ pub struct PureCli {
         fileMeta[4100] = (symsAddr & 0xFFFF_FFFF) as u32
         fileMeta[4101] = (symsAddr >> 32) as u32
         fileMeta[4103] = symSt[0]
+        fileMeta[4104] = optFlags
         var rc: i32 = 3
         if ok {
             if modeCode == 10 { rc = PureCli.runLint(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }

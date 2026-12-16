@@ -77,9 +77,10 @@ pub struct LlvmObjOps {
         }
         let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
         LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, mut lvars, mut bst)
-        if pOtok != 0xFFFF_FFFF && (pOtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[pOtok as usize], 0x63696D6F7441, len: 6)
-            && LlvmObjOps.isAtomic32Node(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0) {
-            LlvmObjOps.markLastLvarAtomic32(mut lvars, bst)
+        if pOtok != 0xFFFF_FFFF && (pOtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[pOtok as usize], 0x63696D6F7441, len: 6) {
+            let aw: u32 = LlvmObjOps.atomicWidthCode(src, tokens, ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)
+            if aw == 1 { LlvmObjOps.markLastLvarAtomic32(mut lvars, bst) }
+            else if aw == 2 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
         }
     }
 
@@ -141,14 +142,20 @@ pub struct LlvmObjOps {
         if base +% 2 < lvars.count { lvars[base +% 2] = lvars[base +% 2] | 0x0100_0000 }
     }
 
-    /// Returns `true` iff type reference `typeNode` (or `Atomic<T>(...)` call `initNode`) specifies 32-bit `Atomic<u32>`/`Atomic<i32>`.
-    pub fun isAtomic32Node(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, initNode: u32) -> bool {
+    private fun isAtomic64Tok(_ src: Span<u8>, _ t: u64) -> bool {
+        AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x343669, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) || AstArena.tokenIsWord(src, t, 0x657A697369, len: 5)
+    }
+
+    /// Returns `0` for 64-bit `Atomic<u64/i64/usize/isize>`, `1` for 32-bit `Atomic<u32/i32>`, or `2` for unsupported narrow widths (`u8/u16/bool`, RT-47 HIGH-4).
+    pub fun atomicWidthCode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
         let etok: u32 = typeNode != 0 && AstArena.nodeA(ast, typeNode) != 0
             ? AstArena.nodeToken(ast, AstArena.nodeA(ast, typeNode))
             : ((initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call()) ? AstArena.nodeToken(ast, initNode) : 0)
-        if etok == 0 || (etok as usize) >= tokens.count { return false }
+        if etok == 0 || (etok as usize) >= tokens.count { return 0 }
         let t: u64 = tokens[etok as usize]
-        AstArena.tokenIsWord(src, t, 0x323375, len: 3) || AstArena.tokenIsWord(src, t, 0x323369, len: 3)
+        if LlvmObjOps.isAtomic64Tok(src, t) { return 0 }
+        (AstArena.tokenIsWord(src, t, 0x323375, len: 3) || AstArena.tokenIsWord(src, t, 0x323369, len: 3)) ? 1 : 2
     }
 
     pub fun lvarFind(_ src: Span<u8>, _ tokens: Span<u64>, _ nameToken: u32, _ lvars: Span<u64>, _ bst: Span<u32>) -> LlvmVal {

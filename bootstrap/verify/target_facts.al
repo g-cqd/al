@@ -117,12 +117,13 @@ pub struct TargetFactsEval {
 
     private fun scanTargetSwitchArm(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        fk: u32, active: u32, arm: u32, mut state: Span<u32>
+        fk: u32, active: u32, arm: u32, isLast: bool, mut state: Span<u32>
     ) -> bool {
         let pn: usize = AstArena.nodeAux(ast, arm) as usize
         let poff: usize = AstArena.nodeA(ast, arm) as usize
         let blk: u32 = AstArena.nodeB(ast, arm)
         if pn == 0 {
+            if !isLast { return false }
             state[1] = 1
             state[3] = blk
             return true
@@ -132,7 +133,9 @@ pub struct TargetFactsEval {
             let cTok: u32 = TargetFactsEval.dotCaseToken(ast, node: extra[poff +% j])
             let ord: u32 = cTok != 0xFFFF_FFFF ? TargetFactsEval.caseOrdinal(src, tokens, fk: fk, caseTok: cTok) : 0
             if ord == 0 { return false }
-            state[0] = state[0] | (1 << (ord -% 1))
+            let bit: u32 = 1 << (ord -% 1)
+            if (state[0] & bit) != 0 { return false }
+            state[0] = state[0] | bit
             if ord == active && state[2] == 0 { state[2] = blk }
         }
         true
@@ -149,7 +152,7 @@ pub struct TargetFactsEval {
         var state: Span<u32> = Span<u32>(stack: 4)
         for i in 0..armN {
             if armOffset +% i >= extra.count { break }
-            if !TargetFactsEval.scanTargetSwitchArm(src, tokens, ast, extra, fk: fk, active: active, arm: extra[armOffset +% i], mut state) {
+            if !TargetFactsEval.scanTargetSwitchArm(src, tokens, ast, extra, fk: fk, active: active, arm: extra[armOffset +% i], isLast: i +% 1 == armN, mut state) {
                 return 0
             }
         }

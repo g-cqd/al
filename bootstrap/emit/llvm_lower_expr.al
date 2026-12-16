@@ -377,7 +377,7 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         let fk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: node)
         if fk == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
-        let tc: u32 = bst.count >= 64 ? bst[63] : 0
+        let tc: u32 = bst.count >= 80 ? bst[79] : 0
         if fk == 4 { return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), TargetFactsEval.activeScalar(4, targetCode: tc)) }
         if fk == 5 { return LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), TargetFactsEval.activeScalar(5, targetCode: tc)) }
         // Target.os/arch/environment as a runtime value, or unknown/minimumOS fact -> fail loud rc=22!
@@ -455,22 +455,43 @@ pub struct LlvmExprLower {
         ftn != 0 ? AstArena.nodeToken(ast, ftn) : 0xFFFF_FFFF
     }
 
-    private fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 {
+    private fun resolveChainedCallOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
+        recvN: u32, depth: u32
+    ) -> u32 {
+        let inner: u32 = AstArena.nodeA(ast, recvN)
+        let ik: u32 = AstArena.nodeKind(ast, inner)
+        let itok: u32 = AstArena.nodeToken(ast, inner)
+        if ik == AstKind.ident() && LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) { return itok }
+        if ik != AstKind.member() || depth >= 8 { return 0xFFFF_FFFF }
+        let innerO: u32 = LlvmExprLower.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: inner, depth: depth +% 1)
+        if innerO == 0xFFFF_FFFF { return 0xFFFF_FFFF }
+        let isym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: innerO, nameToken: itok))
+        if isym == 0xFFFF_FFFF { return 0xFFFF_FFFF }
+        let rh: u64 = SemaTable.symbolReturnOwnerHash(syms, isym)
+        if rh == 0 { return 0xFFFF_FFFF }
+        if rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: innerO) { return innerO }
+        let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
+        (curO != 0xFFFF_FFFF && rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: curO)) ? curO : 0xFFFF_FFFF
+    }
+
+    private fun resolveCallOwnerDepth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, depth: u32) -> u32 {
         if AstArena.nodeKind(ast, callee) != AstKind.member() { return 0xFFFF_FFFF }
         let recvN: u32 = AstArena.nodeA(ast, callee)
-        let rk: u32 = AstArena.nodeKind(ast, recvN)
-        if rk == AstKind.call() {
-            let inner: u32 = AstArena.nodeA(ast, recvN)
-            let ik: u32 = AstArena.nodeKind(ast, inner)
-            let itok: u32 = AstArena.nodeToken(ast, inner)
-            if ik == AstKind.ident() && LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) { return itok }
+        if AstArena.nodeKind(ast, recvN) == AstKind.call() {
+            let co: u32 = LlvmExprLower.resolveChainedCallOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN, depth: depth)
+            if co != 0xFFFF_FFFF { return co }
         }
         let btok: u32 = AstArena.nodeToken(ast, recvN)
         if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: recvN, nameToken: btok) { return btok }
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
         if lo != 0xFFFF_FFFF { return lo }
-        let co: u32 = LlvmExprLower.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
-        co != 0xFFFF_FFFF ? co : LlvmExprLower.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN)
+        let co2: u32 = LlvmExprLower.resolveConstRecvOwner(src, tokens, ast, syms, bst, recvN: recvN)
+        co2 != 0xFFFF_FFFF ? co2 : LlvmExprLower.resolveFieldRecvOwner(src, tokens, ast, syms, lvars, bst, recvN: recvN)
+    }
+
+    private fun resolveCallOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32) -> u32 {
+        LlvmExprLower.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: callee, depth: 0)
     }
 
     private fun isStackbufCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
@@ -1428,15 +1449,17 @@ pub struct LlvmExprLower {
         let lError: u32 = LlvmBuilder.nextLabel(mut bst)
         let lValid: u32 = LlvmBuilder.nextLabel(mut bst)
         let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
-        let hasPendingDefer: bool = bst.count >= 64 && bst[32] > (catchTag != 0 ? bst[57] : 0)
+        let hasPendingDefer: bool = bst.count >= 80 && bst[32] > (catchTag != 0 ? bst[57] : 0)
         if hasPendingDefer {
-            // Route error branch to a dedicated per-try defer-unwind stub (handled right after statement by LlvmAstLower, RT-46 HIGH-1)!
-            LlvmBuilder.conditionBranch(mut ir, mut bst, err, thenL: lError, elseL: lValid)
             let cnt: usize = bst[58] as usize
-            if cnt < 4 {
-                bst[59 +% cnt] = lError
-                bst[58] = (cnt +% 1) as u32
+            if cnt >= 16 {
+                // Fail loud (`rc=22`) instead of branching to an uncreated basic block (RT-47 CRITICAL-1)!
+                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+                return v
             }
+            LlvmBuilder.conditionBranch(mut ir, mut bst, err, thenL: lError, elseL: lValid)
+            bst[59 +% cnt] = lError
+            bst[58] = (cnt +% 1) as u32
             LlvmBuilder.label(mut ir, mut bst, lValid)
             return v
         }
@@ -1760,7 +1783,7 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
-        let tc: u32 = bst.count >= 64 ? bst[63] : 0
+        let tc: u32 = bst.count >= 80 ? bst[79] : 0
         let tcmp: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: tc)
         if tcmp != 0 {
             if tcmp == 3 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
