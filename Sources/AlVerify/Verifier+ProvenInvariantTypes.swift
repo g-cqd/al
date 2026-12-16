@@ -114,9 +114,9 @@ extension Verifier {
             onExpr: { expr in
                 switch expr {
                     case .call(.ident(let callee), _, _):
-                        if callee == typeName || (isOwner && callee == "Self") { produces = true }
+                        if names(typeName, callee) || (isOwner && callee == "Self") { produces = true }
                     case .call(.member(.ident(let base), let name), _, _):
-                        if base == typeName || (isOwner && base == "Self"), isInitName(name) {
+                        if names(typeName, base) || (isOwner && base == "Self"), isInitName(name) {
                             produces = true
                         }
                     case .mutExpr:
@@ -129,6 +129,12 @@ extension Verifier {
         return produces
     }
 
+    /// Whether a source callee names `typeName`, counting a generic base `G` (as in `G<u32>(...)`) as naming
+    /// every specialization `G__*`.
+    private static func names(_ typeName: String, _ callee: String) -> Bool {
+        callee == typeName || typeName.hasPrefix(callee + "__")
+    }
+
     private static func isInitName(_ name: String) -> Bool {
         name == "init" || name.hasPrefix("init__ov")
     }
@@ -137,17 +143,24 @@ extension Verifier {
         spelled.contains(typeName) || spelled.contains("Self")
     }
 
-    /// Invariant-bearing struct names mentioned anywhere in an `extern` import or FFI export signature
-    /// (by value, behind a pointer, or nested in another type; over-matching only withholds `!range`).
+    /// Invariant-bearing struct names reachable from an `extern` import or FFI export signature: mentioned directly,
+    /// or transitively through the fields and payloads of any struct or enum the signature mentions (by value,
+    /// behind a pointer, or nested). Matching is by spelled name, so over-matching only withholds `!range`.
     private static func ffiBoundaryTypes(_ checked: CheckedModule) -> Set<String> {
-        var out: Set<String> = []
-        let candidates = Array(checked.structInvariants.keys)
+        var layoutSpelling: [String: String] = [:]
+        for (name, layout) in checked.structLayouts { layoutSpelling[name] = String(describing: layout) }
+        for (name, layout) in checked.enumLayouts { layoutSpelling[name, default: ""] += String(describing: layout) }
+        var reached: Set<String> = []
+        var pending: [String] = []
+        func scan(_ spelled: String) {
+            for name in layoutSpelling.keys where !reached.contains(name) && spelled.contains(name) {
+                reached.insert(name)
+                pending.append(name)
+            }
+        }
         func record(_ fn: FunctionDecl, qualified: String) {
             guard fn.isNative || fn.nativeABI != nil, let sig = checked.functionTypes[qualified] else { return }
-            for ty in sig.params + [sig.returnType] {
-                let spelled = String(describing: ty)
-                for name in candidates where spelled.contains(name) { out.insert(name) }
-            }
+            for ty in sig.params + [sig.returnType] { scan(String(describing: ty)) }
         }
         for decl in checked.module.declarations {
             switch decl {
@@ -158,6 +171,9 @@ extension Verifier {
                 default: break
             }
         }
-        return out
+        while let name = pending.popLast() {
+            if let spelled = layoutSpelling[name] { scan(spelled) }
+        }
+        return reached.intersection(checked.structInvariants.keys)
     }
 }

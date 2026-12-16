@@ -104,4 +104,42 @@ struct InvariantRangeGateTests {
         #expect(withRequires.types.isEmpty)
         #expect(!withRequires.llvm.contains("!range"))
     }
+
+    @Test(
+        "RT CRITICAL-1: an invariant type nested in an FFI signature (return, mut out-param, two levels) withholds !range"
+    )
+    func perTypeRangeGateRejectsNestedFFI() throws {
+        let nested = [
+            "pub struct Wrapper { pub let h: Head }\nnative fun leakWrapped() -> Wrapper",
+            "pub struct Wrapper { pub let h: Head }\nnative fun fill(_ w: mut Wrapper)",
+            "pub struct W2 { pub let h: Head }\npub struct W1 { pub let w: W2 }\nnative fun leakDeep() -> W1"
+        ]
+        for (idx, extra) in nested.enumerated() {
+            let out = try Self.emitWithPerTypeGate(
+                Self.perTypeRangeSource(module: "ax2_gate_nested\(idx)", extra: extra)
+            )
+            #expect(!out.types.contains("Head"), "case \(idx)")
+            #expect(!out.llvm.contains("!range"), "case \(idx)")
+        }
+    }
+
+    @Test("RT MEDIUM-1: a deferred G<u32>(...) construction counts as a producer of the G__u32 specialization")
+    func perTypeRangeGateCountsGenericConstruction() throws {
+        let src = """
+            mod test.ax2_gate_generic
+            pub struct G<T> {
+                pub let v: u64
+                pub let tag: T
+                invariant { self.v < 64 }
+                pub fun get(self) -> u64 { self.v }
+            }
+            pub fun bad(_ x: f64) -> G<u32> { G<u32>(v: x as u64, tag: 0) }
+            pub fun main() -> i32 { 0 }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "check failed: \(checked.diagnostics)")
+        #expect(checked.structInvariants.keys.contains { $0.hasPrefix("G__") }, "no specialization to gate")
+        let types = Verifier.provenInvariantTypes(checked, report: Verifier.verify(checked))
+        #expect(!types.contains { $0.hasPrefix("G__") }, "types: \(types)")
+    }
 }
