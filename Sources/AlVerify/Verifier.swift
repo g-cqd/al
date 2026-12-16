@@ -95,74 +95,17 @@ public enum Verifier {
         let (rawItems, fnTable, localNames) = collectVerifiableFunctions(checked)
         let items = filterReachableFromLocal(orderByCallDependencies(rawItems), localNames: localNames)
         let protoLaws = collectProtocolLaws(checked.module)
-        var verifiedFunctions: Set<String> = []
-        let contradictions = specContradictions(of: items, in: checked)
-        let contradictionSet = Set(contradictions.keys)
-
-        @Sendable
-        func verifyOne(
-            _ item: (qualified: String, enclosing: String?, fn: FunctionDecl),
-            snapshotVerified: Set<String>
-        ) -> FunctionProofReceipt? {
-            if let kind = contradictions[item.qualified] { return contradictionReceipt(item.qualified, kind) }
-            if item.fn.isNative {
-                return FunctionProofReceipt(
-                    functionName: item.qualified,
-                    obligationsChecked: 0,
-                    status: .proven,
-                    smtHash: "native-abi"
-                )
-            }
-            guard checked.module.policy >= .safe else {
-                return FunctionProofReceipt(
-                    functionName: item.qualified,
-                    obligationsChecked: 0,
-                    status: .deferred(reason: "draft-skipped"),
-                    smtHash: "draft-skipped"
-                )
-            }
-            guard let sig = checked.functionTypes[item.qualified] else { return nil }
-            return verifyFunction(
-                VerifyRequest(
-                    fn: item.fn,
-                    qualifiedName: item.qualified,
-                    enclosingType: item.enclosing,
-                    policy: checked.module.policy,
-                    sig: sig,
-                    structLayouts: checked.structLayouts,
-                    enumLayouts: checked.enumLayouts,
-                    structInvariants: checked.structInvariants,
+        receipts.append(
+            contentsOf: verifyAllFunctionWaves(
+                WaveVerifyInput(
+                    items: items,
+                    checked: checked,
                     fnTable: fnTable,
-                    verifiedFunctions: snapshotVerified,
-                    contradictoryContracts: contradictionSet,
-                    protocolLaws: protoLaws[item.qualified] ?? [],
-                    targetCacheKey: checked.target.cacheKey,
-                    certifyRUP: shouldCertify
+                    protoLaws: protoLaws,
+                    shouldCertify: shouldCertify
                 )
             )
-        }
-
-        for wave in groupIntoDependencyWaves(items) {
-            let snapshotVerified = verifiedFunctions
-            let waveReceipts: [FunctionProofReceipt?]
-            if wave.count == 1 {
-                waveReceipts = [verifyOne(wave[0], snapshotVerified: snapshotVerified)]
-            } else {
-                let slots = Mutex<[FunctionProofReceipt?]>(Array(repeating: nil, count: wave.count))
-                DispatchQueue.concurrentPerform(iterations: wave.count) { idx in
-                    let r = verifyOne(wave[idx], snapshotVerified: snapshotVerified)
-                    slots.withLock { $0[idx] = r }
-                }
-                waveReceipts = slots.withLock { $0 }
-            }
-            for receipt in waveReceipts.compactMap({ $0 }) {
-                if receipt.status == .proven, receipt.smtHash != "native-abi" {
-                    verifiedFunctions.insert(receipt.functionName)
-                }
-                receipts.append(receipt)
-            }
-        }
-
+        )
         for decl in checked.module.declarations {
             if case .sessionDecl(let session) = decl {
                 receipts.append(verifySession(session, targetCacheKey: checked.target.cacheKey))
@@ -208,7 +151,7 @@ public enum Verifier {
         )
     }
 
-    private struct VerifyRequest {
+    struct VerifyRequest {
         let fn: FunctionDecl
         let qualifiedName: String
         let enclosingType: String?
@@ -225,7 +168,7 @@ public enum Verifier {
         let certifyRUP: Bool
     }
 
-    private static func verifyFunction(_ req: VerifyRequest) -> FunctionProofReceipt {
+    static func verifyFunction(_ req: VerifyRequest) -> FunctionProofReceipt {
         if let skipped = checkDeferral(req) { return skipped }
 
         var ctx = SMTContext()

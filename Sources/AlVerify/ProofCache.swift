@@ -88,12 +88,13 @@ public final class ProofCache: @unchecked Sendable {
 
     public func clear() {
         lock.lock()
-        defer { lock.unlock() }
         entries.removeAll()
         accessOrder.removeAll()
         accessCounter = 0
         hits = 0
         misses = 0
+        lock.unlock()
+        Verifier.FnReceiptCache.shared.clear()
     }
 
     /// Loads previously proven obligations from a verified disk JSON cache envelope (e.g. `~/.cache/al/proofs.json`).
