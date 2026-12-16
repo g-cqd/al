@@ -154,8 +154,14 @@ pub struct FrameMetrics {
 
 /// Platform runtime capability queries.
 pub struct PlatformRuntime {
-    /// Returns the active native backend for the current host target.
-    pub fun currentBackend() -> PlatformBackend { .macOSMetalAppKit }
+    /// Returns the compile-time default native backend for the active `Target.os`.
+    pub fun currentBackend() -> PlatformBackend {
+        switch Target.os {
+            case .macOS { .macOSMetalAppKit }
+            case .iOS { .macOSMetalAppKit }
+            case .linux { .linuxWaylandVulkan }
+        }
+    }
 
     /// Returns static compositor/GPU capabilities for `backend`.
     pub fun capabilities(_ backend: PlatformBackend) -> SurfaceCapabilities {

@@ -35,8 +35,9 @@ pub struct NativeKit {
         }
     }
 
-    /// Sets the active pointer cursor via image- & signature-verified AppKit `NSCursor`.
+    /// Sets the active pointer cursor via image- & signature-verified AppKit `NSCursor` (macOS only).
     pub fun setCursor(_ cursor: PointerCursor) -> bool {
+        if Target.os != .macOS { return false }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
         defer { pool.pop() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSCursor", image: .appKit)
@@ -46,8 +47,9 @@ pub struct NativeKit {
         true
     }
 
-    /// Triggers tactile haptic feedback via image-verified AppKit `NSHapticFeedbackManager`.
+    /// Triggers tactile haptic feedback via image-verified AppKit `NSHapticFeedbackManager` (macOS).
     pub fun performHaptic(_ style: HapticStyle) -> bool {
+        if Target.os != .macOS { return false }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
         defer { pool.pop() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSHapticFeedbackManager", image: .appKit)
@@ -62,6 +64,7 @@ pub struct NativeKit {
     }
 
     private fun workspaceFlag(_ selector: Str) -> bool {
+        if Target.os != .macOS { return false }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
         defer { pool.pop() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
@@ -95,8 +98,12 @@ pub struct NativeKit {
         displayScale: f32 = 2.0,
         refreshRateHz: f32 = 60.0
     ) -> UIEnvironment {
-        UIEnvironment.desktopDark()
-            .withColorScheme(colorScheme)
+        let base: UIEnvironment = switch Target.os {
+            case .macOS { UIEnvironment.desktopDark().withColorScheme(colorScheme) }
+            case .iOS { UIEnvironment.mobileDefault(colorScheme: colorScheme) }
+            case .linux { UIEnvironment.desktopDark().withColorScheme(colorScheme) }
+        }
+        base
             .withDisplay(scale: displayScale, refreshRateHz: refreshRateHz, gamut: .displayP3)
             .withAccessibility(
                 reducedMotion: NativeKit.isReduceMotionEnabled(),
@@ -108,6 +115,7 @@ pub struct NativeKit {
 
     /// Copies UTF-8 text to the macOS general clipboard (`NSPasteboard.generalPasteboard`).
     pub fun copyToClipboard(_ text: Str) -> bool {
+        if Target.os != .macOS { return false }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
         defer { pool.pop() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSPasteboard", image: .appKit)
