@@ -162,6 +162,7 @@ for tf in \
   std/net/tcp.al \
   std/net/tls/tls13.al \
   std/net/tls/tls13_record.al \
+  std/net/tls/tls13_keys.al \
   std/net/udp.al \
   std/net/websocket.al \
   std/platform/gpu/kernels.al \

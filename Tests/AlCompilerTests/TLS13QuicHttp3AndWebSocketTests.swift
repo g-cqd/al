@@ -9,13 +9,14 @@ import Testing
     "t167–t169 Pure-al TLS 1.3 (X25519 + AES-GCM + PQ Hybrid), QUIC v1 / QPACK / HTTP/3, WebSocket, SSE & Supervision"
 )
 struct TLS13QuicHttp3AndWebSocketTests {
-    @Test("t167–t169: All 7 new pure-al protocol & crypto modules pass verify, lint & live loopback tests")
+    @Test("t167–t169: All 8 new pure-al protocol & crypto modules pass verify, lint & live loopback tests")
     func testTLS13QuicHttp3WebSocketSseEndToEnd() throws {
         let root = TestSupport.repoRoot
         let modules = [
             "std/crypto/x25519.al",
             "std/crypto/aes_gcm.al",
             "std/net/tls/tls13_record.al",
+            "std/net/tls/tls13_keys.al",
             "std/net/quic/quic_packet.al",
             "std/http/h3/qpack.al",
             "std/http/h3/h3_exchange.al",
