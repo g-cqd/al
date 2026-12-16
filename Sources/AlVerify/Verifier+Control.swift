@@ -71,7 +71,7 @@ extension Verifier {
         ctx.pathGuard.append(notC)
         let elseOut =
             elseB.map { lowerBlockPaths($0, env: &elseEnv, ctx: &ctx, targetType: hint) }
-            ?? BlockOutcome(value: bvConst(0, width: hint.portableBitWidth ?? 32), fallsThrough: true)
+            ?? BlockOutcome(value: bvConst(0, width: smtValueWidth(hint)), fallsThrough: true)
         let elseAdded = popGuards(to: base, ctx: &ctx)
         let elseArrays = ctx.spanArrays
 
@@ -175,7 +175,7 @@ extension Verifier {
                 ArmResult(
                     cond: noPrior,
                     guardFormula: noPrior,
-                    value: bvConst(0, width: hint.portableBitWidth ?? 32),
+                    value: bvConst(0, width: smtValueWidth(hint)),
                     env: env,
                     arrays: savedArrays
                 )
@@ -183,7 +183,7 @@ extension Verifier {
         }
         guard let last = survivors.last else {
             ctx.spanArrays = savedArrays
-            return BlockOutcome(value: bvConst(0, width: hint.portableBitWidth ?? 32), fallsThrough: false)
+            return BlockOutcome(value: bvConst(0, width: smtValueWidth(hint)), fallsThrough: false)
         }
         var value = last.value
         var mergedEnv = last.env
@@ -315,7 +315,7 @@ extension Verifier {
         }
         _ = popGuards(to: base, ctx: &ctx)
         guard let last = exits.last else { return ctx.havoc(returnType, prefix: "no_return") }
-        var value = last.value ?? bvConst(0, width: returnType.portableBitWidth ?? 32)
+        var value = last.value ?? bvConst(0, width: smtValueWidth(returnType))
         var mergedEnv = last.env
         var mergedArrays = last.spanArrays
         for exit in exits.dropLast().reversed() {
@@ -348,7 +348,8 @@ extension Verifier {
     ) -> String? {
         guard case .member(.ident(let base), let method) = callee,
             ctx.functions["\(base).\(method)"] == nil,
-            let owner = resolveStructOwner(name: base, env: env, ctx: ctx),
+            let owner = resolveStructOwner(name: base, env: env, ctx: ctx)
+                ?? resolveUnitEnumOwner(base, env: env, ctx: ctx),
             let entry = ctx.functions["\(owner).\(method)"]
         else { return nil }
         let mutatesSelf = entry.decl.params.contains { $0.name == "self" && $0.mode == .mut }
@@ -364,13 +365,23 @@ extension Verifier {
             if let b = env["\(base).\(f)"] { selfBindings["self.\(f)"] = b }
         }
         let call = InlineCall(key: "\(owner).\(method)", entry: entry, args: args, selfBindings: selfBindings)
-        let (value, postEnv) = lowerInlinedCall(call, env: env, ctx: &ctx, hint: hint)
+        let (value, postEnv) = lowerInlinedCall(call, env: env, ctx: &ctx, hint: retTy)
         if mutatesSelf {
             for f in selfFields {
                 if let b = postEnv["self.\(f)"] { env["\(base).\(f)"] = b }
             }
+            // A mutating unit-enum method reassigns `self` itself; write the new tag back.
+            if ctx.enumLayouts[owner] != nil, let b = postEnv["self"] { env[base] = b }
         }
         return value
+    }
+
+    /// The enum owning `base` when it is a unit (payload-free) enum value, modelled as an 8-bit tag.
+    static func resolveUnitEnumOwner(_ base: String, env: [String: SMTBinding], ctx: SMTContext) -> String? {
+        guard let ty = env[base]?.type, isUnitEnum(ty, enumLayouts: ctx.enumLayouts),
+            case .enumType(let n) = ty.unwrappedSecret
+        else { return nil }
+        return n
     }
 
     /// Havocs what an expression lowered without write-back may have changed: variables assigned in nested

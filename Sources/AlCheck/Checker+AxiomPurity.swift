@@ -153,4 +153,53 @@ extension Checker {
             )
         }
     }
+
+    /// Type-checks one axiom expression after its purity check. A purity failure stops there, so a rejected
+    /// callee does not cascade into unrelated "undeclared function" or "got 'void'" errors.
+    static func checkAxiomExpr(
+        _ expr: Expr,
+        what: String,
+        qualName: String,
+        purity: AxiomPurityContext,
+        ctx: inout FunctionContext
+    ) {
+        let before = ctx.diagnostics.count
+        checkAxiomPurity(expr, purity: purity, ctx: &ctx)
+        guard ctx.diagnostics.count == before else { return }
+        let ty = checkExpr(expr, ctx: &ctx).unwrappedSecret
+        if ty != .bool {
+            ctx.error("protocol axiom \(what) on '\(qualName)' must have type 'bool', got '\(ty)'")
+        }
+    }
+
+    /// Resolves `.case` operands of `==` / `!=` against the other operand's unit-enum type
+    /// (`a == .on` becomes `a == Mode.on`), as the sugar pass does for ordinary function bodies.
+    static func resolveAxiomContextualMembers(_ expr: Expr, ctx: FunctionContext) -> Expr {
+        func enumName(of e: Expr) -> String? {
+            var scratch = ctx
+            scratch.diagnostics = []
+            if case .enumType(let n) = checkExpr(e, ctx: &scratch).unwrappedSecret { return n }
+            return nil
+        }
+        func resolve(_ side: Expr, against other: Expr) -> Expr {
+            guard case .contextualMember(let name, nil) = side, let en = enumName(of: other),
+                ctx.enumLayouts[en]?.case(name) != nil
+            else { return resolveAxiomContextualMembers(side, ctx: ctx) }
+            return .member(base: .ident(en), name: name)
+        }
+        switch expr {
+            case .binary(let op, let l, let r) where op == .eq || op == .ne:
+                return .binary(op, resolve(l, against: r), resolve(r, against: l))
+            case .binary(let op, let l, let r):
+                return .binary(
+                    op,
+                    resolveAxiomContextualMembers(l, ctx: ctx),
+                    resolveAxiomContextualMembers(r, ctx: ctx)
+                )
+            case .unary(let op, let inner):
+                return .unary(op, resolveAxiomContextualMembers(inner, ctx: ctx))
+            default:
+                return expr
+        }
+    }
 }

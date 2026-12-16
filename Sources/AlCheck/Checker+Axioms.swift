@@ -197,26 +197,22 @@ extension Checker {
         let resolvedParams = bindAxiomParams(input: input, qualName: qualName, ctx: &ctx)
         let purity = AxiomPurityContext(qualName: qualName, pureCallees: input.pureCallees)
 
-        let substPre = input.axiom.precondition.map { substituteSelfInExpr($0, selfName: input.typeName) }
+        let substPre = input.axiom.precondition.map {
+            resolveAxiomContextualMembers(substituteSelfInExpr($0, selfName: input.typeName), ctx: ctx)
+        }
         if let pre = substPre {
-            checkAxiomPurity(pre, purity: purity, ctx: &ctx)
-            let preTy = checkExpr(pre, ctx: &ctx).unwrappedSecret
-            if preTy != .bool {
-                ctx.error("protocol axiom 'where' guard on '\(qualName)' must have type 'bool', got '\(preTy)'")
-            }
+            checkAxiomExpr(pre, what: "'where' guard", qualName: qualName, purity: purity, ctx: &ctx)
         }
         var substPreds: [Expr] = []
         for pred in input.axiom.predicates {
-            let sp = substituteSelfInExpr(pred, selfName: input.typeName)
-            checkAxiomPurity(sp, purity: purity, ctx: &ctx)
-            let ty = checkExpr(sp, ctx: &ctx).unwrappedSecret
-            if ty != .bool {
-                ctx.error("protocol axiom predicate on '\(qualName)' must have type 'bool', got '\(ty)'")
-            }
+            let sp = resolveAxiomContextualMembers(substituteSelfInExpr(pred, selfName: input.typeName), ctx: ctx)
+            checkAxiomExpr(sp, what: "predicate", qualName: qualName, purity: purity, ctx: &ctx)
             substPreds.append(sp)
         }
-        diagnostics.append(contentsOf: ctx.diagnostics)
-        guard ctx.diagnostics.isEmpty else { return nil }
+        var seenMessages: Set<String> = []
+        let unique = ctx.diagnostics.filter { seenMessages.insert($0.message).inserted }
+        diagnostics.append(contentsOf: unique)
+        guard unique.isEmpty else { return nil }
         return CheckedProtocolAxiom(
             protocolName: input.protoName,
             conformingType: input.typeName,

@@ -46,6 +46,13 @@ extension Verifier {
         return "Bool"
     }
 
+    /// Bit width of the SMT value a `type` lowers to: its integer width, 8 for an enum tag, otherwise 32.
+    static func smtValueWidth(_ type: AlType) -> Int {
+        if let width = type.portableBitWidth { return width }
+        if case .enumType = type.unwrappedSecret { return 8 }
+        return 32
+    }
+
     static func bvConst(_ value: Int64, width: Int) -> String {
         bvConst(LiteralInt(value), width: width)
     }

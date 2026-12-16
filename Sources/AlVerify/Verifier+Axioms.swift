@@ -124,6 +124,11 @@ extension Verifier {
             let sym = ctx.fresh("ax_\(safePrefix)")
             ctx.decls.append("(declare-const \(sym) \(smtSort(for: u)))")
             env[prefix] = SMTBinding(smt: sym, type: type)
+            // A unit enum value is always one of its declared case tags, never an arbitrary byte.
+            if case .enumType(let en) = u, let layout = ctx.enumLayouts[en] {
+                let alts = layout.cases.map { "(= \(sym) \(bvConst($0.tag, width: 8)))" }
+                ctx.assumptions.append("(assert \(alts.count == 1 ? alts[0] : "(or \(alts.joined(separator: " ")))"))")
+            }
             return
         }
         let structName: String? =

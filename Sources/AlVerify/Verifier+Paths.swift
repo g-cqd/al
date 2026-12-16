@@ -73,7 +73,7 @@ extension Verifier {
                 return BlockOutcome(value: exitValue, fallsThrough: false)
             }
         }
-        var value = bvConst(0, width: targetType.portableBitWidth ?? 32)
+        var value = bvConst(0, width: smtValueWidth(targetType))
         if let trailing = block.trailingExpr {
             let callsWaiter = inActor && callsWaitingMethod(trailing, ctx: ctx)
             if inActor, callsWaiter || containsAwait(trailing) { forgetActorState(env: &env, ctx: &ctx) }
@@ -126,7 +126,7 @@ extension Verifier {
         targetType: AlType,
         declared: inout Set<String>
     ) -> String? {
-        let dead = bvConst(0, width: targetType.portableBitWidth ?? 32)
+        let dead = bvConst(0, width: smtValueWidth(targetType))
         switch stmt {
             case .deferStmt(let onError, let errorBinding, let body):
                 ctx.deferStack.append((onError: onError, errorBinding: errorBinding, body: body))

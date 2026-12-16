@@ -148,4 +148,58 @@ struct ProtocolAxiomHardeningTests {
         let vacOut = try AlTestRunner.runTests(vac)
         #expect(vacOut.count == 1 && !vacOut[0].passed, "a guard no seed satisfies MUST fail: \(vacOut)")
     }
+
+    @Test("Enum axioms calling methods prove or refute (no sort mismatch); `.case` guards resolve against Self")
+    func testEnumMethodAxiomsAndContextualGuards() throws {
+        let truthSrc = """
+            mod test.ax3_enum_truth
+            pub protocol Tagged {
+                fun tag(self) -> u32
+                axiom inRange(a: Self) { a.tag() >= 1 && a.tag() <= 2 }
+                axiom allOne(a: Self) { a.tag() == 1 }
+            }
+            pub enum TwoEnum: Tagged {
+                case one
+                case two
+                pub fun tag(self) -> u32 spec { effects no_alloc, no_recursion } {
+                    switch self {
+                        case .one { 1 }
+                        case .two { 2 }
+                    }
+                }
+            }
+            """
+        let truth = Checker.check(try Parser.parse(truthSrc))
+        #expect(truth.isValid, "check failed: \(truth.diagnostics)")
+        let rep = Verifier.verify(truth)
+        let inRange = rep.receipts.first { $0.functionName == "TwoEnum.axiom.Tagged.inRange" }
+        let allOne = rep.receipts.first { $0.functionName == "TwoEnum.axiom.Tagged.allOne" }
+        #expect(inRange?.status == .proven, "true enum law must prove: \(rep.receipts)")
+        if case .counterexampleFound = allOne?.status {
+        } else {
+            Issue.record("false enum law must get a real counterexample, got \(String(describing: allOne?.status))")
+        }
+
+        let flipSrc = """
+            mod test.ax3_enum_flip
+            pub protocol Flag {
+                fun flip(self) -> Self
+                axiom onFlips(a: Self) where a == .on { a.flip() == .off }
+            }
+            pub enum Mode: Flag {
+                case on
+                case off
+                pub fun flip(self) -> Mode spec { effects no_alloc, no_recursion } {
+                    switch self {
+                        case .on { .off }
+                        case .off { .on }
+                    }
+                }
+            }
+            """
+        let flip = Checker.check(try Parser.parse(flipSrc))
+        #expect(flip.isValid, "contextual `.on` guard must resolve: \(flip.diagnostics)")
+        let flipRep = Verifier.verify(flip)
+        #expect(flipRep.allProven, "flip law must prove: \(flipRep.receipts)")
+    }
 }
