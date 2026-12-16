@@ -3,7 +3,10 @@
 /// For every `struct S: P` and every `axiom` of `P`, parameters typed `Self` are bound as records of `S`'s
 /// fields and the law is evaluated (methods resolve in `S` first) over 512 boundary-value points, including
 /// points where parameters are equal so that equality guards (transitivity, hash consistency) are exercised.
-/// This is a bounded refutation check, not a proof; the Stage-0 FormalSAT discharge remains authoritative.
+/// This is a bounded refutation check, not a proof: it is counted as a checked obligation (`rep[4]`), never
+/// as a proof, and the Stage-0 FormalSAT discharge remains authoritative.
+/// - `extend T: P` conformances use `T`'s fields and resolve methods in every declaration of `T`.
+/// - `enum E: P` conformers are not modelled yet: an error in `proven` modules, skipped elsewhere.
 /// - A law that fails at some point, an impure law, or a `where` guard no point satisfies (R1) is an error.
 /// - Parameters or fields outside `u64`/`i64`/`usize`/`bool` cannot be modelled yet: an error in `proven`
 ///   modules (fail closed), skipped elsewhere.
@@ -176,6 +179,41 @@ pub struct ProtocolAxiomVerifier {
         0
     }
 
+    /// The declaration of `structNode`'s type that carries its fields (`extend T: P` blocks have none).
+    private fun primaryDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, structNode: u32) -> u32 {
+        let typeHash: u32 = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, structNode))
+        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, d)) == typeHash
+                && ProtocolAxiomVerifier.hasField(ast, extra, d)
+            {
+                return d
+            }
+        }
+        structNode
+    }
+
+    private fun hasField(_ ast: Span<u32>, _ extra: Span<u32>, _ d: u32) -> bool {
+        let mOff: usize = AstArena.nodeA(ast, d) as usize
+        let mCnt: usize = AstArena.nodeB(ast, d) as usize
+        for j in 0..mCnt {
+            if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.fieldDeclaration() { return true }
+        }
+        false
+    }
+
+    /// An `enum E: P` conformer cannot be modelled yet: an error per axiom in `proven` modules, skipped elsewhere.
+    private fun enumConformanceErrors(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, enumNode: u32, _ rep: Span<u32>) -> u32 {
+        if rep.count < 6 || rep[5] < 2 { return 0 }
+        let nameTok: usize = AstArena.nodeToken(ast, enumNode) as usize
+        if nameTok +% 2 >= tokens.count || tokenKind(tokens[nameTok +% 1]) != 41 { return 0 }
+        let proto: u32 = ProtocolAxiomVerifier.findProtocol(src, tokens, ast, extra, moduleRoot: moduleRoot, nameHash: AxiomEnv.hashTok(src, tokens, ti: (nameTok +% 2) as u32))
+        proto != 0 ? AstArena.nodeB(ast, proto) : 0
+    }
+
     private fun verifyConformance(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, structNode: u32, confNode: u32, mut rep: Span<u32>
@@ -184,10 +222,11 @@ pub struct ProtocolAxiomVerifier {
         if proto == 0 { return 0 }
         let aOff: usize = AstArena.nodeA(ast, proto) as usize
         let aCnt: usize = AstArena.nodeB(ast, proto) as usize
+        let primary: u32 = ProtocolAxiomVerifier.primaryDecl(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: structNode)
         var errs: u32 = 0
         for k in 0..aCnt {
             if aOff +% k < extra.count {
-                errs = errs +% ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: structNode, axNode: extra[aOff +% k], mut rep)
+                errs = errs +% ProtocolAxiomVerifier.verifyAxiom(src, tokens, ast, extra, moduleRoot: moduleRoot, structNode: primary, axNode: extra[aOff +% k], mut rep)
             }
         }
         errs
@@ -201,6 +240,9 @@ pub struct ProtocolAxiomVerifier {
         for i in 0..dCnt {
             if dOff +% i >= extra.count { break }
             let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.enumDeclaration() {
+                errs = errs +% ProtocolAxiomVerifier.enumConformanceErrors(src, tokens, ast, extra, moduleRoot: moduleRoot, enumNode: d, rep)
+            }
             if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
                 let mOff: usize = AstArena.nodeA(ast, d) as usize
                 let mCnt: usize = AstArena.nodeB(ast, d) as usize

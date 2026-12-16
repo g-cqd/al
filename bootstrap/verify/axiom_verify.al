@@ -184,8 +184,24 @@ pub struct AxiomVerifier {
         let ck: u32 = AstArena.nodeKind(ast, callee)
         if ck != AstKind.ident() && ck != AstKind.member() { return 0 }
         let h: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, callee))
-        let local: u32 = (ck == AstKind.member() && ctxStruct != 0) ? AxiomVerifier.findFnInDecl(src, tokens, ast, extra, decl: ctxStruct, fnHash: h) : 0
+        let local: u32 = (ck == AstKind.member() && ctxStruct != 0) ? AxiomVerifier.findInSameType(src, tokens, ast, extra, moduleRoot: moduleRoot, ctxStruct: ctxStruct, fnHash: h) : 0
         local != 0 ? local : AxiomVerifier.findFn(src, tokens, ast, extra, moduleRoot: moduleRoot, fnHash: h)
+    }
+
+    /// Finds method `fnHash` in any declaration of the context type (its `struct` and every `extend` of it).
+    private fun findInSameType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, ctxStruct: u32, fnHash: u32) -> u32 {
+        let typeHash: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, ctxStruct))
+        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, d)) == typeHash {
+                let found: u32 = AxiomVerifier.findFnInDecl(src, tokens, ast, extra, decl: d, fnHash: fnHash)
+                if found != 0 { return found }
+            }
+        }
+        0
     }
 
     private fun evalCall(

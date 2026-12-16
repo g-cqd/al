@@ -62,3 +62,25 @@ test "AX-3 self-host protocols: vacuous guard, impure law and unsupported field 
     )
     vac > 0 && impure > 0 && narrowSafe == 0 && narrowProven > 0
 }
+
+test "AX-3 self-host protocols: extend conformances are checked, enum conformers fail closed in proven" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    let extBad: u32 = ProtocolAxiomHarness.run(
+        b"mod t\npub protocol Eq {\n  fun equals(self, _ other: Self) -> bool\n  axiom symmetric(a: Self, b: Self) { a.equals(b) == b.equals(a) }\n}\npub struct P {\n  pub let x: u64\n}\nextend P: Eq {\n  pub fun equals(self, _ other: P) -> bool { self.x <= other.x }\n}\n",
+        policy: 0, mut rep
+    )
+    let extGood: u32 = ProtocolAxiomHarness.run(
+        b"mod t\npub protocol Eq {\n  fun equals(self, _ other: Self) -> bool\n  axiom symmetric(a: Self, b: Self) { a.equals(b) == b.equals(a) }\n}\npub struct P {\n  pub let x: u64\n}\nextend P: Eq {\n  pub fun equals(self, _ other: P) -> bool { self.x == other.x }\n}\n",
+        policy: 0, mut rep
+    )
+    let enumSafe: u32 = ProtocolAxiomHarness.run(
+        b"mod t\npub protocol Eq {\n  fun equals(self, _ other: Self) -> bool\n  axiom lie(a: Self) { !a.equals(a) }\n}\npub enum M: Eq {\n  case a\n  case b\n  pub fun equals(self, _ other: M) -> bool { true }\n}\n",
+        policy: 0, mut rep
+    )
+    let enumProven: u32 = ProtocolAxiomHarness.run(
+        b"mod t\npub protocol Eq {\n  fun equals(self, _ other: Self) -> bool\n  axiom lie(a: Self) { !a.equals(a) }\n}\npub enum M: Eq {\n  case a\n  case b\n  pub fun equals(self, _ other: M) -> bool { true }\n}\n",
+        policy: 2, mut rep
+    )
+    extBad > 0 && extGood == 0 && enumSafe == 0 && enumProven > 0
+}
