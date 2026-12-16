@@ -233,7 +233,7 @@ pub struct CPUMaterialRenderer {
             for col in 0..(g.pixelWidth as usize) {
                 let fx: i32 = dx0 + (col as i32)
                 if fx < 0 || fx >= (fb.width as i32) { continue }
-                let a8: u32 = UnsafeRawBuffer.load_u8(atlasPix, at: srcRow +% (col as u64)) as u32
+                let a8: u32 = UnsafeRawBuffer.load<u8>(atlasPix, at: srcRow +% (col as u64)) as u32
                 if a8 > 0 { fb.set(fx as u32, fy as u32, SignedDistance.blend(rgba, (a8 as f32) / 255.0, fb.get(fx as u32, fy as u32))) }
             }
         }
@@ -252,7 +252,7 @@ pub struct CPUMaterialRenderer {
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0
         for i in 0..256 {
-            let b: u8 = UnsafeRawBuffer.str_byte(text, at: i as u64)
+            let b: u8 = UnsafeRawBuffer.stringByte(text, at: i as u64)
             if b == 0 { break }
             buf[i] = b
             n = i + 1
