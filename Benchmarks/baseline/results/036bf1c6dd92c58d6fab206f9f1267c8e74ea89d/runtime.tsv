@@ -1,0 +1,6 @@
+benchmark	unit	min	median	max	runs	commit
+kernels.al_arm64_neon_find_byte	ns_per_byte	0.01359	0.01365	0.01373	5	036bf1c
+kernels.al_arm64_neon_ct_eq	ns_per_byte	1.587	1.613	1.613	5	036bf1c
+kernels.al_arm64_clamp_mid	ns_per_op	0.7611	0.7615	0.7632	5	036bf1c
+kernels.al_selfhosted_lex	ns_per_byte	2.289	2.309	2.323	5	036bf1c
+al_pure_bench	ns_per_pass	7.57e+06	7.6e+06	7.68e+06	12	036bf1c
