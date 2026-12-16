@@ -213,7 +213,8 @@ for tf in \
   bootstrap/tests/sh22_test_assertions.al \
   bootstrap/tests/sh23_nested_mut_and_noop.al \
   bootstrap/tests/sh24_overloads_and_defaults.al \
-  bootstrap/tests/sh25_family1_syntax.al; do
+  bootstrap/tests/sh25_family1_syntax.al \
+  bootstrap/tests/sh26_nested_scopes.al; do
   "$TMP/al_pure_2" test --auto "$tf"
 done
 
@@ -256,6 +257,7 @@ pub linear struct L {
     pub var v: i64
     pub consuming fun close() -> i64 { self.v }
 }
+pub fun eatL(_ l: consuming L) -> i64 { l.close() }
 pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
 while IFS= read -r bad; do
   printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$bad" > "$TMP/f1own.al"
@@ -286,6 +288,14 @@ done <<'OWNBAD'
     var c: C = C(v: 1)\n    c.run({ c.v = 100 })
     let l: L = L(v: 1)\n    let a: i64 = l.close()\n    let b: i64 = l.close()
     let l: L = L(v: 1)\n    let a: i64 = l.close()\n    let b: i64 = l.v
+    let l: L = L(v: 1)
+    let l: L = L(v: 1)\n    let a: i64 = eatL(l)
+    let l: L = L(v: 1)\n    let u: L = l\n    let a: i64 = eatL(consume l)\n    let b: i64 = eatL(consume u)
+    let l: L = L(v: 1)\n    if p > 0 { let a: i64 = l.close() }
+    let l: L = L(v: 1)\n    switch p {\n    case 1 { let a: i64 = l.close() }\n    default { }\n    }
+    var l: L = L(v: 1)\n    l = L(v: 2)\n    let a: i64 = l.close()
+    let l: L = L(v: 1)\n    if p > 0 {\n        let l: L = L(v: 2)\n        let a: i64 = l.close()\n    }\n    let b: i64 = l.close()
+    let l: L = L(v: 1)\n    if p > 0 { return 3 }\n    let a: i64 = l.close()
 OWNBAD
 while IFS= read -r good; do
   printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
@@ -300,6 +310,10 @@ done <<'OWNGOOD'
     var a: i64 = 1\n    var b: i64 = 2\n    sw(inout a, inout b)
     var s: Span<u32> = Span<u32>(stack: 4)\n    put(mut s, s[1])
     var c: C = C(v: 1)\n    addInto(inout c.v, 2)\n    let l: L = L(v: c.v)\n    let a: i64 = l.close()
+    let l: L = L(v: 1)\n    let u: L = l\n    let a: i64 = eatL(consume u)
+    let l: L = L(v: 1)\n    if p > 0 { return l.close() }\n    let a: i64 = l.close()
+    let l: L = L(v: 1)\n    if p > 0 { let a: i64 = l.close() } else { let b: i64 = eatL(consume l) }
+    var l: L = L(v: 1)\n    let a: i64 = l.close()\n    l = L(v: 2)\n    let b: i64 = l.close()
 OWNGOOD
 echo "PASS: ownership violations rejected, valid ownership accepted"
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al

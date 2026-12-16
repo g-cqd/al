@@ -1,6 +1,7 @@
 /// Binding table for the pure-`al` ownership checker (Family 1 Slice P2c).
 ///
-/// Each binding is one entry: `names[i]` (identifier hash), `flags[i]` (`1` mutable, `2` consumed), and
+/// Each binding is one entry: `names[i]` (identifier hash), `flags[i]` (bits `0..7`: `1` mutable, `2` consumed, `4` span,
+/// `8` linear, `16` borrowed linear; bits `8..31`: the declaring token), and
 /// `owners[i]` (type name token, or `0xFFFF_FFFF`). `state[0]` is the entry count, `state[1]` the error count.
 /// Scopes are restored by truncating the count; branch merges OR the consumed bits.
 mod bootstrap.verify.ownership_env
@@ -48,6 +49,19 @@ pub struct OwnershipEnv {
 
     pub fun codeLoopConsume() -> u32 { 6 }
 
+    pub fun codeLinearLeak() -> u32 { 7 }
+
+    pub fun codeLinearBranches() -> u32 { 8 }
+
+    pub fun codeLinearBorrowed() -> u32 { 9 }
+
+    pub fun codeLinearShadow() -> u32 { 10 }
+
+    pub fun codeLinearOverwrite() -> u32 { 11 }
+
+    /// Returns the declaring token stored in binding flags `f`.
+    pub fun declToken(_ f: u32) -> u32 { f >> 8 }
+
     private fun writeMessage(code: u32) {
         if code == 1 {
             OwnershipEnv.writeStr(": cannot write to a 'let', a by-value parameter, a borrowing 'self', or an unknown name: '", count: 90)
@@ -69,7 +83,27 @@ pub struct OwnershipEnv {
             OwnershipEnv.writeStr(": closure, 'if', 'switch' and 'do' expressions are not supported by the self-hosted compiler: '", count: 95)
             return
         }
-        OwnershipEnv.writeStr(": a value of the enclosing scope cannot be consumed inside a loop: '", count: 68)
+        if code == 6 {
+            OwnershipEnv.writeStr(": a value of the enclosing scope cannot be consumed inside a loop: '", count: 68)
+            return
+        }
+        if code == 7 {
+            OwnershipEnv.writeStr(": linear value is never consumed before it goes out of scope: '", count: 63)
+            return
+        }
+        if code == 8 {
+            OwnershipEnv.writeStr(": linear value is consumed on some branches but not others: '", count: 61)
+            return
+        }
+        if code == 9 {
+            OwnershipEnv.writeStr(": linear value is only borrowed here, so it cannot be consumed: '", count: 65)
+            return
+        }
+        if code == 10 {
+            OwnershipEnv.writeStr(": this declaration would hide a linear value that is still owned: '", count: 67)
+            return
+        }
+        OwnershipEnv.writeStr(": assigning over a linear value that was never consumed: '", count: 58)
     }
 
     private fun writeBytes(_ src: Span<u8>, offset: usize, count: usize) {
@@ -123,7 +157,7 @@ pub struct OwnershipEnv {
             return
         }
         names[n] = OwnershipEnv.nameHash(src, tokens, tok: tok)
-        flagTable[n] = flags
+        flagTable[n] = (flags & 0xFF) | ((tok & 0xFF_FFFF) << 8)
         owners[n] = owner
         state[0] = (n +% 1) as u32
     }

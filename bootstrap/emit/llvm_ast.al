@@ -777,7 +777,13 @@ pub struct LlvmAstLower {
                     LlvmAstLower.emitTestReturn(v, isVoidVal: v.ty.id == 0, expected: returnType, mut ir, mut bst)
                 }
             }
-            default { LlvmAstLower.lowerCtrlStatement(src, tokens, ast, extra, syms, mut lvars, node, tailReturn: tailReturn, mut ir, mut bst, mut cpool) }
+            default {
+                // Names bound by a control statement (loop variables, `catch` errors, branch locals) end with it, so
+                // a shadowing declaration inside never replaces the outer binding (`let v` in an `if` / loop / arm).
+                let scope: u32 = bst[5]
+                LlvmAstLower.lowerCtrlStatement(src, tokens, ast, extra, syms, mut lvars, node, tailReturn: tailReturn, mut ir, mut bst, mut cpool)
+                if AstArena.nodeKind(ast, node) != 48 { bst[5] = scope }
+            }
         }
         LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, mut lvars, mut ir, mut bst, mut cpool)
     }

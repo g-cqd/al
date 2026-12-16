@@ -13,6 +13,7 @@ use bootstrap.ast.arena
 use bootstrap.sema.symbols
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.verify.ownership_env
+use bootstrap.verify.ownership_linear
 
 /// Walks one function body and counts ownership errors.
 pub struct OwnershipCheck {
@@ -52,7 +53,7 @@ pub struct OwnershipCheck {
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, sub, names, mut flags, owners, mut state, depth: depth +% 1)
         if !OwnershipCheck.isConsumeWord(src, tokens, tok: AstArena.nodeToken(ast, node)) || AstArena.nodeKind(ast, sub) != AstKind.ident() { return }
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, sub), names, state)
-        if b != OwnershipEnv.notFound() { flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag() }
+        OwnershipLinear.consume(src, tokens, b: b, tok: AstArena.nodeToken(ast, sub), mut flags, mut state)
     }
 
     /// Walks the two arms of a ternary as alternative paths (a consume on either one is a consume after it).
@@ -106,6 +107,7 @@ pub struct OwnershipCheck {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, node), code: OwnershipEnv.codeUnsupported(), mut state)
         } else if k == AstKind.structLiteral() {
             OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, mut flags, owners, mut state, depth: depth)
+            OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, mut flags, mut state)
         } else {
             OwnershipCheck.walkChildren(src, tokens, ast, extra, syms, node, names, mut flags, owners, mut state, depth: depth)
         }
@@ -148,6 +150,7 @@ pub struct OwnershipCheck {
         }
         let consumed: bool = (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0
         if reinit && root == lhs {
+            OwnershipLinear.rejectOverwrite(src, tokens, b: b, tok: rootTok, flags, mut state)
             flags[b as usize] = flags[b as usize] & ~OwnershipEnv.consumedFlag()
         } else if consumed {
             OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeConsumed(), mut state)
@@ -186,13 +189,13 @@ pub struct OwnershipCheck {
     /// copied, as in Swift).
     private fun consumeReceiverIfLinear(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, method: u32, root: u32,
-        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, _ state: Span<u32>
+        _ names: Span<u64>, mut flags: Span<u32>, mut state: Span<u32>
     ) {
         if method == OwnershipEnv.notFound() || !SemaTable.symbolConsumesReceiver(syms, method) { return }
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
-        if b == OwnershipEnv.notFound() { return }
-        let ts: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: owners[b as usize]))
-        if SemaTable.symbolIsLinearType(syms, ts) { flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag() }
+        if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipLinear.linearFlag()) != 0 {
+            OwnershipLinear.consume(src, tokens, b: b, tok: AstArena.nodeToken(ast, root), mut flags, mut state)
+        }
     }
 
     /// `roots[0 ..< rootCount[0]]` are all exclusive roots of the call; `rootCount[1]` counts how many leading entries of
@@ -288,7 +291,29 @@ pub struct OwnershipCheck {
             if OwnershipCheck.isMutArgument(ast, arg) && root != 0 { OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, mut roots, mut readRoots, mut rootCount, mut state, exclusiveOfReads: true) }
         }
         OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, mut state)
-        OwnershipCheck.consumeReceiverIfLinear(src, tokens, ast, syms, method: method, root: receiverRoot, names, mut flags, owners, state)
+        OwnershipCheck.consumeReceiverIfLinear(src, tokens, ast, syms, method: method, root: receiverRoot, names, mut flags, mut state)
+        if OwnershipCheck.isConstructorCall(src, tokens, ast, callee: callee) { OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, mut flags, mut state) }
+    }
+
+    /// `Type(...)` (an uppercase callee) builds a value that takes ownership of its arguments.
+    private fun isConstructorCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() { return false }
+        let tok: u32 = AstArena.nodeToken(ast, callee)
+        if (tok as usize) >= tokens.count { return false }
+        let off: usize = tokenOffset(tokens[tok as usize])
+        off < src.count && src[off] >= 65 && src[off] <= 90
+    }
+
+    /// Moves every linear binding passed directly as an argument (or field) of `node` into the new value.
+    private fun moveLinearArguments(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, _ names: Span<u64>, mut flags: Span<u32>, mut state: Span<u32>) {
+        let isLiteral: bool = AstArena.nodeKind(ast, node) == AstKind.structLiteral()
+        let off: usize = (isLiteral ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
+        for i in 0..(AstArena.nodeAux(ast, node) as usize) {
+            if off +% i >= extra.count { return }
+            let arg: u32 = extra[off +% i]
+            let v: u32 = AstArena.nodeKind(ast, arg) == AstKind.callArgument() ? AstArena.nodeA(ast, arg) : arg
+            OwnershipLinear.moveIfLinear(src, tokens, ast, node: v, names, mut flags, mut state)
+        }
     }
 
     /// Rejects a borrowed receiver or a by-value argument that reads a binding under exclusive access in the same call.
