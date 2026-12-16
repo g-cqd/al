@@ -243,7 +243,10 @@ pub struct LlvmAstLower {
         LlvmBuilder.label(mut ir, mut bst, lCatch)
         LlvmObjOps.clearError(mut ir, mut bst)
         let etok: u32 = AstArena.nodeToken(ast, dcNode)
-        if etok != 0 { LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(mut ir, mut bst), mut lvars, mut bst) }
+        if etok != 0 {
+            LlvmAstLower.checkReservedTarget(src, tokens, tok: etok -% 1, mut bst)
+            LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(mut ir, mut bst), mut lvars, mut bst)
+        }
         LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, dcNode), slot: slot, targetTy: ty, mut ir, mut bst, mut cpool)
         LlvmBuilder.br(mut ir, mut bst, to: lDone)
         LlvmBuilder.label(mut ir, mut bst, lDone)
@@ -392,7 +395,10 @@ pub struct LlvmAstLower {
         LlvmBuilder.label(mut ir, mut bst, lCatch)
         LlvmObjOps.clearError(mut ir, mut bst)
         let etok: u32 = AstArena.nodeToken(ast, node)
-        if etok != 0 { LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(mut ir, mut bst), mut lvars, mut bst) }
+        if etok != 0 {
+            LlvmAstLower.checkReservedTarget(src, tokens, tok: etok -% 1, mut bst)
+            LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(mut ir, mut bst), mut lvars, mut bst)
+        }
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, mut lvars, AstArena.nodeB(ast, node), tailReturn: tailReturn, mut ir, mut bst, mut cpool)
         LlvmBuilder.br(mut ir, mut bst, to: lDone)
         LlvmBuilder.label(mut ir, mut bst, lDone)

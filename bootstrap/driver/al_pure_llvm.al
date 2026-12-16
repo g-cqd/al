@@ -151,6 +151,8 @@ pub struct PureLlvm {
         let modVal: u64 = UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), UnsafeRawBuffer.pointerToU64("al_pure_bin"), ctx)
         var ct: Span<u64> = Span<u64>(stack: 32)
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2), mut ct)
+        var fnMap: Span<u64> = Span<u64>.allocate(count: 8192)
+        ct[31] = UnsafeRawBuffer.pointerToU64(fnMap.ptr)
         let fileCount: usize = cfg[0] as usize
         let fStart: usize = cfg[1] as usize
         let fEnd: usize = cfg[2] as usize
@@ -186,6 +188,7 @@ pub struct PureLlvm {
         bbs.deallocate()
         cpool.deallocate()
         phis.deallocate()
+        fnMap.deallocate()
         if cfg[4] > 0 && cfg[3] != 2 { PureCapiRt.emitTestMain(api, ct, totalTests: cfg[4], (cfg[5] & 1) != 0 ? "__al_jit_entry" : "main") }
         let _db: u64 = UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(api[2]), ct[19])
         if ct[22] != 0 { return 0 }

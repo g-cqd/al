@@ -125,11 +125,15 @@ pub struct LlvmRtHeader {
 
     private fun classifyRtNamespace(_ src: Span<u8>, _ ot: u64, firstByte: u8) -> u32 {
         if LlvmRtHeader.isRawBufferNamespace(src, ot, firstByte: firstByte) { return 1 }
-        if firstByte == 72 && AstArena.tokenIsWord(src, ot, 0x66754270616548, len: 7) { return 2 }
-        if firstByte == 67 && tokenLength(ot) == 12 { return 5 }
-        if firstByte == 66 && AstArena.tokenIsWord(src, ot, 0x73746942, len: 4) { return 6 }
-        if firstByte == 77 && AstArena.tokenIsWord(src, ot, 0x6874614D, len: 4) { return 10 }
-        firstByte == 83 ? LlvmRtHeader.classifySimdNamespace(src, ot) : 0
+        switch firstByte {
+            case 72 { AstArena.tokenIsWord(src, ot, 0x66754270616548, len: 7) ? 2 : 0 }
+            case 67 { tokenLength(ot) == 12 ? 5 : 0 }
+            case 66 { AstArena.tokenIsWord(src, ot, 0x73746942, len: 4) ? 6 : 0 }
+            case 77 { AstArena.tokenIsWord(src, ot, 0x6874614D, len: 4) ? 10 : 0 }
+            case 79 { AstArena.tokenIsWord(src, ot, 0x436A624F, len: 4) ? 11 : 0 }
+            case 83 { LlvmRtHeader.classifySimdNamespace(src, ot) }
+            default { 0 }
+        }
     }
 
     /// Identifies built-in runtime namespaces (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`).
@@ -233,7 +237,53 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.isRawbufU64FirstArg(src, mt, m0: m0) ? LlvmTy.i64() : LlvmTy.pointerType()
     }
 
-    /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`).
+    private fun isObjCVoidMsg(_ src: Span<u8>, _ mt: u64) -> bool {
+        AstArena.tokenIsLongWord(src, mt, 0x746E696F5067736D, 0x30, len: 9)
+            || AstArena.tokenIsWord(src, mt, 0x307463655267736D, len: 8)
+            || AstArena.tokenIsLongWord(src, mt, 0x656C65726F747561, 0x706F50657361, len: 14)
+    }
+
+    private fun objcReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let mo: usize = tokenOffset(mt)
+        let m0: u8 = mo < src.count ? src[mo] : 0
+        if m0 == 118 || m0 == 100 || m0 == 115 { return 0 }
+        if AstArena.tokenIsLongWord(src, mt, 0x74616F6C4667736D, 0x30, len: 9) { return LlvmTy.f64().id }
+        LlvmRtHeader.isObjCVoidMsg(src, mt) ? 0 : LlvmTy.i64().id
+    }
+
+    private fun isObjCFloatArg(_ src: Span<u8>, _ mt: u64, m0: u8, argIdx: usize) -> bool {
+        if argIdx < 2 || argIdx > 5 { return false }
+        if m0 == 118 && tokenLength(mt) >= 9 { return true }
+        if AstArena.tokenIsWord(src, mt, 0x337463655267736D, len: 8) { return true }
+        argIdx == 2 && AstArena.tokenIsLongWord(src, mt, 0x466874695767736D, 0x3174616F6C, len: 13)
+    }
+
+    private fun isObjCPtrArg0(_ src: Span<u8>, _ mt: u64) -> bool {
+        AstArena.tokenIsWord(src, mt, 0x736C63, len: 3) || AstArena.tokenIsWord(src, mt, 0x676E69727473736E, len: 8)
+    }
+
+    private fun isObjCSetBytes(_ src: Span<u8>, _ mt: u64) -> bool {
+        AstArena.tokenIsWord(src, mt, 0x7365747942746573, len: 8)
+            || AstArena.tokenIsLongWord(src, mt, 0x7365747942746573, 0x323355, len: 11)
+    }
+
+    private fun objcParamType1(_ src: Span<u8>, _ mt: u64, m0: u8) -> LlvmTy {
+        if m0 == 109 || m0 == 118 { return LlvmTy.pointerType() }
+        LlvmRtHeader.isObjCSetBytes(src, mt) ? LlvmTy.i32() : LlvmTy.i64()
+    }
+
+    private fun objcParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let mo: usize = tokenOffset(mt)
+        let m0: u8 = mo < src.count ? src[mo] : 0
+        if argIdx == 0 { return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType() : LlvmTy.i64() }
+        if argIdx == 1 { return LlvmRtHeader.objcParamType1(src, mt, m0: m0) }
+        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 { return LlvmTy.userObject() }
+        LlvmRtHeader.isObjCFloatArg(src, mt, m0: m0, argIdx: argIdx) ? LlvmTy.f64() : LlvmTy.i64()
+    }
+
+    /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`, `ObjC`).
     pub fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
             case 1 { LlvmRtHeader.rawbufParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
@@ -244,22 +294,32 @@ pub struct LlvmRtHeader {
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 10 { LlvmTy.f32() }
+            case 11 { LlvmRtHeader.objcParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
     }
 
-    /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`).
+    private fun builtinReturnIdExt(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32) -> u32 {
+        switch rtKind {
+            case 7 { LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
+            case 8 { LlvmTy.simd4().id }
+            case 9 { LlvmTy.simd2().id }
+            case 10 { LlvmTy.f32().id }
+            case 11 { LlvmRtHeader.objcReturnId(src, tokens, mtok) }
+            default { LlvmRtHeader.rawbufReturnId(src, tokens, mtok) }
+        }
+    }
+
+    /// Returns the LLVM type ID for a built-in runtime call (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`, `ObjC`).
     pub fun builtinReturnId(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32) -> u32 {
-        if rtKind == 3 { return 0 }
-        if rtKind == 2 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
-        if rtKind == 4 { return LlvmTy.pointerType().id }
-        if rtKind == 5 { return LlvmRtHeader.ctReturnId(src, tokens, mtok) }
-        if rtKind == 6 { return LlvmTy.i32().id }
-        if rtKind == 7 { return LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
-        if rtKind == 8 { return LlvmTy.simd4().id }
-        if rtKind == 9 { return LlvmTy.simd2().id }
-        if rtKind == 10 { return LlvmTy.f32().id }
-        LlvmRtHeader.rawbufReturnId(src, tokens, mtok)
+        switch rtKind {
+            case 3 { 0 }
+            case 2 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
+            case 4 { LlvmTy.pointerType().id }
+            case 5 { LlvmRtHeader.ctReturnId(src, tokens, mtok) }
+            case 6 { LlvmTy.i32().id }
+            default { LlvmRtHeader.builtinReturnIdExt(src, tokens, rtKind: rtKind, mtok: mtok) }
+        }
     }
 
     /// Returns `true` when `callee` is `reflect.declassify` or `reflect.endorse`.

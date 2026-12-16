@@ -9,6 +9,7 @@ mod bootstrap.driver.al_pure_capi_ops
 use bootstrap.parser.cursor
 use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_capi_rt
+use bootstrap.driver.al_pure_capi_objc
 
 /// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
 pub struct PureCapiOps {
@@ -343,6 +344,57 @@ pub struct PureCapiOps {
 
     /// Pass A: declares functions from one file's binary IR slice in `ct[18]` (`LLVMModuleRef`).
     /// When `isShard` is true (parallel multi-object build), functions keep external linkage for cross-shard calls.
+    private fun fnQualHash48(_ fname: Span<u8>) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        var i: usize = 0
+        var seenSep: bool = false
+        for i < fname.count limit 192 {
+            let b: u8 = fname[i]
+            if b == 0 { break }
+            if !seenSep && b == 95 && i +% 1 < fname.count && fname[i +% 1] == 95 {
+                h = (h ^ 0x2E) *% 1_099_511_628_211
+                seenSep = true
+                i = i +% 2
+            } else {
+                h = (h ^ (b as u64)) *% 1_099_511_628_211
+                i = i +% 1
+            }
+        }
+        (h & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
+    }
+
+    private fun fnMapPut(_ ct: Span<u64>, _ fname: Span<u8>, fnVal: u64) {
+        if ct[31] == 0 || fnVal == 0 { return }
+        var fnMap: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192)
+        let key: u64 = PureCapiOps.fnQualHash48(fname)
+        var probe: usize = (key as usize) & 4095
+        for _ in 0..4096 {
+            let slot: usize = probe *% 2
+            let cur: u64 = fnMap[slot]
+            if cur == 0 || cur == key {
+                fnMap[slot] = key
+                fnMap[slot +% 1] = fnVal
+                return
+            }
+            probe = (probe +% 1) & 4095
+        }
+    }
+
+    private fun fnMapGet(_ ct: Span<u64>, ot: u32, nt: u32) -> u64 {
+        if ct[31] == 0 { return 0 }
+        let fnMap: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192)
+        let key: u64 = (((ot & 0xFFFF) as u64) | ((nt as u64) << 16)) | 0x0001_0000_0000_0000
+        var probe: usize = (key as usize) & 4095
+        for _ in 0..4096 {
+            let slot: usize = probe *% 2
+            let cur: u64 = fnMap[slot]
+            if cur == 0 { return 0 }
+            if cur == key { return fnMap[slot +% 1] }
+            probe = (probe +% 1) & 4095
+        }
+        0
+    }
+
     pub fun declareFileFns(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         isShard: bool, renameMain: bool
@@ -382,6 +434,7 @@ pub struct PureCapiOps {
                     PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit, retId: retId, pLim: pLim, w3: w3, w4: w4)
                 }
             }
+            PureCapiOps.fnMapPut(ct, fname, fnVal: fnVal)
             pos = pos +% 5 +% instCnt *% 2 +% ((cpCnt +% 1) / 2)
         }
     }
@@ -524,6 +577,16 @@ pub struct PureCapiOps {
         (cname[1] == 117 && cname[2] == 110 && cname[3] == 109 && cname[4] == 97 && cname[5] == 112 && cname[6] == 0) ? 2 : 0
     }
 
+    private fun isObjCPrefix(_ name: Span<u8>) -> bool {
+        name.count >= 6 && name[0] == 79 && name[1] == 98 && name[2] == 106 && name[3] == 67 && name[4] == 95 && name[5] == 95
+    }
+
+    private fun lookupOrDefineCallee(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>) -> u64 {
+        if (ot & 0xFFFF_0000) == 0xFFFE_0000 { return PureCapiOps.fnMapGet(ct, ot: ot, nt: nt) }
+        let ex: u64 = PureCapiOps.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(cname.ptr))
+        (ex == 0 && PureCapiOps.isObjCPrefix(cname)) ? PureCapiObjC.defineHelper(api, ct, cname.ptr) : ex
+    }
+
     private fun lowerCallInst(
         _ api: Span<u64>, mut ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32
@@ -533,8 +596,10 @@ pub struct PureCapiOps {
         let nt: u32 = cpool[off +% 1]
         let argc: usize = cpool[off +% 2] as usize
         var cname: Span<u8> = Span<u8>(stack: 192)
-        PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, mut cname)
-        let callee: u64 = PureCapiOps.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(cname.ptr))
+        if (ot & 0xFFFF_0000) != 0xFFFE_0000 {
+            PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, mut cname)
+        }
+        let callee: u64 = PureCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
             PureFS.printStr("al-pure-capi: unresolved callee: ")
             PureFS.printStr(cname.ptr)

@@ -81,7 +81,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (105/105 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (109/109 PASS!)] ==="
 for tf in \
   std/collections/ring.al \
   std/concurrency/atomic.al \
@@ -105,6 +105,7 @@ for tf in \
   std/crypto/sha256.al \
   std/crypto/siphash.al \
   std/crypto/x25519.al \
+  std/graphics/font/font.al \
   std/graphics/font/font_gpos.al \
   std/graphics/font/font_var.al \
   std/graphics/font/font_var_glyph.al \
@@ -115,6 +116,8 @@ for tf in \
   std/graphics/render/raster.al \
   std/graphics/render/render.al \
   std/graphics/sdf/sdf.al \
+  std/graphics/vector/sf_symbols.al \
+  std/graphics/vector/svg.al \
   std/graphics/vector/vector_morph.al \
   std/graphics/vector/vector_outline.al \
   std/graphics/vector/vector_raster.al \
@@ -171,6 +174,7 @@ for tf in \
   std/text/encoding/base64.al \
   std/text/encoding/leb128.al \
   std/text/markup/parser.al \
+  std/text/markup/tree.al \
   std/text/scan.al \
   std/text/utf8.al \
   std/time/civil.al \

@@ -696,6 +696,11 @@ pub struct SemaTable {
             return
         }
         SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], symCount: symbolState[0], sbase: sbase, stride: stride, mut syms)
+        if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
+            let rt: u32 = AstArena.nodeToken(ast, meta[5])
+            let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
+            syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
+        }
         SemaTable.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, mut syms, mut symbolState)
     }
 
@@ -946,6 +951,26 @@ pub struct SemaTable {
         }
     }
 
+    private fun preRegisterTypes(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        dOff: usize, dCnt: usize, fileIdentifier: u32, mut syms: Span<u64>, mut symbolState: Span<u32>
+    ) {
+        for i in 0..dCnt {
+            if dOff +% i >= extra.count { break }
+            let d: u32 = extra[dOff +% i]
+            let dk: u32 = AstArena.nodeKind(ast, d)
+            if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+                let tok: u32 = AstArena.nodeToken(ast, d)
+                let h: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
+                let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : 0x20
+                let rt: u32 = dk == AstKind.enumDeclaration() ? SemaTy.typeU32() : SemaTy.typeUser()
+                if SemaTable.lookup(syms, symbolCount: symbolState[0], h) == 0xFFFF_FFFF {
+                    SemaTable.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, mut syms, mut symbolState)
+                }
+            }
+        }
+    }
+
     /// Indexes all top-level functions, struct methods/fields, and enum cases in `mod_root` into `syms`.
     /// Returns total registered symbol count (`sym_st[0]`).
     pub fun indexModule(
@@ -960,6 +985,7 @@ pub struct SemaTable {
     ) -> u32 {
         let declarationOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let declarationCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        SemaTable.preRegisterTypes(src, tokens, ast, extra, dOff: declarationOffset, dCnt: declarationCount, fileIdentifier: fileIdentifier, mut syms, mut symbolState)
         for i in 0..declarationCount {
             if declarationOffset +% i >= extra.count { break }
             let d: u32 = extra[declarationOffset +% i]

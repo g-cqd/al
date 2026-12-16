@@ -419,10 +419,12 @@ pub struct LlvmExprLower {
         let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
         if curO != 0xFFFF_FFFF {
             let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: curO, nameToken: btok))
-            if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) { return SemaTable.symbolConstReturnOwnerToken(syms, cs) }
+            if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) && SemaTable.symbolFileIdentifier(syms, cs) == bst[26] {
+                return SemaTable.symbolConstReturnOwnerToken(syms, cs)
+            }
         }
         let ms: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: btok))
-        (ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms)) ? SemaTable.symbolConstReturnOwnerToken(syms, ms) : 0xFFFF_FFFF
+        (ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms) && SemaTable.symbolFileIdentifier(syms, ms) == bst[26]) ? SemaTable.symbolConstReturnOwnerToken(syms, ms) : 0xFFFF_FFFF
     }
 
     private fun resolveConstRecvOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ bst: Span<u32>, recvN: u32) -> u32 {
@@ -433,9 +435,8 @@ pub struct LlvmExprLower {
             if LlvmExprLower.isUpperIdentifier(src, tokens, ast, callee: ib, nameToken: itok) {
                 let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: itok, nameToken: AstArena.nodeToken(ast, recvN)))
                 if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
-                    return SemaTable.symbolReturnOwnerHash(syms, cs) == SemaTable.ownerPrefixHash(src, tokens, ownerToken: itok)
-                        ? itok
-                        : SemaTable.symbolConstReturnOwnerToken(syms, cs)
+                    if SemaTable.symbolReturnOwnerHash(syms, cs) == SemaTable.ownerPrefixHash(src, tokens, ownerToken: itok) { return itok }
+                    return SemaTable.symbolFileIdentifier(syms, cs) == bst[26] ? SemaTable.symbolConstReturnOwnerToken(syms, cs) : 0xFFFF_FFFF
                 }
             }
         }
@@ -449,10 +450,22 @@ pub struct LlvmExprLower {
         let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, baseN), lvars, bst)
         if lo == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: lo, nameToken: AstArena.nodeToken(ast, recvN)))
-        if fs == 0xFFFF_FFFF { return 0xFFFF_FFFF }
+        if fs == 0xFFFF_FFFF || SemaTable.symbolFileIdentifier(syms, fs) != bst[26] { return 0xFFFF_FFFF }
         let fNode: u32 = SemaTable.symbolNode(syms, fs)
         let ftn: u32 = fNode != 0 ? AstArena.nodeA(ast, fNode) : 0
         ftn != 0 ? AstArena.nodeToken(ast, ftn) : 0xFFFF_FFFF
+    }
+
+    private fun matchChainedRetOwner(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ bst: Span<u32>, isym: u32, innerO: u32) -> u32 {
+        let rh: u64 = SemaTable.symbolReturnOwnerHash(syms, isym)
+        if rh == 0 { return 0xFFFF_FFFF }
+        if rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: innerO) { return innerO }
+        let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
+        if curO != 0xFFFF_FFFF && rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: curO) { return curO }
+        if SemaTable.symbolDefaultParameterCount(syms, isym) == 0 && SemaTable.symbolFileIdentifier(syms, isym) == bst[26] {
+            return SemaTable.symbolConstReturnOwnerToken(syms, isym)
+        }
+        0xFFFF_FFFF
     }
 
     private fun resolveChainedCallOwner(
@@ -467,12 +480,7 @@ pub struct LlvmExprLower {
         let innerO: u32 = LlvmExprLower.resolveCallOwnerDepth(src, tokens, ast, syms, lvars, bst, callee: inner, depth: depth +% 1)
         if innerO == 0xFFFF_FFFF { return 0xFFFF_FFFF }
         let isym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: innerO, nameToken: itok))
-        if isym == 0xFFFF_FFFF { return 0xFFFF_FFFF }
-        let rh: u64 = SemaTable.symbolReturnOwnerHash(syms, isym)
-        if rh == 0 { return 0xFFFF_FFFF }
-        if rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: innerO) { return innerO }
-        let curO: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
-        (curO != 0xFFFF_FFFF && rh == SemaTable.ownerPrefixHash(src, tokens, ownerToken: curO)) ? curO : 0xFFFF_FFFF
+        isym != 0xFFFF_FFFF ? LlvmExprLower.matchChainedRetOwner(src, tokens, syms, bst, isym: isym, innerO: innerO) : 0xFFFF_FFFF
     }
 
     private fun resolveCallOwnerDepth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, depth: u32) -> u32 {
@@ -1185,7 +1193,7 @@ pub struct LlvmExprLower {
         if LlvmExprLower.isSpanStaticAllocate(src, tokens, ast, callee: callee, nameToken: nameToken, argc: argc) {
             return LlvmExprLower.lowerSpanStaticAllocate(src, tokens, ast, extra, syms, lvars, node: node, mut ir, mut bst, mut cpool)
         }
-        if rtk == 1 && AstArena.nodeToken(ast, node) != 0 {
+        if (rtk == 1 || rtk == 11) && AstArena.nodeToken(ast, node) != 0 {
             let rv: LlvmVal = LlvmExprLower.lowerRawBufGenericCall(src, tokens, ast, extra, syms, lvars, nameToken: nameToken, node: node, mut ir, mut bst, mut cpool)
             if rv.ty.id != 0 || rv.reg == 0xFFFF_FFFF { return rv }
         }
@@ -1218,6 +1226,30 @@ pub struct LlvmExprLower {
             || (ck == AstKind.member() && AstArena.nodeA(ast, callee) == 0)
     }
 
+    private fun resolveCrossFileCallHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, nameToken: u32
+    ) -> u64 {
+        if AstArena.nodeKind(ast, callee) != AstKind.member() { return 0 }
+        let recvPfx: u64 = LlvmExprLower.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0)
+        recvPfx != 0 ? SemaTable.qualHashFromPrefix(recvPfx, src, tokens, nameToken: nameToken) : 0
+    }
+
+    private fun resolveCalleeTarget(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ bst: Span<u32>,
+        callee: u32, nameToken: u32, mut out: Span<u32>
+    ) {
+        let ownerToken: u32 = LlvmExprLower.resolveCallOwner(src, tokens, ast, syms, lvars, bst, callee: callee)
+        let crossH: u64 = ownerToken == 0xFFFF_FFFF ? LlvmExprLower.resolveCrossFileCallHash(src, tokens, ast, extra, syms, lvars, bst, callee: callee, nameToken: nameToken) : 0
+        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, crossH != 0 ? crossH : SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken))
+        let useH: bool = crossH != 0 && symIdx != 0xFFFF_FFFF
+        out[0] = ownerToken
+        out[1] = symIdx
+        out[2] = useH ? (0xFFFE_0000 | ((crossH & 0xFFFF) as u32)) : ownerToken
+        out[3] = useH ? (((crossH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
+    }
+
     private fun lowerCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
@@ -1233,8 +1265,10 @@ pub struct LlvmExprLower {
         if ck == 1 { return LlvmExprLower.lowerCtorCall(src, tokens, ast, extra, syms, lvars, node, nameToken: nameToken, mut ir, mut bst, mut cpool) }
         if ck == 2 { return LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, extra[argumentOffset]), mut ir, mut bst, mut cpool) }
         if ck == 3 { return LlvmExprLower.lowerStackbuf(src, tokens, ast, extra, mtok: nameToken, argumentOffset: argumentOffset, mut ir, mut bst) }
-        let ownerToken: u32 = LlvmExprLower.resolveCallOwner(src, tokens, ast, syms, lvars, bst, callee: callee)
-        let symbolIndex: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken))
+        var tgt: Span<u32> = Span<u32>(stack: 4)
+        LlvmExprLower.resolveCalleeTarget(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, bst, callee: callee, nameToken: nameToken, mut tgt)
+        let ownerToken: u32 = tgt[0]
+        let symbolIndex: u32 = tgt[1]
         let rtk: u32 = symbolIndex == 0xFFFF_FFFF ? LlvmRtHeader.builtinRtKind(src, tokens, ownerToken: ownerToken, mtok: nameToken) : 0
         let specV: LlvmVal = LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, mut ir, mut bst, mut cpool)
         if specV.ty.id != 0 { return specV }
@@ -1258,7 +1292,7 @@ pub struct LlvmExprLower {
         }
         callMeta[5] = node
         let nArguments: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, mut callMeta, mut argumentRegisters, mut argumentTypes, mut ir, mut bst, mut cpool)
-        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: nameToken, argumentRegisters, argumentTypes, argc: nArguments, returnType: LlvmTy.fromIdentifier(returnIdentifier))
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: tgt[2], nameToken: tgt[3], argumentRegisters, argumentTypes, argc: nArguments, returnType: LlvmTy.fromIdentifier(returnIdentifier))
     }
 
     private fun pow10U64(_ e: u32) -> u64 {
