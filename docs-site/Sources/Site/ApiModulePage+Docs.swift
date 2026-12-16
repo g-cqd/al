@@ -23,6 +23,13 @@ extension ApiModulePage {
         return outLines.joined(separator: "\n")
     }
 
+    private func href(for target: ApiTarget) -> String {
+        if target.moduleSlug == module.slug {
+            return "#\(target.anchor)"
+        }
+        return "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
+    }
+
     private func resolveInlineWikiLinks(in line: String) -> String {
         var out = ""
         out.reserveCapacity(line.count + 32)
@@ -44,8 +51,7 @@ extension ApiModulePage {
                 if let close = line[startName...].range(of: "]]") {
                     let symName = String(line[startName ..< close.lowerBound])
                     if !symName.isEmpty, !symName.contains("`"), let target = api.symbolLookup[symName] {
-                        let href = "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
-                        out += "[`\(symName)`](\(href))"
+                        out += "[`\(symName)`](\(href(for: target)))"
                     } else if !symName.isEmpty, !symName.contains("`") {
                         out += "`\(symName)`"
                     } else {
@@ -85,10 +91,31 @@ extension ApiModulePage {
             }
             symbolParamsAndThrows(sym)
             for note in sym.doc.noteEntries {
-                renderProseBlock("**Note:** \(note)")
+                calloutBox(label: "Note", markdown: note, isWarning: false)
             }
             for warning in sym.doc.warningEntries {
-                renderProseBlock("**Warning:** \(warning)")
+                calloutBox(label: "Warning", markdown: warning, isWarning: true)
+            }
+        }
+    }
+
+    private func calloutBox(label: String, markdown: String, isWarning: Bool) -> HTMLFlow {
+        let resolved = resolveWikiLinks(markdown)
+        let rendered = MarkdownHTMLRenderer.render(
+            resolved,
+            siteHost: routeContext.siteHost,
+            assetsRoot: assetsRoot
+        )
+        let boxClasses: ClassList =
+            isWarning
+            ? [DocsTheme.docsCallout, DocsTheme.docsCalloutWarn]
+            : .class(DocsTheme.docsCallout)
+        return HTMLFlow {
+            aside(classes: boxClasses) {
+                span(label, classes: .class(DocsTheme.docsCalloutLabel))
+                div(classes: .class(DocsTheme.docsProse)) {
+                    rawHTML(rendered.html, markdownFallback: resolved)
+                }
             }
         }
     }
@@ -96,19 +123,21 @@ extension ApiModulePage {
     private func symbolParamsAndThrows(_ sym: ApiSymbol) -> HTMLFlow {
         HTMLFlow {
             if !sym.doc.params.isEmpty {
-                h4("Parameters")
-                ul {
-                    for param in sym.doc.params {
-                        let resolved = resolveWikiLinks(param.description)
-                        let descHTML = MarkdownHTMLRenderer.render(
-                            resolved,
-                            siteHost: routeContext.siteHost,
-                            assetsRoot: assetsRoot
-                        )
-                        li {
-                            code(param.name)
-                            " — "
-                            rawHTML(Self.stripOuterParagraph(descHTML.html), markdownFallback: resolved)
+                div(classes: .class(DocsTheme.docsProse)) {
+                    h4("Parameters")
+                    ul {
+                        for param in sym.doc.params {
+                            let resolved = resolveWikiLinks(param.description)
+                            let descHTML = MarkdownHTMLRenderer.render(
+                                resolved,
+                                siteHost: routeContext.siteHost,
+                                assetsRoot: assetsRoot
+                            )
+                            li {
+                                code(param.name)
+                                " — "
+                                rawHTML(Self.stripOuterParagraph(descHTML.html), markdownFallback: resolved)
+                            }
                         }
                     }
                 }
@@ -117,26 +146,26 @@ extension ApiModulePage {
                 renderProseBlock("**Returns:** \(ret)")
             }
             if !sym.doc.throwsEntries.isEmpty {
-                h4("Throws")
-                ul {
-                    for thr in sym.doc.throwsEntries {
-                        let resolved = resolveWikiLinks(thr.description)
-                        let thrHTML = MarkdownHTMLRenderer.render(
-                            resolved,
-                            siteHost: routeContext.siteHost,
-                            assetsRoot: assetsRoot
-                        )
-                        li {
-                            if let target = api.symbolLookup[thr.typeName] {
-                                let href =
-                                    "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
-                                a(href: href) { code(thr.typeName) }
-                            } else {
-                                code(thr.typeName)
-                            }
-                            if !thr.description.isEmpty {
-                                " — "
-                                rawHTML(Self.stripOuterParagraph(thrHTML.html), markdownFallback: resolved)
+                div(classes: .class(DocsTheme.docsProse)) {
+                    h4("Throws")
+                    ul {
+                        for thr in sym.doc.throwsEntries {
+                            let resolved = resolveWikiLinks(thr.description)
+                            let thrHTML = MarkdownHTMLRenderer.render(
+                                resolved,
+                                siteHost: routeContext.siteHost,
+                                assetsRoot: assetsRoot
+                            )
+                            li {
+                                if let target = api.symbolLookup[thr.typeName] {
+                                    a(href: href(for: target)) { code(thr.typeName) }
+                                } else {
+                                    code(thr.typeName)
+                                }
+                                if !thr.description.isEmpty {
+                                    " — "
+                                    rawHTML(Self.stripOuterParagraph(thrHTML.html), markdownFallback: resolved)
+                                }
                             }
                         }
                     }
@@ -158,32 +187,37 @@ extension ApiModulePage {
     func symbolMembersAndLinks(_ sym: ApiSymbol) -> HTMLFlow {
         HTMLFlow {
             if !sym.members.isEmpty {
-                h4("Members")
-                table(classes: .class(DocsTheme.docsMemberTable)) {
-                    thead {
-                        tr {
-                            th { "Kind" }
-                            th { "Declaration" }
-                            th { "Summary" }
-                        }
-                    }
-                    tbody {
-                        for m in sym.members {
-                            tr {
-                                td { m.kind }
-                                td { code(m.signature) }
-                                td {
-                                    if let sum = m.summary, !sum.isEmpty {
-                                        let resolved = resolveWikiLinks(sum)
-                                        let html = MarkdownHTMLRenderer.render(
-                                            resolved,
-                                            siteHost: routeContext.siteHost,
-                                            assetsRoot: assetsRoot
-                                        )
-                                        rawHTML(html.html, markdownFallback: resolved)
-                                    } else {
-                                        "—"
-                                    }
+                div(classes: .class(DocsTheme.docsProse)) {
+                    h4("Members (\(sym.members.count))")
+                }
+                Table(
+                    headers: ["Kind", "Declaration", "Summary"],
+                    overflow: .scroll,
+                    density: .compact,
+                    scrollLabel: "\(sym.qualifiedName) members"
+                ) {
+                    for m in sym.members {
+                        TableRow {
+                            TableCell {
+                                span(m.kind, classes: .class(DocsTheme.docsBadge))
+                            }
+                            TableCell {
+                                rawHTML(
+                                    AlCodeHighlight.codeHTML(for: m.signature),
+                                    markdownFallback: m.signature
+                                )
+                            }
+                            TableCell {
+                                if let sum = m.summary, !sum.isEmpty {
+                                    let resolved = resolveWikiLinks(sum)
+                                    let html = MarkdownHTMLRenderer.render(
+                                        resolved,
+                                        siteHost: routeContext.siteHost,
+                                        assetsRoot: assetsRoot
+                                    )
+                                    rawHTML(Self.stripOuterParagraph(html.html), markdownFallback: resolved)
+                                } else {
+                                    "—"
                                 }
                             }
                         }
@@ -195,8 +229,7 @@ extension ApiModulePage {
                     span("See also:", classes: .class(DocsTheme.docsCardMeta))
                     for name in sym.doc.seeAlso {
                         if let target = api.symbolLookup[name] {
-                            let href = "\(routeContext.href(ApiModuleRoute(slug: target.moduleSlug)))#\(target.anchor)"
-                            a(name, href: href, classes: .class(DocsTheme.docsBadge))
+                            a(name, href: href(for: target), classes: .class(DocsTheme.docsBadge))
                         } else {
                             span(name, classes: .class(DocsTheme.docsBadge))
                         }

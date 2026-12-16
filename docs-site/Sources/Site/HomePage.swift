@@ -7,15 +7,18 @@ struct HomePage: Page {
 
     private static let heroSnippet = """
         ```al
-        proven mod app.math
+        mod app.pacer
 
-        /// Full 64 x 64 -> 128-bit product; formally verified overflow-free.
-        pub fun mulWide(_ a: u64, _ b: u64) -> u128
+        use al.std.math.float_math
+
+        /// Zero-allocation ProMotion VRR frame interval; verified overflow-free.
+        pub fun frameBudgetMs(_ refreshHz: f32) -> f32
         spec {
-            effects no_alloc, no_recursion
-            ensures result == (a as u128) * (b as u128)
+            requires refreshHz >= 24.0 && refreshHz <= 240.0
+            effects none
         } {
-            (a as u128) * (b as u128)
+            let clamped: f32 = FloatMath.clamp(refreshHz, lower: 24.0, upper: 240.0)
+            1000.0 / clamped
         }
         ```
         """
@@ -32,10 +35,10 @@ struct HomePage: Page {
         let categories = api.groupedCategories
         DocsLayout(showSidebar: false) {
             section(classes: .class(DocsTheme.docsHero)) {
-                span("Compiled · Formally Verified · Native & WebAssembly", classes: .class(DocsTheme.docsEyebrow))
+                span("Compiled · Formally Verified · Zero-Allocation", classes: .class(DocsTheme.docsEyebrow))
                 h1("al")
                 p(
-                    "A compiled systems language with built-in FormalSAT/IC3 verification, zero-allocation spans, hardware SIMD & constant-time crypto, and single-source documentation generated directly from code."
+                    "A compiled systems language with built-in FormalSAT/IC3 verification, deterministic linear ownership, hardware SIMD & constant-time crypto, and single-source documentation verified directly against code."
                 )
                 .class(DocsTheme.docsLede)
                 div(classes: .class(DocsTheme.docsHeroActions)) {
@@ -70,18 +73,21 @@ struct HomePage: Page {
             }
 
             section(classes: .class(DocsTheme.docsSection)) {
-                h2("Standard Library Areas (\(categories.count))")
+                h2("Standard Library Architecture (\(categories.count) Domains)")
+                p(
+                    "Organized into \(categories.count) focused domains with 100% public doc coverage, cross-target verification, and runnable doc examples."
+                )
+                .class(DocsTheme.docsSectionLead)
                 div(classes: .class(DocsTheme.docsGrid)) {
                     let apiHref = routeContext.href(ApiIndexPage.self)
                     for group in categories {
                         a(href: "\(apiHref)#\(group.anchorID)", classes: .class(DocsTheme.docsCard)) {
-                            span("\(group.modules.count) modules", classes: .class(DocsTheme.docsCardEyebrow))
-                            span(group.title, classes: .class(DocsTheme.docsCardTitle))
-                            span(
-                                group.modules.prefix(4).map(\.shortName).joined(separator: ", "),
-                                classes: .class(DocsTheme.docsCardSummary)
-                            )
-                            let exSuffix = group.docExampleCount > 0 ? " · \(group.docExampleCount) examples" : ""
+                            span(classes: .class(DocsTheme.docsCardHead)) {
+                                span(group.title, classes: .class(DocsTheme.docsCardTitle))
+                                span("\(group.modules.count) mod", classes: .class(DocsTheme.docsBadge))
+                            }
+                            span(group.description, classes: .class(DocsTheme.docsCardSummary))
+                            let exSuffix = group.docExampleCount > 0 ? " · \(group.docExampleCount) ex" : ""
                             span(
                                 "\(group.symbolCount) public symbols\(exSuffix)",
                                 classes: .class(DocsTheme.docsCardMeta)

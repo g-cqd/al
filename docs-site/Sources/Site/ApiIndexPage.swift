@@ -19,7 +19,7 @@ struct ApiIndexPage: Page {
                 span("Standard Library & Compiler Intrinsics", classes: .class(DocsTheme.docsEyebrow))
                 h1("API Reference")
                 p(
-                    "\(api.modules.count) modules · \(api.totalPublicSymbols) public symbols · \(api.provenSymbols) formally proven · \(api.totalDocExamples) verified runnable examples."
+                    "\(api.modules.count) modules across \(categories.count) domains · \(api.totalPublicSymbols) documented public APIs · \(api.provenSymbols) formally proven · \(api.totalDocExamples) verified runnable examples."
                 )
                 .class(DocsTheme.docsLede)
                 div(classes: .class(DocsTheme.docsMetaRow)) {
@@ -36,17 +36,25 @@ struct ApiIndexPage: Page {
             for group in categories {
                 section(id: group.anchorID, classes: .class(DocsTheme.docsSection)) {
                     h2("\(group.title) (\(group.modules.count))")
+                    p(group.description).class(DocsTheme.docsSectionLead)
                     div(classes: .class(DocsTheme.docsGrid)) {
                         for mod in group.modules {
                             SiteLink(to: ApiModuleRoute(slug: mod.slug), classes: .class(DocsTheme.docsCard)) {
-                                span(mod.policy, classes: .class(DocsTheme.docsCardEyebrow))
-                                span(mod.shortName, classes: .class(DocsTheme.docsCardTitle))
+                                span(classes: .class(DocsTheme.docsCardHead)) {
+                                    span(mod.leafName(inArea: group.key), classes: .class(DocsTheme.docsCardTitle))
+                                    span(
+                                        mod.policy,
+                                        classes: mod.policy == "proven" || mod.policy == "sealed"
+                                            ? [DocsTheme.docsBadge, DocsTheme.docsBadgeProven]
+                                            : .class(DocsTheme.docsBadge)
+                                    )
+                                }
                                 if !mod.plainSummary.isEmpty {
                                     span(mod.plainSummary, classes: .class(DocsTheme.docsCardSummary))
                                 }
                                 let exSuffix = mod.docExampleCount > 0 ? " · \(mod.docExampleCount) ex" : ""
                                 span(
-                                    "\(mod.publicSymbols.count) symbols\(exSuffix) · std/\(mod.relativeFile)",
+                                    "\(mod.publicSymbols.count) symbols\(exSuffix)",
                                     classes: .class(DocsTheme.docsCardMeta)
                                 )
                             }

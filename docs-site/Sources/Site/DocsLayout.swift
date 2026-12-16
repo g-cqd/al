@@ -8,6 +8,7 @@ struct DocsHeader: View {
                     span("al", classes: .class(DocsTheme.docsMonogram)).ariaHidden(true)
                     span("al language")
                 }
+                span("std", classes: .class(DocsTheme.docsVersion))
             }
             nav {
                 SiteNavLink(to: ApiIndexPage.self) { "API Reference" }
@@ -23,9 +24,11 @@ struct DocsSidebar: View {
     @Environment(\.route) private var route
     @Store(ApiIndexStore.self) private var api
 
+    let activeAreaKey: String?
     let asLandmark: Bool
 
-    init(asLandmark: Bool = true) {
+    init(activeAreaKey: String? = nil, asLandmark: Bool = true) {
+        self.activeAreaKey = activeAreaKey
         self.asLandmark = asLandmark
     }
 
@@ -43,9 +46,10 @@ struct DocsSidebar: View {
     }
 
     private var sidebarGroups: HTMLFlow {
-        HTMLFlow {
+        let resolvedOpenArea = activeAreaKey?.lowercased()
+        return HTMLFlow {
             div(classes: .class(DocsTheme.docsSideGroup)) {
-                p("API Reference").class(DocsTheme.docsSideLabel)
+                p("Overview").class(DocsTheme.docsSideLabel)
                 ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
                     li {
                         SiteNavLink(
@@ -63,21 +67,33 @@ struct DocsSidebar: View {
                     }
                 }
             }
+            p("Standard Library").class(DocsTheme.docsSideLabel)
             for group in api.groupedCategories {
-                div(classes: .class(DocsTheme.docsSideGroup)) {
-                    p(group.title).class(DocsTheme.docsSideLabel)
+                let isOpen =
+                    resolvedOpenArea == group.key
+                    || group.modules.contains(where: { route.isActive(ApiModuleRoute(slug: $0.slug)) })
+                DisclosureGroup(
+                    isExpanded: isOpen,
+                    group: asLandmark ? "std-domains" : "std-domains-drawer",
+                    classes: .class(DocsTheme.docsSideDisclosure),
+                    summaryClasses: .class(DocsTheme.docsSideSummary)
+                ) {
                     ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
                         for mod in group.modules {
                             let target = ApiModuleRoute(slug: mod.slug)
                             let active = route.isActive(target)
                             li {
                                 a(href: route.href(target), classes: .class(DocsTheme.docsSideLink)) {
-                                    mod.shortName
+                                    mod.leafName(inArea: group.key)
                                 }
+                                .ariaLabel("Module \(mod.shortName)")
                                 .ariaCurrent(active ? .page : nil)
                             }
                         }
                     }
+                } label: {
+                    span(group.title)
+                    span("\(group.modules.count)", classes: .class(DocsTheme.docsSideCount))
                 }
             }
         }
@@ -94,7 +110,7 @@ struct DocsFooter: View {
                 a("GitHub", href: AlSiteURLs.repository)
             }
             div(classes: .class(DocsTheme.docsFooterMeta)) {
-                span("al · Generated directly from std/ doc comments via al doc + Esperluette")
+                span("al · Single-source documentation generated from std/ via al doc + Esperluette")
             }
         }
     }
@@ -102,32 +118,52 @@ struct DocsFooter: View {
 
 struct DocsLayout: View {
     let showSidebar: Bool
+    let activeAreaKey: String?
+    let headings: [MarkdownHeading]
     let content: HTMLFlow
 
-    init(showSidebar: Bool = true, @HTMLFlowBuilder content: () -> [HTMLTreeEntry]) {
+    init(
+        showSidebar: Bool = true,
+        activeAreaKey: String? = nil,
+        headings: [MarkdownHeading] = [],
+        @HTMLFlowBuilder content: () -> [HTMLTreeEntry]
+    ) {
         self.showSidebar = showSidebar
+        self.activeAreaKey = activeAreaKey
+        self.headings = headings
         self.content = HTMLFlow(content())
     }
 
     var body: some View {
+        let tocItems = headings.filter { $0.level == 2 || $0.level == 3 }
         SiteShell(stickyHeader: true) {
             DocsHeader()
         } content: {
             if showSidebar {
                 div(classes: .class(DocsTheme.docsWorkspace)) {
                     aside(classes: .class(DocsTheme.docsSidebar)) {
-                        DocsSidebar()
+                        DocsSidebar(activeAreaKey: activeAreaKey)
                     }
                     .ariaLabel("Modules")
                     div(classes: .class(DocsTheme.docsCenter)) {
-                        details(classes: .class(DocsTheme.docsDrawer)) {
-                            summary { "Browse Standard Library Modules" }
-                            DocsSidebar(asLandmark: false)
+                        DisclosureGroup("Browse Standard Library Modules", classes: .class(DocsTheme.docsDrawer)) {
+                            DocsSidebar(activeAreaKey: activeAreaKey, asLandmark: false)
+                        }
+                        if !tocItems.isEmpty {
+                            DisclosureGroup("On this page", classes: .class(DocsTheme.docsTocDrawer)) {
+                                DocsTOC(headings: tocItems, asLandmark: false)
+                            }
                         }
                         div(classes: .class(DocsTheme.docsMain)) {
                             content
                             DocsFooter()
                         }
+                    }
+                    if !tocItems.isEmpty {
+                        aside(classes: .class(DocsTheme.docsTocRail)) {
+                            DocsTOC(headings: tocItems)
+                        }
+                        .ariaLabel("On this page")
                     }
                 }
             } else {

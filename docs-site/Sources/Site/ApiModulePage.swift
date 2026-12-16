@@ -33,11 +33,35 @@ struct ApiModulePage: DynamicPage {
         }
 
         let uniqueAnchors = Self.makeUniqueAnchors(publicSyms)
+        let tocHeadings = Self.buildTOCHeadings(
+            hasImports: !module.imports.isEmpty,
+            types: types,
+            constants: constants,
+            callables: callables,
+            others: others,
+            anchors: uniqueAnchors
+        )
+        let areaTitle = ApiModule.displayTitle(forArea: module.areaKey)
+        let apiHref = routeContext.href(ApiIndexPage.self)
+        let neighbors = api.adjacentModules(for: module.slug)
 
-        DocsLayout(showSidebar: true) {
+        DocsLayout(showSidebar: true, activeAreaKey: module.areaKey, headings: tocHeadings) {
+            nav(classes: .class(DocsTheme.docsCrumbs)) {
+                ol(classes: .class(ThemeClasses.plainList)) {
+                    li { SiteLink(to: ApiIndexPage.self) { "API Reference" } }
+                    li { a(areaTitle, href: "\(apiHref)#area-\(module.areaKey)") }
+                    li { span(module.leafName(inArea: module.areaKey)) }
+                }
+            }
+            .ariaLabel("Breadcrumb")
+
             div(classes: .class(DocsTheme.docsPageHead)) {
-                span(ApiModule.displayTitle(forArea: module.areaKey), classes: .class(DocsTheme.docsEyebrow))
-                h1(module.name)
+                span("\(areaTitle) · std/\(module.relativeFile)", classes: .class(DocsTheme.docsEyebrow))
+                h1(module.leafName(inArea: module.areaKey))
+                let importDecl = "use \(module.name)"
+                div(classes: .class(DocsTheme.docsImportStrip)) {
+                    rawHTML(AlCodeHighlight.preHTML(for: importDecl), markdownFallback: "```al\n\(importDecl)\n```")
+                }
                 if !module.summary.isEmpty {
                     let resolved = resolveWikiLinks(module.summary)
                     let ledeHTML = MarkdownHTMLRenderer.render(
@@ -56,7 +80,6 @@ struct ApiModulePage: DynamicPage {
                             ? [DocsTheme.docsBadge, DocsTheme.docsBadgeProven]
                             : .class(DocsTheme.docsBadge)
                     )
-                    span("std/\(module.relativeFile)", classes: .class(DocsTheme.docsBadge))
                     span("\(publicSyms.count) public symbols", classes: .class(DocsTheme.docsBadge))
                     if module.docExampleCount > 0 {
                         span(
@@ -65,35 +88,10 @@ struct ApiModulePage: DynamicPage {
                         )
                     }
                 }
-                if publicSyms.count >= 4 {
-                    div(classes: .class(DocsTheme.docsMetaRow)) {
-                        span("Jump to:", classes: .class(DocsTheme.docsCardMeta))
-                        if !types.isEmpty {
-                            a("Types (\(types.count))", href: "#sec-types", classes: .class(DocsTheme.docsBadge))
-                        }
-                        if !constants.isEmpty {
-                            a(
-                                "Constants (\(constants.count))",
-                                href: "#sec-constants",
-                                classes: .class(DocsTheme.docsBadge)
-                            )
-                        }
-                        if !callables.isEmpty {
-                            a(
-                                "Functions & Methods (\(callables.count))",
-                                href: "#sec-callables",
-                                classes: .class(DocsTheme.docsBadge)
-                            )
-                        }
-                        if !others.isEmpty {
-                            a("Other (\(others.count))", href: "#sec-others", classes: .class(DocsTheme.docsBadge))
-                        }
-                    }
-                }
             }
 
             if !module.imports.isEmpty {
-                section(classes: .class(DocsTheme.docsSection)) {
+                section(id: "sec-imports", classes: .class(DocsTheme.docsSection)) {
                     h2("Imports")
                     div(classes: .class(DocsTheme.docsMetaRow)) {
                         for imp in module.imports {
@@ -127,7 +125,34 @@ struct ApiModulePage: DynamicPage {
             if !others.isEmpty {
                 symbolSection(id: "sec-others", title: "Other Declarations", symbols: others, anchors: uniqueAnchors)
             }
+
+            if neighbors.previous != nil || neighbors.next != nil {
+                nav(classes: .class(DocsTheme.docsPager)) {
+                    if let prev = neighbors.previous {
+                        SiteLink(to: ApiModuleRoute(slug: prev.slug), classes: .class(DocsTheme.docsPagerCard)) {
+                            span("← Previous", classes: .class(DocsTheme.docsPagerLabel))
+                            span(prev.shortName, classes: .class(DocsTheme.docsPagerTitle))
+                        }
+                    } else {
+                        div {}
+                    }
+                    if let next = neighbors.next {
+                        SiteLink(
+                            to: ApiModuleRoute(slug: next.slug),
+                            classes: [DocsTheme.docsPagerCard, DocsTheme.docsPagerNext]
+                        ) {
+                            span("Next →", classes: .class(DocsTheme.docsPagerLabel))
+                            span(next.shortName, classes: .class(DocsTheme.docsPagerTitle))
+                        }
+                    }
+                }
+                .ariaLabel("Adjacent modules")
+            }
         }
+    }
+
+    private static func anchorKey(for sym: ApiSymbol) -> String {
+        "\(sym.id)#\(sym.line)#\(sym.signature)"
     }
 
     private static func makeUniqueAnchors(_ symbols: [ApiSymbol]) -> [String: String] {
@@ -136,10 +161,60 @@ struct ApiModulePage: DynamicPage {
         for sym in symbols {
             let count = seen[sym.anchor, default: 0] + 1
             seen[sym.anchor] = count
-            let key = "\(sym.id)#\(sym.line)#\(sym.signature)"
-            out[key] = count == 1 ? sym.anchor : "\(sym.anchor)-\(count)"
+            out[anchorKey(for: sym)] = count == 1 ? sym.anchor : "\(sym.anchor)-\(count)"
         }
         return out
+    }
+
+    private static func buildTOCHeadings(
+        hasImports: Bool,
+        types: [ApiSymbol],
+        constants: [ApiSymbol],
+        callables: [ApiSymbol],
+        others: [ApiSymbol],
+        anchors: [String: String]
+    ) -> [MarkdownHeading] {
+        var items: [MarkdownHeading] = []
+        var seenTitles: Set<String> = []
+        if hasImports {
+            items.append(MarkdownHeading(level: 2, title: "Imports", id: "sec-imports"))
+        }
+        if !types.isEmpty {
+            items.append(MarkdownHeading(level: 2, title: "Types (\(types.count))", id: "sec-types"))
+            for sym in types where seenTitles.insert(sym.qualifiedName.lowercased()).inserted {
+                items.append(
+                    MarkdownHeading(
+                        level: 3,
+                        title: sym.qualifiedName,
+                        id: anchors[anchorKey(for: sym)] ?? sym.anchor
+                    )
+                )
+            }
+        }
+        if !constants.isEmpty {
+            items.append(MarkdownHeading(level: 2, title: "Constants (\(constants.count))", id: "sec-constants"))
+        }
+        if !callables.isEmpty {
+            items.append(
+                MarkdownHeading(level: 2, title: "Functions & Methods (\(callables.count))", id: "sec-callables")
+            )
+            var shown = 0
+            for sym in callables where shown < 16 {
+                guard seenTitles.insert(sym.qualifiedName.lowercased()).inserted else { continue }
+                shown += 1
+                items.append(
+                    MarkdownHeading(
+                        level: 3,
+                        title: sym.qualifiedName,
+                        id: anchors[anchorKey(for: sym)] ?? sym.anchor
+                    )
+                )
+            }
+        }
+        if !others.isEmpty {
+            items.append(MarkdownHeading(level: 2, title: "Other Declarations (\(others.count))", id: "sec-others"))
+        }
+        return items
     }
 
     private func symbolSection(
@@ -151,8 +226,7 @@ struct ApiModulePage: DynamicPage {
         section(id: sectionID, classes: .class(DocsTheme.docsSection)) {
             h2(title)
             for sym in symbols {
-                let key = "\(sym.id)#\(sym.line)#\(sym.signature)"
-                symbolCard(sym, elementID: anchors[key] ?? sym.anchor)
+                symbolCard(sym, elementID: anchors[Self.anchorKey(for: sym)] ?? sym.anchor)
             }
         }
     }
@@ -162,15 +236,24 @@ struct ApiModulePage: DynamicPage {
             div(classes: .class(DocsTheme.docsSymbolHead)) {
                 h3(sym.qualifiedName)
                 div(classes: .class(DocsTheme.docsMetaRow)) {
-                    span(sym.kind, classes: .class(DocsTheme.docsBadge))
+                    span(sym.kind, classes: [DocsTheme.docsBadge, DocsTheme.docsBadgeKind])
                     if let proof = sym.proofStatus {
                         span(proof, classes: [DocsTheme.docsBadge, DocsTheme.docsBadgeProven])
                     }
                     span("L\(sym.line)", classes: .class(DocsTheme.docsBadge))
                 }
             }
-            pre(classes: .class(DocsTheme.docsSymbolSig)) { code(sym.signature) }
-            if let spec = sym.specSummary { p("spec: \(spec)").class(DocsTheme.docsCardMeta) }
+            div(classes: .class(DocsTheme.docsSymbolSig)) {
+                rawHTML(AlCodeHighlight.preHTML(for: sym.signature), markdownFallback: "```al\n\(sym.signature)\n```")
+            }
+            if let spec = sym.specSummary {
+                div(classes: .class(DocsTheme.docsSpecLine)) {
+                    rawHTML(
+                        AlCodeHighlight.codeHTML(for: "spec { \(spec) }"),
+                        markdownFallback: "spec { \(spec) }"
+                    )
+                }
+            }
             symbolDocBody(sym)
             symbolMembersAndLinks(sym)
         }

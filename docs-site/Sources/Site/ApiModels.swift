@@ -1,6 +1,20 @@
 internal import Esperluette
 internal import Foundation
 
+enum AlCodeHighlight {
+    static func codeHTML(for source: String) -> String {
+        var writer = HTMLWriter(capacity: max(64, source.utf8.count * 2 + 32))
+        writer.appendRaw("<code class=\"language-al\">")
+        CodeHighlighter.highlight(source, infoString: "al", into: &writer)
+        writer.appendRaw("</code>")
+        return writer.string
+    }
+
+    static func preHTML(for source: String) -> String {
+        "<pre>\(codeHTML(for: source))</pre>"
+    }
+}
+
 struct ApiDocParam: Sendable, Decodable {
     let name: String
     let description: String
@@ -110,6 +124,14 @@ struct ApiModule: Sendable, Decodable {
         return category.lowercased()
     }
 
+    func leafName(inArea area: String) -> String {
+        let prefix = "\(area.lowercased())."
+        if shortName.hasPrefix(prefix) {
+            return String(shortName.dropFirst(prefix.count)).replacingOccurrences(of: ".", with: "/")
+        }
+        return shortName.replacingOccurrences(of: ".", with: "/")
+    }
+
     var docExampleCount: Int {
         publicSymbols.reduce(0) { $0 + $1.doc.docExampleCount }
     }
@@ -144,11 +166,36 @@ struct ApiModule: Sendable, Decodable {
             default: key.capitalized
         }
     }
+
+    static func description(forArea key: String) -> String {
+        switch key.lowercased() {
+            case "core": "Linear arenas, spans, checked arithmetic, errors, and zero-copy byte primitives."
+            case "collections": "Cache-friendly vectors, Swiss-table maps, ring buffers, and bitsets."
+            case "concurrency": "Structured TaskGroup concurrency, actors, atomics, mutexes, and channels."
+            case "crypto": "Constant-time AEAD, SHA/BLAKE3 digests, Argon2, ML-KEM, and obfuscation."
+            case "graphics":
+                "TrueType/variable font rasterization, OKLab color science, Metal/CPU surfaces, and vector outlines."
+            case "http": "Pure-al HTTP/1.1, HTTP/2, HTTP/3, HPACK/QPACK, and server routing."
+            case "intrinsics": "Compiler-backed SIMD, atomic, memory, and target capability intrinsics."
+            case "io": "Buffered streams, file descriptors, mmap views, and path utilities."
+            case "math": "Sanitized floating-point math, geometry, matrices, and SIMD linear algebra."
+            case "net": "TCP/UDP sockets, IP addresses, TLS 1.3 handshake, and QUIC transport."
+            case "platform": "Image-verified Objective-C runtime bridges, Metal GPU devices, and OS capabilities."
+            case "reactive": "Fine-grained signals, computed bindings, and deterministic undo history."
+            case "testing": "Assertions, property checks, and structured async task spies."
+            case "text": "SIMD UTF-8/Base64/JSON codecs, HTML sanitization, and markup parsers."
+            case "time": "Monotonic clocks, civil calendars, durations, and RFC 3339 formatting."
+            case "ui":
+                "SwiftUI-like declarative DSL, ProMotion springs, symbol morphs, accessibility, and native windows."
+            default: "Standard library modules in \(key)."
+        }
+    }
 }
 
 struct ApiCategoryGroup: Sendable {
     let key: String
     let title: String
+    let description: String
     let modules: [ApiModule]
 
     var anchorID: String { "area-\(key)" }
@@ -200,9 +247,18 @@ struct ApiGraph: Sendable, Decodable {
                 return ApiCategoryGroup(
                     key: key,
                     title: ApiModule.displayTitle(forArea: key),
+                    description: ApiModule.description(forArea: key),
                     modules: sortedMods
                 )
             }
+    }
+
+    func adjacentModules(for slug: String) -> (previous: ApiModule?, next: ApiModule?) {
+        let ordered = groupedCategories.flatMap(\.modules)
+        guard let idx = ordered.firstIndex(where: { $0.slug == slug }) else { return (nil, nil) }
+        let prev = idx > 0 ? ordered[idx - 1] : nil
+        let next = idx + 1 < ordered.count ? ordered[idx + 1] : nil
+        return (prev, next)
     }
 }
 

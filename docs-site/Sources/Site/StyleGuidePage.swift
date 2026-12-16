@@ -20,10 +20,14 @@ struct StyleGuidePage: Page {
             siteHost: routeContext.siteHost,
             assetsRoot: assetsRoot
         )
-        DocsLayout(showSidebar: true) {
+        DocsLayout(showSidebar: true, headings: rendered.headings) {
             div(classes: .class(DocsTheme.docsPageHead)) {
                 span("Conventions & Linting", classes: .class(DocsTheme.docsEyebrow))
                 h1("al Style Guide")
+                p(
+                    "Official formatting, naming, ownership, verification, and documentation conventions enforced by al lint and al doc."
+                )
+                .class(DocsTheme.docsLede)
             }
             article(classes: .class(DocsTheme.docsProse)) {
                 rawHTML(rendered.html, markdownFallback: stripped)

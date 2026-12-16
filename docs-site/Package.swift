@@ -6,7 +6,7 @@ func esperluetteDependency() -> Package.Dependency {
     if let local = Context.environment["ESPERLUETTE_LOCAL_PATH"], !local.isEmpty {
         return .package(name: "Esperluette", path: local)
     }
-    return .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.10.1")
+    return .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.11.0")
 }
 
 let package = Package(
