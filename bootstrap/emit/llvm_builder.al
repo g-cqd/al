@@ -226,15 +226,16 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: LlvmTy.i64())
     }
 
-    /// Computes element pointer `&span[idx]` (`LlvmTy.ptr_ty()`) with strict `i64` index coercion.
+    /// Computes element pointer `&span[idx]` (`LlvmTy.ptr_ty()`) with strict `i64` index coercion and bounds-check trap.
     pub fun spanElementPointer(mut ir: Span<u64>, mut bst: Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
         let elementType: LlvmTy = LlvmTy.spanElement(span.ty)
         if LlvmTy.isEquals(elementType, LlvmTy.voidType()) && bst.count >= 5 { bst[4] = bst[4] +% 1 }
         let idx64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, idx, to: LlvmTy.i64())
+        let spLen: LlvmVal = LlvmBuilder.spanLength(mut ir, mut bst, span)
         let baseP: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
         LlvmBuilder.push(mut ir, mut bst, LlvmOp.extractValue(), LlvmTy.pointerType(), dst: baseP, lhs: span.reg, rhs: 0, aux: 0)
         let gep: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
-        LlvmBuilder.push(mut ir, mut bst, LlvmOp.gep(), elementType, dst: gep, lhs: baseP, rhs: idx64.reg, aux: 0)
+        LlvmBuilder.push(mut ir, mut bst, LlvmOp.gep(), elementType, dst: gep, lhs: baseP, rhs: idx64.reg, aux: spLen.reg as u64)
         LlvmVal(reg: gep, ty: LlvmTy.pointerType())
     }
 

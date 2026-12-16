@@ -85,23 +85,19 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.writeRecord(w0e, w1e, 0, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)
     }
 
-    private fun isInitLabelPresent(_ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> bool {
-        if lblTok == 0xFFFF_FFFF || (lblTok as usize) >= tokens.count { return false }
-        let lt: u64 = tokens[lblTok as usize]
-        let lo: usize = tokenOffset(lt)
-        !(tokenLength(lt) == 1 && lo < src.count && src[lo] == 95)
-    }
-
     private fun emitFunNameToken(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, pOffset: usize, pCount: usize) -> u32 {
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let opCode: u32 = (fAux >> 5) & 7
         if opCode != 0 { return 0xFFFF_FF90 +% opCode }
         if (fAux & 16) != 0 && pCount < 16 {
             let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
-            if LlvmBinEmit.isInitLabelPresent(src, tokens, lblTok: lblTok) { return 0xFFFF_FF70 +% (pCount as u32) }
-            return 0xFFFF_FF80 +% (pCount as u32)
+            return SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)
         }
         AstArena.nodeToken(ast, functionNode)
+    }
+
+    private fun packFnFlags(_ ast: Span<u32>, functionNode: u32, ownerToken: u32) -> u32 {
+        (ownerToken != 0xFFFF_FFFF ? 1 : 0) | ((AstArena.nodeAux(ast, functionNode) & 128) != 0 ? 8 : 0)
     }
 
     private fun packOneFunction(
@@ -141,7 +137,7 @@ pub struct LlvmBinEmit {
         LlvmBinEmit.flushMeta(bst, mut cur)
 
         let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
-        let w0: u64 = LlvmBinEmit.packHeader(flags: ownerToken != 0xFFFF_FFFF ? 1 : 0, returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
+        let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
         let w1: u64 = (ownerToken as u64) | ((emitNameTok as u64) << 32)
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
         LlvmBinEmit.writeRecord(w0, w1, w2, packedLo, packedHi, ir, cpool, mut binaryOutput, mut cur)

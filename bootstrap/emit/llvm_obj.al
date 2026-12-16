@@ -377,11 +377,14 @@ pub struct LlvmObjOps {
         }
         if (fAux & 16) != 0 && pCount < 16 {
             let lblTok: u32 = (pCount > 0 && pOffset < extra.count) ? AstArena.nodeB(ast, extra[pOffset]) : 0xFFFF_FFFF
-            let isLbl: bool = lblTok != 0xFFFF_FFFF && (lblTok as usize) < tokens.count
-                && !(tokenLength(tokens[lblTok as usize]) == 1 && tokenOffset(tokens[lblTok as usize]) < src.count && src[tokenOffset(tokens[lblTok as usize])] == 95)
+            let st: u32 = SemaTable.initSynthToken(src, tokens, pCount: pCount as u32, firstLabelTok: lblTok)
             C11Buf.putW(mut out, mut cur, 0x5F74696E69, len: 5)
-            if isLbl { C11Buf.putB(mut out, mut cur, 108) }
-            C11Buf.putU32(mut out, mut cur, pCount as u32)
+            if st >= 0xFFFF_E000 && st <= 0xFFFF_EFFF {
+                C11Buf.putB(mut out, mut cur, 104)
+                C11Buf.putU32(mut out, mut cur, st & 0x0FFF)
+            } else {
+                C11Buf.putU32(mut out, mut cur, pCount as u32)
+            }
             return
         }
         C11Buf.putToken(src, tokens, AstArena.nodeToken(ast, functionNode), mut out, mut cur)

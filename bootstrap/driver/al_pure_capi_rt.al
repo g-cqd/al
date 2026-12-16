@@ -111,13 +111,14 @@ pub struct PureCapiRt {
         api[87] = PureCapiRt.sym(lib, "LLVMBuildFPToUI")
         api[88] = PureCapiRt.sym(lib, "LLVMBuildSIToFP")
         api[89] = PureCapiRt.sym(lib, "LLVMBuildUIToFP")
+        api[90] = PureCapiRt.sym(lib, "LLVMConstInlineAsm")
     }
 
-    /// Loads all 90 LLVM C-API symbols from `lib` into `api[0..90]`. Returns `false` if any is missing.
+    /// Loads all 91 LLVM C-API symbols from `lib` into `api[0..91]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..90 { if api[i] == 0 { return false } }
+        for i in 0..91 { if api[i] == 0 { return false } }
         true
     }
 
@@ -141,10 +142,10 @@ pub struct PureCapiRt {
         (id >= 1 && id <= 5) || id == 14 || id == 15 || id == 16 || id == 17
     }
 
-    /// Attaches `nounwind`, `willreturn`, and scalar `noundef` attributes to a declared pure-`al` function.
-    pub fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, retId: u32, pLim: usize, w3: u64, w4: u64) {
+    /// Attaches `nounwind`, conditional `willreturn` (suppressed when `flags & 8` = `effects div`), and scalar `noundef`.
+    pub fun attachFnAttrs(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, flags: u32, retId: u32, pLim: usize, w3: u64, w4: u64) {
         let _sa: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        let _sw: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20])
+        if (flags & 8) == 0 { let _sw: u64 = PureCapiRt.c3(api[9], fnVal, 0xFFFF_FFFF, ct[20]) }
         if PureCapiRt.isScalarNoundef(retId) { let _sr: u64 = PureCapiRt.c3(api[9], fnVal, 0, ct[21]) }
         for pi in 0..pLim {
             let tid: u32 = pi < 8 ? (((w3 >> ((pi *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((pi -% 8) *% 8) as u64)) & 0xFF) as u32)
@@ -387,34 +388,78 @@ pub struct PureCapiRt {
         }
     }
 
-    private fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>) {
+    private fun initConstantTimeSelects(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = UnsafeRawBuffer.pointerToU64("")
         var ps: Span<u64> = StackBuf.alloc_u64(4)
-        ps[0] = ct[4]
-        let bf: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__barrier", fty: PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
-        let _rb: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c2(api[5], bf, 0))
+        var ca: Span<u64> = StackBuf.alloc_u64(4)
         for k in 0..3 {
             let ty: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
+            let wty: u64 = k == 2 ? ct[5] : ct[4]
             let nm: Str = k == 0 ? "ConstantTime__select_u8" : (k == 1 ? "ConstantTime__select_u32" : "ConstantTime__select_u64")
             ps[0] = ct[1]
             ps[1] = ty
             ps[2] = ty
             let sf: u64 = PureCapiRt.defineInternalFn(api, ct, nm, fty: PureCapiRt.c4(api[13], ty, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
-            let _rs: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[61], ct[19], PureCapiRt.c2(api[5], sf, 0), PureCapiRt.c2(api[5], sf, 1), PureCapiRt.c2(api[5], sf, 2), em))
+            let cw: u64 = PureCapiRt.c4(api[46], ct[19], PureCapiRt.c2(api[5], sf, 0), wty, em)
+            let av: u64 = k == 0 ? PureCapiRt.c4(api[46], ct[19], PureCapiRt.c2(api[5], sf, 1), wty, em) : PureCapiRt.c2(api[5], sf, 1)
+            let bv: u64 = k == 0 ? PureCapiRt.c4(api[46], ct[19], PureCapiRt.c2(api[5], sf, 2), wty, em) : PureCapiRt.c2(api[5], sf, 2)
+            ps[0] = wty
+            ps[1] = wty
+            ps[2] = wty
+            let aTy: u64 = PureCapiRt.c4(api[13], wty, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0)
+            let cselAsm: u64 = PureCapiRt.c5(api[90], aTy, UnsafeRawBuffer.pointerToU64("cmp $1, #0\ncsel $0, $2, $3, ne"), UnsafeRawBuffer.pointerToU64("=&r,r,r,r,~{cc}"), 1, 0)
+            ca[0] = cw
+            ca[1] = av
+            ca[2] = bv
+            let selW: u64 = PureCapiRt.c6(api[57], ct[19], aTy, cselAsm, UnsafeRawBuffer.pointerToU64(ca.ptr), 3, em)
+            let _rs: u64 = PureCapiRt.c2(api[55], ct[19], k == 0 ? PureCapiRt.c4(api[47], ct[19], selW, ct[2], em) : selW)
         }
+    }
+
+    private fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        // ConstantTime__barrier(i32) -> i32 via opaque inline asm ("", "=r,0")
+        ps[0] = ct[4]
+        let bTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
+        let bf: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__barrier", fty: bTy)
+        let barAsm: u64 = PureCapiRt.c5(api[90], bTy, em, UnsafeRawBuffer.pointerToU64("=r,0"), 1, 0)
+        ca[0] = PureCapiRt.c2(api[5], bf, 0)
+        let _rb: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c6(api[57], ct[19], bTy, barAsm, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em))
+        PureCapiRt.initConstantTimeSelects(api, ct)
+        // ARM64 PSTATE.DIT / CSDB timing-safe helpers
+        let tsEnTy: u64 = PureCapiRt.c4(api[13], ct[5], 0, 0, 0)
+        let tsEnFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("timingsafe_enable_if_supported"), tsEnTy)
+        ps[0] = ct[5]
+        let tsRsTy: u64 = PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
+        let tsRsFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("timingsafe_restore_if_supported"), tsRsTy)
+        let vTy: u64 = PureCapiRt.c4(api[13], ct[0], 0, 0, 0)
+        let csdbAsm: u64 = PureCapiRt.c5(api[90], vTy, UnsafeRawBuffer.pointerToU64("csdb"), UnsafeRawBuffer.pointerToU64("~{memory}"), 1, 0)
+        let ditAsm: u64 = PureCapiRt.c5(api[90], tsEnTy, UnsafeRawBuffer.pointerToU64("mrs $0, s3_3_c4_c2_5"), UnsafeRawBuffer.pointerToU64("=r"), 1, 0)
         for k in 0..2 {
-            let _bt: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
-            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[5], 0, 0))
-            ps[0] = ct[5]
-            let _et: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+            let _bt: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__begin_timing_safe" : "ConstantTime__beginTimingSafe", fty: tsEnTy)
+            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c6(api[57], ct[19], tsEnTy, tsEnFn, 0, 0, em))
+            let etf: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__end_timing_safe" : "ConstantTime__endTimingSafe", fty: tsRsTy)
+            let _cs: u64 = PureCapiRt.c6(api[57], ct[19], vTy, csdbAsm, 0, 0, em)
+            ca[0] = PureCapiRt.c2(api[5], etf, 0)
+            let _rs: u64 = PureCapiRt.c6(api[57], ct[19], tsRsTy, tsRsFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
             let _r1: u64 = PureCapiRt.c1(api[56], ct[19])
             let _dt: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "ConstantTime__is_dit_enabled" : "ConstantTime__isDITEnabled", fty: PureCapiRt.c4(api[13], ct[1], 0, 0, 0))
-            let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c3(api[24], ct[1], 1, 0))
+            let dr: u64 = PureCapiRt.c6(api[57], ct[19], tsEnTy, ditAsm, 0, 0, em)
+            let dm: u64 = PureCapiRt.c4(api[40], ct[19], dr, PureCapiRt.c3(api[24], ct[5], 16_777_216, 0), em)
+            let _r2: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[45], ct[19], 33, dm, PureCapiRt.c3(api[24], ct[5], 0, 0), em))
         }
         ps[0] = ct[7]
         let wf: u64 = PureCapiRt.defineInternalFn(api, ct, "ConstantTime__wipe", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
         let sp: u64 = PureCapiRt.c2(api[5], wf, 0)
-        let _ms: u64 = PureCapiRt.c5(api[60], ct[19], PureCapiRt.c4(api[51], ct[19], sp, 0, em), PureCapiRt.c3(api[24], ct[2], 0, 0), PureCapiRt.c4(api[51], ct[19], sp, 1, em), 1)
+        let wp: u64 = PureCapiRt.c4(api[51], ct[19], sp, 0, em)
+        let _ms: u64 = PureCapiRt.c5(api[60], ct[19], wp, PureCapiRt.c3(api[24], ct[2], 0, 0), PureCapiRt.c4(api[51], ct[19], sp, 1, em), 1)
+        ps[0] = ct[6]
+        let wBarTy: u64 = PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
+        let wBarAsm: u64 = PureCapiRt.c5(api[90], wBarTy, em, UnsafeRawBuffer.pointerToU64("r,~{memory}"), 1, 0)
+        ca[0] = wp
+        let _wb: u64 = PureCapiRt.c6(api[57], ct[19], wBarTy, wBarAsm, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
         let _r3: u64 = PureCapiRt.c1(api[56], ct[19])
     }
 

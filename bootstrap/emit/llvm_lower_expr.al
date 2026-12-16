@@ -117,9 +117,9 @@ pub struct LlvmExprLower {
         cm[5] = node
         let nArgs: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, mut cm, mut ar, mut at, mut ir, mut bst, mut cpool)
         let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let hasLbl: bool = nArgs > 0 && argOff < extra.count && AstArena.nodeToken(ast, extra[argOff]) > 0
-        let baseTok: u32 = hasLbl ? 0xFFFF_FF70 : 0xFFFF_FF80
-        let initTok: u32 = nArgs < 16 ? (baseTok +% (nArgs as u32)) : 0xFFFF_FFDD
+        let rawLbl: u32 = (nArgs > 0 && argOff < extra.count) ? AstArena.nodeToken(ast, extra[argOff]) : 0
+        let firstLbl: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
+        let initTok: u32 = SemaTable.initSynthToken(src, tokens, pCount: nArgs as u32, firstLabelTok: firstLbl)
         LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: initTok, ar, at, argc: nArgs, returnType: LlvmTy.userObject())
     }
 
@@ -848,12 +848,32 @@ pub struct LlvmExprLower {
         LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: isArr ? 0xFFFF_FF98 : 0xFFFF_FF97, ar, at, argc: 1, returnType: LlvmTy.userObject())
     }
 
-    /// Lowers a typed initializer (including `Span<T>` literals and `ExpressibleBy*Literal` struct constructors).
+    private fun lowerF64LiteralInit(_ ast: Span<u32>, initializeN: u32, mut ir: Span<u64>, mut bst: Span<u32>) -> LlvmVal {
+        let ik: u32 = AstArena.nodeKind(ast, initializeN)
+        if ik == AstKind.intLiteral() && AstArena.nodeAux(ast, initializeN) == 1 {
+            return LlvmBuilder.fconst(mut ir, mut bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, initializeN))
+        }
+        if ik == AstKind.unary() && AstArena.nodeAux(ast, initializeN) == 53 {
+            let subN: u32 = AstArena.nodeA(ast, initializeN)
+            if AstArena.nodeKind(ast, subN) == AstKind.intLiteral() && AstArena.nodeAux(ast, subN) == 1 {
+                let fv: LlvmVal = LlvmBuilder.fconst(mut ir, mut bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, subN))
+                let z: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), 0), to: LlvmTy.f64())
+                return LlvmBuilder.binop(mut ir, mut bst, LlvmOp.sub(), z, fv)
+            }
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Lowers a typed initializer (including `Span<T>` literals, `f32`/`f64` literals with exact precision, and `ExpressibleBy*Literal` struct constructors).
     pub fun lowerTypedInitWithOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy, ownerToken: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
+        if ty.id == 19 {
+            let fv: LlvmVal = LlvmExprLower.lowerF64LiteralInit(ast, initializeN: initializeN, mut ir, mut bst)
+            if fv.ty.id == 19 { return fv }
+        }
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
         if ty.id == 13 && ownerToken != 0xFFFF_FFFF && (LlvmExprLower.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral()) {
             let lv: LlvmVal = LlvmExprLower.lowerStructLiteralInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, mut ir, mut bst, mut cpool)
@@ -1008,6 +1028,16 @@ pub struct LlvmExprLower {
         LlvmBuilder.binop(mut ir, mut bst, LlvmOp.bitXor(), bres, LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i1(), 1))
     }
 
+    private fun isFloatLitNode(_ ast: Span<u32>, _ node: u32) -> bool {
+        AstArena.nodeKind(ast, node) == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 1
+    }
+
+    private fun promoteF64Lit(_ ast: Span<u32>, peerTyId: u32, node: u32, val: LlvmVal, mut ir: Span<u64>, mut bst: Span<u32>) -> LlvmVal {
+        (peerTyId == 19 && LlvmExprLower.isFloatLitNode(ast, node))
+            ? LlvmBuilder.fconst(mut ir, mut bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node))
+            : val
+    }
+
     private fun lowerBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32,
@@ -1017,8 +1047,12 @@ pub struct LlvmExprLower {
         if op == 66 || op == 68 {
             return LlvmExprLower.lowerShortCircuit(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, isAnd: op == 66, mut ir, mut bst, mut cpool)
         }
-        let l: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), mut ir, mut bst, mut cpool)
-        let r: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), mut ir, mut bst, mut cpool)
+        let lhsNode: u32 = AstArena.nodeA(ast, node)
+        let rhsNode: u32 = AstArena.nodeB(ast, node)
+        let lRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, lhsNode, mut ir, mut bst, mut cpool)
+        let rRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, rhsNode, mut ir, mut bst, mut cpool)
+        let l: LlvmVal = LlvmExprLower.promoteF64Lit(ast, peerTyId: rRaw.ty.id, node: lhsNode, val: lRaw, mut ir, mut bst)
+        let r: LlvmVal = LlvmExprLower.promoteF64Lit(ast, peerTyId: lRaw.ty.id, node: rhsNode, val: rRaw, mut ir, mut bst)
         if l.ty.id == 13 || r.ty.id == 13 {
             return LlvmExprLower.lowerStructBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, mut ir, mut bst, mut cpool)
         }

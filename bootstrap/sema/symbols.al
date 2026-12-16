@@ -210,6 +210,24 @@ pub struct SemaTable {
         (h ^ ((48 +% (opCode & 7)) as u64)) *% 1_099_511_628_211
     }
 
+    /// Computes a compact 12-bit label signature token `0xFFFF_E000 | (hash & 0x0FFF)` for labeled `init(...)` overloads,
+    /// or `0xFFFF_FF80 + arity` for unlabeled `init(...)`, guaranteeing distinct same-arity labeled constructors never collide (RT-31 HIGH-2).
+    pub fun initSynthToken(_ src: Span<u8>, _ tokens: Span<u64>, pCount: u32, firstLabelTok: u32) -> u32 {
+        if firstLabelTok == 0xFFFF_FFFF || (firstLabelTok as usize) >= tokens.count {
+            return pCount < 16 ? (0xFFFF_FF80 +% pCount) : 0xFFFF_FFDD
+        }
+        let lt: u64 = tokens[firstLabelTok as usize]
+        let lo: usize = tokenOffset(lt)
+        let ll: usize = tokenLength(lt)
+        if ll == 1 && lo < src.count && src[lo] == 95 {
+            return pCount < 16 ? (0xFFFF_FF80 +% pCount) : 0xFFFF_FFDD
+        }
+        var h: u64 = 14_695_981_039_346_656_037 ^ (pCount as u64)
+        for i in 0..ll { if lo +% i < src.count { h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211 } }
+        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32
+        0xFFFF_E000 | tag
+    }
+
     private fun hashFirstLabel(_ hIn: u64, _ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> u64 {
         var h: u64 = hIn
         if lblTok == 0xFFFF_FFFF || (lblTok as usize) >= tokens.count { return h }

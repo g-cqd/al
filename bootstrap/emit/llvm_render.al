@@ -395,9 +395,9 @@ pub struct LlvmRender {
     }
 
     private fun putCallMemberName(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, mut out: Span<u8>, mut cur: Span<u32>) {
-        if nameToken >= 0xFFFF_FF70 && nameToken <= 0xFFFF_FF7F {
-            LlvmRender.putS("init_l", mut out, mut cur)
-            C11Buf.putU32(mut out, mut cur, nameToken -% 0xFFFF_FF70)
+        if nameToken >= 0xFFFF_E000 && nameToken <= 0xFFFF_EFFF {
+            LlvmRender.putS("init_h", mut out, mut cur)
+            C11Buf.putU32(mut out, mut cur, nameToken & 0x0FFF)
         } else if nameToken >= 0xFFFF_FF80 && nameToken <= 0xFFFF_FF8F {
             LlvmRender.putS("init_", mut out, mut cur)
             C11Buf.putU32(mut out, mut cur, nameToken -% 0xFFFF_FF80)
