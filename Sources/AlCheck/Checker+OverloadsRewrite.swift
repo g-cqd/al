@@ -391,34 +391,22 @@ extension Checker {
         guard let expName = expectedType.flatMap(overloadTypeBaseName) else {
             return .contextualMember(name: name, args: args)
         }
-        if ctx.table.enumCases[expName]?.contains(name) == true {
-            if let mArgs = args {
-                let rArgs = mArgs.map {
-                    CallArg(
-                        label: $0.label,
-                        mode: $0.mode,
-                        value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
-                    )
-                }
-                return .call(callee: .member(base: .ident(expName), name: name), genericArgs: [], args: rArgs)
+        let target = Expr.member(base: .ident(expName), name: name)
+        let rewritten = (args ?? [])
+            .map {
+                CallArg(
+                    label: $0.label,
+                    mode: $0.mode,
+                    value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
+                )
             }
-            return .member(base: .ident(expName), name: name)
+        if ctx.table.enumCases[expName]?.contains(name) == true {
+            return args == nil ? target : .call(callee: target, genericArgs: [], args: rewritten)
         }
+        // `.red` where a `Color` is expected: the constant `Color.red`.
+        if args == nil, ctx.table.staticMethods[expName]?.contains(constantPrefix + name) == true { return target }
         if ctx.table.staticMethods[expName]?.contains(name) == true {
-            let rArgs = (args ?? [])
-                .map {
-                    CallArg(
-                        label: $0.label,
-                        mode: $0.mode,
-                        value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
-                    )
-                }
-            return rewriteOverloadCall(
-                callee: .member(base: .ident(expName), name: name),
-                gArgs: [],
-                args: rArgs,
-                ctx: ctx
-            )
+            return rewriteOverloadCall(callee: target, gArgs: [], args: rewritten, ctx: ctx)
         }
         return .contextualMember(name: name, args: args)
     }

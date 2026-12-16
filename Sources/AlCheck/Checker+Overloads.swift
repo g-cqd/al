@@ -106,6 +106,9 @@ extension Checker {
                 table.enumCases[ed.name] = Set(ed.cases.map(\.name))
                 for m in ed.methods {
                     groups["\(ed.name).\(m.name)", default: []].append(m)
+                    if m.params.first?.name != "self" {
+                        table.staticMethods[ed.name, default: []].insert(m.name)
+                    }
                 }
             default:
                 break

@@ -46,10 +46,21 @@ extension Parser {
         if isIdent("actor") {
             return .actorDecl(try parseActorDecl(mods: mods))
         }
-        if isIdent("const") {
-            return .function(try parseConstDecl(mods: mods))
+        if isIdent("const") { throw obsoleteConstError() }
+        if isIdent("static") {
+            throw ParseError(
+                message: "'static' belongs inside a type: a module-level constant is written 'let name: T = value'",
+                offset: current.offset
+            )
         }
         switch current.kind {
+            case .kwLet:
+                return .function(try parseConstantDecl(mods: mods))
+            case .kwVar:
+                throw ParseError(
+                    message: "a module cannot hold mutable state: write 'let name: T = value' for a constant",
+                    offset: current.offset
+                )
             case .kwFun:
                 return .function(try parseFunctionDecl(mods: mods))
             case .kwStruct:
@@ -63,17 +74,56 @@ extension Parser {
         }
     }
 
-    mutating func parseConstDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
-        advance()  // consume 'const'
+    /// Prefix of the function that carries a constant (`static let name` in a type, `let name` in a module). Every
+    /// stage reads a constant through it: the checker types a use by its return type, the verifier lowers the
+    /// initializer in place, and the code generators emit the literal or an always-inlined call.
+    public static let constantPrefix = "__const_"
+
+    func obsoleteConstError() -> ParseError {
+        ParseError(
+            message:
+                "'const' is not a source spelling: write 'static let name: T = value' in a type, or 'let name: T = value' in a module",
+            offset: current.offset
+        )
+    }
+
+    /// `static let name: T = value` in a type body. The current token is `static`. Returns `nil` when it is not.
+    mutating func parseStaticConstant(mods: DeclModifiers) throws(ParseError) -> FunctionDecl? {
+        guard isIdent("static") else { return nil }
+        advance()
+        if current.kind == .kwVar {
+            throw ParseError(
+                message: "'static var' is not supported: a static is a compile-time constant, written 'static let'",
+                offset: current.offset
+            )
+        }
+        guard current.kind == .kwLet else {
+            throw ParseError(message: "expected 'let' after 'static', found '\(text(current))'", offset: current.offset)
+        }
+        return try parseConstantDecl(mods: mods)
+    }
+
+    /// `let name: T = value`, after any `static`. The current token is `let`.
+    mutating func parseConstantDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
+        let node = syntaxBuilder.beginNode(.functionDecl, startToken: cursor)
+        advance()  // consume 'let'
         let name = try expectIdent("constant name")
-        try expect(.colon, "':'")
+        let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
+        defer { syntaxBuilder.endNode(node, endTokenExclusive: cursor, qualifiedName: qualified) }
+        guard current.kind == .colon else {
+            throw ParseError(message: "a constant needs its type: write '\(name): T = value'", offset: current.offset)
+        }
+        advance()
         let ty = try parseType()
-        try expect(.eq, "'='")
+        guard current.kind == .eq else {
+            throw ParseError(message: "a constant needs a value: write '\(name): T = value'", offset: current.offset)
+        }
+        advance()
         let val = try parseExpr()
         let spec = SpecBlock(
             effects: [.noAlloc, .noRecursion],
             requires: [],
-            ensures: [.binary(.eq, .ident("result"), val)],
+            ensures: [],
             invariants: [],
             limits: [],
             proves: []
@@ -82,7 +132,7 @@ extension Parser {
             visibility: mods.visibility,
             isolation: mods.isolation,
             target: mods.target,
-            name: "__const_\(name)",
+            name: Self.constantPrefix + name,
             genericParams: [],
             params: [],
             returnType: ty,
@@ -215,7 +265,9 @@ extension Parser {
         var methods: [FunctionDecl] = []
         while current.kind != .rBrace && current.kind != .eof {
             var mMods = try parseDeclModifiers()
-            if current.kind == .kwFun {
+            if let constant = try parseStaticConstant(mods: mMods) {
+                methods.append(constant)
+            } else if current.kind == .kwFun {
                 if mMods.isolation == .inherited { mMods.isolation = .actor(name) }
                 methods.append(try parseFunctionDecl(mods: mMods))
             } else if current.kind == .kwLet || current.kind == .kwVar {

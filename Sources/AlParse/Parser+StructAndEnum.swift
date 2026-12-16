@@ -236,11 +236,9 @@ extension Parser {
             typeAliases[aliasName] = try parseType()
             return true
         }
-        if isIdent("const") {
-            if memberMods.isolation == .inherited && ownerIsolation != .inherited {
-                memberMods.isolation = ownerIsolation
-            }
-            methods.append(try parseConstDecl(mods: memberMods))
+        if isIdent("const") { throw obsoleteConstError() }
+        if let constant = try parseStaticConstant(mods: memberMods) {
+            methods.append(constant)
             return true
         }
         return false
@@ -454,7 +452,11 @@ extension Parser {
                 cases.append(try parseEnumCase())
             } else {
                 let memberMods = try parseDeclModifiers()
-                methods.append(try parseFunctionDecl(mods: memberMods))
+                if let constant = try parseStaticConstant(mods: memberMods) {
+                    methods.append(constant)
+                } else {
+                    methods.append(try parseFunctionDecl(mods: memberMods))
+                }
             }
             consumeOptionalSemicolons()
         }

@@ -374,11 +374,8 @@ extension Verifier {
 
     static func lowerIdentOrConst(_ name: String, env: [String: SMTBinding], ctx: inout SMTContext) -> String {
         if let bound = env[name] { return bound.smt }
-        if let constEntry = ctx.functions["__const_\(name)"]
-            ?? ctx.enclosingType.flatMap({ ctx.functions["\($0).__const_\(name)"] }),
-            let valExpr = constEntry.decl.body.trailingExpr
-        {
-            return lowerExpr(valExpr, env: [:], ctx: &ctx, hint: constEntry.sig.returnType)
+        if let constant = constantInitializer(.ident(name), env: env, ctx: ctx) {
+            return lowerConstant(constant.value, type: constant.type, ctx: &ctx)
         }
         return name
     }
@@ -394,11 +391,10 @@ extension Verifier {
         if let tag = ctx.enumLayouts[base]?.case(field)?.tag {
             return bvConst(tag, width: 8)
         }
-        if let constEntry = ctx.functions["\(base).__const_\(field)"],
-            let valExpr = constEntry.decl.body.trailingExpr
-        {
-            return lowerExpr(valExpr, env: [:], ctx: &ctx, hint: constEntry.sig.returnType)
+        if let constant = constantInitializer(.member(base: .ident(base), name: field), env: env, ctx: ctx) {
+            return lowerConstant(constant.value, type: constant.type, ctx: &ctx)
         }
+        if let value = lowerConstantField(of: .ident(base), path: field, env: env, ctx: &ctx) { return value }
         if field == "count", let lenSym = ctx.spanLengths[base] { return lenSym }
         if let owner = resolveStructOwner(name: base, env: env, ctx: ctx),
             let getterEntry = ctx.functions["\(owner).__get_\(field)"]

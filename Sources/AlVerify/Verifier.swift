@@ -503,7 +503,17 @@ extension Verifier {
             || req.sig.returnType == .void
             || isUnitEnum(req.sig.returnType, enumLayouts: req.enumLayouts)
             || scalarStructLayout(for: req.sig.returnType, layouts: req.structLayouts) != nil
-        return retOK ? nil : deferredReceipt(req.qualifiedName, "non-bv-deferred")
+        if retOK { return nil }
+        // A constant made only of values (a float, a string, a nested struct) has nothing to prove or to check.
+        if isValueOnlyConstant(req.fn, structLayouts: req.structLayouts, enumLayouts: req.enumLayouts) {
+            return FunctionProofReceipt(
+                functionName: req.qualifiedName,
+                obligationsChecked: 0,
+                status: .proven,
+                smtHash: "constant-value"
+            )
+        }
+        return deferredReceipt(req.qualifiedName, "non-bv-deferred")
     }
 
     private static func bindParameters(req: VerifyRequest, ctx: inout SMTContext) -> [String: SMTBinding] {

@@ -287,7 +287,7 @@ public enum Checker {
 
         return CheckedModule(
             module: desugaredModule,
-            diagnostics: meta.diagnostics,
+            diagnostics: presentConstantDiagnostics(meta.diagnostics),
             functionTypes: meta.fnSigs,
             structLayouts: meta.structLayouts,
             enumLayouts: meta.enumLayouts,

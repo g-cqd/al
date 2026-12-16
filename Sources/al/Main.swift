@@ -224,7 +224,12 @@ struct AlCLI {
     }
 
     private static func reportVerification(_ report: ModuleVerificationReport, quietProven: Bool) {
-        for rec in report.receipts {
+        for receipt in report.receipts {
+            // A constant is reported under the name the source gives it.
+            let rec = (
+                functionName: receipt.functionName.replacing("__const_", with: ""),
+                obligationsChecked: receipt.obligationsChecked, status: receipt.status, smtHash: receipt.smtHash
+            )
             switch rec.status {
                 case .proven:
                     if !quietProven {

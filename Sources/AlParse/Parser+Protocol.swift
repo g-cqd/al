@@ -119,6 +119,11 @@ extension Parser {
         var methods: [FunctionDecl] = []
         while current.kind != .rBrace && current.kind != .eof {
             var mMods = try parseDeclModifiers()
+            if let constant = try parseStaticConstant(mods: mMods) {
+                methods.append(constant)
+                consumeOptionalSemicolons()
+                continue
+            }
             if mMods.isolation == .inherited && mods.isolation != .inherited {
                 mMods.isolation = mods.isolation
             }

@@ -27,7 +27,8 @@ extension Checker {
     /// The source-level rewrites that run before type checking: intrinsic spellings, initializer calls, exact
     /// literal folding.
     static func desugarSourceForms(_ parsed: ModuleFile, diagnostics: inout [CheckDiagnostic]) -> ModuleFile {
-        let spelled = canonicalizeIntrinsicSpellings(parsed, diagnostics: &diagnostics)
+        let constants = checkAndQualifyConstants(parsed, diagnostics: &diagnostics)
+        let spelled = canonicalizeIntrinsicSpellings(constants, diagnostics: &diagnostics)
         let (canonical, initDiagnostics) = rewriteInitializerCalls(spelled)
         diagnostics += initDiagnostics
         diagnostics += untypedSelectsInSpecs(canonical)

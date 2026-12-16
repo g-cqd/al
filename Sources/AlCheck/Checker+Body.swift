@@ -356,9 +356,11 @@ extension Checker {
             ctx.error("use of already-moved linear value '\(name)'")
         }
         if let ty = ctx.env[name] { return ty }
-        if let constSig = ctx.fnSigs["__const_\(name)"]
-            ?? ctx.enclosingType.flatMap({ ctx.fnSigs["\($0).__const_\(name)"] })
-        {
+        if let owner = ctx.enclosingType, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
+            return constSig.returnType
+        }
+        if let constSig = ctx.fnSigs["__const_\(name)"] {
+            reportForeignPrivateConstant(constantPrefix + name, shown: name, ctx: &ctx)
             return constSig.returnType
         }
         if ctx.fnSigs[name] != nil {
@@ -413,6 +415,7 @@ extension Checker {
             return .enumType(enumName)
         }
         if case .ident(let owner) = base, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
+            reportForeignPrivateConstant("\(owner).\(constantPrefix)\(name)", shown: "\(owner).\(name)", ctx: &ctx)
             return constSig.returnType
         }
         if case .ident(let owner) = base, ctx.env[owner] == nil, ctx.fnSigs["\(owner).\(name)"] != nil {

@@ -37,6 +37,11 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr? {
         switch expr {
+            case .contextualMember(let name, nil):
+                // `.on`, `.red` against a value of the type: an enum case or a constant of that type.
+                let isCase = ctx.enumLayouts[typeName]?.case(name) != nil
+                guard isCase || ctx.hasMethod(typeName, constantPrefix + name) else { return nil }
+                return .member(base: baseExpr, name: name)
             case .contextualInit(let args):
                 if let initName = contextualInitializerName(typeName: typeName, args: args, ctx: ctx) {
                     let rArgs = args.map {

@@ -400,7 +400,7 @@ extension Verifier {
             case .mutExpr(let i), .moveExpr(let i): inner = i
             default: inner = argExpr
         }
-        if case .ident(let varName) = inner {
+        if case .ident(let varName) = inner, constantInitializer(inner, env: env, ctx: ctx) == nil {
             for field in layout.fields {
                 if let bound = env["\(varName).\(field.name)"] {
                     subEnv["\(paramName).\(field.name)"] = bound

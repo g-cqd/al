@@ -83,7 +83,7 @@ extension Verifier {
             case .contextualInit(let callArgs):
                 args = callArgs
             default:
-                return false
+                return bindStructConstant(expr, layout: layout, prefix: prefix, env: &env, ctx: &ctx)
         }
         if prefix != "result" {
             env[prefix] = SMTBinding(smt: prefix, type: .structType(layout.name))
@@ -271,6 +271,7 @@ extension Verifier {
                     env[name] = SMTBinding(smt: name, type: .structType(sName))
                     return nil
                 }
+                if bindLocalToStructConstant(name: name, value: val, env: &env, ctx: &ctx) { return nil }
                 if bindBufAllocation(name: name, val: val, env: &env, ctx: &ctx)
                     || bindSliceBinding(name: name, tyExpr: tyExpr, val: val, env: &env, ctx: &ctx)
                 {
@@ -435,6 +436,7 @@ extension Verifier {
                 if let key = flattenMemberPath(baseExpr, tail: field), let nested = env[key] {
                     return nested.smt
                 }
+                if let value = lowerConstantField(of: baseExpr, path: field, env: env, ctx: &ctx) { return value }
                 return ctx.havoc(hint, prefix: "nested_member")
             case .index(.ident(let base), let idx):
                 return lowerIndexExpr(base: base, idx: idx, env: env, ctx: &ctx, hint: hint)

@@ -51,11 +51,11 @@ struct AuditRemediationH5Tests {
         let src = """
             proven mod test.h5grammar
 
-            pub const globalOffset: i32 = 10
+            pub let globalOffset: i32 = 10
 
             pub struct Protocol {
-                pub const tagBytes: usize = 16
-                pub const headerBytes: usize = 4
+                pub static let tagBytes: usize = 16
+                pub static let headerBytes: usize = 4
             }
 
             pub fun safeRead(_ xs: Span<u8>, _ idx: usize) -> u8

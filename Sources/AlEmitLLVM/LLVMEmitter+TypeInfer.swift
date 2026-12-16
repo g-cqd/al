@@ -73,8 +73,8 @@ extension LLVMEmitter {
 
     private static func inferIdentOrMemberType(ident name: String, ir: IRBuilder, hint: AlType) -> AlType {
         if let ty = ir.locals[name]?.type { return ty }
-        if let sig = ir.fnSigs["__const_\(name)"]
-            ?? ir.enclosingType.flatMap({ ir.fnSigs["\($0).__const_\(name)"] })
+        if let sig = ir.enclosingType.flatMap({ ir.fnSigs["\($0).__const_\(name)"] })
+            ?? ir.fnSigs["__const_\(name)"]
         {
             return sig.returnType
         }

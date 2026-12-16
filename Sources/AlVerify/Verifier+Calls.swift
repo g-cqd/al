@@ -10,6 +10,7 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String {
+        if let value = lowerCallOnConstant(callee, genericArgs, args, env: env, ctx: &ctx, hint: hint) { return value }
         if let builtin = lowerBuiltinCall(
             callee: callee,
             genericArgs: genericArgs,

@@ -110,10 +110,10 @@ extension LLVMEmitter {
         }
         guard let slot = ir.locals[name] else {
             let constKey: String? =
-                if ir.fnSigs["__const_\(name)"] != nil {
-                    "__const_\(name)"
-                } else if let enc = ir.enclosingType, ir.fnSigs["\(enc).__const_\(name)"] != nil {
+                if let enc = ir.enclosingType, ir.fnSigs["\(enc).__const_\(name)"] != nil {
                     "\(enc).__const_\(name)"
+                } else if ir.fnSigs["__const_\(name)"] != nil {
+                    "__const_\(name)"
                 } else {
                     nil
                 }
