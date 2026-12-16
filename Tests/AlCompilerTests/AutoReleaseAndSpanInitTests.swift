@@ -58,43 +58,45 @@ struct AutoReleaseAndSpanInitTests {
         }
 
         test "auto-release runs LIFO on normal exit, early return, throw, and ownership transfer" {
-            let log: u64 = UnsafeRawBuffer.alloc(bytes: 8)
-            defer { UnsafeRawBuffer.free(log) }
+            unsafe {
+                let log: u64 = UnsafeRawBuffer.alloc(bytes: 8)
+                defer { UnsafeRawBuffer.free(log) }
 
-            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
-            normal_scope(log_ptr: log)
-            let order_normal: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
+                UnsafeRawBuffer.store<u64>(log, at: 0, 0)
+                normal_scope(log_ptr: log)
+                let order_normal: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
-            let rv: u64 = early_return_scope(flag: true, log_ptr: log)
-            let order_early: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
+                UnsafeRawBuffer.store<u64>(log, at: 0, 0)
+                let rv: u64 = early_return_scope(flag: true, log_ptr: log)
+                let order_early: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
-            let threw: bool = do {
-                let _x: u64 = try throwing_scope(log_ptr: log)
-                false
-            } catch _ { true }
-            let order_throw: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
+                UnsafeRawBuffer.store<u64>(log, at: 0, 0)
+                let threw: bool = do {
+                    let _x: u64 = try throwing_scope(log_ptr: log)
+                    false
+                } catch _ { true }
+                let order_throw: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
-            let transferred_ok: bool = {
-                let minted: Tracked = mint_and_return(id: 8, log_ptr: log)
-                UnsafeRawBuffer.load<u64>(log, at: 0) == 0 && minted.id == 8
+                UnsafeRawBuffer.store<u64>(log, at: 0, 0)
+                let transferred_ok: bool = {
+                    let minted: Tracked = mint_and_return(id: 8, log_ptr: log)
+                    UnsafeRawBuffer.load<u64>(log, at: 0) == 0 && minted.id == 8
+                }
+                let order_transfer: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
+
+                UnsafeRawBuffer.store<u64>(log, at: 0, 0)
+                let manual_ok: bool = {
+                    let m: Tracked = Tracked(id: 9, log_ptr: log)
+                    m.release()
+                    UnsafeRawBuffer.load<u64>(log, at: 0) == 9
+                }
+                let order_manual: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
+
+                order_normal == 321 && rv == 9 && order_early == 54
+                    && threw && order_throw == 76
+                    && transferred_ok && order_transfer == 8
+                    && manual_ok && order_manual == 9
             }
-            let order_transfer: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
-
-            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
-            let manual_ok: bool = {
-                let m: Tracked = Tracked(id: 9, log_ptr: log)
-                m.release()
-                UnsafeRawBuffer.load<u64>(log, at: 0) == 9
-            }
-            let order_manual: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
-
-            order_normal == 321 && rv == 9 && order_early == 54
-                && threw && order_throw == 76
-                && transferred_ok && order_transfer == 8
-                && manual_ok && order_manual == 9
         }
         """
 

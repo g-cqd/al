@@ -232,16 +232,18 @@ struct StdlibUIDeclarativeAppTests {
                     let atlas: FontAtlas = FontAtlas(face, width: 512, height: 512)
                     defer { atlas.release() }
                     let h: u64 = atlas.headerAddress()
-                    let b0: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 0)
-                    let b1: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 1)
-                    let b2: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 2)
-                    let b3: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 3)
-                    let p25: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 25, subpixelBin: 0)
-                    let b0Hit: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 0)
-                    b0.pixelWidth > 0 && b1.pixelWidth > 0 && b2.pixelWidth > 0 && b3.pixelWidth > 0
-                        && b0.atlasX != b1.atlasX && b1.atlasX != b2.atlasX && b2.atlasX != b3.atlasX
-                        && p25.atlasX != b0.atlasX
-                        && b0Hit.atlasX == b0.atlasX && b0Hit.atlasY == b0.atlasY
+                    unsafe {
+                        let b0: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 0)
+                        let b1: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 1)
+                        let b2: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 2)
+                        let b3: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 3)
+                        let p25: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 25, subpixelBin: 0)
+                        let b0Hit: BakedGlyph = FontAtlasStore.ensureSubpixel(h, 65, pixelSize: 24, subpixelBin: 0)
+                        b0.pixelWidth > 0 && b1.pixelWidth > 0 && b2.pixelWidth > 0 && b3.pixelWidth > 0
+                            && b0.atlasX != b1.atlasX && b1.atlasX != b2.atlasX && b2.atlasX != b3.atlasX
+                            && p25.atlasX != b0.atlasX
+                            && b0Hit.atlasX == b0.atlasX && b0Hit.atlasY == b0.atlasY
+                    }
                 }
             }
             """

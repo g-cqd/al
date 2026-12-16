@@ -341,8 +341,7 @@ struct LLVMLtoAndRT6Tests {
             pub fun okCaller() -> u64 spec { effects no_alloc, no_recursion } { mustBePos(5) }
             test "bypass_private_assume" {
                 let r: u64 = mustBePos(0)
-                if r != 42 { UnsafeRawBuffer.trap() }
-                true
+                r == 42
             }
             """
         let taChecked = Checker.check(try Parser.parse(testAssumeSrc))

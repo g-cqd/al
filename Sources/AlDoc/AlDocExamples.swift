@@ -242,7 +242,7 @@ public enum AlDocExampleExtractor {
                 bodyLines.append(rawLine)
             }
         }
-        if !moduleName.isEmpty {
+        if !moduleName.isEmpty, !moduleName.hasPrefix("al.std.intrinsics.") {
             let selfImport = "use \(moduleName)"
             if !useLines.contains(selfImport) { useLines.insert(selfImport, at: 0) }
         }

@@ -78,6 +78,11 @@ public struct TargetFacts: Sendable, Equatable, Hashable {
             "\(major).\(minor).\(patch)"
         }
 
+        /// Apple LLVM target triple version string (`major.minor` when `patch == 0`, else `major.minor.patch`).
+        public var tripleString: String {
+            patch == 0 ? "\(major).\(minor)" : "\(major).\(minor).\(patch)"
+        }
+
         public static func < (lhs: OSVersion, rhs: OSVersion) -> Bool {
             lhs.packedU64 < rhs.packedU64
         }
@@ -170,11 +175,11 @@ public struct TargetFacts: Sendable, Equatable, Hashable {
         switch os {
             case .macOS:
                 let archStr = arch == .x86_64 ? "x86_64" : "arm64"
-                return "\(archStr)-apple-macosx\(minimumOS)"
+                return "\(archStr)-apple-macosx\(minimumOS.tripleString)"
             case .iOS:
                 let archStr = arch == .x86_64 ? "x86_64" : "arm64"
                 let sim = environment == .simulator ? "-simulator" : ""
-                return "\(archStr)-apple-ios\(minimumOS)\(sim)"
+                return "\(archStr)-apple-ios\(minimumOS.tripleString)\(sim)"
             case .linux:
                 let archStr = arch == .arm64 ? "aarch64" : "x86_64"
                 return "\(archStr)-unknown-linux-gnu"

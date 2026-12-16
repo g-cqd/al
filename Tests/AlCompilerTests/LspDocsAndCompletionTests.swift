@@ -45,10 +45,10 @@ struct LspDocsAndCompletionTests {
         #expect(AlBuiltinDocs.lookup("constant_time")?.summary.contains("PSTATE.DIT") == true)
         #expect(AlBuiltinDocs.lookup("defer")?.summary.contains("LIFO") == true)
         #expect(AlBuiltinDocs.lookup("throws")?.summary.contains("tagged register aggregate") == true)
-        #expect(AlBuiltinDocs.lookup("MetalError")?.summary.contains("shader_compile_failed") == true)
+        #expect(AlBuiltinDocs.lookup("MetalError")?.summary.contains("Metal GPU") == true)
         #expect(AlBuiltinDocs.lookup("fma", qualified: "Simd4.fma")?.summary.contains("FMLA.4S") == true)
         #expect(AlBuiltinDocs.lookup("MetalDevice")?.summary.contains("MTLDevice") == true)
-        #expect(AlBuiltinDocs.lookup("compile_pipeline", qualified: "MetalDevice.compile_pipeline")?.params.count == 2)
+        #expect(AlBuiltinDocs.lookup("compilePipeline", qualified: "MetalDevice.compilePipeline")?.params.count == 2)
         #expect(AlBuiltinDocs.lookup("xar", qualified: "Simd2.xar")?.summary.contains("XAR") == true)
         #expect(AlBuiltinDocs.members(of: "MetalDevice").count >= 4)
         #expect(AlBuiltinDocs.members(of: "Span").count >= 5)
@@ -70,7 +70,7 @@ struct LspDocsAndCompletionTests {
             pub fun caller() -> u32 {
                 let d: u32 = add_bounded(1, 2)
                 MetalDevice.
-                MetalDevice.compile_pipeline(src, 
+                MetalDevice.compilePipeline(src, 
                 d
             }
             """
@@ -92,15 +92,15 @@ struct LspDocsAndCompletionTests {
                 "jsonrpc": "2.0", "id": 3, "method": "textDocument/hover",
                 "params": ["textDocument": ["uri": uri], "position": ["line": 0, "character": 2]]
             ]),
-            // Dot completion after `MetalDevice.` -> returns `compile_pipeline`, `new_shared_buffer`, ...
+            // Dot completion after `MetalDevice.` -> returns `compilePipeline`, `newSharedBuffer`, ...
             frame([
                 "jsonrpc": "2.0", "id": 4, "method": "textDocument/completion",
                 "params": ["textDocument": ["uri": uri], "position": ["line": 8, "character": 16]]
             ]),
-            // Signature help inside `MetalDevice.compile_pipeline(src, ` -> activeParameter: 1!
+            // Signature help inside `MetalDevice.compilePipeline(src, ` -> activeParameter: 1!
             frame([
                 "jsonrpc": "2.0", "id": 5, "method": "textDocument/signatureHelp",
-                "params": ["textDocument": ["uri": uri], "position": ["line": 9, "character": 38]]
+                "params": ["textDocument": ["uri": uri], "position": ["line": 9, "character": 37]]
             ]),
             frame(["jsonrpc": "2.0", "id": 6, "method": "shutdown"]),
             frame(["jsonrpc": "2.0", "method": "exit"])
@@ -123,8 +123,8 @@ struct LspDocsAndCompletionTests {
         #expect(out.contains("\"signatureHelpProvider\""))
         #expect(out.contains("Computes bounded addition."))
         #expect(out.contains("Module safety policy requiring"))
-        #expect(out.contains("\"label\":\"new_shared_buffer\""))
-        #expect(out.contains("\"label\":\"compile_pipeline\""))
+        #expect(out.contains("\"label\":\"newSharedBuffer\""))
+        #expect(out.contains("\"label\":\"compilePipeline\""))
         #expect(out.contains("\"activeParameter\":1"))
     }
 

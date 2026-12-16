@@ -128,6 +128,41 @@ public enum AlDocIndexer {
         let rawSymbols: [RawSymbol]
     }
 
+    /// Fast parse-only documentation extraction for a single `.al` file (no type-checking or SMT),
+    /// used by `AlLSP` to serve live intrinsic and stdlib docs directly from `.al` sources (Slice D3).
+    public static func indexFileSyntaxOnly(filePath: String, relativeFile: String? = nil) -> [AlDocSymbol] {
+        guard let src = try? String(contentsOfFile: filePath, encoding: .utf8),
+            let parsed = try? Parser.parse(src)
+        else { return [] }
+        let modName = parsed.name.joined(separator: ".")
+        let rel = relativeFile ?? URL(fileURLWithPath: filePath).lastPathComponent
+        let srcSlug = makeSourceSlug(rel)
+        let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let rawSyms = extractSymbols(from: parsed, moduleName: modName, relFile: rel, lines: lines, receipts: [:])
+        return rawSyms.map { s in
+            AlDocSymbol(
+                id: "\(modName).\(s.qualifiedName)",
+                name: s.name,
+                owner: s.owner,
+                qualifiedName: s.qualifiedName,
+                anchor: makeAnchor(s.qualifiedName),
+                moduleName: s.moduleName,
+                kind: s.kind,
+                visibility: s.visibility,
+                isNative: s.isNative,
+                signature: s.signature,
+                specSummary: s.specSummary,
+                proofStatus: s.proofStatus,
+                filePath: s.filePath,
+                sourceSlug: srcSlug,
+                line: s.line,
+                doc: s.doc,
+                members: s.members,
+                references: []
+            )
+        }
+    }
+
     public static func index(rootPath: String, title: String = "al API Reference") -> AlDocGraph {
         let rootURL = URL(fileURLWithPath: rootPath).standardizedFileURL
         // Load persistent ProofCache so indexing reuses proven obligations instead of re-solving from scratch.

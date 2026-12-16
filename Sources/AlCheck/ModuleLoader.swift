@@ -259,7 +259,7 @@ public enum ModuleLoader {
     }
 
     /// Canonical compiler-owned `stdlib/` roots (NEVER derived from untrusted dependency directories!).
-    private static func trustedStdlibRoots() -> [String] {
+    public static func trustedStdlibRoots() -> [String] {
         let fm = FileManager.default
         var roots: [String] = []
         let compilerRepoStdlib = URL(fileURLWithPath: #filePath)

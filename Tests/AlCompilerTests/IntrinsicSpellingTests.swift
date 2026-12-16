@@ -66,7 +66,7 @@ struct IntrinsicSpellingTests {
                 r
             }
             test "spellings" {
-                roundTrip() == 7
+                unsafe { roundTrip() == 7 }
             }
             """
         let checked = Checker.check(try Parser.parse(src))

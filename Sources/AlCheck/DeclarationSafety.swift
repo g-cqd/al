@@ -104,6 +104,7 @@ enum DeclarationSafety {
         localStructs: Set<String>,
         into out: inout [CheckDiagnostic]
     ) {
+        if fn.isNative, fn.nativeABI == "intrinsic" { return }
         guard let ret = fn.returnType, containsNonEscapable(ret, localStructs: localStructs) else { return }
         if isSingleInputSpanReturn(fn) { return }
         out.append(

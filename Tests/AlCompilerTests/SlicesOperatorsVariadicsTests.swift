@@ -400,13 +400,11 @@ struct ComptimeSliceRangeAndQFABVTests {
                 let g: Gain = 1.5
                 var fl: SwitchFlag = false
                 fl = true
-                let tag: TwoCharTag = "AL"
+                let tagOk: bool = unsafe { let tag: TwoCharTag = "AL"; tag.b0 == 65 && tag.b1 == 76 }
                 var bag: SumBag = [10, 20, 30]
                 var cfg: PairConfig = [1: 100, 2: 200]
-                d.meters == 250 && d2.meters == 42 && g.db > 1.0 && fl.on
-                    && tag.b0 == 65 && tag.b1 == 76
-                    && bag.cnt == 3 && bag.total == 60
-                    && cfg.ksum == 3 && cfg.vsum == 300
+                d.meters == 250 && d2.meters == 42 && g.db > 1.0 && fl.on && tagOk
+                    && bag.cnt == 3 && bag.total == 60 && cfg.ksum == 3 && cfg.vsum == 300
             }
             """
         let checked = Checker.check(try Parser.parse(src))

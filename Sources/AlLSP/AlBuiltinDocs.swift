@@ -49,7 +49,7 @@ public enum AlBuiltinDocs {
         allEntries.filter { $0.owner == typeName }
     }
 
-    public static let allEntries: [Entry] = languageEntries + primitiveAndRuntimeEntries + stdlibEntries
+    public static let allEntries: [Entry] = languageEntries + primitiveEntries + sourceLoadedEntries
 
     private static let byQualified: [String: Entry] = Dictionary(
         allEntries.map { ($0.qualifiedName, $0) },
@@ -146,7 +146,7 @@ public enum AlBuiltinDocs {
             signature: "defer [(on_error)] { ... }",
             summary:
                 "Registers a cleanup block executed in strict LIFO order on scope exit (including early `return` and `throw`). `defer(on_error) { ... }` runs only when unwinding through a `throw`.",
-            example: "let buf: MetalBuffer = try dev.new_shared_buffer(bytes: 16384)\ndefer { buf.release() }"
+            example: "let buf: MetalBuffer = try dev.newSharedBuffer(bytes: 16384)\ndefer { buf.release() }"
         ),
         Entry(
             name: "throws",

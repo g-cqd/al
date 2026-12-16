@@ -1,0 +1,3 @@
+# Enforced documentation ratchet (Slice D3): all public intrinsic declarations require `///` doc comments.
+[lint]
+require_public_docs = true

@@ -223,7 +223,8 @@ extension AlDocIndexer {
                     prefix.isEmpty
                     || prefix.split(whereSeparator: \.isWhitespace)
                         .allSatisfy {
-                            $0 == "pub" || $0 == "private" || $0 == "nonisolated" || $0 == "concurrent" || $0 == "async"
+                            $0 == "pub" || $0 == "private" || $0 == "nonisolated" || $0 == "concurrent"
+                                || $0 == "async" || $0 == "native" || ($0.hasPrefix("\"") && $0.hasSuffix("\""))
                         }
                 if modifierOk { return true }
             }

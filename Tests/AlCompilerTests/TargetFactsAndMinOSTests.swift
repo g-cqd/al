@@ -27,7 +27,9 @@ struct TargetFactsAndMinOSTests {
 
         let mac = LLVMEmitter.TargetPlatform.darwinArm64.toTargetFacts(minimumOS: v15)
         #expect(mac.os == .macOS && mac.arch == .arm64 && mac.pointerBits == 64)
-        #expect(mac.llvmTriple == "arm64-apple-macosx15.0.0")
+        #expect(mac.llvmTriple == "arm64-apple-macosx15.0")
+        let mac152 = LLVMEmitter.TargetPlatform.darwinArm64.toTargetFacts(minimumOS: v152)
+        #expect(mac152.llvmTriple == "arm64-apple-macosx15.2.1")
         #expect(mac.isAtLeast(os: .macOS, version: v15))
         #expect(!mac.isAtLeast(os: .macOS, version: v26))
         // Rule 5: version comparison on a different OS is ALWAYS false!
@@ -40,7 +42,7 @@ struct TargetFactsAndMinOSTests {
         let iosSim = LLVMEmitter.TargetPlatform.iosArm64Simulator.toTargetFacts(
             minimumOS: TargetFacts.OSVersion(major: 18, minor: 2)
         )
-        #expect(iosSim.environment == .simulator && iosSim.llvmTriple == "arm64-apple-ios18.2.0-simulator")
+        #expect(iosSim.environment == .simulator && iosSim.llvmTriple == "arm64-apple-ios18.2-simulator")
         #expect(LLVMEmitter.TargetPlatform.from(iosSim) == .iosArm64Simulator)
         #expect(mac.cacheKey != iosSim.cacheKey)
     }
@@ -82,12 +84,12 @@ struct TargetFactsAndMinOSTests {
             minimumOS: mac152,
             weakNativeFunctions: ["future_darwin_api"]
         )
-        #expect(macIR.contains("target triple = \"arm64-apple-macosx15.2.0\""))
+        #expect(macIR.contains("target triple = \"arm64-apple-macosx15.2\""))
         #expect(macIR.contains("declare extern_weak i64 @future_darwin_api(i64)"))
 
         let ios184 = TargetFacts.OSVersion(major: 18, minor: 4)
         let iosIR = LLVMEmitter.emit(checked, platform: .iosArm64, minimumOS: ios184)
-        #expect(iosIR.contains("target triple = \"arm64-apple-ios18.4.0\""))
+        #expect(iosIR.contains("target triple = \"arm64-apple-ios18.4\""))
 
         // Compile & run Darwin `@__al_os_version_packed` helper live via InProcessLLVM + LinkerDriver!
         #if os(macOS)
