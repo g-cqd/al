@@ -49,27 +49,10 @@ extension Parser {
         let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
-        var params: [ParamDecl] = []
-        while current.kind != .rParen && current.kind != .eof {
-            params.append(try parseParam())
-            guard current.kind == .comma else { break }
-            advance()
-        }
-        try expect(.rParen, "')'")
+        let (parsed, firstParam) = try parseParamList()
+        var params = parsed
         try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
-        // Distinguish `subscript(mut self, _ idx: usize, _ value: T)` setter from getter.
-        let name: String =
-            if rawName == "op_subscript",
-                params.first?.name == "self",
-                params.first?.mode == .mut,
-                params.count == 3
-            {
-                "op_subscript_set"
-            } else if rawName == "op_sub", params.count == 1, params.first?.name == "self" {
-                "op_neg"
-            } else {
-                rawName
-            }
+        let name = Self.canonicalCallableName(rawName, params: params)
         let qualified = currentTypeScope.map { "\($0).\(name)" } ?? name
 
         var isThrows = mods.isThrows
@@ -105,6 +88,7 @@ extension Parser {
         }
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
         let body: BlockExpr = mods.isNative ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
+        noteReceiver(of: rawName, mods, introducer: startTok, params, firstParam, (body, spec))
         synthesizeImplicitBorrowSelfIfNeeded(rawName: rawName, mods: mods, body: body, spec: spec, params: &params)
         syntaxBuilder.endNode(fnNode, endTokenExclusive: cursor, qualifiedName: qualified)
         return FunctionDecl(
@@ -126,6 +110,33 @@ extension Parser {
         )
     }
 
+    /// Parses `params ')'` (the `(` is consumed) and where the first parameter sits in the token stream, which the
+    /// Family 1 migration needs to remove a legacy explicit `self`.
+    mutating func parseParamList() throws(ParseError) -> (params: [ParamDecl], first: FirstParamTokens) {
+        var params: [ParamDecl] = []
+        var first = FirstParamTokens(start: cursor, end: cursor, next: nil)
+        lastSelfParamWord = nil
+        while current.kind != .rParen && current.kind != .eof {
+            let paramStart = cursor
+            params.append(try parseParam())
+            if params.count == 1 { first = FirstParamTokens(start: paramStart, end: cursor, next: nil) }
+            guard current.kind == .comma else { break }
+            advance()
+            if params.count == 1 { first.next = cursor }
+        }
+        try expect(.rParen, "')'")
+        return (params, first)
+    }
+
+    /// `subscript(mut self, _ idx: usize, _ value: T)` is the setter; unary `-` is `-(self)`.
+    static func canonicalCallableName(_ rawName: String, params: [ParamDecl]) -> String {
+        if rawName == "op_subscript", params.first?.name == "self", params.first?.mode == .mut, params.count == 3 {
+            return "op_subscript_set"
+        }
+        if rawName == "op_sub", params.count == 1, params.first?.name == "self" { return "op_neg" }
+        return rawName
+    }
+
     mutating func parseFunctionDecl(isPublic: Bool, target: TargetArch?) throws(ParseError) -> FunctionDecl {
         var mods = DeclModifiers()
         mods.isPublic = isPublic
@@ -139,8 +150,11 @@ extension Parser {
             advance()
             isGhost = true
         }
+        let modeStart = cursor
         var mode = parseParamMode()
+        let prefixWord = cursor > modeStart ? legacyPrefixMode(at: modeStart) : nil
         if isIdent("self") {
+            lastSelfParamWord = prefixWord
             advance()
             return ParamDecl(
                 externalLabel: "_",
@@ -164,9 +178,13 @@ extension Parser {
         }
 
         try expect(.colon, "':'")
+        let typeStart = cursor
         let postMode = parseParamMode()
         if postMode != .borrow { mode = postMode }
         if current.kind == .hash { mode = .comptime }
+        if let prefixWord, postMode == .borrow, cursor == typeStart {
+            noteParamModeMove(prefixIndex: modeStart, word: prefixWord, typeIndex: typeStart)
+        }
 
         // `sendable` in front of a function type: a word of the parameter, not of the type.
         var isSendable = false
@@ -260,19 +278,21 @@ extension Parser {
             advance()
             return .comptime
         }
-        if current.kind == .kwMut || isIdent("inout") {
+        // A mode word directly followed by ':' is a parameter name (`out: inout Span<u8>`), not a mode.
+        let namesParameter = peek().kind == .colon
+        if current.kind == .kwMut || (isIdent("inout") && !namesParameter) {
             advance()
             return .mut
         }
-        if isIdent("move") || isIdent("consuming") {
+        if (isIdent("move") || isIdent("consuming")) && !namesParameter {
             advance()
             return .move
         }
-        if isIdent("borrowing") {
+        if isIdent("borrowing") && !namesParameter {
             advance()
             return .borrow
         }
-        if isIdent("out") {
+        if isIdent("out") && !namesParameter {
             advance()
             return .out
         }

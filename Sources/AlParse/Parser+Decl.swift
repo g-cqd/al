@@ -388,10 +388,13 @@ extension Parser {
             } else if let staticProp = try parseStaticComputedProperty(mods: mMods, ownerName: name) {
                 methods.append(staticProp)
             } else if current.kind == .kwFun || isCallableIntroducer() {
+                defaultedActorIsolation = nil
                 if mMods.isolation == .inherited {
                     mMods.isolation = mMods.isStatic ? .nonisolated : .actor(name)
+                    if !mMods.isStatic { defaultedActorIsolation = name }
                 }
                 methods.append(try parseFunctionDecl(mods: mMods))
+                defaultedActorIsolation = nil
             } else if current.kind == .kwLet || current.kind == .kwVar {
                 let effIso = mMods.isolation == .inherited ? .actor(name) : mMods.isolation
                 let member = try parseStructFieldOrProperty(

@@ -194,13 +194,17 @@ extension Parser {
         let rawName = try parseCallableHeaderName()
         let generics = try parseGenericParams()
         try expect(.lParen, "'('")
-        var params: [ParamDecl] = []
-        while current.kind != .rParen && current.kind != .eof {
-            params.append(try parseParam())
-            guard current.kind == .comma else { break }
-            advance()
-        }
-        try expect(.rParen, "')'")
+        let (parsed, firstParam) = try parseParamList()
+        var params = parsed
+        noteReceiver(
+            of: rawName,
+            mods,
+            introducer: startTok,
+            params,
+            firstParam,
+            (BlockExpr(statements: [], trailingExpr: nil), nil),
+            isRequirement: true
+        )
         try synthesizeImplicitSelfIfNeeded(rawName: rawName, mods: mods, params: &params, offset: startTok)
         // Family 1: a non-`static` requirement is an instance requirement with an implicit borrowing receiver, exactly
         // like the member `fun` that satisfies it; type-level requirements must be written `static fun`.

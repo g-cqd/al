@@ -182,6 +182,7 @@ extension Parser {
                 advance()
                 return .unary(.bitNot)
             case .kwMut:
+                noteRename(tokenAt: cursor, to: "inout")
                 advance()
                 return .mutWrap
             default:
@@ -190,6 +191,7 @@ extension Parser {
                     return .mutWrap
                 }
                 if isIdent("move") || isOwnershipPrefix("consume") {
+                    if isIdent("move") { noteRename(tokenAt: cursor, to: "consume") }
                     advance()
                     return .moveWrap
                 }

@@ -249,9 +249,11 @@ extension Parser {
             var mode: ParamMode = .borrow
             if current.kind == .kwMut || isOwnershipPrefix("inout") {
                 mode = .mut
+                if current.kind == .kwMut { noteRename(tokenAt: cursor, to: "inout") }
                 advance()
             } else if isIdent("move") || isOwnershipPrefix("consume") {
                 mode = .move
+                if isIdent("move") { noteRename(tokenAt: cursor, to: "consume") }
                 advance()
             }
             var isSpread = false

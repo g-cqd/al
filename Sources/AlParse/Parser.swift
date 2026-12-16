@@ -8,6 +8,12 @@ public struct Parser: Sendable {
     var disallowTrailingBlock: Bool = false
     var syntaxBuilder: AlSyntaxBuilder
     var currentTypeScope: String?
+    /// Legacy-syntax sites seen while parsing; only filled by `Migration.plan(for:)`.
+    var migration = MigrationRecorder()
+    /// Parameter-list bookkeeping for the receiver of the function being parsed (migration only).
+    var lastSelfParamWord: String?
+    /// The actor whose default isolation the member being parsed received (migration only).
+    var defaultedActorIsolation: String?
 
     private static let maxBlockDepth = 512
     private static let maxExprChainDepth = 256

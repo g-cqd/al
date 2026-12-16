@@ -123,6 +123,7 @@ struct AlCLI {
             case "clones": runClonesCommand(rest)
             case "obligations": runObligationsCommand(rest)
             case "selfhost": runSelfHostCommand(rest)
+            case "migrate": runMigrateCommand(rest)
             case "obfuscate": runObfuscateCommand(rest)
             case "style", "format", "fmt": runStyleCommand(subcommand: cmd, rest: rest)
             default: return false
