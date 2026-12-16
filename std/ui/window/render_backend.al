@@ -96,15 +96,22 @@ pub linear struct RenderSurface {
     /// Opens a live macOS window on the chosen `backend` (`metalGPU` or `cpuSoftware`) with `WindowStyle`.
     pub fun open(
         title: Str, width: f32, height: f32,
-        backend: u32 = 0, style: WindowStyle = WindowStyle.opaque(), maxCommands: u32 = 4096
+        backend: u32 = 0, style: WindowStyle = WindowStyle.opaque(), maxCommands: u32 = 4096,
+        styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> RenderSurface
     spec { effects io<window> } {
         let resolved: u32 = backend == RenderBackend.cpuSoftware ? RenderBackend.cpuSoftware : RenderBackend.metalGPU
         if resolved == RenderBackend.cpuSoftware {
-            let cw: CPUWindow = CPUWindow.open(title: title, width: width, height: height, style: style)
+            let cw: CPUWindow = CPUWindow.open(
+                title: title, width: width, height: height, style: style,
+                styleMask: styleMask, transparentTitlebar: transparentTitlebar
+            )
             return RenderSurface(backend: resolved, gpuWindow: NativeWindow.invalidHandle(), cpuWindow: cw, backdrop: WindowBackdropHost())
         }
-        let gw: NativeWindow = NativeWindow.open(title: title, width: width, height: height, maxCommands: maxCommands)
+        let gw: NativeWindow = NativeWindow.open(
+            title: title, width: width, height: height, maxCommands: maxCommands,
+            styleMask: styleMask, transparentTitlebar: transparentTitlebar
+        )
         let bd: WindowBackdropHost = WindowBackdropHost()
         if gw.isValid() { bd.apply(style, nsWindow: gw.rawNSWindow(), contentLayer: gw.rawMetalLayer()) }
         RenderSurface(backend: resolved, gpuWindow: gw, cpuWindow: CPUWindow.invalidHandle(), backdrop: bd)

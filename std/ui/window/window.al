@@ -95,7 +95,10 @@ pub linear struct NativeWindow {
     let runLoopMode: ObjCObject
 
     /// Opens a native macOS Metal-backed window (`title`, logical `width` x `height`, `maxCommands` per frame).
-    pub fun open(title: Str, width: f32, height: f32, maxCommands: u32 = 2048) -> NativeWindow {
+    pub fun open(
+        title: Str, width: f32, height: f32, maxCommands: u32 = 2048,
+        styleMask: u64 = 15, transparentTitlebar: bool = false
+    ) -> NativeWindow {
         let clampedW: f32 = FloatMath.clamp(width, lower: 160.0, upper: 8192.0)
         let clampedH: f32 = FloatMath.clamp(height, lower: 120.0, upper: 8192.0)
         let cap: u32 = ((maxCommands > 0 && maxCommands <= 65_532 ? maxCommands : 2048) + 3) & 0xFFFF_FFFC
@@ -110,7 +113,14 @@ pub linear struct NativeWindow {
         let cmdGpu: u64 = device.send2UInt("newBufferWithLength:options:", (cap as u64) * 64 * 3, 0).rawAddress()
         let app: ObjCObject = ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication")
         let coreOK: bool = WindowEvents.allNonZero(queue.rawAddress(), pipeline, atlasTexture, cmdGpu, app.rawAddress())
-        let nsWin: ObjCObject = ObjCObject.fromRaw(coreOK ? MetalUIRenderer.createNSWindow(app: app.rawAddress(), width: clampedW, height: clampedH) : 0)
+        let nsWin: ObjCObject = ObjCObject.fromRaw(
+            coreOK
+                ? MetalUIRenderer.createNSWindow(
+                    app: app.rawAddress(), width: clampedW, height: clampedH,
+                    styleMask: styleMask, transparentTitlebar: transparentTitlebar
+                )
+                : 0
+        )
         let view: ObjCObject = nsWin.send0("contentView")
         let layer: ObjCObject = nsWin.isValid() ? ObjCRuntime.lookupClass("CAMetalLayer", image: .quartzCore).send0("layer") : ObjCObject.null()
         if view.isNull() || layer.isNull() {

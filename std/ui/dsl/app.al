@@ -16,8 +16,10 @@ use al.std.graphics.render.render
 use al.std.graphics.render.window_style
 use al.std.math.geometry
 use al.std.ui.core.arena
+use al.std.ui.core.input
 use al.std.ui.core.paint
 use al.std.ui.dsl.app_loop
+use al.std.ui.dsl.commands
 use al.std.ui.dsl.dsl
 use al.std.ui.window.platform
 use al.std.ui.window.render_backend
@@ -26,9 +28,11 @@ use al.std.ui.window.render_backend
 pub struct UIApp {
     /// Checks standard macOS quit shortcuts (`Cmd+Q`, `Cmd+W`, or `Esc` when `escapeQuits` is true).
     pub fun isQuitKey(keyCode: u32, modifiers: u32, escapeQuits: bool = true) -> bool {
-        let cmd: bool = (modifiers & 0x10_0000) != 0
-        if cmd && (keyCode == 12 || keyCode == 13) { return true }
-        escapeQuits && keyCode == 53
+        if KeyboardShortcut.quit.matchesAppKit(keyCode: keyCode, flags: modifiers)
+            || KeyboardShortcut.closeWindow.matchesAppKit(keyCode: keyCode, flags: modifiers) {
+            return true
+        }
+        escapeQuits && keyCode == KeyCode.escape
     }
 
     /// Runs a declarative window app configured via `title` and a `WindowSpec` (supports Metal GPU,
@@ -62,7 +66,9 @@ pub struct UIApp {
             height: spec.height,
             backend: spec.backend,
             style: spec.windowStyle,
-            maxCommands: spec.commandCapacity
+            maxCommands: spec.commandCapacity,
+            styleMask: spec.styleMask,
+            transparentTitlebar: spec.transparentTitlebar
         )
         let scene: UIScene = UIScene(capacity: spec.nodeCapacity)
         let dl: DisplayList = DisplayList(capacity: spec.commandCapacity)

@@ -165,7 +165,7 @@ pub struct WindowGroup {
     }
 
     /// Compiles this strongly-typed `WindowGroup` into a concrete `WindowSpec` for `UIApp`,
-    /// automatically honoring `environment.reduceTransparency`.
+    /// forwarding `chrome` + `resizable` into exact platform masks and honoring `reduceTransparency`.
     pub fun toWindowSpec(self, environment: UIEnvironment = UIEnvironment.desktopDark()) -> WindowSpec {
         let effectiveStyle: WindowStyle = environment.reduceTransparency
         ? WindowStyle.opaque(backgroundRGBA: self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA)
@@ -179,7 +179,9 @@ pub struct WindowGroup {
             windowStyle: effectiveStyle,
             nodeCapacity: 1024,
             commandCapacity: 4096,
-            escapeQuits: self.escapeQuits
+            escapeQuits: self.escapeQuits,
+            styleMask: PlatformKit.appKitStyleMask(self.chrome, resizable: self.resizable),
+            transparentTitlebar: PlatformKit.usesTransparentTitlebar(self.chrome)
         )
     }
 
@@ -276,6 +278,8 @@ suite "al.std.ui.dsl.scene_dsl WindowGroup & SwiftUI-like DSL" {
         FloatMath.isApproximatelyEqual(normalSpec.width, 960.0, tolerance: 0.01)
             && normalSpec.backend == RenderBackend.cpuSoftware
             && normalSpec.windowStyle.kind == WindowMaterialKind.liquidGlass
+            && normalSpec.styleMask == 32_783
+            && normalSpec.transparentTitlebar
             && reducedSpec.windowStyle.isOpaque()
             && nodes >= 4
     }

@@ -24,18 +24,50 @@ pub struct EventKind {
 
 /// Platform-neutral virtual key codes (macOS hardware keycodes normalized where needed).
 pub struct KeyCode {
+    /// Key `A` (`0`).
+    pub static let keyA: u32 = 0
+    /// Key `Z` (`6`).
+    pub static let keyZ: u32 = 6
+    /// Key `C` (`8`).
+    pub static let keyC: u32 = 8
+    /// Key `V` (`9`).
+    pub static let keyV: u32 = 9
+    /// Key `Q` (`12`).
+    pub static let keyQ: u32 = 12
+    /// Key `W` (`13`).
+    pub static let keyW: u32 = 13
+    /// Digit `1` (`18`).
+    pub static let digit1: u32 = 18
+    /// Digit `2` (`19`).
+    pub static let digit2: u32 = 19
+    /// Digit `3` (`20`).
+    pub static let digit3: u32 = 20
+    /// Digit `4` (`21`).
+    pub static let digit4: u32 = 21
+    /// Equal / Plus key (`24`).
+    pub static let equal: u32 = 24
+    /// Minus key (`27`).
+    pub static let minus: u32 = 27
+    /// Return / Enter key (`36`).
+    pub static let returnKey: u32 = 36
+    /// Key `M` (`46`).
+    pub static let keyM: u32 = 46
     /// Tab key (`48`).
     pub static let tab: u32 = 48
     /// Space bar (`49`).
     pub static let space: u32 = 49
+    /// Backspace / Delete (`51`).
+    pub static let delete: u32 = 51
     /// Escape key (`53`).
     pub static let escape: u32 = 53
-    /// Return / Enter key (`36`).
-    pub static let returnKey: u32 = 36
-    /// Minus key (`27`).
-    pub static let minus: u32 = 27
-    /// Equal / Plus key (`24`).
-    pub static let equal: u32 = 24
+    /// Left Arrow (`123`).
+    pub static let arrowLeft: u32 = 123
+    /// Right Arrow (`124`).
+    pub static let arrowRight: u32 = 124
+    /// Down Arrow (`125`).
+    pub static let arrowDown: u32 = 125
+    /// Up Arrow (`126`).
+    pub static let arrowUp: u32 = 126
 }
 
 /// Normalized UI event in top-left logical points (all floats guaranteed finite).

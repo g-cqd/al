@@ -243,15 +243,22 @@ pub struct MetalUIRenderer {
         }
     }
 
-    /// Creates an AppKit `NSWindow` with standard resizable titled window chrome.
-    pub fun createNSWindow(app: u64, width: f32, height: f32) -> u64
+    /// Creates an AppKit `NSWindow` with an explicit `NSWindow.StyleMask` and optional transparent titlebar.
+    pub fun createNSWindow(
+        app: u64, width: f32, height: f32, styleMask: u64 = 15, transparentTitlebar: bool = false
+    ) -> u64
     spec { effects unsafe } {
         let _policy: ObjCObject = ObjCObject.fromRaw(app).send1UInt("setActivationPolicy:", 0)
         let allocated: ObjCObject = ObjCRuntime.lookupClass("NSWindow", image: .appKit).send0("alloc")
-        allocated.sendRect3(
+        let win: ObjCObject = allocated.sendRect3(
             "initWithContentRect:styleMask:backing:defer:",
-            120.0, 120.0, width as f64, height as f64, 15, 2, 0
-        ).rawAddress()
+            120.0, 120.0, width as f64, height as f64, styleMask, 2, 0
+        )
+        if transparentTitlebar && win.isValid() {
+            win.callVoidUInt("setTitlebarAppearsTransparent:", 1)
+            win.callVoidUInt("setTitleVisibility:", 1)
+        }
+        win.rawAddress()
     }
 
     /// Returns clamped `[1.0, 4.0]` backing scale factor for `nsWindow`.

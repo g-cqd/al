@@ -52,14 +52,22 @@ pub linear struct CPUWindow {
     }
 
     /// Opens a live macOS `NSWindow` backed purely by CPU `CALayer` + `CGImage` (ZERO Metal / GPU).
-    pub fun open(title: Str, width: f32, height: f32, style: WindowStyle = WindowStyle.opaque()) -> CPUWindow
+    pub fun open(
+        title: Str, width: f32, height: f32, style: WindowStyle = WindowStyle.opaque(),
+        styleMask: u64 = 15, transparentTitlebar: bool = false
+    ) -> CPUWindow
     spec { effects io<window> } {
         let cw: f32 = FloatMath.clamp(width, lower: 160.0, upper: 4096.0)
         let ch: f32 = FloatMath.clamp(height, lower: 120.0, upper: 4096.0)
         let pool: AutoreleaseScope = AutoreleaseScope.push()
         defer { pool.pop() }
         let app: ObjCObject = ObjCRuntime.lookupClass("NSApplication", image: .appKit).send0("sharedApplication")
-        let nsWinRaw: u64 = app.isValid() ? MetalUIRenderer.createNSWindow(app: app.rawAddress(), width: cw, height: ch) : 0
+        let nsWinRaw: u64 = app.isValid()
+            ? MetalUIRenderer.createNSWindow(
+                app: app.rawAddress(), width: cw, height: ch,
+                styleMask: styleMask, transparentTitlebar: transparentTitlebar
+            )
+            : 0
         let nsWin: ObjCObject = ObjCObject.fromRaw(nsWinRaw)
         let view: ObjCObject = nsWin.send0("contentView")
         let cs: u64 = CGColorSpaceCreateDeviceRGB()

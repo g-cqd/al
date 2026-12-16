@@ -17,8 +17,10 @@ use al.std.graphics.vector.vector_outline
 use al.std.math.float_math
 use al.std.math.geometry
 use al.std.ui.core.input
+use al.std.ui.dsl.commands
 use al.std.ui.dsl.environment
 use al.std.ui.dsl.kit_bridge
+use al.std.ui.motion.color_transition
 use al.std.ui.motion.symbol_renderer
 use al.std.ui.motion.symbol_transition
 use al.std.ui.motion.transition_shape
@@ -31,6 +33,7 @@ private struct StudioState {
     var toggled: bool
     var symTr: SymbolTransition
     var shapeMorph: ShapeMorph
+    var colorMorph: ColorMorph
     var reducedMotion: bool
 
     fun initState(reducedMotion: bool) -> StudioState {
@@ -42,6 +45,7 @@ private struct StudioState {
             toggled: false,
             symTr: SymbolTransition(effect: SymbolEffectKind.magicReplace, reducedMotion: reducedMotion),
             shapeMorph: ShapeMorph(from: sA, to: sB, mode: 2, liquidRadius: 28.0, reducedMotion: reducedMotion),
+            colorMorph: ColorMorph(from: 0x0A84_FFCC, to: 0xBF5A_F2CC, reducedMotion: reducedMotion),
             reducedMotion: reducedMotion
         )
     }
@@ -51,6 +55,7 @@ private struct StudioState {
         let target: f32 = self.toggled ? 1.0 : 0.0
         self.symTr.interrupt(to: target)
         self.shapeMorph.interrupt(to: target)
+        self.colorMorph.interrupt(to: target)
     }
 
     fun setEffect(mut self, _ eff: u32) {
@@ -80,10 +85,14 @@ private struct StudioState {
             let _b: bool = self.shapeMorph.step(deltaTime: deltaTime)
             changed = true
         }
+        if self.colorMorph.active {
+            let _c: bool = self.colorMorph.step(deltaTime: deltaTime)
+            changed = true
+        }
         changed
     }
 
-    fun isAnimating(self) -> bool { self.symTr.active || self.shapeMorph.active }
+    fun isAnimating(self) -> bool { self.symTr.active || self.shapeMorph.active || self.colorMorph.active }
 }
 
 private fun parseStudioSVGs(bell: VectorOutline, bellSlash: VectorOutline, checkDraw: VectorOutline) {
@@ -108,7 +117,8 @@ private fun renderFrame(
 ) {
     fb.clear(0x0D11_1ACC)
     let _sPx: u64 = SymbolRenderer.drawShapeMorph(
-        state.shapeMorph, fillRGBA: 0x0A84_FFAA, borderRGBA: 0xFFFF_FF66, borderWidth: 2.0, pad: 36.0, into: fb
+        state.shapeMorph, fillRGBA: state.colorMorph.currentRGBA(),
+        borderRGBA: 0xFFFF_FF66, borderWidth: 2.0, pad: 36.0, into: fb
     )
     let isDraw: bool = state.effect == SymbolEffectKind.drawOn || state.effect == SymbolEffectKind.drawOff
     let symRect: Rect = Rect(x: 520.0, y: 100.0, width: 160.0, height: 160.0)
@@ -127,16 +137,16 @@ private fun handleStudioEvent(_ ev: UIEvent, mut state: StudioState, mut running
         return true
     }
     if ev.kind == EventKind.keyDown {
-        if ev.keyCode == 53 {
+        if ev.keyCode == KeyCode.escape || KeyboardShortcut.quit.matchesAppKit(keyCode: ev.keyCode, flags: ev.modifiers) {
             running = false
             return false
         }
-        if ev.keyCode == 49 { state.trigger() }
-        if ev.keyCode == 18 { state.setEffect(SymbolEffectKind.magicReplace) }
-        if ev.keyCode == 19 { state.setEffect(SymbolEffectKind.replace) }
-        if ev.keyCode == 20 { state.setEffect(SymbolEffectKind.drawOn) }
-        if ev.keyCode == 21 { state.setEffect(SymbolEffectKind.drawOff) }
-        if ev.keyCode == 46 { state.cycleMorphMode() }
+        if ev.keyCode == KeyCode.space { state.trigger() }
+        if ev.keyCode == KeyCode.digit1 { state.setEffect(SymbolEffectKind.magicReplace) }
+        if ev.keyCode == KeyCode.digit2 { state.setEffect(SymbolEffectKind.replace) }
+        if ev.keyCode == KeyCode.digit3 { state.setEffect(SymbolEffectKind.drawOn) }
+        if ev.keyCode == KeyCode.digit4 { state.setEffect(SymbolEffectKind.drawOff) }
+        if ev.keyCode == KeyCode.keyM { state.cycleMorphMode() }
         return true
     }
     false

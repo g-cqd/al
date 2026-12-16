@@ -54,6 +54,10 @@ pub struct WindowSpec {
     pub let commandCapacity: u32
     /// Closes the window when Escape is pressed if `true`.
     pub let escapeQuits: bool
+    /// Platform window chrome mask (`NSWindow.StyleMask`, default `15` = titled+closable+miniaturizable+resizable).
+    pub let styleMask: u64
+    /// Enables a transparent full-size-content titlebar when `true`.
+    pub let transparentTitlebar: bool
 
     /// Creates a standard Metal GPU opaque desktop window configuration with sensible HIG defaults.
     pub fun desktop(
@@ -71,7 +75,9 @@ pub struct WindowSpec {
             windowStyle: WindowStyle.opaque(),
             nodeCapacity: 1024,
             commandCapacity: 4096,
-            escapeQuits: true
+            escapeQuits: true,
+            styleMask: 15,
+            transparentTitlebar: false
         )
     }
 
@@ -91,7 +97,9 @@ pub struct WindowSpec {
             windowStyle: WindowStyle.liquidGlass(clear: clear),
             nodeCapacity: 1024,
             commandCapacity: 4096,
-            escapeQuits: true
+            escapeQuits: true,
+            styleMask: 15,
+            transparentTitlebar: false
         )
     }
 
@@ -111,7 +119,9 @@ pub struct WindowSpec {
             windowStyle: WindowStyle.material(thickness),
             nodeCapacity: 1024,
             commandCapacity: 4096,
-            escapeQuits: true
+            escapeQuits: true,
+            styleMask: 15,
+            transparentTitlebar: false
         )
     }
 
@@ -130,7 +140,9 @@ pub struct WindowSpec {
             windowStyle: style,
             nodeCapacity: 1024,
             commandCapacity: 4096,
-            escapeQuits: true
+            escapeQuits: true,
+            styleMask: 15,
+            transparentTitlebar: false
         )
     }
 }

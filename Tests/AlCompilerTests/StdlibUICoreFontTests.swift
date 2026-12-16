@@ -33,7 +33,9 @@ struct StdlibUICoreFontTests {
         "std/ui/motion/symbol_transition.al",
         "std/ui/motion/symbol_outline_bridge.al",
         "std/ui/motion/symbol_renderer.al",
+        "std/ui/motion/color_transition.al",
         "std/ui/window/platform_kit.al",
+        "std/ui/dsl/commands.al",
         "std/ui/dsl/environment.al",
         "std/ui/dsl/kit_bridge.al",
         "std/ui/dsl/scene_dsl.al"
@@ -46,7 +48,9 @@ struct StdlibUICoreFontTests {
         "std/ui/motion/symbol_transition.al",
         "std/ui/motion/symbol_outline_bridge.al",
         "std/ui/motion/symbol_renderer.al",
+        "std/ui/motion/color_transition.al",
         "std/ui/window/platform_kit.al",
+        "std/ui/dsl/commands.al",
         "std/ui/dsl/environment.al",
         "std/ui/dsl/scene_dsl.al"
     ]
