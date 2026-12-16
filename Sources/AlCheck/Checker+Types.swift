@@ -30,7 +30,7 @@ extension Checker {
                 rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
                 rejectLendingPartialSelf(base, to: "used to read '.\(name)'", ctx: &ctx)
             }
-            return checkStructMemberAccess(typeName: typeName, name: name, onSelf: base == .ident("self"), ctx: &ctx)
+            return checkStructMemberAccess(typeName: typeName, name: name, receiver: base, ctx: &ctx)
         }
         return .i32
     }

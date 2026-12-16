@@ -181,7 +181,7 @@ extension Checker {
         // `Counter.make()` names the type, not an instance: no instance's isolation is involved.
         if case .ident(let owner) = receiver, owner == target, ctx.env[owner] == nil { return }
         ctx.error(
-            "calling '\(name)' on another instance of actor '\(target)' requires 'await': a method is isolated to 'self' only"
+            "calling '\(name.replacing("__get_", with: ""))' on another instance of actor '\(target)' requires 'await': a method is isolated to 'self' only"
         )
     }
 
@@ -212,7 +212,7 @@ extension Checker {
             )
         } else if checkChildLoan(name, ctx: &ctx) {
             // lent to one child task, or reported
-        } else if let why = ctx.concurrentOuterNonSendable[name], !ctx.movingOut {
+        } else if let why = ctx.concurrentOuterNonSendable[name] {
             ctx.error(
                 "data race: cannot use outer '\(name)' in concurrent 'TaskGroup'/'async let': its type is not Sendable (\(why))"
             )

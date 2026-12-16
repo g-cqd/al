@@ -363,7 +363,7 @@ extension Checker {
         checkFunctionValueArguments(name: name, args: args, ctx: &ctx)
         checkReceiverExclusivity(name: name, callee: callee, args: args, ctx: &ctx)
         checkIsolatedCall(name: name, callee: callee, ctx: &ctx)
-        checkValuesCrossingIsolation(name: name, callee: callee, argTypes: argTypes, ctx: &ctx)
+        checkValuesCrossingIsolation(name: name, callee: callee, args: args, argTypes: argTypes, ctx: &ctx)
         return ctx.fnSigs[name]?.returnType ?? .void
     }
 

@@ -421,4 +421,83 @@ struct SendableTests {
             #expect(found[name] == nil, "\(name): \(found)")
         }
     }
+
+    /// Second opinion on isolation crossing: a wrapper with one owner is only as good as what it holds.
+    @Test("A value crosses only as far as what it holds allows")
+    func wrappersDoNotLaunderWhatTheyHold() throws {
+        let found = try messages(
+            """
+            pub local struct Bag { pub let c: Cell }
+            pub linear struct Sealed {
+                pub let c: Cell
+                pub fun free(move self) { }
+            }
+            pub global actor Db { }
+            isolated(Db) pub fun storeBag(_ b: Bag) -> u64 { 1 }
+            isolated(Db) pub fun storeCells(_ s: Span<Cell>) -> u64 { 1 }
+            isolated(Db) pub fun storeBytes(_ s: Span<u8>) -> u64 { 1 }
+            isolated(Db) pub fun storeSealed(move l: Sealed) -> u64 {
+                l.free()
+                1
+            }
+            isolated(Db) pub fun storeBuffer(move b: Buffer) -> u64 {
+                b.free()
+                1
+            }
+            isolated(Db) pub fun callIt(_ f: () -> u64) -> u64 { f() }
+            pub actor Keeper {
+                pub var raw: u64
+                var cell: Cell { Cell(address: RawAddress(bits: self.raw)) }
+                var doubled: u64 { self.raw *% 2 }
+                pub fun onItself(self) -> u64 { self.cell.address.bits +% self.doubled }
+                pub fun onAnother(self, other: Keeper) -> u64 { other.doubled }
+            }
+            pub actor Holder {
+                pub var cell: Cell
+            }
+            pub async fun propertyResult(_ k: Keeper) -> u64 {
+                let c: Cell = await k.cell
+                c.address.bits
+            }
+            pub async fun plainProperty(_ k: Keeper) -> u64 { await k.doubled }
+            pub async fun localWrapper(_ c: Cell) -> u64 { await storeBag(Bag(c: c)) }
+            pub async fun spanOfCells(_ s: Span<Cell>) -> u64 { await storeCells(s) }
+            pub async fun spanOfBytes(_ s: Span<u8>) -> u64 { await storeBytes(s) }
+            pub async fun linearWrapper(_ c: Cell) -> u64 {
+                let l: Sealed = Sealed(c: c)
+                await storeSealed(move l)
+            }
+            pub async fun linearAlone() -> u64 {
+                let b: Buffer = Buffer(id: 1)
+                await storeBuffer(move b)
+            }
+            pub async fun closureArgument(_ c: Cell) -> u64 { await callIt({ c.address.bits }) }
+            pub fun buildsAnActor(_ c: Cell) -> u64 {
+                let h: Holder = Holder(cell: c)
+                1
+            }
+            pub async fun movedIntoAChild(_ c: Cell) -> u64 {
+                let l: Sealed = Sealed(c: c)
+                async let r: u64 = storeSealed(move l)
+                await r
+            }
+            """
+        )
+        #expect(
+            found["propertyResult"]?.contains { $0.contains("the result of 'Keeper.cell' leaves 'isolated(Keeper)'") }
+                == true
+        )
+        #expect(
+            found["Keeper.onAnother"]?
+                .contains { $0.contains("on another instance of actor 'Keeper' requires 'await'") } == true
+        )
+        for name in ["localWrapper", "spanOfCells", "linearWrapper", "closureArgument"] {
+            #expect(found[name]?.contains { $0.contains("crosses into 'isolated(Db)'") } == true, "\(name): \(found)")
+        }
+        #expect(found["buildsAnActor"]?.contains { $0.contains("becomes state of the new actor") } == true, "\(found)")
+        #expect(found["movedIntoAChild"]?.contains { $0.contains("its type is not Sendable") } == true, "\(found)")
+        for name in ["plainProperty", "spanOfBytes", "linearAlone", "Keeper.onItself"] {
+            #expect(found[name] == nil, "\(name): \(found)")
+        }
+    }
 }

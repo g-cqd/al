@@ -38,6 +38,7 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         guard let layout = ctx.structLayouts[typeName] else { return }
+        checkValuesGivenToNewActor(typeName: typeName, argTypes: argTypes, ctx: &ctx)
         for (idx, field) in layout.fields.enumerated() {
             let argIdx: Int? =
                 args.firstIndex(where: { $0.label == field.name })
@@ -458,9 +459,10 @@ extension Checker {
     static func checkStructMemberAccess(
         typeName: String,
         name: String,
-        onSelf: Bool,
+        receiver: Expr,
         ctx: inout FunctionContext
     ) -> AlType {
+        let onSelf = receiver == .ident("self")
         if let layout = ctx.structLayouts[typeName], let field = layout.field(name) {
             _ = layout
             rejectActorStateAccess(typeName: typeName, field: name, writing: false, onSelf: onSelf, ctx: &ctx)
@@ -468,11 +470,11 @@ extension Checker {
         }
         if let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"] {
             let getterName = "\(typeName).__get_\(name)"
-            checkIsolatedCall(
-                name: getterName,
-                callee: .member(base: onSelf ? .ident("self") : .ident(typeName), name: name),
-                ctx: &ctx
-            )
+            // A computed property is a method of its instance: reading it on another instance, or from
+            // outside, is a call into that instance's isolation, and its value comes back out of it.
+            let getter = Expr.member(base: receiver, name: name)
+            checkIsolatedCall(name: getterName, callee: getter, ctx: &ctx)
+            checkValuesCrossingIsolation(name: getterName, callee: getter, args: [], argTypes: [], ctx: &ctx)
             ctx.resolvedCallees.insert(getterName)
             if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
             return getterSig.returnType
