@@ -55,7 +55,7 @@ pub struct HTTP1ResponseHead: Sendable {
 pub struct HTTP1Parser: Sendable {
     /// Detects exact 24-byte RFC 9113 §3.4 HTTP/2 prior-knowledge connection preface
     /// (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
-    pub fun isH2CPreface(_ buffer: Span<u8>, length n: usize) -> bool
+    pub static fun isH2CPreface(_ buffer: Span<u8>, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires n <= buffer.count
@@ -68,7 +68,7 @@ pub struct HTTP1Parser: Sendable {
         true
     }
 
-    private fun errorRequest(_ code: u32) -> HTTP1RequestHead
+    private static fun errorRequest(_ code: u32) -> HTTP1RequestHead
     spec { effects no_alloc, no_recursion } {
         HTTP1RequestHead(
             status: code, version: 0, method: 0, pathOffset: 0, pathLength: 0,
@@ -76,7 +76,7 @@ pub struct HTTP1Parser: Sendable {
         )
     }
 
-    private fun errorResponse(_ code: u32) -> HTTP1ResponseHead
+    private static fun errorResponse(_ code: u32) -> HTTP1ResponseHead
     spec { effects no_alloc, no_recursion } {
         HTTP1ResponseHead(
             status: code, version: 0, httpStatus: 0, headerCount: 0,
@@ -84,7 +84,7 @@ pub struct HTTP1Parser: Sendable {
         )
     }
 
-    private fun validateHostAndTransferEncoding(_ buffer: Span<u8>, version: u8, pathOffset: usize, pathLength: usize, metadata: Span<u64>) -> u32
+    private static fun validateHostAndTransferEncoding(_ buffer: Span<u8>, version: u8, pathOffset: usize, pathLength: usize, metadata: Span<u64>) -> u32
     spec {
         effects no_alloc, no_recursion
         requires pathOffset <= 990_000 && pathLength <= 65_536 && pathOffset + pathLength <= buffer.count && metadata.count >= 9
@@ -105,7 +105,7 @@ pub struct HTTP1Parser: Sendable {
         HTTPError.ok
     }
 
-    private fun finalizeRequest(
+    private static fun finalizeRequest(
         _ buffer: Span<u8>,
         version: u8,
         method: u8,
@@ -135,7 +135,7 @@ pub struct HTTP1Parser: Sendable {
         )
     }
 
-    private fun validateHTTP1Version(
+    private static fun validateHTTP1Version(
         _ buffer: Span<u8>, lineFeed: usize, firstSpace: usize, secondSpace: usize, lineEnd: usize
     ) -> u32
     spec {
@@ -154,7 +154,7 @@ pub struct HTTP1Parser: Sendable {
         HTTPError.ok
     }
 
-    private fun parseHTTP1AfterLine(
+    private static fun parseHTTP1AfterLine(
         _ buffer: Span<u8>,
         length n: usize,
         lineFeed: usize,
@@ -162,7 +162,7 @@ pub struct HTTP1Parser: Sendable {
         secondSpace: usize,
         lineEnd: usize,
         limits: HTTPLimits,
-        mut headersOutput: Span<u64>
+        headersOutput: inout Span<u64>
     ) -> HTTP1RequestHead
     spec {
         effects no_alloc, no_recursion
@@ -179,7 +179,7 @@ pub struct HTTP1Parser: Sendable {
         var metadata = Span<u64>(capacity: 9)
         for k in 0..9 { metadata[k] = 0 }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
-            buffer, from: lineFeed + 1, limit: headerLimit, limits: limits, mut headersOutput, mut metadata
+            buffer, from: lineFeed + 1, limit: headerLimit, limits: limits, inout headersOutput, inout metadata
         )
         if headerResultCode != HTTPError.ok {
             let code: u32 = (headerResultCode == HTTPError.incomplete && n > maximumHeader) ? HTTPError.headersTooLarge : headerResultCode
@@ -190,7 +190,7 @@ pub struct HTTP1Parser: Sendable {
         )
     }
 
-    private fun parseHTTP09AsHead(_ buffer: Span<u8>, length n: usize, limits: HTTPLimits) -> HTTP1RequestHead
+    private static fun parseHTTP09AsHead(_ buffer: Span<u8>, length n: usize, limits: HTTPLimits) -> HTTP1RequestHead
     spec {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 1_000_000
@@ -206,12 +206,12 @@ pub struct HTTP1Parser: Sendable {
         )
     }
 
-    private fun validateFirstSpace(firstSpace: usize, lineEnd: usize) -> bool
+    private static fun validateFirstSpace(firstSpace: usize, lineEnd: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         firstSpace != lineEnd && firstSpace > 0 && firstSpace <= 16
     }
 
-    private fun clampLimit(n: usize, capacity: u32) -> usize
+    private static fun clampLimit(n: usize, capacity: u32) -> usize
     spec {
         effects no_alloc, no_recursion
         requires n <= 990_000
@@ -222,11 +222,11 @@ pub struct HTTP1Parser: Sendable {
     }
 
     /// Parses one HTTP/0.9, HTTP/1.0, or HTTP/1.1 request head from `buf[0..n)` with zero allocation.
-    pub fun parseRequest(
+    pub static fun parseRequest(
         _ buffer: Span<u8>,
         length n: usize,
         limits: HTTPLimits,
-        mut headersOutput: Span<u64>
+        headersOutput: inout Span<u64>
     ) -> HTTP1RequestHead
     spec {
         effects no_alloc, no_recursion
@@ -247,11 +247,11 @@ pub struct HTTP1Parser: Sendable {
         if secondSpace == lineEnd { return HTTP1Parser.parseHTTP09AsHead(buffer, length: n, limits: limits) }
         if secondSpace <= firstSpace + 1 { return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine) }
         HTTP1Parser.parseHTTP1AfterLine(
-            buffer, length: n, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd, limits: limits, mut headersOutput
+            buffer, length: n, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd, limits: limits, inout headersOutput
         )
     }
 
-    private fun parseStatusCode(_ buffer: Span<u8>) -> u16
+    private static fun parseStatusCode(_ buffer: Span<u8>) -> u16
     spec {
         effects no_alloc, no_recursion
         requires buffer.count >= 12
@@ -263,7 +263,7 @@ pub struct HTTP1Parser: Sendable {
         (((d0 -% 48) as u16) *% 100) +% (((d1 -% 48) as u16) *% 10) +% ((d2 -% 48) as u16)
     }
 
-    private fun isValidStatusLine(_ buffer: Span<u8>, lineFeed: usize) -> bool
+    private static fun isValidStatusLine(_ buffer: Span<u8>, lineFeed: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires lineFeed < buffer.count
@@ -276,14 +276,14 @@ pub struct HTTP1Parser: Sendable {
         true
     }
 
-    private fun selectResponseFraming(bodyless: bool, clCount: u64, teCount: u64) -> u8
+    private static fun selectResponseFraming(bodyless: bool, clCount: u64, teCount: u64) -> u8
     spec { effects no_alloc, no_recursion } {
         if bodyless { return BodyFraming.none }
         if teCount > 0 { return BodyFraming.chunked }
         clCount > 0 ? BodyFraming.contentLength : BodyFraming.untilEOF
     }
 
-    private fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
+    private static fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
     spec {
         effects no_alloc, no_recursion
         requires metadata.count >= 7
@@ -300,11 +300,11 @@ pub struct HTTP1Parser: Sendable {
     }
 
     /// Parses an HTTP/1.0 or HTTP/1.1 response head (client side) from `buf[0..n)`.
-    pub fun parseResponse(
+    pub static fun parseResponse(
         _ buffer: Span<u8>,
         length n: usize,
         limits: HTTPLimits,
-        mut headersOutput: Span<u64>
+        headersOutput: inout Span<u64>
     ) -> HTTP1ResponseHead
     spec {
         effects no_alloc, no_recursion
@@ -326,7 +326,7 @@ pub struct HTTP1Parser: Sendable {
         var metadata = Span<u64>(capacity: 9)
         for k in 0..9 { metadata[k] = 0 }
         let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
-            buffer, from: lineFeed + 1, limit: limit, limits: limits, mut headersOutput, mut metadata
+            buffer, from: lineFeed + 1, limit: limit, limits: limits, inout headersOutput, inout metadata
         )
         if headerResultCode != HTTPError.ok { return HTTP1Parser.errorResponse(headerResultCode) }
         HTTP1Parser.finalizeResponse(version: version, code: code, metadata: metadata)
@@ -394,13 +394,13 @@ test "H1Parser parses HTTP/1.1 GET, rejects missing Host, CL+TE smuggling & dete
     b[54]=10
 
     var headers = Span<u64>(capacity: 32)
-    let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults, mut headers)
+    let request: HTTP1RequestHead = HTTP1Parser.parseRequest(b, length: 55, limits: HTTPLimits.defaults, inout headers)
 
     var nohost = Span<u8>(capacity: 32)
     for i in 0..25 { nohost[i] = b[i] }
     nohost[25] = 13
     nohost[26] = 10
-    let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults, mut headers)
+    let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: 27, limits: HTTPLimits.defaults, inout headers)
 
     request.status == HTTPError.ok && request.version == HTTPVersion.http11 && request.method == HTTPMethod.get
         && request.pathOffset == 4 && request.pathLength == 10 && request.headerCount == 2

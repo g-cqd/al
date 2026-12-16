@@ -13,7 +13,7 @@ struct Family1ExclusivityTests {
                 self.n = self.n +% 1
                 x = x +% 100
             }
-            pub fun legacy(mut self, _ x: inout i32) { x = x +% 1 }
+            pub mutating fun legacy(_ x: inout i32) { x = x +% 1 }
             pub consuming fun take(_ x: inout i32) -> i32 { self.n +% x }
             pub mutating fun bump(by d: i32) { self.n = self.n +% d }
         }

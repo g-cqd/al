@@ -16,11 +16,11 @@ use al.std.ui.core.text_render
 /// Clip-aware Z-order hit-tester and `DisplayList` emitter for `UIScene`.
 pub struct UISceneEngine: Sendable {
     /// Runs bounded iterative layout on `scene` inside `size` (`O(N)`).
-    pub fun layout(_ scene: UIScene, size: Size) -> u32 {
+    pub static fun layout(_ scene: UIScene, size: Size) -> u32 {
         UISceneLayout.layout(scene, size: size)
     }
 
-    private fun hitTestNode(_ header: u64, _ idx: u32, x: f32, y: f32, scrollOnly: bool) -> u32
+    private static fun hitTestNode(_ header: u64, _ idx: u32, x: f32, y: f32, scrollOnly: bool) -> u32
     spec { effects unsafe } {
         let hid: u32 = UISceneStore.loadU32(header, idx, UIColumn.hitID)
         if hid == 0 || (UISceneStore.loadU32(header, idx, UIColumn.flags) & 18) != 0 { return 0 }
@@ -42,7 +42,7 @@ pub struct UISceneEngine: Sendable {
     }
 
     /// Clip-aware Z-order hit-test: returns the topmost enabled interactive `hitID` at `(x, y)` (or `0`).
-    pub fun hitTest(_ scene: UIScene, x: f32, y: f32) -> u32 {
+    pub static fun hitTest(_ scene: UIScene, x: f32, y: f32) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
         if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0 }
@@ -54,7 +54,7 @@ pub struct UISceneEngine: Sendable {
     }
 
     /// Clip-aware Z-order scroll hit-test: returns the topmost `ScrollView` `hitID` at `(x, y)` (or `0`).
-    pub fun hitTestScroll(_ scene: UIScene, x: f32, y: f32) -> u32 {
+    pub static fun hitTestScroll(_ scene: UIScene, x: f32, y: f32) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
         if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0 }
@@ -65,7 +65,7 @@ pub struct UISceneEngine: Sendable {
         0
     }
 
-    private fun paintText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect, opacity: f32)
+    private static fun paintText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect, opacity: f32)
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
         if len == 0 { return }
@@ -108,7 +108,7 @@ pub struct UISceneEngine: Sendable {
         }
     }
 
-    private fun paintSurface(
+    private static fun paintSurface(
         _ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect, op: f32, cMode: u32, cExp: f32
     ) -> u32
     spec { effects unsafe } {
@@ -139,7 +139,7 @@ pub struct UISceneEngine: Sendable {
         drawn
     }
 
-    private fun paintNode(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
+    private static fun paintNode(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
     spec { effects unsafe } {
         let op: f32 = UISceneStore.loadF32(header, i, UIColumn.opacity)
         if op <= 0.001 { return 0 }
@@ -163,7 +163,7 @@ pub struct UISceneEngine: Sendable {
     }
 
     /// Emits the entire laid-out `UIScene` into `displayList` with exact scissor clipping (`O(N)`).
-    pub fun paint(_ scene: UIScene, _ dl: DisplayList, size: Size) -> u32 {
+    pub static fun paint(_ scene: UIScene, _ dl: DisplayList, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
         let rw: f32 = UISceneLayout.clampExtent(size.width)

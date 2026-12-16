@@ -5,11 +5,11 @@ mod al.std.concurrency.parallel
 /// and bounded lock-free ring math (`RingBuffer`).
 pub struct Parallel: Sendable {
     /// Apple Silicon (M1–M4) L1/L2 cache-line size is 128 bytes.
-    pub fun cachelineBytes() -> usize
+    pub static fun cachelineBytes() -> usize
     spec { ensures result == 128 } { 128 }
 
     /// Rounds `size` up to the next 128-byte Apple Silicon cache-line boundary.
-    pub fun alignCacheline(_ size: usize) -> usize
+    pub static fun alignCacheline(_ size: usize) -> usize
     spec {
         requires size <= 0xFFFFFF00
         ensures  result >= size
@@ -19,7 +19,7 @@ pub struct Parallel: Sendable {
     }
 
     /// Clamps requested worker thread count into `[1, max_workers]`.
-    pub fun clampWorkers(_ requested: usize, maximumWorkers: usize) -> usize
+    pub static fun clampWorkers(_ requested: usize, maximumWorkers: usize) -> usize
     spec {
         requires maximumWorkers >= 1
         ensures  result >= 1 && result <= maximumWorkers
@@ -28,7 +28,7 @@ pub struct Parallel: Sendable {
     }
 
     /// Computes the 128-byte cache-line-aligned disjoint chunk stride across `workers` threads.
-    pub fun chunkStride(_ totalLength: usize, workers: usize) -> usize
+    pub static fun chunkStride(_ totalLength: usize, workers: usize) -> usize
     spec {
         requires workers >= 1 && workers <= 256
         requires totalLength <= 0x7FFFFF00
@@ -39,7 +39,7 @@ pub struct Parallel: Sendable {
     }
 
     /// Computes the start index for `worker_id` given `stride` and `total_len`.
-    pub fun chunkStart(_ workerIdentifier: usize, stride: usize, totalLength: usize) -> usize
+    pub static fun chunkStart(_ workerIdentifier: usize, stride: usize, totalLength: usize) -> usize
     spec {
         requires workerIdentifier <= 256
         requires stride <= 0x00FFFFFF
@@ -50,7 +50,7 @@ pub struct Parallel: Sendable {
     }
 
     /// Computes the exclusive end index (`start <= result <= total_len`).
-    pub fun chunkEnd(_ start: usize, stride: usize, totalLength: usize) -> usize
+    pub static fun chunkEnd(_ start: usize, stride: usize, totalLength: usize) -> usize
     spec {
         requires start <= totalLength
         requires stride <= 0x7FFFFFFF
@@ -68,7 +68,7 @@ pub struct RingBuffer {
     var tail: usize
 
     /// Maps a monotonic cursor into `[0, cap)` for a power-of-two capacity `cap`.
-    pub fun slot(_ cursor: usize, cap: usize) -> usize
+    pub static fun slot(_ cursor: usize, cap: usize) -> usize
     spec {
         requires cap > 0 && (cap & (cap - 1)) == 0
         ensures  result < cap
@@ -77,7 +77,7 @@ pub struct RingBuffer {
     }
 
     /// Computes queued item count (`tail - head`).
-    pub fun count(_ head: usize, tail: usize) -> usize
+    pub static fun count(_ head: usize, tail: usize) -> usize
     spec {
         requires tail >= head
         ensures  result == tail - head

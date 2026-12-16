@@ -26,14 +26,14 @@ pub linear struct StagedFile {
 
     /// Exclusively creates `staging` (`O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`) so pre-existing symlinks
     /// or racing files at the staging path can NEVER be followed or truncated!
-    pub fun begin(staging: Str) throws(IOError) -> StagedFile {
+    pub static fun begin(staging: Str) throws(IOError) -> StagedFile {
         let fd: i32 = open(staging, File.writeExclusiveNoFollowFlags(), File.defaultMode())
         if fd < 0 { throw .openFailed }
         StagedFile(fd: fd)
     }
 
     /// Appends `len` bytes of `data` to the staging file (bounds-checked against `data.count`).
-    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IOError) -> i64
+    pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { requires len <= data.count } {
         if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
@@ -43,7 +43,7 @@ pub linear struct StagedFile {
 
     /// Publishes the staged content: flush the file, close it, rename `staging` over `target`, flush `dir`.
     /// On failure before the rename, the staging file is removed and `target` is left as it was.
-    pub fun commit(move self, staging: Str, target: Str, dir: Str) throws(IOError) {
+    pub consuming fun commit(staging: Str, target: Str, dir: Str) throws(IOError) {
         let synced: i32 = fsync(self.fd)
         let closed: i32 = close(self.fd)
         if synced != 0 || closed != 0 {
@@ -62,7 +62,7 @@ pub linear struct StagedFile {
     }
 
     /// Discards the staged content; the target is untouched.
-    pub fun abandon(move self, staging: Str) {
+    pub consuming fun abandon(staging: Str) {
         let _c: i32 = close(self.fd)
         let _u: i32 = unlink(staging)
     }
@@ -86,7 +86,7 @@ suite "Atomic file replacement" {
 
         let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
-        let n: i64 = try rf.readInto(mut buf, len: 16)
+        let n: i64 = try rf.readInto(inout buf, len: 16)
         let stagingRemoved: bool = do {
             let _probe: File = try File.openRead(path: staging)
             false
@@ -113,7 +113,7 @@ suite "Atomic file replacement" {
 
         let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
-        let n: i64 = try rf.readInto(mut buf, len: 16)
+        let n: i64 = try rf.readInto(inout buf, len: 16)
         n == 4 && buf[0] == 107 && buf[3] == 112
     }
 }

@@ -11,7 +11,7 @@ use al.std.reactive.undo_history
 /// Internal 8-float stride slot layout for `UIAnimator` (`32` bytes/slot x `64` slots = `2 KiB`).
 /// Lanes: `0=key, 1=target, 2=initDisp, 3=initVel, 4=elapsed, 5=stiffness, 6=damping, 7=value`.
 struct AnimatorSlot {
-    fun findOrAlloc(_ slots: u64, key: u32) -> u32
+    static fun findOrAlloc(_ slots: u64, key: u32) -> u32
     spec { effects unsafe } {
         var freeSlot: u32 = 0xFFFF_FFFF
         for i in 0..64 {
@@ -23,7 +23,7 @@ struct AnimatorSlot {
         freeSlot
     }
 
-    fun stepSlot(_ slots: u64, idx: u32, dt: f32) -> bool
+    static fun stepSlot(_ slots: u64, idx: u32, dt: f32) -> bool
     spec { effects unsafe } {
         let base: u64 = (idx as u64) * 8
         if UnsafeRawBuffer.load<u32>(slots, at: base) == 0 { return false }
@@ -61,14 +61,13 @@ pub linear struct UIAnimator {
     pub init() { Self(slots: unsafe { allocateZeroed(64 * 8, stride: 4) }) }
 
     /// Releases the spring slot table cleanly (`defer { animator.release() }`).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.slots != 0 { unsafe { UnsafeRawBuffer.free(self.slots) } }
     }
 
     /// Animates scalar `key` (`!= 0`) smoothly toward `target` with SwiftUI-compatible spring physics.
     /// First observation snaps directly to `target`; subsequent changes retarget with C1 velocity continuity.
     pub fun animate(
-        self,
         key: u32,
         target: f32,
         response: f32 = 0.28,
@@ -117,7 +116,7 @@ pub linear struct UIAnimator {
     }
 
     /// Advances all active springs by `deltaTime` seconds; returns `true` iff any spring is still moving.
-    pub fun step(self, deltaTime: f32) -> bool {
+    pub fun step(deltaTime: f32) -> bool {
         if self.slots == 0 { return false }
         let dt: f32 = FloatMath.clamp(FloatMath.sanitize(deltaTime, fallback: 0.016), lower: 0.0001, upper: 0.1)
         var anyActive: bool = false
@@ -127,7 +126,7 @@ pub linear struct UIAnimator {
         anyActive
     }
 
-    private fun lerpChannel(_ a: u32, _ b: u32, shift: u32, t: f32) -> u32 {
+    private static fun lerpChannel(_ a: u32, _ b: u32, shift: u32, t: f32) -> u32 {
         let ca: f32 = ((a >> shift) & 255) as f32
         let cb: f32 = ((b >> shift) & 255) as f32
         let v: u32 = FloatMath.clamp(ca + (cb - ca) * t + 0.5, lower: 0.0, upper: 255.0) as u32
@@ -135,7 +134,7 @@ pub linear struct UIAnimator {
     }
 
     /// Smoothly blends two RGBA8 colors (`from` -> `to`) by clamped `progress` in `[0.0, 1.0]`.
-    pub fun lerpColor(from a: u32, to b: u32, progress: f32) -> u32 {
+    pub static fun lerpColor(from a: u32, to b: u32, progress: f32) -> u32 {
         let t: f32 = FloatMath.clamp(FloatMath.sanitize(progress, fallback: 0.0), lower: 0.0, upper: 1.0)
         UIAnimator.lerpChannel(a, b, shift: 24, t: t)
         | UIAnimator.lerpChannel(a, b, shift: 16, t: t)

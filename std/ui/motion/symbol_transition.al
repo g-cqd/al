@@ -23,19 +23,19 @@ pub struct SymbolEffectKind: Sendable {
 /// Direction presets for `Replace` and `MagicReplace` fallback (`ReplaceSymbolEffect`).
 pub struct SymbolReplaceStyle: Sendable {
     /// Outgoing layer scales down, incoming layer scales up (`0`).
-    pub fun downUp() -> u32 { 0 }
+    pub static fun downUp() -> u32 { 0 }
     /// Outgoing layer scales up and fades out, incoming layer scales up from below (`1`).
-    pub fun upUp() -> u32 { 1 }
+    pub static fun upUp() -> u32 { 1 }
     /// Outgoing layer disappears quickly before incoming layer scales up (`2`).
-    pub fun offUp() -> u32 { 2 }
+    pub static fun offUp() -> u32 { 2 }
 }
 
 /// Scope controlling whether layers animate individually or as a single rigid symbol.
 pub struct SymbolTransitionScope: Sendable {
     /// Animate each semantic layer / motion group with stagger (`0`).
-    pub fun byLayer() -> u32 { 0 }
+    pub static fun byLayer() -> u32 { 0 }
     /// Animate the entire symbol uniformly (`1`).
-    pub fun wholeSymbol() -> u32 { 1 }
+    pub static fun wholeSymbol() -> u32 { 1 }
 }
 
 /// Lightweight per-layer descriptor fed by SF Symbols, SVG, or Variable Font layered outlines.
@@ -117,7 +117,7 @@ pub struct SymbolTransition {
     }
 
     /// Advances the transition spring by `deltaTime` seconds; returns `false` once settled (`0%` CPU).
-    pub fun step(mut self, deltaTime: f32) -> bool {
+    pub mutating fun step(deltaTime: f32) -> bool {
         if !self.active { return false }
         let _v: f32 = self.spring.step(deltaTime: deltaTime)
         if self.spring.isSettled(tolerance: 0.001) {
@@ -127,16 +127,16 @@ pub struct SymbolTransition {
     }
 
     /// Retargets mid-flight (`0.0` reverses, `1.0` completes) while preserving instantaneous velocity.
-    pub fun interrupt(mut self, to targetProgress: f32) {
+    pub mutating fun interrupt(to targetProgress: f32) {
         self.spring.retarget(to: FloatMath.clamp(targetProgress, lower: 0.0, upper: 1.0))
         self.active = true
     }
 
     /// Returns `true` only while actively transitioning so text/symbols at rest keep the 1:1 coverage atlas.
-    pub fun shouldUseGlyphSDF(self) -> bool { self.active }
+    pub fun shouldUseGlyphSDF() -> bool { self.active }
 
     /// Computes local progress for `groupIndex` out of `groupCount`, honoring `scope` and stagger.
-    pub fun localProgress(self, groupIndex: u32, groupCount: u32) -> f32 {
+    pub fun localProgress(groupIndex: u32, groupCount: u32) -> f32 {
         let raw: f32 = self.active ? self.spring.value() : self.spring.target
         let base: f32 = self.reducedMotion ? FloatMath.clamp(raw, lower: 0.0, upper: 1.0) : raw
         if self.scope == SymbolTransitionScope.wholeSymbol() || groupCount <= 1 || self.staggerFraction <= 0.0001 {
@@ -152,7 +152,6 @@ pub struct SymbolTransition {
 
     /// Evaluates one outgoing or incoming layer pose under `Replace` (`downUp`, `upUp`, `offUp`).
     pub fun evaluateReplaceLayer(
-        self,
         groupIndex: u32,
         groupCount: u32,
         isExiting: bool
@@ -191,7 +190,6 @@ pub struct SymbolTransition {
 
     /// Evaluates a matched layer shared by both symbols under `MagicReplace` (interpolating centroids & scale).
     pub fun evaluateMagicMatchedLayer(
-        self,
         from: SymbolLayerRef,
         to: SymbolLayerRef,
         groupIndex: u32,
@@ -232,7 +230,7 @@ pub struct SymbolTransition {
     /// let pose: LayerTransitionPose = tr.evaluateDrawLayer(layer: layer, groupCount: 1)
     /// pose.drawStart == 0.0 && pose.drawEnd > 0.0
     /// ```
-    pub fun evaluateDrawLayer(self, layer: SymbolLayerRef, groupCount: u32) -> LayerTransitionPose {
+    pub fun evaluateDrawLayer(layer: SymbolLayerRef, groupCount: u32) -> LayerTransitionPose {
         let t: f32 = self.localProgress(groupIndex: layer.motionGroup, groupCount: groupCount)
         let u: f32 = FloatMath.clamp(t, lower: 0.0, upper: 1.0)
         let isOff: bool = self.effect == SymbolEffectKind.drawOff
@@ -254,7 +252,7 @@ pub struct SymbolTransition {
     }
 
     /// Returns `true` when two layers share a non-zero semantic identity eligible for `MagicReplace`.
-    pub fun canMagicMatch(_ from: SymbolLayerRef, _ to: SymbolLayerRef) -> bool {
+    pub static fun canMagicMatch(_ from: SymbolLayerRef, _ to: SymbolLayerRef) -> bool {
         from.layerId != 0 && from.layerId == to.layerId
     }
 }

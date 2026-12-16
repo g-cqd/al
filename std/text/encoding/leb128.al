@@ -14,7 +14,7 @@ pub struct LEB128Value: Equatable, Hashable, Sendable {
     spec { effects no_alloc, no_recursion } { self.value == other.value && self.length == other.length }
 
     /// Feeds `(value, length)` into `hasher` (`Hashable`).
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } {
         hasher.combine(self.value)
         hasher.combine(self.length)
@@ -24,7 +24,7 @@ pub struct LEB128Value: Equatable, Hashable, Sendable {
 /// Unsigned LEB128 varint encoder and decoder for `u64` values (DWARF, WebAssembly, protobuf).
 pub struct LEB128: Sendable {
     /// Writes the LEB128 form of `value` at `out[pos..]`; returns the number of bytes written (1–10).
-    pub fun encodeU64(_ value: u64, mut out: Span<u8>, at pos: usize) -> usize
+    pub static fun encodeU64(_ value: u64, out: inout Span<u8>, at pos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires pos <= 1_000_000_000 && pos + 10 <= out.count
@@ -46,7 +46,7 @@ pub struct LEB128: Sendable {
     }
 
     /// Reads one LEB128 value from `src[pos..count]`; rejects truncated input and values above 64 bits.
-    pub fun decodeU64(_ src: Span<u8>, at pos: usize, len count: usize) throws(EncodingError) -> LEB128Value
+    pub static fun decodeU64(_ src: Span<u8>, at pos: usize, len count: usize) throws(EncodingError) -> LEB128Value
     spec {
         effects no_alloc, no_recursion
         requires count <= src.count && count <= 1_000_000_000 && pos <= count
@@ -68,10 +68,10 @@ pub struct LEB128: Sendable {
 suite "LEB128" {
     throws test "known encodings and round trips" {
         var buf = Span<u8>(capacity: 32)
-        let n0: usize = LEB128.encodeU64(0, mut buf, at: 0)
-        let n1: usize = LEB128.encodeU64(624485, mut buf, at: 1)  // DWARF example: e5 8e 26
+        let n0: usize = LEB128.encodeU64(0, inout buf, at: 0)
+        let n1: usize = LEB128.encodeU64(624485, inout buf, at: 1)  // DWARF example: e5 8e 26
         let maximumAt: usize = 1 + n1
-        let n2: usize = LEB128.encodeU64(0xFFFFFFFFFFFFFFFF, mut buf, at: maximumAt)
+        let n2: usize = LEB128.encodeU64(0xFFFFFFFFFFFFFFFF, inout buf, at: maximumAt)
         let a: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: 32)
         let b: LEB128Value = try LEB128.decodeU64(buf, at: 1, len: 32)
         let c: LEB128Value = try LEB128.decodeU64(buf, at: maximumAt, len: 32)

@@ -40,7 +40,7 @@ private struct SurfacePass {
 
 /// Fast pure-CPU optical material compositor & TrueType `FontAtlas` blitter over `Framebuffer`.
 pub struct CPUMaterialRenderer: Sendable {
-    private fun sampleBilinearFast(_ buf: u64, w: u32, h: u32, x: f32, y: f32) -> u32 spec { effects unsafe } {
+    private static fun sampleBilinearFast(_ buf: u64, w: u32, h: u32, x: f32, y: f32) -> u32 spec { effects unsafe } {
         if w == 0 || h == 0 { return 0 }
         let fx: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: FloatMath.max((w as f32) - 1.001, 0.0))
         let fy: f32 = FloatMath.clamp(FloatMath.sanitize(y, fallback: 0.0), lower: 0.0, upper: FloatMath.max((h as f32) - 1.001, 0.0))
@@ -57,7 +57,7 @@ pub struct CPUMaterialRenderer: Sendable {
         CPUBlur.fastMix(c0, c1, ty)
     }
 
-    private fun addRimLight(_ rgb: u32, rimL: f32) -> u32 {
+    private static fun addRimLight(_ rgb: u32, rimL: f32) -> u32 {
         if rimL <= 0.002 { return rgb }
         let add: u32 = CPUBlur.clampU8(rimL * 255.0)
         let r: u32 = ((rgb >> 24) & 255) +% add
@@ -66,15 +66,15 @@ pub struct CPUMaterialRenderer: Sendable {
         ((r > 255 ? 255 : r) << 24) | ((g > 255 ? 255 : g) << 16) | ((b > 255 ? 255 : b) << 8) | 255
     }
 
-    private fun evalCorner(_ px: f32, _ py: f32, hw: f32, hh: f32, r: f32, curve: u32) -> f32 {
+    private static fun evalCorner(_ px: f32, _ py: f32, hw: f32, hh: f32, r: f32, curve: u32) -> f32 {
         curve == 1 ? CornerSDF.circular(px, py, hw, hh, r) : CornerSDF.appleContinuous(px, py, hw, hh, r)
     }
 
-    private fun safePixelCoord(_ v: f32, maxV: u32) -> u32 {
+    private static fun safePixelCoord(_ v: f32, maxV: u32) -> u32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: maxV as f32) as u32
     }
 
-    private fun cornerDistAndNormal(_ p: SurfacePass, px: f32, py: f32) -> Point2D {
+    private static fun cornerDistAndNormal(_ p: SurfacePass, px: f32, py: f32) -> Point2D {
         let afx: f32 = FloatMath.abs(px)
         let afy: f32 = FloatMath.abs(py)
         let qx: f32 = FloatMath.max(afx - (p.hw - p.rad), 0.001)
@@ -83,7 +83,7 @@ pub struct CPUMaterialRenderer: Sendable {
         Point2D(x: (px >= 0.0 ? qx : (0.0 - qx)) * invQ, y: (py >= 0.0 ? qy : (0.0 - qy)) * invQ)
     }
 
-    private fun writeRimOutput(_ p: SurfacePass, x: usize, y: usize, dist: f32, nx: f32, ny: f32, off: u64, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
+    private static fun writeRimOutput(_ p: SurfacePass, x: usize, y: usize, dist: f32, nx: f32, ny: f32, off: u64, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
         if dist > 2.0 * p.scale { return }
         let dstPx: u32 = UnsafeRawBuffer.load<u32>(p.fbPix, at: off)
         if dist > 0.5 {
@@ -102,7 +102,7 @@ pub struct CPUMaterialRenderer: Sendable {
         UnsafeRawBuffer.store<u32>(p.fbPix, at: off, cov >= 0.995 ? shaded : SignedDistance.blend(shaded, cov, dstPx))
     }
 
-    private fun shadeRimPixel(_ p: SurfacePass, x: usize, y: usize, px: f32, py: f32, off: u64, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
+    private static fun shadeRimPixel(_ p: SurfacePass, x: usize, y: usize, px: f32, py: f32, off: u64, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
         let afx: f32 = FloatMath.abs(px)
         let afy: f32 = FloatMath.abs(py)
         let inStraightH: bool = afx <= p.hw - p.cornerInset
@@ -120,7 +120,7 @@ pub struct CPUMaterialRenderer: Sendable {
         CPUMaterialRenderer.writeRimOutput(p, x: x, y: y, dist: dist, nx: nrm.x, ny: nrm.y, off: off, mat: mat, cg: cg)
     }
 
-    private fun fillInteriorSpan(_ p: SurfacePass, rowBase: u64, xStart: usize, xEnd: usize, r0: u64, r1: u64, ty: u32) spec { effects unsafe } {
+    private static fun fillInteriorSpan(_ p: SurfacePass, rowBase: u64, xStart: usize, xEnd: usize, r0: u64, r1: u64, ty: u32) spec { effects unsafe } {
         let maxBX: u32 = p.bw > 1 ? (p.bw - 1) : 0
         var fx256: u32 = (xStart as u32) *% p.stepX256
         for x in xStart..xEnd {
@@ -135,7 +135,7 @@ pub struct CPUMaterialRenderer: Sendable {
         }
     }
 
-    private fun compositeSurfaceRow(_ p: SurfacePass, y: usize, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
+    private static fun compositeSurfaceRow(_ p: SurfacePass, y: usize, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
         let gy: u32 = p.ry0 +% (y as u32)
         let py: f32 = (gy as f32) + 0.5 - p.cy
         let rowBase: u64 = (gy as u64) *% p.fbW
@@ -166,7 +166,7 @@ pub struct CPUMaterialRenderer: Sendable {
         }
     }
 
-    private fun downsampleRegion(_ fb: Framebuffer, aBuf: u64, rx0: u32, ry0: u32, bw: u32, bh: u32, down: u32) spec { effects unsafe } {
+    private static fun downsampleRegion(_ fb: Framebuffer, aBuf: u64, rx0: u32, ry0: u32, bw: u32, bh: u32, down: u32) spec { effects unsafe } {
         let fbPix: u64 = fb.rawPixels()
         let fbW: u64 = fb.width as u64
         for y in 0..(bh as usize) {
@@ -183,7 +183,7 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     /// Renders a fast 3-zone optical material surface directly into CPU `fb` (ZERO GPU!).
-    pub fun paintMaterialSurface(
+    pub static fun paintMaterialSurface(
         _ fb: Framebuffer, rect: Rect, cornerRadius: f32, material: SurfaceMaterial,
         scale: f32 = 1.0, cornerCurve: u32 = 0
     ) {
@@ -229,7 +229,7 @@ pub struct CPUMaterialRenderer: Sendable {
         for y in 0..(rh as usize) { unsafe { CPUMaterialRenderer.compositeSurfaceRow(pass, y: y, mat: material, cg: cg) } }
     }
 
-    private fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
+    private static fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
         let fbPix: u64 = fb.rawPixels()
         let fbW: u64 = fb.width as u64
         for row in 0..(g.pixelHeight as usize) {
@@ -250,7 +250,7 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     /// Blits crisp `FontAtlas` `R8` TrueType UTF-8 text directly into CPU `fb` (1:1 Retina, GPOS kerning, ZERO GPU!).
-    pub fun drawText(
+    pub static fun drawText(
         _ fb: Framebuffer, _ atlas: FontAtlas, _ text: Str,
         x: f32, baselineY: f32, fontSize: f32, rgba: u32, scale: f32 = 2.0, fontSlot: u32 = 0
     ) -> f32 {

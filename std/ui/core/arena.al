@@ -161,7 +161,7 @@ pub linear struct UIScene {
     }
 
     /// Releases all backing SoA arena allocations cleanly.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.header != 0 {
             if unsafe { UnsafeRawBuffer.tlsGet() } == self.header { unsafe { UnsafeRawBuffer.tlsSet(0) } }
             unsafe { UnsafeRawBuffer.free(self.header) }
@@ -173,14 +173,14 @@ pub linear struct UIScene {
     }
 
     /// Returns the opaque header address for internal `al.std.ui.*` modules (`effects unsafe`).
-    pub fun headerAddress(self) -> u64 spec { effects unsafe } { self.header }
+    pub fun headerAddress() -> u64 spec { effects unsafe } { self.header }
     /// Current frame node count (`<= capacity`).
-    pub fun nodeCount(self) -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 6) } as u32) }
+    pub fun nodeCount() -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 6) } as u32) }
     /// Current frame generation counter (monotonically increments on every `renderScene`).
-    pub fun generation(self) -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) } as u32) }
+    pub fun generation() -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) } as u32) }
 
     /// Attaches a dynamic Retina `FontAtlas` (`backingScale` = 2.0 on Retina for 1:1 physical pixels).
-    pub fun setFontAtlas(self, _ atlas: FontAtlas, backingScale: f32 = 2.0) {
+    pub fun setFontAtlas(_ atlas: FontAtlas, backingScale: f32 = 2.0) {
         if self.header == 0 { return }
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(backingScale, fallback: 2.0), lower: 1.0, upper: 4.0)
         unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 14, atlas.headerAddress()) }
@@ -192,7 +192,7 @@ pub linear struct UIScene {
     }
 
     /// Sets the current interactive pointer state (`hoveredID`, `pressedID`, `triggeredID`) for the frame.
-    pub fun setInteraction(self, hoveredID: u32, pressedID: u32, triggeredID: u32) {
+    pub fun setInteraction(hoveredID: u32, pressedID: u32, triggeredID: u32) {
         if self.header == 0 { return }
         unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 10, hoveredID as u64) }
         unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 11, pressedID as u64) }
@@ -200,7 +200,7 @@ pub linear struct UIScene {
     }
 
     /// Returns the laid-out frame rectangle of node `index` (or zero rect if out of bounds).
-    pub fun nodeFrame(self, _ index: u32) -> Rect {
+    pub fun nodeFrame(_ index: u32) -> Rect {
         let count: u32 = self.nodeCount()
         if self.header == 0 || index >= count { return Rect(x: 0.0, y: 0.0, width: 0.0, height: 0.0) }
         let cap: u64 = self.capacity as u64
@@ -217,17 +217,17 @@ pub linear struct UIScene {
 /// Low-level checked SoA column accessors operating on an active `UIScene` header (`al.std.ui` internal).
 pub struct UISceneStore: Sendable {
     /// Returns the active thread-local scene header (`0` outside a `renderScene` scope).
-    pub fun activeHeader() -> u64 spec { effects unsafe } { UnsafeRawBuffer.tlsGet() }
+    pub static fun activeHeader() -> u64 spec { effects unsafe } { UnsafeRawBuffer.tlsGet() }
 
     /// Installs `header` as the active thread-local scene and returns the previous value.
-    pub fun swapActiveHeader(_ header: u64) -> u64 spec { effects unsafe } {
+    pub static fun swapActiveHeader(_ header: u64) -> u64 spec { effects unsafe } {
         let prev: u64 = UnsafeRawBuffer.tlsGet()
         UnsafeRawBuffer.tlsSet(header)
         prev
     }
 
     /// Reads a `u32` column cell (returns `0` if out of bounds).
-    pub fun loadU32(_ header: u64, _ index: u32, _ col: u64) -> u32 spec { effects unsafe } {
+    pub static fun loadU32(_ header: u64, _ index: u32, _ col: u64) -> u32 spec { effects unsafe } {
         if header == 0 { return 0 }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         if (index as u64) >= cap || col >= 37 { return 0 }
@@ -235,7 +235,7 @@ pub struct UISceneStore: Sendable {
     }
 
     /// Writes a `u32` column cell (no-op if out of bounds).
-    pub fun storeU32(_ header: u64, _ index: u32, _ col: u64, _ value: u32) spec { effects unsafe } {
+    pub static fun storeU32(_ header: u64, _ index: u32, _ col: u64, _ value: u32) spec { effects unsafe } {
         if header == 0 { return }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         if (index as u64) >= cap || col >= 37 { return }
@@ -243,7 +243,7 @@ pub struct UISceneStore: Sendable {
     }
 
     /// Reads an `f32` column cell (returns `0.0` if out of bounds).
-    pub fun loadF32(_ header: u64, _ index: u32, _ col: u64) -> f32 spec { effects unsafe } {
+    pub static fun loadF32(_ header: u64, _ index: u32, _ col: u64) -> f32 spec { effects unsafe } {
         if header == 0 { return 0.0 }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         if (index as u64) >= cap || col >= 37 { return 0.0 }
@@ -251,7 +251,7 @@ pub struct UISceneStore: Sendable {
     }
 
     /// Writes an `f32` column cell (no-op if out of bounds).
-    pub fun storeF32(_ header: u64, _ index: u32, _ col: u64, _ value: f32) spec { effects unsafe } {
+    pub static fun storeF32(_ header: u64, _ index: u32, _ col: u64, _ value: f32) spec { effects unsafe } {
         if header == 0 { return }
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         if (index as u64) >= cap || col >= 37 { return }
@@ -259,7 +259,7 @@ pub struct UISceneStore: Sendable {
     }
 
     /// Appends a new node under the current stack top; returns `0xFFFF_FFFF` when full.
-    pub fun pushNode(_ header: u64, kind: u32) -> u32
+    pub static fun pushNode(_ header: u64, kind: u32) -> u32
     spec { effects unsafe } {
         if header == 0 { return 0xFFFF_FFFF }
         let cap: u32 = UnsafeRawBuffer.load<u64>(header, at: 4) as u32
@@ -282,7 +282,7 @@ pub struct UISceneStore: Sendable {
         count
     }
 
-    private fun initNodeColumns(_ header: u64, index: u32, kind: u32, parent: u32)
+    private static fun initNodeColumns(_ header: u64, index: u32, kind: u32, parent: u32)
     spec { effects unsafe } {
         let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
         let cols: u64 = UnsafeRawBuffer.load<u64>(header, at: 0)
@@ -304,7 +304,7 @@ pub struct UISceneStore: Sendable {
     }
 
     /// Copies ASCII bytes of `text` into the inline text arena for node `index` (clamped to capacity).
-    pub fun storeText(_ header: u64, _ index: u32, _ text: Str)
+    pub static fun storeText(_ header: u64, _ index: u32, _ text: Str)
     spec { effects unsafe } {
         if header == 0 || index == 0xFFFF_FFFF { return }
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
@@ -325,7 +325,7 @@ pub struct UISceneStore: Sendable {
     }
 
     /// Copies `count` bytes from `bytes` into the inline text arena for node `index` (zero heap allocation).
-    pub fun storeBytes(_ header: u64, _ index: u32, _ bytes: Span<u8>, count: usize)
+    pub static fun storeBytes(_ header: u64, _ index: u32, _ bytes: Span<u8>, count: usize)
     spec { effects unsafe } {
         if header == 0 || index == 0xFFFF_FFFF { return }
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32

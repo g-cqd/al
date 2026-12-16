@@ -10,7 +10,7 @@ use bootstrap.ast.arena
 /// Binding-table primitives shared by `AxiomVerifier` and `ProtocolAxiomVerifier` (AX-3).
 pub struct AxiomEnv {
     /// FNV-1a hash of token `ti`.
-    pub fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
         if (ti as usize) >= tokens.count { return 0 }
         let t: u64 = tokens[ti as usize]
         let off: usize = tokenOffset(t)
@@ -21,11 +21,11 @@ pub struct AxiomEnv {
     }
 
     /// Key of field `f` of record variable `v`.
-    pub fun fieldKey(v: u32, f: u32) -> u32 {
+    pub static fun fieldKey(v: u32, f: u32) -> u32 {
         ((v *% 0x0100_0193) ^ (f >> 1) ^ 0x9E37_79B9) | 0x8000_0000
     }
 
-    pub fun lookup(_ env: Span<u64>, h: u32, mut out: Span<u64>) -> bool {
+    pub static fun lookup(_ env: Span<u64>, h: u32, out: inout Span<u64>) -> bool {
         let n: usize = env[0] as usize
         let hu: u64 = h as u64
         for i in 0..n {
@@ -38,7 +38,7 @@ pub struct AxiomEnv {
         false
     }
 
-    pub fun push(mut env: Span<u64>, h: u32, v: u64) {
+    pub static fun push(env: inout Span<u64>, h: u32, v: u64) {
         let slot: usize = 2 +% ((env[0] as usize) *% 2)
         if slot +% 1 < env.count {
             env[slot] = h as u64
@@ -49,9 +49,9 @@ pub struct AxiomEnv {
 
     /// Copies every field of record `from` (in `env`) to record `to` (in `dst`), using the fields of the
     /// context struct `env[1]`. Returns `false` when `from` is not a bound record.
-    pub fun copyRecord(
+    pub static fun copyRecord(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        from: u32, to: u32, _ env: Span<u64>, mut dst: Span<u64>
+        from: u32, to: u32, _ env: Span<u64>, dst: inout Span<u64>
     ) -> bool {
         let sNode: u32 = env[1] as u32
         if sNode == 0 { return false }
@@ -64,8 +64,8 @@ pub struct AxiomEnv {
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
                 let fh: u32 = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, m))
-                if AxiomEnv.lookup(env, h: AxiomEnv.fieldKey(v: from, f: fh), mut tmp) {
-                    AxiomEnv.push(mut dst, h: AxiomEnv.fieldKey(v: to, f: fh), v: tmp[0])
+                if AxiomEnv.lookup(env, h: AxiomEnv.fieldKey(v: from, f: fh), inout tmp) {
+                    AxiomEnv.push(inout dst, h: AxiomEnv.fieldKey(v: to, f: fh), v: tmp[0])
                     copied = true
                 }
             }

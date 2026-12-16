@@ -31,7 +31,7 @@ pub struct CalcEngine {
         )
     }
 
-    pub fun clearAll(mut self) {
+    pub mutating fun clearAll() {
         self.value = 0.0
         self.accumulator = 0.0
         self.pendingOp = 0
@@ -44,11 +44,11 @@ pub struct CalcEngine {
         self.hasError = false
     }
 
-    pub fun isFinite64(_ v: f64) -> bool {
+    pub static fun isFinite64(_ v: f64) -> bool {
         (v - v) == 0.0 && v > -1_000_000_000_000.0 && v < 1_000_000_000_000.0
     }
 
-    private fun evalOp(_ op: u32, _ lhs: f64, _ rhs: f64) -> f64 {
+    private static fun evalOp(_ op: u32, _ lhs: f64, _ rhs: f64) -> f64 {
         if op == 1 { return lhs + rhs }
         if op == 2 { return lhs - rhs }
         if op == 3 { return lhs * rhs }
@@ -56,7 +56,7 @@ pub struct CalcEngine {
         rhs
     }
 
-    private fun pow10(_ exp: i32) -> f64 {
+    private static fun pow10(_ exp: i32) -> f64 {
         var p: f64 = 1.0
         var k: i32 = 0
         for k < exp limit 16 {
@@ -66,7 +66,7 @@ pub struct CalcEngine {
         p
     }
 
-    pub fun pushDigit(mut self, _ digit: i32) {
+    pub mutating fun pushDigit(_ digit: i32) {
         if self.hasError { self.clearAll() }
         if !self.entering {
             self.value = 0.0
@@ -91,7 +91,7 @@ pub struct CalcEngine {
         self.digitCount += 1
     }
 
-    pub fun pushDot(mut self) {
+    pub mutating fun pushDot() {
         if self.hasError { self.clearAll() }
         if !self.entering {
             self.value = 0.0
@@ -107,7 +107,7 @@ pub struct CalcEngine {
         }
     }
 
-    pub fun backspace(mut self) {
+    pub mutating fun backspace() {
         if self.hasError {
             self.clearAll()
             return
@@ -130,7 +130,7 @@ pub struct CalcEngine {
         if self.digitCount > 0 { self.digitCount -= 1 }
     }
 
-    pub fun applyOp(mut self, _ op: u32) {
+    pub mutating fun applyOp(_ op: u32) {
         if self.hasError { return }
         if self.pendingOp != 0 && self.entering {
             let res: f64 = CalcEngine.evalOp(self.pendingOp, self.accumulator, self.value)
@@ -150,7 +150,7 @@ pub struct CalcEngine {
         self.digitCount = 0
     }
 
-    pub fun applyEquals(mut self) {
+    pub mutating fun applyEquals() {
         if self.hasError { return }
         let op: u32 = self.pendingOp != 0 ? self.pendingOp : self.lastOp
         if op == 0 { return }
@@ -173,7 +173,7 @@ pub struct CalcEngine {
         self.digitCount = 0
     }
 
-    private fun pressUnary(mut self, _ action: i32) {
+    private mutating fun pressUnary(_ action: i32) {
         if action == 16 {
             self.clearAll()
         } else if action == 17 && !self.hasError {
@@ -186,7 +186,7 @@ pub struct CalcEngine {
         }
     }
 
-    pub fun press(mut self, _ action: i32) {
+    pub mutating fun press(_ action: i32) {
         if action >= 0 && action <= 9 {
             self.pushDigit(action)
         } else if action == 10 {
@@ -203,7 +203,7 @@ pub struct CalcEngine {
 
 /// Clean decimal formatter (`0.1 + 0.2 -> "0.3"`, zero heap allocation).
 pub struct CalcFormat {
-    private fun writeIntDigits(_ value: u64, mut out: Span<u8>, at start: usize) -> usize {
+    private static fun writeIntDigits(_ value: u64, out: inout Span<u8>, at start: usize) -> usize {
         var rev = Span<u8>(capacity: 16)
         var intLen: usize = 0
         var rem: u64 = value
@@ -227,8 +227,8 @@ pub struct CalcFormat {
         pos
     }
 
-    private fun writeFracDigits(
-        _ frac: u64, forceDot: bool, minFrac: i32, mut out: Span<u8>, at start: usize
+    private static fun writeFracDigits(
+        _ frac: u64, forceDot: bool, minFrac: i32, out: inout Span<u8>, at start: usize
     ) -> usize {
         var digits = Span<u8>(capacity: 6)
         var rem: u64 = frac
@@ -256,7 +256,7 @@ pub struct CalcFormat {
     }
 
     /// Formats a finite `f64` into `out` (`>= 24` bytes) with clean decimal trimming.
-    pub fun format(_ number: f64, forceDot: bool, minFrac: i32, mut out: Span<u8>) -> usize {
+    pub static fun format(_ number: f64, forceDot: bool, minFrac: i32, out: inout Span<u8>) -> usize {
         if out.count < 24 { return 0 }
         if !CalcEngine.isFinite64(number) {
             out[0] = 69
@@ -272,8 +272,8 @@ pub struct CalcFormat {
             out[pos] = 45
             pos += 1
         }
-        pos = CalcFormat.writeIntDigits(mag / 1_000_000, mut out, at: pos)
-        CalcFormat.writeFracDigits(mag % 1_000_000, forceDot: forceDot, minFrac: minFrac, mut out, at: pos)
+        pos = CalcFormat.writeIntDigits(mag / 1_000_000, inout out, at: pos)
+        CalcFormat.writeFracDigits(mag % 1_000_000, forceDot: forceDot, minFrac: minFrac, inout out, at: pos)
     }
 }
 
@@ -310,7 +310,7 @@ suite "examples.calc_engine arithmetic, decimals, percent, repeated equals, and 
         c.press(2)
         c.press(15)
         var buf = Span<u8>(capacity: 24)
-        let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, mut buf)
+        let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, inout buf)
         let fmtOk: bool = n == 3 && buf[0] == 48 && buf[1] == 46 && buf[2] == 51
         expect(addOk)
         expect(mulOk)

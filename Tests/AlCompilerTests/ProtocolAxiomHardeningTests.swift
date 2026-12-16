@@ -9,7 +9,7 @@ struct ProtocolAxiomHardeningTests {
     private static let enumLieSource = """
         mod test.ax3_enum_lie
         pub protocol AlwaysFalse {
-            fun tag(self) -> u32
+            fun tag() -> u32
             axiom lie(a: Self) { a.tag() == 999 }
         }
         pub enum BadEnum: AlwaysFalse {
@@ -22,7 +22,7 @@ struct ProtocolAxiomHardeningTests {
     private static let payloadEnumSource = """
         mod test.ax3_payload_enum
         pub protocol Tagged {
-            fun tag(self) -> u32
+            fun tag() -> u32
             axiom small(a: Self) { a.tag() < 10 }
         }
         pub enum Shape: Tagged {
@@ -40,24 +40,24 @@ struct ProtocolAxiomHardeningTests {
             true
         }
         pub protocol P {
-            fun id(self) -> u32
+            fun id() -> u32
             axiom allocCall(a: Self) { allocLeak() }
         }
         pub struct S: P {
             pub let x: u32
-            pub fun id(self) -> u32 spec { effects no_alloc, no_recursion } { self.x }
+            pub fun id() -> u32 spec { effects no_alloc, no_recursion } { self.x }
         }
         """
 
     private static let chainedUnsafeSource = """
         mod test.ax3_chained
         pub protocol P {
-            fun idSelf(self) -> Self
+            fun idSelf() -> Self
             axiom chainedUnsafe(a: Self) { a.idSelf().badUnsafe() }
         }
         pub struct S: P {
             pub let x: u32
-            pub fun idSelf(self) -> S spec { effects no_alloc, no_recursion } { self }
+            pub fun idSelf() -> S spec { effects no_alloc, no_recursion } { self }
             pub fun badUnsafe(self) -> bool spec { effects unsafe } { true }
         }
         """
@@ -65,7 +65,7 @@ struct ProtocolAxiomHardeningTests {
     private static let switchUnsafeSource = """
         mod test.ax3_switch_unsafe
         pub protocol P {
-            fun id(self) -> u32
+            fun id() -> u32
             axiom sw(a: Self) {
                 switch a.x {
                     case 0 { unsafe { true } }
@@ -75,19 +75,19 @@ struct ProtocolAxiomHardeningTests {
         }
         pub struct S: P {
             pub let x: u32
-            pub fun id(self) -> u32 spec { effects no_alloc, no_recursion } { self.x }
+            pub fun id() -> u32 spec { effects no_alloc, no_recursion } { self.x }
         }
         """
 
     private static let nanReflexiveSource = """
         mod test.ax3_nan_refl
         pub protocol FloatLaws {
-            fun same(self, _ other: Self) -> bool
+            fun same(_ other: Self) -> bool
             axiom falseReflexive(a: Self) { a.same(a) }
         }
         pub struct Scalar: FloatLaws {
             pub let x: f64
-            pub fun same(self, _ other: Scalar) -> bool spec { effects no_alloc, no_recursion } {
+            pub fun same(_ other: Scalar) -> bool spec { effects no_alloc, no_recursion } {
                 self.x == other.x
             }
         }
@@ -96,12 +96,12 @@ struct ProtocolAxiomHardeningTests {
     private static let vacuousFloatGuardSource = """
         mod test.ax3_vacuous_float
         pub protocol FloatLaws {
-            fun get(self) -> f64
+            fun get() -> f64
             axiom vacuousWhereLie(a: Self) where a.get() > 123.0 && a.get() < 124.0 { false }
         }
         pub struct Scalar: FloatLaws {
             pub let x: f64
-            pub fun get(self) -> f64 spec { effects no_alloc, no_recursion } { self.x }
+            pub fun get() -> f64 spec { effects no_alloc, no_recursion } { self.x }
         }
         """
 
@@ -154,14 +154,14 @@ struct ProtocolAxiomHardeningTests {
         let truthSrc = """
             mod test.ax3_enum_truth
             pub protocol Tagged {
-                fun tag(self) -> u32
+                fun tag() -> u32
                 axiom inRange(a: Self) { a.tag() >= 1 && a.tag() <= 2 }
                 axiom allOne(a: Self) { a.tag() == 1 }
             }
             pub enum TwoEnum: Tagged {
                 case one
                 case two
-                pub fun tag(self) -> u32 spec { effects no_alloc, no_recursion } {
+                pub fun tag() -> u32 spec { effects no_alloc, no_recursion } {
                     switch self {
                         case .one { 1 }
                         case .two { 2 }
@@ -183,13 +183,13 @@ struct ProtocolAxiomHardeningTests {
         let flipSrc = """
             mod test.ax3_enum_flip
             pub protocol Flag {
-                fun flip(self) -> Self
+                fun flip() -> Self
                 axiom onFlips(a: Self) where a == .on { a.flip() == .off }
             }
             pub enum Mode: Flag {
                 case on
                 case off
-                pub fun flip(self) -> Mode spec { effects no_alloc, no_recursion } {
+                pub fun flip() -> Mode spec { effects no_alloc, no_recursion } {
                     switch self {
                         case .on { .off }
                         case .off { .on }

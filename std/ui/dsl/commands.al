@@ -24,23 +24,23 @@ pub struct KeyModifiers: Sendable {
     pub static let command: KeyModifiers = KeyModifiers(rawValue: 8)
 
     /// Returns the union of `self` and `other`.
-    pub fun union(self, _ other: KeyModifiers) -> KeyModifiers {
+    pub fun union(_ other: KeyModifiers) -> KeyModifiers {
         KeyModifiers(rawValue: self.rawValue | other.rawValue)
     }
 
     /// Returns `true` when every modifier bit in `member` is set in `self`.
-    pub fun contains(self, _ member: KeyModifiers) -> bool {
+    pub fun contains(_ member: KeyModifiers) -> bool {
         (self.rawValue & member.rawValue) == member.rawValue
     }
 
     /// Returns `true` when `self` and `other` have identical modifier bits.
-    pub fun equals(self, _ other: KeyModifiers) -> bool {
+    pub fun equals(_ other: KeyModifiers) -> bool {
         self.rawValue == other.rawValue
     }
 
     /// Decodes raw AppKit `NSEventModifierFlags` (`shift=1<<17`, `ctrl=1<<18`, `opt=1<<19`, `cmd=1<<20`)
     /// into normalized `KeyModifiers`.
-    pub fun fromAppKitFlags(_ flags: u32) -> KeyModifiers {
+    pub static fun fromAppKitFlags(_ flags: u32) -> KeyModifiers {
         var bits: u32 = 0
         if (flags & 0x02_0000) != 0 { bits = bits | 1 }
         if (flags & 0x04_0000) != 0 { bits = bits | 2 }
@@ -85,12 +85,12 @@ pub struct KeyboardShortcut: Sendable {
     /// KeyboardShortcut.redo.matchesAppKit(keyCode: KeyCode.keyZ, flags: cmdShiftFlags)
     ///     && !KeyboardShortcut.undo.matchesAppKit(keyCode: KeyCode.keyZ, flags: cmdShiftFlags)
     /// ```
-    pub fun matchesAppKit(self, keyCode: u32, flags: u32) -> bool {
+    pub fun matchesAppKit(keyCode: u32, flags: u32) -> bool {
         self.keyCode == keyCode && KeyModifiers.fromAppKitFlags(flags).equals(self.modifiers)
     }
 
     /// Returns `true` when `(keyCode, modifiers)` matches this shortcut exactly.
-    pub fun matches(self, keyCode: u32, modifiers: KeyModifiers) -> bool {
+    pub fun matches(keyCode: u32, modifiers: KeyModifiers) -> bool {
         self.keyCode == keyCode && modifiers.equals(self.modifiers)
     }
 }
@@ -129,12 +129,12 @@ pub struct AccessibilityTraits: Sendable {
     pub static let hidden: AccessibilityTraits = AccessibilityTraits(rawValue: 16)
 
     /// Returns the union of `self` and `other`.
-    pub fun union(self, _ other: AccessibilityTraits) -> AccessibilityTraits {
+    pub fun union(_ other: AccessibilityTraits) -> AccessibilityTraits {
         AccessibilityTraits(rawValue: self.rawValue | other.rawValue)
     }
 
     /// Returns `true` when every bit in `trait` is set in `self`.
-    pub fun contains(self, _ trait: AccessibilityTraits) -> bool {
+    pub fun contains(_ trait: AccessibilityTraits) -> bool {
         (self.rawValue & trait.rawValue) == trait.rawValue
     }
 }
@@ -149,12 +149,12 @@ pub struct ViewAccessibility: Sendable {
     pub let sortPriority: f32
 
     /// Default unannotated accessibility descriptor.
-    pub fun standard(_ role: AccessibilityRole = .none) -> ViewAccessibility {
+    pub static fun standard(_ role: AccessibilityRole = .none) -> ViewAccessibility {
         ViewAccessibility(role: role, traits: AccessibilityTraits.none, sortPriority: 0.0)
     }
 
     /// Returns `true` when this element should be exposed to assistive technologies.
-    pub fun isAccessible(self) -> bool {
+    pub fun isAccessible() -> bool {
         !self.traits.contains(AccessibilityTraits.hidden)
     }
 }

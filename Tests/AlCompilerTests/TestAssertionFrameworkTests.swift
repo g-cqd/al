@@ -54,7 +54,7 @@ struct TestAssertionFrameworkTests {
 
             struct Counter {
                 var hits: i64
-                fun bump(mut self) -> i64 {
+                mutating fun bump() -> i64 {
                     self.hits = self.hits + 1
                     self.hits
                 }
@@ -259,7 +259,7 @@ struct TestAssertionFrameworkTests {
             mod rt53_linear_require
             linear struct Tok {
                 let id: i64
-                fun destroy(move self) -> void {}
+                consuming fun destroy() -> void {}
             }
             test "unguarded linear before require" {
                 let t: Tok = Tok(id: 1)
@@ -290,7 +290,7 @@ struct TestAssertionFrameworkTests {
             mod rt53_guarded_require
             linear struct Tok {
                 let id: i64
-                fun destroy(move self) -> void {}
+                consuming fun destroy() -> void {}
             }
             test "defer-guarded linear and heap before require" {
                 let t: Tok = Tok(id: 1)

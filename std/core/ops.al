@@ -39,7 +39,7 @@ pub struct Hasher: Sendable {
         )
     }
 
-    private fun sipRound(mut self)
+    private mutating fun sipRound()
     spec {
         effects no_alloc, no_recursion
     } {
@@ -59,7 +59,7 @@ pub struct Hasher: Sendable {
         self.v2 = SipHash.rotl(self.v2, 32)
     }
 
-    private fun absorbWord(mut self, _ word: u64)
+    private mutating fun absorbWord(_ word: u64)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -69,7 +69,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds a single byte (`u8`) into the SipHash-1-3 stream.
-    pub fun combineU8(mut self, _ value: u8)
+    pub mutating fun combineU8(_ value: u8)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -88,7 +88,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds an 8-byte little-endian `u64` word into the SipHash-1-3 stream.
-    pub fun combineU64(mut self, _ value: u64)
+    pub mutating fun combineU64(_ value: u64)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -106,7 +106,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds a signed 64-bit integer into the hash stream.
-    pub fun combineI64(mut self, _ value: i64)
+    pub mutating fun combineI64(_ value: i64)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -114,7 +114,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds an unsigned 32-bit integer into the hash stream.
-    pub fun combineU32(mut self, _ value: u32)
+    pub mutating fun combineU32(_ value: u32)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -122,7 +122,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds a signed 32-bit integer into the hash stream.
-    pub fun combineI32(mut self, _ value: i32)
+    pub mutating fun combineI32(_ value: i32)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -130,7 +130,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds a `usize` integer into the hash stream.
-    pub fun combineUsize(mut self, _ value: usize)
+    pub mutating fun combineUsize(_ value: usize)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -138,7 +138,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds a `bool` into the hash stream.
-    pub fun combineBool(mut self, _ value: bool)
+    pub mutating fun combineBool(_ value: bool)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -147,7 +147,7 @@ pub struct Hasher: Sendable {
 
     /// Feeds `bytes[0..bytes.count]` into the hash stream with a length prefix so adjacent spans
     /// (e.g. `("ab", "c")` vs `("a", "bc")`) produce distinct hashes.
-    pub fun combineBytes(mut self, _ bytes: Span<u8>)
+    pub mutating fun combineBytes(_ bytes: Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires bytes.count <= 1_000_000_000
@@ -157,7 +157,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Feeds raw bytes into the SipHash-1-3 stream without a length prefix.
-    pub fun combineRawBytes(mut self, _ bytes: Span<u8>)
+    pub mutating fun combineRawBytes(_ bytes: Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires bytes.count <= 1_000_000_000
@@ -178,7 +178,7 @@ pub struct Hasher: Sendable {
     }
 
     /// Finalizes the SipHash-1-3 stream (3 finalization rounds) and returns the 64-bit hash.
-    pub fun finalize(mut self) -> u64
+    pub mutating fun finalize() -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -206,13 +206,13 @@ pub protocol Comparable: Equatable {
 ///
 /// Any two values that compare equal (`a == b`) must feed identical bytes into `hasher`.
 pub protocol Hashable: Equatable {
-    fun hash(self, into hasher: mut Hasher)
+    fun hash(into hasher: mut Hasher)
 }
 
 /// Linear resource ownership protocol — automatically invoked at scope exit (`defer { r.release() }`)
 /// unless ownership is explicitly returned, moved, or released earlier.
 pub protocol Releasable {
-    fun release(move self)
+    consuming fun release()
 }
 
 suite "Hasher streaming SipHash-1-3" {

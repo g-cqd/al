@@ -105,18 +105,18 @@ struct GenericInstantiationTests {
         let src = """
             mod probe.some
             pub protocol Shape {
-                fun area(self) -> u64
+                fun area() -> u64
             }
             pub struct Square: Shape {
                 pub let side: u64
-                pub fun area(self) -> u64 {
+                pub fun area() -> u64 {
                     self.side *% self.side
                 }
             }
             pub struct Rect: Shape {
                 pub let w: u64
                 pub let h: u64
-                pub fun area(self) -> u64 {
+                pub fun area() -> u64 {
                     self.w *% self.h
                 }
             }
@@ -142,15 +142,15 @@ struct GenericInstantiationTests {
             mod probe.everywhere
             pub fun id<T>(_ x: T) -> T { x }
             pub protocol Measurable {
-                fun measure(self) -> u64
+                fun measure() -> u64
             }
             pub struct Stick: Measurable {
                 pub let n: u64
-                pub fun measure(self) -> u64 { self.n }
+                pub fun measure() -> u64 { self.n }
             }
             pub struct Runner {
                 pub let base: u64
-                pub fun run(self, _ m: some Measurable) -> u64 { self.base +% m.measure() }
+                pub fun run(_ m: some Measurable) -> u64 { self.base +% m.measure() }
             }
             suite "s" {
                 test "in a suite" {
@@ -172,11 +172,11 @@ struct GenericInstantiationTests {
     func genericMethodsAreSpecializedOrRejected() throws {
         let base = """
             mod probe.methods
-            pub protocol Measurable { fun measure(self) -> u64 }
+            pub protocol Measurable { fun measure() -> u64 }
             pub struct Rock { pub let w: u64 }
             pub struct Meter: Measurable {
                 pub let n: u64
-                pub fun measure(self) -> u64 { self.n }
+                pub fun measure() -> u64 { self.n }
             }
             pub struct Runner {
                 pub let id: u64
@@ -206,7 +206,7 @@ struct GenericInstantiationTests {
 
         let onEnum = """
             mod probe.enummethod
-            pub protocol Measurable { fun measure(self) -> u64 }
+            pub protocol Measurable { fun measure() -> u64 }
             pub enum Mode {
                 case a
                 pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }
@@ -220,12 +220,12 @@ struct GenericInstantiationTests {
     func extensionGenericMethods() throws {
         let src = """
             mod probe.ext
-            pub protocol Measurable { fun measure(self) -> u64 }
+            pub protocol Measurable { fun measure() -> u64 }
             pub struct Meter { pub let v: u64 }
-            extend Meter: Measurable { pub fun measure(self) -> u64 { self.v } }
+            extend Meter: Measurable { pub fun measure() -> u64 { self.v } }
             pub struct Box { pub let base: u64 }
             extend Box {
-                pub fun addExt(self, _ m: some Measurable) -> u64 { self.base +% m.measure() }
+                pub fun addExt(_ m: some Measurable) -> u64 { self.base +% m.measure() }
             }
             test "extension" {
                 let b: Box = Box(base: 2)
@@ -242,7 +242,7 @@ struct GenericInstantiationTests {
 
         let onEnum = """
             mod probe.extenum
-            pub protocol Measurable { fun measure(self) -> u64 }
+            pub protocol Measurable { fun measure() -> u64 }
             pub enum Mode { case a }
             extend Mode {
                 pub fun run(self, _ m: some Measurable) -> u64 { m.measure() }

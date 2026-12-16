@@ -22,11 +22,11 @@ struct PathCursor {
 
 /// W3C SVG 1.1 F.6.5/F.6.6 endpoint-to-center elliptical arc -> cubic Bézier emitter.
 struct SVGArcConverter {
-    fun pushPt(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, tag: u8) {
+    static fun pushPt(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, tag: u8) {
         let _p: u32 = out.pushPoint(x: xf.mapX(x: x, y: y), y: xf.mapY(x: x, y: y), tag: tag)
     }
 
-    fun emitSegments(
+    static fun emitSegments(
         _ out: VectorOutline, _ xf: SVGMatrix,
         cx: f32, cy: f32, rx: f32, ry: f32, cp: f32, sp: f32, theta1: f32, dTheta: f32
     ) {
@@ -59,7 +59,7 @@ struct SVGArcConverter {
         }
     }
 
-    fun appendArc(
+    static fun appendArc(
         _ out: VectorOutline, _ xf: SVGMatrix,
         x1: f32, y1: f32, rxIn: f32, ryIn: f32, xRotDeg: f32, largeArc: bool, sweep: bool, x2: f32, y2: f32
     ) {
@@ -109,39 +109,39 @@ struct SVGArcConverter {
 
 /// Complete W3C SVG 1.1 path data (`M/L/H/V/C/S/Q/T/A/Z`) compiler into `VectorOutline`.
 pub struct SVGPathParser: Sendable {
-    private fun finishContour(_ out: VectorOutline, _ st: PathCursor, closed: bool) {
+    private static fun finishContour(_ out: VectorOutline, _ st: PathCursor, closed: bool) {
         if !st.hasOpen { return }
         let cnt: u32 = out.pointCount() -% st.contourStart
         if cnt >= 2 { let _c: u32 = out.pushContour(firstPoint: st.contourStart, pointCount: cnt, isClosed: closed) }
     }
 
-    private fun reflect(_ cur: f32, _ ctrl: f32, valid: bool) -> f32 { valid ? (2.0 * cur - ctrl) : cur }
+    private static fun reflect(_ cur: f32, _ ctrl: f32, valid: bool) -> f32 { valid ? (2.0 * cur - ctrl) : cur }
 
-    private fun readCoord(_ ptr: u64, mut pos: u64, end: u64, base: f32, rel: bool, mut allOK: bool) -> f32
+    private static fun readCoord(_ ptr: u64, pos: inout u64, end: u64, base: f32, rel: bool, allOK: inout bool) -> f32
     spec { effects unsafe } {
         var o: bool = false
-        let v: f32 = SVGScanner.parseFloat(ptr, mut pos, end: end, mut o)
+        let v: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout o)
         if !o { allOK = false }
         v + (rel ? base : 0.0)
     }
 
-    private fun stepCubic(
-        _ ptr: u64, mut pos: u64, end: u64, cmd: u8, smooth: bool, rel: bool,
-        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, mut ok: bool
+    private static fun stepCubic(
+        _ ptr: u64, pos: inout u64, end: u64, cmd: u8, smooth: bool, rel: bool,
+        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, ok: inout bool
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
         let isPrevC: bool = (st.prevCmd | 32) == 99 || (st.prevCmd | 32) == 115
         let c1x: f32 = smooth
         ? SVGPathParser.reflect(st.curX, st.ctrlX, valid: isPrevC)
-        : SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
+        : SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
         let c1y: f32 = smooth
         ? SVGPathParser.reflect(st.curY, st.ctrlY, valid: isPrevC)
-        : SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
-        let c2x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
-        let c2y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
-        let x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
-        let y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
+        : SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
+        let c2x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
+        let c2y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
+        let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
+        let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         if !ok { return st }
         SVGArcConverter.pushPt(out, xf, x: c1x, y: c1y, tag: VectorPointTag.cubicControl)
         SVGArcConverter.pushPt(out, xf, x: c2x, y: c2y, tag: VectorPointTag.cubicControl)
@@ -152,21 +152,21 @@ pub struct SVGPathParser: Sendable {
         )
     }
 
-    private fun stepQuad(
-        _ ptr: u64, mut pos: u64, end: u64, cmd: u8, smooth: bool, rel: bool,
-        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, mut ok: bool
+    private static fun stepQuad(
+        _ ptr: u64, pos: inout u64, end: u64, cmd: u8, smooth: bool, rel: bool,
+        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, ok: inout bool
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
         let isPrevQ: bool = (st.prevCmd | 32) == 113 || (st.prevCmd | 32) == 116
         let qx: f32 = smooth
         ? SVGPathParser.reflect(st.curX, st.ctrlX, valid: isPrevQ)
-        : SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
+        : SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
         let qy: f32 = smooth
         ? SVGPathParser.reflect(st.curY, st.ctrlY, valid: isPrevQ)
-        : SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
-        let x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
-        let y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
+        : SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
+        let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
+        let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         if !ok { return st }
         SVGArcConverter.pushPt(out, xf, x: qx, y: qy, tag: VectorPointTag.quadControl)
         SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
@@ -176,21 +176,21 @@ pub struct SVGPathParser: Sendable {
         )
     }
 
-    private fun stepArc(
-        _ ptr: u64, mut pos: u64, end: u64, cmd: u8, rel: bool,
-        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, mut ok: bool
+    private static fun stepArc(
+        _ ptr: u64, pos: inout u64, end: u64, cmd: u8, rel: bool,
+        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, ok: inout bool
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
-        let rx: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: 0.0, rel: false, mut ok)
-        let ry: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: 0.0, rel: false, mut ok)
-        let rot: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: 0.0, rel: false, mut ok)
+        let rx: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: 0.0, rel: false, inout ok)
+        let ry: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: 0.0, rel: false, inout ok)
+        let rot: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: 0.0, rel: false, inout ok)
         var f1: bool = false
         var f2: bool = false
-        let la: bool = SVGScanner.parseArcFlag(ptr, mut pos, end: end, mut f1)
-        let sw: bool = SVGScanner.parseArcFlag(ptr, mut pos, end: end, mut f2)
-        let x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
-        let y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
+        let la: bool = SVGScanner.parseArcFlag(ptr, inout pos, end: end, inout f1)
+        let sw: bool = SVGScanner.parseArcFlag(ptr, inout pos, end: end, inout f2)
+        let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
+        let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         ok = ok && f1 && f2
         if !ok { return st }
         SVGArcConverter.appendArc(
@@ -202,18 +202,18 @@ pub struct SVGPathParser: Sendable {
         )
     }
 
-    private fun stepLinear(
-        _ ptr: u64, mut pos: u64, end: u64, cmd: u8, upper: u8, rel: bool,
-        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, mut ok: bool
+    private static fun stepLinear(
+        _ ptr: u64, pos: inout u64, end: u64, cmd: u8, upper: u8, rel: bool,
+        _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, ok: inout bool
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
         if upper == 72 || upper == 86 {
             let nx: f32 = upper == 72
-            ? SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
+            ? SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
             : st.curX
             let ny: f32 = upper == 86
-            ? SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
+            ? SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
             : st.curY
             if !ok { return st }
             SVGArcConverter.pushPt(out, xf, x: nx, y: ny, tag: VectorPointTag.onCurve)
@@ -222,8 +222,8 @@ pub struct SVGPathParser: Sendable {
                 prevCmd: cmd, contourStart: st.contourStart, hasOpen: true
             )
         }
-        let x: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curX, rel: rel, mut ok)
-        let y: f32 = SVGPathParser.readCoord(ptr, mut pos, end: end, base: st.curY, rel: rel, mut ok)
+        let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
+        let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         if !ok { return st }
         if upper == 77 {
             SVGPathParser.finishContour(out, st, closed: false)
@@ -241,30 +241,30 @@ pub struct SVGPathParser: Sendable {
         )
     }
 
-    private fun dispatchCmd(
-        _ ptr: u64, mut pos: u64, end: u64, cmd: u8, _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, mut ok: bool
+    private static fun dispatchCmd(
+        _ ptr: u64, pos: inout u64, end: u64, cmd: u8, _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, ok: inout bool
     ) -> PathCursor
     spec { effects unsafe } {
         let rel: bool = cmd >= 97
         let upper: u8 = rel ? (cmd - 32) : cmd
         if upper == 67 || upper == 83 {
             return SVGPathParser.stepCubic(
-                ptr, mut pos, end: end, cmd: cmd, smooth: upper == 83, rel: rel, out, xf, st: st, mut ok
+                ptr, inout pos, end: end, cmd: cmd, smooth: upper == 83, rel: rel, out, xf, st: st, inout ok
             )
         }
         if upper == 81 || upper == 84 {
             return SVGPathParser.stepQuad(
-                ptr, mut pos, end: end, cmd: cmd, smooth: upper == 84, rel: rel, out, xf, st: st, mut ok
+                ptr, inout pos, end: end, cmd: cmd, smooth: upper == 84, rel: rel, out, xf, st: st, inout ok
             )
         }
         if upper == 65 {
-            return SVGPathParser.stepArc(ptr, mut pos, end: end, cmd: cmd, rel: rel, out, xf, st: st, mut ok)
+            return SVGPathParser.stepArc(ptr, inout pos, end: end, cmd: cmd, rel: rel, out, xf, st: st, inout ok)
         }
-        SVGPathParser.stepLinear(ptr, mut pos, end: end, cmd: cmd, upper: upper, rel: rel, out, xf, st: st, mut ok)
+        SVGPathParser.stepLinear(ptr, inout pos, end: end, cmd: cmd, upper: upper, rel: rel, out, xf, st: st, inout ok)
     }
 
     /// Parses SVG `<path d="...">` byte range `ptr[start..end]` with transform `xf` into `out`.
-    pub fun parseData(_ ptr: u64, start: u64, end: u64, transform xf: SVGMatrix, into out: VectorOutline) -> u32
+    pub static fun parseData(_ ptr: u64, start: u64, end: u64, transform xf: SVGMatrix, into out: VectorOutline) -> u32
     spec { effects unsafe } {
         let initialContours: u32 = out.contourCount()
         var pos: u64 = start
@@ -274,7 +274,7 @@ pub struct SVGPathParser: Sendable {
             prevCmd: 0, contourStart: out.pointCount(), hasOpen: false
         )
         for pos < end limit 8192 {
-            SVGScanner.skipSep(ptr, mut pos, end: end)
+            SVGScanner.skipSep(ptr, inout pos, end: end)
             if pos >= end { break }
             let ch: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
             if (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) {
@@ -293,7 +293,7 @@ pub struct SVGPathParser: Sendable {
                 continue
             }
             var ok: bool = false
-            st = SVGPathParser.dispatchCmd(ptr, mut pos, end: end, cmd: cmd, out, xf, st: st, mut ok)
+            st = SVGPathParser.dispatchCmd(ptr, inout pos, end: end, cmd: cmd, out, xf, st: st, inout ok)
             if !ok { break }
             if cmd == 77 { cmd = 76 }
             if cmd == 109 { cmd = 108 }

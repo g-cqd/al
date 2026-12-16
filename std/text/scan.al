@@ -14,31 +14,31 @@ mod al.std.text.scan
 /// (ported from `AemiKernel.SWAR` with FormalSAT `spec` contracts).
 pub struct SWAR: Sendable {
     /// Broadcasts `byte` across all 8 lanes of a `u64`.
-    pub fun splat(_ byte: u8) -> u64
+    pub static fun splat(_ byte: u8) -> u64
     spec {
         ensures (result & 0xFF) == (byte as u64)
         ensures ((result >> 56) & 0xFF) == (byte as u64)
     } { 0x0101_0101_0101_0101 *% (byte as u64) }
 
     /// `0x80` in the lowest byte lane `< n` (`n <= 0x80`); zero iff no lane `< n`.
-    pub fun lessThan(_ v: u64, _ n: u8) -> u64
+    pub static fun lessThan(_ v: u64, _ n: u8) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         (v -% SWAR.splat(n)) & (~v) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in the lowest byte lane equal to `c`; zero iff no lane equals `c`.
-    pub fun equals(_ v: u64, _ c: u8) -> u64
+    pub static fun equals(_ v: u64, _ c: u8) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         let x: u64 = v ^ SWAR.splat(c)
         (x -% 0x0101_0101_0101_0101) & (~x) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in every non-ASCII lane (`>= 0x80`), exact across all 8 lanes.
-    pub fun nonASCII(_ v: u64) -> u64
+    pub static fun nonASCII(_ v: u64) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } { v & 0x8080_8080_8080_8080 }
 
     /// `0x80` in every non-zero byte lane, exact across all 8 lanes (zero cross-lane borrow!).
-    pub fun nonZeroLanes(_ v: u64) -> u64
+    pub static fun nonZeroLanes(_ v: u64) -> u64
     spec {
         ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0
         ensures (v == 0) == (result == 0)
@@ -54,19 +54,19 @@ pub struct SWAR: Sendable {
     /// let word: u64 = SWAR.splat(0x41) ^ diff
     /// SWAR.firstLane(SWAR.equalLanes(word, 0x3C)) == 2
     /// ```
-    pub fun equalLanes(_ v: u64, _ c: u8) -> u64
+    pub static fun equalLanes(_ v: u64, _ c: u8) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         (~SWAR.nonZeroLanes(v ^ SWAR.splat(c))) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in every lane equal to neither `a` nor `b`, exact across all 8 lanes.
-    pub fun neitherLanes(_ v: u64, _ a: u8, _ b: u8) -> u64
+    pub static fun neitherLanes(_ v: u64, _ a: u8, _ b: u8) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         SWAR.nonZeroLanes(v ^ SWAR.splat(a)) & SWAR.nonZeroLanes(v ^ SWAR.splat(b))
     }
 
     /// Returns byte index (`0..7`) of the lowest set lane in a non-zero SWAR mask (`8` if zero).
-    pub fun firstLane(_ mask: u64) -> u64 {
+    pub static fun firstLane(_ mask: u64) -> u64 {
         let lo: u32 = (mask & 0xFFFF_FFFF) as u32
         if lo != 0 { return (Bits.trailingZeros32(lo) >> 3) as u64 }
         let hi: u32 = (mask >> 32) as u32
@@ -80,7 +80,7 @@ pub struct SWAR: Sendable {
 pub struct ByteScan: Sendable {
     /// Finds the first offset `>= start` in `ptr[start..end)` equal to `needle`, or `end` if absent.
     /// Uses overflow-free `end -% p >= 16` and never silently skips past loop cap (returns `p` on cap).
-    pub fun findByte(_ ptr: u64, from start: u64, to end: u64, needle: u8) -> u64
+    pub static fun findByte(_ ptr: u64, from start: u64, to end: u64, needle: u8) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return end }
         var p: u64 = start
@@ -100,7 +100,7 @@ pub struct ByteScan: Sendable {
     }
 
     /// Finds the first offset `>= start` in `ptr[start..end)` equal to `n0` or `n1`, or `end` if absent.
-    pub fun findAny2(_ ptr: u64, from start: u64, to end: u64, _ n0: u8, _ n1: u8) -> u64
+    pub static fun findAny2(_ ptr: u64, from start: u64, to end: u64, _ n0: u8, _ n1: u8) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return end }
         var p: u64 = start
@@ -123,7 +123,7 @@ pub struct ByteScan: Sendable {
 
     /// Finds the first offset `>= start` in `ptr[start..end)` matching any of 4 stop bytes (`n0..n3`), or `end`.
     /// Powers zero-copy XML/HTML/SVG text & attribute fast-path scans (`&`, `\r`, `\n`, `\t`, `]` / `<`).
-    pub fun findAny4(_ ptr: u64, from start: u64, to end: u64, _ n0: u8, _ n1: u8, _ n2: u8, _ n3: u8) -> u64
+    pub static fun findAny4(_ ptr: u64, from start: u64, to end: u64, _ n0: u8, _ n1: u8, _ n2: u8, _ n3: u8) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return end }
         var p: u64 = start
@@ -149,7 +149,7 @@ pub struct ByteScan: Sendable {
 
     /// Skips a contiguous run of ASCII whitespace (`SP`, `HT`, `LF`, `CR`) 16 bytes at a time via `Simd16<u8>`.
     /// Never silently skips past an un-scanned tail (returns exact scan cursor `p` on cap).
-    pub fun skipSpaces(_ ptr: u64, from start: u64, to end: u64) -> u64
+    pub static fun skipSpaces(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return start }
         var p: u64 = start
@@ -177,7 +177,7 @@ pub struct ByteScan: Sendable {
     /// Uses a single unsigned range test `(c -% 0x20) >= 0x60` (`c.sub(0x20).min(0x60).eq_mask(0x60)`), halving
     /// NEON horizontal reductions per 16-byte iteration vs separate `< 0x20` + `>= 0x80` passes!
     /// Used by `MarkupCodec.validateXML10` to validate pure-ASCII XML/SVG at ~16 bytes/cycle!
-    pub fun findControlOrNonASCII(_ ptr: u64, from start: u64, to end: u64) -> u64
+    pub static fun findControlOrNonASCII(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return end }
         var p: u64 = start

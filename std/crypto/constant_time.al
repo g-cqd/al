@@ -18,7 +18,7 @@ pub protocol CryptographicDigest {
 pub struct ConstantTime: Sendable {
     /// Constant-time byte-slice comparison whose runtime depends ONLY on `a.count` (never on content).
     /// Runs under hardware `PSTATE.DIT` with a compiler optimization barrier on every byte and ARM64 `CSDB`.
-    pub fun equal(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
+    pub static fun equal(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
     spec {
         effects  constant_time
         requires a.count == b.count
@@ -43,7 +43,7 @@ pub struct ConstantTime: Sendable {
     /// b[3] = 99
     /// same && !ConstantTime.equalBytes(a, b)
     /// ```
-    pub fun equalBytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
+    pub static fun equalBytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
     spec {
         effects  constant_time
         requires a.count == b.count
@@ -56,7 +56,7 @@ pub struct ConstantTime: Sendable {
     }
 
     /// Helper verifying hardware `PSTATE.DIT` is active inside any `effects constant_time` function!
-    pub fun checkDITActive() -> bool
+    pub static fun checkDITActive() -> bool
     spec {
         effects constant_time
     } {
@@ -85,8 +85,8 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         b[31] = b[31] ^ 1
         let eq2: bool = ConstantTime.equalBytes(a, b)
 
-        ConstantTime.wipe(mut a)
-        ConstantTime.wipe(mut b)
+        ConstantTime.wipe(inout a)
+        ConstantTime.wipe(inout b)
         var wiped: bool = true
         for i in 0..32 {
             if a[i] != 0 || b[i] != 0 { wiped = false }

@@ -84,7 +84,7 @@ struct AuditRemediationH4Tests {
     func stackBufCapConstructorIFCAndSecretReturn() throws {
         let src = """
             mod test.h4safety
-            pub linear struct Token { pub let id: u64; pub fun drop(move self) {} }
+            pub linear struct Token { pub let id: u64; pub consuming fun drop() {} }
             pub struct Box { pub let x: u8 }
             pub struct Holder { pub let tok: Token }
             pub enum Wrap { case val(u8); case none }
@@ -184,9 +184,9 @@ struct AuditRemediationH4Tests {
             mod test.arrpre
             pub struct BoxArr {
                 pub let cap: usize
-                pub fun empty() -> BoxArr { BoxArr(cap: 0) }
-                pub fun create(capacity: usize) -> BoxArr { BoxArr(cap: capacity) }
-                pub fun append(mut self, _ v: u64) {}
+                pub static fun empty() -> BoxArr { BoxArr(cap: 0) }
+                pub static fun create(capacity: usize) -> BoxArr { BoxArr(cap: capacity) }
+                pub mutating fun append(_ v: u64) {}
             }
             pub fun mk() -> usize {
                 var a: BoxArr = [10, 20, 30, 40]

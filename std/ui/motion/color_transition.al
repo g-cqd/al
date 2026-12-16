@@ -18,7 +18,7 @@ pub struct ContrastAdaptiveColor: Sendable {
     /// yield identical contrast (`sqrt(1.05 * 0.05) - 0.05 ≈ 0.17912878`, contrast `~4.58:1`).
     private static let wcagEqualCrossover: f32 = 0.17912878
 
-    private fun searchDirection(
+    private static fun searchDirection(
         baseLCH: OKLCH, alpha: f32, bg: ColorRGB, target: f32, goLighter: bool, fallbackRGBA: u32
     ) -> u32 {
         var bestRGBA: u32 = fallbackRGBA
@@ -56,7 +56,7 @@ pub struct ContrastAdaptiveColor: Sendable {
     /// )
     /// ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boosted), ColorRGB.fromRGBA8(darkBg)) >= 4.5
     /// ```
-    pub fun ensureWCAG(foregroundRGBA: u32, backgroundRGBA: u32, minRatio: f32 = 4.5) -> u32 {
+    pub static fun ensureWCAG(foregroundRGBA: u32, backgroundRGBA: u32, minRatio: f32 = 4.5) -> u32 {
         let fg: ColorRGB = ColorRGB.fromRGBA8(foregroundRGBA)
         let bg: ColorRGB = ColorRGB.fromRGBA8(backgroundRGBA)
         let target: f32 = FloatMath.clamp(FloatMath.sanitize(minRatio, fallback: 4.5), lower: 1.0, upper: 21.0)
@@ -81,7 +81,7 @@ pub struct ContrastAdaptiveColor: Sendable {
 
     /// Resolves `foregroundRGBA`, automatically boosting to WCAG AA (`4.5:1`) or AAA (`7.0:1`)
     /// when `increaseContrast` is enabled in `UIEnvironment`.
-    pub fun resolveForEnvironment(
+    pub static fun resolveForEnvironment(
         foregroundRGBA: u32, backgroundRGBA: u32, increaseContrast: bool, aaa: bool = false
     ) -> u32 {
         if !increaseContrast { return foregroundRGBA }
@@ -134,7 +134,7 @@ pub struct ColorMorph {
     }
 
     /// Advances the spring by `deltaTime` seconds; returns `false` once settled (`0%` idle CPU).
-    pub fun step(mut self, deltaTime: f32) -> bool {
+    pub mutating fun step(deltaTime: f32) -> bool {
         if !self.active { return false }
         let _v: f32 = self.spring.step(deltaTime: deltaTime)
         if self.spring.isSettled(tolerance: 0.001) { self.active = false }
@@ -142,13 +142,13 @@ pub struct ColorMorph {
     }
 
     /// Interrupts mid-flight toward `targetProgress` (`0.0` reverses, `1.0` completes) preserving velocity.
-    pub fun interrupt(mut self, to targetProgress: f32) {
+    pub mutating fun interrupt(to targetProgress: f32) {
         self.spring.retarget(to: FloatMath.clamp(FloatMath.sanitize(targetProgress, fallback: 1.0), lower: 0.0, upper: 1.0))
         self.active = true
     }
 
     /// Evaluates the current perceptual color as packed `0xRRGGBBAA` (overshoot-safe clamped to `[0, 1]`).
-    pub fun currentRGBA(self) -> u32 {
+    pub fun currentRGBA() -> u32 {
         let raw: f32 = self.active ? self.spring.value() : self.spring.target
         let t: f32 = FloatMath.clamp(FloatMath.sanitize(raw, fallback: 1.0), lower: 0.0, upper: 1.0)
         if t <= 0.0005 { return self.fromRGBA }

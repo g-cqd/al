@@ -10,7 +10,7 @@ use al.std.crypto.ml_kem
 pub struct MLKEMNTT: Sendable {
     /// 7-bit reversal `BitRev_7(x)` used by FIPS 203 NTT twiddle indices (`0 <= result < 128`).
     /// @req(FIPS-203)
-    pub fun bitReverse7(_ x: u32) -> u32
+    pub static fun bitReverse7(_ x: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         ensures result < 128
@@ -27,7 +27,7 @@ pub struct MLKEMNTT: Sendable {
 
     /// Constant-time modular exponentiation `base^exp mod 3329` for `exp < 256` (8 fixed rounds).
     /// @req(FIPS-203)
-    pub fun powerModuloQ(_ base: u32, exp: u32) -> u32
+    pub static fun powerModuloQ(_ base: u32, exp: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires base < 3329 && exp < 256
@@ -51,7 +51,7 @@ pub struct MLKEMNTT: Sendable {
     }
 
     /// Single Cooley-Tukey forward NTT layer of butterfly half-width `half`.
-    private fun nttLayer(mut f: Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
+    private static fun nttLayer(f: inout Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
     spec {
         effects constant_time, no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
@@ -84,7 +84,7 @@ pub struct MLKEMNTT: Sendable {
     }
 
     /// Single Gentleman-Sande inverse NTT layer of butterfly half-width `half`.
-    private fun inverseNTTLayer(mut f: Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
+    private static fun inverseNTTLayer(f: inout Span<u32>, _ zetas: Span<u32>, half: usize, kStart: usize) -> usize
     spec {
         effects constant_time, no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
@@ -118,7 +118,7 @@ pub struct MLKEMNTT: Sendable {
 
     /// NIST FIPS 203 Algorithm 9: Full 256-point Forward NTT in-place over `Z_3329`.
     /// @req(FIPS-203)
-    pub fun ntt(mut f: Span<u32>)
+    pub static fun ntt(f: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires f.count >= 256
@@ -126,18 +126,18 @@ pub struct MLKEMNTT: Sendable {
         var zetas = Span<u32>(capacity: 128)
         for i in 0..128 { zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32)) }
         var k: usize = 1
-        k = MLKEMNTT.nttLayer(mut f, zetas, half: 128, kStart: k)
-        k = MLKEMNTT.nttLayer(mut f, zetas, half: 64, kStart: k)
-        k = MLKEMNTT.nttLayer(mut f, zetas, half: 32, kStart: k)
-        k = MLKEMNTT.nttLayer(mut f, zetas, half: 16, kStart: k)
-        k = MLKEMNTT.nttLayer(mut f, zetas, half: 8, kStart: k)
-        k = MLKEMNTT.nttLayer(mut f, zetas, half: 4, kStart: k)
-        let _ = MLKEMNTT.nttLayer(mut f, zetas, half: 2, kStart: k)
+        k = MLKEMNTT.nttLayer(inout f, zetas, half: 128, kStart: k)
+        k = MLKEMNTT.nttLayer(inout f, zetas, half: 64, kStart: k)
+        k = MLKEMNTT.nttLayer(inout f, zetas, half: 32, kStart: k)
+        k = MLKEMNTT.nttLayer(inout f, zetas, half: 16, kStart: k)
+        k = MLKEMNTT.nttLayer(inout f, zetas, half: 8, kStart: k)
+        k = MLKEMNTT.nttLayer(inout f, zetas, half: 4, kStart: k)
+        let _ = MLKEMNTT.nttLayer(inout f, zetas, half: 2, kStart: k)
     }
 
     /// NIST FIPS 203 Algorithm 10: Full 256-point Inverse NTT in-place over `Z_3329` (scaled by `128^-1 = 3303`).
     /// @req(FIPS-203)
-    pub fun inverseNTT(mut f: Span<u32>)
+    pub static fun inverseNTT(f: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires f.count >= 256
@@ -145,13 +145,13 @@ pub struct MLKEMNTT: Sendable {
         var zetas = Span<u32>(capacity: 128)
         for i in 0..128 { zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32)) }
         var k: usize = 128
-        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 2, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 4, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 8, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 16, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 32, kStart: k)
-        k = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 64, kStart: k)
-        let _ = MLKEMNTT.inverseNTTLayer(mut f, zetas, half: 128, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 2, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 4, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 8, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 16, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 32, kStart: k)
+        k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 64, kStart: k)
+        let _ = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 128, kStart: k)
         for i in 0..256 {
             let raw: u32 = f[i]
             let v: u32 = ConstantTime.select(raw < 3329, raw, 0)
@@ -161,7 +161,7 @@ pub struct MLKEMNTT: Sendable {
 
     /// NIST FIPS 203 Algorithms 11 & 12: Pointwise multiplication of two 256-coeff NTT representations.
     /// @req(FIPS-203)
-    pub fun multiplyNTTs(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
+    pub static fun multiplyNTTs(_ a: Span<u32>, _ b: Span<u32>, out: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
@@ -195,8 +195,8 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
             orig[i] = ((i as u32) *% 37 +% 5) % 3329
             work[i] = orig[i]
         }
-        MLKEMNTT.ntt(mut work)
-        MLKEMNTT.inverseNTT(mut work)
+        MLKEMNTT.ntt(inout work)
+        MLKEMNTT.inverseNTT(inout work)
         var roundTripValid: bool = true
         for i in 0..256 {
             if work[i] != orig[i] { roundTripValid = false }
@@ -216,10 +216,10 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         b[0] = 3
         b[1] = 4
         b[255] = 1
-        MLKEMNTT.ntt(mut a)
-        MLKEMNTT.ntt(mut b)
-        MLKEMNTT.multiplyNTTs(a, b, mut c)
-        MLKEMNTT.inverseNTT(mut c)
+        MLKEMNTT.ntt(inout a)
+        MLKEMNTT.ntt(inout b)
+        MLKEMNTT.multiplyNTTs(a, b, inout c)
+        MLKEMNTT.inverseNTT(inout c)
 
         var zerosValid: bool = true
         for i in 3..255 {

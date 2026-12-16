@@ -8,19 +8,19 @@ struct Family1MigrationTests {
         pub struct C {
             pub var v: i64
 
-            pub fun read(self) -> i64 { self.v }
-            pub fun bump(mut self, by d: i64) { self.v = self.v +% d }
-            pub fun finish(move self) -> i64 { self.v }
-            pub fun make(start: i64) -> Self { Self(v: start) }
+            pub fun read() -> i64 { self.v }
+            pub mutating fun bump(by d: i64) { self.v = self.v +% d }
+            pub consuming fun finish() -> i64 { self.v }
+            pub static fun make(start: i64) -> Self { Self(v: start) }
             pub fun unusedSelf(self) -> i64 { 7 }
         }
-        pub fun addInto(mut t: i64, _ d: i64) { t = t +% d }
-        pub fun take(move c: C) -> i64 { c.v }
+        pub fun addInto(t: inout i64, _ d: i64) { t = t +% d }
+        pub fun take(c: consuming C) -> i64 { c.v }
         pub fun main() -> i32 {
             var x: i64 = 1
-            addInto(mut x, 2)
+            addInto(inout x, 2)
             var c: C = C(v: 1)
-            take(move c) as i32
+            take(consume c) as i32
         }
         """
 

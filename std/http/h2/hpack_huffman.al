@@ -17,7 +17,7 @@ pub struct HPACKHuffmanResult: Sendable {
 /// RFC 7541 Appendix B canonical Huffman codec (`proven`, zero heap, zero recursion).
 pub struct HPACKHuffman: Sendable {
     /// Returns `(code << 8) | bitLength` for byte symbol `symbol ∈ 0..255`.
-    pub fun codeEntry(_ symbol: u8) -> u64
+    pub static fun codeEntry(_ symbol: u8) -> u64
     spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
@@ -26,7 +26,7 @@ pub struct HPACKHuffman: Sendable {
     }
 
     /// Computes exact RFC 7541 Appendix B Huffman-encoded byte length for `source[offset..offset+length)`.
-    pub fun encodedLength(_ source: Span<u8>, at offset: usize, length: usize) -> usize
+    pub static fun encodedLength(_ source: Span<u8>, at offset: usize, length: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && length <= 65_536 && offset + length <= source.count
@@ -41,11 +41,11 @@ pub struct HPACKHuffman: Sendable {
 
     /// Encodes `source[offset..offset+length)` using RFC 7541 Appendix B Huffman coding into `out[outOffset..)`,
     /// padding the final partial octet with 1-bits (prefix of EOS `0x3fffffff`).
-    pub fun encode(
+    pub static fun encode(
         _ source: Span<u8>,
         at offset: usize,
         length: usize,
-        mut out: Span<u8>,
+        out: inout Span<u8>,
         at outOffset: usize
     ) -> HPACKHuffmanResult
     spec {
@@ -80,7 +80,7 @@ pub struct HPACKHuffman: Sendable {
         HPACKHuffmanResult(ok: true, written: written)
     }
 
-    private fun lookupShort56(code: u64, bitLength: u32) -> u16
+    private static fun lookupShort56(code: u64, bitLength: u32) -> u16
     spec {
         effects no_alloc, no_recursion
         requires bitLength == 5 || bitLength == 6
@@ -104,7 +104,7 @@ pub struct HPACKHuffman: Sendable {
         }
     }
 
-    private fun lookupShort78(code: u64, bitLength: u32) -> u16
+    private static fun lookupShort78(code: u64, bitLength: u32) -> u16
     spec {
         effects no_alloc, no_recursion
         requires bitLength == 7 || bitLength == 8
@@ -128,7 +128,7 @@ pub struct HPACKHuffman: Sendable {
         }
     }
 
-    private fun lookupCanonical(code: u64, bitLength: u32) -> u16
+    private static fun lookupCanonical(code: u64, bitLength: u32) -> u16
     spec {
         effects no_alloc, no_recursion
         requires bitLength >= 5 && bitLength <= 30
@@ -145,11 +145,11 @@ pub struct HPACKHuffman: Sendable {
 
     /// Decodes an RFC 7541 Appendix B Huffman-encoded byte slice `source[offset..offset+length)` into
     /// `out[outOffset..)`. Enforces strict RFC 7541 §5.2 padding & EOS rejection.
-    pub fun decode(
+    pub static fun decode(
         _ source: Span<u8>,
         at offset: usize,
         length: usize,
-        mut out: Span<u8>,
+        out: inout Span<u8>,
         at outOffset: usize
     ) -> HPACKHuffmanResult
     spec {
@@ -192,28 +192,28 @@ pub struct HPACKHuffman: Sendable {
 test "HPACKHuffman matches RFC 7541 Appendix C.4.1/C.4.2 vectors and rejects bad padding & EOS" {
     let plain: Span<u8> = "www.example.com"
     var encoded = Span<u8>(capacity: 32)
-    let er: HPACKHuffmanResult = HPACKHuffman.encode(plain, at: 0, length: 15, mut encoded, at: 0)
+    let er: HPACKHuffmanResult = HPACKHuffman.encode(plain, at: 0, length: 15, inout encoded, at: 0)
     let expectedVec: bool = er.ok && er.written == 12
         && encoded[0] == 0xf1 && encoded[1] == 0xe3 && encoded[2] == 0xc2 && encoded[3] == 0xe5
         && encoded[4] == 0xf2 && encoded[5] == 0x3a && encoded[6] == 0x6b && encoded[7] == 0xa0
         && encoded[8] == 0xab && encoded[9] == 0x90 && encoded[10] == 0xf4 && encoded[11] == 0xff
 
     var decoded = Span<u8>(capacity: 32)
-    let dr: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, mut decoded, at: 0)
+    let dr: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, inout decoded, at: 0)
     var roundTripOk: bool = dr.ok && dr.written == 15
     for i in 0..15 { if decoded[i] != plain[i] { roundTripOk = false } }
 
     encoded[11] = 0xfe
-    let badPad: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, mut decoded, at: 0)
+    let badPad: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, inout decoded, at: 0)
     var overlong = Span<u8>(capacity: 2)
     overlong[0] = 0xff
-    let badOverlong: HPACKHuffmanResult = HPACKHuffman.decode(overlong, at: 0, length: 1, mut decoded, at: 0)
+    let badOverlong: HPACKHuffmanResult = HPACKHuffman.decode(overlong, at: 0, length: 1, inout decoded, at: 0)
     var eosWire = Span<u8>(capacity: 4)
     eosWire[0] = 0xff
     eosWire[1] = 0xff
     eosWire[2] = 0xff
     eosWire[3] = 0xff
-    let badEos: HPACKHuffmanResult = HPACKHuffman.decode(eosWire, at: 0, length: 4, mut decoded, at: 0)
+    let badEos: HPACKHuffmanResult = HPACKHuffman.decode(eosWire, at: 0, length: 4, inout decoded, at: 0)
 
     expectedVec && roundTripOk && !badPad.ok && !badOverlong.ok && !badEos.ok
 }

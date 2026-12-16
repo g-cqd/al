@@ -129,7 +129,7 @@ struct TargetFactsTests {
             mod probe.decided
             pub linear struct Token {
                 pub let id: u64
-                pub fun consume(move self) -> bool { true }
+                pub consuming fun consume() -> bool { true }
             }
             pub fun leakAnd() -> bool {
                 let t: Token = Token(id: 1)
@@ -202,10 +202,10 @@ struct TargetFactsTests {
             pub struct Config {
                 pub static let wide: bool = Target.pointerBits == 64
                 pub static let wideLinux: bool = wide && isLinux
-                pub fun viaOwn() -> u64 {
+                pub static fun viaOwn() -> u64 {
                     if wide { 1 } else { 2 }
                 }
-                pub fun viaDerived() -> u64 {
+                pub static fun viaDerived() -> u64 {
                     if wideLinux { 1 } else { 2 }
                 }
             }

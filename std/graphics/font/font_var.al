@@ -45,7 +45,7 @@ pub struct VariationAxis: Sendable {
 /// Pure-`al` OpenType variable-font table evaluator (`fvar`, `avar`, `HVAR`, `MVAR`).
 pub struct FontVariation: Sendable {
     /// Returns the number of `fvar` variation axes (`0` for static fonts, capped at `16`).
-    pub fun axisCount(_ face: FontFace) -> u32 {
+    pub static fun axisCount(_ face: FontFace) -> u32 {
         let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
         let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
@@ -57,7 +57,7 @@ pub struct FontVariation: Sendable {
     }
 
     /// Reads `fvar` variation axis `index` (zeroed sentinel if out of bounds).
-    pub fun axis(_ face: FontFace, index: u32) -> VariationAxis {
+    pub static fun axis(_ face: FontFace, index: u32) -> VariationAxis {
         let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
         let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
@@ -80,7 +80,7 @@ pub struct FontVariation: Sendable {
     }
 
     /// Finds the `fvar` axis index matching 4-byte `tag` (or `-1` if absent).
-    pub fun findAxisIndex(_ face: FontFace, tag: u32) -> i32 {
+    pub static fun findAxisIndex(_ face: FontFace, tag: u32) -> i32 {
         let cnt: usize = FontVariation.axisCount(face) as usize
         for i in 0..cnt {
             if FontVariation.axis(face, index: i as u32).tag == tag { return i as i32 }
@@ -88,7 +88,7 @@ pub struct FontVariation: Sendable {
         -1
     }
 
-    private fun evalAvarSegment(_ buf: u64, _ len: u64, pos: u64, count: usize, norm: f32) -> f32
+    private static fun evalAvarSegment(_ buf: u64, _ len: u64, pos: u64, count: usize, norm: f32) -> f32
     spec { effects unsafe } {
         var prevFrom: f32 = ItemVarStore.readF2Dot14(buf, len, pos)
         var prevTo: f32 = ItemVarStore.readF2Dot14(buf, len, pos +% 2)
@@ -107,7 +107,7 @@ pub struct FontVariation: Sendable {
         prevTo
     }
 
-    private fun applyAvar(_ buf: u64, _ len: u64, axisIndex: u32, normalized: f32) -> f32
+    private static fun applyAvar(_ buf: u64, _ len: u64, axisIndex: u32, normalized: f32) -> f32
     spec { effects unsafe } {
         let avar: u64 = FontTables.optional(buf, len, tag: 0x6176_6172)
         if avar == 0 { return normalized }
@@ -131,7 +131,7 @@ pub struct FontVariation: Sendable {
     }
 
     /// Normalizes a design-space `userValue` for `axisIndex` into `[-1.0, 1.0]` with `avar` piecewise mapping.
-    pub fun normalizeAxis(_ face: FontFace, axisIndex: u32, userValue: f32) -> f32 {
+    pub static fun normalizeAxis(_ face: FontFace, axisIndex: u32, userValue: f32) -> f32 {
         let ax: VariationAxis = FontVariation.axis(face, index: axisIndex)
         if ax.tag == 0 { return 0.0 }
         let safeV: f32 = FloatMath.sanitize(userValue, fallback: ax.defaultValue)
@@ -147,7 +147,7 @@ pub struct FontVariation: Sendable {
     }
 
     /// Evaluates the `HVAR` horizontal advance-width delta in font design units for `glyphID` at `coords`.
-    pub fun advanceDelta(_ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32) -> f32 {
+    pub static fun advanceDelta(_ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32) -> f32 {
         let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
         let hvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x4856_4152) }
@@ -167,7 +167,7 @@ pub struct FontVariation: Sendable {
     }
 
     /// Evaluates an `MVAR` global typographic metric delta (e.g. `VarAxisTag.mvarXHeight`) at `coords`.
-    pub fun metricDelta(_ face: FontFace, metricTag: u32, coords: Span<f32>, axisCount: u32) -> f32 {
+    pub static fun metricDelta(_ face: FontFace, metricTag: u32, coords: Span<f32>, axisCount: u32) -> f32 {
         let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
         let mvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x4D56_4152) }
@@ -197,7 +197,7 @@ pub struct FontVariation: Sendable {
 suite "al.std.graphics.font.font_var OpenType fvar/avar/HVAR/MVAR on SFNS.ttf" {
     test "discovers SF Pro axes, maps avar non-linearly, and computes HVAR advance delta across wght" {
         let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
-        let face: FontFace = do { try FontFace.parse(move data) } catch _ { return false }
+        let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return false }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wghtIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
         let opszIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.opsz)

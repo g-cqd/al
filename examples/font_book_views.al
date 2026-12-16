@@ -36,39 +36,39 @@ pub struct FontBookState {
 /// Shared layout geometry constants and scroll-bound calculations (full-bleed clips, internal padding).
 pub struct FontBookLayout {
     /// Sidebar width in logical points.
-    pub fun sidebarW() -> f32 { 248.0 }
+    pub static fun sidebarW() -> f32 { 248.0 }
     /// Top toolbar height in logical points.
-    pub fun headerH() -> f32 { 86.0 }
+    pub static fun headerH() -> f32 { 86.0 }
     /// Bottom Unicode inspector bar height in logical points.
-    pub fun footerH() -> f32 { 36.0 }
+    pub static fun footerH() -> f32 { 36.0 }
     /// Sidebar row height in logical points.
-    pub fun rowH() -> f32 { 29.0 }
+    pub static fun rowH() -> f32 { 29.0 }
     /// Character cell pitch (width and height) in logical points.
-    pub fun cellPitch() -> f32 { 72.0 }
+    pub static fun cellPitch() -> f32 { 72.0 }
     /// Segmented control outer bounds inside the top toolbar.
-    pub fun segRect(_ w: f32) -> Rect { Rect(x: FloatMath.max(w - 246.0, 264.0), y: 12.0, width: 230.0, height: 30.0) }
+    pub static fun segRect(_ w: f32) -> Rect { Rect(x: FloatMath.max(w - 246.0, 264.0), y: 12.0, width: 230.0, height: 30.0) }
     /// Right-edge Unicode minimap bounds (`x`, `y`, `width`, `height`) in Characters mode.
-    pub fun minimapRect(_ w: f32, _ h: f32) -> Rect {
+    pub static fun minimapRect(_ w: f32, _ h: f32) -> Rect {
         Rect(x: FloatMath.max(w - 104.0, 320.0), y: FontBookLayout.headerH() + 12.0, width: 92.0, height: FloatMath.max(h - FontBookLayout.headerH() - FontBookLayout.footerH() - 24.0, 120.0))
     }
     /// Full-bleed character grid clip viewport (zero edge clipping of cell borders!).
-    pub fun gridRect(_ w: f32, _ h: f32) -> Rect {
+    pub static fun gridRect(_ w: f32, _ h: f32) -> Rect {
         let sx: f32 = FontBookLayout.sidebarW()
         let gw: f32 = FloatMath.max(w - sx - 112.0, 160.0)
         Rect(x: sx, y: FontBookLayout.headerH(), width: gw, height: FloatMath.max(h - FontBookLayout.headerH() - FontBookLayout.footerH(), 100.0))
     }
     /// Number of character columns fitting cleanly inside `gridW` with `16pt` left/right inner padding.
-    pub fun gridCols(_ gridW: f32) -> u32 {
+    pub static fun gridCols(_ gridW: f32) -> u32 {
         let usable: f32 = FloatMath.max(gridW - 32.0, 64.0)
         let raw: i32 = FloatMath.floor((usable + 8.0) / FontBookLayout.cellPitch()) as i32
         (raw < 4 ? 4 : (raw > 20 ? 20 : raw)) as u32
     }
     /// Maximum valid vertical scroll offset for the Typeface sidebar.
-    pub fun maxSidebarScroll(_ idx: SystemFontIndex, _ h: f32) -> f32 {
+    pub static fun maxSidebarScroll(_ idx: SystemFontIndex, _ h: f32) -> f32 {
         FloatMath.max((idx.familyCount() as f32) * FontBookLayout.rowH() + 20.0 - (h - 43.0), 0.0)
     }
     /// Maximum valid vertical scroll offset for the virtualized character grid.
-    pub fun maxGridScroll(_ cov: UnicodeCoverage, cols: u32, gridH: f32) -> f32 {
+    pub static fun maxGridScroll(_ cov: UnicodeCoverage, cols: u32, gridH: f32) -> f32 {
         let n: u32 = cov.count()
         let rows: u32 = cols == 0 ? 0 : ((n +% cols -% 1) / cols)
         FloatMath.max((rows as f32) * FontBookLayout.cellPitch() + 24.0 - gridH, 0.0)
@@ -78,10 +78,10 @@ pub struct FontBookLayout {
 /// High-DPI Retina Metal views for Sidebar, Header, Sample Text, Character Grid & Unicode Minimap.
 pub struct FontBookViews {
     /// Packs `RGBA8888` channels into a `u32`.
-    pub fun rgba(_ r: u32, _ g: u32, _ b: u32, _ a: u32) -> u32 {
+    pub static fun rgba(_ r: u32, _ g: u32, _ b: u32, _ a: u32) -> u32 {
         ((r & 255) << 24) | ((g & 255) << 16) | ((b & 255) << 8) | (a & 255)
     }
-    private fun paintSidebarRow(
+    private static fun paintSidebarRow(
         _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ idx: SystemFontIndex, _ st: FontBookState,
         fi: u32, ry: f32, sw: f32, scale: f32
     ) {
@@ -94,20 +94,20 @@ pub struct FontBookViews {
             let _r: bool = dl.squircle(pillR, color: selected ? FontBookViews.rgba(10, 132, 255, 255) : FontBookViews.rgba(38, 40, 49, 255), radius: cr)
         }
         var nameBuf = Span<u8>(capacity: 64)
-        let nLen: usize = idx.familyName(fi, mut nameBuf)
+        let nLen: usize = idx.familyName(fi, inout nameBuf)
         let txtCol: u32 = selected ? FontBookViews.rgba(255, 255, 255, 255) : FontBookViews.rgba(222, 226, 236, 255)
         let _nt: f32 = FontDraw.drawBytes(dl, atlas, nameBuf, count: nLen, x: 16.0, baselineY: ry + 19.0, fontSize: 12.5, rgba: txtCol, scale: scale, fontSlot: 0, maxWidth: sw - 62.0)
         let fc: u32 = idx.faceCount(familyIdx: fi)
         if fc > 1 {
             var fcBuf = Span<u8>(capacity: 8)
-            let fl: usize = FontDraw.formatU32(fc, mut fcBuf)
+            let fl: usize = FontDraw.formatU32(fc, inout fcBuf)
             let fCol: u32 = selected ? FontBookViews.rgba(218, 238, 255, 255) : FontBookViews.rgba(128, 134, 152, 255)
             let _ft: f32 = FontDraw.drawBytes(dl, atlas, fcBuf, count: fl, x: sw - 34.0, baselineY: ry + 18.5, fontSize: 10.5, rgba: fCol, scale: scale, fontSlot: 0)
         }
     }
 
     /// Paints the scrollable left Typeface sidebar + concentric active selection + elastic scrollbar thumb.
-    pub fun paintSidebar(
+    pub static fun paintSidebar(
         _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ idx: SystemFontIndex, _ st: FontBookState, h: f32, scale: f32
     ) {
         let sw: f32 = FontBookLayout.sidebarW()
@@ -118,7 +118,7 @@ pub struct FontBookViews {
         let _hdiv: bool = dl.rect(Rect(x: 0.0, y: 42.0, width: sw - 1.0, height: 1.0), color: FontBookViews.rgba(38, 40, 48, 255))
         let _hdr: f32 = FontDraw.drawText(dl, atlas, "TYPEFACES", x: 14.0, baselineY: 26.0, fontSize: 11.5, rgba: FontBookViews.rgba(148, 152, 168, 255), scale: scale, fontSlot: 0)
         var cntBuf = Span<u8>(capacity: 12)
-        let cntLen: usize = FontDraw.formatU32(idx.familyCount(), mut cntBuf)
+        let cntLen: usize = FontDraw.formatU32(idx.familyCount(), inout cntBuf)
         let cntRect: Rect = Rect(x: sw - 54.0, y: 12.0, width: 40.0, height: 20.0)
         let _pill: bool = dl.squircle(cntRect, color: FontBookViews.rgba(38, 40, 50, 255), radius: cf.resolveUniform(inner: cntRect, layer: 2, minRadius: 8.0, fallback: 9.0, propagate: false))
         let _ct: f32 = FontDraw.drawBytes(dl, atlas, cntBuf, count: cntLen, x: sw - 43.0, baselineY: 26.0, fontSize: 11.0, rgba: FontBookViews.rgba(195, 200, 216, 255), scale: scale, fontSlot: 0)
@@ -146,14 +146,14 @@ pub struct FontBookViews {
         }
         dl.popClip()
     }
-    private fun paintStylePills(_ dl: DisplayList, _ atlas: FontAtlas, _ idx: SystemFontIndex, _ st: FontBookState, sx: f32, w: f32, scale: f32) {
+    private static fun paintStylePills(_ dl: DisplayList, _ atlas: FontAtlas, _ idx: SystemFontIndex, _ st: FontBookState, sx: f32, w: f32, scale: f32) {
         let fc: u32 = idx.faceCount(familyIdx: st.familyIdx)
         var px: f32 = sx + 18.0
         var styBuf = Span<u8>(capacity: 48)
         let _lbl: f32 = FontDraw.drawText(dl, atlas, "Font:", x: px, baselineY: 66.0, fontSize: 12.0, rgba: FontBookViews.rgba(142, 148, 166, 255), scale: scale, fontSlot: 0)
         px = px + 40.0
         for i in 0..(fc <= 10 ? (fc as usize) : 10) {
-            let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, mut styBuf)
+            let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, inout styBuf)
             let pillW: f32 = FloatMath.clamp((sl as f32) * 7.2 + 22.0, lower: 58.0, upper: 150.0)
             if px + pillW > w - 120.0 { break }
             let isSel: bool = (i as u32) == st.faceIdx
@@ -163,7 +163,7 @@ pub struct FontBookViews {
         }
     }
     /// Paints the top toolbar: Typeface title, concentric spring-animated Segmented Control, and Font pills.
-    pub fun paintHeader(
+    pub static fun paintHeader(
         _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ idx: SystemFontIndex, _ cov: UnicodeCoverage, _ st: FontBookState, w: f32, scale: f32
     ) {
         let sx: f32 = FontBookLayout.sidebarW()
@@ -171,7 +171,7 @@ pub struct FontBookViews {
         let _bg: bool = dl.rect(Rect(x: sx, y: 0.0, width: w - sx, height: hh), color: FontBookViews.rgba(25, 25, 31, 255))
         let _ln: bool = dl.rect(Rect(x: sx, y: hh - 1.0, width: w - sx, height: 1.0), color: FontBookViews.rgba(46, 46, 56, 255))
         var famBuf = Span<u8>(capacity: 64)
-        let famLen: usize = idx.familyName(st.familyIdx, mut famBuf)
+        let famLen: usize = idx.familyName(st.familyIdx, inout famBuf)
         let _tt: f32 = FontDraw.drawBytes(dl, atlas, famBuf, count: famLen, x: sx + 18.0, baselineY: 32.0, fontSize: 18.0, rgba: FontBookViews.rgba(246, 248, 252, 255), scale: scale, fontSlot: 0, maxWidth: FloatMath.max(w - sx - 280.0, 120.0))
         let seg: Rect = FontBookLayout.segRect(w)
         let _segSlot: u32 = cf.publishUniform(frame: seg, radius: 9.0, layer: 1)
@@ -187,26 +187,26 @@ pub struct FontBookViews {
         let _t1: f32 = FontDraw.drawText(dl, atlas, "Characters", x: seg.x + halfW + 26.0, baselineY: seg.y + 19.5, fontSize: 12.5, rgba: c1, scale: scale, fontSlot: 0)
         FontBookViews.paintStylePills(dl, atlas, idx, st, sx: sx, w: w, scale: scale)
         var chBuf = Span<u8>(capacity: 12)
-        let chL: usize = FontDraw.formatU32(cov.count(), mut chBuf)
+        let chL: usize = FontDraw.formatU32(cov.count(), inout chBuf)
         let numX: f32 = w - 62.0 - (chL as f32) * 7.2
         let numW: f32 = FontDraw.drawBytes(dl, atlas, chBuf, count: chL, x: numX, baselineY: 66.0, fontSize: 11.5, rgba: FontBookViews.rgba(130, 198, 255, 255), scale: scale, fontSlot: 0)
         let _cl: f32 = FontDraw.drawText(dl, atlas, "chars", x: numX + numW + 5.0, baselineY: 66.0, fontSize: 11.5, rgba: FontBookViews.rgba(142, 148, 166, 255), scale: scale, fontSlot: 0)
     }
-    private fun drawSpecimenRow(_ dl: DisplayList, _ atlas: FontAtlas, label: Str, sample: Str, x: f32, y: f32, size: f32, ascR: f32, descR: f32, maxW: f32, scale: f32) -> f32 {
+    private static fun drawSpecimenRow(_ dl: DisplayList, _ atlas: FontAtlas, label: Str, sample: Str, x: f32, y: f32, size: f32, ascR: f32, descR: f32, maxW: f32, scale: f32) -> f32 {
         let _l: f32 = FontDraw.drawText(dl, atlas, label, x: x, baselineY: y, fontSize: 10.5, rgba: FontBookViews.rgba(126, 132, 150, 255), scale: scale, fontSlot: 0)
         let baseY: f32 = y + 10.0 + size * ascR
         let _s: f32 = FontDraw.drawText(dl, atlas, sample, x: x, baselineY: baseY, fontSize: size, rgba: FontBookViews.rgba(244, 246, 252, 255), scale: scale, fontSlot: 1, maxWidth: maxW)
         baseY + size * descR + 28.0
     }
     /// Computes total content height of the Sample Text tab for the active font's real OpenType metrics.
-    pub fun sampleContentHeight(_ st: FontBookState) -> f32 {
+    pub static fun sampleContentHeight(_ st: FontBookState) -> f32 {
         let invU: f32 = 1.0 / FloatMath.max(st.faceUpem as f32, 1.0)
         let ascR: f32 = FloatMath.clamp((st.faceAsc as f32) * invU, lower: 0.85, upper: 2.4)
         let descR: f32 = FloatMath.clamp((0.0 - (st.faceDesc as f32)) * invU, lower: 0.25, upper: 1.5)
         28.0 + (52.0 + 32.0 + 22.0 + 18.0 + 16.0 + 13.0) * (ascR + descR) + 6.0 * 38.0 + 120.0
     }
     /// Paints Tab 0 (`Sample Text`): scrollable multi-size specimen using real font ascent/descent metrics.
-    pub fun paintSampleTab(_ dl: DisplayList, _ atlas: FontAtlas, _ cov: UnicodeCoverage, _ st: FontBookState, w: f32, h: f32, scale: f32) {
+    pub static fun paintSampleTab(_ dl: DisplayList, _ atlas: FontAtlas, _ cov: UnicodeCoverage, _ st: FontBookState, w: f32, h: f32, scale: f32) {
         let sx: f32 = FontBookLayout.sidebarW()
         let hh: f32 = FontBookLayout.headerH()
         let viewW: f32 = FloatMath.max(w - sx, 120.0)
@@ -230,19 +230,19 @@ pub struct FontBookViews {
         let _mt: f32 = FontDraw.drawText(dl, atlas, "CoreFont OpenType Metrics", x: x0 + 16.0, baselineY: y + 24.0, fontSize: 12.0, rgba: FontBookViews.rgba(148, 154, 174, 255), scale: scale, fontSlot: 0)
         var nb = Span<u8>(capacity: 12)
         let _m1: f32 = FontDraw.drawText(dl, atlas, "UPEM:", x: x0 + 16.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
-        let _v1: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(st.faceUpem, mut nb), x: x0 + 58.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(240, 244, 252, 255), scale: scale, fontSlot: 0)
+        let _v1: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(st.faceUpem, inout nb), x: x0 + 58.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(240, 244, 252, 255), scale: scale, fontSlot: 0)
         let _m2: f32 = FontDraw.drawText(dl, atlas, "Glyphs:", x: x0 + 130.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
-        let _v2: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(st.faceGlyphs, mut nb), x: x0 + 180.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(240, 244, 252, 255), scale: scale, fontSlot: 0)
+        let _v2: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(st.faceGlyphs, inout nb), x: x0 + 180.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(240, 244, 252, 255), scale: scale, fontSlot: 0)
         let _m3: f32 = FontDraw.drawText(dl, atlas, "Unicode Mapped:", x: x0 + 258.0, baselineY: y + 52.0, fontSize: 12.0, rgba: FontBookViews.rgba(130, 136, 154, 255), scale: scale, fontSlot: 0)
-        let _v3: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(cov.count(), mut nb), x: x0 + 368.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(56, 189, 248, 255), scale: scale, fontSlot: 0)
+        let _v3: f32 = FontDraw.drawBytes(dl, atlas, nb, count: FontDraw.formatU32(cov.count(), inout nb), x: x0 + 368.0, baselineY: y + 52.0, fontSize: 12.5, rgba: FontBookViews.rgba(56, 189, 248, 255), scale: scale, fontSlot: 0)
         dl.popClip()
     }
-    private fun paintMinimapTick(_ dl: DisplayList, _ atlas: FontAtlas, mm: Rect, innerTop: f32, rowH: f32, bIdx: f32, lbl: Str, scale: f32) {
+    private static fun paintMinimapTick(_ dl: DisplayList, _ atlas: FontAtlas, mm: Rect, innerTop: f32, rowH: f32, bIdx: f32, lbl: Str, scale: f32) {
         let ty: f32 = innerTop + bIdx * rowH
         let _tk: bool = dl.rect(Rect(x: mm.x + 6.0, y: ty, width: mm.width - 12.0, height: 1.0), color: FontBookViews.rgba(255, 255, 255, 22))
         let _lt: f32 = FontDraw.drawText(dl, atlas, lbl, x: mm.x + 9.0, baselineY: ty + 9.5, fontSize: 8.5, rgba: FontBookViews.rgba(146, 154, 176, 255), scale: scale, fontSlot: 0)
     }
-    private fun paintMinimap(_ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cov: UnicodeCoverage, mm: Rect, firstVisIdx: u32, lastVisIdx: u32, scale: f32) {
+    private static fun paintMinimap(_ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cov: UnicodeCoverage, mm: Rect, firstVisIdx: u32, lastVisIdx: u32, scale: f32) {
         let mmR: f32 = 12.0
         let _mmSlot: u32 = cf.publishUniform(frame: mm, radius: mmR, layer: 1)
         let _bg: bool = dl.squircle(mm, color: FontBookViews.rgba(19, 20, 26, 255), radius: mmR)
@@ -280,7 +280,7 @@ pub struct FontBookViews {
         }
         dl.popClip()
     }
-    private fun paintGlyphCell(_ dl: DisplayList, _ atlas: FontAtlas, _ st: FontBookState, idx: u32, cp: u32, cx: f32, cy: f32, scale: f32) {
+    private static fun paintGlyphCell(_ dl: DisplayList, _ atlas: FontAtlas, _ st: FontBookState, idx: u32, cp: u32, cx: f32, cy: f32, scale: f32) {
         let cell: Rect = Rect(x: cx, y: cy, width: 64.0, height: 64.0)
         let isSel: bool = idx == st.selectedCharIdx
         let isHov: bool = !isSel && cell.contains(x: st.hoverX, y: st.hoverY)
@@ -292,12 +292,12 @@ pub struct FontBookViews {
         }
         FontDraw.drawCodePointCentered(dl, atlas, cp: cp, box: Rect(x: cx, y: cy + 4.0, width: 64.0, height: 42.0), fontSize: 26.0, rgba: FontBookViews.rgba(244, 246, 252, 255), scale: scale, fontSlot: 1)
         var hexBuf = Span<u8>(capacity: 12)
-        let hl: usize = FontDraw.formatCodePoint(cp, mut hexBuf)
+        let hl: usize = FontDraw.formatCodePoint(cp, inout hexBuf)
         let _hx: f32 = FontDraw.drawBytes(dl, atlas, hexBuf, count: hl, x: cx + (hl > 6 ? 10.0 : 14.0), baselineY: cy + 57.5, fontSize: 9.5, rgba: FontBookViews.rgba(146, 154, 174, 255), scale: scale, fontSlot: 0)
     }
 
     /// Paints Tab 1 (`Characters`): full-bleed clipped glyph grid + concentric Unicode Minimap + Inspector bar.
-    pub fun paintCharactersTab(
+    pub static fun paintCharactersTab(
         _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cov: UnicodeCoverage, _ st: FontBookState, w: f32, h: f32, scale: f32
     ) {
         let grid: Rect = FontBookLayout.gridRect(w, h)
@@ -327,14 +327,14 @@ pub struct FontBookViews {
             let inspIdx: u32 = FontBookViews.hoveredOrSelectedIdx(grid: grid, st: st, cols: cols, n: n)
             let selCP: u32 = cov.codePointAt(inspIdx)
             var hexBuf = Span<u8>(capacity: 12)
-            let hl: usize = FontDraw.formatCodePoint(selCP, mut hexBuf)
+            let hl: usize = FontDraw.formatCodePoint(selCP, inout hexBuf)
             let _h1: f32 = FontDraw.drawBytes(dl, atlas, hexBuf, count: hl, x: sx + 18.0, baselineY: fy + 23.0, fontSize: 13.0, rgba: FontBookViews.rgba(56, 189, 248, 255), scale: scale, fontSlot: 0)
             let _b1: f32 = FontDraw.drawText(dl, atlas, UnicodeCoverage.blockName(selCP), x: sx + 94.0, baselineY: fy + 23.0, fontSize: 12.5, rgba: FontBookViews.rgba(226, 230, 240, 255), scale: scale, fontSlot: 0)
             let _h2: f32 = FontDraw.drawText(dl, atlas, "Scroll or drag grid / Unicode minimap ->", x: FloatMath.max(w - 285.0, sx + 260.0), baselineY: fy + 23.0, fontSize: 11.5, rgba: FontBookViews.rgba(134, 142, 162, 255), scale: scale, fontSlot: 0)
         }
     }
 
-    private fun hoveredOrSelectedIdx(grid: Rect, _ st: FontBookState, cols: u32, n: u32) -> u32 {
+    private static fun hoveredOrSelectedIdx(grid: Rect, _ st: FontBookState, cols: u32, n: u32) -> u32 {
         if grid.contains(x: st.hoverX, y: st.hoverY) {
             let pitch: f32 = FontBookLayout.cellPitch()
             let col: i32 = FloatMath.floor((st.hoverX - grid.x - 16.0) / pitch) as i32

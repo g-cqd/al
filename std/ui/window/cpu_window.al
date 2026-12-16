@@ -41,9 +41,9 @@ pub linear struct CPUWindow {
     let backdrop: WindowBackdropHost
 
     /// Returns an inert handle (`isValid() == false`) for hybrid/interchangeable backend holders.
-    pub fun invalidHandle() -> CPUWindow { CPUWindow.invalid() }
+    pub static fun invalidHandle() -> CPUWindow { CPUWindow.invalid() }
 
-    private fun invalid() -> CPUWindow {
+    private static fun invalid() -> CPUWindow {
         CPUWindow(
             app: ObjCObject.null(), nsWindow: ObjCObject.null(), contentView: ObjCObject.null(),
             layer: ObjCObject.null(), colorSpace: 0, scratch: 0, runLoopMode: ObjCObject.null(),
@@ -52,7 +52,7 @@ pub linear struct CPUWindow {
     }
 
     /// Opens a live macOS `NSWindow` backed purely by CPU `CALayer` + `CGImage` (ZERO Metal / GPU).
-    pub fun open(
+    pub static fun open(
         title: Str, width: f32, height: f32, style: WindowStyle = WindowStyle.opaque(),
         styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> CPUWindow
@@ -95,36 +95,36 @@ pub linear struct CPUWindow {
     }
 
     /// Returns `true` if the CPU window initialized cleanly.
-    pub fun isValid(self) -> bool { self.nsWindow.isValid() && self.layer.isValid() && self.colorSpace != 0 }
+    pub fun isValid() -> bool { self.nsWindow.isValid() && self.layer.isValid() && self.colorSpace != 0 }
 
     /// Returns `true` while the macOS window remains open on screen.
-    pub fun isOpen(self) -> bool { self.isValid() && unsafe { self.nsWindow.callBool("isVisible") } }
+    pub fun isOpen() -> bool { self.isValid() && unsafe { self.nsWindow.callBool("isVisible") } }
 
     /// Current logical content-view size in points.
-    pub fun contentSize(self) -> Size {
+    pub fun contentSize() -> Size {
         if !self.isValid() { return Size(width: 0.0, height: 0.0) }
         unsafe { self.contentView.callRect("bounds", scratch: self.scratch) }
         Size(width: unsafe { UnsafeRawBuffer.load<f64>(self.scratch, at: 2) } as f32, height: unsafe { UnsafeRawBuffer.load<f64>(self.scratch, at: 3) } as f32)
     }
 
     /// Current HiDPI backing scale factor (`1.0..4.0`).
-    pub fun backingScale(self) -> f32 { self.isValid() ? (unsafe { MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress()) } as f32) : 1.0 }
+    pub fun backingScale() -> f32 { self.isValid() ? (unsafe { MetalUIRenderer.clampedScale(nsWindow: self.nsWindow.rawAddress()) } as f32) : 1.0 }
 
     /// Active display refresh rate in Hz (`120.0` ProMotion, `60.0` standard).
-    pub fun refreshRateHz(self) -> f32 { unsafe { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow.rawAddress()) } }
+    pub fun refreshRateHz() -> f32 { unsafe { MetalUIRenderer.refreshRateHz(nsWindow: self.nsWindow.rawAddress()) } }
 
     /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
-    pub fun frameInterval(self) -> f64 { 1.0 / (self.refreshRateHz() as f64) }
+    pub fun frameInterval() -> f64 { 1.0 / (self.refreshRateHz() as f64) }
 
     /// Live-updates the window's hardware backdrop material, blur radius, and tint.
-    pub fun setWindowStyle(self, _ style: WindowStyle) {
+    pub fun setWindowStyle(_ style: WindowStyle) {
         if !self.isValid() { return }
         unsafe { self.backdrop.apply(style, nsWindow: unsafe { self.nsWindow.rawAddress() }, contentLayer: unsafe { self.layer.rawAddress() }) }
     }
 
     /// Packs `Framebuffer` (`0xRRGGBBAA`) into a CoreGraphics-owned `CGBitmapContext` (COW immutable
     /// `CGImage`) and presents onto `CALayer.contents` (100% CPU, ZERO Metal!).
-    pub fun presentFramebuffer(self, _ fb: Framebuffer) -> bool {
+    pub fun presentFramebuffer(_ fb: Framebuffer) -> bool {
         if !self.isValid() || fb.width == 0 || fb.height == 0 { return false }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let ctx: u64 = CGBitmapContextCreate(0, fb.width as usize, fb.height as usize, 8, (fb.width as usize) * 4, self.colorSpace, 1)
@@ -160,7 +160,7 @@ pub linear struct CPUWindow {
     }
 
     /// Waits up to `timeoutSeconds` in AppKit's event loop, invoking `onResize` synchronously during live resize.
-    pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
+    pub fun waitEventLive(timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
         if !self.isValid() { return UIEvent.none() }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
@@ -185,10 +185,10 @@ pub linear struct CPUWindow {
     }
 
     /// Polls one pending event without blocking.
-    pub fun pollEvent(self) -> UIEvent { self.waitEventLive(timeoutSeconds: 0.0) { return } }
+    pub fun pollEvent() -> UIEvent { self.waitEventLive(timeoutSeconds: 0.0) { return } }
 
     /// Closes the CPU window and releases all AppKit, CoreGraphics, backdrop, and delegate resources.
-    pub fun close(move self) {
+    pub consuming fun close() {
         self.backdrop.release()
         if self.scratch != 0 {
             let del: ObjCObject = unsafe { ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.scratch, at: 11)) }

@@ -15,7 +15,7 @@ pub enum POSIXError: i32 {
     case unknown        = 255
 
     /// Maps a raw Darwin `errno` integer to a typed `POSIXError` tag.
-    pub fun fromErrno(_ code: i32) -> i32
+    pub static fun fromErrno(_ code: i32) -> i32
     spec {
         ensures result >= 2 && result <= 255
     } {
@@ -29,36 +29,36 @@ pub enum POSIXError: i32 {
 /// POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
 pub struct Posix: Sendable {
     /// Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
-    pub fun oRdonly() -> i32
+    pub static fun oRdonly() -> i32
     spec { ensures result == 0x0000 } { 0x0000 }
     /// Darwin `open(2)` flag `O_WRONLY` (`0x0001`) — open for writing only.
-    pub fun oWronly() -> i32
+    pub static fun oWronly() -> i32
     spec { ensures result == 0x0001 } { 0x0001 }
     /// Darwin `open(2)` flag `O_RDWR` (`0x0002`) — open for reading and writing.
-    pub fun oRdwr() -> i32
+    pub static fun oRdwr() -> i32
     spec { ensures result == 0x0002 } { 0x0002 }
     /// Darwin `open(2)` flag `O_CREAT` (`0x0200`) — create file if it does not exist.
-    pub fun oCreat() -> i32
+    pub static fun oCreat() -> i32
     spec { ensures result == 0x0200 } { 0x0200 }
     /// Darwin `open(2)` flag `O_TRUNC` (`0x0400`) — truncate file length to `0`.
-    pub fun oTrunc() -> i32
+    pub static fun oTrunc() -> i32
     spec { ensures result == 0x0400 } { 0x0400 }
     /// Darwin `open(2)` flag `O_CLOEXEC` (`0x01000000`) — atomically close descriptor across `exec`.
-    pub fun oCloexec() -> i32
+    pub static fun oCloexec() -> i32
     spec { ensures result == 0x01000000 } { 0x01000000 }
 
     /// Standard input file descriptor (`STDIN_FILENO = 0`).
-    pub fun standardInputDescriptor() -> i32
+    pub static fun standardInputDescriptor() -> i32
     spec { ensures result == 0 } { 0 }
     /// Standard output file descriptor (`STDOUT_FILENO = 1`).
-    pub fun standardOutputDescriptor() -> i32
+    pub static fun standardOutputDescriptor() -> i32
     spec { ensures result == 1 } { 1 }
     /// Standard error file descriptor (`STDERR_FILENO = 2`).
-    pub fun standardErrorDescriptor() -> i32
+    pub static fun standardErrorDescriptor() -> i32
     spec { ensures result == 2 } { 2 }
 
     /// Computes a bounded POSIX read chunk size guaranteed `<= remaining` and `<= max_chunk`.
-    pub fun boundedChunk(_ remaining: usize, maximumChunk: usize) -> usize
+    pub static fun boundedChunk(_ remaining: usize, maximumChunk: usize) -> usize
     spec {
         requires maximumChunk > 0
         ensures  result <= remaining
@@ -68,7 +68,7 @@ pub struct Posix: Sendable {
     }
 
     /// Validates that `[offset, offset + count)` fits inside `buf_len` without wraparound.
-    pub fun sliceFits(_ bufferLength: usize, offset: usize, count: usize) -> bool
+    pub static fun sliceFits(_ bufferLength: usize, offset: usize, count: usize) -> bool
     spec {
         ensures result == (offset <= bufferLength && count <= bufferLength - offset)
     } {

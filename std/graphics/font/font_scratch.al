@@ -39,7 +39,7 @@ pub linear struct GlyphRasterScratch {
     }
 
     /// Releases all scratch allocations cleanly.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.ptX != 0 { unsafe { UnsafeRawBuffer.free(self.ptX) } }
         if self.ptY != 0 { unsafe { UnsafeRawBuffer.free(self.ptY) } }
         if self.ptFlags != 0 { unsafe { UnsafeRawBuffer.free(self.ptFlags) } }
@@ -49,22 +49,22 @@ pub linear struct GlyphRasterScratch {
     }
 
     /// Borrows pre-allocated persistent scratch buffers (`effects unsafe`, paired with `forget`).
-    pub fun borrowRaw(ptX: u64, ptY: u64, ptFlags: u64, endPts: u64, edges: u64, scanCov: u64) -> GlyphRasterScratch spec { effects unsafe } {
+    pub static fun borrowRaw(ptX: u64, ptY: u64, ptFlags: u64, endPts: u64, edges: u64, scanCov: u64) -> GlyphRasterScratch spec { effects unsafe } {
         GlyphRasterScratch(ptX: ptX, ptY: ptY, ptFlags: ptFlags, endPts: endPts, edges: edges, scanCov: scanCov, maxPoints: 2048, maxEdges: 8192, maxWidth: 512)
     }
 
     /// Consumes a borrowed `GlyphRasterScratch` without freeing (`effects unsafe`).
-    pub fun forget(move self) spec { effects unsafe } { let _p: u64 = self.ptX }
+    pub consuming fun forget() spec { effects unsafe } { let _p: u64 = self.ptX }
     /// Raw decoded X-coordinate buffer (`effects unsafe`).
-    pub fun rawPtX(self) -> u64 spec { effects unsafe } { self.ptX }
+    pub fun rawPtX() -> u64 spec { effects unsafe } { self.ptX }
     /// Raw decoded Y-coordinate buffer (`effects unsafe`).
-    pub fun rawPtY(self) -> u64 spec { effects unsafe } { self.ptY }
+    pub fun rawPtY() -> u64 spec { effects unsafe } { self.ptY }
     /// Raw decoded point-flag buffer (`effects unsafe`).
-    pub fun rawFlags(self) -> u64 spec { effects unsafe } { self.ptFlags }
+    pub fun rawFlags() -> u64 spec { effects unsafe } { self.ptFlags }
     /// Raw contour endpoint index buffer (`effects unsafe`).
-    pub fun rawEndPts(self) -> u64 spec { effects unsafe } { self.endPts }
+    pub fun rawEndPts() -> u64 spec { effects unsafe } { self.endPts }
     /// Raw flattened edge segment buffer (`effects unsafe`).
-    pub fun rawEdges(self) -> u64 spec { effects unsafe } { self.edges }
+    pub fun rawEdges() -> u64 spec { effects unsafe } { self.edges }
     /// Raw scanline coverage accumulator buffer (`effects unsafe`).
-    pub fun rawScan(self) -> u64 spec { effects unsafe } { self.scanCov }
+    pub fun rawScan() -> u64 spec { effects unsafe } { self.scanCov }
 }

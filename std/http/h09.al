@@ -20,7 +20,7 @@ pub struct H09Request: Sendable {
 
 /// Sans-I/O HTTP/0.9 request parser, raw response writer & client request encoder (`proven`).
 pub struct HTTP09: Sendable {
-    private fun findLineFeed(_ buffer: Span<u8>, limit: usize) -> usize
+    private static fun findLineFeed(_ buffer: Span<u8>, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires limit <= buffer.count && limit <= 1_000_000
@@ -32,7 +32,7 @@ pub struct HTTP09: Sendable {
         limit
     }
 
-    private fun isValidHTTP09Path(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    private static fun isValidHTTP09Path(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 1_000_000 && offset + n <= buffer.count
@@ -44,7 +44,7 @@ pub struct HTTP09: Sendable {
         true
     }
 
-    private fun isGetPrefix(_ buffer: Span<u8>, lineEnd: usize) -> bool
+    private static fun isGetPrefix(_ buffer: Span<u8>, lineEnd: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires lineEnd <= buffer.count
@@ -55,7 +55,7 @@ pub struct HTTP09: Sendable {
     /// Parses an HTTP/0.9 Simple-Request from `buf[0..n)`.
     /// Rejects non-`GET`, rejects empty paths, rejects any second SP (HTTP/1.x version token),
     /// and fails closed with `HttpErr.http09_disabled()` unless `allow_http09 == true`.
-    pub fun parseRequest(_ buffer: Span<u8>, length n: usize, allowHTTP09: bool, maximumLine: u32) -> H09Request
+    pub static fun parseRequest(_ buffer: Span<u8>, length n: usize, allowHTTP09: bool, maximumLine: u32) -> H09Request
     spec {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 1_000_000
@@ -81,7 +81,7 @@ pub struct HTTP09: Sendable {
     }
 
     /// Encodes an HTTP/0.9 client Simple-Request (`GET <path>\r\n`) into `out`.
-    pub fun writeClientRequest(_ path: Span<u8>, pathLength plen: usize, mut out: Span<u8>) -> usize
+    pub static fun writeClientRequest(_ path: Span<u8>, pathLength plen: usize, out: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires plen <= path.count && plen <= 8_192 && plen + 6 <= out.count
@@ -98,7 +98,7 @@ pub struct HTTP09: Sendable {
     }
 
     /// Writes an HTTP/0.9 raw response body (no status line, no headers — pure RFC 1945 §6).
-    pub fun writeResponseBody(_ body: Span<u8>, bodyLength bodyLength: usize, mut out: Span<u8>) -> usize
+    pub static fun writeResponseBody(_ body: Span<u8>, bodyLength bodyLength: usize, out: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires bodyLength <= body.count && bodyLength <= out.count && bodyLength <= 1_000_000
@@ -118,7 +118,7 @@ test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" 
     path[4]=101
     path[5]=120 // "/index"
     var request = Span<u8>(capacity: 32)
-    let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: 6, mut request)
+    let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: 6, inout request)
 
     let denied: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: false, maximumLine: 1024)
     let parsed: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: true, maximumLine: 1024)

@@ -9,11 +9,11 @@ proven mod al.bootstrap.analyze.deadcode
 
 /// Zero-allocation CSR declaration reachability & dead-code group clustering (`proven`, `no_alloc`, `no_recursion`).
 pub struct DeadCodeKernel {
-    pub fun none() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
+    pub static fun none() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
 
-    private fun expandBreadthFirst(
+    private static fun expandBreadthFirst(
         u: usize, n: usize, _ rowOffsets: Span<u32>, _ columnIndices: Span<u32>, level: u8,
-        tailInput: usize, mut queue: Span<u32>, mut status: Span<u8>
+        tailInput: usize, queue: inout Span<u32>, status: inout Span<u8>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -35,15 +35,15 @@ pub struct DeadCodeKernel {
         tail
     }
 
-    private fun breadthFirstMark(
+    private static fun breadthFirstMark(
         n: usize,
         _ rowOffsets: Span<u32>,
         _ columnIndices: Span<u32>,
         _ rootFlags: Span<u8>,
         mask: u8,
         level: u8,
-        mut queue: Span<u32>,
-        mut status: Span<u8>
+        queue: inout Span<u32>,
+        status: inout Span<u8>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -63,7 +63,7 @@ pub struct DeadCodeKernel {
             let u: usize = queue[head] as usize
             head = head + 1
             if u < n {
-                tail = DeadCodeKernel.expandBreadthFirst(u: u, n: n, rowOffsets, columnIndices, level: level, tailInput: tail, mut queue, mut status)
+                tail = DeadCodeKernel.expandBreadthFirst(u: u, n: n, rowOffsets, columnIndices, level: level, tailInput: tail, inout queue, inout status)
             }
         }
         tail
@@ -73,13 +73,13 @@ pub struct DeadCodeKernel {
     /// `root_flags[v]`: `bit 0` = production root (`pub`/API/`main`/`native`/`seam`), `bit 1` = test root.
     /// Writes `status[v]`: `2 = live in production`, `1 = reachable only from tests`, `0 = dead`.
     /// Returns count of completely dead nodes (`status == 0`).
-    pub fun leveledReachability(
+    pub static fun leveledReachability(
         n: usize,
         _ rowOffsets: Span<u32>,
         _ columnIndices: Span<u32>,
         _ rootFlags: Span<u8>,
-        mut queue: Span<u32>,
-        mut status: Span<u8>
+        queue: inout Span<u32>,
+        status: inout Span<u8>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -87,8 +87,8 @@ pub struct DeadCodeKernel {
         ensures  result <= n
     } {
         for i in 0..n { status[i] = 0 }
-        let _p: usize = DeadCodeKernel.breadthFirstMark(n: n, rowOffsets, columnIndices, rootFlags, mask: 1, level: 2, mut queue, mut status)
-        let _t: usize = DeadCodeKernel.breadthFirstMark(n: n, rowOffsets, columnIndices, rootFlags, mask: 2, level: 1, mut queue, mut status)
+        let _p: usize = DeadCodeKernel.breadthFirstMark(n: n, rowOffsets, columnIndices, rootFlags, mask: 1, level: 2, inout queue, inout status)
+        let _t: usize = DeadCodeKernel.breadthFirstMark(n: n, rowOffsets, columnIndices, rootFlags, mask: 2, level: 1, inout queue, inout status)
         var deadCount: usize = 0
         for i in 0..n invariant deadCount <= i {
             if status[i] == 0 { deadCount = deadCount + 1 }
@@ -98,15 +98,15 @@ pub struct DeadCodeKernel {
 
     /// Runs BFS inside the `status == target_status` subgraph starting at `seed`, tagging every
     /// unassigned reachable dead node with `group_root[v] = seed`.
-    private fun assignCluster(
+    private static fun assignCluster(
         n: usize,
         seed: usize,
         _ rowOffsets: Span<u32>,
         _ columnIndices: Span<u32>,
         _ status: Span<u8>,
         targetStatus: u8,
-        mut queue: Span<u32>,
-        mut groupRoots: Span<u32>
+        queue: inout Span<u32>,
+        groupRoots: inout Span<u32>
     )
     spec {
         effects no_alloc, no_recursion
@@ -136,8 +136,8 @@ pub struct DeadCodeKernel {
         }
     }
 
-    private fun computeSubgraphInDegree(
-        n: usize, _ rowOffsets: Span<u32>, _ columnIndices: Span<u32>, _ status: Span<u8>, targetStatus: u8, mut inDegree: Span<u32>
+    private static fun computeSubgraphInDegree(
+        n: usize, _ rowOffsets: Span<u32>, _ columnIndices: Span<u32>, _ status: Span<u8>, targetStatus: u8, inDegree: inout Span<u32>
     )
     spec {
         effects no_alloc, no_recursion
@@ -157,15 +157,15 @@ pub struct DeadCodeKernel {
     }
 
     /// Groups all nodes with `status[v] == target_status` onto their outermost dead root (`DeadCodeGroups`).
-    pub fun deadGroupRoots(
+    pub static fun deadGroupRoots(
         n: usize,
         _ rowOffsets: Span<u32>,
         _ columnIndices: Span<u32>,
         _ status: Span<u8>,
         targetStatus: u8,
-        mut inDegree: Span<u32>,
-        mut queue: Span<u32>,
-        mut groupRoots: Span<u32>
+        inDegree: inout Span<u32>,
+        queue: inout Span<u32>,
+        groupRoots: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -175,17 +175,17 @@ pub struct DeadCodeKernel {
     } {
         let nil: u32 = DeadCodeKernel.none()
         for i in 0..n { groupRoots[i] = nil }
-        DeadCodeKernel.computeSubgraphInDegree(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, mut inDegree)
+        DeadCodeKernel.computeSubgraphInDegree(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, inout inDegree)
         var roots: usize = 0
         for i in 0..n invariant roots <= n {
             if status[i] == targetStatus && inDegree[i] == 0 && groupRoots[i] == nil && roots < n {
-                DeadCodeKernel.assignCluster(n: n, seed: i, rowOffsets, columnIndices, status, targetStatus: targetStatus, mut queue, mut groupRoots)
+                DeadCodeKernel.assignCluster(n: n, seed: i, rowOffsets, columnIndices, status, targetStatus: targetStatus, inout queue, inout groupRoots)
                 roots = roots + 1
             }
         }
         for i in 0..n invariant roots <= n {
             if status[i] == targetStatus && groupRoots[i] == nil && roots < n {
-                DeadCodeKernel.assignCluster(n: n, seed: i, rowOffsets, columnIndices, status, targetStatus: targetStatus, mut queue, mut groupRoots)
+                DeadCodeKernel.assignCluster(n: n, seed: i, rowOffsets, columnIndices, status, targetStatus: targetStatus, inout queue, inout groupRoots)
                 roots = roots + 1
             }
         }
@@ -199,14 +199,14 @@ pub fun al_dead_leveled_reach(
     _ rowOffsets: Span<u32>,
     _ columnIndices: Span<u32>,
     _ rootFlags: Span<u8>,
-    mut queue: Span<u32>,
-    mut status: Span<u8>
+    queue: inout Span<u32>,
+    status: inout Span<u8>
 ) -> usize
 spec {
     effects no_alloc, no_recursion
     requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
 } {
-    DeadCodeKernel.leveledReachability(n: n, rowOffsets, columnIndices, rootFlags, mut queue, mut status)
+    DeadCodeKernel.leveledReachability(n: n, rowOffsets, columnIndices, rootFlags, inout queue, inout status)
 }
 
 /// C-ABI entry point: collapses dead chains & cycles onto outermost dead roots (`DeadCodeGroups`).
@@ -216,16 +216,16 @@ pub fun al_dead_group_roots(
     _ columnIndices: Span<u32>,
     _ status: Span<u8>,
     targetStatus: u8,
-    mut inDegree: Span<u32>,
-    mut queue: Span<u32>,
-    mut groupRoots: Span<u32>
+    inDegree: inout Span<u32>,
+    queue: inout Span<u32>,
+    groupRoots: inout Span<u32>
 ) -> usize
 spec {
     effects no_alloc, no_recursion
     requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count
     requires n <= inDegree.count && n <= queue.count && n <= groupRoots.count
 } {
-    DeadCodeKernel.deadGroupRoots(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, mut inDegree, mut queue, mut groupRoots)
+    DeadCodeKernel.deadGroupRoots(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, inout inDegree, inout queue, inout groupRoots)
 }
 
 test "DeadCodeKernel computes leveled reachability and collapses dead chains & cycles onto 1 root each" {
@@ -235,10 +235,10 @@ test "DeadCodeKernel computes leveled reachability and collapses dead chains & c
     var rflags: Span<u8> = [1, 0, 0, 0, 0, 0]
     var q: Span<u32> = Span<u32>(stack: 6)
     var st: Span<u8> = Span<u8>(stack: 6)
-    let deadCount: usize = al_dead_leveled_reach(n: 6, rowOffsets, columnIndices, rflags, mut q, mut st)
+    let deadCount: usize = al_dead_leveled_reach(n: 6, rowOffsets, columnIndices, rflags, inout q, inout st)
     var indeg: Span<u32> = Span<u32>(stack: 6)
     var groot: Span<u32> = Span<u32>(stack: 6)
-    let rootCount: usize = al_dead_group_roots(n: 6, rowOffsets, columnIndices, st, targetStatus: 0, mut indeg, mut q, mut groot)
+    let rootCount: usize = al_dead_group_roots(n: 6, rowOffsets, columnIndices, st, targetStatus: 0, inout indeg, inout q, inout groot)
     deadCount == 4 && st[0] == 2 && st[1] == 2 && rootCount == 2
         && groot[2] == 2 && groot[3] == 2 && groot[4] == 4 && groot[5] == 4
 }

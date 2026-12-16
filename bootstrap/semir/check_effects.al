@@ -22,27 +22,27 @@ use bootstrap.graph.scc
 /// Transitive effect propagation & call-graph acyclicity verifier backed by `proven` `SelfHostGraph` (`proven`).
 pub struct SemEffectCheck {
     // Effect bit constants
-    pub fun effNoAlloc() -> u64 spec {
+    pub static fun effNoAlloc() -> u64 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun effNoRecursion() -> u64 spec {
+    pub static fun effNoRecursion() -> u64 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun effConstantTime() -> u64 spec {
+    pub static fun effConstantTime() -> u64 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub fun effUnsafe() -> u64 spec {
+    pub static fun effUnsafe() -> u64 spec {
         effects no_alloc, no_recursion
         ensures result == 8
     } { 8 }
-    pub fun effAlloc() -> u64 spec {
+    pub static fun effAlloc() -> u64 spec {
         effects no_alloc, no_recursion
         ensures result == 16
     } { 16 }
-    pub fun effIoCap(_ capIndex: u64) -> u64
+    pub static fun effIoCap(_ capIndex: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         requires capIndex < 24
@@ -52,37 +52,37 @@ pub struct SemEffectCheck {
     }
 
     // Diagnostic codes
-    pub fun diagOk() -> u32 spec {
+    pub static fun diagOk() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub fun diagNoAllocViolated() -> u32 spec {
+    pub static fun diagNoAllocViolated() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun diagNoRecursionViolated() -> u32 spec {
+    pub static fun diagNoRecursionViolated() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun diagUndeclaredUnsafe() -> u32 spec {
+    pub static fun diagUndeclaredUnsafe() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub fun diagUndeclaredIo() -> u32 spec {
+    pub static fun diagUndeclaredIo() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub fun diagNonConstantTimeCall() -> u32 spec {
+    pub static fun diagNonConstantTimeCall() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
 
     /// Propagates one pass of `actualEffects[u] |= actualEffects[v]` across every CSR call edge `u -> v`.
-    private fun propagateStep(
+    private static fun propagateStep(
         fnCount: usize,
         _ rowPtr: Span<u32>,
         _ colIdx: Span<u32>,
-        mut actualEffects: Span<u64>
+        actualEffects: inout Span<u64>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -110,7 +110,7 @@ pub struct SemEffectCheck {
     }
 
     /// Checks whether a `constant_time` function `u` directly calls any non-`constant_time` callee.
-    private fun violatesConstantTime(
+    private static fun violatesConstantTime(
         u: usize,
         fnCount: usize,
         _ rowPtr: Span<u32>,
@@ -136,7 +136,7 @@ pub struct SemEffectCheck {
     }
 
     /// Checks declared vs. transitively propagated effects for a single function `u`.
-    private fun auditFunctionEffects(
+    private static fun auditFunctionEffects(
         u: usize,
         decl: u64,
         actual: u64,
@@ -170,17 +170,17 @@ pub struct SemEffectCheck {
     /// (`rowPtr[0..fnCount]`, `colIdx`). Uses `SelfHostGraph.kahnTopoSort` to detect cycles (nodes
     /// with `visited[u] == 0` after Kahn's sort lie on or depend on a recursion cycle!).
     /// Writes `(diagCode, offendingFnID)` into `diagOut[0..2]` and returns `diagCode` (`0` = clean).
-    pub fun checkModuleEffects(
+    pub static fun checkModuleEffects(
         fnCount: usize,
         _ rowPtr: Span<u32>,
         _ colIdx: Span<u32>,
         _ declaredEffects: Span<u64>,
         _ directEffects: Span<u64>,
-        mut actualEffects: Span<u64>,
-        mut indeg: Span<u32>,
-        mut visited: Span<u8>,
-        mut topoOrder: Span<u32>,
-        mut diagOut: Span<u32>
+        actualEffects: inout Span<u64>,
+        indeg: inout Span<u32>,
+        visited: inout Span<u8>,
+        topoOrder: inout Span<u32>,
+        diagOut: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -194,11 +194,11 @@ pub struct SemEffectCheck {
         for u in 0..fnCount { actualEffects[u] = directEffects[u] }
 
         for _pass in 0..fnCount {
-            if !SemEffectCheck.propagateStep(fnCount: fnCount, rowPtr, colIdx, mut actualEffects) { break }
+            if !SemEffectCheck.propagateStep(fnCount: fnCount, rowPtr, colIdx, inout actualEffects) { break }
         }
 
         let sorted: usize = SelfHostGraph.kahnTopoSort(
-            nodeCount2: fnCount, rowPtr, colIdx, mut indeg, mut visited, mut topoOrder
+            nodeCount2: fnCount, rowPtr, colIdx, inout indeg, inout visited, inout topoOrder
         )
         let isDag: bool = SelfHostGraph.isDag(visited: sorted, nodeCount2: fnCount)
 

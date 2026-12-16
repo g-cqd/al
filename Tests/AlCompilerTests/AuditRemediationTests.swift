@@ -44,8 +44,8 @@ struct AuditRemediationTests {
             mod test.linear_uam
             pub linear struct Box {
                 var ptr: u64
-                pub fun make() -> Box { Box(ptr: 1) }
-                pub fun release(move self) {}
+                pub static fun make() -> Box { Box(ptr: 1) }
+                pub consuming fun release() {}
             }
             pub fun bad() -> u64 {
                 let a = Box.make()
@@ -61,8 +61,8 @@ struct AuditRemediationTests {
             mod test.linear_ok
             pub linear struct Box {
                 var ptr: u64
-                pub fun make() -> Box { Box(ptr: 7) }
-                pub fun release(move self) {}
+                pub static fun make() -> Box { Box(ptr: 7) }
+                pub consuming fun release() {}
             }
             pub fun good() -> u64 {
                 let a = Box.make()
@@ -128,11 +128,11 @@ struct AuditRemediationTests {
     func sliceAliasingExclusivityRejected() throws {
         let src = """
             mod test.alias_slice
-            pub fun copyPart(mut dst: Span<u8>, _ src: Span<u8>) {
+            pub fun copyPart(dst: inout Span<u8>, _ src: Span<u8>) {
                 if dst.count > 0 && src.count > 0 { dst[0] = src[0] }
             }
-            pub fun bad(mut buf: Span<u8>) {
-                copyPart(mut buf, buf[0..4])
+            pub fun bad(buf: inout Span<u8>) {
+                copyPart(inout buf, buf[0..4])
             }
             """
         let checked = Checker.check(try Parser.parse(src))

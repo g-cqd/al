@@ -9,14 +9,14 @@ pub struct Thread: Sendable {
     /// Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
     ///
     /// @returns POSIX sysconf constant for online processor count.
-    pub fun sysconfProcessorsOnline() -> i32
+    pub static fun sysconfProcessorsOnline() -> i32
     spec { ensures result == 58 } { 58 }
 
     /// Queries the live online CPU core count directly from the macOS kernel via `sysconf(3)`.
     ///
     /// @returns Number of active logical CPU cores (minimum `1`).
     /// @see WorkStealingDeque
-    pub fun onlineCPUs() -> usize {
+    pub static fun onlineCPUs() -> usize {
         let raw: i64 = sysconf(Thread.sysconfProcessorsOnline())
         raw > 0 ? (raw as usize) : 1
     }
@@ -28,7 +28,7 @@ pub struct WorkStealingDeque<T> {
     var bottom: usize
 
     /// Maps an unbounded deque cursor into `[0, cap)` for a power-of-two capacity `cap`.
-    pub fun slot(_ index: usize, cap: usize) -> usize
+    pub static fun slot(_ index: usize, cap: usize) -> usize
     spec {
         requires cap > 0 && (cap & (cap - 1)) == 0
         ensures  result < cap
@@ -37,7 +37,7 @@ pub struct WorkStealingDeque<T> {
     }
 
     /// Selects a victim worker index guaranteed never to equal `self_id`.
-    pub fun stealVictim(_ selfIdentifier: u32, attempt: u32, workers: u32) -> u32
+    pub static fun stealVictim(_ selfIdentifier: u32, attempt: u32, workers: u32) -> u32
     spec {
         requires workers >= 2 && workers <= 256
         requires selfIdentifier < workers

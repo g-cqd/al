@@ -24,7 +24,7 @@ use bootstrap.lint.format_helpers
 /// - `strip_void_return` (bool) -> `cfg[9]` bit 6
 /// - `strict` (bool) -> `cfg[10]`
 pub struct AlStyleConfig {
-    private fun keyEquals(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun keyEquals(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -36,7 +36,7 @@ pub struct AlStyleConfig {
         true
     }
 
-    private fun parseUint(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
+    private static fun parseUint(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -54,7 +54,7 @@ pub struct AlStyleConfig {
         acc
     }
 
-    private fun parseBool(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    private static fun parseBool(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -63,7 +63,7 @@ pub struct AlStyleConfig {
         hi - lo >= 1 && src[lo] == 49
     }
 
-    private fun setFlagBit(mut cfg: Span<u32>, bit: u32, enabled: bool)
+    private static fun setFlagBit(cfg: inout Span<u32>, bit: u32, enabled: bool)
     spec {
         effects no_alloc, no_recursion
         requires cfg.count >= 16
@@ -71,7 +71,7 @@ pub struct AlStyleConfig {
         cfg[9] = enabled ? (cfg[9] | bit) : (cfg[9] & (0xFFFF_FFFF ^ bit))
     }
 
-    private fun applyIntKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, val: u32, mut cfg: Span<u32>) -> bool
+    private static fun applyIntKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, val: u32, cfg: inout Span<u32>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
@@ -115,22 +115,22 @@ pub struct AlStyleConfig {
         false
     }
 
-    private fun applyBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, mut cfg: Span<u32>)
+    private static fun applyBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, cfg: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
-        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, mut cfg) { return }
+        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, inout cfg) { return }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "check_indentation") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 32, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 32, enabled: bVal)
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strip_void_return") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 64, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 64, enabled: bVal)
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_comma") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 128, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 128, enabled: bVal)
             return
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "strict") {
@@ -140,37 +140,37 @@ pub struct AlStyleConfig {
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "require_public_docs") { cfg[11] = bVal ? 1 : 0 }
     }
 
-    private fun applyFormatBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, mut cfg: Span<u32>) -> bool
+    private static fun applyFormatBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, cfg: inout Span<u32>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "sort_imports") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 1, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 1, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_semicolon")
             || AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_semicolons")
         {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 2, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 2, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_blank_around_braces") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 4, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 4, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "no_trailing_whitespace") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 8, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 8, enabled: bVal)
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "trailing_newline") {
-            AlStyleConfig.setFlagBit(mut cfg, bit: 16, enabled: bVal)
+            AlStyleConfig.setFlagBit(inout cfg, bit: 16, enabled: bVal)
             return true
         }
         false
     }
 
-    private fun findChar(_ src: Span<u8>, from lo: usize, to hi: usize, target: u8) -> usize
+    private static fun findChar(_ src: Span<u8>, from lo: usize, to hi: usize, target: u8) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -181,7 +181,7 @@ pub struct AlStyleConfig {
         i
     }
 
-    private fun parseConfigLine(_ src: Span<u8>, from lo: usize, to hi: usize, mut cfg: Span<u32>)
+    private static fun parseConfigLine(_ src: Span<u8>, from lo: usize, to hi: usize, cfg: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cfg.count >= 16
@@ -196,13 +196,13 @@ pub struct AlStyleConfig {
         let vLo: usize = FormatHelpers.trimStart(src, from: eqAt + 1, to: tHi)
         if kHi <= tLo || vLo >= tHi { return }
         let uVal: u32 = AlStyleConfig.parseUint(src, from: vLo, to: tHi)
-        if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, mut cfg) {
-            AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), mut cfg)
+        if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, inout cfg) {
+            AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), inout cfg)
         }
     }
 
     /// Parses `.al-style.toml` bytes `src`, overriding matching fields in `cfg[0..16)`.
-    pub fun parseToml(_ src: Span<u8>, mut cfg: Span<u32>)
+    pub static fun parseToml(_ src: Span<u8>, cfg: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cfg.count >= 16
@@ -210,7 +210,7 @@ pub struct AlStyleConfig {
         var cur: usize = 0
         for cur < src.count invariant cur <= src.count limit src.count - cur {
             let lineEnd: usize = AlStyleConfig.findChar(src, from: cur, to: src.count, target: 10)
-            AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, mut cfg)
+            AlStyleConfig.parseConfigLine(src, from: cur, to: lineEnd, inout cfg)
             cur = lineEnd < src.count ? lineEnd + 1 : src.count
         }
     }

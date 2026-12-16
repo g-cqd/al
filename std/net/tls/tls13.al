@@ -39,7 +39,7 @@ pub linear struct VerifiedCertVerify {
     /// Verified handshake transcript tag bound to this `CertificateVerify` witness.
     pub let transcriptTag: u64
     /// Consumes the linear `CertificateVerify` witness and returns its verified transcript tag.
-    pub fun consume(move self) -> u64 spec { effects no_alloc, no_recursion } { self.transcriptTag }
+    pub consuming fun consume() -> u64 spec { effects no_alloc, no_recursion } { self.transcriptTag }
 }
 
 /// Single-use `linear` cryptographic witness proving peer's `Finished` HMAC passed in constant time!
@@ -47,13 +47,13 @@ pub linear struct VerifiedFinishedMac {
     /// Verified TLS key-schedule epoch bound to this `Finished` MAC witness.
     pub let epoch: u32
     /// Consumes the linear `Finished` MAC witness and returns its verified handshake epoch.
-    pub fun consume(move self) -> u32 spec { effects no_alloc, no_recursion } { self.epoch }
+    pub consuming fun consume() -> u32 spec { effects no_alloc, no_recursion } { self.epoch }
 }
 
 /// RFC 8446 §7.1 TLS 1.3 key-schedule & record sequence limit proofs (`proven`, `no_alloc`, `no_recursion`).
 pub struct TLS13Schedule: Sendable {
     /// RFC 8446 §5.3 / RFC 9001: ChaCha20-Poly1305 & AES-GCM nonce construction (`iv XOR pad64(seq)`).
-    pub fun buildRecordNonce(_ iv12: Span<u8>, seq: u64, mut nonce12: Span<u8>)
+    pub static fun buildRecordNonce(_ iv12: Span<u8>, seq: u64, nonce12: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires iv12.count >= 12 && nonce12.count >= 12
@@ -67,7 +67,7 @@ pub struct TLS13Schedule: Sendable {
     }
 
     /// Proactive `KeyUpdate` threshold (23,726,566 records for AES-GCM per RFC 8446 / AemiHTTP; `2^62` for ChaCha20).
-    pub fun needsKeyUpdate(seq: u64, isAESGCM: bool) -> bool
+    pub static fun needsKeyUpdate(seq: u64, isAESGCM: bool) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures !isAESGCM || (seq >= 23_726_566 ? result : !result)
@@ -77,7 +77,7 @@ pub struct TLS13Schedule: Sendable {
     }
 
     /// Derives 32-byte ChaCha20-Poly1305 traffic key + 12-byte IV from a 32-byte traffic secret via RFC 8446 §7.3.
-    pub fun deriveChaChaKeyAndIV(_ trafficSecret: Span<u8>, mut key32: Span<u8>, mut iv12: Span<u8>)
+    pub static fun deriveChaChaKeyAndIV(_ trafficSecret: Span<u8>, key32: inout Span<u8>, iv12: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires trafficSecret.count >= 32 && key32.count >= 32 && iv12.count >= 12
@@ -90,8 +90,8 @@ pub struct TLS13Schedule: Sendable {
         labelIV[0] = 105
         labelIV[1] = 118 // "iv"
         var emptyContext = Span<u8>(capacity: 1)
-        HKDFSHA256.expandLabel(trafficSecret, labelKey, labelLength: 3, emptyContext, contextLength: 0, mut key32, outputLength: 32)
-        HKDFSHA256.expandLabel(trafficSecret, labelIV, labelLength: 2, emptyContext, contextLength: 0, mut iv12, outputLength: 12)
+        HKDFSHA256.expandLabel(trafficSecret, labelKey, labelLength: 3, emptyContext, contextLength: 0, inout key32, outputLength: 32)
+        HKDFSHA256.expandLabel(trafficSecret, labelIV, labelLength: 2, emptyContext, contextLength: 0, inout iv12, outputLength: 12)
     }
 }
 
@@ -100,12 +100,12 @@ test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 844
     for i in 0..32 { sec[i] = (i +% 1) as u8 }
     var key32 = Span<u8>(capacity: 32)
     var iv12 = Span<u8>(capacity: 12)
-    TLS13Schedule.deriveChaChaKeyAndIV(sec, mut key32, mut iv12)
+    TLS13Schedule.deriveChaChaKeyAndIV(sec, inout key32, inout iv12)
 
     var n0 = Span<u8>(capacity: 12)
     var n1 = Span<u8>(capacity: 12)
-    TLS13Schedule.buildRecordNonce(iv12, seq: 0, mut n0)
-    TLS13Schedule.buildRecordNonce(iv12, seq: 1, mut n1)
+    TLS13Schedule.buildRecordNonce(iv12, seq: 0, inout n0)
+    TLS13Schedule.buildRecordNonce(iv12, seq: 1, inout n1)
 
     let cv: VerifiedCertVerify = VerifiedCertVerify(transcriptTag: 0xCAFE)
     let fin: VerifiedFinishedMac = VerifiedFinishedMac(epoch: 1)

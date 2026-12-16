@@ -135,12 +135,12 @@ pub struct EdgeInsets: Sendable {
     pub let trailing: f32
 
     /// Zero insets on all four edges.
-    pub fun zero() -> EdgeInsets {
+    pub static fun zero() -> EdgeInsets {
         EdgeInsets(top: 0.0, leading: 0.0, bottom: 0.0, trailing: 0.0)
     }
 
     /// Constructs sanitized non-negative edge insets.
-    pub fun create(top: f32 = 0.0, leading: f32 = 0.0, bottom: f32 = 0.0, trailing: f32 = 0.0) -> EdgeInsets {
+    pub static fun create(top: f32 = 0.0, leading: f32 = 0.0, bottom: f32 = 0.0, trailing: f32 = 0.0) -> EdgeInsets {
         EdgeInsets(
             top: FloatMath.max(FloatMath.sanitize(top, fallback: 0.0), 0.0),
             leading: FloatMath.max(FloatMath.sanitize(leading, fallback: 0.0), 0.0),
@@ -162,7 +162,7 @@ pub struct PlatformKit: Sendable {
     pub static let isLinux: bool = Target.os == .linux
 
     /// Returns the compile-time default `NativeToolkit` for the active `Target.os`.
-    pub fun defaultToolkit() -> NativeToolkit {
+    pub static fun defaultToolkit() -> NativeToolkit {
         switch Target.os {
             case .macOS { .appKit }
             case .iOS { .uiKit }
@@ -171,7 +171,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Returns the HIG typography scale multiplier for `size` (`1.0` at `.large`).
-    pub fun dynamicTypeScale(_ size: DynamicTypeSize) -> f32 {
+    pub static fun dynamicTypeScale(_ size: DynamicTypeSize) -> f32 {
         switch size {
             case .xSmall { 0.82 }
             case .small { 0.88 }
@@ -187,7 +187,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Maps `RendererMode` to the low-level `RenderBackend` discriminator.
-    pub fun renderBackendCode(_ mode: RendererMode) -> u32 {
+    pub static fun renderBackendCode(_ mode: RendererMode) -> u32 {
         switch mode {
             case .metalGPU { RenderBackend.metalGPU }
             case .cpuSoftware { RenderBackend.cpuSoftware }
@@ -196,7 +196,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Maps `MaterialStyle` to the exact AppKit `NSVisualEffectView.Material` raw value.
-    pub fun appKitVisualEffectMaterial(_ style: MaterialStyle) -> u32 {
+    pub static fun appKitVisualEffectMaterial(_ style: MaterialStyle) -> u32 {
         switch style {
             case .none { 0 }
             case .ultraThin { MaterialThickness.ultraThin }
@@ -213,7 +213,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Maps `MaterialStyle` to the exact UIKit `UIBlurEffect.Style` raw value (iOS 13+).
-    pub fun uiKitBlurEffectStyle(_ style: MaterialStyle) -> u32 {
+    pub static fun uiKitBlurEffectStyle(_ style: MaterialStyle) -> u32 {
         switch style {
             case .none { 0 }
             case .ultraThin { 11 }
@@ -230,7 +230,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Compiles strongly-typed `WindowChromeStyle` + `resizable` into an exact AppKit `NSWindow.StyleMask`.
-    pub fun appKitStyleMask(_ chrome: WindowChromeStyle, resizable: bool = true) -> u64 {
+    pub static fun appKitStyleMask(_ chrome: WindowChromeStyle, resizable: bool = true) -> u64 {
         let resBit: u64 = resizable ? 8 : 0
         switch chrome {
             case .automatic { 1 | 2 | 4 | resBit }
@@ -243,7 +243,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Returns `true` when `chrome` requests a transparent titlebar merged into the content view.
-    pub fun usesTransparentTitlebar(_ chrome: WindowChromeStyle) -> bool {
+    pub static fun usesTransparentTitlebar(_ chrome: WindowChromeStyle) -> bool {
         switch chrome {
             case .hiddenTitleBar { true }
             case .unifiedCompact { true }
@@ -253,7 +253,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Translates strongly-typed `MaterialStyle` into a hardware `WindowStyle` backdrop recipe.
-    pub fun windowStyleFromMaterial(_ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowStyle {
+    pub static fun windowStyleFromMaterial(_ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowStyle {
         switch style {
             case .none { WindowStyle.opaque(backgroundRGBA: tintRGBA == 0 ? 0x1013_1CFF : tintRGBA) }
             default {
@@ -263,7 +263,7 @@ pub struct PlatformKit: Sendable {
     }
 
     /// Translates strongly-typed `GlassStyle` (macOS 26 / iOS 26 Liquid Glass) into a hardware `WindowStyle`.
-    pub fun windowStyleFromGlass(_ style: GlassStyle, tintRGBA: u32 = 0) -> WindowStyle {
+    pub static fun windowStyleFromGlass(_ style: GlassStyle, tintRGBA: u32 = 0) -> WindowStyle {
         switch style {
             case .regular { WindowStyle.liquidGlass(clear: false, tintRGBA: tintRGBA) }
             case .clear { WindowStyle.liquidGlass(clear: true, tintRGBA: tintRGBA) }

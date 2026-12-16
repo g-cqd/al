@@ -24,12 +24,12 @@ pub struct TextLine: Sendable {
 
 /// CoreText `CTLine` / `CTTypesetter` / `CTFramesetter` equivalent over dynamic `FontAtlas` & OpenType `GPOS`.
 pub struct TextLayout: Sendable {
-    private fun pxForPt(_ fontSize: f32, backingScale: f32) -> u32 {
+    private static fun pxForPt(_ fontSize: f32, backingScale: f32) -> u32 {
         FloatMath.clamp(FloatMath.floor(fontSize * backingScale + 0.5), lower: 8.0, upper: 256.0) as u32
     }
 
     /// Measures proportional UTF-8 string width in points (including OpenType `GPOS`/`kern` + `tracking`).
-    pub fun measureWidth(
+    pub static fun measureWidth(
         _ atlas: FontAtlas,
         _ bytes: Span<u8>,
         fontSize: f32,
@@ -59,7 +59,7 @@ pub struct TextLayout: Sendable {
     }
 
     /// Hit-tests local `x` into a UTF-8 byte boundary caret index (`CTLineGetStringIndexForPosition`).
-    pub fun caretByteIndex(
+    pub static fun caretByteIndex(
         _ atlas: FontAtlas,
         _ bytes: Span<u8>,
         fontSize: f32,
@@ -89,7 +89,7 @@ pub struct TextLayout: Sendable {
     }
 
     /// Returns the caret X offset in points for `byteIndex` (`CTLineGetOffsetForStringIndex`).
-    pub fun caretOffset(
+    pub static fun caretOffset(
         _ atlas: FontAtlas,
         _ bytes: Span<u8>,
         fontSize: f32,
@@ -119,7 +119,7 @@ pub struct TextLayout: Sendable {
         penX
     }
 
-    private fun stepAdvance(
+    private static fun stepAdvance(
         _ atlas: FontAtlas,
         hdr: u64,
         prevCP: u32,
@@ -135,7 +135,7 @@ pub struct TextLayout: Sendable {
     }
 
     /// Computes the next greedy word-wrapped `TextLine` starting at `start` within `maxWidth`.
-    pub fun nextWrappedLine(
+    pub static fun nextWrappedLine(
         _ atlas: FontAtlas,
         _ bytes: Span<u8>,
         from start: usize,
@@ -187,8 +187,8 @@ pub struct TextLayout: Sendable {
 suite "Pure-al CoreText TextLayout (UTF-8, OpenType GPOS Kerning, Caret Hit-Test & Wrapping)" {
     throws test "measures UTF-8 with GPOS kerning, computes caret offsets, and wraps multi-line paragraphs" {
         let data: FontData = try FontCatalog.load(.system)
-        let face: FontFace = try FontFace.parse(move data)
-        let atlas: FontAtlas = FontAtlas(move face, width: 1024, height: 1024)
+        let face: FontFace = try FontFace.parse(consume data)
+        let atlas: FontAtlas = FontAtlas(consume face, width: 1024, height: 1024)
         let sample: Span<u8> = "Pure-al CoreFont — café & résumé → 42 × 7 ÷ 2"
         let totalW: f32 = TextLayout.measureWidth(atlas, sample, fontSize: 20.0)
         let trackedW: f32 = TextLayout.measureWidth(atlas, sample, fontSize: 20.0, tracking: 2.0)

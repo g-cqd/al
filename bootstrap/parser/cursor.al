@@ -75,7 +75,7 @@ spec {
 }
 
 /// Advances the parser cursor by one token and returns the consumed token.
-pub fun advanceToken(_ tokens: Span<u64>, mut meta: Span<u64>) -> u64
+pub fun advanceToken(_ tokens: Span<u64>, meta: inout Span<u64>) -> u64
 spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && tokens.count <= 1_000_000_000
@@ -87,7 +87,7 @@ spec {
 }
 
 /// Records the first parse error index (`cursor + 1`) into `meta[3]`.
-pub fun failHere(mut meta: Span<u64>)
+pub fun failHere(meta: inout Span<u64>)
 spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6
@@ -96,28 +96,28 @@ spec {
 }
 
 /// Consumes a token matching `expected` kind, or records an error at the current cursor.
-pub fun expectKind(_ tokens: Span<u64>, mut meta: Span<u64>, expected: u8) -> bool
+pub fun expectKind(_ tokens: Span<u64>, meta: inout Span<u64>, expected: u8) -> bool
 spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && tokens.count <= 1_000_000_000
 } {
     if tokenKind(currentToken(tokens, meta)) == expected {
-        let _ok: u64 = advanceToken(tokens, mut meta)
+        let _ok: u64 = advanceToken(tokens, inout meta)
         return true
     }
-    failHere(mut meta)
+    failHere(inout meta)
     false
 }
 
 /// Skips optional statement-separating semicolons `;`.
-pub fun skipSemis(_ tokens: Span<u64>, mut meta: Span<u64>)
+pub fun skipSemis(_ tokens: Span<u64>, meta: inout Span<u64>)
 spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && tokens.count <= 1_000_000_000
 } {
     for _step in 0..tokens.count {
         if tokenKind(currentToken(tokens, meta)) != 40 { break }
-        let _s: u64 = advanceToken(tokens, mut meta)
+        let _s: u64 = advanceToken(tokens, inout meta)
     }
 }
 
@@ -138,7 +138,7 @@ spec {
 }
 
 /// Appends one packed AST node into `nodes` and increments `meta[5]`.
-pub fun emitNode(mut nodes: Span<u64>, mut meta: Span<u64>, kind: u8, aux: u8, tokenIndex: usize, payload: usize)
+pub fun emitNode(nodes: inout Span<u64>, meta: inout Span<u64>, kind: u8, aux: u8, tokenIndex: usize, payload: usize)
 spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && nodes.count <= 1_000_000_000

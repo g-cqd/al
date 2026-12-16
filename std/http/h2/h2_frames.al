@@ -86,7 +86,7 @@ pub struct HTTP2StreamState: Sendable {
 /// RFC 9113 wire frame encoders for preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY (`proven`).
 pub struct HTTP2FrameEncoder: Sendable {
     /// Big-endian 31-bit integer reader (clears reserved MSB per RFC 9113).
-    pub fun readBe31(_ buf: Span<u8>, at off: usize) -> u32
+    pub static fun readBe31(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_050 && off + 4 <= buf.count
@@ -95,7 +95,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Big-endian 32-bit integer writer.
-    pub fun writeBe32(mut out: Span<u8>, at off: usize, value: u32)
+    pub static fun writeBe32(out: inout Span<u8>, at off: usize, value: u32)
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_050 && off + 4 <= out.count
@@ -107,7 +107,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Exact 24-byte RFC 9113 §3.5 client connection preface check (`PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n`).
-    pub fun isClientPreface(_ buffer: Span<u8>, length: usize) -> bool
+    pub static fun isClientPreface(_ buffer: Span<u8>, length: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
@@ -119,7 +119,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Writes the 24-byte RFC 9113 §3.5 client connection preface into `out[0..24)`.
-    pub fun writeClientPreface(mut out: Span<u8>) -> usize
+    pub static fun writeClientPreface(out: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires out.count >= 24
@@ -131,85 +131,85 @@ pub struct HTTP2FrameEncoder: Sendable {
     }
 
     /// Encodes a SETTINGS frame (ACK if `isAck`, else `MAX_CONCURRENT_STREAMS`, `INITIAL_WINDOW_SIZE`, `MAX_FRAME_SIZE`).
-    pub fun encodeSettings(
-        mut out: Span<u8>, at offset: usize, isAck: bool, maxConcurrentStreams: u32, initialWindowSize: u32, maxFrameSize: u32
+    pub static fun encodeSettings(
+        out: inout Span<u8>, at offset: usize, isAck: bool, maxConcurrentStreams: u32, initialWindowSize: u32, maxFrameSize: u32
     ) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 32 <= out.count && maxFrameSize >= 16_384 && maxFrameSize <= 16_777_215
     } {
         if isAck {
-            HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 0, frameType: HTTP2FrameType.settings, flags: HTTP2Flags.ack, streamIdentifier: 0))
+            HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 0, frameType: HTTP2FrameType.settings, flags: HTTP2Flags.ack, streamIdentifier: 0))
             return 9
         }
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings, flags: 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 18, frameType: HTTP2FrameType.settings, flags: 0, streamIdentifier: 0))
         let p: usize = offset +% 9
         out[p] = 0
         out[p + 1] = 3
-        HTTP2FrameEncoder.writeBe32(mut out, at: p + 2, value: maxConcurrentStreams)
+        HTTP2FrameEncoder.writeBe32(inout out, at: p + 2, value: maxConcurrentStreams)
         out[p + 6] = 0
         out[p + 7] = 4
-        HTTP2FrameEncoder.writeBe32(mut out, at: p + 8, value: initialWindowSize)
+        HTTP2FrameEncoder.writeBe32(inout out, at: p + 8, value: initialWindowSize)
         out[p + 12] = 0
         out[p + 13] = 5
-        HTTP2FrameEncoder.writeBe32(mut out, at: p + 14, value: maxFrameSize)
+        HTTP2FrameEncoder.writeBe32(inout out, at: p + 14, value: maxFrameSize)
         27
     }
 
     /// Encodes a 17-byte PING or PING ACK frame (RFC 9113 §6.7).
-    pub fun encodePing(mut out: Span<u8>, at offset: usize, isAck: bool, opaqueData: Span<u8>, at dataOffset: usize) -> usize
+    pub static fun encodePing(out: inout Span<u8>, at offset: usize, isAck: bool, opaqueData: Span<u8>, at dataOffset: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 17 <= out.count && dataOffset <= 1_000_000 && dataOffset + 8 <= opaqueData.count
         ensures  result == 17
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping, flags: isAck ? HTTP2Flags.ack : 0, streamIdentifier: 0))
+        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping, flags: isAck ? HTTP2Flags.ack : 0, streamIdentifier: 0))
         for i in 0..8 { out[offset +% 9 +% i] = opaqueData[dataOffset +% i] }
         17
     }
 
     /// Encodes a 13-byte WINDOW_UPDATE frame (RFC 9113 §6.9).
-    pub fun encodeWindowUpdate(mut out: Span<u8>, at offset: usize, streamId: u32, increment: u32) -> usize
+    pub static fun encodeWindowUpdate(out: inout Span<u8>, at offset: usize, streamId: u32, increment: u32) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId <= 2_147_483_647 && increment >= 1 && increment <= 2_147_483_647
         ensures  result == 13
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate, flags: 0, streamIdentifier: streamId))
-        HTTP2FrameEncoder.writeBe32(mut out, at: offset + 9, value: increment & 0x7FFF_FFFF)
+        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate, flags: 0, streamIdentifier: streamId))
+        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: increment & 0x7FFF_FFFF)
         13
     }
 
     /// Encodes a 13-byte RST_STREAM frame (RFC 9113 §6.4).
-    pub fun encodeResetStream(mut out: Span<u8>, at offset: usize, streamId: u32, errorCode: u32) -> usize
+    pub static fun encodeResetStream(out: inout Span<u8>, at offset: usize, streamId: u32, errorCode: u32) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId >= 1 && streamId <= 2_147_483_647
         ensures  result == 13
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream, flags: 0, streamIdentifier: streamId))
-        HTTP2FrameEncoder.writeBe32(mut out, at: offset + 9, value: errorCode)
+        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream, flags: 0, streamIdentifier: streamId))
+        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: errorCode)
         13
     }
 
     /// Encodes a 17-byte GOAWAY frame (RFC 9113 §6.8).
-    pub fun encodeGoaway(mut out: Span<u8>, at offset: usize, lastStreamId: u32, errorCode: u32) -> usize
+    pub static fun encodeGoaway(out: inout Span<u8>, at offset: usize, lastStreamId: u32, errorCode: u32) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 17 <= out.count && lastStreamId <= 2_147_483_647
         ensures  result == 17
     } {
-        HTTP2Codec.encodeHeader(mut out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway, flags: 0, streamIdentifier: 0))
-        HTTP2FrameEncoder.writeBe32(mut out, at: offset + 9, value: lastStreamId & 0x7FFF_FFFF)
-        HTTP2FrameEncoder.writeBe32(mut out, at: offset + 13, value: errorCode)
+        HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway, flags: 0, streamIdentifier: 0))
+        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: lastStreamId & 0x7FFF_FFFF)
+        HTTP2FrameEncoder.writeBe32(inout out, at: offset + 13, value: errorCode)
         17
     }
 }
 
 test "HTTP2FrameEncoder encodes preface, SETTINGS, PING, WINDOW_UPDATE, RST_STREAM & GOAWAY accurately" {
     var buf = Span<u8>(capacity: 64)
-    let pLen: usize = HTTP2FrameEncoder.writeClientPreface(mut buf)
+    let pLen: usize = HTTP2FrameEncoder.writeClientPreface(inout buf)
     let pOk: bool = pLen == 24 && HTTP2FrameEncoder.isClientPreface(buf, length: 24)
-    let gLen: usize = HTTP2FrameEncoder.encodeGoaway(mut buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm)
+    let gLen: usize = HTTP2FrameEncoder.encodeGoaway(inout buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm)
     pOk && gLen == 17 && HTTP2FrameEncoder.readBe31(buf, at: 9) == 7 && buf[16] == 0x0b
 }

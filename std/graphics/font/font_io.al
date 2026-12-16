@@ -55,15 +55,15 @@ pub struct GlyphBox: Sendable {
     pub let yMax: i32
 
     /// Width in font units (`>= 0`).
-    pub fun width(self) -> i32 { self.xMax > self.xMin ? (self.xMax -% self.xMin) : 0 }
+    pub fun width() -> i32 { self.xMax > self.xMin ? (self.xMax -% self.xMin) : 0 }
     /// Height in font units (`>= 0`).
-    pub fun height(self) -> i32 { self.yMax > self.yMin ? (self.yMax -% self.yMin) : 0 }
+    pub fun height() -> i32 { self.yMax > self.yMin ? (self.yMax -% self.yMin) : 0 }
 }
 
 /// System font catalog resolving semantic `FontFamily` values to macOS/system TrueType paths.
 pub struct FontCatalog: Sendable {
     /// Returns the primary TrueType font path for `family`.
-    pub fun primaryPath(_ family: FontFamily) -> Str {
+    pub static fun primaryPath(_ family: FontFamily) -> Str {
         switch family {
             case .system { "/System/Library/Fonts/SFNS.ttf" }
             case .rounded { "/System/Library/Fonts/SFNSRounded.ttf" }
@@ -73,7 +73,7 @@ pub struct FontCatalog: Sendable {
     }
 
     /// Loads `family` via zero-copy `mmap`, falling back to system SF Pro if optional user font is absent.
-    pub fun load(_ family: FontFamily) throws(FontError) -> FontData {
+    pub static fun load(_ family: FontFamily) throws(FontError) -> FontData {
         do {
             try FontData.load(path: FontCatalog.primaryPath(family))
         } catch _ {
@@ -89,7 +89,7 @@ pub linear struct FontData {
     pub let byteCount: u64
 
     /// Memory-maps a `.ttf`/`.otf` file read-only (`PROT_READ | MAP_PRIVATE`, capped at 64 MiB).
-    pub fun load(path: Str) throws(FontError) -> FontData {
+    pub static fun load(path: Str) throws(FontError) -> FontData {
         let fd: i32 = open(path, 0, 0)
         if fd < 0 { throw .ioFailed }
         defer { let _c: i32 = close(fd) }
@@ -101,19 +101,19 @@ pub linear struct FontData {
     }
 
     /// Creates a `FontData` from an already-`mmap`'d read-only region (`effects unsafe`).
-    pub fun adoptMapped(pointer: u64, byteCount: u64) -> FontData
+    pub static fun adoptMapped(pointer: u64, byteCount: u64) -> FontData
     spec { effects unsafe } { FontData(pointer: pointer, byteCount: byteCount) }
 
     /// Consumes `FontData` without unmapping and returns its raw pointer (`effects unsafe`, for ownership transfer).
-    pub fun intoRaw(move self) -> u64
+    pub consuming fun intoRaw() -> u64
     spec { effects unsafe } { self.pointer }
 
     /// Returns the raw byte pointer (`effects unsafe`, for internal `al.std.ui.*` parsers).
-    pub fun rawPointer(self) -> u64
+    pub fun rawPointer() -> u64
     spec { effects unsafe } { self.pointer }
 
     /// Unmaps the font file cleanly, returning all pages to the OS immediately.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.pointer != 0 && self.byteCount > 0 {
             let _rc: i32 = munmap(self.pointer, self.byteCount as usize)
         }

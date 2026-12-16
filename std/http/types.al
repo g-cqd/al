@@ -48,7 +48,7 @@ pub struct HTTPMethod: Sendable {
     /// req[3] = 84
     /// HTTPMethod.parse(req, offset: 0, length: 4) == HTTPMethod.post
     /// ```
-    pub fun parse(_ buffer: Span<u8>, offset: usize, length n: usize) -> u8
+    pub static fun parse(_ buffer: Span<u8>, offset: usize, length n: usize) -> u8
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 16 && offset + n <= buffer.count
@@ -122,7 +122,7 @@ pub struct HTTPError: Sendable {
     pub static let requestTimeout: u32 = 21
 
     /// Maps a fail-closed HTTP/1.1 parse/timeout error to its RFC 9110 §15 status code (`AemiHTTP` parity).
-    pub fun httpStatus(_ err: u32) -> u16
+    pub static fun httpStatus(_ err: u32) -> u16
     spec {
         effects no_alloc, no_recursion
         ensures result >= 400 && result <= 505
@@ -218,7 +218,7 @@ pub struct RollingRateBudget {
     }
 
     /// Consumes `cost` events at `now_ns`; returns `true` iff within budget (fails closed on overflow).
-    pub fun consume(mut self, cost: u32, nowNanoseconds: u64) -> bool
+    pub mutating fun consume(cost: u32, nowNanoseconds: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires self.windowNanoseconds >= 1 && self.limitPerWindow >= 1

@@ -41,15 +41,15 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Returns the number of elements stored in this `Array<T>`.
-    pub fun count(self) -> usize
+    pub fun count() -> usize
     spec { ensures result == self.elementCount } { self.elementCount }
 
     /// Returns `true` when this `Array<T>` contains zero elements.
-    pub fun isEmpty(self) -> bool
+    pub fun isEmpty() -> bool
     spec { ensures result == (self.elementCount == 0) } { self.elementCount == 0 }
 
     /// Returns the currently allocated element capacity.
-    pub fun capacity(self) -> usize
+    pub fun capacity() -> usize
     spec { ensures result == self.elementCapacity } { self.elementCapacity }
 
     /// Random-access `Collection` subscript getter (`array[index]`); traps cleanly on out-of-bounds.
@@ -64,7 +64,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
         unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: index as u64, value) }
     }
 
-    private fun grow(mut self) {
+    private mutating fun grow() {
         if self.elementCapacity >= 0x1FFF_FFFF_FFFF_FFFF { return }
         let nextCapacity: usize = self.elementCapacity < 4 ? 4 : (self.elementCapacity * 2)
         let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
@@ -78,7 +78,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Appends `value` to the end of this `Array<T>`, lazily allocating or doubling capacity as needed.
-    pub fun append(mut self, _ value: T) {
+    pub mutating fun append(_ value: T) {
         if self.elementCount >= self.elementCapacity { self.grow() }
         if self.elementCount < self.elementCapacity && self.dataPtr != 0 {
             unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: self.elementCount as u64, value) }
@@ -87,14 +87,14 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Removes and returns the last element as `T?` (`nil` when empty; safe for arbitrary structs & scalars).
-    pub fun pop(mut self) -> T? {
+    pub mutating fun pop() -> T? {
         if self.elementCount == 0 || self.dataPtr == 0 { return nil }
         self.elementCount = self.elementCount -% 1
         unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: self.elementCount as u64) }
     }
 
     /// Transforms every element in place using a closure `(T) -> T`.
-    pub fun mapInPlace(mut self, _ transform: (T) -> T) {
+    pub mutating fun mapInPlace(_ transform: (T) -> T) {
         for i in 0..self.elementCount {
             let current: T = unsafe { UnsafeRawBuffer.load<T>(self.dataPtr, at: i as u64) }
             unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: i as u64, transform(current)) }
@@ -102,7 +102,7 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer if allocated.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } }
     }
 }

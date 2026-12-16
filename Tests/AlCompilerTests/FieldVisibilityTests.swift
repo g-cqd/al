@@ -46,10 +46,10 @@ struct FieldVisibilityTests {
                 p.value
             }
             extend PortNumber {
-                pub fun zero() -> PortNumber {
+                pub static fun zero() -> PortNumber {
                     Self(value: 0)
                 }
-                pub fun leak(self) -> u16 {
+                pub fun leak() -> u16 {
                     self.value
                 }
             }

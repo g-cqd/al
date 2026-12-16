@@ -7,7 +7,7 @@ use al.std.text.markup.document
 /// Strict URL and `srcset` candidate validator blocking control/whitespace smuggling, backslash and
 /// slash protocol-relative URLs (`//`, `/\`, `\\`), >256-byte scheme smuggling, and unsafe schemes.
 pub struct URLRules: Sendable {
-    private fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
+    private static fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
         let cap: usize = count <= 256 ? count : 256
         for i in 0..16 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
@@ -19,14 +19,14 @@ pub struct URLRules: Sendable {
         false
     }
 
-    private fun isStdScheme(_ buf: Span<u8>, schemeLen: usize) -> bool {
+    private static fun isStdScheme(_ buf: Span<u8>, schemeLen: usize) -> bool {
         if schemeLen == 3 { return URLRules.eqSpanPrefix(buf, from: 0, count: 3, "tel") }
         if schemeLen == 4 { return URLRules.eqSpanPrefix(buf, from: 0, count: 4, "http") }
         if schemeLen == 5 { return URLRules.eqSpanPrefix(buf, from: 0, count: 5, "https") }
         schemeLen == 6 && URLRules.eqSpanPrefix(buf, from: 0, count: 6, "mailto")
     }
 
-    private fun isAllowedScheme(_ buf: Span<u8>, schemeLen: usize, totalLen: usize, allowData: bool) -> bool {
+    private static fun isAllowedScheme(_ buf: Span<u8>, schemeLen: usize, totalLen: usize, allowData: bool) -> bool {
         if URLRules.isStdScheme(buf, schemeLen: schemeLen) { return true }
         if !allowData || schemeLen != 4 || !URLRules.eqSpanPrefix(buf, from: 0, count: 4, "data") { return false }
         URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/png;")
@@ -35,9 +35,9 @@ pub struct URLRules: Sendable {
             || URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/gif;")
     }
 
-    private fun normalizeURLSlice(
+    private static fun normalizeURLSlice(
         _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32,
-        mut clean: Span<u8>, mut sawLongColon: bool
+        clean: inout Span<u8>, sawLongColon: inout bool
     ) -> usize {
         var n: usize = 0
         sawLongColon = false
@@ -61,18 +61,18 @@ pub struct URLRules: Sendable {
         n
     }
 
-    private fun isSlash(_ b: u8) -> bool { b == 47 || b == 92 }
-    private fun isPathDelim(_ c: u8) -> bool { c == 47 || c == 63 || c == 35 }
+    private static fun isSlash(_ b: u8) -> bool { b == 47 || b == 92 }
+    private static fun isPathDelim(_ c: u8) -> bool { c == 47 || c == 63 || c == 35 }
 
     /// Validates byte slice `[start..end)` of `valSlot` as a safe URL (strips ASCII controls `<= 0x20`
     /// and `0x7F`, rejects protocol-relative `//`, `/\`, and leading `\`, and allows only `#fragment`,
     /// `/path`, scheme-less relative paths, `http`/`https`/`mailto`/`tel`, and optional `data:image/*;`).
-    pub fun isSafeURLSlice(
+    pub static fun isSafeURLSlice(
         _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32, allowDataImages: bool = false
     ) -> bool {
         var clean: Span<u8> = Span<u8>(stack: 256)
         var sawLongColon: bool = false
-        let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, mut clean, mut sawLongColon)
+        let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, inout clean, inout sawLongColon)
         if sawLongColon { return false }
         let n: usize = rawN <= 256 ? rawN : 256
         if n == 0 || clean[0] == 35 { return true }
@@ -88,7 +88,7 @@ pub struct URLRules: Sendable {
         true
     }
 
-    private fun hasDataPrefix(_ doc: MarkupDocument, _ valSlot: u64, at uStart: u32, len: u32) -> bool {
+    private static fun hasDataPrefix(_ doc: MarkupDocument, _ valSlot: u64, at uStart: u32, len: u32) -> bool {
         uStart +% 5 <= len
             && (doc.rangeByte(valSlot, at: uStart) | 32) == 100
             && (doc.rangeByte(valSlot, at: uStart +% 1) | 32) == 97
@@ -98,12 +98,12 @@ pub struct URLRules: Sendable {
     }
 
     /// WHATWG HTML5 §4.8.4.3.7 ASCII whitespace (`SP`, `HT`, `LF`, `FF`, `CR`), excluding `0x7F`/C0.
-    private fun isHTMLSpace(_ b: u8) -> bool
+    private static fun isHTMLSpace(_ b: u8) -> bool
     spec { ensures result == (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D) } {
         b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D
     }
 
-    private fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, mut pos: u32, len: u32, mut hitCap: bool) -> u32 {
+    private static fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, pos: inout u32, len: u32, hitCap: inout bool) -> u32 {
         hitCap = false
         var dataCommas: u32 = URLRules.hasDataPrefix(doc, valSlot, at: pos, len: len) ? 1 : 0
         for pos < len limit 4096 {
@@ -119,8 +119,8 @@ pub struct URLRules: Sendable {
         pos
     }
 
-    private fun nextSrcsetCandidate(
-        _ doc: MarkupDocument, _ valSlot: u64, mut pos: u32, len: u32, allowDataImages: bool
+    private static fun nextSrcsetCandidate(
+        _ doc: MarkupDocument, _ valSlot: u64, pos: inout u32, len: u32, allowDataImages: bool
     ) -> bool {
         for pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
@@ -130,7 +130,7 @@ pub struct URLRules: Sendable {
         if pos >= len { return true }
         let uStart: u32 = pos
         var hitCap: bool = false
-        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, mut pos, len: len, mut hitCap)
+        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, inout pos, len: len, inout hitCap)
         if hitCap { return false }
         for pos < len limit 4096 {
             let hit: bool = doc.rangeByte(valSlot, at: pos) == 44
@@ -141,11 +141,11 @@ pub struct URLRules: Sendable {
     }
 
     /// Validates every comma-separated URL candidate in an HTML `srcset` attribute against `isSafeURLSlice`.
-    pub fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
+    pub static fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
         let len: u32 = doc.rangeSafeLength(valSlot)
         var pos: u32 = 0
         for pos < len limit 256 {
-            if !URLRules.nextSrcsetCandidate(doc, valSlot, mut pos, len: len, allowDataImages: allowDataImages) {
+            if !URLRules.nextSrcsetCandidate(doc, valSlot, inout pos, len: len, allowDataImages: allowDataImages) {
                 return false
             }
         }

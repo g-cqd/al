@@ -11,8 +11,8 @@ use al.std.http.h1.serializer
 /// Direct-into-TX parity route responder (`proven`, `no_alloc`, `no_recursion`).
 pub struct ParityResponder: Sendable {
     /// Emits `prefix + date29 + suffix` directly into `tx[off..]` (single-pass hot path!).
-    private fun emitTemplate(
-        mut transmitBuffer: Span<u8>,
+    private static fun emitTemplate(
+        transmitBuffer: inout Span<u8>,
         at offset: usize,
         _ prefix: Span<u8>,
         _ dateHeader: Span<u8>,
@@ -24,12 +24,12 @@ pub struct ParityResponder: Sendable {
         requires offset + prefix.count + 29 + suffix.count <= transmitBuffer.count
         ensures  result == offset + prefix.count + 29 + suffix.count
     } {
-        var p: usize = HTTP1Serializer.writeBytes(mut transmitBuffer, at: offset, prefix, length: prefix.count)
-        p = HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, dateHeader, length: 29)
-        HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, suffix, length: suffix.count)
+        var p: usize = HTTP1Serializer.writeBytes(inout transmitBuffer, at: offset, prefix, length: prefix.count)
+        p = HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, dateHeader, length: 29)
+        HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, suffix, length: suffix.count)
     }
 
-    private fun writeStaticBody(
+    private static fun writeStaticBody(
         version: u8,
         omitBody: bool,
         keepAlive: bool,
@@ -38,7 +38,7 @@ pub struct ParityResponder: Sendable {
         _ fastSuffix: Span<u8>,
         _ body: Span<u8>,
         _ dateHeader: Span<u8>,
-        mut transmitBuffer: Span<u8>,
+        transmitBuffer: inout Span<u8>,
         at transmitOffset: usize
     ) -> usize
     spec {
@@ -48,19 +48,19 @@ pub struct ParityResponder: Sendable {
         ensures  result >= transmitOffset && result <= transmitBuffer.count
     } {
         if version == HTTPVersion.http11 && keepAlive && !omitBody {
-            return ParityResponder.emitTemplate(mut transmitBuffer, at: transmitOffset, fastPrefix, dateHeader, fastSuffix)
+            return ParityResponder.emitTemplate(inout transmitBuffer, at: transmitOffset, fastPrefix, dateHeader, fastSuffix)
         }
         let p: usize = HTTP1Serializer.writeHeadAt(
-            mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+            inout transmitBuffer, at: transmitOffset, version: version, status: 200,
             contentTypeKind: contentTypeKind, bodyLength: body.count, dateHeader, keepAlive: keepAlive
         )
         if omitBody { return p }
-        HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, body, length: body.count)
+        HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, body, length: body.count)
     }
 
-    private fun writePayload(
+    private static fun writePayload(
         version: u8, omitBody: bool, keepAlive: bool,
-        _ dateHeader: Span<u8>, mut transmitBuffer: Span<u8>, at transmitOffset: usize
+        _ dateHeader: Span<u8>, transmitBuffer: inout Span<u8>, at transmitOffset: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -71,10 +71,10 @@ pub struct ParityResponder: Sendable {
         if version == HTTPVersion.http11 && keepAlive {
             let pre: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 1024\r\nDate: "
             let crlfcrlf: Span<u8> = "\r\n\r\n"
-            cursor = ParityResponder.emitTemplate(mut transmitBuffer, at: transmitOffset, pre, dateHeader, crlfcrlf)
+            cursor = ParityResponder.emitTemplate(inout transmitBuffer, at: transmitOffset, pre, dateHeader, crlfcrlf)
         } else {
             cursor = HTTP1Serializer.writeHeadAt(
-                mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+                inout transmitBuffer, at: transmitOffset, version: version, status: 200,
                 contentTypeKind: 2, bodyLength: 1_024, dateHeader, keepAlive: keepAlive
             )
         }
@@ -83,7 +83,7 @@ pub struct ParityResponder: Sendable {
         cursor + 1_024
     }
 
-    private fun writeHelloBody(_ receiveBuffer: Span<u8>, parameterOffset: usize, parameterLength: usize, mut transmitBuffer: Span<u8>, at offset: usize) -> usize
+    private static fun writeHelloBody(_ receiveBuffer: Span<u8>, parameterOffset: usize, parameterLength: usize, transmitBuffer: inout Span<u8>, at offset: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires parameterOffset <= 990_000 && parameterLength <= 1_000 && parameterOffset + parameterLength <= receiveBuffer.count
@@ -91,7 +91,7 @@ pub struct ParityResponder: Sendable {
         ensures  result == offset + parameterLength + 8
     } {
         let greeting: Span<u8> = "Hello, "
-        let p0: usize = HTTP1Serializer.writeBytes(mut transmitBuffer, at: offset, greeting, length: 7)
+        let p0: usize = HTTP1Serializer.writeBytes(inout transmitBuffer, at: offset, greeting, length: 7)
         for i in 0..parameterLength { transmitBuffer[p0 + i] = receiveBuffer[parameterOffset + i] }
         transmitBuffer[p0 + parameterLength] = 33
         offset + parameterLength + 8
@@ -99,11 +99,11 @@ pub struct ParityResponder: Sendable {
 
     /// Writes a zero-copy GET/HEAD route response at `tx[tx_off..]`.
     /// `info`: `[route_id, param_off, param_len, version, omit_body_01, keep_alive_01]`.
-    pub fun writeGetAt(
+    pub static fun writeGetAt(
         _ receiveBuffer: Span<u8>,
         _ info: Span<u64>,
         _ dateHeader: Span<u8>,
-        mut transmitBuffer: Span<u8>,
+        transmitBuffer: inout Span<u8>,
         at transmitOffset: usize
     ) -> usize
     spec {
@@ -124,7 +124,7 @@ pub struct ParityResponder: Sendable {
                 let body: Span<u8> = "Hello, World!"
                 return ParityResponder.writeStaticBody(
                     version: version, omitBody: omitBody, keepAlive: keepAlive,
-                    contentTypeKind: 0, pre, suf, body, dateHeader, mut transmitBuffer, at: transmitOffset
+                    contentTypeKind: 0, pre, suf, body, dateHeader, inout transmitBuffer, at: transmitOffset
                 )
             }
             case 2 {
@@ -133,49 +133,49 @@ pub struct ParityResponder: Sendable {
                 let body: Span<u8> = "{\"message\":\"Hello, World!\"}"
                 return ParityResponder.writeStaticBody(
                     version: version, omitBody: omitBody, keepAlive: keepAlive,
-                    contentTypeKind: 1, pre, suf, body, dateHeader, mut transmitBuffer, at: transmitOffset
+                    contentTypeKind: 1, pre, suf, body, dateHeader, inout transmitBuffer, at: transmitOffset
                 )
             }
             case 3 {
                 return ParityResponder.writePayload(
-                    version: version, omitBody: omitBody, keepAlive: keepAlive, dateHeader, mut transmitBuffer, at: transmitOffset
+                    version: version, omitBody: omitBody, keepAlive: keepAlive, dateHeader, inout transmitBuffer, at: transmitOffset
                 )
             }
             case 4 {
                 let capped: usize = parameterLength <= 1_000 ? parameterLength : 1_000
                 if parameterOffset <= 990_000 && parameterOffset + capped <= receiveBuffer.count {
                     let p: usize = HTTP1Serializer.writeHeadAt(
-                        mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+                        inout transmitBuffer, at: transmitOffset, version: version, status: 200,
                         contentTypeKind: 0, bodyLength: capped + 8, dateHeader, keepAlive: keepAlive
                     )
-                    return omitBody ? p : ParityResponder.writeHelloBody(receiveBuffer, parameterOffset: parameterOffset, parameterLength: capped, mut transmitBuffer, at: p)
+                    return omitBody ? p : ParityResponder.writeHelloBody(receiveBuffer, parameterOffset: parameterOffset, parameterLength: capped, inout transmitBuffer, at: p)
                 }
                 return HTTP1Serializer.writeHeadAt(
-                    mut transmitBuffer, at: transmitOffset, version: version, status: 404,
+                    inout transmitBuffer, at: transmitOffset, version: version, status: 404,
                     contentTypeKind: 0, bodyLength: 0, dateHeader, keepAlive: keepAlive
                 )
             }
             default {
                 let p: usize = HTTP1Serializer.writeHeadAt(
-                    mut transmitBuffer, at: transmitOffset, version: version, status: 404,
+                    inout transmitBuffer, at: transmitOffset, version: version, status: 404,
                     contentTypeKind: 0, bodyLength: 9, dateHeader, keepAlive: keepAlive
                 )
                 if omitBody { return p }
                 let nf: Span<u8> = "Not Found"
-                return HTTP1Serializer.writeBytes(mut transmitBuffer, at: p, nf, length: 9)
+                return HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, nf, length: 9)
             }
         }
     }
 
     /// Writes `POST /echo` response for `body[b_off..b_off+b_len)` directly at `tx[tx_off..]`.
-    pub fun writeEchoAt(
+    pub static fun writeEchoAt(
         _ body: Span<u8>,
         bodyOffset: usize,
         bodyLength: usize,
         version: u8,
         keepAlive: bool,
         _ dateHeader: Span<u8>,
-        mut transmitBuffer: Span<u8>,
+        transmitBuffer: inout Span<u8>,
         at transmitOffset: usize
     ) -> usize
     spec {
@@ -185,7 +185,7 @@ pub struct ParityResponder: Sendable {
         ensures  result >= transmitOffset && result <= transmitBuffer.count
     } {
         let p: usize = HTTP1Serializer.writeHeadAt(
-            mut transmitBuffer, at: transmitOffset, version: version, status: 200,
+            inout transmitBuffer, at: transmitOffset, version: version, status: 200,
             contentTypeKind: 2, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive
         )
         for i in 0..bodyLength { transmitBuffer[p + i] = body[bodyOffset + i] }
@@ -200,53 +200,53 @@ test "ParityResponder covers plaintext, json, payload, hello, 404, HEAD, HTTP/1.
 
     // 1. /plaintext fast template (HTTP/1.1 keep-alive) vs HTTP/1.0 close vs HEAD omitBody
     let infoPlainFast: Span<u64> = [1, 0, 0, HTTPVersion.http11 as u64, 0, 1]
-    let nPlainFast: usize = ParityResponder.writeGetAt(requestBytes, infoPlainFast, dateHeader, mut transmitBuffer, at: 0)
+    let nPlainFast: usize = ParityResponder.writeGetAt(requestBytes, infoPlainFast, dateHeader, inout transmitBuffer, at: 0)
     let plainFastValid: bool = nPlainFast == 115 && transmitBuffer[0] == 72 && transmitBuffer[69] == 83
         && transmitBuffer[102] == 72 && transmitBuffer[114] == 33
 
     let infoPlain10: Span<u64> = [1, 0, 0, HTTPVersion.http10 as u64, 0, 0]
-    let nPlain10: usize = ParityResponder.writeGetAt(requestBytes, infoPlain10, dateHeader, mut transmitBuffer, at: 10)
+    let nPlain10: usize = ParityResponder.writeGetAt(requestBytes, infoPlain10, dateHeader, inout transmitBuffer, at: 10)
     let plain10Valid: bool = nPlain10 > 130 && transmitBuffer[17] == 48 && transmitBuffer[nPlain10 - 1] == 33
 
     let infoPlainHead: Span<u64> = [1, 0, 0, HTTPVersion.http11 as u64, 1, 1]
-    let nPlainHead: usize = ParityResponder.writeGetAt(requestBytes, infoPlainHead, dateHeader, mut transmitBuffer, at: 0)
+    let nPlainHead: usize = ParityResponder.writeGetAt(requestBytes, infoPlainHead, dateHeader, inout transmitBuffer, at: 0)
     let plainHeadValid: bool = nPlainHead == 102 && transmitBuffer[101] == 10 && transmitBuffer[100] == 13
 
     // 2. /json fast template + HEAD
     let infoJSON: Span<u64> = [2, 0, 0, HTTPVersion.http11 as u64, 0, 1]
-    let nJSON: usize = ParityResponder.writeGetAt(requestBytes, infoJSON, dateHeader, mut transmitBuffer, at: 0)
+    let nJSON: usize = ParityResponder.writeGetAt(requestBytes, infoJSON, dateHeader, inout transmitBuffer, at: 0)
     let jsonValid: bool = nJSON == 135 && transmitBuffer[108] == 123 && transmitBuffer[134] == 125
 
     // 3. /payload (1024 'a' bytes) fast + non-keepAlive + HEAD
     let infoPayload: Span<u64> = [3, 0, 0, HTTPVersion.http11 as u64, 0, 1]
-    let nPayload: usize = ParityResponder.writeGetAt(requestBytes, infoPayload, dateHeader, mut transmitBuffer, at: 0)
+    let nPayload: usize = ParityResponder.writeGetAt(requestBytes, infoPayload, dateHeader, inout transmitBuffer, at: 0)
     let payloadValid: bool = nPayload == 1_142 && transmitBuffer[118] == 97 && transmitBuffer[1_141] == 97
 
     let infoPayloadClose: Span<u64> = [3, 0, 0, HTTPVersion.http10 as u64, 1, 0]
-    let nPayloadHead: usize = ParityResponder.writeGetAt(requestBytes, infoPayloadClose, dateHeader, mut transmitBuffer, at: 0)
+    let nPayloadHead: usize = ParityResponder.writeGetAt(requestBytes, infoPayloadClose, dateHeader, inout transmitBuffer, at: 0)
     let payloadHeadValid: bool = nPayloadHead > 100 && nPayloadHead < 180
 
     // 4. /hello/Ada (valid param, HEAD, and out-of-bounds param -> 404)
     let infoHello: Span<u64> = [4, 0, 3, HTTPVersion.http11 as u64, 0, 1]
-    let nHello: usize = ParityResponder.writeGetAt(requestBytes, infoHello, dateHeader, mut transmitBuffer, at: 0)
+    let nHello: usize = ParityResponder.writeGetAt(requestBytes, infoHello, dateHeader, inout transmitBuffer, at: 0)
     let helloValid: bool = nHello > 100 && transmitBuffer[nHello - 11] == 72 && transmitBuffer[nHello - 4] == 65
         && transmitBuffer[nHello - 1] == 33
 
     let infoHelloBad: Span<u64> = [4, 50, 3, HTTPVersion.http11 as u64, 0, 1]
-    let nHelloBad: usize = ParityResponder.writeGetAt(requestBytes, infoHelloBad, dateHeader, mut transmitBuffer, at: 0)
+    let nHelloBad: usize = ParityResponder.writeGetAt(requestBytes, infoHelloBad, dateHeader, inout transmitBuffer, at: 0)
     let helloBadValid: bool = nHelloBad > 60 && transmitBuffer[9] == 52 && transmitBuffer[11] == 52
 
     // 5. 404 Not Found (with body & HEAD) + POST /echo
     let info404: Span<u64> = [0, 0, 0, HTTPVersion.http11 as u64, 0, 1]
-    let n404: usize = ParityResponder.writeGetAt(requestBytes, info404, dateHeader, mut transmitBuffer, at: 0)
+    let n404: usize = ParityResponder.writeGetAt(requestBytes, info404, dateHeader, inout transmitBuffer, at: 0)
     let notFoundValid: bool = n404 > 80 && transmitBuffer[9] == 52 && transmitBuffer[n404 - 9] == 78 && transmitBuffer[n404 - 1] == 100
 
     let info404Head: Span<u64> = [0, 0, 0, HTTPVersion.http11 as u64, 1, 1]
-    let n404Head: usize = ParityResponder.writeGetAt(requestBytes, info404Head, dateHeader, mut transmitBuffer, at: 0)
+    let n404Head: usize = ParityResponder.writeGetAt(requestBytes, info404Head, dateHeader, inout transmitBuffer, at: 0)
     let notFoundHeadValid: bool = n404Head + 9 == n404
 
     let nEcho: usize = ParityResponder.writeEchoAt(
-        requestBytes, bodyOffset: 0, bodyLength: 3, version: HTTPVersion.http11, keepAlive: false, dateHeader, mut transmitBuffer, at: 0
+        requestBytes, bodyOffset: 0, bodyLength: 3, version: HTTPVersion.http11, keepAlive: false, dateHeader, inout transmitBuffer, at: 0
     )
     let echoValid: bool = nEcho > 100 && transmitBuffer[nEcho - 3] == 65 && transmitBuffer[nEcho - 2] == 100 && transmitBuffer[nEcho - 1] == 97
 

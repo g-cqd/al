@@ -14,12 +14,12 @@ struct HigherOrderAndGenericFnTests {
                 static fun align_page(_ n: usize) -> usize
             }
             pub struct GpuDev: Device {
-                pub fun page_size() -> usize { 16384 }
-                pub fun align_page(_ n: usize) -> usize { (n + 16383) & (~16383) }
+                pub static fun page_size() -> usize { 16384 }
+                pub static fun align_page(_ n: usize) -> usize { (n + 16383) & (~16383) }
             }
             pub struct CpuDev: Device {
-                pub fun page_size() -> usize { 128 }
-                pub fun align_page(_ n: usize) -> usize { (n + 127) & (~127) }
+                pub static fun page_size() -> usize { 128 }
+                pub static fun align_page(_ n: usize) -> usize { (n + 127) & (~127) }
             }
             pub fun alloc_aligned<D: Device>(_ bytes: usize) -> usize {
                 D.align_page(bytes) + D.page_size()
@@ -50,7 +50,7 @@ struct HigherOrderAndGenericFnTests {
     func higherOrderClosuresMapFilterFold() throws {
         let src = """
             mod test.higher_order
-            pub fun map_u64(mut xs: Span<u64>, _ f: (u64) -> u64) {
+            pub fun map_u64(xs: inout Span<u64>, _ f: (u64) -> u64) {
                 for i in 0..xs.count {
                     xs[i] = f(xs[i])
                 }
@@ -74,10 +74,10 @@ struct HigherOrderAndGenericFnTests {
             test "inline closures { x in ... } and named function pointers compose map + filter_count + fold" {
                 var xs: Span<u64> = Span<u64>(stack: 4)
                 xs[0] = 1; xs[1] = 2; xs[2] = 3; xs[3] = 4
-                map_u64(mut xs, { x in x *% 2 +% 1 })   // [3, 5, 7, 9]
+                map_u64(inout xs, { x in x *% 2 +% 1 })   // [3, 5, 7, 9]
                 let big: usize = filter_count_u64(xs, { x in x >= 6 }) // 2 (7, 9)
                 let total: u64 = fold_u64(xs, initial: 0, { a, b in a +% b }) // 24
-                map_u64(mut xs, triple) // [9, 15, 21, 27]
+                map_u64(inout xs, triple) // [9, 15, 21, 27]
                 big == 2 && total == 24 && xs[0] == 9 && xs[3] == 27
             }
             """
@@ -96,7 +96,7 @@ struct HigherOrderAndGenericFnTests {
                     visitor(xs[i])
                 }
             }
-            pub fun transform_all(mut xs: Span<u64>, _ f: (u64) -> u64) {
+            pub fun transform_all(xs: inout Span<u64>, _ f: (u64) -> u64) {
                 for i in 0..xs.count {
                     xs[i] = f(xs[i])
                 }
@@ -106,7 +106,7 @@ struct HigherOrderAndGenericFnTests {
                 xs[0] = 1; xs[1] = 2; xs[2] = 3; xs[3] = 4
                 let scale: u64 = 10
                 let bias: u64 = 1
-                transform_all(mut xs, { x in x *% scale +% bias }) // [11, 21, 31, 41]
+                transform_all(inout xs, { x in x *% scale +% bias }) // [11, 21, 31, 41]
                 var total: u64 = 0
                 apply_each(xs, { v in total = total +% v })
                 total == 104 && xs[0] == 11 && xs[3] == 41

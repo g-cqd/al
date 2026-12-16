@@ -14,7 +14,7 @@ use al.std.math.geometry
 /// Adaptive cubic/quadratic Bézier flattener and `DrawOn` stroke-centerline expander.
 pub struct VectorFlattener: Sendable {
     /// Flattens cubic Bézier `(p0 -> c1 -> c2 -> p3)` adaptively into `GlyphRasterScratch` edges.
-    pub fun flattenCubic(
+    pub static fun flattenCubic(
         _ scratch: GlyphRasterScratch,
         edgeCount: u32,
         p0x: f32, p0y: f32, c1x: f32, c1y: f32, c2x: f32, c2y: f32, p3x: f32, p3y: f32
@@ -42,11 +42,11 @@ pub struct VectorFlattener: Sendable {
         count
     }
 
-    private fun mapX(_ x: f32, scale: f32, ox: f32) -> f32 { x * scale + ox }
-    private fun mapY(_ y: f32, scale: f32, oy: f32, flipY: bool) -> f32 { flipY ? (oy - y * scale) : (y * scale + oy) }
+    private static fun mapX(_ x: f32, scale: f32, ox: f32) -> f32 { x * scale + ox }
+    private static fun mapY(_ y: f32, scale: f32, oy: f32, flipY: bool) -> f32 { flipY ? (oy - y * scale) : (y * scale + oy) }
 
     /// Emits flattened pixel-space edges for contour `contourIdx` of `outline` (supports line, quad, and cubic!).
-    pub fun flattenContour(
+    pub static fun flattenContour(
         _ outline: VectorOutline,
         _ scratch: GlyphRasterScratch,
         contourIdx: u32,
@@ -124,7 +124,7 @@ pub struct VectorFlattener: Sendable {
     }
 
     /// Flattens all filled contours of layer `layerIdx` into `scratch`.
-    pub fun flattenLayer(
+    pub static fun flattenLayer(
         _ outline: VectorOutline,
         _ scratch: GlyphRasterScratch,
         layerIdx: u32,
@@ -145,7 +145,7 @@ pub struct VectorFlattener: Sendable {
     }
 
     /// Expands a trimmed segment `(x0, y0) -> (x1, y1)` into a closed oriented quad of `halfWidth` for `DrawOn`.
-    private fun pushStrokeQuad(
+    private static fun pushStrokeQuad(
         _ scratch: GlyphRasterScratch,
         edgeCount: u32,
         x0: f32, y0: f32, x1: f32, y1: f32,
@@ -168,7 +168,7 @@ pub struct VectorFlattener: Sendable {
 
     /// Expands a `DrawOn` / `DrawOff` centerline contour trimmed to normalized `[trimStart, trimEnd]` (`0.0..1.0`)
     /// into stroke ribbon edges inside `scratch` (uniform arc-length speed!).
-    pub fun flattenTrimmedCenterline(
+    pub static fun flattenTrimmedCenterline(
         _ outline: VectorOutline,
         _ scratch: GlyphRasterScratch,
         contourIdx: u32,
@@ -221,7 +221,7 @@ pub struct VectorFlattener: Sendable {
 
 /// Analytical scanline rasterizer for `VectorOutline` supporting BOTH `nonZero` and `evenOdd` fill rules.
 pub struct VectorRasterizer: Sendable {
-    private fun coverageForRule(_ rawWinding: f32, evenOdd: bool) -> u8 {
+    private static fun coverageForRule(_ rawWinding: f32, evenOdd: bool) -> u8 {
         if !evenOdd {
             return (FloatMath.clamp(FloatMath.abs(rawWinding), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8
         }
@@ -231,7 +231,7 @@ pub struct VectorRasterizer: Sendable {
         (FloatMath.clamp(cov, lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8
     }
 
-    private fun accumulateEvenOddEdge(sb: u64, eb: u64, edgeIdx: usize, rowY: f32, width: u32)
+    private static fun accumulateEvenOddEdge(sb: u64, eb: u64, edgeIdx: usize, rowY: f32, width: u32)
     spec { effects unsafe } {
         let b: u64 = (edgeIdx as u64) << 2
         let y0: f32 = UnsafeRawBuffer.load<f32>(eb, at: b +% 1)
@@ -260,7 +260,7 @@ pub struct VectorRasterizer: Sendable {
         }
     }
 
-    private fun rasterizeEvenOdd(
+    private static fun rasterizeEvenOdd(
         _ scratch: GlyphRasterScratch, safeEdges: u32, dstPtr: u64, width: u32, height: u32
     )
     spec { effects unsafe } {
@@ -288,7 +288,7 @@ pub struct VectorRasterizer: Sendable {
     }
 
     /// Rasterizes `edgeCount` flattened edges in `scratch` into an `R8` buffer respecting `fillRule`.
-    pub fun rasterizeR8(
+    pub static fun rasterizeR8(
         _ scratch: GlyphRasterScratch, edgeCount: u32, dstPtr: u64, width: u32, height: u32, fillRule: u8 = 0
     )
     spec { effects unsafe } {

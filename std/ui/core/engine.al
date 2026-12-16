@@ -16,23 +16,23 @@ use al.std.ui.core.text_render
 /// Bounded iterative layout and clip-intersection engine for `UIScene`.
 pub struct UISceneLayout: Sendable {
     /// Clamps any float extent to finite `[0.0, 1_000_000.0]`.
-    pub fun clampExtent(_ v: f32) -> f32 {
+    pub static fun clampExtent(_ v: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
     }
 
     /// Returns `true` when node `idx` is hidden (`flags & 16`).
-    pub fun isHidden(_ header: u64, _ idx: u32) -> bool
+    pub static fun isHidden(_ header: u64, _ idx: u32) -> bool
     spec { effects unsafe } {
         (UISceneStore.loadU32(header, idx, UIColumn.flags) & 16) != 0
     }
 
     /// Computes leading/center/trailing offset within `room` for `item`.
-    pub fun alignOffset(_ room: f32, _ item: f32, align: u32) -> f32 {
+    pub static fun alignOffset(_ room: f32, _ item: f32, align: u32) -> f32 {
         let slack: f32 = FloatMath.max(room - item, 0.0)
         align == 1 ? (slack * 0.5) : (align == 2 ? slack : 0.0)
     }
 
-    private fun measureTextSize(_ header: u64, _ idx: u32) -> Size
+    private static fun measureTextSize(_ header: u64, _ idx: u32) -> Size
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
         if len == 0 { return Size(width: 0.0, height: 0.0) }
@@ -76,7 +76,7 @@ pub struct UISceneLayout: Sendable {
         Size(width: FloatMath.max(advSum, 0.0), height: lineH * (lineCnt as f32))
     }
 
-    private fun measureNode(_ header: u64, _ idx: u32)
+    private static fun measureNode(_ header: u64, _ idx: u32)
     spec { effects unsafe } {
         if UISceneLayout.isHidden(header, idx) {
             UISceneStore.storeF32(header, idx, UIColumn.measuredWidth, 0.0)
@@ -106,7 +106,7 @@ pub struct UISceneLayout: Sendable {
         UISceneStore.storeF32(header, idx, UIColumn.measuredHeight, fh >= 0.0 ? UISceneLayout.clampExtent(fh) : h)
     }
 
-    private fun measureChildren(_ header: u64, _ idx: u32, kind: u32) -> Size
+    private static fun measureChildren(_ header: u64, _ idx: u32, kind: u32) -> Size
     spec { effects unsafe } {
         let sp: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.spacing))
         var sumMain: f32 = 0.0
@@ -138,7 +138,7 @@ pub struct UISceneLayout: Sendable {
         Size(width: maxW, height: maxH)
     }
 
-    private fun stackTotals(_ header: u64, _ idx: u32, sp: f32, horizontal: bool) -> Size
+    private static fun stackTotals(_ header: u64, _ idx: u32, sp: f32, horizontal: bool) -> Size
     spec { effects unsafe } {
         var fixedSum: f32 = 0.0
         var totalFlex: f32 = 0.0
@@ -160,7 +160,7 @@ pub struct UISceneLayout: Sendable {
         Size(width: fixedSum, height: totalFlex)
     }
 
-    private fun computeCrossExtent(_ header: u64, _ child: u32, crossRoom: f32, align: u32, horizontal: bool) -> f32
+    private static fun computeCrossExtent(_ header: u64, _ child: u32, crossRoom: f32, align: u32, horizontal: bool) -> f32
     spec { effects unsafe } {
         let cCol: u64 = horizontal ? UIColumn.measuredHeight : UIColumn.measuredWidth
         let baseC: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, child, cCol))
@@ -170,7 +170,7 @@ pub struct UISceneLayout: Sendable {
         (align == 3 && !isSpacer && crossFixed < 0.0) ? crossRoom : FloatMath.min(baseC, crossRoom)
     }
 
-    private fun placeChild(
+    private static fun placeChild(
         _ header: u64, _ child: u32, inner: Rect, cursor: f32, params: Rect, align: u32, horizontal: bool
     ) -> f32
     spec { effects unsafe } {
@@ -191,7 +191,7 @@ pub struct UISceneLayout: Sendable {
     }
 
     /// Places children of a `VStack` or `HStack` with flex distribution.
-    pub fun placeStack(_ header: u64, _ idx: u32, inner: Rect, horizontal: bool)
+    pub static fun placeStack(_ header: u64, _ idx: u32, inner: Rect, horizontal: bool)
     spec { effects unsafe } {
         let sp: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.spacing))
         let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment)
@@ -216,7 +216,7 @@ pub struct UISceneLayout: Sendable {
     }
 
     /// Places children of an overlay (`ZStack`, `Card`, `Root`).
-    pub fun placeOverlay(_ header: u64, _ idx: u32, inner: Rect)
+    pub static fun placeOverlay(_ header: u64, _ idx: u32, inner: Rect)
     spec { effects unsafe } {
         let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment)
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
@@ -241,7 +241,7 @@ pub struct UISceneLayout: Sendable {
         }
     }
 
-    private fun computeNodeClip(_ header: u64, _ idx: u32, rootW: f32, rootH: f32)
+    private static fun computeNodeClip(_ header: u64, _ idx: u32, rootW: f32, rootH: f32)
     spec { effects unsafe } {
         let cHi: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
         let parent: u32 = UISceneStore.loadU32(header, idx, UIColumn.parent)
@@ -278,7 +278,7 @@ pub struct UISceneLayout: Sendable {
     }
 
     /// Runs the complete bounded iterative layout pass (`O(N)` bottom-up measure + top-down place, clip & concentric).
-    pub fun layout(_ scene: UIScene, size: Size) -> u32 {
+    pub static fun layout(_ scene: UIScene, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
         if header == 0 || count == 0 { return 0 }
@@ -302,7 +302,7 @@ pub struct UISceneLayout: Sendable {
 /// Internal child-placement dispatcher for `UISceneLayout`.
 pub struct UIScenePlacer: Sendable {
     /// Places children of a clipped vertical `ScrollView` offset by `-scrollOffset` without truncation.
-    pub fun placeScroll(_ header: u64, _ idx: u32, inner: Rect)
+    pub static fun placeScroll(_ header: u64, _ idx: u32, inner: Rect)
     spec { effects unsafe } {
         let sp: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.spacing))
         let off: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.scrollOffset))
@@ -324,7 +324,7 @@ pub struct UIScenePlacer: Sendable {
     }
 
     /// Places children of node `i` according to its container kind.
-    pub fun dispatch(_ header: u64, _ i: u32)
+    pub static fun dispatch(_ header: u64, _ i: u32)
     spec { effects unsafe } {
         let fx: f32 = UISceneStore.loadF32(header, i, UIColumn.frameX)
         let fy: f32 = UISceneStore.loadF32(header, i, UIColumn.frameY)

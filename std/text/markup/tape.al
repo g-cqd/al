@@ -8,21 +8,21 @@ use al.std.text.scan
 /// Markup token tag constants packed into the upper bits of a 64-bit `TapeSlot`.
 pub struct MarkupTag: Sendable {
     /// Start element tag (`aux = attrCount | (selfClosing << 12)`, `low = nextTokenSlot`).
-    pub fun startElement() -> u8 { 1 }
+    pub static fun startElement() -> u8 { 1 }
     /// End element tag (`low = nextTokenSlot`, followed by `name` slot).
-    pub fun endElement() -> u8 { 2 }
+    pub static fun endElement() -> u8 { 2 }
     /// Character data run (`aux = (length << 1) | inScratch`, `low = byteOffset`).
-    pub fun text() -> u8 { 3 }
+    pub static fun text() -> u8 { 3 }
     /// CDATA section text (`aux = (length << 1) | inScratch`, `low = byteOffset`).
-    pub fun cdata() -> u8 { 4 }
+    pub static fun cdata() -> u8 { 4 }
     /// XML/HTML comment (`aux = (length << 1) | inScratch`, `low = byteOffset`).
-    pub fun comment() -> u8 { 5 }
+    pub static fun comment() -> u8 { 5 }
     /// XML declaration or processing instruction (`low = nextTokenSlot`, followed by target + data).
-    pub fun processingInstruction() -> u8 { 6 }
+    pub static fun processingInstruction() -> u8 { 6 }
     /// Element or attribute name slice (`aux = (length << 1) | inScratch`, `low = byteOffset`).
-    pub fun name() -> u8 { 7 }
+    pub static fun name() -> u8 { 7 }
     /// Decoded attribute value slice (`aux = (length << 1) | inScratch`, `low = byteOffset`).
-    pub fun value() -> u8 { 8 }
+    pub static fun value() -> u8 { 8 }
 }
 
 /// Well-formedness and security error codes matching `AemiXML.XMLError.Reason`.
@@ -52,7 +52,7 @@ pub enum MarkupError: Sendable {
 /// For range-shaped slots: `aux = (byteLength << 1) | inScratch`, `low = byteOffset`.
 pub struct TapeSlot: Sendable {
     /// Packs `tag` (`0..15`), `aux` (`28` bits), and `low` (`32` bits) into one `u64`.
-    pub fun pack(tag: u8, aux: u32, low: u32) -> u64
+    pub static fun pack(tag: u8, aux: u32, low: u32) -> u64
     spec {
         ensures ((result >> 60) & 0xF) == ((tag as u64) & 0xF)
         ensures ((result >> 32) & 0x0FFF_FFFF) == ((aux as u64) & 0x0FFF_FFFF)
@@ -62,7 +62,7 @@ pub struct TapeSlot: Sendable {
     }
 
     /// Packs a source or scratch byte-range slot (`length <= 134_217_727`).
-    pub fun packRange(tag: u8, offset: u32, length: u32, inScratch: bool) -> u64
+    pub static fun packRange(tag: u8, offset: u32, length: u32, inScratch: bool) -> u64
     spec {
         ensures ((result >> 60) & 0xF) == ((tag as u64) & 0xF)
         ensures (result & 0xFFFF_FFFF) == (offset as u64)
@@ -73,42 +73,42 @@ pub struct TapeSlot: Sendable {
     }
 
     /// Extracts the 4-bit `MarkupTag`.
-    pub fun tag(_ slot: u64) -> u8
+    pub static fun tag(_ slot: u64) -> u8
     spec { ensures result <= 15 } { ((slot >> 60) & 0xF) as u8 }
     /// Extracts the 28-bit `aux` payload.
-    pub fun aux(_ slot: u64) -> u32
+    pub static fun aux(_ slot: u64) -> u32
     spec { ensures result <= 0x0FFF_FFFF } { ((slot >> 32) & 0x0FFF_FFFF) as u32 }
     /// Extracts the 32-bit `low` payload (byte offset or next token slot index).
-    pub fun low(_ slot: u64) -> u32 { (slot & 0xFFFF_FFFF) as u32 }
+    pub static fun low(_ slot: u64) -> u32 { (slot & 0xFFFF_FFFF) as u32 }
     /// Extracts byte length from a range-shaped slot.
-    pub fun rangeLength(_ slot: u64) -> u32
+    pub static fun rangeLength(_ slot: u64) -> u32
     spec { ensures result <= 0x07FF_FFFF } { TapeSlot.aux(slot) >> 1 }
     /// Returns `true` when a range-shaped slot points into `scratch` rather than raw `source`.
-    pub fun inScratch(_ slot: u64) -> bool { (TapeSlot.aux(slot) & 1) != 0 }
+    pub static fun inScratch(_ slot: u64) -> bool { (TapeSlot.aux(slot) & 1) != 0 }
 }
 
 /// XML 1.0 (5th ed.) §2.2 character validation, UTF-8 decoding, and entity reference expansion.
 pub struct MarkupCodec: Sendable {
     /// Returns `true` for XML 1.0 / HTML ASCII white space (`SP`, `HT`, `LF`, `CR`).
-    pub fun isSpace(_ b: u8) -> bool
+    pub static fun isSpace(_ b: u8) -> bool
     spec { ensures result == (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D) } {
         b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D
     }
 
     /// Returns `true` for a legal XML/HTML name start byte (ASCII letter, `_`, `:`, or non-ASCII UTF-8).
-    pub fun isNameStart(_ b: u8) -> bool
+    pub static fun isNameStart(_ b: u8) -> bool
     spec { ensures !result || b >= 58 } {
         let low: u8 = b | 0x20
         (low >= 97 && low <= 122) || b == 95 || b == 58 || b >= 0x80
     }
 
     /// Returns `true` for a legal XML/HTML name continuation byte.
-    pub fun isNameByte(_ b: u8) -> bool
+    pub static fun isNameByte(_ b: u8) -> bool
     spec { ensures !result || b >= 45 } {
         MarkupCodec.isNameStart(b) || (b >= 48 && b <= 57) || b == 45 || b == 46
     }
 
-    private fun utf8Seq3(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
+    private static fun utf8Seq3(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
     spec { effects unsafe } {
         if pos +% 2 >= len { return 0 }
         let b1: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)
@@ -118,7 +118,7 @@ pub struct MarkupCodec: Sendable {
         (b0 == 0xEF && b1 == 0xBF && b2 >= 0xBE) ? 0 : 3
     }
 
-    private fun utf8Seq4(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
+    private static fun utf8Seq4(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
     spec { effects unsafe } {
         if pos +% 3 >= len { return 0 }
         let b1: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)
@@ -128,7 +128,7 @@ pub struct MarkupCodec: Sendable {
         ((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90)) ? 0 : 4
     }
 
-    private fun utf8SeqLen(_ ptr: u64, pos: u64, len: u64) -> u64
+    private static fun utf8SeqLen(_ ptr: u64, pos: u64, len: u64) -> u64
     spec { effects unsafe } {
         let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
         if b0 < 0x80 { return 1 }
@@ -143,7 +143,7 @@ pub struct MarkupCodec: Sendable {
     /// Validates an entire raw source buffer for UTF-8 and XML 1.0 §2.2 `Char` legality using
     /// hardware 16-byte `Simd16<u8>` fast-path (`ByteScan.findControlOrNonASCII`), rejecting C0 controls,
     /// overlong UTF-8, surrogates, `U+FFFE`, and `U+FFFF`. Never silently skips un-scanned tails.
-    pub fun validateXML10(_ ptr: u64, start: u64, len: u64) throws(MarkupError)
+    pub static fun validateXML10(_ ptr: u64, start: u64, len: u64) throws(MarkupError)
     spec { effects unsafe } {
         var j: u64 = start
         for j < len limit 16_777_216 {
@@ -163,7 +163,7 @@ pub struct MarkupCodec: Sendable {
     }
 
     /// Checks whether raw slice `ptr[start..end]` equals static string `lit` (case-sensitive).
-    pub fun eqBytes(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
+    pub static fun eqBytes(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
     spec { effects unsafe } {
         let len: u64 = end -% start
         for i in 0..64 {
@@ -175,7 +175,7 @@ pub struct MarkupCodec: Sendable {
     }
 
     /// Checks whether raw slice `ptr[start..end]` equals lowercase ASCII `lit` case-insensitively.
-    pub fun eqLowerASCII(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
+    pub static fun eqLowerASCII(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
     spec { effects unsafe } {
         let len: u64 = end -% start
         for i in 0..64 {
@@ -189,7 +189,7 @@ pub struct MarkupCodec: Sendable {
         false
     }
 
-    private fun digitVal(_ b: u8, hex: bool) -> u32 {
+    private static fun digitVal(_ b: u8, hex: bool) -> u32 {
         if b >= 48 && b <= 57 { return (b - 48) as u32 }
         if !hex { return 99 }
         if b >= 65 && b <= 70 { return (b - 55) as u32 }
@@ -197,7 +197,7 @@ pub struct MarkupCodec: Sendable {
         99
     }
 
-    private fun isAllowedXMLChar(_ cp: u32) -> bool
+    private static fun isAllowedXMLChar(_ cp: u32) -> bool
     spec {
         ensures !result || (cp != 0 && cp <= 0x10_FFFF && cp != 0xFFFE && cp != 0xFFFF)
         ensures !result || (cp < 0xD800 || cp > 0xDFFF)
@@ -206,7 +206,7 @@ pub struct MarkupCodec: Sendable {
             || (cp >= 0xE000 && cp <= 0xFFFD) || (cp >= 0x1_0000 && cp <= 0x10_FFFF)
     }
 
-    private fun skipZeros(_ ptr: u64, from start: u64, end: u64) -> u64
+    private static fun skipZeros(_ ptr: u64, from start: u64, end: u64) -> u64
     spec { effects unsafe } {
         var pos: u64 = start
         for pos < end limit 64 {
@@ -216,7 +216,7 @@ pub struct MarkupCodec: Sendable {
         pos
     }
 
-    private fun parseCharRefCode(_ ptr: u64, start: u64, end: u64, strict: bool) -> u32
+    private static fun parseCharRefCode(_ ptr: u64, start: u64, end: u64, strict: bool) -> u32
     spec { effects unsafe } {
         if start >= end { return 0 }
         let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start)
@@ -235,7 +235,7 @@ pub struct MarkupCodec: Sendable {
         MarkupCodec.isAllowedXMLChar(acc) ? acc : 0
     }
 
-    private fun emitUTF8(_ dst: u64, mut pos: u64, cap: u64, cp: u32) -> bool
+    private static fun emitUTF8(_ dst: u64, pos: inout u64, cap: u64, cp: u32) -> bool
     spec { effects unsafe } {
         if cp < 0x80 {
             if pos >= cap { return false }
@@ -268,8 +268,8 @@ pub struct MarkupCodec: Sendable {
     }
 
     /// Expands one XML entity (`lt`, `gt`, `amp`, `apos`, `quot`, `&#...;`, `&#x...;`) into `dst[pos..]`.
-    pub fun expandEntity(
-        _ src: u64, start: u64, end: u64, dst: u64, mut pos: u64, cap: u64, strict: bool
+    pub static fun expandEntity(
+        _ src: u64, start: u64, end: u64, dst: u64, pos: inout u64, cap: u64, strict: bool
     ) throws(MarkupError)
     spec { effects unsafe } {
         var cp: u32 = 0
@@ -290,6 +290,6 @@ pub struct MarkupCodec: Sendable {
             if strict { throw .undefinedEntity(start as u32) }
             cp = 0xFFFD
         }
-        if !MarkupCodec.emitUTF8(dst, mut pos, cap: cap, cp: cp) { throw .capacityExceeded(start as u32) }
+        if !MarkupCodec.emitUTF8(dst, inout pos, cap: cap, cp: cp) { throw .capacityExceeded(start as u32) }
     }
 }

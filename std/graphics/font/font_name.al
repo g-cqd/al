@@ -5,7 +5,7 @@ use al.std.graphics.font.sfnt_tables
 
 /// OpenType `name` table reader extracting Family (`nameID 16`/`1`) and Subfamily (`nameID 17`/`2`).
 pub struct OpenTypeName: Sendable {
-    private fun copyText(_ buf: u64, _ len: u64, off: u64, byteLen: u32, dst: u64, maxOut: u32, isUTF16: bool) -> u32
+    private static fun copyText(_ buf: u64, _ len: u64, off: u64, byteLen: u32, dst: u64, maxOut: u32, isUTF16: bool) -> u32
     spec { effects unsafe } {
         let count: usize = (isUTF16 ? (byteLen / 2) : byteLen) as usize
         let step: u64 = isUTF16 ? 2 : 1
@@ -23,14 +23,14 @@ pub struct OpenTypeName: Sendable {
         written
     }
 
-    private fun isWinUnicode(_ pid: u32, _ eid: u32, _ lid: u32) -> bool {
+    private static fun isWinUnicode(_ pid: u32, _ eid: u32, _ lid: u32) -> bool {
         pid == 3 && (eid == 1 || eid == 10) && lid == 0x0409
     }
 
-    private fun isFallbackRec(_ pid: u32, _ eid: u32) -> bool { pid == 0 || (pid == 1 && eid == 0) }
+    private static fun isFallbackRec(_ pid: u32, _ eid: u32) -> bool { pid == 0 || (pid == 1 && eid == 0) }
 
     /// Reads OpenType `name` record `nameID` into NUL-terminated `dst[0..maxOut]`; returns byte length.
-    pub fun readNameID(_ buf: u64, _ len: u64, nameOff: u64, nameID: u32, dst: u64, maxOut: u32) -> u32
+    pub static fun readNameID(_ buf: u64, _ len: u64, nameOff: u64, nameID: u32, dst: u64, maxOut: u32) -> u32
     spec { effects unsafe } {
         if nameOff == 0 || maxOut < 2 { return 0 }
         let count: u32 = BigEndian.readU16(buf, len, nameOff +% 2)

@@ -9,7 +9,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Digest size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(FIPS-180-4)
-    pub fun digestByteCount() -> usize
+    pub static fun digestByteCount() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 32
@@ -18,7 +18,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Block size in bytes (`64` bytes = 512 bits).
     ///
     /// @req(FIPS-180-4)
-    pub fun blockByteCount() -> usize
+    pub static fun blockByteCount() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 64
@@ -27,7 +27,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Constant-time 32-bit right rotation (`ROTR^n(x)`).
     ///
     /// @req(FIPS-180-4)
-    pub fun rotr(_ x: u32, by n: u32) -> u32
+    pub static fun rotr(_ x: u32, by n: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires n >= 1 && n < 32
@@ -39,7 +39,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// SHA-256 choice function `Ch(x, y, z) = (x & y) ^ (~x & z)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun ch(_ x: u32, _ y: u32, _ z: u32) -> u32
+    pub static fun ch(_ x: u32, _ y: u32, _ z: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         ensures result == ((x & y) ^ ((~x) & z))
@@ -50,7 +50,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// SHA-256 majority function `Maj(x, y, z) = (x & y) ^ (x & z) ^ (y & z)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun maj(_ x: u32, _ y: u32, _ z: u32) -> u32
+    pub static fun maj(_ x: u32, _ y: u32, _ z: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         ensures result == ((x & y) ^ (x & z) ^ (y & z))
@@ -61,7 +61,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Big-endian `u32` load from `buf[off..off+4)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun loadBE32(_ buf: Span<u8>, at off: usize) -> u32
+    pub static fun loadBE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count
@@ -76,7 +76,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// Big-endian `u32` store into `out[off..off+4)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun storeBE32(mut out: Span<u8>, at off: usize, _ v: u32)
+    pub static fun storeBE32(out: inout Span<u8>, at off: usize, _ v: u32)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= out.count
@@ -87,7 +87,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         out[off + 3] = (v & 0xFF) as u8
     }
 
-    private fun initializeConstantsLow(mut k: Span<u32>)
+    private static fun initializeConstantsLow(k: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
@@ -126,7 +126,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         k[31] = 0x14292967
     }
 
-    private fun initializeConstantsHigh(mut k: Span<u32>)
+    private static fun initializeConstantsHigh(k: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
@@ -165,17 +165,17 @@ pub struct SHA256: CryptographicDigest, Sendable {
         k[63] = 0xc67178f2
     }
 
-    private fun initializeConstants(mut k: Span<u32>)
+    private static fun initializeConstants(k: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires k.count >= 64
     } {
-        SHA256.initializeConstantsLow(mut k)
-        SHA256.initializeConstantsHigh(mut k)
+        SHA256.initializeConstantsLow(inout k)
+        SHA256.initializeConstantsHigh(inout k)
     }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    private fun compressBlock(mut h: Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
+    private static fun compressBlock(h: inout Span<u32>, _ block: Span<u8>, _ k: Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires h.count >= 8 && block.count >= 64 && k.count >= 64
@@ -219,12 +219,12 @@ pub struct SHA256: CryptographicDigest, Sendable {
         h[5] = h[5] +% f
         h[6] = h[6] +% g
         h[7] = h[7] +% hh
-        ConstantTime.wipe(mut w)
+        ConstantTime.wipe(inout w)
     }
 
-    private fun padAndFinalize(
+    private static fun padAndFinalize(
         _ msg: Span<u8>, totalLength: usize, startOffset: usize,
-        mut h: Span<u32>, _ k: Span<u32>
+        h: inout Span<u32>, _ k: Span<u32>
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -241,20 +241,20 @@ pub struct SHA256: CryptographicDigest, Sendable {
         }
         blk[rem] = 0x80
         if rem >= 56 {
-            SHA256.compressBlock(mut h, blk, k)
+            SHA256.compressBlock(inout h, blk, k)
             for i in 0..64 { blk[i] = 0 }
         }
         let bitLength: u64 = (totalLength as u64) *% 8
-        SHA256.storeBE32(mut blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
-        SHA256.storeBE32(mut blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
-        SHA256.compressBlock(mut h, blk, k)
-        ConstantTime.wipe(mut blk)
+        SHA256.storeBE32(inout blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
+        SHA256.storeBE32(inout blk, at: 60, (bitLength & 0xFFFFFFFF) as u32)
+        SHA256.compressBlock(inout h, blk, k)
+        ConstantTime.wipe(inout blk)
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..total_len)` into `out[0..32)`.
     ///
     /// @req(FIPS-180-4)
-    pub fun hash(_ msg: Span<u8>, len totalLength: usize, mut out: Span<u8>)
+    pub static fun hash(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
@@ -265,20 +265,20 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
         var k = Span<u32>(capacity: 64)
-        SHA256.initializeConstants(mut k)
+        SHA256.initializeConstants(inout k)
         var blk = Span<u8>(capacity: 64)
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
             for i in 0..64 {
                 if off + i < msg.count { blk[i] = msg[off + i] }
             }
-            SHA256.compressBlock(mut h, blk, k)
+            SHA256.compressBlock(inout h, blk, k)
             off += 64
         }
-        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, mut h, k)
-        for i in 0..8 { SHA256.storeBE32(mut out, at: i * 4, h[i]) }
-        ConstantTime.wipe(mut blk)
-        ConstantTime.wipe(mut h)
+        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, inout h, k)
+        for i in 0..8 { SHA256.storeBE32(inout out, at: i * 4, h[i]) }
+        ConstantTime.wipe(inout blk)
+        ConstantTime.wipe(inout h)
     }
 
     /// Compresses one 64-byte block `blk[0..64)` into `h[0..8)` using hardware ARMv8
@@ -287,7 +287,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     ///
     /// @req(FIPS-180-4)
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    private fun compressBlockSimd(mut h: Span<u32>, _ blk: Span<u8>, _ k: Span<u32>)
+    private static fun compressBlockSimd(h: inout Span<u32>, _ blk: Span<u8>, _ k: Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires h.count >= 8 && blk.count >= 64 && k.count >= 64
@@ -376,8 +376,8 @@ pub struct SHA256: CryptographicDigest, Sendable {
         p = ab
         ab = ab.sha256h(ef, t)
         ef = ef.sha256h2(p, t)
-        ab.add(h0).store(mut h, at: 0)
-        ef.add(h1).store(mut h, at: 4)
+        ab.add(h0).store(inout h, at: 0)
+        ef.add(h1).store(inout h, at: 4)
     }
 
     /// Computes the FIPS 180-4 SHA-256 digest of `msg[0..totalLength)` into `out[0..32)` using
@@ -385,7 +385,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     /// with zero per-block copy on Apple Silicon / ARM64 (>1.5 GB/s, bit-identical to `SHA256.hash`).
     ///
     /// @req(FIPS-180-4)
-    pub fun hashSimd(_ msg: Span<u8>, len totalLength: usize, mut out: Span<u8>)
+    pub static fun hashSimd(_ msg: Span<u8>, len totalLength: usize, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires totalLength <= msg.count && totalLength <= 1_000_000_000
@@ -396,16 +396,16 @@ pub struct SHA256: CryptographicDigest, Sendable {
             0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19
         ]
         var k = Span<u32>(capacity: 64)
-        SHA256.initializeConstants(mut k)
+        SHA256.initializeConstants(inout k)
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
-            SHA256.compressBlockSimd(mut h, msg[off..(off + 64)], k)
+            SHA256.compressBlockSimd(inout h, msg[off..(off + 64)], k)
             off += 64
         }
-        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, mut h, k)
-        Simd4<u32>.load(h, at: 0).bswap().store(mut out, at: 0)
-        Simd4<u32>.load(h, at: 4).bswap().store(mut out, at: 16)
-        ConstantTime.wipe(mut h)
+        SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, inout h, k)
+        Simd4<u32>.load(h, at: 0).bswap().store(inout out, at: 0)
+        Simd4<u32>.load(h, at: 4).bswap().store(inout out, at: 16)
+        ConstantTime.wipe(inout h)
     }
 }
 
@@ -414,9 +414,9 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var msg = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 32)
         var tmp = Span<u8>(capacity: 4)
-        SHA256.storeBE32(mut tmp, at: 0, 0x12345678)
+        SHA256.storeBE32(inout tmp, at: 0, 0x12345678)
         let rt: u32 = SHA256.loadBE32(tmp, at: 0)
-        SHA256.hash(msg, len: 0, mut digest)
+        SHA256.hash(msg, len: 0, inout digest)
         SHA256.digestByteCount() == 32 && SHA256.blockByteCount() == 64
             && SHA256.rotr(0x80000001, by: 1) == 0xc0000000
             && SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0
@@ -429,7 +429,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 32)
-        SHA256.hash(msg, len: 3, mut digest)
+        SHA256.hash(msg, len: 3, inout digest)
         digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf
             && digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea
             && digest[30] == 0x15 && digest[31] == 0xad
@@ -441,7 +441,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         for i in 0..56 { msg[i] = unsafe { UnsafeRawBuffer.stringByte(s, at: i) } }
         var digest = Span<u8>(capacity: 32)
-        SHA256.hash(msg, len: 56, mut digest)
+        SHA256.hash(msg, len: 56, inout digest)
         digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61
             && digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8
             && digest[30] == 0x06 && digest[31] == 0xc1

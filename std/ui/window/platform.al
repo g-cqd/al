@@ -60,7 +60,7 @@ pub struct WindowSpec: Sendable {
     pub let transparentTitlebar: bool
 
     /// Creates a standard Metal GPU opaque desktop window configuration with sensible HIG defaults.
-    pub fun desktop(
+    pub static fun desktop(
         width: f32 = 760.0,
         height: f32 = 520.0,
         font: FontFamily = .system,
@@ -82,7 +82,7 @@ pub struct WindowSpec: Sendable {
     }
 
     /// Creates a macOS 26 Liquid Glass (`NSGlassEffectView`) declarative window configuration.
-    pub fun liquidGlass(
+    pub static fun liquidGlass(
         width: f32 = 760.0,
         height: f32 = 520.0,
         clear: bool = false,
@@ -104,7 +104,7 @@ pub struct WindowSpec: Sendable {
     }
 
     /// Creates a native macOS `NSVisualEffectView` vibrancy window (`MaterialThickness.ultraThin..ultraThick()`).
-    pub fun vibrancy(
+    pub static fun vibrancy(
         width: f32 = 760.0,
         height: f32 = 520.0,
         thickness: u32 = 21,
@@ -126,7 +126,7 @@ pub struct WindowSpec: Sendable {
     }
 
     /// Creates a 100% Pure-CPU CoreGraphics window (`RenderBackend.cpuSoftware`, zero GPU memory).
-    pub fun cpu(
+    pub static fun cpu(
         width: f32 = 760.0,
         height: f32 = 520.0,
         style: WindowStyle = WindowStyle.opaque()
@@ -159,7 +159,7 @@ pub struct FrameMetrics: Sendable {
     pub let lastNodeCount: u32
 
     /// Returns an empty zero-initialized metrics snapshot.
-    pub fun zero() -> FrameMetrics {
+    pub static fun zero() -> FrameMetrics {
         FrameMetrics(presentedFrames: 0, skippedFrames: 0, lastCommandCount: 0, lastNodeCount: 0)
     }
 }
@@ -167,7 +167,7 @@ pub struct FrameMetrics: Sendable {
 /// Platform runtime capability queries.
 pub struct PlatformRuntime: Sendable {
     /// Returns the compile-time default native backend for the active `Target.os`.
-    pub fun currentBackend() -> PlatformBackend {
+    pub static fun currentBackend() -> PlatformBackend {
         switch Target.os {
             case .macOS { .macOSMetalAppKit }
             case .iOS { .macOSMetalAppKit }
@@ -176,7 +176,7 @@ pub struct PlatformRuntime: Sendable {
     }
 
     /// Returns static compositor/GPU capabilities for `backend`.
-    pub fun capabilities(_ backend: PlatformBackend) -> SurfaceCapabilities {
+    pub static fun capabilities(_ backend: PlatformBackend) -> SurfaceCapabilities {
         switch backend {
             case .macOSMetalAppKit {
                 SurfaceCapabilities(

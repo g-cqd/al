@@ -28,13 +28,13 @@ pub struct Epoll: Sendable {
     pub static let closeOnExec: i32 = 0x80000
 
     /// Clamps `epoll_wait` batch size into safe bounds `[1, 4096]`.
-    pub fun clampMaximumEvents(_ requested: i32) -> i32
+    pub static fun clampMaximumEvents(_ requested: i32) -> i32
     spec { ensures result >= 1 && result <= 4096 } {
         requested < 1 ? 1 : (requested > 4096 ? 4096 : requested)
     }
 
     /// Returns `true` when `events` signals readability (`EPOLLIN`) without fatal error (`EPOLLERR`).
-    pub fun isReadable(_ events: u32) -> bool
+    pub static fun isReadable(_ events: u32) -> bool
     spec { ensures result == ((events & 0x0001) != 0 && (events & 0x0008) == 0) } {
         (events & 0x0001) != 0 && (events & 0x0008) == 0
     }

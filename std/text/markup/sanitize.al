@@ -16,7 +16,7 @@ use al.std.text.markup.tree
 
 /// AST-based, iterative (zero-recursion), mXSS-safe HTML5 sanitizer ported from `AemiHTML.HTMLSanitizer`.
 pub struct HTMLSanitizer: Sendable {
-    private fun emitOpenTag(
+    private static fun emitOpenTag(
         _ doc: MarkupDocument, tok: u32, nameSlot: u64, allowDataImages: bool, into out: MarkupBuffer
     ) {
         out.pushByte(60)
@@ -39,7 +39,7 @@ pub struct HTMLSanitizer: Sendable {
         out.pushByte(62)
     }
 
-    private fun findDirectBody(_ doc: MarkupDocument, _ tree: MarkupTree, parent: u32) -> u32 {
+    private static fun findDirectBody(_ doc: MarkupDocument, _ tree: MarkupTree, parent: u32) -> u32 {
         var sub: u32 = tree.firstChild(parent)
         for _ in 0..4096 {
             if sub == MarkupNodeID.none { break }
@@ -53,7 +53,7 @@ pub struct HTMLSanitizer: Sendable {
         MarkupNodeID.none
     }
 
-    private fun findTopLevelBody(_ doc: MarkupDocument, _ tree: MarkupTree) -> u32 {
+    private static fun findTopLevelBody(_ doc: MarkupDocument, _ tree: MarkupTree) -> u32 {
         let direct: u32 = HTMLSanitizer.findDirectBody(doc, tree, parent: 0)
         if direct != MarkupNodeID.none { return direct }
         var child: u32 = tree.firstChild(0)
@@ -70,8 +70,8 @@ pub struct HTMLSanitizer: Sendable {
         MarkupNodeID.none
     }
 
-    private fun closeUnwound(
-        _ doc: MarkupDocument, _ tree: MarkupTree, _ stack: Span<u32>, mut top: usize,
+    private static fun closeUnwound(
+        _ doc: MarkupDocument, _ tree: MarkupTree, _ stack: Span<u32>, top: inout usize,
         untilDepth: u32, into out: MarkupBuffer
     ) {
         for _ in 0..256 {
@@ -86,9 +86,9 @@ pub struct HTMLSanitizer: Sendable {
         }
     }
 
-    private fun visitNode(
+    private static fun visitNode(
         _ doc: MarkupDocument, _ tree: MarkupTree, cur: u32, root: u32, allowDataImages: bool,
-        mut closeStack: Span<u32>, mut closeTop: usize, into out: MarkupBuffer
+        closeStack: inout Span<u32>, closeTop: inout usize, into out: MarkupBuffer
     ) -> u32 {
         let k: u8 = tree.kind(cur)
         if k == MarkupNodeKind.text {
@@ -113,7 +113,7 @@ pub struct HTMLSanitizer: Sendable {
 
     /// Sanitizes an already-parsed `MarkupDocument` into an mXSS-safe, deterministic `MarkupBuffer`.
     /// Fails closed (returns empty buffer) if output capacity overflows or depth is corrupted.
-    pub fun sanitizeDocument(_ doc: MarkupDocument, allowDataImages: bool = false) -> MarkupBuffer {
+    pub static fun sanitizeDocument(_ doc: MarkupDocument, allowDataImages: bool = false) -> MarkupBuffer {
         let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
         let body: u32 = HTMLSanitizer.findTopLevelBody(doc, tree)
         let root: u32 = body != MarkupNodeID.none ? body : 0
@@ -125,13 +125,13 @@ pub struct HTMLSanitizer: Sendable {
         var cur: u32 = tree.firstChild(root)
         for _ in 0..1_048_576 {
             if cur == MarkupNodeID.none { break }
-            HTMLSanitizer.closeUnwound(doc, tree, closeStack, mut closeTop, untilDepth: tree.depth(cur), into: out)
+            HTMLSanitizer.closeUnwound(doc, tree, closeStack, inout closeTop, untilDepth: tree.depth(cur), into: out)
             cur = HTMLSanitizer.visitNode(
                 doc, tree, cur: cur, root: root, allowDataImages: allowDataImages,
-                mut closeStack, mut closeTop, into: out
+                inout closeStack, inout closeTop, into: out
             )
         }
-        HTMLSanitizer.closeUnwound(doc, tree, closeStack, mut closeTop, untilDepth: 0, into: out)
+        HTMLSanitizer.closeUnwound(doc, tree, closeStack, inout closeTop, untilDepth: 0, into: out)
         if out.didOverflow() { out.clear() }
         out
     }
@@ -144,7 +144,7 @@ pub struct HTMLSanitizer: Sendable {
     /// !clean.containsLower("onclick") && !clean.containsLower("javascript:")
     ///     && clean.containsLower("https://ex.io")
     /// ```
-    pub fun sanitize(_ html: Str, allowDataImages: bool = false) -> MarkupBuffer {
+    pub static fun sanitize(_ html: Str, allowDataImages: bool = false) -> MarkupBuffer {
         do {
             let doc: MarkupDocument = try MarkupParser.parseString(html, options: MarkupOptions.html())
             HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
@@ -154,7 +154,7 @@ pub struct HTMLSanitizer: Sendable {
     }
 
     /// Parses and sanitizes borrowed raw UTF-8 HTML bytes `ptr[0..length)`.
-    pub fun sanitizeBytes(_ ptr: u64, length: u64, allowDataImages: bool = false) -> MarkupBuffer
+    pub static fun sanitizeBytes(_ ptr: u64, length: u64, allowDataImages: bool = false) -> MarkupBuffer
     spec { effects unsafe } {
         do {
             let doc: MarkupDocument = try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.html())

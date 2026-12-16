@@ -5,11 +5,11 @@ native fun socket(_ domain: i32, _ kind: i32, _ protocolNumber: i32) -> i32
 native fun setsockopt(_ fileDescriptor: i32, _ level: i32, _ option: i32, _ value: Span<u32>, _ length: u32) -> i32
 native fun bind(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
 native fun listen(_ fileDescriptor: i32, _ backlog: i32) -> i32
-native fun getsockname(_ fileDescriptor: i32, mut address: Span<u8>, mut length: Span<u32>) -> i32
-native fun accept(_ fileDescriptor: i32, mut address: Span<u8>, mut length: Span<u32>) -> i32
+native fun getsockname(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
+native fun accept(_ fileDescriptor: i32, address: inout Span<u8>, length: inout Span<u32>) -> i32
 native fun connect(_ fileDescriptor: i32, _ address: Span<u8>, _ length: u32) -> i32
 native fun send(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32) -> i64
-native fun recv(_ fileDescriptor: i32, mut buffer: Span<u8>, _ length: usize, _ flags: i32) -> i64
+native fun recv(_ fileDescriptor: i32, buffer: inout Span<u8>, _ length: usize, _ flags: i32) -> i64
 native fun shutdown(_ fileDescriptor: i32, _ how: i32) -> i32
 native fun close(_ fileDescriptor: i32) -> i32
 
@@ -41,7 +41,7 @@ pub struct POSIXNet: Sendable {
     pub static let messageDontWait: i32 = 0x0080
 
     /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
-    pub fun encodeLoopback(mut address: Span<u8>, port: u16)
+    pub static fun encodeLoopback(address: inout Span<u8>, port: u16)
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 16
@@ -57,7 +57,7 @@ pub struct POSIXNet: Sendable {
     }
 
     /// Decodes the host-order TCP/UDP port from a `sockaddr_in` buffer.
-    pub fun decodePort(_ address: Span<u8>) -> u16
+    pub static fun decodePort(_ address: Span<u8>) -> u16
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 4
@@ -66,27 +66,27 @@ pub struct POSIXNet: Sendable {
     }
 
     /// Queries the OS-assigned local port of a bound socket file descriptor via `getsockname(2)`.
-    pub fun boundPort(_ fileDescriptor: i32) -> u16
+    pub static fun boundPort(_ fileDescriptor: i32) -> u16
     spec { effects no_alloc, no_recursion } {
         var bound = Span<u8>(capacity: 16)
         var boundLength: Span<u32> = [16]
-        let _result: i32 = getsockname(fileDescriptor, mut bound, mut boundLength)
+        let _result: i32 = getsockname(fileDescriptor, inout bound, inout boundLength)
         POSIXNet.decodePort(bound)
     }
 
     /// Opens a raw socket file descriptor (`socket(2)`).
-    pub fun openSocket(domain: i32, kind: i32, protocolNumber: i32) -> i32
+    pub static fun openSocket(domain: i32, kind: i32, protocolNumber: i32) -> i32
     spec { effects no_alloc, no_recursion } { socket(domain, kind, protocolNumber) }
 
     /// Sets an integer socket option (`setsockopt(2)`).
-    pub fun setOptionU32(_ fileDescriptor: i32, level: i32, option: i32, value: u32) -> i32
+    pub static fun setOptionU32(_ fileDescriptor: i32, level: i32, option: i32, value: u32) -> i32
     spec { effects no_alloc, no_recursion } {
         let optionValue: Span<u32> = [value]
         setsockopt(fileDescriptor, level, option, optionValue, 4)
     }
 
     /// Applies `TCP_NODELAY` + `SO_NOSIGPIPE` to an accepted or connected TCP socket.
-    pub fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
+    pub static fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
         if fileDescriptor < 0 { return }
         let _noDelay: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.ipProtoTCP, option: POSIXNet.tcpNoDelay, value: 1)
@@ -94,41 +94,41 @@ pub struct POSIXNet: Sendable {
     }
 
     /// Binds `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
-    pub fun bindLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
+    pub static fun bindLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects no_alloc, no_recursion } {
         var address = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(mut address, port: port)
+        POSIXNet.encodeLoopback(inout address, port: port)
         bind(fileDescriptor, address, 16)
     }
 
     /// Connects `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.
-    pub fun connectLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
+    pub static fun connectLoopbackFileDescriptor(_ fileDescriptor: i32, port: u16) -> i32
     spec { effects no_alloc, no_recursion } {
         var address = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(mut address, port: port)
+        POSIXNet.encodeLoopback(inout address, port: port)
         connect(fileDescriptor, address, 16)
     }
 
     /// Calls `listen(2)` on `fileDescriptor` with backlog clamped to `[1, 4096]`.
-    pub fun listenFileDescriptor(_ fileDescriptor: i32, backlog: i32) -> i32
+    pub static fun listenFileDescriptor(_ fileDescriptor: i32, backlog: i32) -> i32
     spec { effects no_alloc, no_recursion } {
         let clampedBacklog: i32 = backlog < 1 ? 1 : (backlog > 4096 ? 4096 : backlog)
         listen(fileDescriptor, clampedBacklog)
     }
 
     /// Accepts one peer on `listenFileDescriptor` and writes peer `sockaddr_in` into `peerAddress[0..16)`.
-    pub fun acceptPeer(_ listenFileDescriptor: i32, mut peerAddress: Span<u8>) -> i32
+    pub static fun acceptPeer(_ listenFileDescriptor: i32, peerAddress: inout Span<u8>) -> i32
     spec {
         effects no_alloc, no_recursion
         requires peerAddress.count >= 16
     } {
         if peerAddress.count < 16 { return -1 }
         var peerLength: Span<u32> = [16]
-        accept(listenFileDescriptor, mut peerAddress, mut peerLength)
+        accept(listenFileDescriptor, inout peerAddress, inout peerLength)
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
-    pub fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
+    pub static fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
@@ -138,7 +138,7 @@ pub struct POSIXNet: Sendable {
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
-    pub fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
+    pub static fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
@@ -148,33 +148,33 @@ pub struct POSIXNet: Sendable {
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
-    pub fun receiveSpan(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
+    pub static fun receiveSpan(_ fileDescriptor: i32, buffer: inout Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
         if length > buffer.count { return -1 }
-        recv(fileDescriptor, mut buffer, length, 0)
+        recv(fileDescriptor, inout buffer, length, 0)
     }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
-    pub fun receiveNonblocking(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
+    pub static fun receiveNonblocking(_ fileDescriptor: i32, buffer: inout Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
         if length > buffer.count { return -1 }
-        recv(fileDescriptor, mut buffer, length, POSIXNet.messageDontWait)
+        recv(fileDescriptor, inout buffer, length, POSIXNet.messageDontWait)
     }
 
     /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful tear-down.
-    pub fun shutdownWrite(_ fileDescriptor: i32)
+    pub static fun shutdownWrite(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
         if fileDescriptor >= 0 { let _status: i32 = shutdown(fileDescriptor, 1) }
     }
 
     /// Closes a raw socket file descriptor safely.
-    pub fun closeFileDescriptor(_ fileDescriptor: i32)
+    pub static fun closeFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
         if fileDescriptor >= 0 { let _status: i32 = close(fileDescriptor) }
     }
@@ -182,6 +182,6 @@ pub struct POSIXNet: Sendable {
 
 test "POSIXNet loopback sockaddr encode/decode round-trip" {
     var address = Span<u8>(capacity: 16)
-    POSIXNet.encodeLoopback(mut address, port: 8080)
+    POSIXNet.encodeLoopback(inout address, port: 8080)
     POSIXNet.decodePort(address) == 8080 && address[4] == 127 && address[7] == 1
 }

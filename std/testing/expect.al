@@ -9,7 +9,7 @@ pub struct Expect: Sendable {
     /// @param expected Target `f64` value.
     /// @param tolerance Non-negative maximum absolute difference.
     /// @returns `true` when within tolerance and neither operand is NaN.
-    pub fun nearF64(_ actual: f64, _ expected: f64, tolerance: f64) -> bool {
+    pub static fun nearF64(_ actual: f64, _ expected: f64, tolerance: f64) -> bool {
         if tolerance < 0.0 { return false }
         if actual != actual || expected != expected { return false }
         let diff: f64 = actual >= expected ? (actual - expected) : (expected - actual)
@@ -17,7 +17,7 @@ pub struct Expect: Sendable {
     }
 
     /// Returns `true` iff `actual` and `expected` are both non-NaN and `|actual - expected| <= tolerance`.
-    pub fun nearF32(_ actual: f32, _ expected: f32, tolerance: f32) -> bool {
+    pub static fun nearF32(_ actual: f32, _ expected: f32, tolerance: f32) -> bool {
         if tolerance < 0.0 { return false }
         if actual != actual || expected != expected { return false }
         let diff: f32 = actual >= expected ? (actual - expected) : (expected - actual)
@@ -25,7 +25,7 @@ pub struct Expect: Sendable {
     }
 
     /// Checks whether `value` lies within the closed 64-bit interval `[lo, hi]`.
-    pub fun inRangeI64(_ value: i64, from lo: i64, to hi: i64) -> bool
+    pub static fun inRangeI64(_ value: i64, from lo: i64, to hi: i64) -> bool
     spec {
         requires lo <= hi
         ensures  result == (value >= lo && value <= hi)
@@ -34,7 +34,7 @@ pub struct Expect: Sendable {
     }
 
     /// Returns `true` iff `left` and `right` have identical lengths and identical bytes at every index.
-    pub fun equalBytes(_ left: Span<u8>, _ right: Span<u8>) -> bool {
+    pub static fun equalBytes(_ left: Span<u8>, _ right: Span<u8>) -> bool {
         if left.count != right.count { return false }
         var idx: usize = 0
         while idx < left.count limit 65536 {
@@ -45,7 +45,7 @@ pub struct Expect: Sendable {
     }
 
     /// Returns `true` iff `data` starts with all bytes of `prefix`.
-    pub fun hasPrefix(_ data: Span<u8>, _ prefix: Span<u8>) -> bool {
+    pub static fun hasPrefix(_ data: Span<u8>, _ prefix: Span<u8>) -> bool {
         if prefix.count > data.count { return false }
         var idx: usize = 0
         while idx < prefix.count limit 65536 {
@@ -56,7 +56,7 @@ pub struct Expect: Sendable {
     }
 
     /// Returns `true` iff `needle` appears at least once in `data`.
-    pub fun containsByte(_ data: Span<u8>, _ needle: u8) -> bool {
+    pub static fun containsByte(_ data: Span<u8>, _ needle: u8) -> bool {
         var idx: usize = 0
         while idx < data.count limit 65536 {
             if data[idx] == needle { return true }
@@ -86,19 +86,19 @@ pub struct Confirmation {
     }
 
     /// Records a single event occurrence (saturating at `u64` maximum).
-    pub fun confirm(mut self) -> u64 {
+    pub mutating fun confirm() -> u64 {
         self.actualCount = self.actualCount +| 1
         self.actualCount
     }
 
     /// Records `count` event occurrences (saturating at `u64` maximum).
-    pub fun confirmCount(mut self, count: u64) -> u64 {
+    pub mutating fun confirmCount(count: u64) -> u64 {
         self.actualCount = self.actualCount +| count
         self.actualCount
     }
 
     /// Returns `true` iff `actualCount == expectedCount`.
-    pub fun isSatisfied(self) -> bool
+    pub fun isSatisfied() -> bool
     spec {
         ensures result == (self.actualCount == self.expectedCount)
     } {
@@ -106,7 +106,7 @@ pub struct Confirmation {
     }
 
     /// Returns `true` iff at least `expectedCount` events were recorded.
-    pub fun isSatisfiedAtLeast(self) -> bool
+    pub fun isSatisfiedAtLeast() -> bool
     spec {
         ensures result == (self.actualCount >= self.expectedCount)
     } {
@@ -114,7 +114,7 @@ pub struct Confirmation {
     }
 
     /// Returns how many more confirmations are still required (`0` once satisfied or exceeded).
-    pub fun remaining(self) -> u64
+    pub fun remaining() -> u64
     spec {
         ensures (self.actualCount >= self.expectedCount) ==> (result == 0)
         ensures (self.actualCount < self.expectedCount) ==> (result == self.expectedCount - self.actualCount)

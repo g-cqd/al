@@ -18,7 +18,7 @@ use al.std.concurrency.atomic
 /// Verified Chase-Lev work-stealing deque index algebra & lock-free C11/LLVM-sound ring buffer (`capacity = 2^k`).
 pub struct ChaseLevDeque: Sendable {
     /// Computes the circular ring index `cursor & (capacity - 1)` for a power-of-two `capacity`.
-    pub fun slotIndex(cursor: u64, capacity: u64) -> u64
+    pub static fun slotIndex(cursor: u64, capacity: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         requires capacity >= 1 && capacity <= 65536
@@ -29,7 +29,7 @@ pub struct ChaseLevDeque: Sendable {
     }
 
     /// Returns the number of available tasks in the deque (`bottom - top`, clamped at 0 on concurrent race).
-    pub fun available(top: u64, bottom: u64) -> u64
+    pub static fun available(top: u64, bottom: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         ensures bottom < top || result == bottom - top
@@ -39,7 +39,7 @@ pub struct ChaseLevDeque: Sendable {
     }
 
     /// Returns `true` when the owner may safely push without overwriting un-stolen entries (`bottom - top < capacity`).
-    pub fun canPush(top: u64, bottom: u64, capacity: u64) -> bool
+    pub static fun canPush(top: u64, bottom: u64, capacity: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires capacity >= 1 && capacity <= 65536
@@ -50,10 +50,10 @@ pub struct ChaseLevDeque: Sendable {
 
     /// Owner-thread LIFO push into ring buffer `ring` (power-of-two capacity `<= ring.count`).
     /// Writes `ring[idx]` via `UnsafeRawBuffer.atomic_store_u64` (zero C11 data-race UB) then publishes `bottom` release.
-    pub fun pushLocal(
-        mut ring: Span<u64>,
-        mut topAtom: Atomic<u64>,
-        mut bottomAtom: Atomic<u64>,
+    pub static fun pushLocal(
+        ring: inout Span<u64>,
+        topAtom: inout Atomic<u64>,
+        bottomAtom: inout Atomic<u64>,
         taskID: u64
     ) -> bool
     spec {
@@ -74,11 +74,11 @@ pub struct ChaseLevDeque: Sendable {
     /// Owner-thread LIFO pop (`outTask[0]` receives the popped task ID).
     /// Establishes the Le et al. (PPoPP 2013) `seq_cst` total order (`fetch_sub` seq_cst + `load_seq_cst`)
     /// and arbitrates the last-element race via `seq_cst` `compare_exchange`.
-    pub fun popLocal(
+    pub static fun popLocal(
         _ ring: Span<u64>,
-        mut topAtom: Atomic<u64>,
-        mut bottomAtom: Atomic<u64>,
-        mut outTask: Span<u64>
+        topAtom: inout Atomic<u64>,
+        bottomAtom: inout Atomic<u64>,
+        outTask: inout Span<u64>
     ) -> bool
     spec {
         effects no_alloc, no_recursion, unsafe
@@ -115,11 +115,11 @@ pub struct ChaseLevDeque: Sendable {
     /// Thief-thread lock-free FIFO steal (`outTask[0]` receives the stolen task ID).
     /// Uses `seq_cst` `top.load(ordering: .sequentiallyConsistent)`, `acquire` `bottom.load()`, atomic speculative ring load,
     /// and `seq_cst` `top.compare_exchange`.
-    pub fun stealFifo(
+    pub static fun stealFifo(
         _ ring: Span<u64>,
-        mut topAtom: Atomic<u64>,
-        mut bottomAtom: Atomic<u64>,
-        mut outTask: Span<u64>
+        topAtom: inout Atomic<u64>,
+        bottomAtom: inout Atomic<u64>,
+        outTask: inout Span<u64>
     ) -> bool
     spec {
         effects no_alloc, no_recursion, unsafe
@@ -140,7 +140,7 @@ pub struct ChaseLevDeque: Sendable {
     }
 
     /// Computes a deterministic victim worker ID `(selfID + 1 + attempt) % workerCount` (never self when `workerCount > 1`).
-    pub fun pickVictim(selfID: usize, attempt: usize, workerCount: usize) -> usize
+    pub static fun pickVictim(selfID: usize, attempt: usize, workerCount: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires workerCount >= 2 && workerCount <= 64
@@ -159,17 +159,17 @@ test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + l
     var topAtom: Atomic<u64> = Atomic<u64>(0)
     var botAtom: Atomic<u64> = Atomic<u64>(0)
     var out = Span<u64>(stack: 1)
-    let p1: bool = unsafe { ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 101) }
-    let p2: bool = unsafe { ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 202) }
-    let p3: bool = unsafe { ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 303) }
-    let s1: bool = unsafe { ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out) }
+    let p1: bool = unsafe { ChaseLevDeque.pushLocal(inout ring, inout topAtom, inout botAtom, taskID: 101) }
+    let p2: bool = unsafe { ChaseLevDeque.pushLocal(inout ring, inout topAtom, inout botAtom, taskID: 202) }
+    let p3: bool = unsafe { ChaseLevDeque.pushLocal(inout ring, inout topAtom, inout botAtom, taskID: 303) }
+    let s1: bool = unsafe { ChaseLevDeque.stealFifo(ring, inout topAtom, inout botAtom, inout out) }
     let vSteal: u64 = out[0]
-    let l1: bool = unsafe { ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out) }
+    let l1: bool = unsafe { ChaseLevDeque.popLocal(ring, inout topAtom, inout botAtom, inout out) }
     let vPop1: u64 = out[0]
-    let l2: bool = unsafe { ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out) }
+    let l2: bool = unsafe { ChaseLevDeque.popLocal(ring, inout topAtom, inout botAtom, inout out) }
     let vPop2: u64 = out[0]
-    let l3: bool = unsafe { ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out) }
-    let s2: bool = unsafe { ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out) }
+    let l3: bool = unsafe { ChaseLevDeque.popLocal(ring, inout topAtom, inout botAtom, inout out) }
+    let s2: bool = unsafe { ChaseLevDeque.stealFifo(ring, inout topAtom, inout botAtom, inout out) }
     let vic: usize = ChaseLevDeque.pickVictim(selfID: 3, attempt: 0, workerCount: 4)
     p1 && p2 && p3 && s1 && vSteal == 101 && l1 && vPop1 == 303 && l2 && vPop2 == 202 && !l3 && !s2 && vic == 0
 }

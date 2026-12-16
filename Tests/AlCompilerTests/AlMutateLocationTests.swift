@@ -52,7 +52,7 @@ struct AlMutateLocationTests {
         let found = try sites(
             """
             mod probe.nested
-            pub fun mix(_ xs: Span<u64>, mut out: Span<u64>) {
+            pub fun mix(_ xs: Span<u64>, out: inout Span<u64>) {
                 for i in 0..xs.count {
                     if xs[i] > 7 { out[i] = xs[i] ^ 3 }
                 }

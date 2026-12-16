@@ -16,11 +16,11 @@ pub struct EventProbe<Event> {
     var waiters: usize
 
     /// Maximum number of recent recorded events included in a timeout diagnostic message.
-    pub fun maximumListedEvents() -> usize
+    pub static fun maximumListedEvents() -> usize
     spec { ensures result == 10 } { 10 }
 
     /// Fast-path boundary check: `true` when `recorded >= requested` (skip TaskGroup & timer!).
-    pub fun thresholdMet(_ recorded: usize, atLeast requested: usize) -> bool
+    pub static fun thresholdMet(_ recorded: usize, atLeast requested: usize) -> bool
     spec {
         ensures result == (recorded >= requested)
     } {
@@ -31,7 +31,7 @@ pub struct EventProbe<Event> {
     ///
     /// When `exact_prefix` is `true`, returns `min(requested, recorded)` so predicate waits
     /// observe every prefix deterministically regardless of producer/waiter interleaving.
-    pub fun prefixLength(_ recorded: usize, requested: usize, exactPrefix: bool) -> usize
+    pub static fun prefixLength(_ recorded: usize, requested: usize, exactPrefix: bool) -> usize
     spec {
         ensures result <= recorded
         ensures (exactPrefix && requested <= recorded) ==> (result == requested)
@@ -40,7 +40,7 @@ pub struct EventProbe<Event> {
     }
 
     /// Computes the starting index of the bounded recent-events diagnostic tail.
-    pub fun recentWindowStart(_ recorded: usize, maximumListed: usize) -> usize
+    pub static fun recentWindowStart(_ recorded: usize, maximumListed: usize) -> usize
     spec {
         ensures result <= recorded
         ensures (recorded <= maximumListed) ==> (result == 0)
@@ -50,7 +50,7 @@ pub struct EventProbe<Event> {
     }
 
     /// Computes how many earlier events were omitted from a bounded timeout message.
-    pub fun omittedEvents(_ recorded: usize, listed: usize) -> usize
+    pub static fun omittedEvents(_ recorded: usize, listed: usize) -> usize
     spec {
         requires listed <= recorded
         ensures  result == recorded - listed
@@ -72,7 +72,7 @@ pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
     spec { ensures result == (self.isOpen == other.isOpen) } { self.isOpen == other.isOpen }
 
     /// Opens the gate monotonically (`false -> true`, idempotent once open).
-    pub fun open(_ currentlyOpen: bool) -> bool
+    pub static fun open(_ currentlyOpen: bool) -> bool
     spec {
         ensures result == true
     } {
@@ -98,7 +98,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     spec { ensures result == (self.remaining == other.remaining) } { self.remaining == other.remaining }
 
     /// Decrements remaining count without underflow.
-    pub fun countDown(_ remaining: u32) -> u32
+    pub static fun countDown(_ remaining: u32) -> u32
     spec {
         ensures remaining == 0 ==> result == 0
         ensures remaining > 0 ==> result == remaining - 1
@@ -107,7 +107,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     }
 
     /// Returns `true` once all expected arrivals have counted down.
-    pub fun isReleased(_ remaining: u32) -> bool
+    pub static fun isReleased(_ remaining: u32) -> bool
     spec {
         ensures result == (remaining == 0)
     } {
@@ -123,7 +123,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     }
 
     /// Instance method: decrements `self.remaining` in place without underflow.
-    pub fun arrive(mut self) -> u32
+    pub mutating fun arrive() -> u32
     spec {
         ensures self.remaining == 0 ==> result == 0
         ensures result <= self.remaining
@@ -133,7 +133,7 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
     }
 
     /// Instance method: returns `true` when `self.remaining == 0`.
-    pub fun done(self) -> bool
+    pub fun done() -> bool
     spec {
         ensures result == (self.remaining == 0)
     } {

@@ -6,7 +6,7 @@ use al.std.core.ops
 /// Direct POSIX / Darwin `libSystem.B.dylib` file I/O syscalls (zero Swift runtime!).
 native fun open(_ path: Str, _ flags: i32, _ mode: u32) -> i32
 native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
-native fun read(_ fd: i32, mut buf: Span<u8>, _ len: usize) -> i64
+native fun read(_ fd: i32, buf: inout Span<u8>, _ len: usize) -> i64
 native fun close(_ fd: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
@@ -35,11 +35,11 @@ pub linear struct File: Releasable {
     /// Returns the underlying open POSIX file descriptor integer.
     ///
     /// @returns Host OS file descriptor (`>= 0`).
-    pub fun rawFileDescriptor(self) -> i32
+    pub fun rawFileDescriptor() -> i32
     spec { ensures result == self.fd } { self.fd }
 
     /// Default safe POSIX file creation mode (`0644` = `rw-r--r--`).
-    pub fun defaultMode() -> u32
+    pub static fun defaultMode() -> u32
     spec {
         ensures result == 420
     } {
@@ -47,40 +47,40 @@ pub linear struct File: Releasable {
     }
 
     /// Combined Darwin `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
-    pub fun writeCreateFlags() -> i32
+    pub static fun writeCreateFlags() -> i32
     spec { ensures result == (0x0001 | 0x0200 | 0x0400 | 0x01000000) } {
         0x0001 | 0x0200 | 0x0400 | 0x01000000
     }
 
     /// Combined Darwin `open(2)` flags for safe exclusive non-symlink creation
     /// (`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`).
-    pub fun writeExclusiveNoFollowFlags() -> i32
+    pub static fun writeExclusiveNoFollowFlags() -> i32
     spec { ensures result == (0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000) } {
         0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000
     }
 
     /// Combined Darwin `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
-    pub fun readOnlyFlags() -> i32
+    pub static fun readOnlyFlags() -> i32
     spec { ensures result == 0x01000000 } {
         0x0000 | 0x01000000
     }
 
     /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.
-    pub fun createWrite(path: Str) throws(IOError) -> File {
+    pub static fun createWrite(path: Str) throws(IOError) -> File {
         let fd: i32 = open(path, File.writeCreateFlags(), File.defaultMode())
         if fd < 0 { throw .openFailed }
         File(fd: fd)
     }
 
     /// Opens an existing file read-only, throwing `IOError.open_failed` on error.
-    pub fun openRead(path: Str) throws(IOError) -> File {
+    pub static fun openRead(path: Str) throws(IOError) -> File {
         let fd: i32 = open(path, File.readOnlyFlags(), 0)
         if fd < 0 { throw .openFailed }
         File(fd: fd)
     }
 
     /// Writes `len` bytes from `data`, throwing `IOError.writeFailed` on out-of-bounds length or short/failed write.
-    pub fun writeString(self, _ data: Span<u8>, len: usize) throws(IOError) -> i64
+    pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects no_alloc, no_recursion } {
         if len > data.count { throw .writeFailed }
         let n: i64 = write(self.fd, data, len)
@@ -89,16 +89,16 @@ pub linear struct File: Releasable {
     }
 
     /// Reads up to `len` bytes into `buf`, throwing `IOError.readFailed` on out-of-bounds length or syscall error.
-    pub fun readInto(self, mut buf: Span<u8>, len: usize) throws(IOError) -> i64
+    pub fun readInto(buf: inout Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects no_alloc, no_recursion } {
         if len > buf.count { throw .readFailed }
-        let n: i64 = read(self.fd, mut buf, len)
+        let n: i64 = read(self.fd, inout buf, len)
         if n < 0 { throw .readFailed }
         n
     }
 
     /// Consumes this linear `File` handle and closes the POSIX file descriptor.
-    pub fun release(move self) {
+    pub consuming fun release() {
         let _c: i32 = close(self.fd)
     }
 }
@@ -106,11 +106,11 @@ pub linear struct File: Releasable {
 /// Live Darwin / POSIX [[FileSystem]] backed directly by `open`/`write`/`read`/`close`/`unlink`.
 pub struct PosixFileSystem: FileSystem, Sendable {
     /// Returns `false` because [[PosixFileSystem]] writes directly to the host OS filesystem.
-    pub fun isInMemory() -> bool
+    pub static fun isInMemory() -> bool
     spec { ensures result == false } { false }
 
     /// Default safe POSIX file mode (`0644` = `420`).
-    pub fun defaultMode() -> u32
+    pub static fun defaultMode() -> u32
     spec {
         ensures result == 420
     } {
@@ -125,11 +125,11 @@ pub struct InMemoryFileSystem: FileSystem {
     var injectedErrno: i32
 
     /// Returns `true` because [[InMemoryFileSystem]] never touches host disk storage.
-    pub fun isInMemory() -> bool
+    pub static fun isInMemory() -> bool
     spec { ensures result == true } { true }
 
     /// Default safe POSIX file mode (`0644` = `420`).
-    pub fun defaultMode() -> u32
+    pub static fun defaultMode() -> u32
     spec {
         ensures result == 420
     } {
@@ -166,7 +166,7 @@ pub struct InMemoryFileSystem: FileSystem {
     /// ```
     ///
     /// @param errnoCode POSIX `errno` integer to surface via [[IOError.permissionDenied]].
-    pub fun injectFailure(mut self, errnoCode: i32) {
+    pub mutating fun injectFailure(errnoCode: i32) {
         self.injectedErrno = errnoCode
     }
 
@@ -174,7 +174,7 @@ pub struct InMemoryFileSystem: FileSystem {
     ///
     /// @param count Simulated number of bytes written.
     /// @throws IOError `permission_denied(errno_code)` when a fault was injected.
-    pub fun recordWrite(mut self, count: usize) throws(IOError)
+    pub mutating fun recordWrite(count: usize) throws(IOError)
     spec {
         requires self.openCount < 0xFFFFFFFF
         requires self.bytesWritten <= 1_000_000_000 && count <= 1_000_000_000
@@ -218,7 +218,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
 
         let rf: File = try File.openRead(path: path)
         var buf = Span<u8>(capacity: 32)
-        let nread: i64 = try rf.readInto(mut buf, len: 13)
+        let nread: i64 = try rf.readInto(inout buf, len: 13)
 
         let missingCaught: bool = do {
             let _bad: File = try File.openRead(path: "/nonexistent/al-path-should-fail")

@@ -82,7 +82,7 @@ struct AlStyleTests {
 
                 pub struct S{
 
-                  pub fun f(_ x: u32,_ y: u32) -> void{
+                  pub static fun f(_ x: u32,_ y: u32) -> void{
                     let s: Str = "preserve  ,  ; -> void {}"
                     let r: u32 = x +% y;
                   }
@@ -106,7 +106,7 @@ struct AlStyleTests {
             #expect(chk2.status == 0, "unexpected check output: \(chk2.stdout)")
             let formatted = try String(contentsOf: sample, encoding: .utf8)
             #expect(formatted.contains("use a.pkg\nuse z.pkg\n"))
-            #expect(formatted.contains("pub fun f(_ x: u32, _ y: u32) {\n"))
+            #expect(formatted.contains("pub static fun f(_ x: u32, _ y: u32) {\n"))
             #expect(formatted.contains("\"preserve  ,  ; -> void {}\""))
 
             // 4. Custom `.al-style.toml` overrides indent_width & line_length

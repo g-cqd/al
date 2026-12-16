@@ -27,7 +27,7 @@ struct TextRunStyle {
 /// Pure-`al` UTF-8 TrueType run measurement and greedy word-wrapping helpers.
 pub struct UITextWrap: Sendable {
     /// Measures a single UTF-8 slice `tBuf[off..endLim]` in points (GPOS kerning + tracking).
-    pub fun measureRun(_ style: TextRunStyle, off: u32, endLim: u32) -> f32
+    pub static fun measureRun(_ style: TextRunStyle, off: u32, endLim: u32) -> f32
     spec { effects unsafe } {
         var cur: u32 = off
         var prevCP: u32 = 0
@@ -51,7 +51,7 @@ pub struct UITextWrap: Sendable {
 
     /// Finds the next greedy word-wrapped line end in `tBuf[start..endLim]` fitting within `maxW`.
     /// Returns `(lineEnd << 32) | nextStart`.
-    pub fun nextWrapBreak(_ style: TextRunStyle, start: u32, endLim: u32, maxW: f32) -> u64
+    pub static fun nextWrapBreak(_ style: TextRunStyle, start: u32, endLim: u32, maxW: f32) -> u64
     spec { effects unsafe } {
         var cur: u32 = start
         var prevCP: u32 = 0
@@ -90,20 +90,20 @@ pub struct UITextWrap: Sendable {
 
 /// Pure-`al` 4-bin subpixel TrueType line & paragraph painter with underline support.
 pub struct UITextRenderer: Sendable {
-    private fun snapPixel(_ value: f32, scale: f32) -> f32 {
+    private static fun snapPixel(_ value: f32, scale: f32) -> f32 {
         FloatMath.floor(value * scale + 0.5) / scale
     }
 
-    private fun alignOffset(_ room: f32, _ item: f32, align: u32) -> f32 {
+    private static fun alignOffset(_ room: f32, _ item: f32, align: u32) -> f32 {
         let slack: f32 = FloatMath.max(room - item, 0.0)
         align == 1 ? (slack * 0.5) : (align == 2 ? slack : 0.0)
     }
 
-    private fun clampPad(_ v: f32) -> f32 {
+    private static fun clampPad(_ v: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
     }
 
-    private fun buildStyle(_ header: u64, _ idx: u32, atlasHdr: u64, opacity: f32) -> TextRunStyle
+    private static fun buildStyle(_ header: u64, _ idx: u32, atlasHdr: u64, opacity: f32) -> TextRunStyle
     spec { effects unsafe } {
         let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
         let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
@@ -125,7 +125,7 @@ pub struct UITextRenderer: Sendable {
     }
 
     /// Counts wrapped line count for a multiline TrueType node constrained to `maxW`.
-    pub fun countWrappedLines(_ header: u64, _ idx: u32, maxW: f32) -> u32
+    pub static fun countWrappedLines(_ header: u64, _ idx: u32, maxW: f32) -> u32
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
@@ -146,7 +146,7 @@ pub struct UITextRenderer: Sendable {
         lines > 0 ? lines : 1
     }
 
-    private fun paintLineGlyphs(
+    private static fun paintLineGlyphs(
         _ dl: DisplayList,
         _ style: TextRunStyle,
         lineStart: u32,
@@ -200,7 +200,7 @@ pub struct UITextRenderer: Sendable {
     }
 
     /// Paints single-line or greedy-word-wrapped multi-line TrueType text with 4-bin subpixel quantization.
-    pub fun paintTrueType(
+    pub static fun paintTrueType(
         _ header: u64,
         _ idx: u32,
         _ dl: DisplayList,

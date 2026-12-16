@@ -41,7 +41,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 
     /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-001)
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Constructs a range-checked [[Millimeters]] quantity.
@@ -59,7 +59,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     /// Returns raw millimeters.
     ///
     /// @req(AVIONICS-001)
-    pub fun raw(self) -> u64
+    pub fun raw() -> u64
     spec {
         effects no_alloc, no_recursion
         ensures result == self.value
@@ -99,7 +99,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
 
     /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-001)
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Checked addition operator (`a + b`).
@@ -127,7 +127,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     /// Exact zero-loss conversion from [[Meters]] to [[Millimeters]] (`m * 1000`).
     ///
     /// @req(AVIONICS-001)
-    pub fun toMillimeters(self) -> Millimeters
+    pub fun toMillimeters() -> Millimeters
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 1_000_000
@@ -139,7 +139,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     /// Checked addition of two [[Meters]] quantities (cannot accidentally add [[Microseconds]]).
     ///
     /// @req(AVIONICS-002)
-    pub fun plus(self, _ other: Meters) -> Meters
+    pub fun plus(_ other: Meters) -> Meters
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 500_000 && other.value <= 500_000
@@ -182,7 +182,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
 
     /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-002)
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Constructs a [[Microseconds]] duration.
@@ -243,13 +243,13 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 
     /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-003)
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Clamps any raw `u16` into the valid `[0, 10_000]` basis-point range.
     ///
     /// @req(AVIONICS-003)
-    pub fun clamped(_ raw: u16) -> BasisPoints
+    pub static fun clamped(_ raw: u16) -> BasisPoints
     spec {
         effects no_alloc, no_recursion
         ensures result.value <= 10_000
@@ -260,7 +260,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     /// Complement (`10_000 - self.value`) guaranteed never to underflow.
     ///
     /// @req(AVIONICS-003)
-    pub fun complement(self) -> u16
+    pub fun complement() -> u16
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 10_000
@@ -303,13 +303,13 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendab
 
     /// Feeds `value` into `hasher` (`Hashable`).
     /// @req(AVIONICS-004)
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.value) }
 
     /// Returns `true` if `port` is a valid non-zero transport port (`>= 1`).
     ///
     /// @req(AVIONICS-004)
-    pub fun isValid(_ port: u16) -> bool
+    pub static fun isValid(_ port: u16) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (port >= 1)
@@ -320,7 +320,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendab
     /// Returns `true` for IANA privileged ports (`1..1023`).
     ///
     /// @req(AVIONICS-004)
-    pub fun isPrivileged(self) -> bool
+    pub fun isPrivileged() -> bool
     spec {
         effects no_alloc, no_recursion
         requires self.value >= 1

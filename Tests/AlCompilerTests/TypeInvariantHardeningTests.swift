@@ -22,7 +22,7 @@ struct TypeInvariantHardeningTests {
         pub struct Small {
             private var x: u64
             invariant { self.x < 10 }
-            pub fun corruptOther(self, mut other: Small) { other.x = 99 }
+            pub fun corruptOther(self, other: inout Small) { other.x = 99 }
         }
         """
 
@@ -31,12 +31,12 @@ struct TypeInvariantHardeningTests {
         pub struct Boxed {
             private var x: u64
             invariant { self.x < 10 }
-            pub fun readSmall(self) -> u64 spec { ensures result < 10 } {
+            pub fun readSmall() -> u64 spec { ensures result < 10 } {
                 var acc: u64 = self.x
                 for i in 0..1 invariant acc == self.x { acc = acc +% 0 }
                 acc
             }
-            pub fun sneakViaMethod(mut self) -> u64 spec { ensures result < 10 } {
+            pub mutating fun sneakViaMethod() -> u64 spec { ensures result < 10 } {
                 self.x = 99
                 let stolen: u64 = self.readSmall()
                 self.x = 0
@@ -50,8 +50,8 @@ struct TypeInvariantHardeningTests {
         pub struct Boxed {
             private var x: u64
             invariant { self.x < 10 }
-            pub fun readSmall(self) -> u64 spec { ensures result < 10 } { self.x }
-            pub fun sneakViaFree(mut self) -> u64 spec { ensures result < 10 } {
+            pub fun readSmall() -> u64 spec { ensures result < 10 } { self.x }
+            pub mutating fun sneakViaFree() -> u64 spec { ensures result < 10 } {
                 self.x = 99
                 let stolen: u64 = readSmallFree(self)
                 self.x = 0
@@ -66,11 +66,11 @@ struct TypeInvariantHardeningTests {
         pub struct Inner {
             private let v: u64
             invariant { self.v < 10 }
-            pub fun get(self) -> u64 spec { ensures result < 10 } { self.v }
+            pub fun get() -> u64 spec { ensures result < 10 } { self.v }
         }
         pub struct Outer {
             private let inner: Inner
-            pub fun makeBad() -> Outer { Outer(inner: Inner(v: 99)) }
+            pub static fun makeBad() -> Outer { Outer(inner: Inner(v: 99)) }
         }
         """
 
@@ -79,7 +79,7 @@ struct TypeInvariantHardeningTests {
         pub struct S {
             private var x: u32
             invariant { self.x < 10 }
-            pub fun peek(self) -> u32 { self.x }
+            pub fun peek() -> u32 { self.x }
             pub init(_ mode: i32) {
                 switch mode {
                     case 1 { let _a: u32 = self.peek() }
@@ -115,9 +115,9 @@ struct TypeInvariantHardeningTests {
         pub struct Outer {
             private var inner: Inner
             invariant { self.inner.x < 10 }
-            pub fun escape(mut self) { clobber(mut self.inner.x) }
+            pub mutating fun escape() { clobber(inout self.inner.x) }
         }
-        fun clobber(mut v: u32) { v = 99 }
+        fun clobber(v: inout u32) { v = 99 }
         """
 
     private static let draftMutMethodSrc = """
@@ -182,7 +182,7 @@ struct TypeInvariantHardeningTests {
                 private let v: u32
                 invariant { self.v < self.limit() }
                 pub fun limit(self) -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
-                pub fun get(self) -> u32 spec { ensures result < 10 } { self.v }
+                pub fun get() -> u32 spec { ensures result < 10 } { self.v }
             }
             """
         let boxChk = Checker.check(try Parser.parse(selfMethodSrc))
@@ -195,7 +195,7 @@ struct TypeInvariantHardeningTests {
             mod test.ax2_mixed_linear
             pub linear struct Scratch {
                 private let ptr: u64
-                pub fun release(move self) {}
+                pub consuming fun release() {}
             }
             pub linear struct Renderer {
                 private let scratch: Scratch
@@ -203,11 +203,11 @@ struct TypeInvariantHardeningTests {
                 invariant { self.maxTileSize >= 32 && self.maxTileSize <= 512 }
                 pub init() {
                     let s: Scratch = Scratch(ptr: 0)
-                    Self(scratch: move s, maxTileSize: 64)
+                    Self(scratch: consume s, maxTileSize: 64)
                 }
-                pub fun tileSize(self) -> u32 spec { ensures result >= 32 && result <= 512 } { self.maxTileSize }
-                pub fun release(move self) {
-                    let s: Scratch = move self.scratch
+                pub fun tileSize() -> u32 spec { ensures result >= 32 && result <= 512 } { self.maxTileSize }
+                pub consuming fun release() {
+                    let s: Scratch = consume self.scratch
                     s.release()
                 }
             }
@@ -238,14 +238,14 @@ struct TypeInvariantHardeningTests {
                 private let n: u32
                 invariant { self.n < self.top() }
                 pub fun top(self) -> u32 spec { effects no_alloc, no_recursion; ensures result == 50 } { 50 }
-                pub fun lim(self) -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.n }
+                pub fun lim() -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.n }
             }
             pub struct A {
                 private let v: u32
                 private let b: B
                 invariant { self.v < self.cap() }
-                pub fun cap(self) -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.b.lim() }
-                pub fun get(self) -> u32 spec { ensures result < 50 } { self.v }
+                pub fun cap() -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.b.lim() }
+                pub fun get() -> u32 spec { ensures result < 50 } { self.v }
             }
             """
         let cross = Checker.check(try Parser.parse(crossTypeSrc))
@@ -264,15 +264,15 @@ struct TypeInvariantHardeningTests {
             pub struct B {
                 private let n: u64
                 invariant { self.n < 8 }
-                pub fun lim(self) -> u64 spec { effects no_alloc, no_recursion; ensures result < 8 } { self.n }
+                pub fun lim() -> u64 spec { effects no_alloc, no_recursion; ensures result < 8 } { self.n }
             }
             pub struct A {
                 private let p: B
                 private let q: B
                 private let v: u64
                 invariant { self.v < self.cap() }
-                pub fun cap(self) -> u64 spec { effects no_alloc, no_recursion } { self.p.lim() + self.q.lim() }
-                pub fun lie(self) -> u64 spec { ensures result < 7 } { self.v }
+                pub fun cap() -> u64 spec { effects no_alloc, no_recursion } { self.p.lim() + self.q.lim() }
+                pub fun lie() -> u64 spec { ensures result < 7 } { self.v }
             }
             pub fun idx(_ a: A) -> u64 spec { ensures result < 7 } { a.lie() }
             """

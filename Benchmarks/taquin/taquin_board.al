@@ -8,20 +8,20 @@ pub protocol BoardWidth {
 }
 
 pub struct Width3: BoardWidth {
-    pub fun width() -> usize { 3 }
-    pub fun goal() -> u64 { 0x0000000087654321 }
+    pub static fun width() -> usize { 3 }
+    pub static fun goal() -> u64 { 0x0000000087654321 }
 }
 
 pub struct Width4: BoardWidth {
-    pub fun width() -> usize { 4 }
-    pub fun goal() -> u64 { 0x0FEDCBA987654321 }
+    pub static fun width() -> usize { 4 }
+    pub static fun goal() -> u64 { 0x0FEDCBA987654321 }
 }
 
 /// Deterministic SplitMix64 PRNG (byte-for-byte identical across al, Rust, and Swift).
 pub struct SplitMix64 {
-    pub fun step(_ state: u64) -> u64 { state +% 0x9E3779B97F4A7C15 }
+    pub static fun step(_ state: u64) -> u64 { state +% 0x9E3779B97F4A7C15 }
 
-    pub fun mix(_ state: u64) -> u64 {
+    pub static fun mix(_ state: u64) -> u64 {
         let z1: u64 = (state ^ (state >> 30)) *% 0xBF58476D1CE4E5B9
         let z2: u64 = (z1 ^ (z1 >> 27)) *% 0x94D049BB133111EB
         z2 ^ (z2 >> 31)
@@ -33,9 +33,9 @@ pub struct SplitMix64 {
 /// Zero comptime annotations: `al` infers `W.width()` and `W.goal()` as compile-time constants
 /// during monomorphization, folds all bounds/branches, and proves every specialization in FormalSAT.
 pub struct Taquin<W: BoardWidth> {
-    pub fun goal() -> u64 { W.goal() }
+    pub static fun goal() -> u64 { W.goal() }
 
-    pub fun get_tile(_ board: u64, at pos: usize) -> u8
+    pub static fun get_tile(_ board: u64, at pos: usize) -> u8
     spec {
         requires pos < W.width() * W.width()
         ensures  result <= 15
@@ -43,7 +43,7 @@ pub struct Taquin<W: BoardWidth> {
         ((board >> ((pos as u64) * 4)) & 15) as u8
     }
 
-    pub fun swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
+    pub static fun swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
     spec {
         requires a < W.width() * W.width() && b < W.width() * W.width()
         ensures  (a == b) ==> (result == board)
@@ -54,7 +54,7 @@ pub struct Taquin<W: BoardWidth> {
         board ^ (diff << sa) ^ (diff << sb)
     }
 
-    pub fun slide_blank(_ board: u64, blank: usize, next: usize) -> u64
+    pub static fun slide_blank(_ board: u64, blank: usize, next: usize) -> u64
     spec {
         requires blank < W.width() * W.width() && next < W.width() * W.width()
     } {
@@ -64,7 +64,7 @@ pub struct Taquin<W: BoardWidth> {
         (board ^ (tile << sn)) | (tile << sb)
     }
 
-    pub fun find_blank(_ board: u64) -> usize
+    pub static fun find_blank(_ board: u64) -> usize
     spec {
         ensures result < W.width() * W.width()
     } {
@@ -74,7 +74,7 @@ pub struct Taquin<W: BoardWidth> {
         0
     }
 
-    pub fun abs_diff(_ a: u32, _ b: u32) -> u32
+    pub static fun abs_diff(_ a: u32, _ b: u32) -> u32
     spec {
         requires a <= 15 && b <= 15
         ensures  result <= 15
@@ -84,7 +84,7 @@ pub struct Taquin<W: BoardWidth> {
         a >= b ? (a - b) : (b - a)
     }
 
-    pub fun tile_manhattan(_ tile: u8, at pos: usize) -> u32
+    pub static fun tile_manhattan(_ tile: u8, at pos: usize) -> u32
     spec {
         requires pos < W.width() * W.width() && (tile as usize) < W.width() * W.width()
         ensures  result <= 6
@@ -99,7 +99,7 @@ pub struct Taquin<W: BoardWidth> {
         }
     }
 
-    pub fun manhattan(_ board: u64) -> u32 {
+    pub static fun manhattan(_ board: u64) -> u32 {
         let cells: usize = W.width() * W.width()
         var total: u32 = 0
         for pos in 0..cells invariant total <= 6 * (pos as u32) {
@@ -109,7 +109,7 @@ pub struct Taquin<W: BoardWidth> {
         total
     }
 
-    pub fun row_conflict(_ board: u64, row r: usize) -> u32
+    pub static fun row_conflict(_ board: u64, row r: usize) -> u32
     spec {
         requires r < W.width()
         ensures  result <= 8 * (W.width() as u32)
@@ -130,7 +130,7 @@ pub struct Taquin<W: BoardWidth> {
         c
     }
 
-    pub fun col_conflict(_ board: u64, col: usize) -> u32
+    pub static fun col_conflict(_ board: u64, col: usize) -> u32
     spec {
         requires col < W.width()
         ensures  result <= 8 * (W.width() as u32)
@@ -150,7 +150,7 @@ pub struct Taquin<W: BoardWidth> {
         c
     }
 
-    pub fun linear_conflict(_ board: u64) -> u32 {
+    pub static fun linear_conflict(_ board: u64) -> u32 {
         var total: u32 = 0
         for idx in 0..W.width() invariant total <= 16 * (W.width() as u32) * (idx as u32) {
             total += Taquin<W>.row_conflict(board, row: idx)
@@ -159,7 +159,7 @@ pub struct Taquin<W: BoardWidth> {
         total
     }
 
-    pub fun inversions(_ board: u64) -> u32 {
+    pub static fun inversions(_ board: u64) -> u32 {
         var inv: u32 = 0
         for i in 0..(W.width() * W.width()) invariant inv <= 16 * (i as u32) {
             let a: u8 = Taquin<W>.get_tile(board, at: i)
@@ -173,7 +173,7 @@ pub struct Taquin<W: BoardWidth> {
         inv
     }
 
-    pub fun is_solvable(_ board: u64) -> bool {
+    pub static fun is_solvable(_ board: u64) -> bool {
         let inv: u32 = Taquin<W>.inversions(board)
         if (W.width() & 1) == 1 { return (inv & 1) == 0 }
         let blank: usize = Taquin<W>.find_blank(board)
@@ -181,7 +181,7 @@ pub struct Taquin<W: BoardWidth> {
         ((row_from_bottom & 1) == 1) == ((inv & 1) == 0)
     }
 
-    pub fun step_blank(_ blank: usize, dir: u8) -> usize
+    pub static fun step_blank(_ blank: usize, dir: u8) -> usize
     spec {
         requires blank < W.width() * W.width()
     } {
@@ -193,7 +193,7 @@ pub struct Taquin<W: BoardWidth> {
         (y + 1) < W.width() ? (blank + W.width()) : 99
     }
 
-    pub fun next_linear_conflict(_ board: u64, _ next_board: u64, blank: usize, next: usize, dir: u8, lc: u32) -> u32
+    pub static fun next_linear_conflict(_ board: u64, _ next_board: u64, blank: usize, next: usize, dir: u8, lc: u32) -> u32
     spec {
         requires blank < W.width() * W.width() && next < W.width() * W.width() && lc <= 128
     } {
@@ -211,7 +211,7 @@ pub struct Taquin<W: BoardWidth> {
         (lc -% old_r) +% new_r
     }
 
-    pub fun verify_solution(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
+    pub static fun verify_solution(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
     spec {
         requires move_len <= moves.count
     } {

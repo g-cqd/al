@@ -9,7 +9,7 @@ use al.std.core.literals
 /// Power-of-2 circular buffer index math with machine-checked bounds & wrap invariants.
 pub struct RingMath: Sendable {
     /// Returns `true` iff `capacity` is a non-zero power of two (`capacity > 0 && (capacity & (capacity - 1)) == 0`).
-    pub fun isPowerOfTwo(_ capacity: usize) -> bool
+    pub static fun isPowerOfTwo(_ capacity: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (capacity > 0 && (capacity & (capacity -% 1)) == 0)
@@ -18,7 +18,7 @@ pub struct RingMath: Sendable {
     }
 
     /// Maps logical position `index` into `[0, capacity)` for any power-of-2 `capacity`.
-    pub fun slot(_ index: usize, capacity: usize) -> usize
+    pub static fun slot(_ index: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
@@ -28,7 +28,7 @@ pub struct RingMath: Sendable {
     }
 
     /// Returns number of occupied elements (`tail -% head <= capacity`).
-    pub fun used(head: usize, tail: usize, capacity: usize) -> usize
+    pub static fun used(head: usize, tail: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (tail -% head) <= capacity
@@ -38,7 +38,7 @@ pub struct RingMath: Sendable {
     }
 
     /// Returns number of free slots (`capacity - used`).
-    pub fun freeSpace(head: usize, tail: usize, capacity: usize) -> usize
+    pub static fun freeSpace(head: usize, tail: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (tail -% head) <= capacity
@@ -49,7 +49,7 @@ pub struct RingMath: Sendable {
     }
 
     /// Computes relative ring slot `(newestIndex - relativeOffset) & (capacity - 1)` for HPACK/QPACK reverse indexing.
-    pub fun reverseSlot(newestIndex: usize, relativeOffset: usize, capacity: usize) -> usize
+    pub static fun reverseSlot(newestIndex: usize, relativeOffset: usize, capacity: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
@@ -89,7 +89,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     } { ByteRing(head: 0, tail: 0, capacity: capacity as usize) }
 
     /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
-    pub fun reset(mut self)
+    pub mutating fun reset()
     spec {
         effects no_alloc, no_recursion
         ensures self.head == 0 && self.tail == 0
@@ -99,7 +99,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     }
 
     /// Returns the number of readable bytes currently buffered (`tail -% head`).
-    pub fun count(self) -> usize
+    pub fun count() -> usize
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
@@ -109,7 +109,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     }
 
     /// Returns the number of free byte slots remaining before the ring is full.
-    pub fun available(self) -> usize
+    pub fun available() -> usize
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
@@ -132,7 +132,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     /// let read: usize = ring.pop(storage, mut dst, length: 3)
     /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count() == 0
     /// ```
-    pub fun push(mut self, mut buffer: Span<u8>, _ source: Span<u8>, length: usize) -> usize
+    pub mutating fun push(buffer: inout Span<u8>, _ source: Span<u8>, length: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
@@ -152,7 +152,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
     }
 
     /// Drains up to `length` bytes from `buffer[0..capacity)` into `destination[0..length)`. Returns number of bytes read.
-    pub fun pop(mut self, _ buffer: Span<u8>, mut destination: Span<u8>, length: usize) -> usize
+    pub mutating fun pop(_ buffer: Span<u8>, destination: inout Span<u8>, length: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
@@ -176,16 +176,16 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
     var backing = Span<u8>(capacity: 8)
     var ring = ByteRing(capacity: 8)
     let firstSource: Span<u8> = "ABCDEF"
-    let firstWritten: usize = ring.push(mut backing, firstSource, length: firstSource.count)
+    let firstWritten: usize = ring.push(inout backing, firstSource, length: firstSource.count)
 
     var firstOutput = Span<u8>(capacity: 4)
-    let firstRead: usize = ring.pop(backing, mut firstOutput, length: 4)
+    let firstRead: usize = ring.pop(backing, inout firstOutput, length: 4)
 
     let secondSource: Span<u8> = "abcde"
-    let secondWritten: usize = ring.push(mut backing, secondSource, length: secondSource.count)
+    let secondWritten: usize = ring.push(inout backing, secondSource, length: secondSource.count)
 
     var secondOutput = Span<u8>(capacity: 8)
-    let secondRead: usize = ring.pop(backing, mut secondOutput, length: 7)
+    let secondRead: usize = ring.pop(backing, inout secondOutput, length: 7)
     ring.reset()
 
     firstWritten == 6 && firstRead == 4 && firstOutput[0] == 65 && firstOutput[3] == 68

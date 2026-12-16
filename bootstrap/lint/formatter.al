@@ -8,7 +8,7 @@ use bootstrap.lint.style_directives
 /// Pure-`al` canonical source formatter (`AlFormatter`), unified with `AlStyleLinter` via shared `cfg: Span<u32>`.
 pub struct AlFormatter {
     /// Finds the index of the next `\n` (`10`) in `src[from..src.count)`, or `src.count` if none.
-    pub fun findLineEnd(_ src: Span<u8>, from lo: usize) -> usize
+    pub static fun findLineEnd(_ src: Span<u8>, from lo: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= src.count
@@ -20,27 +20,27 @@ pub struct AlFormatter {
     }
 
     /// Updates `state[0]` (`braceDepth`) and `state[1]` (`parenDepth`) across code range `src[lo..hi)`.
-    pub fun updateDepths(_ src: Span<u8>, from lo: usize, to hi: usize, mut state: Span<usize>)
+    pub static fun updateDepths(_ src: Span<u8>, from lo: usize, to hi: usize, state: inout Span<usize>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10
     } {
-        FormatSemi.updateDepths(src, from: lo, to: hi, mut state)
+        FormatSemi.updateDepths(src, from: lo, to: hi, inout state)
     }
 
-    private fun clampPos(_ v: usize) -> usize
+    private static fun clampPos(_ v: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result <= 500_000_000
     } { v <= 500_000_000 ? v : 500_000_000 }
 
-    private fun resolveIndentWidth(_ raw: u32) -> usize
+    private static fun resolveIndentWidth(_ raw: u32) -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result >= 1 && result <= 8
     } { (raw >= 1 && raw <= 8) ? (raw as usize) : 4 }
 
-    private fun computeLineSpaces(_ src: Span<u8>, from lo: usize, to hi: usize, _ state: Span<usize>, indentWidth: usize) -> usize
+    private static fun computeLineSpaces(_ src: Span<u8>, from lo: usize, to hi: usize, _ state: Span<usize>, indentWidth: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8
@@ -63,7 +63,7 @@ pub struct AlFormatter {
         spaces <= 256 ? spaces : 256
     }
 
-    private fun emitPendingBlanks(mut state: Span<usize>, maxBlanks: usize, noBraceBlanks: bool, startsClose: bool, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun emitPendingBlanks(state: inout Span<usize>, maxBlanks: usize, noBraceBlanks: bool, startsClose: bool, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires state.count >= 10 && startPos <= 500_000_000
@@ -75,11 +75,11 @@ pub struct AlFormatter {
         let cap: usize = maxBlanks <= 8 ? maxBlanks : 8
         let emitCnt: usize = pb <= cap ? pb : cap
         var pos: usize = startPos
-        for _k in 0..emitCnt { if pos <= 500_000_000 { pos = FormatHelpers.emitByte(mut out, at: pos, 10) } }
+        for _k in 0..emitCnt { if pos <= 500_000_000 { pos = FormatHelpers.emitByte(inout out, at: pos, 10) } }
         pos
     }
 
-    private fun trimCodeTrailingSemi(_ src: Span<u8>, from lo: usize, to hi: usize, stripSemi: bool) -> usize
+    private static fun trimCodeTrailingSemi(_ src: Span<u8>, from lo: usize, to hi: usize, stripSemi: bool) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -89,7 +89,7 @@ pub struct AlFormatter {
         FormatHelpers.trimEnd(src, from: lo, to: hi - 1)
     }
 
-    private fun flushImportsIfAny(_ src: Span<u8>, mut impStarts: Span<u32>, mut impEnds: Span<u32>, mut state: Span<usize>, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun flushImportsIfAny(_ src: Span<u8>, impStarts: inout Span<u32>, impEnds: inout Span<u32>, state: inout Span<usize>, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && impStarts.count >= 64 && impEnds.count >= 64 && state.count >= 10 && startPos <= 500_000_000
@@ -101,10 +101,10 @@ pub struct AlFormatter {
         state[6] = 1
         state[5] = 0
         let safeCnt: usize = cnt <= 64 ? cnt : 64
-        AlFormatter.clampPos(FormatHelpers.emitSortedImports(src, mut impStarts, mut impEnds, count: safeCnt, mut out, at: startPos))
+        AlFormatter.clampPos(FormatHelpers.emitSortedImports(src, inout impStarts, inout impEnds, count: safeCnt, inout out, at: startPos))
     }
 
-    private fun formatNormalLine(_ src: Span<u8>, from tLo: usize, to tHi: usize, mut state: Span<usize>, indentWidth: usize, flags: u32, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun formatNormalLine(_ src: Span<u8>, from tLo: usize, to tHi: usize, state: inout Span<usize>, indentWidth: usize, flags: u32, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
@@ -114,26 +114,26 @@ pub struct AlFormatter {
         let rawCodeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
         let baseFlags: u32 = ((flags & 64) != 0 ? 1 : 0) | ((flags & 128) != 0 ? 2 : 0)
         if (flags & 2) != 0 && FormatHelpers.lineHasSemicolon(src, from: tLo, to: rawCodeHi) {
-            return FormatSemi.emitSplitSemiLine(src, from: tLo, to: rawCodeHi, cmtAt: cmtAt, tHi: tHi, mut state, indentWidth: indentWidth, cFlags: baseFlags, mut out, at: startPos)
+            return FormatSemi.emitSplitSemiLine(src, from: tLo, to: rawCodeHi, cmtAt: cmtAt, tHi: tHi, inout state, indentWidth: indentWidth, cFlags: baseFlags, inout out, at: startPos)
         }
         let spaces: usize = AlFormatter.computeLineSpaces(src, from: tLo, to: tHi, state, indentWidth: indentWidth)
-        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitSpaces(mut out, at: startPos, count: spaces))
+        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitSpaces(inout out, at: startPos, count: spaces))
         let codeHi: usize = AlFormatter.trimCodeTrailingSemi(src, from: tLo, to: rawCodeHi, stripSemi: (flags & 2) != 0)
         let pDepthBits: u32 = ((state[1] <= 64 ? state[1] : 64) as u32) << 8
         let cFlags: u32 = baseFlags | pDepthBits
         if codeHi > tLo {
-            pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, mut out, at: pos, codeFlags: cFlags))
-            if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 32)) }
+            pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, inout out, at: pos, codeFlags: cFlags))
+            if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32)) }
         }
-        if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, mut out, at: pos)) }
-        pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 10))
-        AlFormatter.updateDepths(src, from: tLo, to: codeHi, mut state)
+        if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, inout out, at: pos)) }
+        pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
+        AlFormatter.updateDepths(src, from: tLo, to: codeHi, inout state)
         state[5] = (codeHi > tLo && src[codeHi - 1] == 123) ? 1 : 0
         state[6] = 1
         pos
     }
 
-    private fun isTopLevelImport(_ src: Span<u8>, from tLo: usize, to tHi: usize, _ state: Span<usize>, flags: u32) -> bool
+    private static fun isTopLevelImport(_ src: Span<u8>, from tLo: usize, to tHi: usize, _ state: Span<usize>, flags: u32) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10
@@ -142,95 +142,95 @@ pub struct AlFormatter {
         FormatHelpers.startsWithUse(src, from: tLo, to: tHi) && FormatHelpers.findLineComment(src, from: tLo, to: tHi) == tHi
     }
 
-    private fun emitVerbatimLine(_ src: Span<u8>, from lo: usize, to hi: usize, mut state: Span<usize>, isTriple: bool, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun emitVerbatimLine(_ src: Span<u8>, from lo: usize, to hi: usize, state: inout Span<usize>, isTriple: bool, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10 && startPos <= 500_000_000
         ensures  result <= 500_000_000
     } {
         let endIdx: usize = isTriple ? hi : FormatHelpers.trimEnd(src, from: lo, to: hi)
-        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: endIdx, mut out, at: startPos))
-        pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 10))
-        FormatHelpers.scanMultilineState(src, from: lo, to: endIdx, mut state, tqSlot: 2, bcSlot: 3)
+        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: endIdx, inout out, at: startPos))
+        pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
+        FormatHelpers.scanMultilineState(src, from: lo, to: endIdx, inout state, tqSlot: 2, bcSlot: 3)
         state[5] = 0
         state[6] = 1
         pos
     }
 
-    private fun emitIgnoredLine(_ src: Span<u8>, from lo: usize, to cleanHi: usize, tLo: usize, codeHi: usize, mut state: Span<usize>, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun emitIgnoredLine(_ src: Span<u8>, from lo: usize, to cleanHi: usize, tLo: usize, codeHi: usize, state: inout Span<usize>, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= tLo && tLo <= codeHi && codeHi <= cleanHi && cleanHi <= src.count && state.count >= 10 && startPos <= 500_000_000
     } {
-        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, mut state, tqSlot: 2, bcSlot: 3)
-        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: cleanHi, mut out, at: startPos))
-        pos = AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 10))
-        AlFormatter.updateDepths(src, from: tLo, to: codeHi, mut state)
+        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, inout state, tqSlot: 2, bcSlot: 3)
+        var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: cleanHi, inout out, at: startPos))
+        pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
+        AlFormatter.updateDepths(src, from: tLo, to: codeHi, inout state)
         state[5] = (codeHi > tLo && src[codeHi - 1] == 123) ? 1 : 0
         state[6] = 1
         pos
     }
 
-    private fun stepFormatDirectives(_ src: Span<u8>, tLo: usize, codeHi: usize, cmtAt: usize, tHi: usize, mut state: Span<usize>) -> u32
+    private static fun stepFormatDirectives(_ src: Span<u8>, tLo: usize, codeHi: usize, cmtAt: usize, tHi: usize, state: inout Span<usize>) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= cmtAt && cmtAt <= tHi && tHi <= src.count && state.count >= 10
     } {
-        AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, mut state, offset: 8)
+        AlStyleDirectives.parseAndStep(src, from: cmtAt, to: tHi, isTrailing: codeHi > tLo, inout state, offset: 8)
     }
 
-    private fun handleBlankLine(_ src: Span<u8>, mut impStarts: Span<u32>, mut impEnds: Span<u32>, mut state: Span<usize>, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun handleBlankLine(_ src: Span<u8>, impStarts: inout Span<u32>, impEnds: inout Span<u32>, state: inout Span<usize>, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && impStarts.count >= 64 && impEnds.count >= 64 && state.count >= 10 && startPos <= 500_000_000
     } {
-        let pos: usize = AlFormatter.flushImportsIfAny(src, mut impStarts, mut impEnds, mut state, mut out, at: startPos)
-        if (state[8] & 1) != 0 { return AlFormatter.clampPos(FormatHelpers.emitByte(mut out, at: pos, 10)) }
+        let pos: usize = AlFormatter.flushImportsIfAny(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos)
+        if (state[8] & 1) != 0 { return AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10)) }
         if state[6] != 0 && state[4] < 16 { state[4] = state[4] + 1 }
         pos
     }
 
-    private fun processLine(_ src: Span<u8>, from lo: usize, to hi: usize, mut state: Span<usize>, mut impStarts: Span<u32>, mut impEnds: Span<u32>, _ cfg: Span<u32>, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun processLine(_ src: Span<u8>, from lo: usize, to hi: usize, state: inout Span<usize>, impStarts: inout Span<u32>, impEnds: inout Span<u32>, _ cfg: Span<u32>, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10 && impStarts.count >= 64 && impEnds.count >= 64 && cfg.count >= 16 && startPos <= 500_000_000
     } {
         let cleanHi: usize = (hi > lo && src[hi - 1] == 13) ? hi - 1 : hi
         if state[2] != 0 || state[3] != 0 {
-            return AlFormatter.emitVerbatimLine(src, from: lo, to: cleanHi, mut state, isTriple: state[2] != 0, mut out, at: startPos)
+            return AlFormatter.emitVerbatimLine(src, from: lo, to: cleanHi, inout state, isTriple: state[2] != 0, inout out, at: startPos)
         }
         let tLo: usize = FormatHelpers.trimStart(src, from: lo, to: cleanHi)
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cleanHi)
-        if tLo >= tHi { return AlFormatter.handleBlankLine(src, mut impStarts, mut impEnds, mut state, mut out, at: startPos) }
+        if tLo >= tHi { return AlFormatter.handleBlankLine(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos) }
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
-        let effMask: u32 = AlFormatter.stepFormatDirectives(src, tLo: tLo, codeHi: codeHi, cmtAt: cmtAt, tHi: tHi, mut state)
+        let effMask: u32 = AlFormatter.stepFormatDirectives(src, tLo: tLo, codeHi: codeHi, cmtAt: cmtAt, tHi: tHi, inout state)
         let maxBlanks: usize = cfg[2] as usize
         let flags: u32 = cfg[9]
         if (effMask & 1) != 0 {
-            let p1: usize = AlFormatter.flushImportsIfAny(src, mut impStarts, mut impEnds, mut state, mut out, at: startPos)
-            let p2: usize = AlFormatter.clampPos(AlFormatter.emitPendingBlanks(mut state, maxBlanks: maxBlanks, noBraceBlanks: false, startsClose: false, mut out, at: p1))
-            return AlFormatter.emitIgnoredLine(src, from: lo, to: cleanHi, tLo: tLo, codeHi: codeHi, mut state, mut out, at: p2)
+            let p1: usize = AlFormatter.flushImportsIfAny(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos)
+            let p2: usize = AlFormatter.clampPos(AlFormatter.emitPendingBlanks(inout state, maxBlanks: maxBlanks, noBraceBlanks: false, startsClose: false, inout out, at: p1))
+            return AlFormatter.emitIgnoredLine(src, from: lo, to: cleanHi, tLo: tLo, codeHi: codeHi, inout state, inout out, at: p2)
         }
         if AlFormatter.isTopLevelImport(src, from: tLo, to: tHi, state, flags: flags) {
-            return AlFormatter.bufferTopLevelImport(src, from: tLo, to: tHi, maxBlanks: maxBlanks, flags: flags, mut state, mut impStarts, mut impEnds, mut out, at: startPos)
+            return AlFormatter.bufferTopLevelImport(src, from: tLo, to: tHi, maxBlanks: maxBlanks, flags: flags, inout state, inout impStarts, inout impEnds, inout out, at: startPos)
         }
-        let p1: usize = AlFormatter.flushImportsIfAny(src, mut impStarts, mut impEnds, mut state, mut out, at: startPos)
-        let p2: usize = AlFormatter.clampPos(AlFormatter.emitPendingBlanks(mut state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: src[tLo] == 125, mut out, at: p1))
-        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, mut state, tqSlot: 2, bcSlot: 3)
-        AlFormatter.formatNormalLine(src, from: tLo, to: tHi, mut state, indentWidth: AlFormatter.resolveIndentWidth(cfg[0]), flags: flags, mut out, at: p2)
+        let p1: usize = AlFormatter.flushImportsIfAny(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos)
+        let p2: usize = AlFormatter.clampPos(AlFormatter.emitPendingBlanks(inout state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: src[tLo] == 125, inout out, at: p1))
+        FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, inout state, tqSlot: 2, bcSlot: 3)
+        AlFormatter.formatNormalLine(src, from: tLo, to: tHi, inout state, indentWidth: AlFormatter.resolveIndentWidth(cfg[0]), flags: flags, inout out, at: p2)
     }
 
-    private fun bufferTopLevelImport(
+    private static fun bufferTopLevelImport(
         _ src: Span<u8>, from tLo: usize, to tHi: usize, maxBlanks: usize, flags: u32,
-        mut state: Span<usize>, mut impStarts: Span<u32>, mut impEnds: Span<u32>, mut out: Span<u8>, at startPos: usize
+        state: inout Span<usize>, impStarts: inout Span<u32>, impEnds: inout Span<u32>, out: inout Span<u8>, at startPos: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10 && impStarts.count >= 64 && impEnds.count >= 64 && startPos <= 500_000_000
     } {
         var p: usize = startPos
-        if state[7] == 0 { p = AlFormatter.emitPendingBlanks(mut state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: false, mut out, at: p) }
+        if state[7] == 0 { p = AlFormatter.emitPendingBlanks(inout state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: false, inout out, at: p) }
         let idx: usize = state[7]
         if idx < 64 {
             impStarts[idx] = tLo as u32
@@ -242,7 +242,7 @@ pub struct AlFormatter {
 
     /// Formats `.al` source bytes `src` into `out` according to `cfg[0..16)`, returning formatted byte length.
     /// Respects unified `// style:[ignore|disable|enable]:[this|next|file] [lint|format]? [rules]?` directives.
-    pub fun formatSource(_ src: Span<u8>, mut out: Span<u8>, _ cfg: Span<u32>) -> usize
+    pub static fun formatSource(_ src: Span<u8>, out: inout Span<u8>, _ cfg: Span<u32>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cfg.count >= 16
@@ -255,19 +255,19 @@ pub struct AlFormatter {
         var cur: usize = 0
         for cur < src.count invariant cur <= src.count && pos <= 500_000_000 limit src.count - cur {
             let lineEnd: usize = AlFormatter.findLineEnd(src, from: cur)
-            let np: usize = AlFormatter.processLine(src, from: cur, to: lineEnd, mut state, mut impStarts, mut impEnds, cfg, mut out, at: pos)
+            let np: usize = AlFormatter.processLine(src, from: cur, to: lineEnd, inout state, inout impStarts, inout impEnds, cfg, inout out, at: pos)
             pos = np <= 500_000_000 ? np : 500_000_000
             cur = lineEnd < src.count ? lineEnd + 1 : src.count
         }
-        AlFormatter.flushImportsIfAny(src, mut impStarts, mut impEnds, mut state, mut out, at: pos)
+        AlFormatter.flushImportsIfAny(src, inout impStarts, inout impEnds, inout state, inout out, at: pos)
     }
 }
 
 /// Top-level C-ABI bootstrap entry point for canonical pure-`al` source formatting.
-pub fun al_format_source(_ src: Span<u8>, mut out: Span<u8>, _ cfg: Span<u32>) -> usize
+pub fun al_format_source(_ src: Span<u8>, out: inout Span<u8>, _ cfg: Span<u32>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 200_000_000 && cfg.count >= 16
 } {
-    AlFormatter.formatSource(src, mut out, cfg)
+    AlFormatter.formatSource(src, inout out, cfg)
 }

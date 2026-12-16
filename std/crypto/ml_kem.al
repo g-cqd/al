@@ -6,7 +6,7 @@ pub struct MLKEM: Sendable {
     /// FIPS 203 prime modulus `q = 3329` (`13 * 2^8 + 1`).
     ///
     /// @req(FIPS-203)
-    pub fun modulusQ() -> u32
+    pub static fun modulusQ() -> u32
     spec {
         effects no_alloc, no_recursion
         ensures result == 3329
@@ -15,7 +15,7 @@ pub struct MLKEM: Sendable {
     /// FIPS 203 polynomial ring degree `n = 256`.
     ///
     /// @req(FIPS-203)
-    pub fun ringDegree() -> usize
+    pub static fun ringDegree() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 256
@@ -24,7 +24,7 @@ pub struct MLKEM: Sendable {
     /// Constant-time modular addition `(a + b) mod 3329` using branchless mask reduction.
     ///
     /// @req(FIPS-203)
-    pub fun addModuloQ(_ a: u32, _ b: u32) -> u32
+    pub static fun addModuloQ(_ a: u32, _ b: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
@@ -38,7 +38,7 @@ pub struct MLKEM: Sendable {
     /// Constant-time modular subtraction `(a - b) mod 3329` using branchless select.
     ///
     /// @req(FIPS-203)
-    pub fun subtractModuloQ(_ a: u32, _ b: u32) -> u32
+    pub static fun subtractModuloQ(_ a: u32, _ b: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
@@ -52,7 +52,7 @@ pub struct MLKEM: Sendable {
     /// Uses `t = ((x >> 8) * 20158) >> 18`, mathematically guaranteeing `0 <= x - t * 3329 <= 4032 < 2 * 3329`.
     ///
     /// @req(FIPS-203)
-    pub fun barrettReduce(_ x: u32) -> u32
+    pub static fun barrettReduce(_ x: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x < 11_082_241
@@ -67,7 +67,7 @@ pub struct MLKEM: Sendable {
     /// Constant-time modular multiplication `(a * b) mod 3329` via Barrett reduction (zero `udiv`).
     ///
     /// @req(FIPS-203)
-    pub fun multiplyModuloQ(_ a: u32, _ b: u32) -> u32
+    pub static fun multiplyModuloQ(_ a: u32, _ b: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
@@ -79,7 +79,7 @@ pub struct MLKEM: Sendable {
     /// Cooley-Tukey NTT butterfly upper output `(a + zeta * b) mod 3329`.
     ///
     /// @req(FIPS-203)
-    pub fun nttButterflyHigh(_ a: u32, _ b: u32, zeta: u32) -> u32
+    pub static fun nttButterflyHigh(_ a: u32, _ b: u32, zeta: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329 && zeta < 3329
@@ -92,7 +92,7 @@ pub struct MLKEM: Sendable {
     /// Cooley-Tukey NTT butterfly lower output `(a - zeta * b) mod 3329`.
     ///
     /// @req(FIPS-203)
-    pub fun nttButterflyLow(_ a: u32, _ b: u32, zeta: u32) -> u32
+    pub static fun nttButterflyLow(_ a: u32, _ b: u32, zeta: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329 && zeta < 3329
@@ -106,7 +106,7 @@ pub struct MLKEM: Sendable {
     /// without division (`1` iff `833 <= x <= 2496`).
     ///
     /// @req(FIPS-203)
-    pub fun compressBit(_ x: u32) -> u32
+    pub static fun compressBit(_ x: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x < 3329
@@ -120,7 +120,7 @@ pub struct MLKEM: Sendable {
     /// Coefficient-wise polynomial addition `out[i] = (a[i] + b[i]) mod 3329` over `Z_q[X]/(X^256 + 1)`.
     ///
     /// @req(FIPS-203)
-    pub fun polyAdd(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
+    pub static fun polyAdd(_ a: Span<u32>, _ b: Span<u32>, out: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
@@ -137,7 +137,7 @@ pub struct MLKEM: Sendable {
     /// Coefficient-wise polynomial subtraction `out[i] = (a[i] - b[i]) mod 3329` over `Z_q[X]/(X^256 + 1)`.
     ///
     /// @req(FIPS-203)
-    pub fun polySubtract(_ a: Span<u32>, _ b: Span<u32>, mut out: Span<u32>)
+    pub static fun polySubtract(_ a: Span<u32>, _ b: Span<u32>, out: inout Span<u32>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 256 && b.count >= 256 && out.count >= 256
@@ -167,8 +167,8 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
             pa[i] = ((i as u32) *% 13) % 3329
             pb[i] = ((i as u32) *% 29 +% 100) % 3329
         }
-        MLKEM.polyAdd(pa, pb, mut psum)
-        MLKEM.polySubtract(psum, pb, mut back)
+        MLKEM.polyAdd(pa, pb, inout psum)
+        MLKEM.polySubtract(psum, pb, inout back)
         var polyValid: bool = true
         for i in 0..256 {
             if back[i] != pa[i] { polyValid = false }

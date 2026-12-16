@@ -139,23 +139,23 @@ struct SlicesOperatorsVariadicsTests {
             mod test.seq_coll
             pub protocol IteratorProtocol {
                 associatedtype Element
-                fun next(mut self) -> Element?
+                mutating fun next() -> Element?
             }
             pub protocol Sequence {
                 associatedtype Element
                 associatedtype Iterator
-                fun makeIterator(self) -> Iterator
+                fun makeIterator() -> Iterator
             }
             pub protocol Collection {
                 associatedtype Element
-                fun count(self) -> usize
+                fun count() -> usize
                 subscript(self, _ idx: usize) -> Element
             }
             pub struct StepIter: IteratorProtocol {
                 type Element = u64
                 var cur: u64
                 let stop: u64
-                pub fun next(mut self) -> u64? {
+                pub mutating fun next() -> u64? {
                     if self.cur >= self.stop { return nil }
                     let v: u64 = self.cur
                     self.cur = self.cur +% 2
@@ -166,7 +166,7 @@ struct SlicesOperatorsVariadicsTests {
                 type Element = u64
                 type Iterator = StepIter
                 let upper: u64
-                pub fun makeIterator(self) -> StepIter { StepIter(cur: 0, stop: self.upper) }
+                pub fun makeIterator() -> StepIter { StepIter(cur: 0, stop: self.upper) }
             }
             pub struct Triple: Collection {
                 type Element = u64
@@ -342,31 +342,31 @@ struct ComptimeSliceRangeAndQFABVTests {
             pub protocol ExpressibleByArrayLiteral {
                 associatedtype ArrayLiteralElement
                 static fun empty() -> Self
-                fun append(mut self, _ element: ArrayLiteralElement)
+                mutating fun append(_ element: ArrayLiteralElement)
             }
             pub protocol ExpressibleByDictionaryLiteral {
                 associatedtype Key
                 associatedtype Value
                 static fun empty() -> Self
-                fun set(mut self, _ key: Key, _ value: Value)
+                mutating fun set(_ key: Key, _ value: Value)
             }
 
             pub struct Dist: ExpressibleByIntegerLiteral {
                 let meters: i64
-                pub fun fromIntegerLiteral(_ value: i64) -> Dist { Dist(meters: value) }
+                pub static fun fromIntegerLiteral(_ value: i64) -> Dist { Dist(meters: value) }
             }
             pub struct Gain: ExpressibleByFloatLiteral {
                 let db: f64
-                pub fun fromFloatLiteral(_ value: f64) -> Gain { Gain(db: value) }
+                pub static fun fromFloatLiteral(_ value: f64) -> Gain { Gain(db: value) }
             }
             pub struct SwitchFlag: ExpressibleByBooleanLiteral {
                 let on: bool
-                pub fun fromBooleanLiteral(_ value: bool) -> SwitchFlag { SwitchFlag(on: value) }
+                pub static fun fromBooleanLiteral(_ value: bool) -> SwitchFlag { SwitchFlag(on: value) }
             }
             pub struct TwoCharTag: ExpressibleByStringLiteral {
                 let b0: u8
                 let b1: u8
-                pub fun fromStringLiteral(_ value: Str) -> TwoCharTag spec { effects unsafe } {
+                pub static fun fromStringLiteral(_ value: Str) -> TwoCharTag spec { effects unsafe } {
                     TwoCharTag(b0: UnsafeRawBuffer.stringByte(value, at: 0), b1: UnsafeRawBuffer.stringByte(value, at: 1))
                 }
             }
@@ -374,8 +374,8 @@ struct ComptimeSliceRangeAndQFABVTests {
                 type ArrayLiteralElement = u64
                 var total: u64
                 var cnt: usize
-                pub fun empty() -> SumBag { SumBag(total: 0, cnt: 0) }
-                pub fun append(mut self, _ element: u64) {
+                pub static fun empty() -> SumBag { SumBag(total: 0, cnt: 0) }
+                pub mutating fun append(_ element: u64) {
                     self.total = self.total +% element
                     self.cnt = self.cnt +% 1
                 }
@@ -385,8 +385,8 @@ struct ComptimeSliceRangeAndQFABVTests {
                 type Value = u64
                 var ksum: u64
                 var vsum: u64
-                pub fun empty() -> PairConfig { PairConfig(ksum: 0, vsum: 0) }
-                pub fun set(mut self, _ key: u64, _ value: u64) {
+                pub static fun empty() -> PairConfig { PairConfig(ksum: 0, vsum: 0) }
+                pub mutating fun set(_ key: u64, _ value: u64) {
                     self.ksum = self.ksum +% key
                     self.vsum = self.vsum +% value
                 }

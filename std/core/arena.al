@@ -29,7 +29,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// Rounds `words` up to an 8-word (64-byte cache-line) multiple without overflow.
-    pub fun alignWords(_ words: usize) -> usize
+    pub static fun alignWords(_ words: usize) -> usize
     spec {
         requires words <= 1_000_000_000
         ensures  result >= words
@@ -39,7 +39,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// Remaining unallocated words in `[0, capacity_words]`.
-    pub fun remainingWords(_ capacity: usize, used: usize) -> usize
+    pub static fun remainingWords(_ capacity: usize, used: usize) -> usize
     spec {
         requires used <= capacity
         ensures  result == capacity - used
@@ -48,7 +48,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// Returns `true` when `words` fit inside `capacity` starting at `used`.
-    pub fun canAllocate(_ capacity: usize, used: usize, words: usize) -> bool
+    pub static fun canAllocate(_ capacity: usize, used: usize, words: usize) -> bool
     spec {
         requires used <= capacity
         ensures  result == (words <= capacity - used)
@@ -73,7 +73,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     /// let off1: usize = arena.alloc(words: 3)
     /// off0 == 0 && off1 == 8
     /// ```
-    pub fun alloc(mut self, words: usize) -> usize
+    pub mutating fun alloc(words: usize) -> usize
     spec {
         requires self.cursor <= self.capacityWords
         ensures  result <= self.capacityWords
@@ -87,12 +87,12 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// O(1) bulk arena reset without releasing backing pages.
-    pub fun reset(mut self) {
+    pub mutating fun reset() {
         self.cursor = 0
     }
 
     /// Exercises LIFO `defer` execution on both normal exit and early `return` with `Span<u64>(mmap:)`.
-    pub fun runScopedBump(earlyExit: bool, mut trace: Span<u64>) -> u64 {
+    pub static fun runScopedBump(earlyExit: bool, trace: inout Span<u64>) -> u64 {
         var backing = Span<u64>(mapped: 256)
         defer {
             trace[0] = trace[0] *% 10 +% 2
@@ -133,7 +133,7 @@ pub struct Rooted<T> {
     /// Reads the value carried by this [[Rooted]] handle.
     ///
     /// @returns Stored value `T`.
-    pub fun get(self) -> T
+    pub fun get() -> T
     spec { ensures result == self.value } {
         self.value
     }
@@ -156,8 +156,8 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
 
         var traceNorm: Span<u64> = [0]
         var traceEarly: Span<u64> = [0]
-        let sumNorm: u64 = BumpArena.runScopedBump(earlyExit: false, mut traceNorm)
-        let sumEarly: u64 = BumpArena.runScopedBump(earlyExit: true, mut traceEarly)
+        let sumNorm: u64 = BumpArena.runScopedBump(earlyExit: false, inout traceNorm)
+        let sumEarly: u64 = BumpArena.runScopedBump(earlyExit: true, inout traceEarly)
 
         o0 == 0 && o1 == 8 && o2 == 0 && rooted.get() == 777
             && sumNorm == 100 && traceNorm[0] == 12

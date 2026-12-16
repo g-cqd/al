@@ -47,7 +47,7 @@ pub struct NativeViewDescriptor: Sendable {
     pub let id: u32
 
     /// Creates a macOS/iOS Liquid Glass native view descriptor.
-    pub fun glassView(
+    pub static fun glassView(
         _ style: GlassStyle = .regular,
         cornerRadius: f32 = 18.0,
         toolkit: NativeToolkit = .appKit,
@@ -60,7 +60,7 @@ pub struct NativeViewDescriptor: Sendable {
     }
 
     /// Creates an `NSVisualEffectView` / `UIVisualEffectView` vibrancy descriptor.
-    pub fun materialView(
+    pub static fun materialView(
         _ style: MaterialStyle = .ultraThin,
         cornerRadius: f32 = 16.0,
         toolkit: NativeToolkit = .appKit,
@@ -110,7 +110,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Sets the initial default window content size in logical points.
-    pub fun defaultSize(self, width: f32, height: f32) -> WindowGroup {
+    pub fun defaultSize(width: f32, height: f32) -> WindowGroup {
         let w: f32 = FloatMath.clamp(FloatMath.sanitize(width, fallback: 800.0), lower: 240.0, upper: 8192.0)
         let h: f32 = FloatMath.clamp(FloatMath.sanitize(height, fallback: 540.0), lower: 160.0, upper: 8192.0)
         WindowGroup(
@@ -121,7 +121,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Sets the strongly-typed `WindowChromeStyle` (`.automatic`, `.titleBar`, `.hiddenTitleBar`, `.hudPanel`).
-    pub fun windowStyle(self, _ chrome: WindowChromeStyle) -> WindowGroup {
+    pub fun windowStyle(_ chrome: WindowChromeStyle) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: chrome,
             renderer: self.renderer, windowStyle: self.windowStyle, font: self.font,
@@ -130,7 +130,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Sets a native system vibrancy material backdrop (`.ultraThin` .. `.ultraThick`, `.sidebar`, `.hud`).
-    pub fun material(self, _ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowGroup {
+    pub fun material(_ style: MaterialStyle, tintRGBA: u32 = 0) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: PlatformKit.windowStyleFromMaterial(style, tintRGBA: tintRGBA),
@@ -139,7 +139,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Sets a macOS 26 / iOS 26 Liquid Glass backdrop (`.regular` or `.clear`) with automatic vibrancy fallback.
-    pub fun liquidGlass(self, _ style: GlassStyle = .regular, tintRGBA: u32 = 0) -> WindowGroup {
+    pub fun liquidGlass(_ style: GlassStyle = .regular, tintRGBA: u32 = 0) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: PlatformKit.windowStyleFromGlass(style, tintRGBA: tintRGBA),
@@ -148,7 +148,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Selects the rendering backend (`.metalGPU`, `.cpuSoftware`, or `.hybridAdaptive`).
-    pub fun renderer(self, _ mode: RendererMode) -> WindowGroup {
+    pub fun renderer(_ mode: RendererMode) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: mode, windowStyle: self.windowStyle, font: self.font,
@@ -157,7 +157,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Sets the preferred `ColorScheme` (`.light` or `.dark`).
-    pub fun colorScheme(self, _ scheme: ColorScheme) -> WindowGroup {
+    pub fun colorScheme(_ scheme: ColorScheme) -> WindowGroup {
         WindowGroup(
             width: self.width, height: self.height, chrome: self.chrome,
             renderer: self.renderer, windowStyle: self.windowStyle, font: self.font,
@@ -167,7 +167,7 @@ pub struct WindowGroup: Sendable {
 
     /// Compiles this strongly-typed `WindowGroup` into a concrete `WindowSpec` for `UIApp`,
     /// forwarding `chrome` + `resizable` into exact platform masks and honoring `reduceTransparency`.
-    pub fun toWindowSpec(self, environment: UIEnvironment = UIEnvironment.desktopDark()) -> WindowSpec {
+    pub fun toWindowSpec(environment: UIEnvironment = UIEnvironment.desktopDark()) -> WindowSpec {
         let effectiveStyle: WindowStyle = environment.reduceTransparency
         ? WindowStyle.opaque(backgroundRGBA: self.windowStyle.tintRGBA == 0 ? 0x1013_1CFF : self.windowStyle.tintRGBA)
         : self.windowStyle
@@ -187,7 +187,7 @@ pub struct WindowGroup: Sendable {
     }
 
     /// Launches the declarative native window (installing the native macOS menu bar & querying live display/accessibility).
-    pub fun run(self, title: Str, _ body: () -> void) -> i32
+    pub fun run(title: Str, _ body: () -> void) -> i32
     spec { effects io<window> } {
         let _menu: bool = MenuBar.installAppKitMainMenu(appName: title)
         let env: UIEnvironment = NativeKit.readLiveEnvironment(colorScheme: self.colorScheme)
@@ -196,7 +196,6 @@ pub struct WindowGroup: Sendable {
 
     /// Launches the declarative native window with custom keyboard & animation tick callbacks.
     pub fun runInteractive(
-        self,
         title: Str,
         onKey: (u32, u32) -> bool,
         onTick: (f32) -> bool,

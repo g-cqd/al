@@ -21,7 +21,7 @@ pub struct HTTP3FrameType: Sendable {
     pub static let maximumPushIdentifier: u64 = 13
 
     /// RFC 9114 §7.2.8 GREASE / reserved frame type predicate (`0x1f * N + 0x21`).
-    pub fun isGREASE(_ ft: u64) -> bool
+    pub static fun isGREASE(_ ft: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (ft >= 33 && ((ft -% 33) % 31) == 0)
@@ -45,20 +45,20 @@ pub struct HTTP3FrameHeader: Sendable {
 /// RFC 9114 HTTP/3 varint frame codec & RFC 9204 QPACK stream caps (`proven`, `no_alloc`, `no_recursion`).
 pub struct HTTP3Codec: Sendable {
     /// Encodes one HTTP/3 frame header (`varint(type) || varint(len)`) into `out[off..)`.
-    pub fun encodeFrameHeader(mut out: Span<u8>, at offset: usize, frameType: u64, payloadLength: u64) -> usize
+    pub static fun encodeFrameHeader(out: inout Span<u8>, at offset: usize, frameType: u64, payloadLength: u64) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 999_992 && offset + 16 <= out.count
         requires frameType <= 4_611_686_018_427_387_903 && payloadLength <= 4_611_686_018_427_387_903
         ensures  result >= 2 && result <= 16
     } {
-        let n1: usize = QUICWire.encodeVariableInteger(mut out, at: offset, frameType)
-        let n2: usize = QUICWire.encodeVariableInteger(mut out, at: offset + n1, payloadLength)
+        let n1: usize = QUICWire.encodeVariableInteger(inout out, at: offset, frameType)
+        let n2: usize = QUICWire.encodeVariableInteger(inout out, at: offset + n1, payloadLength)
         n1 + n2
     }
 
     /// Decodes one HTTP/3 frame header from `buf[off..lim)`.
-    pub fun decodeFrameHeader(_ buffer: Span<u8>, at offset: usize, limit: usize) -> HTTP3FrameHeader
+    pub static fun decodeFrameHeader(_ buffer: Span<u8>, at offset: usize, limit: usize) -> HTTP3FrameHeader
     spec {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
@@ -75,7 +75,7 @@ pub struct HTTP3Codec: Sendable {
     }
 
     /// RFC 9204 §2.1.2 QPACK blocked-stream admission guard (`blocked + 1 <= max_blocked_streams`).
-    pub fun canBlockStream(currentBlocked: u32, maximumBlocked: u32) -> bool
+    pub static fun canBlockStream(currentBlocked: u32, maximumBlocked: u32) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (currentBlocked < maximumBlocked)
@@ -86,7 +86,7 @@ pub struct HTTP3Codec: Sendable {
 
 test "H3Codec frame header round-trips, detects RFC 9114 GREASE frames & enforces QPACK blocked-stream cap" {
     var b = Span<u8>(capacity: 32)
-    let w: usize = HTTP3Codec.encodeFrameHeader(mut b, at: 0, frameType: HTTP3FrameType.headers, payloadLength: 2048)
+    let w: usize = HTTP3Codec.encodeFrameHeader(inout b, at: 0, frameType: HTTP3FrameType.headers, payloadLength: 2048)
     let d: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(b, at: 0, limit: w)
 
     let headerValid: bool = w == 3 && d.ok && d.frameType == HTTP3FrameType.headers && d.payloadLength == 2048 && d.headerBytes == 3

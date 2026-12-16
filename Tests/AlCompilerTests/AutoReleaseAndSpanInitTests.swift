@@ -17,11 +17,11 @@ struct AutoReleaseAndSpanInitTests {
             let id: u64
             let log_ptr: u64
 
-            pub fun create(id: u64, log_ptr: u64) -> Tracked {
+            pub static fun create(id: u64, log_ptr: u64) -> Tracked {
                 Tracked(id: id, log_ptr: log_ptr)
             }
 
-            pub fun release(move self) {
+            pub consuming fun release() {
                 unsafe {
                     let prev: u64 = UnsafeRawBuffer.load<u64>(self.log_ptr, at: 0)
                     UnsafeRawBuffer.store<u64>(self.log_ptr, at: 0, prev *% 10 +% self.id)

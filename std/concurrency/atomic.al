@@ -10,7 +10,7 @@ pub enum MemoryOrder: u8 {
     case sequentialConsistent = 4
 
     /// Returns `true` when `order` guarantees acquire visibility for subsequent reads.
-    pub fun hasAcquire(_ order: u8) -> bool
+    pub static fun hasAcquire(_ order: u8) -> bool
     spec {
         requires order <= 4
         ensures  result == (order == 1 || order == 3 || order == 4)
@@ -19,7 +19,7 @@ pub enum MemoryOrder: u8 {
     }
 
     /// Returns `true` when `order` guarantees release visibility for prior writes.
-    pub fun hasRelease(_ order: u8) -> bool
+    pub static fun hasRelease(_ order: u8) -> bool
     spec {
         requires order <= 4
         ensures  result == (order == 2 || order == 3 || order == 4)
@@ -44,7 +44,7 @@ pub struct Atomic<T> {
     }
 
     /// Packs a 16-bit ABA generation counter and 16-bit slot index into one 32-bit atomic word.
-    pub fun packABA(_ gen: u16, index idx: u16) -> u32
+    pub static fun packABA(_ gen: u16, index idx: u16) -> u32
     spec {
         ensures ((result & 0xFFFF) as u16) == idx
         ensures (((result >> 16) & 0xFFFF) as u16) == gen
@@ -53,19 +53,19 @@ pub struct Atomic<T> {
     }
 
     /// Extracts the 16-bit slot index from a packed ABA atomic word.
-    pub fun unpackABAIndex(_ word: u32) -> u16
+    pub static fun unpackABAIndex(_ word: u32) -> u16
     spec { ensures result == ((word & 0xFFFF) as u16) } {
         (word & 0xFFFF) as u16
     }
 
     /// Extracts the 16-bit monotonic generation counter from a packed ABA atomic word.
-    pub fun unpackABAGeneration(_ word: u32) -> u16
+    pub static fun unpackABAGeneration(_ word: u32) -> u16
     spec { ensures result == (((word >> 16) & 0xFFFF) as u16) } {
         ((word >> 16) & 0xFFFF) as u16
     }
 
     /// Models an atomic compare-and-swap transition on a lock-free state word.
-    pub fun compareAndSwapStep(_ current: u32, expected: u32, desired: u32) -> u32
+    pub static fun compareAndSwapStep(_ current: u32, expected: u32, desired: u32) -> u32
     spec {
         ensures (current == expected) ==> (result == desired)
         ensures (current != expected) ==> (result == current)

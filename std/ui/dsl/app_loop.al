@@ -22,13 +22,13 @@ use al.std.ui.window.render_backend
 /// Event dispatch, focus/wheel routing, and RenderBox-style dirty-hash frame loops (`al.std.ui` internal).
 pub struct UIAppLoop: Sendable {
     /// Routes pointer hover (with hover-change coalescing), click/focus, and scroll-wheel events.
-    pub fun dispatchPointer(
+    pub static fun dispatchPointer(
         event: UIEvent,
         scene: UIScene,
-        mut hoveredID: u32,
-        mut pressedID: u32,
-        mut triggeredID: u32,
-        mut needsDraw: bool
+        hoveredID: inout u32,
+        pressedID: inout u32,
+        triggeredID: inout u32,
+        needsDraw: inout bool
     ) {
         if event.kind == EventKind.pointerMoved {
             let nextHover: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
@@ -58,11 +58,11 @@ pub struct UIAppLoop: Sendable {
     }
 
     /// Routes keystrokes to the focused `TextField` (or blurs on Esc) before falling through to `onKey`.
-    pub fun handleKeyEvent(
+    pub static fun handleKeyEvent(
         scene: UIScene,
         code: u32,
         mods: u32,
-        mut needsDraw: bool,
+        needsDraw: inout bool,
         onKey: (u32, u32) -> bool
     ) -> bool {
         needsDraw = true
@@ -85,14 +85,14 @@ pub struct UIAppLoop: Sendable {
     }
 
     /// Drains up to 32 queued OS events per tick without starving frame presentation.
-    pub fun drainEvents(
+    pub static fun drainEvents(
         _ surface: RenderSurface,
         _ scene: UIScene,
         firstEvent: UIEvent,
-        mut hoveredID: u32,
-        mut pressedID: u32,
-        mut triggeredID: u32,
-        mut needsDraw: bool,
+        hoveredID: inout u32,
+        pressedID: inout u32,
+        triggeredID: inout u32,
+        needsDraw: inout bool,
         onKey: (u32, u32) -> bool
     ) -> bool {
         var event: UIEvent = firstEvent
@@ -101,12 +101,12 @@ pub struct UIAppLoop: Sendable {
             if event.kind == EventKind.windowClosed { return false }
             if event.kind == EventKind.keyDown {
                 let keep: bool = UIAppLoop.handleKeyEvent(
-                    scene: scene, code: event.keyCode, mods: event.modifiers, mut needsDraw, onKey: onKey
+                    scene: scene, code: event.keyCode, mods: event.modifiers, inout needsDraw, onKey: onKey
                 )
                 if !keep { return false }
             } else {
                 UIAppLoop.dispatchPointer(
-                    event: event, scene: scene, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw
+                    event: event, scene: scene, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw
                 )
             }
             event = surface.pollEvent()
@@ -115,7 +115,7 @@ pub struct UIAppLoop: Sendable {
     }
 
     /// Evaluates, lays out, paints, syncs `atlas`, and presents on `surface` when dirty or resizing.
-    pub fun renderFrameWithAtlas(
+    pub static fun renderFrameWithAtlas(
         _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
@@ -123,8 +123,8 @@ pub struct UIAppLoop: Sendable {
         clearRGBA: u32,
         hoveredID: u32,
         pressedID: u32,
-        mut triggeredID: u32,
-        mut lastHash: u64,
+        triggeredID: inout u32,
+        lastHash: inout u64,
         synchronous: bool,
         _ body: () -> void
     ) {
@@ -149,15 +149,15 @@ pub struct UIAppLoop: Sendable {
     }
 
     /// Evaluates, lays out, paints, and presents using the built-in bitmap glyph atlas fallback.
-    pub fun renderFrameBitmap(
+    pub static fun renderFrameBitmap(
         _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
         clearRGBA: u32,
         hoveredID: u32,
         pressedID: u32,
-        mut triggeredID: u32,
-        mut lastHash: u64,
+        triggeredID: inout u32,
+        lastHash: inout u64,
         synchronous: bool,
         _ body: () -> void
     ) {
@@ -180,7 +180,7 @@ pub struct UIAppLoop: Sendable {
 
     /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas` on `RenderSurface`,
     /// honoring native display refresh rate (`120 Hz` ProMotion / `60 Hz`) via `FramePacer` (zero idle-resume dt spikes).
-    pub fun runWithAtlas(
+    pub static fun runWithAtlas(
         _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
@@ -205,11 +205,11 @@ pub struct UIAppLoop: Sendable {
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    mut triggeredID, mut lastHash, synchronous: true, body
+                    inout triggeredID, inout lastHash, synchronous: true, body
                 )
             }
             running = UIAppLoop.drainEvents(
-                surface, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
+                surface, scene, firstEvent: first, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw,
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
@@ -218,7 +218,7 @@ pub struct UIAppLoop: Sendable {
                 if !animating { pacer.enterIdle() }
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    mut triggeredID, mut lastHash, synchronous: false, body
+                    inout triggeredID, inout lastHash, synchronous: false, body
                 )
                 needsDraw = false
             }
@@ -227,7 +227,7 @@ pub struct UIAppLoop: Sendable {
     }
 
     /// Main event + tear-free live-resize loop when using the built-in bitmap glyph fallback (or CPU mode).
-    pub fun runBitmap(
+    pub static fun runBitmap(
         _ surface: RenderSurface,
         _ scene: UIScene,
         _ dl: DisplayList,
@@ -251,11 +251,11 @@ pub struct UIAppLoop: Sendable {
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    mut triggeredID, mut lastHash, synchronous: true, body
+                    inout triggeredID, inout lastHash, synchronous: true, body
                 )
             }
             running = UIAppLoop.drainEvents(
-                surface, scene, firstEvent: first, mut hoveredID, mut pressedID, mut triggeredID, mut needsDraw,
+                surface, scene, firstEvent: first, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw,
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
@@ -264,7 +264,7 @@ pub struct UIAppLoop: Sendable {
                 if !animating { pacer.enterIdle() }
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
-                    mut triggeredID, mut lastHash, synchronous: false, body
+                    inout triggeredID, inout lastHash, synchronous: false, body
                 )
                 needsDraw = false
             }

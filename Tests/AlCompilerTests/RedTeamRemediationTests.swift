@@ -14,7 +14,7 @@ struct RedTeamRemediationTests {
         let uafSrc = """
             mod probe.p21
             pub local struct View { pub var buf: Span<u8> }
-            pub fun poison(mut out: View) {
+            pub fun poison(out: inout View) {
                 var dead: Span<u8> = Span<u8>(stack: 4)
                 dead[0] = 77
                 out.buf = dead
@@ -48,8 +48,8 @@ struct RedTeamRemediationTests {
             mod probe.actor_sound
             pub actor Counter {
                 pub var total: i64
-                pub fun bump(mut self, _ n: i64) -> i64 { self.total += n; self.total }
-                pub fun read(self) -> i64 { self.total }
+                pub mutating fun bump(_ n: i64) -> i64 { self.total += n; self.total }
+                pub fun read() -> i64 { self.total }
             }
             """
         let checked = Checker.check(try Parser.parse(src))
@@ -288,8 +288,8 @@ struct RedTeamSecondOrderTests {
             mod probe.rt2
             use al.std.text.string
             pub local struct View { pub var buf: Span<u8> }
-            pub fun growIt(mut s: String) { s.append(33) }
-            pub fun poisonWhole(mut out: View) {
+            pub fun growIt(s: inout String) { s.append(33) }
+            pub fun poisonWhole(out: inout View) {
                 var dead: Span<u8> = Span<u8>(stack: 4)
                 out = View(buf: dead)
             }
@@ -310,7 +310,7 @@ struct RedTeamSecondOrderTests {
             pub fun mutArgBypass() -> u8 {
                 var s: String = "0123456789ABCDEF"
                 let v: Span<u8> = s.utf8
-                growIt(mut s)
+                growIt(inout s)
                 v[8]
             }
             pub fun fnParamMismatch() -> u64 {
@@ -411,7 +411,7 @@ struct RedTeamSecondOrderTests {
             pub local struct OuterView { pub var inner: InnerView }
             pub local struct TwoViews { pub let a: Span<u8>; pub let b: Span<u8> }
 
-            pub fun poisonNested(mut out: OuterView) {
+            pub fun poisonNested(out: inout OuterView) {
                 var dead: Span<u8> = Span<u8>(stack: 4)
                 out.inner = InnerView(buf: dead)
             }

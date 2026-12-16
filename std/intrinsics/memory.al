@@ -30,7 +30,7 @@ pub struct Span<T> {
 
     /// Allocates a zeroed heap span that the function releases manually with `deallocate()`; the checker rejects
     /// leaks, double frees, and uses after release.
-    pub native "intrinsic" fun allocate(count: usize) -> Span<T>
+    pub native "intrinsic" static fun allocate(count: usize) -> Span<T>
 
     /// Releases a heap span obtained from `Span<T>.allocate(count:)` in the same function.
     pub native "intrinsic" fun deallocate(self)
@@ -41,77 +41,77 @@ pub struct Span<T> {
 /// Calling `UnsafeRawBuffer` from a `safe` or `proven` user module requires `effects unsafe` or an `unsafe { ... }` block.
 pub struct UnsafeRawBuffer {
     /// Allocates `bytes` of zero-initialized heap memory and returns its raw address (`0` on failure).
-    pub native "intrinsic" fun alloc(bytes: u64) -> u64
+    pub native "intrinsic" static fun alloc(bytes: u64) -> u64
 
     /// Resizes a previously allocated raw buffer at `ptr` to `bytes`, returning the new address (`0` on failure).
-    pub native "intrinsic" fun realloc(_ ptr: u64, bytes: u64) -> u64
+    pub native "intrinsic" static fun realloc(_ ptr: u64, bytes: u64) -> u64
 
     /// Frees a raw heap buffer previously returned by `UnsafeRawBuffer.alloc` or `realloc`.
-    pub native "intrinsic" fun free(_ ptr: u64)
+    pub native "intrinsic" static fun free(_ ptr: u64)
 
     /// Loads one element of type `T` at element index `index` from raw pointer `ptr`.
-    pub native "intrinsic" fun load<T>(_ ptr: u64, at index: u64) -> T
+    pub native "intrinsic" static fun load<T>(_ ptr: u64, at index: u64) -> T
 
     /// Stores `value` of type `T` at element index `index` in raw pointer `ptr`.
-    pub native "intrinsic" fun store<T>(_ ptr: u64, at index: u64, _ value: T)
+    pub native "intrinsic" static fun store<T>(_ ptr: u64, at index: u64, _ value: T)
 
     /// Reads the byte at `index` from a `Str` literal view.
-    pub native "intrinsic" fun stringByte(_ s: Str, at index: u64) -> u8
+    pub native "intrinsic" static fun stringByte(_ s: Str, at index: u64) -> u8
 
     /// Returns the byte stride of type `T` in memory.
-    pub native "intrinsic" fun stride<T>() -> u64
+    pub native "intrinsic" static fun stride<T>() -> u64
 
     /// Loads a `u64` atomically with acquire ordering from an 8-byte aligned `Span<u64>` at `index`.
-    pub native "intrinsic" fun atomicLoad(_ buf: Span<u64>, at index: u64) -> u64
+    pub native "intrinsic" static fun atomicLoad(_ buf: Span<u64>, at index: u64) -> u64
 
     /// Stores `value` atomically with release ordering into an 8-byte aligned `Span<u64>` at `index`.
-    pub native "intrinsic" fun atomicStore(mut buf: Span<u64>, at index: u64, _ value: u64)
+    pub native "intrinsic" static fun atomicStore(buf: inout Span<u64>, at index: u64, _ value: u64)
 
     /// Loads 16 contiguous bytes as a `Simd16<u8>` vector from raw pointer `ptr` at byte offset `index`.
-    pub native "intrinsic" fun loadSIMD16(_ ptr: u64, at index: u64) -> Simd16<u8>
+    pub native "intrinsic" static fun loadSIMD16(_ ptr: u64, at index: u64) -> Simd16<u8>
 
     /// Returns the `index`-th C-ABI `argv` string from a `main(argc, argv)` vector.
-    pub native "intrinsic" fun argvAt(_ argv: Str, at index: u64) -> Str
+    pub native "intrinsic" static fun argvAt(_ argv: Str, at index: u64) -> Str
 
     /// Reinterprets a non-zero raw memory address as a `Str` pointer.
-    pub native "intrinsic" fun u64ToPointer(_ addr: u64) -> Str
+    pub native "intrinsic" static fun u64ToPointer(_ addr: u64) -> Str
 
     /// Returns the numeric address of a `Str` or pointer value as `u64`.
-    pub native "intrinsic" fun pointerToU64(_ s: Str) -> u64
+    pub native "intrinsic" static fun pointerToU64(_ s: Str) -> u64
 
     /// Wraps a raw pointer `ptr` and element `count` into a typed `Span<T>`.
-    pub native "intrinsic" fun makeSpan<T>(_ ptr: u64, count: usize) -> Span<T>
+    pub native "intrinsic" static fun makeSpan<T>(_ ptr: u64, count: usize) -> Span<T>
 
     /// Aborts execution immediately via `@llvm.trap()`.
-    pub native "intrinsic" fun trap()
+    pub native "intrinsic" static fun trap()
 
     /// Reads the per-thread `u64` thread-local storage slot.
-    pub native "intrinsic" fun tlsGet() -> u64
+    pub native "intrinsic" static fun tlsGet() -> u64
 
     /// Writes `value` into the per-thread `u64` thread-local storage slot.
-    pub native "intrinsic" fun tlsSet(_ value: u64)
+    pub native "intrinsic" static fun tlsSet(_ value: u64)
 
     /// Invokes a raw C function pointer `fnPtr` with 0 `u64` arguments.
-    pub native "intrinsic" fun call0(_ fnPtr: u64) -> u64
+    pub native "intrinsic" static fun call0(_ fnPtr: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 1 `u64` argument.
-    pub native "intrinsic" fun call1(_ fnPtr: u64, _ a0: u64) -> u64
+    pub native "intrinsic" static fun call1(_ fnPtr: u64, _ a0: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 2 `u64` arguments.
-    pub native "intrinsic" fun call2(_ fnPtr: u64, _ a0: u64, _ a1: u64) -> u64
+    pub native "intrinsic" static fun call2(_ fnPtr: u64, _ a0: u64, _ a1: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 3 `u64` arguments.
-    pub native "intrinsic" fun call3(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64) -> u64
+    pub native "intrinsic" static fun call3(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 4 `u64` arguments.
-    pub native "intrinsic" fun call4(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64) -> u64
+    pub native "intrinsic" static fun call4(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 5 `u64` arguments.
-    pub native "intrinsic" fun call5(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64, _ a4: u64) -> u64
+    pub native "intrinsic" static fun call5(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64, _ a4: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 6 `u64` arguments.
-    pub native "intrinsic" fun call6(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64, _ a4: u64, _ a5: u64) -> u64
+    pub native "intrinsic" static fun call6(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64, _ a4: u64, _ a5: u64) -> u64
 
     /// Invokes a raw C function pointer `fnPtr` with 7 `u64` arguments.
-    pub native "intrinsic" fun call7(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64, _ a4: u64, _ a5: u64, _ a6: u64) -> u64
+    pub native "intrinsic" static fun call7(_ fnPtr: u64, _ a0: u64, _ a1: u64, _ a2: u64, _ a3: u64, _ a4: u64, _ a5: u64, _ a6: u64) -> u64
 }

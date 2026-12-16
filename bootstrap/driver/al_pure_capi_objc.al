@@ -10,36 +10,36 @@ native fun dlopen(_ path: Str, _ mode: i32) -> Str
 
 /// Lazily generates exact AAPCS64 `objc_msgSend` / Metal / HFA LLVM IR helpers via libLLVM C-API.
 pub struct PureCapiObjC {
-    private fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
-    private fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
-    private fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
-    private fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
-    private fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
-    private fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) } }
+    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
+    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
+    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
+    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
+    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
+    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) } }
 
-    private fun ensureExt(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
+    private static fun ensureExt(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
         let ex: u64 = PureCapiObjC.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) })
         ex != 0 ? ex : PureCapiObjC.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) }, fty)
     }
 
-    private fun ensureMsgSend(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
+    private static fun ensureMsgSend(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps: Span<u64> = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "objc_msgSend", fty: PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 1))
     }
 
-    private fun ensureSelReg(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
+    private static fun ensureSelReg(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps: Span<u64> = Span<u64>(stack: 1)
         ps[0] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "sel_registerName", fty: PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
     }
-    private fun ensureGetClass(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
+    private static fun ensureGetClass(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
         var ps: Span<u64> = Span<u64>(stack: 1)
         ps[0] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "objc_getClass", fty: PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
     }
-    private fun strConst(_ api: Span<u64>, _ ct: Span<u64>, _ gname: Str, _ text: Str, len: u64) -> u64 {
+    private static fun strConst(_ api: Span<u64>, _ ct: Span<u64>, _ gname: Str, _ text: Str, len: u64) -> u64 {
         let ex: u64 = PureCapiObjC.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(gname) })
         if ex != 0 { return ex }
         let cstr: u64 = PureCapiObjC.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(text) }, len, 0)
@@ -50,14 +50,14 @@ pub struct PureCapiObjC {
         g
     }
 
-    private fun startFn(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, fty: u64) -> u64 {
+    private static fun startFn(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, fty: u64) -> u64 {
         let f: u64 = PureCapiObjC.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) }, fty)
         let _l: u64 = PureCapiObjC.c2(api[6], f, 8)
         let _a: u64 = PureCapiObjC.c3(api[9], f, 0xFFFF_FFFF, ct[16])
         let _p: u64 = PureCapiObjC.c2(api[3], ob, PureCapiObjC.c3(api[4], ct[17], f, unsafe { UnsafeRawBuffer.pointerToU64("entry") }))
         f
     }
-    private fun buildSel(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, selStrPtr: u64) -> u64 {
+    private static fun buildSel(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, selStrPtr: u64) -> u64 {
         var p1: Span<u64> = Span<u64>(stack: 1)
         p1[0] = ct[6]
         let sTy: u64 = PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(p1.ptr) }, 1, 0)
@@ -67,7 +67,7 @@ pub struct PureCapiObjC {
         PureCapiObjC.c6(api[57], ob, sTy, sFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, unsafe { UnsafeRawBuffer.pointerToU64("") })
     }
 
-    private fun defCore(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
+    private static fun defCore(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
@@ -119,7 +119,7 @@ pub struct PureCapiObjC {
         0
     }
 
-    private fun defMsgSend(
+    private static fun defMsgSend(
         _ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, nExtra: usize, isFloat: bool, retMode: u32
     ) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
@@ -147,7 +147,7 @@ pub struct PureCapiObjC {
         f
     }
 
-    private fun defHfaOut(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, lanes: usize) -> u64 {
+    private static fun defHfaOut(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, lanes: usize) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
@@ -178,7 +178,7 @@ pub struct PureCapiObjC {
         f
     }
 
-    private fun defMsgRect3(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
+    private static fun defMsgRect3(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 10)
         var cp: Span<u64> = Span<u64>(stack: 10)
@@ -201,7 +201,7 @@ pub struct PureCapiObjC {
         f
     }
 
-    private fun storeMtlSize(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, x: u64, y: u64) -> u64 {
+    private static fun storeMtlSize(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, x: u64, y: u64) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let buf: u64 = PureCapiObjC.c3(api[31], ob, PureCapiObjC.c2(api[23], ct[5], 3), em)
         let _a: u64 = PureCapiObjC.c2(api[68], buf, 8)
@@ -214,7 +214,7 @@ pub struct PureCapiObjC {
         buf
     }
 
-    private fun defMetalDispatch(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, is2D: bool) -> u64 {
+    private static fun defMetalDispatch(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, is2D: bool) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let nArgs: u64 = is2D ? 5 : 3
         var ps: Span<u64> = Span<u64>(stack: 6)
@@ -235,7 +235,7 @@ pub struct PureCapiObjC {
         f
     }
 
-    private fun defMetalMisc(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
+    private static fun defMetalMisc(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 6)
         var cp: Span<u64> = Span<u64>(stack: 6)
@@ -305,7 +305,7 @@ pub struct PureCapiObjC {
         0
     }
 
-    private fun dispatchMsgName(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
+    private static fun dispatchMsgName(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         if PureFS.strEquals(name, "ObjC__msg0") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: false, retMode: 2) }
         if PureFS.strEquals(name, "ObjC__msg1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: false, retMode: 2) }
         if PureFS.strEquals(name, "ObjC__msg2") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: false, retMode: 2) }
@@ -318,7 +318,7 @@ pub struct PureCapiObjC {
         0
     }
 
-    private fun dispatchFpAndMetal(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
+    private static fun dispatchFpAndMetal(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         if PureFS.strEquals(name, "ObjC__msgFloat0") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: true, retMode: 1) }
         if PureFS.strEquals(name, "ObjC__msgWithFloat1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: true, retMode: 2) }
         if PureFS.strEquals(name, "ObjC__voidFloat1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: true, retMode: 0) }
@@ -333,7 +333,7 @@ pub struct PureCapiObjC {
     }
 
     /// Defines an `ObjC__*` runtime helper on demand in `ct[18]` using an isolated builder, returning its `LLVMValueRef` (or `0`).
-    pub fun defineHelper(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str) -> u64 {
+    pub static fun defineHelper(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str) -> u64 {
         let _fnd: Str = dlopen("/System/Library/Frameworks/Foundation.framework/Foundation", 9)
         let _mtl: Str = dlopen("/System/Library/Frameworks/Metal.framework/Metal", 9)
         let ob: u64 = PureCapiObjC.c1(api[1], ct[17])

@@ -10,7 +10,7 @@ use al.std.crypto.constant_time
 
 /// RFC 7748 X25519 scalar multiplication & key agreement (`proven`, `constant_time`, `no_alloc`, `no_recursion`).
 pub struct X25519: Sendable {
-    private fun mask51() -> u64 spec {
+    private static fun mask51() -> u64 spec {
         effects constant_time, no_alloc, no_recursion
         ensures result == 0x7FFFF_FFFFFFFF
     } {
@@ -18,7 +18,7 @@ pub struct X25519: Sendable {
     }
 
     /// Loads 32 little-endian bytes (`u`-coordinate, clearing MSB bit 255 per RFC 7748 §5) into 5 × 51-bit limbs.
-    private fun loadLE64(_ b: Span<u8>, at off: usize) -> u64
+    private static fun loadLE64(_ b: Span<u8>, at off: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 24 && off + 8 <= b.count
@@ -28,7 +28,7 @@ pub struct X25519: Sendable {
         lo | hi
     }
 
-    private fun storeLE64(mut out: Span<u8>, at off: usize, _ v: u64)
+    private static fun storeLE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 24 && off + 8 <= out.count
@@ -36,7 +36,7 @@ pub struct X25519: Sendable {
         for i in 0..8 { out[off + i] = ((v >> ((i *% 8) as u64)) & 0xFF) as u8 }
     }
 
-    private fun decodeU(_ src: Span<u8>, mut dst: Span<u64>)
+    private static fun decodeU(_ src: Span<u8>, dst: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires src.count >= 32 && dst.count >= 5
@@ -54,7 +54,7 @@ pub struct X25519: Sendable {
     }
 
     /// Fully reduces a 5 × 51-bit field element modulo `p = 2^255 - 19` in constant time and writes 32 LE bytes.
-    private fun encodeField(_ src: Span<u64>, mut out: Span<u8>)
+    private static fun encodeField(_ src: Span<u64>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires src.count >= 5 && out.count >= 32
@@ -103,14 +103,14 @@ pub struct X25519: Sendable {
         h3 = h3 & m
         h4 = h4 +% c
         h4 = h4 & m
-        X25519.storeLE64(mut out, at: 0, h0 | (h1 << 51))
-        X25519.storeLE64(mut out, at: 8, (h1 >> 13) | (h2 << 38))
-        X25519.storeLE64(mut out, at: 16, (h2 >> 26) | (h3 << 25))
-        X25519.storeLE64(mut out, at: 24, (h3 >> 39) | (h4 << 12))
+        X25519.storeLE64(inout out, at: 0, h0 | (h1 << 51))
+        X25519.storeLE64(inout out, at: 8, (h1 >> 13) | (h2 << 38))
+        X25519.storeLE64(inout out, at: 16, (h2 >> 26) | (h3 << 25))
+        X25519.storeLE64(inout out, at: 24, (h3 >> 39) | (h4 << 12))
     }
 
     /// Constant-time `feAdd(a, b)` unrolled over 5 limbs (zero loop-variable `csdb` barriers!).
-    private fun feAdd(_ a: Span<u64>, _ b: Span<u64>, mut out: Span<u64>)
+    private static fun feAdd(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
@@ -123,7 +123,7 @@ pub struct X25519: Sendable {
     }
 
     /// Constant-time field subtraction `(a - b) mod p` adding `2*p` bias (`2 * (2^51 - 1)` per limb, `- 38` on limb 0).
-    private fun feSub(_ a: Span<u64>, _ b: Span<u64>, mut out: Span<u64>)
+    private static fun feSub(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
@@ -140,7 +140,7 @@ pub struct X25519: Sendable {
     /// Constant-time `feMul(a, b) = (a * b) mod (2^255 - 19)` via exact 64x64->128 `u128` products.
     /// Pre-multiplies `b1..b4` by 19 in `u64` (limbs < 2^52 so `b_i * 19 < 2^57`, zero overflow!) so
     /// LLVM lowers EVERY product directly to 1-cycle ARM64 `mul` + `umulh` instead of 128-bit software mul!
-    private fun feMul(_ a: Span<u64>, _ b: Span<u64>, mut out: Span<u64>)
+    private static fun feMul(_ a: Span<u64>, _ b: Span<u64>, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5 && out.count >= 5
@@ -185,7 +185,7 @@ pub struct X25519: Sendable {
         out[4] = r4 as u64
     }
 
-    private fun feMulA24(_ a: Span<u64>, mut out: Span<u64>)
+    private static fun feMulA24(_ a: Span<u64>, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && out.count >= 5
@@ -214,7 +214,7 @@ pub struct X25519: Sendable {
 
     /// Constant-time dedicated squaring `feSquare(a) = a^2 mod (2^255 - 19)`: only 15 `umulh` products instead of 25!
     /// All doubled / `*19` / `*38` factors are computed in `u64` (`< 2^59`) so every product is pure 64x64->128 `mul`+`umulh`!
-    private fun feSquare(_ a: Span<u64>, mut out: Span<u64>)
+    private static fun feSquare(_ a: Span<u64>, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && out.count >= 5
@@ -262,7 +262,7 @@ pub struct X25519: Sendable {
         out[4] = r4 as u64
     }
 
-    private fun feSquareN(_ a: Span<u64>, rounds: usize, mut out: Span<u64>)
+    private static fun feSquareN(_ a: Span<u64>, rounds: usize, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && out.count >= 5 && rounds >= 1 && rounds <= 128
@@ -275,7 +275,7 @@ pub struct X25519: Sendable {
         cur[3] = a[3]
         cur[4] = a[4]
         for _ in 0..rounds {
-            X25519.feSquare(cur, mut nxt)
+            X25519.feSquare(cur, inout nxt)
             cur[0] = nxt[0]
             cur[1] = nxt[1]
             cur[2] = nxt[2]
@@ -287,12 +287,12 @@ pub struct X25519: Sendable {
         out[2] = cur[2]
         out[3] = cur[3]
         out[4] = cur[4]
-        ConstantTime.wipe(mut cur)
-        ConstantTime.wipe(mut nxt)
+        ConstantTime.wipe(inout cur)
+        ConstantTime.wipe(inout nxt)
     }
 
     /// Constant-time modular inversion `z^(p - 2) = z^(2^255 - 21) mod p` via standard 254-sq + 11-mul addition chain.
-    private fun feInvert(_ z: Span<u64>, mut out: Span<u64>)
+    private static fun feInvert(_ z: Span<u64>, out: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires z.count >= 5 && out.count >= 5
@@ -308,42 +308,42 @@ pub struct X25519: Sendable {
         var z2p50 = Span<u64>(capacity: 5)
         var z2p100 = Span<u64>(capacity: 5)
 
-        X25519.feSquare(z, mut z2)
-        X25519.feSquareN(z2, rounds: 2, mut t0)
-        X25519.feMul(t0, z, mut z9)
-        X25519.feMul(z9, z2, mut z11)
-        X25519.feSquare(z11, mut t0)
-        X25519.feMul(t0, z9, mut z2p5)
-        X25519.feSquareN(z2p5, rounds: 5, mut t0)
-        X25519.feMul(t0, z2p5, mut z2p10)
-        X25519.feSquareN(z2p10, rounds: 10, mut t0)
-        X25519.feMul(t0, z2p10, mut z2p20)
-        X25519.feSquareN(z2p20, rounds: 20, mut t0)
-        X25519.feMul(t0, z2p20, mut t1)
-        X25519.feSquareN(t1, rounds: 10, mut t0)
-        X25519.feMul(t0, z2p10, mut z2p50)
-        X25519.feSquareN(z2p50, rounds: 50, mut t0)
-        X25519.feMul(t0, z2p50, mut z2p100)
-        X25519.feSquareN(z2p100, rounds: 100, mut t0)
-        X25519.feMul(t0, z2p100, mut t1)
-        X25519.feSquareN(t1, rounds: 50, mut t0)
-        X25519.feMul(t0, z2p50, mut t1)
-        X25519.feSquareN(t1, rounds: 5, mut t0)
-        X25519.feMul(t0, z11, mut out)
-        ConstantTime.wipe(mut z2)
-        ConstantTime.wipe(mut z9)
-        ConstantTime.wipe(mut z11)
-        ConstantTime.wipe(mut t0)
-        ConstantTime.wipe(mut t1)
-        ConstantTime.wipe(mut z2p5)
-        ConstantTime.wipe(mut z2p10)
-        ConstantTime.wipe(mut z2p20)
-        ConstantTime.wipe(mut z2p50)
-        ConstantTime.wipe(mut z2p100)
+        X25519.feSquare(z, inout z2)
+        X25519.feSquareN(z2, rounds: 2, inout t0)
+        X25519.feMul(t0, z, inout z9)
+        X25519.feMul(z9, z2, inout z11)
+        X25519.feSquare(z11, inout t0)
+        X25519.feMul(t0, z9, inout z2p5)
+        X25519.feSquareN(z2p5, rounds: 5, inout t0)
+        X25519.feMul(t0, z2p5, inout z2p10)
+        X25519.feSquareN(z2p10, rounds: 10, inout t0)
+        X25519.feMul(t0, z2p10, inout z2p20)
+        X25519.feSquareN(z2p20, rounds: 20, inout t0)
+        X25519.feMul(t0, z2p20, inout t1)
+        X25519.feSquareN(t1, rounds: 10, inout t0)
+        X25519.feMul(t0, z2p10, inout z2p50)
+        X25519.feSquareN(z2p50, rounds: 50, inout t0)
+        X25519.feMul(t0, z2p50, inout z2p100)
+        X25519.feSquareN(z2p100, rounds: 100, inout t0)
+        X25519.feMul(t0, z2p100, inout t1)
+        X25519.feSquareN(t1, rounds: 50, inout t0)
+        X25519.feMul(t0, z2p50, inout t1)
+        X25519.feSquareN(t1, rounds: 5, inout t0)
+        X25519.feMul(t0, z11, inout out)
+        ConstantTime.wipe(inout z2)
+        ConstantTime.wipe(inout z9)
+        ConstantTime.wipe(inout z11)
+        ConstantTime.wipe(inout t0)
+        ConstantTime.wipe(inout t1)
+        ConstantTime.wipe(inout z2p5)
+        ConstantTime.wipe(inout z2p10)
+        ConstantTime.wipe(inout z2p20)
+        ConstantTime.wipe(inout z2p50)
+        ConstantTime.wipe(inout z2p100)
     }
 
     /// Unrolled 5-limb constant-time `cswap` (zero dynamic-index `csdb` barriers!).
-    private fun cswap(swap: u64, mut a: Span<u64>, mut b: Span<u64>)
+    private static fun cswap(swap: u64, a: inout Span<u64>, b: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a.count >= 5 && b.count >= 5
@@ -366,7 +366,7 @@ pub struct X25519: Sendable {
         b[4] = b[4] ^ d4
     }
 
-    private fun ladderStep(_ x1: Span<u64>, mut x2: Span<u64>, mut z2: Span<u64>, mut x3: Span<u64>, mut z3: Span<u64>)
+    private static fun ladderStep(_ x1: Span<u64>, x2: inout Span<u64>, z2: inout Span<u64>, x3: inout Span<u64>, z3: inout Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x1.count >= 5 && x2.count >= 5 && z2.count >= 5 && x3.count >= 5 && z3.count >= 5
@@ -381,39 +381,39 @@ pub struct X25519: Sendable {
         var da = Span<u64>(capacity: 5)
         var cb = Span<u64>(capacity: 5)
         var tmp = Span<u64>(capacity: 5)
-        X25519.feAdd(x2, z2, mut a)
-        X25519.feSquare(a, mut aa)
-        X25519.feSub(x2, z2, mut b)
-        X25519.feSquare(b, mut bb)
-        X25519.feSub(aa, bb, mut e)
-        X25519.feAdd(x3, z3, mut c)
-        X25519.feSub(x3, z3, mut d)
-        X25519.feMul(d, a, mut da)
-        X25519.feMul(c, b, mut cb)
-        X25519.feAdd(da, cb, mut tmp)
-        X25519.feSquare(tmp, mut x3)
-        X25519.feSub(da, cb, mut tmp)
-        X25519.feSquare(tmp, mut d)
-        X25519.feMul(x1, d, mut z3)
-        X25519.feMul(aa, bb, mut x2)
-        X25519.feMulA24(e, mut tmp)
-        X25519.feAdd(aa, tmp, mut d)
-        X25519.feMul(e, d, mut z2)
-        ConstantTime.wipe(mut a)
-        ConstantTime.wipe(mut aa)
-        ConstantTime.wipe(mut b)
-        ConstantTime.wipe(mut bb)
-        ConstantTime.wipe(mut e)
-        ConstantTime.wipe(mut c)
-        ConstantTime.wipe(mut d)
-        ConstantTime.wipe(mut da)
-        ConstantTime.wipe(mut cb)
-        ConstantTime.wipe(mut tmp)
+        X25519.feAdd(x2, z2, inout a)
+        X25519.feSquare(a, inout aa)
+        X25519.feSub(x2, z2, inout b)
+        X25519.feSquare(b, inout bb)
+        X25519.feSub(aa, bb, inout e)
+        X25519.feAdd(x3, z3, inout c)
+        X25519.feSub(x3, z3, inout d)
+        X25519.feMul(d, a, inout da)
+        X25519.feMul(c, b, inout cb)
+        X25519.feAdd(da, cb, inout tmp)
+        X25519.feSquare(tmp, inout x3)
+        X25519.feSub(da, cb, inout tmp)
+        X25519.feSquare(tmp, inout d)
+        X25519.feMul(x1, d, inout z3)
+        X25519.feMul(aa, bb, inout x2)
+        X25519.feMulA24(e, inout tmp)
+        X25519.feAdd(aa, tmp, inout d)
+        X25519.feMul(e, d, inout z2)
+        ConstantTime.wipe(inout a)
+        ConstantTime.wipe(inout aa)
+        ConstantTime.wipe(inout b)
+        ConstantTime.wipe(inout bb)
+        ConstantTime.wipe(inout e)
+        ConstantTime.wipe(inout c)
+        ConstantTime.wipe(inout d)
+        ConstantTime.wipe(inout da)
+        ConstantTime.wipe(inout cb)
+        ConstantTime.wipe(inout tmp)
     }
 
     /// Computes RFC 7748 X25519 scalar multiplication `out32 = X25519(scalar32, uCoord32)`.
     /// Returns `true` if the resulting 32-byte shared secret is non-zero (rejecting low-order points per RFC 7748 §6.1).
-    pub fun scalarMult(_ scalar32: Span<u8>, _ uCoord32: Span<u8>, mut out32: Span<u8>) -> bool
+    pub static fun scalarMult(_ scalar32: Span<u8>, _ uCoord32: Span<u8>, out32: inout Span<u8>) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
         requires scalar32.count >= 32 && uCoord32.count >= 32 && out32.count >= 32
@@ -428,7 +428,7 @@ pub struct X25519: Sendable {
         let kw1: u64 = X25519.loadLE64(k, at: 8)
         let kw2: u64 = X25519.loadLE64(k, at: 16)
         let kw3: u64 = X25519.loadLE64(k, at: 24)
-        ConstantTime.wipe(mut k)
+        ConstantTime.wipe(inout k)
 
         var x1 = Span<u64>(capacity: 5)
         var x2 = Span<u64>(capacity: 5)
@@ -436,7 +436,7 @@ pub struct X25519: Sendable {
         var x3 = Span<u64>(capacity: 5)
         var z3 = Span<u64>(capacity: 5)
         var tmp = Span<u64>(capacity: 5)
-        X25519.decodeU(uCoord32, mut x1)
+        X25519.decodeU(uCoord32, inout x1)
         for i in 0..5 {
             x2[i] = 0
             z2[i] = 0
@@ -452,32 +452,32 @@ pub struct X25519: Sendable {
             let w: u64 = t >= 192 ? kw3 : (t >= 128 ? kw2 : (t >= 64 ? kw1 : kw0))
             let kt: u64 = (w >> ((t & 63) as u64)) & 1
             swap = swap ^ kt
-            X25519.cswap(swap, mut x2, mut x3)
-            X25519.cswap(swap, mut z2, mut z3)
+            X25519.cswap(swap, inout x2, inout x3)
+            X25519.cswap(swap, inout z2, inout z3)
             swap = kt
-            X25519.ladderStep(x1, mut x2, mut z2, mut x3, mut z3)
+            X25519.ladderStep(x1, inout x2, inout z2, inout x3, inout z3)
         }
-        X25519.cswap(swap, mut x2, mut x3)
-        X25519.cswap(swap, mut z2, mut z3)
+        X25519.cswap(swap, inout x2, inout x3)
+        X25519.cswap(swap, inout z2, inout z3)
 
         var z2Inv = Span<u64>(capacity: 5)
-        X25519.feInvert(z2, mut z2Inv)
-        X25519.feMul(x2, z2Inv, mut tmp)
-        X25519.encodeField(tmp, mut out32)
-        ConstantTime.wipe(mut x1)
-        ConstantTime.wipe(mut x2)
-        ConstantTime.wipe(mut z2)
-        ConstantTime.wipe(mut x3)
-        ConstantTime.wipe(mut z3)
-        ConstantTime.wipe(mut tmp)
-        ConstantTime.wipe(mut z2Inv)
+        X25519.feInvert(z2, inout z2Inv)
+        X25519.feMul(x2, z2Inv, inout tmp)
+        X25519.encodeField(tmp, inout out32)
+        ConstantTime.wipe(inout x1)
+        ConstantTime.wipe(inout x2)
+        ConstantTime.wipe(inout z2)
+        ConstantTime.wipe(inout x3)
+        ConstantTime.wipe(inout z3)
+        ConstantTime.wipe(inout tmp)
+        ConstantTime.wipe(inout z2Inv)
         var acc: u8 = 0
         for i in 0..32 { acc = acc | out32[i] }
         acc != 0
     }
 
     /// Computes the X25519 public key `pubOut32 = X25519(privateKey32, basepoint=9)`.
-    pub fun publicKey(_ privateKey32: Span<u8>, mut pubOut32: Span<u8>) -> bool
+    pub static fun publicKey(_ privateKey32: Span<u8>, pubOut32: inout Span<u8>) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
         requires privateKey32.count >= 32 && pubOut32.count >= 32
@@ -485,7 +485,7 @@ pub struct X25519: Sendable {
         var base = Span<u8>(capacity: 32)
         for i in 0..32 { base[i] = 0 }
         base[0] = 9
-        X25519.scalarMult(privateKey32, base, mut pubOut32)
+        X25519.scalarMult(privateKey32, base, inout pubOut32)
     }
 }
 
@@ -564,10 +564,10 @@ test "X25519 matches official RFC 7748 §6.1 Alice/Bob keypair & shared secret v
     var bobPub = Span<u8>(capacity: 32)
     var ssAlice = Span<u8>(capacity: 32)
     var ssBob = Span<u8>(capacity: 32)
-    let okA: bool = X25519.publicKey(alicePriv, mut alicePub)
-    let okB: bool = X25519.publicKey(bobPriv, mut bobPub)
-    let okSA: bool = X25519.scalarMult(alicePriv, bobPub, mut ssAlice)
-    let okSB: bool = X25519.scalarMult(bobPriv, alicePub, mut ssBob)
+    let okA: bool = X25519.publicKey(alicePriv, inout alicePub)
+    let okB: bool = X25519.publicKey(bobPriv, inout bobPub)
+    let okSA: bool = X25519.scalarMult(alicePriv, bobPub, inout ssAlice)
+    let okSB: bool = X25519.scalarMult(bobPriv, alicePub, inout ssBob)
 
     // Expected Alice pub: 8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a
     // Expected Bob pub:   de9edb7d7b7dc1b4d35b61c2ece435373f8343c85b78674dadfc7e146f882b4f
@@ -582,7 +582,7 @@ test "X25519 matches official RFC 7748 §6.1 Alice/Bob keypair & shared secret v
     var zeroPt = Span<u8>(capacity: 32)
     var badOut = Span<u8>(capacity: 32)
     for i in 0..32 { zeroPt[i] = 0 }
-    let lowOrderRejected: bool = !X25519.scalarMult(alicePriv, zeroPt, mut badOut)
+    let lowOrderRejected: bool = !X25519.scalarMult(alicePriv, zeroPt, inout badOut)
 
     okA && okB && okSA && okSB && alicePubOk && bobPubOk && sharedOk && lowOrderRejected
 }

@@ -43,10 +43,10 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     pub operator fun <(self, _ other: Nanoseconds) -> bool { self.rawNanoseconds < other.rawNanoseconds }
 
     /// Feeds `rawNanoseconds` into `hasher` (`Hashable`).
-    pub fun hash(self, into hasher: mut Hasher) { hasher.combine(self.rawNanoseconds) }
+    pub fun hash(into hasher: mut Hasher) { hasher.combine(self.rawNanoseconds) }
 
     /// Returns the monotonic epoch origin (`0` ns), satisfying the [[Instant]] protocol law.
-    pub fun zero() -> u64 { 0 }
+    pub static fun zero() -> u64 { 0 }
 }
 
 /// Extension adding millisecond conversion onto [[Nanoseconds]] — verified by FormalSAT.
@@ -55,7 +55,7 @@ extend Nanoseconds {
     ///
     /// @param ms Duration in milliseconds.
     /// @returns Equivalent duration in nanoseconds (`ms * 1_000_000`).
-    pub fun fromMilliseconds(_ ms: u64) -> u64
+    pub static fun fromMilliseconds(_ ms: u64) -> u64
     spec {
         requires ms <= 1_000_000_000
         ensures  result == ms * 1_000_000
@@ -67,7 +67,7 @@ extend Nanoseconds {
 /// Live monotonic OS clock seam (`SystemClock: ClockSource`).
 pub struct SystemClock: ClockSource, Sendable {
     /// Returns `false` because [[SystemClock]] tracks real monotonic OS wall time.
-    pub fun isDeterministic() -> bool
+    pub static fun isDeterministic() -> bool
     spec { ensures result == false } { false }
 }
 
@@ -76,7 +76,7 @@ pub struct Clock<T: Instant> {
     var nowNanoseconds: u64
 
     /// Advances a monotonic timestamp by `delta_ns` with saturating overflow protection.
-    pub fun advance(_ nowNanoseconds: u64, by deltaNanoseconds: u64) -> u64
+    pub static fun advance(_ nowNanoseconds: u64, by deltaNanoseconds: u64) -> u64
     spec {
         ensures result >= nowNanoseconds
     } {
@@ -84,7 +84,7 @@ pub struct Clock<T: Instant> {
     }
 
     /// Advances to `target_ns` if `target_ns > now_ns`; never rewinds time.
-    pub fun advanceTo(_ nowNanoseconds: u64, target targetNanoseconds: u64) -> u64
+    pub static fun advanceTo(_ nowNanoseconds: u64, target targetNanoseconds: u64) -> u64
     spec {
         ensures result >= nowNanoseconds
         ensures result >= targetNanoseconds
@@ -93,7 +93,7 @@ pub struct Clock<T: Instant> {
     }
 
     /// Returns `true` when `now_ns` has reached or passed `deadline_ns`.
-    pub fun deadlineReached(_ nowNanoseconds: u64, deadline deadlineNanoseconds: u64) -> bool
+    pub static fun deadlineReached(_ nowNanoseconds: u64, deadline deadlineNanoseconds: u64) -> bool
     spec {
         ensures result == (nowNanoseconds >= deadlineNanoseconds)
     } {
@@ -101,7 +101,7 @@ pub struct Clock<T: Instant> {
     }
 
     /// Returns remaining nanoseconds until `deadline_ns` (`0` if already expired).
-    pub fun remaining(_ nowNanoseconds: u64, until deadlineNanoseconds: u64) -> u64
+    pub static fun remaining(_ nowNanoseconds: u64, until deadlineNanoseconds: u64) -> u64
     spec {
         ensures (nowNanoseconds >= deadlineNanoseconds) ==> (result == 0)
         ensures (nowNanoseconds < deadlineNanoseconds) ==> (result == deadlineNanoseconds - nowNanoseconds)
@@ -119,11 +119,11 @@ pub struct TestClock: ControllableClock {
     var untrackedSleepers: usize
 
     /// Always returns `true` because [[TestClock]] advances virtual time only under explicit test control.
-    pub fun isDeterministic() -> bool
+    pub static fun isDeterministic() -> bool
     spec { ensures result == true } { true }
 
     /// Records a sleeper registration; untracked harness timeouts do not increment `registrations`.
-    pub fun noteRegistration(_ registrations: u64, counted: bool) -> u64
+    pub static fun noteRegistration(_ registrations: u64, counted: bool) -> u64
     spec {
         ensures result >= registrations
     } {
@@ -131,7 +131,7 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Returns counted sleepers currently parked (excluding untracked harness timers).
-    pub fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
+    pub static fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
     spec {
         requires untracked <= liveTotal
         ensures  result == liveTotal - untracked
@@ -140,7 +140,7 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Checks whether a live sleeper rendezvous (`wait_for_sleepers(at_least:)`) is satisfied.
-    pub fun rendezvousMet(_ liveSleepers: usize, atLeast target: usize) -> bool
+    pub static fun rendezvousMet(_ liveSleepers: usize, atLeast target: usize) -> bool
     spec {
         ensures result == (liveSleepers >= target)
     } {
@@ -148,7 +148,7 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Checks whether `count` new sleepers have registered since `mark`.
-    pub fun registrationsMet(_ current: u64, after mark: u64, count: u64) -> bool
+    pub static fun registrationsMet(_ current: u64, after mark: u64, count: u64) -> bool
     spec {
         requires mark <= current
         ensures  result == ((current - mark) >= count)
@@ -157,7 +157,7 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Advances `now_ns` to `max_deadline_ns` for `run_to_last_sleeper()`, never rewinding.
-    pub fun runToLastSleeper(_ nowNanoseconds: u64, furthestDeadlineNanoseconds: u64) -> u64
+    pub static fun runToLastSleeper(_ nowNanoseconds: u64, furthestDeadlineNanoseconds: u64) -> u64
     spec {
         ensures result >= nowNanoseconds
         ensures result >= furthestDeadlineNanoseconds
@@ -177,18 +177,18 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Instance method: returns the current virtual timestamp (`self.now_ns`).
-    pub fun now(self) -> u64
+    pub fun now() -> u64
     spec { ensures result == self.nowNanoseconds } { self.nowNanoseconds }
 
     /// Instance method: advances this clock in place by `delta_ns`.
-    pub fun advanceBy(mut self, _ deltaNanoseconds: u64) -> u64
+    pub mutating fun advanceBy(_ deltaNanoseconds: u64) -> u64
     spec { ensures result >= self.nowNanoseconds } {
         self.nowNanoseconds = Clock<Nanoseconds>.advance(self.nowNanoseconds, by: deltaNanoseconds)
         self.nowNanoseconds
     }
 
     /// Instance method: records a sleeper parking on this clock (`counted: false` for harness timers).
-    pub fun parkSleeper(mut self, counted: bool) -> u64
+    pub mutating fun parkSleeper(counted: bool) -> u64
     spec { ensures result >= self.registrations } {
         self.liveSleepers = self.liveSleepers +% 1
         if !counted {
@@ -199,7 +199,7 @@ pub struct TestClock: ControllableClock {
     }
 
     /// Instance method: returns the number of counted sleepers currently parked.
-    pub fun activeSleepers(self) -> usize
+    pub fun activeSleepers() -> usize
     spec {
         requires self.untrackedSleepers <= self.liveSleepers
         ensures  result == self.liveSleepers - self.untrackedSleepers

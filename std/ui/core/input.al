@@ -86,12 +86,12 @@ pub struct UIEvent: Sendable {
     pub let modifiers: u32
 
     /// Constructs an empty `EventKind.none` sentinel event.
-    pub fun none() -> UIEvent {
+    pub static fun none() -> UIEvent {
         UIEvent(kind: EventKind.none, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
     }
 
     /// Constructs a NaN-sanitized pointer event at `(x, y)` in top-left logical points.
-    pub fun pointer(_ kind: u32, x: f32, y: f32) -> UIEvent {
+    pub static fun pointer(_ kind: u32, x: f32, y: f32) -> UIEvent {
         UIEvent(
             kind: kind,
             x: FloatMath.sanitize(x, fallback: 0.0),
@@ -108,7 +108,7 @@ pub struct UIEvent: Sendable {
     /// let ev: UIEvent = UIEvent.fromAppKit(EventKind.pointerDown, x: 42.0, y: 100.0, windowHeight: 600.0)
     /// ev.kind == EventKind.pointerDown && ev.x == 42.0 && ev.y == 500.0
     /// ```
-    pub fun fromAppKit(_ kind: u32, x: f32, y: f32, windowHeight: f32) -> UIEvent {
+    pub static fun fromAppKit(_ kind: u32, x: f32, y: f32, windowHeight: f32) -> UIEvent {
         let safeX: f32 = FloatMath.sanitize(x, fallback: 0.0)
         let safeY: f32 = FloatMath.sanitize(y, fallback: 0.0)
         let safeHeight: f32 = FloatMath.max(FloatMath.sanitize(windowHeight, fallback: 0.0), 0.0)
@@ -116,12 +116,12 @@ pub struct UIEvent: Sendable {
     }
 
     /// Constructs a key-down event for virtual key `code` and modifier mask `modifiers`.
-    pub fun keyDown(_ code: u32, modifiers: u32) -> UIEvent {
+    pub static fun keyDown(_ code: u32, modifiers: u32) -> UIEvent {
         UIEvent(kind: EventKind.keyDown, x: 0.0, y: 0.0, deltaY: 0.0, keyCode: code, modifiers: modifiers)
     }
 
     /// Constructs a NaN-sanitized scroll-wheel or trackpad event at `(x, y)`.
-    pub fun wheel(x: f32, y: f32, deltaY: f32, modifiers: u32 = 0) -> UIEvent {
+    pub static fun wheel(x: f32, y: f32, deltaY: f32, modifiers: u32 = 0) -> UIEvent {
         UIEvent(
             kind: EventKind.scroll,
             x: FloatMath.sanitize(x, fallback: 0.0),
@@ -133,13 +133,13 @@ pub struct UIEvent: Sendable {
     }
 
     /// Returns `true` if a scroll event came from a precise device (trackpad / Magic Mouse).
-    pub fun isPreciseScroll(self) -> bool { (self.modifiers & 1) != 0 }
+    pub fun isPreciseScroll() -> bool { (self.modifiers & 1) != 0 }
 
     /// Returns AppKit `NSEvent.phase` bitmask packed into a scroll event (`began=1, changed=4, ended=8, cancelled=16`).
-    pub fun scrollPhase(self) -> u32 { (self.modifiers >> 1) & 63 }
+    pub fun scrollPhase() -> u32 { (self.modifiers >> 1) & 63 }
 
     /// Returns AppKit `NSEvent.momentumPhase` bitmask packed into a scroll event.
-    pub fun scrollMomentumPhase(self) -> u32 { (self.modifiers >> 7) & 63 }
+    pub fun scrollMomentumPhase() -> u32 { (self.modifiers >> 7) & 63 }
 }
 
 suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {

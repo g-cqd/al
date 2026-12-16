@@ -26,7 +26,7 @@ pub struct WebSocketOpcode: Sendable {
     pub static let pong: u8 = 0xA
 
     /// Returns `true` iff `op` is a valid non-reserved RFC 6455 opcode (`0..2` or `8..10`).
-    pub fun isValid(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
+    pub static fun isValid(_ op: u8) -> bool spec { effects no_alloc, no_recursion } {
         op <= 2 || (op >= 8 && op <= 10)
     }
 }
@@ -53,7 +53,7 @@ pub struct WebSocketFrame: Sendable {
 
 /// Pure-`al` RFC 6455 WebSocket handshake & framing engine (`proven`, zero heap).
 pub struct WebSocket: Sendable {
-    private fun rotl32(_ x: u32, _ n: u32) -> u32
+    private static fun rotl32(_ x: u32, _ n: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires n >= 1 && n <= 31
@@ -61,7 +61,7 @@ pub struct WebSocket: Sendable {
         (x << n) | (x >> (32 -% n))
     }
 
-    private fun sha1Round(t: usize, b: u32, c: u32, d: u32) -> u32
+    private static fun sha1Round(t: usize, b: u32, c: u32, d: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires t < 80
@@ -73,7 +73,7 @@ pub struct WebSocket: Sendable {
     }
 
     /// FIPS 180-4 SHA-1 for RFC 6455 §1.3 `Sec-WebSocket-Accept` handshake key derivation (`len <= 119`).
-    private fun sha1Short(_ msg: Span<u8>, length: usize, mut digest20: Span<u8>)
+    private static fun sha1Short(_ msg: Span<u8>, length: usize, digest20: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires length <= 119 && length <= msg.count && digest20.count >= 20
@@ -135,7 +135,7 @@ pub struct WebSocket: Sendable {
     }
 
     /// Computes RFC 6455 §1.3 28-byte `Sec-WebSocket-Accept = Base64(SHA1(key24 || GUID))`.
-    pub fun computeAcceptKey(_ clientKey: Span<u8>, length: usize, mut acceptOut28: Span<u8>) -> usize
+    pub static fun computeAcceptKey(_ clientKey: Span<u8>, length: usize, acceptOut28: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires length == 24 && clientKey.count >= 24 && acceptOut28.count >= 28
@@ -145,15 +145,15 @@ pub struct WebSocket: Sendable {
         for i in 0..24 { combined[i] = clientKey[i] }
         for i in 0..36 { combined[24 + i] = guid[i] }
         var sha = Span<u8>(capacity: 20)
-        WebSocket.sha1Short(combined, length: 60, mut sha)
-        Base64.encode(sha, len: 20, mut acceptOut28, url: false)
+        WebSocket.sha1Short(combined, length: 60, inout sha)
+        Base64.encode(sha, len: 20, inout acceptOut28, url: false)
     }
 
-    private fun failFrame() -> WebSocketFrame spec { effects no_alloc, no_recursion } {
+    private static fun failFrame() -> WebSocketFrame spec { effects no_alloc, no_recursion } {
         WebSocketFrame(ok: false, fin: false, opcode: 0, masked: false, maskOffset: 0, payloadOffset: 0, payloadLength: 0, frameBytes: 0)
     }
 
-    private fun decodePayloadLength(_ buf: Span<u8>, len7: u8, available: usize) -> u64
+    private static fun decodePayloadLength(_ buf: Span<u8>, len7: u8, available: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires available >= 2 && available <= buf.count
@@ -171,12 +171,12 @@ pub struct WebSocket: Sendable {
         v >= 65_536 ? v : 0xFFFF_FFFF_FFFF_FFFF
     }
 
-    private fun isValidFrameHeader(b0: u8, b1: u8, expectMasked: bool) -> bool
+    private static fun isValidFrameHeader(b0: u8, b1: u8, expectMasked: bool) -> bool
     spec { effects no_alloc, no_recursion } {
         (b0 & 0x70) == 0 && WebSocketOpcode.isValid(b0 & 0x0F) && (((b1 & 0x80) != 0) == expectMasked)
     }
 
-    private fun isValidControlPayload(opcode: u8, fin: bool, payLen: u64) -> bool
+    private static fun isValidControlPayload(opcode: u8, fin: bool, payLen: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         if opcode < 8 { return true }
         fin && payLen <= 125 && !(opcode == WebSocketOpcode.close && payLen == 1)
@@ -184,7 +184,7 @@ pub struct WebSocket: Sendable {
 
     /// Parses and validates one RFC 6455 WebSocket frame from `buf[0..available)`.
     /// `expectMasked` MUST be `true` on servers (client->server frames) and `false` on clients (server->client frames).
-    pub fun decodeFrame(_ buf: Span<u8>, available: usize, expectMasked: bool, maxPayload: usize) -> WebSocketFrame
+    pub static fun decodeFrame(_ buf: Span<u8>, available: usize, expectMasked: bool, maxPayload: usize) -> WebSocketFrame
     spec {
         effects no_alloc, no_recursion
         requires available <= buf.count && available <= 1_000_000 && maxPayload <= 1_000_000
@@ -208,7 +208,7 @@ pub struct WebSocket: Sendable {
     }
 
     /// Applies RFC 6455 §5.3 4-byte XOR masking/unmasking from `src[srcOff..srcOff+len)` into `dst[0..len)`.
-    pub fun applyMask(_ src: Span<u8>, at srcOff: usize, length: usize, _ maskKey: Span<u8>, at maskOff: usize, mut dst: Span<u8>)
+    pub static fun applyMask(_ src: Span<u8>, at srcOff: usize, length: usize, _ maskKey: Span<u8>, at maskOff: usize, dst: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires srcOff <= 1_000_000 && length <= 1_000_000 && srcOff + length <= src.count && length <= dst.count
@@ -220,8 +220,8 @@ pub struct WebSocket: Sendable {
     }
 
     /// Encodes one server-to-client (unmasked) or client-to-server (masked) RFC 6455 frame into `out[0..)`.
-    pub fun encodeFrame(
-        mut out: Span<u8>, fin: bool, opcode: u8, masked: bool,
+    pub static fun encodeFrame(
+        out: inout Span<u8>, fin: bool, opcode: u8, masked: bool,
         _ maskKey4: Span<u8>, _ payload: Span<u8>, payLen: usize
     ) -> usize
     spec {
@@ -260,7 +260,7 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let key: Span<u8> = "dGhlIHNhbXBsZSBub25jZQ=="
     let expected: Span<u8> = "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="
     var accept = Span<u8>(capacity: 28)
-    let aLen: usize = WebSocket.computeAcceptKey(key, length: 24, mut accept)
+    let aLen: usize = WebSocket.computeAcceptKey(key, length: 24, inout accept)
     var acceptOk: bool = aLen == 28
     for i in 0..28 { if accept[i] != expected[i] { acceptOk = false } }
 
@@ -273,9 +273,9 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let msg: Span<u8> = "Hello-WS!"
     var wire = Span<u8>(capacity: 64)
     var decoded = Span<u8>(capacity: 64)
-    let wLen: usize = WebSocket.encodeFrame(mut wire, fin: true, opcode: WebSocketOpcode.text, masked: true, maskKey, msg, payLen: msg.count)
+    let wLen: usize = WebSocket.encodeFrame(inout wire, fin: true, opcode: WebSocketOpcode.text, masked: true, maskKey, msg, payLen: msg.count)
     let f: WebSocketFrame = WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096)
-    WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, mut decoded)
+    WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, inout decoded)
     var msgOk: bool = f.ok && f.fin && f.opcode == 1 && f.payloadLength == 9
     for i in 0..9 { if decoded[i] != msg[i] { msgOk = false } }
 

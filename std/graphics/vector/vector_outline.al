@@ -44,7 +44,7 @@ pub linear struct VectorOutline {
     }
 
     /// Deterministically releases all SoA point, contour, and layer buffers.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.header == 0 { return }
         for slot in 0..5 {
             let p: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: slot as u64) }
@@ -54,7 +54,7 @@ pub linear struct VectorOutline {
     }
 
     /// Resets point, contour, and layer counts to `0` for zero-allocation reuse across frames.
-    pub fun clear(self) {
+    pub fun clear() {
         if self.header == 0 { return }
         unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 8, 0) }
         unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 9, 0) }
@@ -62,16 +62,16 @@ pub linear struct VectorOutline {
     }
 
     /// Number of stored points.
-    pub fun pointCount(self) -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 8) } as u32) }
+    pub fun pointCount() -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 8) } as u32) }
     /// Number of stored contours.
-    pub fun contourCount(self) -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) } as u32) }
+    pub fun contourCount() -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) } as u32) }
     /// Number of stored layers.
-    pub fun layerCount(self) -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 10) } as u32) }
+    pub fun layerCount() -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 10) } as u32) }
     /// Provenance tag (`VectorSourceKind`).
-    pub fun sourceKind(self) -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 11) } as u32) }
+    pub fun sourceKind() -> u32 { self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 11) } as u32) }
 
     /// Stores outline bounds and typographic metrics.
-    pub fun setMetrics(self, _ m: VectorMetrics) {
+    pub fun setMetrics(_ m: VectorMetrics) {
         if self.header == 0 { return }
         unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 24, FloatMath.sanitize(m.minX, fallback: 0.0)) }
         unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 25, FloatMath.sanitize(m.minY, fallback: 0.0)) }
@@ -85,7 +85,7 @@ pub linear struct VectorOutline {
     }
 
     /// Reads outline bounds and typographic metrics.
-    pub fun metrics(self) -> VectorMetrics {
+    pub fun metrics() -> VectorMetrics {
         if self.header == 0 { return VectorMetrics.empty() }
         VectorMetrics(
             minX: unsafe { UnsafeRawBuffer.load<f32>(self.header, at: 24) },
@@ -100,7 +100,7 @@ pub linear struct VectorOutline {
     }
 
     /// Appends one point `(x, y, tag)` and returns its index (`0xFFFF_FFFF` if full).
-    pub fun pushPoint(self, x: f32, y: f32, tag: u8) -> u32 {
+    pub fun pushPoint(x: f32, y: f32, tag: u8) -> u32 {
         if self.header == 0 { return 0xFFFF_FFFF }
         let n: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 8) }
         if n >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 5) } { return 0xFFFF_FFFF }
@@ -114,25 +114,25 @@ pub linear struct VectorOutline {
     }
 
     /// Reads X coordinate of point `index` (`0.0` if out of bounds).
-    pub fun pointX(self, _ index: u32) -> f32 {
+    pub fun pointX(_ index: u32) -> f32 {
         if self.header == 0 || (index as u64) >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 8) } { return 0.0 }
         unsafe { UnsafeRawBuffer.load<f32>(UnsafeRawBuffer.load<u64>(self.header, at: 0), at: index as u64) }
     }
 
     /// Reads Y coordinate of point `index` (`0.0` if out of bounds).
-    pub fun pointY(self, _ index: u32) -> f32 {
+    pub fun pointY(_ index: u32) -> f32 {
         if self.header == 0 || (index as u64) >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 8) } { return 0.0 }
         unsafe { UnsafeRawBuffer.load<f32>(UnsafeRawBuffer.load<u64>(self.header, at: 1), at: index as u64) }
     }
 
     /// Reads curve tag (`VectorPointTag`) of point `index` (`0` if out of bounds).
-    pub fun pointTag(self, _ index: u32) -> u8 {
+    pub fun pointTag(_ index: u32) -> u8 {
         if self.header == 0 || (index as u64) >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 8) } { return 0 }
         unsafe { UnsafeRawBuffer.load<u8>(UnsafeRawBuffer.load<u64>(self.header, at: 2), at: index as u64) }
     }
 
     /// Appends one contour slice (`firstPoint..firstPoint+pointCount`), computing its chordal arc length.
-    pub fun pushContour(self, firstPoint: u32, pointCount: u32, isClosed: bool) -> u32 {
+    pub fun pushContour(firstPoint: u32, pointCount: u32, isClosed: bool) -> u32 {
         if self.header == 0 || pointCount == 0 { return 0xFFFF_FFFF }
         let n: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) }
         if n >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 6) } { return 0xFFFF_FFFF }
@@ -157,7 +157,7 @@ pub linear struct VectorOutline {
     }
 
     /// Reads contour `index` (empty sentinel if out of bounds).
-    pub fun contour(self, _ index: u32) -> VectorContour {
+    pub fun contour(_ index: u32) -> VectorContour {
         if self.header == 0 || (index as u64) >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) } {
             return VectorContour(firstPoint: 0, pointCount: 0, isClosed: false, arcLength: 0.0)
         }
@@ -172,7 +172,7 @@ pub linear struct VectorOutline {
     }
 
     /// Appends one `VectorLayer` record and returns its layer index (`0xFFFF_FFFF` if full).
-    pub fun pushLayer(self, _ layer: VectorLayer) -> u32 {
+    pub fun pushLayer(_ layer: VectorLayer) -> u32 {
         if self.header == 0 { return 0xFFFF_FFFF }
         let n: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 10) }
         if n >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 7) } { return 0xFFFF_FFFF }
@@ -199,7 +199,7 @@ pub linear struct VectorOutline {
     }
 
     /// Reads layer `index` (empty sentinel if out of bounds).
-    pub fun layer(self, _ index: u32) -> VectorLayer {
+    pub fun layer(_ index: u32) -> VectorLayer {
         if self.header == 0 || (index as u64) >= unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 10) } {
             return VectorLayer(
                 idHash: 0, firstContour: 0, contourCount: 0, centerlineFirst: 0, centerlineCount: 0,
@@ -228,7 +228,7 @@ pub linear struct VectorOutline {
     }
 
     /// Finds the index of the first layer whose `idHash` matches `idHash` (`0xFFFF_FFFF` if absent).
-    pub fun findLayerByHash(self, _ idHash: u64) -> u32 {
+    pub fun findLayerByHash(_ idHash: u64) -> u32 {
         let count: usize = self.layerCount() as usize
         for i in 0..count {
             if self.layer(i as u32).idHash == idHash { return i as u32 }
@@ -237,7 +237,7 @@ pub linear struct VectorOutline {
     }
 
     /// Recomputes tight `(minX, minY, maxX, maxY)` bounds from all stored points.
-    pub fun recomputeBounds(self) {
+    pub fun recomputeBounds() {
         let n: usize = self.pointCount() as usize
         if n == 0 { return }
         var minX: f32 = self.pointX(0)

@@ -5,7 +5,7 @@ proven mod bootstrap.verify.rup_checker
 /// Independent pure-`al` Reverse Unit Propagation (RUP) UNSAT proof certificate checker (SH8).
 pub struct RupChecker {
     /// Returns the negated literal (`lit ^ 1`).
-    pub fun neg(_ lit: u32) -> u32
+    pub static fun neg(_ lit: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires lit >= 2 && lit < 1_000_000
@@ -16,7 +16,7 @@ pub struct RupChecker {
 
     /// Evaluates literal under assignment `assign[var]` (`0=unassigned`, `1=true`, `2=false`).
     /// Returns `1` if true, `2` if false, `0` if unassigned.
-    pub fun literalValue(_ assign: Span<u8>, _ lit: u32) -> u8
+    pub static fun literalValue(_ assign: Span<u8>, _ lit: u32) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result <= 2
@@ -31,7 +31,7 @@ pub struct RupChecker {
     }
 
     /// Assigns literal `lit` to true in `assign` and records `v` on `trail`.
-    private fun setLiteralTrue(mut assign: Span<u8>, mut trail: Span<u32>, mut tLength: Span<u32>, _ lit: u32)
+    private static fun setLiteralTrue(assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>, _ lit: u32)
     spec {
         effects no_alloc, no_recursion
         requires tLength.count >= 1
@@ -49,9 +49,9 @@ pub struct RupChecker {
 
     /// Scans one clause starting at `cnf[pos]`, returning `0` (ok), `1` (conflict), or `2` (propagated unit);
     /// writes the next clause start offset into `nextPosition[0]`.
-    private fun propagateClause(
-        _ cnf: Span<u32>, cnfLength: usize, pos: usize, mut assign: Span<u8>,
-        mut trail: Span<u32>, mut tLength: Span<u32>, mut nextPosition: Span<u32>
+    private static fun propagateClause(
+        _ cnf: Span<u32>, cnfLength: usize, pos: usize, assign: inout Span<u8>,
+        trail: inout Span<u32>, tLength: inout Span<u32>, nextPosition: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -76,15 +76,15 @@ pub struct RupChecker {
         if sat { return 0 }
         if undefCount == 0 { return 1 }
         if undefCount == 1 {
-            RupChecker.setLiteralTrue(mut assign, mut trail, mut tLength, unitLiteral)
+            RupChecker.setLiteralTrue(inout assign, inout trail, inout tLength, unitLiteral)
             return 2
         }
         0
     }
 
     /// Runs unit propagation across `cnf[0..cnfLength]` until fixed point or conflict (`1` = conflict, `0` = ok).
-    pub fun unitPropagate(
-        _ cnf: Span<u32>, cnfLength: usize, mut assign: Span<u8>, mut trail: Span<u32>, mut tLength: Span<u32>
+    pub static fun unitPropagate(
+        _ cnf: Span<u32>, cnfLength: usize, assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -99,7 +99,7 @@ pub struct RupChecker {
             var i: usize = 0
             for _cl in 0..cnfLength {
                 if i >= cnfLength { break }
-                let r: u32 = RupChecker.propagateClause(cnf, cnfLength: cnfLength, pos: i, mut assign, mut trail, mut tLength, mut nextPosition)
+                let r: u32 = RupChecker.propagateClause(cnf, cnfLength: cnfLength, pos: i, inout assign, inout trail, inout tLength, inout nextPosition)
                 i = nextPosition[0] as usize
                 if r == 1 { return 1 }
                 if r == 2 { changed = true }
@@ -108,7 +108,7 @@ pub struct RupChecker {
         0
     }
 
-    private fun unwindTrail(mut assign: Span<u8>, _ trail: Span<u32>, mut tLength: Span<u32>, to mark: u32)
+    private static fun unwindTrail(assign: inout Span<u8>, _ trail: Span<u32>, tLength: inout Span<u32>, to mark: u32)
     spec {
         effects no_alloc, no_recursion
         requires tLength.count >= 1
@@ -126,7 +126,7 @@ pub struct RupChecker {
         tLength[0] = mark
     }
 
-    private fun skipToClauseEnd(_ proof: Span<u32>, proofLength: usize, from start: usize) -> usize
+    private static fun skipToClauseEnd(_ proof: Span<u32>, proofLength: usize, from start: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires proofLength <= 1_000_000_000 && start <= proofLength
@@ -140,16 +140,16 @@ pub struct RupChecker {
         pi
     }
 
-    private fun verifyStep(
-        mut cnf: Span<u32>,
+    private static fun verifyStep(
+        cnf: inout Span<u32>,
         currentCNFLength: usize,
         _ proof: Span<u32>,
         proofLength: usize,
         start: usize,
-        mut assign: Span<u8>,
-        mut trail: Span<u32>,
-        mut tLength: Span<u32>,
-        mut res: Span<u32>
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        tLength: inout Span<u32>,
+        res: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -169,19 +169,19 @@ pub struct RupChecker {
                 pi = RupChecker.skipToClauseEnd(proof, proofLength: proofLength, from: pi)
                 break
             }
-            RupChecker.setLiteralTrue(mut assign, mut trail, mut tLength, nl)
+            RupChecker.setLiteralTrue(inout assign, inout trail, inout tLength, nl)
             literalCount = literalCount +% 1
             pi = pi + 1
         }
-        let conflict: u32 = trivial ? 1 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, mut assign, mut trail, mut tLength)
-        RupChecker.unwindTrail(mut assign, trail, mut tLength, to: mark)
+        let conflict: u32 = trivial ? 1 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, inout assign, inout trail, inout tLength)
+        RupChecker.unwindTrail(inout assign, trail, inout tLength, to: mark)
         res[0] = conflict
         res[1] = literalCount as u32
         pi >= start && pi <= proofLength ? pi : proofLength
     }
 
-    private fun appendLemma(
-        mut cnf: Span<u32>, currentCNFLength: usize, _ proof: Span<u32>, start: usize, end: usize
+    private static fun appendLemma(
+        cnf: inout Span<u32>, currentCNFLength: usize, _ proof: Span<u32>, start: usize, end: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -204,8 +204,8 @@ pub struct RupChecker {
 
     /// Independently checks a RUP UNSAT proof trace `proof[0..proofLength]` against `cnf[0..origLength]`.
     /// Proof succeeds (`true`) iff every step is unit-propagation-conflicting and derives empty clause `⊥`!
-    pub fun verifyRUPProof(
-        mut cnf: Span<u32>, origLength: usize, _ proof: Span<u32>, proofLength: usize, numberVariables: usize
+    pub static fun verifyRUPProof(
+        cnf: inout Span<u32>, origLength: usize, _ proof: Span<u32>, proofLength: usize, numberVariables: usize
     ) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -223,13 +223,13 @@ pub struct RupChecker {
             if pi >= proofLength { break }
             let stepStart: usize = pi
             pi = RupChecker.verifyStep(
-                mut cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
-                mut assign, mut trail, mut tLength, mut stepResult
+                inout cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
+                inout assign, inout trail, inout tLength, inout stepResult
             )
             if stepResult[0] == 0 { return false }
             if stepResult[1] == 0 { return true }
             currentCNFLength = RupChecker.appendLemma(
-                mut cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
+                inout cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
             )
             if pi < proofLength { pi = pi + 1 } else { break }
         }

@@ -30,7 +30,7 @@ pub struct KnownHeader: Sendable {
 /// Zero-copy header index packing & RFC 9110 byte validators (`proven`, `no_alloc`, `no_recursion`).
 pub struct HeaderCodec: Sendable {
     /// Packs `(name_off: 20 | name_len: 12 | val_off: 20 | val_len: 12)` into one 64-bit SoA slot.
-    pub fun packEntry(nameOffset: u32, nameLength: u32, valueOffset: u32, valueLength: u32) -> u64
+    pub static fun packEntry(nameOffset: u32, nameLength: u32, valueOffset: u32, valueLength: u32) -> u64
     spec {
         effects no_alloc, no_recursion
         requires nameOffset < 1_048_576 && nameLength < 4_096 && valueOffset < 1_048_576 && valueLength < 4_096
@@ -44,22 +44,22 @@ pub struct HeaderCodec: Sendable {
     }
 
     /// Extracts the 20-bit header name byte offset from a packed 64-bit header entry.
-    pub fun nameOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { (e & 0xF_FFFF) as usize }
+    pub static fun nameOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { (e & 0xF_FFFF) as usize }
     /// Extracts the 12-bit header name byte length from a packed 64-bit header entry.
-    pub fun nameLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 20) & 0xFFF) as usize }
+    pub static fun nameLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 20) & 0xFFF) as usize }
     /// Extracts the 20-bit header value byte offset from a packed 64-bit header entry.
-    pub fun valueOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 32) & 0xF_FFFF) as usize }
+    pub static fun valueOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 32) & 0xF_FFFF) as usize }
     /// Extracts the 12-bit header value byte length from a packed 64-bit header entry.
-    pub fun valueLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 52) & 0xFFF) as usize }
+    pub static fun valueLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 52) & 0xFFF) as usize }
 
     /// ASCII lowercase conversion (`'A'..'Z'` -> `'a'..'z'`), branchless-friendly.
-    pub fun asciiLowercase(_ b: u8) -> u8
+    pub static fun asciiLowercase(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
         (b >= 65 && b <= 90) ? (b +% 32) : b
     }
 
     /// RFC 9110 §5.6.2 `tchar` token byte validator (rejects CTLs, spaces, separators, non-ASCII).
-    pub fun isTokenCharacter(_ b: u8) -> bool
+    pub static fun isTokenCharacter(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) { return true }
         switch b {
@@ -70,13 +70,13 @@ pub struct HeaderCodec: Sendable {
 
     /// RFC 9110 §5.5 field-value byte validator (visible ASCII `0x21..0x7E`, SP `0x20`, HTAB `0x09`, obs-text `0x80..0xFF`).
     /// Strictly rejects NUL, CR, LF, and all other control bytes (blocking CRLF injection!).
-    pub fun isFieldVisibleCharacter(_ b: u8) -> bool
+    pub static fun isFieldVisibleCharacter(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         b == 9 || (b >= 32 && b <= 126) || b >= 128
     }
 
     /// Validates an entire header name slice is non-empty and 100% RFC 9110 `tchar`.
-    pub fun isValidName(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    pub static fun isValidName(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
@@ -89,7 +89,7 @@ pub struct HeaderCodec: Sendable {
     }
 
     /// Case-insensitive comparison of `buf[off..off+n)` against a packed lowercase ASCII word (`n <= 8`).
-    pub fun equalsWordCaseInsensitive(_ buffer: Span<u8>, offset: usize, length n: usize, _ lowercaseWord: u64, wordLength: usize) -> bool
+    pub static fun equalsWordCaseInsensitive(_ buffer: Span<u8>, offset: usize, length n: usize, _ lowercaseWord: u64, wordLength: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count && wordLength <= 8
@@ -104,7 +104,7 @@ pub struct HeaderCodec: Sendable {
     }
 
     /// Case-insensitive comparison against a 16-byte lowercase header name split into `(lo8, hi_rem)`.
-    pub fun equalsPairCaseInsensitive(
+    pub static fun equalsPairCaseInsensitive(
         _ buffer: Span<u8>, offset: usize, length n: usize,
         lowWord: u64, highWord: u64, totalLength: usize
     ) -> bool
@@ -128,7 +128,7 @@ pub struct HeaderCodec: Sendable {
     }
 
     /// Identifies hot header names in O(1) without allocation (`KnownHeader.*`).
-    pub fun classifyName(_ buffer: Span<u8>, offset: usize, length n: usize) -> u8
+    pub static fun classifyName(_ buffer: Span<u8>, offset: usize, length n: usize) -> u8
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
@@ -185,7 +185,7 @@ pub struct HeaderCodec: Sendable {
 
     /// Strict RFC 9110 §8.6 decimal `Content-Length` parser (`out_val[0] = value`).
     /// Rejects empty, signs, spaces, non-digits, and > 18 digits (guaranteed overflow-free!).
-    pub fun parseContentLength(_ buffer: Span<u8>, offset: usize, length n: usize, mut valueOutput: Span<u64>) -> bool
+    pub static fun parseContentLength(_ buffer: Span<u8>, offset: usize, length n: usize, valueOutput: inout Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count && valueOutput.count >= 1
@@ -207,7 +207,7 @@ test "HeaderCodec classifies hot headers & parses strict Content-Length" {
     let h2: Span<u8> = "Transfer-Encoding"
     let contentLengthText: Span<u8> = "12345"
     var contentLength = Span<u64>(capacity: 1)
-    let contentLengthValid: bool = HeaderCodec.parseContentLength(contentLengthText, offset: 0, length: 5, mut contentLength) && contentLength[0] == 12_345
+    let contentLengthValid: bool = HeaderCodec.parseContentLength(contentLengthText, offset: 0, length: 5, inout contentLength) && contentLength[0] == 12_345
     let firstIdentifierValid: bool = HeaderCodec.classifyName(h1, offset: 0, length: 14) == KnownHeader.contentLength
     let secondIdentifierValid: bool = HeaderCodec.classifyName(h2, offset: 0, length: 17) == KnownHeader.transferEncoding
     contentLengthValid && firstIdentifierValid && secondIdentifierValid

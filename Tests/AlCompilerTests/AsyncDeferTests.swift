@@ -223,9 +223,9 @@ private enum UnifiedDeferSources {
             let log: u64
             let id: u64
 
-            pub fun open(_ log: u64, id: u64) -> AsyncHandle { AsyncHandle(log: log, id: id) }
+            pub static fun open(_ log: u64, id: u64) -> AsyncHandle { AsyncHandle(log: log, id: id) }
 
-            pub async fun release(move self) {
+            pub async consuming fun release() {
                 unsafe {
                     let n: u64 = UnsafeRawBuffer.load<u64>(self.log, at: 0)
                     UnsafeRawBuffer.store<u64>(self.log, at: n +% 1, self.id)
@@ -237,7 +237,7 @@ private enum UnifiedDeferSources {
         pub actor Worker {
             pub var total: u64
 
-            pub async fun run(mut self, _ log: u64) -> u64 {
+            pub async mutating fun run(_ log: u64) -> u64 {
                 let h: AsyncHandle = AsyncHandle.open(log, id: 33)
                 self.total = self.total +% h.id
                 self.total
@@ -429,7 +429,7 @@ private enum UnifiedDeferNegativeSources {
         mod test.rej6
         pub linear struct AsyncRes {
             let x: u32
-            pub async fun release(move self) {}
+            pub async consuming fun release() {}
         }
         fun syncLeak() {
             let _r: AsyncRes = AsyncRes(x: 1)
@@ -438,7 +438,7 @@ private enum UnifiedDeferNegativeSources {
 
     static let rejDeferErrorInNonThrowing: String = """
         mod test.rej7
-        pub fun nonThrow(mut log: i32) -> i32 {
+        pub fun nonThrow(log: inout i32) -> i32 {
             defer { error in
                 if let error { log = error + 100 } else { log = 7 }
             }
@@ -451,7 +451,7 @@ private enum UnifiedDeferNegativeSources {
         enum E { case boom }
         pub linear struct Token {
             let id: u32
-            pub fun close(move self) {}
+            pub consuming fun close() {}
         }
         fun leak(flag: bool) throws(E) -> u32 {
             let t: Token = Token(id: 1)
@@ -469,7 +469,7 @@ private enum UnifiedDeferNegativeSources {
         mod test.ok_local
         enum E { case boom }
         async fun fail() throws(E) -> u32 { throw .boom }
-        async fun good(mut log: i32) throws(E) -> u32 {
+        async fun good(log: inout i32) throws(E) -> u32 {
             defer { error in
                 if let error {
                     let _e: E = error

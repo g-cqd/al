@@ -117,7 +117,7 @@ struct Family1PropertyPlaceTests {
                     pub var dbl: i64 { self.w *% 2 }
                 }
                 extend R {
-                    pub fun dbl(_ x: i64) -> i64 { x }
+                    pub static fun dbl(_ x: i64) -> i64 { x }
                 }
                 """
             )

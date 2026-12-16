@@ -3,7 +3,7 @@ proven mod aemi.math
 /// Verified integer arithmetic helpers scoped on `Math`.
 pub struct Math {
     /// Branchless range clamp proven to stay within `[low, high]`.
-    pub fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
+    pub static fun clamp(_ value: i32, from low: i32, to high: i32) -> i32
     spec {
         requires low <= high
         ensures  result >= low && result <= high
@@ -12,7 +12,7 @@ pub struct Math {
     }
 
     /// Overflow-free midpoint verified at 32-bit portable `usize` bounds (`wasm32` + `arm64`).
-    pub fun midpoint(_ lo: usize, _ hi: usize) -> usize
+    pub static fun midpoint(_ lo: usize, _ hi: usize) -> usize
     spec {
         requires lo <= hi
         ensures  result >= lo && result <= hi

@@ -23,7 +23,7 @@ struct ProtocolsHashableAndIteratorTests {
                     self.x == other.x && self.y == other.y
                 }
 
-                pub fun hash(self, into hasher: mut Hasher) {
+                pub fun hash(into hasher: mut Hasher) {
                     hasher.combine(self.x)
                     hasher.combine(self.y)
                 }
@@ -131,7 +131,7 @@ struct ProtocolsHashableAndIteratorTests {
                 var b: u64
                 var remaining: usize
 
-                pub fun next(mut self) -> u64? {
+                pub mutating fun next() -> u64? {
                     if self.remaining == 0 { return nil }
                     let out: u64 = self.a
                     let nextVal: u64 = self.a +% self.b
@@ -147,7 +147,7 @@ struct ProtocolsHashableAndIteratorTests {
                 type Iterator = FibIter
                 let terms: usize
 
-                pub fun makeIterator(self) -> FibIter {
+                pub fun makeIterator() -> FibIter {
                     FibIter(a: 0, b: 1, remaining: self.terms)
                 }
             }
@@ -183,7 +183,7 @@ struct ProtocolsHashableAndIteratorTests {
 
             pub struct BadIter: IteratorProtocol {
                 type Element = u64
-                pub fun next(mut self) -> u64 { 0 }
+                pub mutating fun next() -> u64 { 0 }
             }
             """
         let badLoaded = ModuleLoader.resolve(try Parser.parse(badIter), searchRoots: [TestSupport.repoRoot.path])

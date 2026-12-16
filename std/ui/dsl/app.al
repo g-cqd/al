@@ -27,7 +27,7 @@ use al.std.ui.window.render_backend
 /// Declarative native application host (`UIApp`).
 pub struct UIApp: Sendable {
     /// Checks standard macOS quit shortcuts (`Cmd+Q`, `Cmd+W`, or `Esc` when `escapeQuits` is true).
-    pub fun isQuitKey(keyCode: u32, modifiers: u32, escapeQuits: bool = true) -> bool {
+    pub static fun isQuitKey(keyCode: u32, modifiers: u32, escapeQuits: bool = true) -> bool {
         if KeyboardShortcut.quit.matchesAppKit(keyCode: keyCode, flags: modifiers)
             || KeyboardShortcut.closeWindow.matchesAppKit(keyCode: keyCode, flags: modifiers) {
             return true
@@ -37,7 +37,7 @@ pub struct UIApp: Sendable {
 
     /// Runs a declarative window app configured via `title` and a `WindowSpec` (supports Metal GPU,
     /// 100% Pure-CPU, Liquid Glass, Vibrancy, and Hardware Desktop Blur).
-    pub fun runSpec(title: Str, _ spec: WindowSpec, _ body: () -> void) -> i32
+    pub static fun runSpec(title: Str, _ spec: WindowSpec, _ body: () -> void) -> i32
     spec { effects io<window> } {
         let escQuits: bool = spec.escapeQuits
         UIApp.runSpecInteractive(
@@ -52,7 +52,7 @@ pub struct UIApp: Sendable {
     }
 
     /// Runs a declarative window app configured via `WindowSpec` with custom `onKey` and `onTick` hooks.
-    pub fun runSpecInteractive(
+    pub static fun runSpecInteractive(
         title: Str,
         _ spec: WindowSpec,
         onKey: (u32, u32) -> bool,
@@ -101,7 +101,7 @@ pub struct UIApp: Sendable {
 
     /// Runs a declarative GPU window app with SF Pro Retina typography, 4-bin subpixel rendering,
     /// tear-free live resize, dirty-hash frame skipping, `TextField`/`ScrollView` routing, and `0.0%` idle CPU.
-    pub fun run(
+    pub static fun run(
         title: Str,
         width: f32 = 640.0,
         height: f32 = 480.0,
@@ -126,7 +126,7 @@ pub struct UIApp: Sendable {
     }
 
     /// Runs a declarative GPU window app with custom keyboard (`onKey`) and animation (`onTick`) hooks.
-    pub fun runInteractive(
+    pub static fun runInteractive(
         title: Str,
         width: f32 = 640.0,
         height: f32 = 480.0,
@@ -154,7 +154,7 @@ pub struct UIApp: Sendable {
 
     /// Headless declarative test harness: builds, lays out, optionally simulates a click at `(clickX, clickY)`,
     /// re-renders, paints into a `DisplayList`, and returns the emitted draw command count (`0` window needed).
-    pub fun renderHeadless(
+    pub static fun renderHeadless(
         width: f32,
         height: f32,
         clickX: f32 = -1.0,

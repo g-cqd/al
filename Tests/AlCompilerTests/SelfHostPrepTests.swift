@@ -48,7 +48,7 @@ struct SelfHostPrepTests {
             mod test.actor_inst
             pub actor Counter {
                 pub var total: i64
-                pub fun add(mut self, _ n: i64) -> i64 {
+                pub mutating fun add(_ n: i64) -> i64 {
                     self.total += n
                     self.total
                 }
@@ -94,7 +94,7 @@ struct SelfHostPrepTests {
                 pub var data: Span<u32>
                 pub var pos: usize
 
-                pub fun sumAll(mut self) -> u32 {
+                pub mutating fun sumAll() -> u32 {
                     var acc: u32 = 0
                     while self.pos < self.data.count limit 64 {
                         self.data[self.pos] += 1

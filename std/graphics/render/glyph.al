@@ -11,7 +11,7 @@ use al.std.math.geometry
 /// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`32..126`).
 pub struct BuiltinFont5x7: Sendable {
     /// Returns the 35-bit 5x7 bitmap for ASCII byte `byte` (rows 0..6, 5 bits/row).
-    pub fun bitmap(_ byte: u8) -> u64 {
+    pub static fun bitmap(_ byte: u8) -> u64 {
         let upper: u8 = (byte >= 97 && byte <= 122) ? (byte - 32) : byte
         if upper <= 47 { return BuiltinFont5x7.punctuationLow(upper) }
         if upper <= 64 { return BuiltinFont5x7.digitsAndMid(upper) }
@@ -20,7 +20,7 @@ pub struct BuiltinFont5x7: Sendable {
         BuiltinFont5x7.punctuationHigh(upper)
     }
 
-    private fun punctuationLow(_ byte: u8) -> u64 {
+    private static fun punctuationLow(_ byte: u8) -> u64 {
         switch byte {
             case 33 { 0x108421004 }
             case 37 { 0x674222173 }
@@ -36,7 +36,7 @@ pub struct BuiltinFont5x7: Sendable {
         }
     }
 
-    private fun digitsAndMid(_ byte: u8) -> u64 {
+    private static fun digitsAndMid(_ byte: u8) -> u64 {
         switch byte {
             case 48 { 0x3A33AE62E }
             case 49 { 0x11842109F }
@@ -55,7 +55,7 @@ pub struct BuiltinFont5x7: Sendable {
         }
     }
 
-    private fun lettersAM(_ byte: u8) -> u64 {
+    private static fun lettersAM(_ byte: u8) -> u64 {
         switch byte {
             case 65 { 0x3A31FC631 }
             case 66 { 0x7A31F463E }
@@ -75,7 +75,7 @@ pub struct BuiltinFont5x7: Sendable {
         }
     }
 
-    private fun lettersNZ(_ byte: u8) -> u64 {
+    private static fun lettersNZ(_ byte: u8) -> u64 {
         switch byte {
             case 79 { 0x3A318C62E }
             case 80 { 0x7A31F4210 }
@@ -93,7 +93,7 @@ pub struct BuiltinFont5x7: Sendable {
         }
     }
 
-    private fun punctuationHigh(_ byte: u8) -> u64 {
+    private static fun punctuationHigh(_ byte: u8) -> u64 {
         switch byte {
             case 91 { 0x39084210E }
             case 93 { 0x38421084E }
@@ -113,7 +113,7 @@ pub struct GlyphAtlas: Sendable {
     pub static let byteCount: usize = 128 * 64 * 4
 
     /// Safe 128x64 RGBA8 glyph atlas population into a bounds-checked `Span<u32>` (`count >= 8192`).
-    pub fun populateRGBA8(mut pixels: Span<u32>) {
+    pub static fun populateRGBA8(pixels: inout Span<u32>) {
         if pixels.count < 8192 { return }
         for index in 0..8192 { pixels[index] = 0 }
         for codePoint in 32..127 {
@@ -134,7 +134,7 @@ pub struct GlyphAtlas: Sendable {
     }
 
     /// Raw-pointer variant for Metal shared buffer upload (`destinationPointer` must point to `>= 32768` writable bytes).
-    pub fun populateRGBA8Raw(destinationPointer: u64)
+    pub static fun populateRGBA8Raw(destinationPointer: u64)
     spec { effects unsafe } {
         if destinationPointer == 0 { return }
         for index in 0..8192 { UnsafeRawBuffer.store<u32>(destinationPointer, at: index as u64, 0) }
@@ -156,7 +156,7 @@ pub struct GlyphAtlas: Sendable {
     }
 
     /// Emits crisp scaled ASCII text quads into `displayList`; returns advance width in logical points.
-    pub fun drawText(_ displayList: DisplayList, _ text: Str, x: f32, y: f32, scale: f32, color: u32) -> f32 {
+    pub static fun drawText(_ displayList: DisplayList, _ text: Str, x: f32, y: f32, scale: f32, color: u32) -> f32 {
         let clampedScale: f32 = scale > 0.5 ? scale : 1.0
         var cursorX: f32 = x
         let glyphWidth: f32 = 5.0 * clampedScale
@@ -183,7 +183,7 @@ pub struct GlyphAtlas: Sendable {
     }
 
     /// Emits `count` ASCII bytes from `bytes` as scaled glyph quads into `displayList` (zero allocation).
-    pub fun drawBytes(
+    pub static fun drawBytes(
         _ displayList: DisplayList,
         _ bytes: Span<u8>,
         count: usize,
@@ -218,7 +218,7 @@ pub struct GlyphAtlas: Sendable {
     }
 
     /// Emits a signed 64-bit integer as crisp text into `displayList` (handles `i64.min` without overflow).
-    pub fun drawInt(_ displayList: DisplayList, _ value: i64, x: f32, y: f32, scale: f32, color: u32) -> f32 {
+    pub static fun drawInt(_ displayList: DisplayList, _ value: i64, x: f32, y: f32, scale: f32, color: u32) -> f32 {
         let clampedScale: f32 = scale > 0.5 ? scale : 1.0
         let glyphWidth: f32 = 5.0 * clampedScale
         let glyphHeight: f32 = 7.0 * clampedScale

@@ -52,7 +52,7 @@ pub struct SimulationFaultConfig: Equatable, Sendable {
     /// Deterministically decides whether a fault at `rate_bps` fires given a PRNG sample `draw`.
     ///
     /// @req(DST-002)
-    pub fun shouldInject(rateBasisPoints: u16, draw: u64) -> bool
+    pub static fun shouldInject(rateBasisPoints: u16, draw: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires rateBasisPoints <= 10_000
@@ -96,7 +96,7 @@ pub struct SimulationWorld: ExpressibleByIntegerLiteral {
     /// Advances the virtual simulation clock monotonically by `step_ns` without overflow.
     ///
     /// @req(DST-003)
-    pub fun tick(mut self, stepNanoseconds: u64) -> u64
+    pub mutating fun tick(stepNanoseconds: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         requires self.clockNanoseconds <= 1_000_000_000_000_000
@@ -110,7 +110,7 @@ pub struct SimulationWorld: ExpressibleByIntegerLiteral {
     /// Draws the next deterministic 64-bit sample and evaluates packet-drop injection.
     ///
     /// @req(DST-002)
-    pub fun tryDeliverPacket(mut self, dropBasisPoints: u16) -> bool
+    pub mutating fun tryDeliverPacket(dropBasisPoints: u16) -> bool
     spec {
         effects no_alloc, no_recursion
         requires dropBasisPoints <= 10_000

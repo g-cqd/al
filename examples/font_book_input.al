@@ -25,7 +25,7 @@ pub struct ScrollRig {
     pub var tabAnimating: bool
 
     /// Creates a default `ScrollRig` with SwiftUI `.basedOnSize` bounce behavior on every scroll pane.
-    pub fun create() -> ScrollRig {
+    pub static fun create() -> ScrollRig {
         let cfg: ScrollConfig = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize)
         ScrollRig(
             sidebar: SmoothScrollAxis.initial(0.0, config: cfg),
@@ -36,27 +36,27 @@ pub struct ScrollRig {
     }
 
     /// Returns `true` if any scroll axis or UI spring requires display-refresh-rate animation ticks.
-    pub fun isAnimating(self) -> bool {
+    pub fun isAnimating() -> bool {
         self.sidebar.isAnimating() || self.sample.isAnimating() || self.grid.isAnimating() || self.tabAnimating
     }
 }
 
 /// Interactive input, font-selection, drag-to-scroll, and animation helpers for Font Book.
 pub struct FontBookInput {
-    private fun isArial(_ buf: Span<u8>, len: usize) -> bool {
+    private static fun isArial(_ buf: Span<u8>, len: usize) -> bool {
         len == 5 && buf[0] == 65 && buf[1] == 114 && buf[2] == 105 && buf[3] == 97 && buf[4] == 108
     }
 
-    private fun isRegular(_ buf: Span<u8>, len: usize) -> bool {
+    private static fun isRegular(_ buf: Span<u8>, len: usize) -> bool {
         len == 7 && buf[0] == 82 && buf[1] == 101 && buf[2] == 103 && buf[3] == 117 && buf[4] == 108 && buf[5] == 97 && buf[6] == 114
     }
 
     /// Picks a rich multi-style default Typeface family (`Arial` or first family with `>= 3` faces).
-    pub fun pickDefaultFamily(_ idx: SystemFontIndex) -> u32 {
+    pub static fun pickDefaultFamily(_ idx: SystemFontIndex) -> u32 {
         let n: u32 = idx.familyCount()
         var nameBuf = Span<u8>(capacity: 64)
         for i in 0..(n as usize) {
-            if FontBookInput.isArial(nameBuf, len: idx.familyName(i as u32, mut nameBuf)) { return i as u32 }
+            if FontBookInput.isArial(nameBuf, len: idx.familyName(i as u32, inout nameBuf)) { return i as u32 }
         }
         for i in 0..(n as usize) {
             if idx.faceCount(familyIdx: i as u32) >= 3 { return i as u32 }
@@ -65,30 +65,30 @@ pub struct FontBookInput {
     }
 
     /// Picks the `"Regular"` face inside `familyIdx`, falling back to face `0`.
-    pub fun pickDefaultFace(_ idx: SystemFontIndex, familyIdx: u32) -> u32 {
+    pub static fun pickDefaultFace(_ idx: SystemFontIndex, familyIdx: u32) -> u32 {
         let fc: u32 = idx.faceCount(familyIdx: familyIdx)
         var buf = Span<u8>(capacity: 48)
         for i in 0..(fc as usize) {
-            if FontBookInput.isRegular(buf, len: idx.faceStyleName(familyIdx: familyIdx, faceIdx: i as u32, mut buf)) { return i as u32 }
+            if FontBookInput.isRegular(buf, len: idx.faceStyleName(familyIdx: familyIdx, faceIdx: i as u32, inout buf)) { return i as u32 }
         }
         0
     }
 
     /// Memory-maps the selected font face, rebuilds Unicode coverage, and binds it into `atlas` slot `1`.
-    pub fun reloadSelectedFace(_ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig) {
+    pub static fun reloadSelectedFace(_ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig) {
         let data: FontData = do {
             try idx.loadFontData(familyIdx: st.familyIdx, faceIdx: st.faceIdx)
         } catch _ {
             do { try FontCatalog.load(.system) } catch _ { return }
         }
-        let face: FontFace = do { try FontFace.parse(move data) } catch _ { return }
+        let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return }
         st.faceUpem = face.unitsPerEm
         st.faceAsc = face.ascender
         st.faceDesc = face.descender
         st.faceCap = face.capHeight
         st.faceGlyphs = face.glyphCount
         cov.reload(face)
-        atlas.setPreviewFace(move face)
+        atlas.setPreviewFace(consume face)
         rig.grid.jumpImmediate(to: 0.0, maxScroll: 0.0)
         rig.sample.jumpImmediate(to: 0.0, maxScroll: 0.0)
         st.gridScroll = 0.0
@@ -97,7 +97,7 @@ pub struct FontBookInput {
     }
 
     /// Scrubs the Unicode minimap to vertical pointer position `y` (1:1 immediate while dragging).
-    pub fun scrubMinimap(_ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, y: f32, w: f32, h: f32) {
+    pub static fun scrubMinimap(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, y: f32, w: f32, h: f32) {
         let mm: Rect = FontBookLayout.minimapRect(w, h)
         let grid: Rect = FontBookLayout.gridRect(w, h)
         let innerTop: f32 = mm.y + 12.0
@@ -112,13 +112,13 @@ pub struct FontBookInput {
         st.selectedCharIdx = targetIdx < cov.count() ? targetIdx : 0
     }
 
-    private fun hitStylePill(_ idx: SystemFontIndex, st: FontBookState, x: f32, y: f32, w: f32) -> i32 {
+    private static fun hitStylePill(_ idx: SystemFontIndex, st: FontBookState, x: f32, y: f32, w: f32) -> i32 {
         if y < 50.0 || y > 74.0 { return -1 }
         let fc: u32 = idx.faceCount(familyIdx: st.familyIdx)
         var px: f32 = FontBookLayout.sidebarW() + 58.0
         var styBuf = Span<u8>(capacity: 48)
         for i in 0..(fc <= 10 ? (fc as usize) : 10) {
-            let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, mut styBuf)
+            let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, inout styBuf)
             let pillW: f32 = FloatMath.clamp((sl as f32) * 7.2 + 22.0, lower: 58.0, upper: 150.0)
             if px + pillW > w - 120.0 { break }
             if x >= px && x <= px + pillW { return i as i32 }
@@ -127,25 +127,25 @@ pub struct FontBookInput {
         -1
     }
 
-    private fun startDrag(mut st: FontBookState, pane: u32, y: f32) {
+    private static fun startDrag(st: inout FontBookState, pane: u32, y: f32) {
         st.draggingContent = pane
         st.dragLastY = y
         st.dragMoved = false
     }
 
-    private fun handleTab1Down(_ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, x: f32, y: f32, w: f32, h: f32) {
+    private static fun handleTab1Down(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) {
         if FontBookLayout.minimapRect(w, h).contains(x: x, y: y) {
             st.draggingMinimap = true
-            FontBookInput.scrubMinimap(cov, mut st, mut rig, y: y, w: w, h: h)
+            FontBookInput.scrubMinimap(cov, inout st, inout rig, y: y, w: w, h: h)
             return
         }
-        if FontBookLayout.gridRect(w, h).contains(x: x, y: y) { FontBookInput.startDrag(mut st, pane: 3, y: y) }
+        if FontBookLayout.gridRect(w, h).contains(x: x, y: y) { FontBookInput.startDrag(inout st, pane: 3, y: y) }
     }
 
     /// Handles pointer press across sidebar, segmented control, style pills, minimap, and scrollable content.
-    pub fun onPointerDown(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
+    pub static fun onPointerDown(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
         if x < FontBookLayout.sidebarW() && y >= 43.0 {
-            FontBookInput.startDrag(mut st, pane: 1, y: y)
+            FontBookInput.startDrag(inout st, pane: 1, y: y)
             return false
         }
         let seg: Rect = FontBookLayout.segRect(w)
@@ -162,13 +162,13 @@ pub struct FontBookInput {
             st.faceIdx = pill as u32
             return true
         }
-        if st.activeTab == 0 && y >= FontBookLayout.headerH() { FontBookInput.startDrag(mut st, pane: 2, y: y) }
-        else if st.activeTab == 1 { FontBookInput.handleTab1Down(cov, mut st, mut rig, x: x, y: y, w: w, h: h) }
+        if st.activeTab == 0 && y >= FontBookLayout.headerH() { FontBookInput.startDrag(inout st, pane: 2, y: y) }
+        else if st.activeTab == 1 { FontBookInput.handleTab1Down(cov, inout st, inout rig, x: x, y: y, w: w, h: h) }
         false
     }
 
     /// Handles live 1:1 pointer dragging across sidebar, sample specimen, or character grid.
-    pub fun onDragMove(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, y: f32, w: f32, h: f32, dt: f32) {
+    pub static fun onDragMove(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, y: f32, w: f32, h: f32, dt: f32) {
         let dy: f32 = st.dragLastY - y
         st.dragLastY = y
         if FloatMath.abs(dy) > 0.5 { st.dragMoved = true }
@@ -187,7 +187,7 @@ pub struct FontBookInput {
         }
     }
 
-    private fun releaseSidebar(_ idx: SystemFontIndex, mut st: FontBookState, mut rig: ScrollRig, y: f32, h: f32, moved: bool) -> bool {
+    private static fun releaseSidebar(_ idx: SystemFontIndex, st: inout FontBookState, rig: inout ScrollRig, y: f32, h: f32, moved: bool) -> bool {
         if moved {
             rig.sidebar.endDrag(maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
             return false
@@ -201,7 +201,7 @@ pub struct FontBookInput {
         false
     }
 
-    private fun releaseGrid(_ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, x: f32, y: f32, w: f32, h: f32, moved: bool) {
+    private static fun releaseGrid(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32, moved: bool) {
         let grid: Rect = FontBookLayout.gridRect(w, h)
         if moved {
             rig.grid.endDrag(maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height)
@@ -218,24 +218,24 @@ pub struct FontBookInput {
     }
 
     /// Handles pointer release: completes selection click OR hands drag velocity off to Cates momentum / elastic snap.
-    pub fun onPointerUp(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
+    pub static fun onPointerUp(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
         let pane: u32 = st.draggingContent
         let moved: bool = st.dragMoved
         st.draggingMinimap = false
         st.draggingContent = 0
         st.dragMoved = false
-        if pane == 1 { return FontBookInput.releaseSidebar(idx, mut st, mut rig, y: y, h: h, moved: moved) }
+        if pane == 1 { return FontBookInput.releaseSidebar(idx, inout st, inout rig, y: y, h: h, moved: moved) }
         if pane == 2 && moved {
             let viewH: f32 = FloatMath.max(h - FontBookLayout.headerH(), 120.0)
             rig.sample.endDrag(maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
         } else if pane == 3 {
-            FontBookInput.releaseGrid(cov, mut st, mut rig, x: x, y: y, w: w, h: h, moved: moved)
+            FontBookInput.releaseGrid(cov, inout st, inout rig, x: x, y: y, w: w, h: h, moved: moved)
         }
         false
     }
 
     /// Routes trackpad & mouse-wheel scroll events into the hovered pane's `SmoothScrollAxis`.
-    pub fun onScroll(_ ev: UIEvent, _ idx: SystemFontIndex, _ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, w: f32, h: f32, now: f64) {
+    pub static fun onScroll(_ ev: UIEvent, _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, w: f32, h: f32, now: f64) {
         let precise: bool = ev.isPreciseScroll()
         let ph: u32 = ev.scrollPhase()
         let mph: u32 = ev.scrollMomentumPhase()
@@ -256,7 +256,7 @@ pub struct FontBookInput {
     }
 
     /// Advances all scroll momentum, elastic rubber-band spring-backs, and the segmented control spring by `dt`.
-    pub fun stepAnimations(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, mut st: FontBookState, mut rig: ScrollRig, w: f32, h: f32, dt: f32) -> bool {
+    pub static fun stepAnimations(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, w: f32, h: f32, dt: f32) -> bool {
         var moved: bool = false
         if rig.sidebar.tick(dt: dt, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0)) {
             st.sidebarScroll = rig.sidebar.position

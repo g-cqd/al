@@ -178,8 +178,8 @@ struct StdlibUICoreFontTests {
             use al.std.graphics.font.font_raster
             pub fun main() -> i32 {
                 let data: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-                let face: FontFace = do { try FontFace.parse(move data) } catch _ { return 2 }
-                let atlas: FontAtlas = FontAtlas(move face)
+                let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return 2 }
+                let atlas: FontAtlas = FontAtlas(consume face)
                 defer { atlas.release() }
                 data.release()
                 0
@@ -199,8 +199,8 @@ struct StdlibUICoreFontTests {
             suite "RT-17 runtime" {
                 throws test "distinct 24px/25px atlas slots and strict UTF-8 rejection" {
                     let data: FontData = try FontCatalog.load(.system)
-                    let face: FontFace = try FontFace.parse(move data)
-                    let atlas: FontAtlas = FontAtlas(move face)
+                    let face: FontFace = try FontFace.parse(consume data)
+                    let atlas: FontAtlas = FontAtlas(consume face)
                     defer { atlas.release() }
                     let g24: BakedGlyph = atlas.glyph(codePoint: 65, pixelSize: 24)
                     let g25: BakedGlyph = atlas.glyph(codePoint: 65, pixelSize: 25)

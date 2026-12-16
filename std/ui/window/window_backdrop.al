@@ -22,7 +22,7 @@ pub linear struct WindowBackdropHost {
     /// Allocates an empty backdrop tracker (`slots`: `0=backdropView, 1=tintView`).
     pub init() { Self(slots: unsafe { allocateZeroed(4, stride: 8) }) }
 
-    private fun removeInstalled(self) spec { effects unsafe } {
+    private fun removeInstalled() spec { effects unsafe } {
         if self.slots == 0 { return }
         for i in 0..2 {
             let v: ObjCObject = ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.slots, at: i as u64))
@@ -35,14 +35,14 @@ pub linear struct WindowBackdropHost {
     }
 
     /// Removes any installed backdrop views and releases tracking storage.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.slots != 0 {
             unsafe { self.removeInstalled() }
             unsafe { UnsafeRawBuffer.free(self.slots) }
         }
     }
 
-    private fun makeCGColor(_ rgba: u32) -> u64 spec { effects unsafe } {
+    private static fun makeCGColor(_ rgba: u32) -> u64 spec { effects unsafe } {
         let r: f64 = (((rgba >> 24) & 255) as f64) / 255.0
         let g: f64 = (((rgba >> 16) & 255) as f64) / 255.0
         let b: f64 = (((rgba >> 8) & 255) as f64) / 255.0
@@ -50,7 +50,7 @@ pub linear struct WindowBackdropHost {
         CGColorCreateSRGB(r, g, b, a)
     }
 
-    private fun makeNSColor(_ rgba: u32) -> ObjCObject spec { effects unsafe } {
+    private static fun makeNSColor(_ rgba: u32) -> ObjCObject spec { effects unsafe } {
         let cg: u64 = WindowBackdropHost.makeCGColor(rgba)
         if cg == 0 { return ObjCObject.null() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSColor", image: .appKit)
@@ -59,7 +59,7 @@ pub linear struct WindowBackdropHost {
         col
     }
 
-    private fun allocAppKitView(_ className: Str, w: f64, h: f64) -> ObjCObject {
+    private static fun allocAppKitView(_ className: Str, w: f64, h: f64) -> ObjCObject {
         let cls: ObjCClass = ObjCRuntime.lookupClass(className, image: .appKit)
         let v: ObjCObject = unsafe { cls.allocInit() }
         if v.isNull() { return ObjCObject.null() }
@@ -68,7 +68,7 @@ pub linear struct WindowBackdropHost {
         v
     }
 
-    private fun makeVisualEffectView(thickness: u32, w: f64, h: f64) -> ObjCObject {
+    private static fun makeVisualEffectView(thickness: u32, w: f64, h: f64) -> ObjCObject {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSVisualEffectView", w: w, h: h)
         if v.isNull() { return ObjCObject.null() }
         let _m: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setMaterial:", value: thickness as u64) }
@@ -77,7 +77,7 @@ pub linear struct WindowBackdropHost {
         v
     }
 
-    private fun makeGlassEffectView(clear: bool, tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
+    private static fun makeGlassEffectView(clear: bool, tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSGlassEffectView", w: w, h: h)
         if v.isNull() { return WindowBackdropHost.makeVisualEffectView(thickness: MaterialThickness.ultraThin, w: w, h: h) }
         let _st: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setStyle:", value: clear ? 1 : 0)
@@ -88,7 +88,7 @@ pub linear struct WindowBackdropHost {
         v
     }
 
-    private fun makeTintView(tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
+    private static fun makeTintView(tintRGBA: u32, w: f64, h: f64) -> ObjCObject spec { effects unsafe } {
         if (tintRGBA & 255) == 0 { return ObjCObject.null() }
         let view: ObjCObject = WindowBackdropHost.allocAppKitView("NSView", w: w, h: h)
         if view.isNull() { return ObjCObject.null() }
@@ -100,20 +100,20 @@ pub linear struct WindowBackdropHost {
         view
     }
 
-    private fun attachBelow(self, slot: u64, view: ObjCObject, frameView: ObjCObject, content: ObjCObject) spec { effects unsafe } {
+    private fun attachBelow(slot: u64, view: ObjCObject, frameView: ObjCObject, content: ObjCObject) spec { effects unsafe } {
         if view.isNull() { return }
         frameView.callVoid3("addSubview:positioned:relativeTo:", view, 0xFFFF_FFFF_FFFF_FFFF, content)
         UnsafeRawBuffer.store<u64>(self.slots, at: slot, view.rawAddress())
     }
 
-    private fun setHardwareWindowBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
+    private static fun setHardwareWindowBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
         let winNum: u64 = win.callUInt64("windowNumber")
         if winNum == 0 || winNum > 0xFFFF_FFFF { return }
         let r: i32 = FloatMath.roundToInt32(FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: 100.0))
         let _rc: i32 = CGSSetWindowBackgroundBlurRadius(CGSMainConnectionID(), winNum as u32, r)
     }
 
-    private fun installBackdropViews(self, _ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
+    private fun installBackdropViews(_ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
         var baseView: ObjCObject = ObjCObject.null()
         if style.kind == WindowMaterialKind.systemMaterial {
             baseView = WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
@@ -127,7 +127,7 @@ pub linear struct WindowBackdropHost {
         }
     }
 
-    private fun installIfTransparent(self, _ style: WindowStyle, content: ObjCObject) spec { effects unsafe } {
+    private fun installIfTransparent(_ style: WindowStyle, content: ObjCObject) spec { effects unsafe } {
         let frameView: ObjCObject = content.send0("superview")
         if frameView.isNull() { return }
         let rectScratch: u64 = allocateZeroed(4, stride: 8)
@@ -143,7 +143,7 @@ pub linear struct WindowBackdropHost {
     }
 
     /// Applies `style` to live macOS `nsWindow` using native WindowServer hardware blur & materials.
-    pub fun apply(self, _ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0) spec { effects unsafe } {
+    pub fun apply(_ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0) spec { effects unsafe } {
         let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
         if self.slots == 0 || win.isNull() { return }
         let _pool: AutoreleaseScope = AutoreleaseScope.push()

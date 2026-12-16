@@ -41,7 +41,7 @@ pub linear struct FontFace {
     let owned: bool
 
     /// Parses an `sfnt` font taking exclusive ownership of `data` (unmaps `data` automatically on error).
-    pub fun parse(move data: FontData) throws(FontError) -> FontFace {
+    pub static fun parse(data: consuming FontData) throws(FontError) -> FontFace {
         let ptr: u64 = unsafe { data.rawPointer() }
         let len: u64 = data.byteCount
         let face: FontFace = do {
@@ -55,20 +55,20 @@ pub linear struct FontFace {
     }
 
     /// Releases the owned `mmap` backing cleanly (no-op for borrowed internal handles).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.owned && self.buffer != 0 && self.length > 0 {
             let _rc: i32 = munmap(self.buffer, self.length as usize)
         }
     }
 
     /// Transfers ownership of the backing `mmap` pointer to another linear owner (`effects unsafe`).
-    pub fun intoRaw(move self) -> u64
+    pub consuming fun intoRaw() -> u64
     spec { effects unsafe } { self.buffer }
 
     /// Returns `true` if this `FontFace` owns its underlying `mmap` mapping.
-    pub fun isOwned(self) -> bool { self.owned }
+    pub fun isOwned() -> bool { self.owned }
 
-    private fun validateHeader(_ buffer: u64, _ length: u64) throws(FontError)
+    private static fun validateHeader(_ buffer: u64, _ length: u64) throws(FontError)
     spec { effects unsafe } {
         if buffer == 0 || length < 12 { throw .truncated }
         let ver: u32 = BigEndian.readU32(buffer, length, 0)
@@ -76,7 +76,7 @@ pub linear struct FontFace {
     }
 
     /// Parses an `sfnt` font from raw memory (`effects unsafe`, for internal loaders/tests).
-    pub fun parseRaw(_ buffer: u64, length: u64, owned: bool = false) throws(FontError) -> FontFace
+    pub static fun parseRaw(_ buffer: u64, length: u64, owned: bool = false) throws(FontError) -> FontFace
     spec { effects unsafe } {
         try FontFace.validateHeader(buffer, length)
         let head: u64 = (try FontTables.find(buffer, length, tag: 0x6865_6164)) >> 32
@@ -122,11 +122,11 @@ pub linear struct FontFace {
     }
 
     /// Returns the raw font buffer address (`effects unsafe`, for outline rasterizers).
-    pub fun rawBuffer(self) -> u64
+    pub fun rawBuffer() -> u64
     spec { effects unsafe } { self.buffer }
 
     /// Computes scaled `FontMetrics` in points at `fontSize`.
-    pub fun metrics(self, fontSize: f32) -> FontMetrics {
+    pub fun metrics(fontSize: f32) -> FontMetrics {
         let s: f32 = fontSize / (self.unitsPerEm as f32)
         let asc: f32 = (self.ascender as f32) * s
         let desc: f32 = (self.descender as f32) * s
@@ -142,9 +142,9 @@ pub linear struct FontFace {
         )
     }
 
-    private fun clampGlyph(self, _ g: u32) -> u32 { g < self.glyphCount ? g : 0 }
+    private fun clampGlyph(_ g: u32) -> u32 { g < self.glyphCount ? g : 0 }
 
-    private fun lookupCmap12(self, _ cp: u32) -> u32 {
+    private fun lookupCmap12(_ cp: u32) -> u32 {
         let nGroups: u64 = unsafe { BigEndian.readU32(self.buffer, self.length, self.cmap12Offset +% 12) } as u64
         let base: u64 = self.cmap12Offset +% 16
         var lo: u64 = 0
@@ -162,7 +162,7 @@ pub linear struct FontFace {
     }
 
     /// Maps a Unicode scalar value (`U+0000..U+10FFFF`) to a glyph index (`0` = `.notdef`).
-    pub fun glyphIndex(self, _ codePoint: u32) -> u32 {
+    pub fun glyphIndex(_ codePoint: u32) -> u32 {
         if self.cmap12Offset != 0 { return self.lookupCmap12(codePoint) }
         if self.cmap4Offset == 0 || codePoint > 0xFFFF { return 0 }
         let segX2: u64 = unsafe { BigEndian.readU16(self.buffer, self.length, self.cmap4Offset +% 6) } as u64
@@ -190,13 +190,13 @@ pub linear struct FontFace {
     }
 
     /// Horizontal advance width in font design units.
-    pub fun advance(self, _ glyphID: u32) -> u32 {
+    pub fun advance(_ glyphID: u32) -> u32 {
         let i: u32 = glyphID < self.hMetricCount ? glyphID : (self.hMetricCount -% 1)
         unsafe { BigEndian.readU16(self.buffer, self.length, self.hmtxOffset +% (i as u64) *% 4) }
     }
 
     /// Legacy `kern` format-0 horizontal kerning adjustment in font units (`0` if none).
-    pub fun kerning(self, left: u32, right: u32) -> i32 {
+    pub fun kerning(left: u32, right: u32) -> i32 {
         if self.kern0Offset == 0 { return 0 }
         let nPairs: u64 = unsafe { BigEndian.readU16(self.buffer, self.length, self.kern0Offset) } as u64
         let target: u32 = (left << 16) | (right & 0xFFFF)
@@ -213,7 +213,7 @@ pub linear struct FontFace {
     }
 
     /// Returns `(glyfByteOffset << 32) | glyfByteLength` for `glyphID` (`0` if empty or non-TrueType).
-    pub fun glyphByteRange(self, _ glyphID: u32) -> u64 {
+    pub fun glyphByteRange(_ glyphID: u32) -> u64 {
         if self.locaOffset == 0 || self.glyfOffset == 0 || glyphID >= self.glyphCount { return 0 }
         let g: u64 = glyphID as u64
         let o0: u64 = self.locaIsLong
@@ -227,7 +227,7 @@ pub linear struct FontFace {
     }
 
     /// Glyph bounding box in font design units.
-    pub fun glyphBox(self, _ glyphID: u32) -> GlyphBox {
+    pub fun glyphBox(_ glyphID: u32) -> GlyphBox {
         let range: u64 = self.glyphByteRange(glyphID)
         if (range & 0xFFFF_FFFF) < 10 { return GlyphBox(xMin: 0, yMin: 0, xMax: 0, yMax: 0) }
         let at: u64 = range >> 32
@@ -243,7 +243,7 @@ pub linear struct FontFace {
 suite "Pure-al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
     throws test "loads macOS SFNS.ttf via mmap and extracts OS/2 capHeight, xHeight, cmap12, and glyf boxes" {
         let data: FontData = try FontCatalog.load(.system)
-        let face: FontFace = try FontFace.parse(move data)
+        let face: FontFace = try FontFace.parse(consume data)
         let m: FontMetrics = face.metrics(fontSize: 24.0)
         let gA: u32 = face.glyphIndex(65)
         let gMul: u32 = face.glyphIndex(0x00D7)

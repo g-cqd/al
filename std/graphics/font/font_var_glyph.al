@@ -24,12 +24,12 @@ struct GlyphPointWork {
     let nPts: u32
     let numC: u32
 
-    fun isAllocated(self) -> bool {
+    fun isAllocated() -> bool {
         self.origX != 0 && self.origY != 0 && self.accX != 0
             && self.accY != 0 && self.flags != 0 && self.ends != 0
     }
 
-    fun freeAll(self) {
+    fun freeAll() {
         if self.ends != 0 { unsafe { UnsafeRawBuffer.free(self.ends) } }
         if self.flags != 0 { unsafe { UnsafeRawBuffer.free(self.flags) } }
         if self.accY != 0 { unsafe { UnsafeRawBuffer.free(self.accY) } }
@@ -61,12 +61,12 @@ struct GvarExecutor {
     let touched: u64
     let totalPts: u32
 
-    fun isAllocated(self) -> bool {
+    fun isAllocated() -> bool {
         self.sharedPts != 0 && self.privPts != 0 && self.rawDX != 0 && self.rawDY != 0
             && self.tmpDX != 0 && self.tmpDY != 0 && self.touched != 0
     }
 
-    fun freeAll(self)
+    fun freeAll()
     spec { effects unsafe } {
         if self.touched != 0 { UnsafeRawBuffer.free(self.touched) }
         if self.tmpDY != 0 { UnsafeRawBuffer.free(self.tmpDY) }
@@ -77,7 +77,7 @@ struct GvarExecutor {
         if self.sharedPts != 0 { UnsafeRawBuffer.free(self.sharedPts) }
     }
 
-    fun decodeSimpleGlyf(_ buf: u64, _ len: u64, gOff: u64, numC: u32, work: GlyphPointWork) -> u32
+    static fun decodeSimpleGlyf(_ buf: u64, _ len: u64, gOff: u64, numC: u32, work: GlyphPointWork) -> u32
     spec { effects unsafe } {
         if numC == 0 || numC > 256 || !GvarKernel.inRange(gOff +% 10, (numC as u64) *% 2, len) { return 0 }
         for c in 0..(numC as usize) {
@@ -88,13 +88,13 @@ struct GvarExecutor {
         let instOff: u64 = gOff +% 10 +% (numC as u64) *% 2
         if nPts == 0 || nPts > 2048 || !BigEndian.fits(instOff, 2, len) { return 0 }
         var pos: u64 = instOff +% 2 +% (BigEndian.readU16(buf, len, instOff) as u64)
-        GlyfDecoder.decodeGlyfFlags(buf, len, mut pos, nPts: nPts, flags: work.flags)
-        GlyfDecoder.decodeGlyfAxis(buf, len, mut pos, nPts: nPts, flags: work.flags, outArr: work.origX, bits: 0x1002)
-        GlyfDecoder.decodeGlyfAxis(buf, len, mut pos, nPts: nPts, flags: work.flags, outArr: work.origY, bits: 0x2004)
+        GlyfDecoder.decodeGlyfFlags(buf, len, inout pos, nPts: nPts, flags: work.flags)
+        GlyfDecoder.decodeGlyfAxis(buf, len, inout pos, nPts: nPts, flags: work.flags, outArr: work.origX, bits: 0x1002)
+        GlyfDecoder.decodeGlyfAxis(buf, len, inout pos, nPts: nPts, flags: work.flags, outArr: work.origY, bits: 0x2004)
         nPts
     }
 
-    fun scatterAndAccum(self, ptCnt: u32, nDel: u32, ptBuf: u64, work: GlyphPointWork, scalar: f32)
+    fun scatterAndAccum(ptCnt: u32, nDel: u32, ptBuf: u64, work: GlyphPointWork, scalar: f32)
     spec { effects unsafe } {
         let nPts: u32 = work.nPts
         for p in 0..(nPts as usize) {
@@ -128,27 +128,27 @@ struct GvarExecutor {
         }
     }
 
-    fun applyTuple(self, _ sl: GvarSlice, dStart: u64, dEnd: u64, hasPriv: bool, work: GlyphPointWork, scalar: f32)
+    fun applyTuple(_ sl: GvarSlice, dStart: u64, dEnd: u64, hasPriv: bool, work: GlyphPointWork, scalar: f32)
     spec { effects unsafe } {
         var curD: u64 = dStart
         let ptCnt: u32 = hasPriv
         ? GvarKernel.decodePackedPoints(
-            sl.buf, sl.len, mut curD, endOff: dEnd, outPts: self.privPts, maxOut: self.totalPts
+            sl.buf, sl.len, inout curD, endOff: dEnd, outPts: self.privPts, maxOut: self.totalPts
         )
         : sl.shPtCnt
         let nDel: u32 = ptCnt == 0 ? self.totalPts : ptCnt
         GvarKernel.decodePackedDeltas(
-            sl.buf, sl.len, mut curD, endOff: dEnd, count: nDel, outDeltas: self.rawDX, maxOut: self.totalPts
+            sl.buf, sl.len, inout curD, endOff: dEnd, count: nDel, outDeltas: self.rawDX, maxOut: self.totalPts
         )
         GvarKernel.decodePackedDeltas(
-            sl.buf, sl.len, mut curD, endOff: dEnd, count: nDel, outDeltas: self.rawDY, maxOut: self.totalPts
+            sl.buf, sl.len, inout curD, endOff: dEnd, count: nDel, outDeltas: self.rawDY, maxOut: self.totalPts
         )
         let ptBuf: u64 = hasPriv ? self.privPts : self.sharedPts
         self.scatterAndAccum(ptCnt: ptCnt, nDel: nDel, ptBuf: ptBuf, work: work, scalar: scalar)
     }
 
     fun stepTupleHeader(
-        self, _ sl: GvarSlice, mut hdrPos: u64, mut serPos: u64,
+        _ sl: GvarSlice, hdrPos: inout u64, serPos: inout u64,
         work: GlyphPointWork, coords: Span<f32>, coordCount: u32
     )
     spec { effects unsafe } {
@@ -178,7 +178,7 @@ struct GvarExecutor {
 
 /// Pure-`al` variable-font glyph outline extractor (`glyf` + `gvar` + IUP + `HVAR` -> `VectorOutline`).
 pub struct VariableGlyphOutline: Sendable {
-    private fun runSlice(
+    private static fun runSlice(
         _ sl: GvarSlice, gd: u64, tvRaw: u32, serInit: u64, work: GlyphPointWork, coords: Span<f32>, coordCount: u32
     )
     spec { effects unsafe } {
@@ -196,7 +196,7 @@ pub struct VariableGlyphOutline: Sendable {
         if !ws.isAllocated() { return }
         let shCnt: u32 = (tvRaw & 0x8000) != 0
         ? GvarKernel.decodePackedPoints(
-            sl.buf, sl.len, mut serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
+            sl.buf, sl.len, inout serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
         )
         : 0
         let active: GvarSlice = GvarSlice(
@@ -206,11 +206,11 @@ pub struct VariableGlyphOutline: Sendable {
         var hdrPos: u64 = gd +% 4
         for _ in 0..(tvCnt as usize) {
             if hdrPos +% 4 > sl.gdEnd { break }
-            ws.stepTupleHeader(active, mut hdrPos, mut serPos, work: work, coords: coords, coordCount: coordCount)
+            ws.stepTupleHeader(active, inout hdrPos, inout serPos, work: work, coords: coords, coordCount: coordCount)
         }
     }
 
-    private fun readGlyphSpan(_ buf: u64, _ len: u64, go: u64, glyphID: u32, is32: bool) -> u64
+    private static fun readGlyphSpan(_ buf: u64, _ len: u64, go: u64, glyphID: u32, is32: bool) -> u64
     spec { effects unsafe } {
         let idxOff: u64 = go +% 20 +% (glyphID as u64) *% (is32 ? 4 : 2)
         let gStart: u64 = is32
@@ -222,7 +222,7 @@ pub struct VariableGlyphOutline: Sendable {
         gEnd > gStart ? ((gStart << 32) | (gEnd & 0xFFFF_FFFF)) : 0
     }
 
-    private fun applyGvar(_ face: FontFace, glyphID: u32, work: GlyphPointWork, coords: Span<f32>, coordCount: u32)
+    private static fun applyGvar(_ face: FontFace, glyphID: u32, work: GlyphPointWork, coords: Span<f32>, coordCount: u32)
     spec { effects unsafe } {
         let buf: u64 = face.rawBuffer()
         let len: u64 = face.length
@@ -253,7 +253,7 @@ pub struct VariableGlyphOutline: Sendable {
         )
     }
 
-    private fun writePointsAndContours(work: GlyphPointWork, into dest: VectorOutline)
+    private static fun writePointsAndContours(work: GlyphPointWork, into dest: VectorOutline)
     spec { effects unsafe } {
         for p in 0..(work.nPts as usize) {
             let x: f32 = UnsafeRawBuffer.load<f32>(work.origX, at: p as u64)
@@ -275,7 +275,7 @@ pub struct VariableGlyphOutline: Sendable {
     }
 
     /// Extracts variable-font `glyphID` at normalized axis `coords` into `dest` (`VectorOutline`).
-    pub fun extract(
+    pub static fun extract(
         _ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32, into dest: VectorOutline
     ) -> bool {
         dest.clear()
@@ -321,7 +321,7 @@ pub struct VariableGlyphOutline: Sendable {
 suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
     test "SF Pro 'A' at wght=100 vs wght=900 shares topology and widens via gvar + IUP" {
         let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
-        let face: FontFace = do { try FontFace.parse(move data) } catch _ { return false }
+        let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return false }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wi: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
         if nAxes == 0 || wi < 0 { return false }

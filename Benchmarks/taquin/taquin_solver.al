@@ -46,19 +46,19 @@ native fun Taquin__Width4__next_linear_conflict(_ board: u64, _ next_board: u64,
 /// Zero `#` comptime markers: `al` infers `W.width()` at compile time, folds every dead branch,
 /// and eliminates all runtime divisions in both generation and IDA* solving.
 pub struct TaquinEngine<W: BoardWidth> {
-    pub fun inf() -> u32 { 0x7FFFFFFF }
+    pub static fun inf() -> u32 { 0x7FFFFFFF }
 
-    fun goal() -> u64 { if W.width() == 3 { Taquin__Width3__goal() } else { Taquin__Width4__goal() } }
-    fun get_tile(_ b: u64, at p: usize) -> u8 { if W.width() == 3 { Taquin__Width3__get_tile(b, at: p) } else { Taquin__Width4__get_tile(b, at: p) } }
-    fun swap_cells(_ b: u64, _ i: usize, _ j: usize) -> u64 { if W.width() == 3 { Taquin__Width3__swap_cells(b, i, j) } else { Taquin__Width4__swap_cells(b, i, j) } }
-    fun slide_blank(_ b: u64, blank: usize, next: usize) -> u64 { if W.width() == 3 { Taquin__Width3__slide_blank(b, blank: blank, next: next) } else { Taquin__Width4__slide_blank(b, blank: blank, next: next) } }
-    fun find_blank(_ b: u64) -> usize { if W.width() == 3 { Taquin__Width3__find_blank(b) } else { Taquin__Width4__find_blank(b) } }
-    fun tile_md(_ t: u8, at p: usize) -> u32 { if W.width() == 3 { Taquin__Width3__tile_manhattan(t, at: p) } else { Taquin__Width4__tile_manhattan(t, at: p) } }
-    fun manhattan(_ b: u64) -> u32 { if W.width() == 3 { Taquin__Width3__manhattan(b) } else { Taquin__Width4__manhattan(b) } }
-    fun linear_conflict(_ b: u64) -> u32 { if W.width() == 3 { Taquin__Width3__linear_conflict(b) } else { Taquin__Width4__linear_conflict(b) } }
-    fun is_solvable(_ b: u64) -> bool { if W.width() == 3 { Taquin__Width3__is_solvable(b) } else { Taquin__Width4__is_solvable(b) } }
-    fun step_blank(_ blank: usize, dir: u8) -> usize { if W.width() == 3 { Taquin__Width3__step_blank(blank, dir: dir) } else { Taquin__Width4__step_blank(blank, dir: dir) } }
-    fun next_lc(_ b: u64, _ nb: u64, blank: usize, next: usize, dir: u8, lc: u32) -> u32 {
+    static fun goal() -> u64 { if W.width() == 3 { Taquin__Width3__goal() } else { Taquin__Width4__goal() } }
+    static fun get_tile(_ b: u64, at p: usize) -> u8 { if W.width() == 3 { Taquin__Width3__get_tile(b, at: p) } else { Taquin__Width4__get_tile(b, at: p) } }
+    static fun swap_cells(_ b: u64, _ i: usize, _ j: usize) -> u64 { if W.width() == 3 { Taquin__Width3__swap_cells(b, i, j) } else { Taquin__Width4__swap_cells(b, i, j) } }
+    static fun slide_blank(_ b: u64, blank: usize, next: usize) -> u64 { if W.width() == 3 { Taquin__Width3__slide_blank(b, blank: blank, next: next) } else { Taquin__Width4__slide_blank(b, blank: blank, next: next) } }
+    static fun find_blank(_ b: u64) -> usize { if W.width() == 3 { Taquin__Width3__find_blank(b) } else { Taquin__Width4__find_blank(b) } }
+    static fun tile_md(_ t: u8, at p: usize) -> u32 { if W.width() == 3 { Taquin__Width3__tile_manhattan(t, at: p) } else { Taquin__Width4__tile_manhattan(t, at: p) } }
+    static fun manhattan(_ b: u64) -> u32 { if W.width() == 3 { Taquin__Width3__manhattan(b) } else { Taquin__Width4__manhattan(b) } }
+    static fun linear_conflict(_ b: u64) -> u32 { if W.width() == 3 { Taquin__Width3__linear_conflict(b) } else { Taquin__Width4__linear_conflict(b) } }
+    static fun is_solvable(_ b: u64) -> bool { if W.width() == 3 { Taquin__Width3__is_solvable(b) } else { Taquin__Width4__is_solvable(b) } }
+    static fun step_blank(_ blank: usize, dir: u8) -> usize { if W.width() == 3 { Taquin__Width3__step_blank(blank, dir: dir) } else { Taquin__Width4__step_blank(blank, dir: dir) } }
+    static fun next_lc(_ b: u64, _ nb: u64, blank: usize, next: usize, dir: u8, lc: u32) -> u32 {
         if W.width() == 3 {
             Taquin__Width3__next_linear_conflict(b, nb, blank: blank, next: next, dir: dir, lc: lc)
         } else {
@@ -66,7 +66,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         }
     }
 
-    pub fun generate_batch(seed: u64, mut out: Span<u64>) -> u64
+    pub static fun generate_batch(seed: u64, out: inout Span<u64>) -> u64
     spec { effects div } {
         let start_goal: u64 = TaquinEngine<W>.goal()
         var st: u64 = seed
@@ -90,7 +90,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         checksum
     }
 
-    fun ida_dfs(_ board: u64, blank: usize, md: u32, lc: u32, g: u32, bound: u32, last_dir: u8, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
+    static fun ida_dfs(_ board: u64, blank: usize, md: u32, lc: u32, g: u32, bound: u32, last_dir: u8, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
     spec { effects div } {
         stats[0] = stats[0] +% 1
         let f: u32 = g +% md +% lc
@@ -109,7 +109,7 @@ pub struct TaquinEngine<W: BoardWidth> {
                 let next_board: u64 = TaquinEngine<W>.slide_blank(board, blank: blank, next: next)
                 let next_md: u32 = (md -% TaquinEngine<W>.tile_md(tile, at: next)) +% TaquinEngine<W>.tile_md(tile, at: blank)
                 let next_lc: u32 = TaquinEngine<W>.next_lc(board, next_board, blank: blank, next: next, dir: dir, lc: lc)
-                let t: u32 = TaquinEngine<W>.ida_dfs(next_board, blank: next, md: next_md, lc: next_lc, g: g +% 1, bound: bound, last_dir: dir, mut path_out, mut stats)
+                let t: u32 = TaquinEngine<W>.ida_dfs(next_board, blank: next, md: next_md, lc: next_lc, g: g +% 1, bound: bound, last_dir: dir, inout path_out, inout stats)
                 if t == 0 {
                     path_out[g as usize] = dir
                     return 0
@@ -120,7 +120,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         min_over
     }
 
-    pub fun solve(_ board: u64, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
+    pub static fun solve(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
     spec { effects div } {
         let md: u32 = TaquinEngine<W>.manhattan(board)
         let lc: u32 = TaquinEngine<W>.linear_conflict(board)
@@ -131,7 +131,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         let blank: usize = TaquinEngine<W>.find_blank(board)
         var bound: u32 = md +% lc
         for true {
-            let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, mut path_out, mut stats)
+            let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, inout path_out, inout stats)
             if t == 0 { return stats[1] as u32 }
             if t >= TaquinEngine<W>.inf() { return TaquinEngine<W>.inf() }
             bound = t
@@ -141,14 +141,14 @@ pub struct TaquinEngine<W: BoardWidth> {
 }
 
 /// Public entry points instantiating pure generic `TaquinEngine<SolverWidth3>` & `TaquinEngine<SolverWidth4>`!
-pub fun generate_3x3(seed: u64, mut out: Span<u64>) -> u64
-spec { effects div } { TaquinEngine<SolverWidth3>.generate_batch(seed: seed, mut out) }
+pub fun generate_3x3(seed: u64, out: inout Span<u64>) -> u64
+spec { effects div } { TaquinEngine<SolverWidth3>.generate_batch(seed: seed, inout out) }
 
-pub fun generate_4x4(seed: u64, mut out: Span<u64>) -> u64
-spec { effects div } { TaquinEngine<SolverWidth4>.generate_batch(seed: seed, mut out) }
+pub fun generate_4x4(seed: u64, out: inout Span<u64>) -> u64
+spec { effects div } { TaquinEngine<SolverWidth4>.generate_batch(seed: seed, inout out) }
 
-pub fun solve_3x3(_ board: u64, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
-spec { effects div } { TaquinEngine<SolverWidth3>.solve(board, mut path_out, mut stats) }
+pub fun solve_3x3(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
+spec { effects div } { TaquinEngine<SolverWidth3>.solve(board, inout path_out, inout stats) }
 
-pub fun solve_4x4(_ board: u64, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
-spec { effects div } { TaquinEngine<SolverWidth4>.solve(board, mut path_out, mut stats) }
+pub fun solve_4x4(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
+spec { effects div } { TaquinEngine<SolverWidth4>.solve(board, inout path_out, inout stats) }

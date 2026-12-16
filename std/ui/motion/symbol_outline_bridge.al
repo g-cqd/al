@@ -14,7 +14,7 @@ use al.std.ui.motion.symbol_transition
 /// Evaluates `SymbolTransition` poses and zero-alloc `VectorMorph` blends directly over `VectorOutline`.
 pub struct SymbolOutlineBridge: Sendable {
     /// Computes total authored centerline stroke length for `layerIdx` in `outline` (`0.0` if fill-only).
-    pub fun layerStrokeLength(_ outline: VectorOutline, layerIdx: u32) -> f32 {
+    pub static fun layerStrokeLength(_ outline: VectorOutline, layerIdx: u32) -> f32 {
         if layerIdx >= outline.layerCount() { return 0.0 }
         let layer: VectorLayer = outline.layer(layerIdx)
         let first: u32 = layer.centerlineCount > 0 ? layer.centerlineFirst : layer.firstContour
@@ -30,7 +30,7 @@ pub struct SymbolOutlineBridge: Sendable {
 
     /// Extracts a `SymbolLayerRef` descriptor for `layerIdx` in `outline` (bounds, centroid, `idHash`,
     /// `motionGroup`, and stroke arc length).
-    pub fun layerRef(_ outline: VectorOutline, layerIdx: u32) -> SymbolLayerRef {
+    pub static fun layerRef(_ outline: VectorOutline, layerIdx: u32) -> SymbolLayerRef {
         if layerIdx >= outline.layerCount() {
             return SymbolLayerRef(
                 layerId: 0, motionGroup: 0, bounds: Rect(x: 0.0, y: 0.0, width: 0.0, height: 0.0),
@@ -51,7 +51,7 @@ pub struct SymbolOutlineBridge: Sendable {
     }
 
     /// Returns the number of distinct motion groups (`>= 1`) referenced across all layers of `outline`.
-    pub fun motionGroupCount(_ outline: VectorOutline) -> u32 {
+    pub static fun motionGroupCount(_ outline: VectorOutline) -> u32 {
         let lc: usize = outline.layerCount() as usize
         var maxGrp: u32 = 0
         for i in 0..lc {
@@ -86,7 +86,7 @@ pub struct SymbolOutlineBridge: Sendable {
     /// )
     /// ok1 && ok2 && pose.opacity == 1.0 && !pose.isExiting
     /// ```
-    pub fun evaluateIncomingLayer(
+    pub static fun evaluateIncomingLayer(
         transition: SymbolTransition, from fromOutline: VectorOutline, to toOutline: VectorOutline, toLayerIdx: u32
     ) -> LayerTransitionPose {
         let toRef: SymbolLayerRef = SymbolOutlineBridge.layerRef(toOutline, layerIdx: toLayerIdx)
@@ -108,7 +108,7 @@ pub struct SymbolOutlineBridge: Sendable {
 
     /// Interpolates two topology-compatible outlines (e.g., variable-font weight masters or matched SVG
     /// paths) at `transition.localProgress(0, 1)` into pre-allocated `dest` with zero heap allocations.
-    pub fun morphAt(
+    pub static fun morphAt(
         transition: SymbolTransition, from a: VectorOutline, to b: VectorOutline, into dest: VectorOutline
     ) -> bool {
         let p: f32 = transition.localProgress(groupIndex: 0, groupCount: 1)

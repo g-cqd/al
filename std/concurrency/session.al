@@ -21,7 +21,7 @@ pub enum Outcome: Sendable {
     case failed(i32)
 
     /// Evaluates an `Outcome` exhaustively via tagged payload pattern matching.
-    pub fun unwrapOr(_ outcome: Outcome, fallback: i64) -> i64 {
+    pub static fun unwrapOr(_ outcome: Outcome, fallback: i64) -> i64 {
         switch outcome {
             case .empty     { fallback }
             case .ok(val)   { val }

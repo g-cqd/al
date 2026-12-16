@@ -22,7 +22,7 @@ use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 use al.std.ui.window.window
 
-private fun fontTab(_ title: Str, index: i32, mut activeFont: i32, mut fontChanged: bool) {
+private fun fontTab(_ title: Str, index: i32, activeFont: inout i32, fontChanged: inout bool) {
     let selected: bool = activeFont == index
     let btn: View = Button(title) {
         if activeFont != index {
@@ -45,12 +45,12 @@ private fun activeFontTitle(_ activeFont: i32) -> Str {
     "SF PRO (SFNS.TTF) — 1:1 RETINA R8 + GPOS KERNING"
 }
 
-private fun showcaseBody(mut activeFont: i32, mut fontChanged: bool) {
+private fun showcaseBody(activeFont: inout i32, fontChanged: inout bool) {
     VStack(spacing: 14.0) {
         HStack(spacing: 10.0) {
-            fontTab("SF Pro", index: 0, mut activeFont, mut fontChanged)
-            fontTab("SF Rounded", index: 1, mut activeFont, mut fontChanged)
-            fontTab("Inter", index: 2, mut activeFont, mut fontChanged)
+            fontTab("SF Pro", index: 0, inout activeFont, inout fontChanged)
+            fontTab("SF Rounded", index: 1, inout activeFont, inout fontChanged)
+            fontTab("Inter", index: 2, inout activeFont, inout fontChanged)
         }.frame(height: 36.0)
 
         Card(spacing: 8.0) {
@@ -120,23 +120,23 @@ private fun drawShowcase(
     _ sf: FontAtlas,
     _ sfR: FontAtlas,
     _ inter: FontAtlas,
-    mut activeFont: i32,
-    mut fontChanged: bool,
+    activeFont: inout i32,
+    fontChanged: inout bool,
     hoveredID: u32,
     pressedID: u32,
-    mut triggeredID: u32
+    triggeredID: inout u32
 ) {
     let size: Size = window.contentSize()
     let bScale: f32 = window.backingScale()
     bindSelectedAtlas(activeFont, scene, sf, sfR, inter, bScale: bScale)
     scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
-    let _n1: u32 = renderScene(scene) { showcaseBody(mut activeFont, mut fontChanged) }
+    let _n1: u32 = renderScene(scene) { showcaseBody(inout activeFont, inout fontChanged) }
     if triggeredID != 0 || fontChanged {
         triggeredID = 0
         fontChanged = false
         bindSelectedAtlas(activeFont, scene, sf, sfR, inter, bScale: bScale)
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
-        let _n2: u32 = renderScene(scene) { showcaseBody(mut activeFont, mut fontChanged) }
+        let _n2: u32 = renderScene(scene) { showcaseBody(inout activeFont, inout fontChanged) }
     }
     let _laid: u32 = UISceneEngine.layout(scene, size: size)
     let _drawn: u32 = UISceneEngine.paint(scene, displayList, size: size)
@@ -147,9 +147,9 @@ private fun drawShowcase(
 private fun handleShowcaseEvent(
     event: UIEvent,
     scene: UIScene,
-    mut hoveredID: u32,
-    mut pressedID: u32,
-    mut triggeredID: u32
+    hoveredID: inout u32,
+    pressedID: inout u32,
+    triggeredID: inout u32
 ) -> bool {
     if event.kind == EventKind.windowClosed { return false }
     if event.kind == EventKind.keyDown && event.keyCode == 53 { return false }
@@ -182,18 +182,18 @@ spec { effects io<window> } {
     if !window.isValid() { return 1 }
 
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-    let sfFace: FontFace = do { try FontFace.parse(move sfData) } catch _ { return 1 }
-    let sfAtlas: FontAtlas = FontAtlas(move sfFace, width: 1024, height: 1024)
+    let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
+    let sfAtlas: FontAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
     defer { sfAtlas.release() }
 
     let sfRData: FontData = do { try FontCatalog.load(.rounded) } catch _ { return 1 }
-    let sfRFace: FontFace = do { try FontFace.parse(move sfRData) } catch _ { return 1 }
-    let sfRounded: FontAtlas = FontAtlas(move sfRFace, width: 1024, height: 1024)
+    let sfRFace: FontFace = do { try FontFace.parse(consume sfRData) } catch _ { return 1 }
+    let sfRounded: FontAtlas = FontAtlas(consume sfRFace, width: 1024, height: 1024)
     defer { sfRounded.release() }
 
     let interData: FontData = do { try FontCatalog.load(.inter) } catch _ { return 1 }
-    let interFace: FontFace = do { try FontFace.parse(move interData) } catch _ { return 1 }
-    let interAtlas: FontAtlas = FontAtlas(move interFace, width: 1024, height: 1024)
+    let interFace: FontFace = do { try FontFace.parse(consume interData) } catch _ { return 1 }
+    let interAtlas: FontAtlas = FontAtlas(consume interFace, width: 1024, height: 1024)
     defer { interAtlas.release() }
 
     var activeFont: i32 = 0
@@ -208,14 +208,14 @@ spec { effects io<window> } {
         var event: UIEvent = window.waitEventLive(timeoutSeconds: 0.25) {
             drawShowcase(
                 window, scene, displayList, sfAtlas, sfRounded, interAtlas,
-                mut activeFont, mut fontChanged, hoveredID: hoveredID, pressedID: pressedID, mut triggeredID
+                inout activeFont, inout fontChanged, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID
             )
         }
         for _ in 0..32 {
             if event.kind == EventKind.none { break }
             needsDraw = true
             running = handleShowcaseEvent(
-                event: event, scene: scene, mut hoveredID, mut pressedID, mut triggeredID
+                event: event, scene: scene, inout hoveredID, inout pressedID, inout triggeredID
             )
             if !running { break }
             event = window.pollEvent()
@@ -223,7 +223,7 @@ spec { effects io<window> } {
         if needsDraw {
             drawShowcase(
                 window, scene, displayList, sfAtlas, sfRounded, interAtlas,
-                mut activeFont, mut fontChanged, hoveredID: hoveredID, pressedID: pressedID, mut triggeredID
+                inout activeFont, inout fontChanged, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID
             )
             needsDraw = false
         }

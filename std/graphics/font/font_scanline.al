@@ -7,7 +7,7 @@ use al.std.math.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
 pub struct TrueTypeRasterizer: Sendable {
-    private fun addPixelArea(_ scanBuf: u64, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
+    private static fun addPixelArea(_ scanBuf: u64, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
         let base: u64 = col << 1
         UnsafeRawBuffer.store<f32>(scanBuf, at: base, UnsafeRawBuffer.load<f32>(scanBuf, at: base) + area)
         UnsafeRawBuffer.store<f32>(
@@ -15,7 +15,7 @@ pub struct TrueTypeRasterizer: Sendable {
         )
     }
 
-    private fun accumulateSpan(_ scanBuf: u64, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
+    private static fun accumulateSpan(_ scanBuf: u64, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
         if ix0 == ix1 {
             let rf: f32 = FloatMath.clamp(((ix0 as f32) + 1.0) - (xLeft + xRight) * 0.5, lower: 0.0, upper: 1.0)
             TrueTypeRasterizer.addPixelArea(scanBuf, col: ix0 as u64, area: signedDy * rf, signedDy: signedDy)
@@ -36,7 +36,7 @@ pub struct TrueTypeRasterizer: Sendable {
         }
     }
 
-    private fun accumulateRow(_ scanBuf: u64, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
+    private static fun accumulateRow(_ scanBuf: u64, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
         // Keeps `FixedPoint.clamp`'s `lower <= upper` true locally (`maxCol = width - 1`), not only via the caller.
         if width == 0 { return }
         let inv: bool = y1 < y0
@@ -68,7 +68,7 @@ pub struct TrueTypeRasterizer: Sendable {
         )
     }
 
-    private fun validRasterBounds(
+    private static fun validRasterBounds(
         atlasPtr: u64, edgeCount: u32, maxWidth: u32, atlasWidth: u32, dstX: u32, dstY: u32, width: u32, height: u32, atlasHeight: u32
     ) -> bool {
         let nonEmpty: bool = atlasPtr != 0 && edgeCount != 0 && width != 0 && height != 0 && width <= maxWidth
@@ -76,7 +76,7 @@ pub struct TrueTypeRasterizer: Sendable {
     }
 
     /// Rasterizes `edgeCount` flattened edges into an `R8` (`1` byte/pixel) atlas at `(dstX, dstY)`.
-    pub fun rasterizeR8(
+    pub static fun rasterizeR8(
         _ scratch: GlyphRasterScratch, edgeCount: u32, atlasPtr: u64, atlasWidth: u32,
         dstX: u32, dstY: u32, width: u32, height: u32, atlasHeight: u32 = 2048
     ) spec { effects unsafe } {

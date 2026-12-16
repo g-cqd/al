@@ -15,14 +15,14 @@ struct ConcurrencyAndThrowSafetyTests {
             use al.std.concurrency.sync
             pub enum MyErr { case boom }
             pub fun fail() throws(MyErr) -> u64 { throw .boom }
-            pub fun earlyReturn(mut m: Mutex<u64>, _ flag: bool) -> u64 {
+            pub fun earlyReturn(m: inout Mutex<u64>, _ flag: bool) -> u64 {
                 m.withLock { val in
                     if flag { return 99 }
                     val
                 }
                 0
             }
-            pub fun earlyThrow(mut m: Mutex<u64>) throws(MyErr) -> u64 {
+            pub fun earlyThrow(m: inout Mutex<u64>) throws(MyErr) -> u64 {
                 m.withLock { val in
                     let x: u64 = try fail()
                     val +% x
@@ -30,8 +30,8 @@ struct ConcurrencyAndThrowSafetyTests {
             }
             pub fun main() -> i32 {
                 var m: Mutex<u64> = Mutex<u64>(41)
-                let r1: u64 = earlyReturn(mut m, true)
-                let caught: u64 = do { try earlyThrow(mut m) } catch _ { 7 }
+                let r1: u64 = earlyReturn(inout m, true)
+                let caught: u64 = do { try earlyThrow(inout m) } catch _ { 7 }
                 // If either earlyReturn or earlyThrow failed to unlock, this next withLock would deadlock!
                 let r2: u64 = m.withLock { val in val +% 1 }
                 (r1 == 99 && caught == 7 && r2 == 42) ? 0 : 1

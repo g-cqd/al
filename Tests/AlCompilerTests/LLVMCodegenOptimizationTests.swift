@@ -148,7 +148,7 @@ struct LLVMCodegenOptimizationTests {
         let src = """
             mod test.inproc_arm64
             use al.std.concurrency.atomic
-            pub fun atomicInc(mut c: Atomic<u64>) -> u64 { c.fetchAdd(1) }
+            pub fun atomicInc(c: inout Atomic<u64>) -> u64 { c.fetchAdd(1) }
             pub fun blamkaXar(_ a: Simd2<u64>, _ b: Simd2<u64>) -> Simd2<u64> {
                 a.blamka(b).xar(b, 24)
             }
@@ -255,8 +255,8 @@ struct LLVMCodegenOptimizationTests {
                 nonce[3] = 0x09; nonce[7] = 0x4a
                 var outScalar = Span<u8>(capacity: 64)
                 var outSimd = Span<u8>(capacity: 64)
-                ChaCha20.block(key, counter: 1, nonce, mut outScalar)
-                ChaCha20.blockSimd(key, counter: 1, nonce, mut outSimd)
+                ChaCha20.block(key, counter: 1, nonce, inout outScalar)
+                ChaCha20.blockSimd(key, counter: 1, nonce, inout outSimd)
                 var matchAll: bool = true
                 for i in 0..64 { if outScalar[i] != outSimd[i] { matchAll = false } }
                 (okTbl && okRot && matchAll) ? 0 : 1
@@ -462,15 +462,15 @@ struct LLVMSimdSafetyAndRT3Tests {
                 var d1 = Span<u8>(capacity: 32)
                 var d2 = Span<u8>(capacity: 32)
                 let abc: Span<u8> = "abc"
-                SHA256.hash(abc, len: 3, mut d1)
-                SHA256.hashSimd(abc, len: 3, mut d2)
+                SHA256.hash(abc, len: 3, inout d1)
+                SHA256.hashSimd(abc, len: 3, inout d2)
                 for i in 0..32 { if d1[i] != d2[i] { return 1 } }
                 if d2[0] != 0xba || d2[31] != 0xad { return 2 }
 
                 var m = Span<u8>(capacity: 256)
                 for i in 0..256 { m[i] = ((i * 53 + 11) & 0xFF) as u8 }
-                SHA256.hash(m, len: 256, mut d1)
-                SHA256.hashSimd(m, len: 256, mut d2)
+                SHA256.hash(m, len: 256, inout d1)
+                SHA256.hashSimd(m, len: 256, inout d2)
                 for i in 0..32 { if d1[i] != d2[i] { return 3 } }
                 0
             }

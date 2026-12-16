@@ -11,7 +11,7 @@ pub struct ChaCha20: Sendable {
     /// Key size in bytes (`32` bytes = 256 bits).
     ///
     /// @req(RFC-8439)
-    pub fun keyBytes() -> usize
+    pub static fun keyBytes() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 32
@@ -20,7 +20,7 @@ pub struct ChaCha20: Sendable {
     /// Nonce size in bytes (`12` bytes = 96 bits).
     ///
     /// @req(RFC-8439)
-    pub fun nonceBytes() -> usize
+    pub static fun nonceBytes() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 12
@@ -29,7 +29,7 @@ pub struct ChaCha20: Sendable {
     /// Keystream block size in bytes (`64` bytes = 16 `u32` words).
     ///
     /// @req(RFC-8439)
-    pub fun blockByteCount() -> usize
+    pub static fun blockByteCount() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 64
@@ -38,7 +38,7 @@ pub struct ChaCha20: Sendable {
     /// Constant-time 32-bit left rotation (`ROTL^n(x)`).
     ///
     /// @req(RFC-8439)
-    pub fun rotl32(_ x: u32, by n: u32) -> u32
+    pub static fun rotl32(_ x: u32, by n: u32) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires n >= 1 && n < 32
@@ -50,7 +50,7 @@ pub struct ChaCha20: Sendable {
     /// Little-endian `u32` load from `buf[off..off+4)`.
     ///
     /// @req(RFC-8439)
-    pub fun loadLE32(_ buf: Span<u8>, at off: usize) -> u32
+    pub static fun loadLE32(_ buf: Span<u8>, at off: usize) -> u32
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count
@@ -65,7 +65,7 @@ pub struct ChaCha20: Sendable {
     /// Little-endian `u32` store into `out[off..off+4)`.
     ///
     /// @req(RFC-8439)
-    pub fun storeLE32(mut out: Span<u8>, at off: usize, _ v: u32)
+    pub static fun storeLE32(out: inout Span<u8>, at off: usize, _ v: u32)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= out.count
@@ -76,7 +76,7 @@ pub struct ChaCha20: Sendable {
         out[off + 3] = ((v >> 24) & 0xFF) as u8
     }
 
-    private fun quarterRound(mut st: Span<u32>, a: usize, b: usize, c: usize, d: usize)
+    private static fun quarterRound(st: inout Span<u32>, a: usize, b: usize, c: usize, d: usize)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 16 && b < 16 && c < 16 && d < 16 && st.count >= 16
@@ -95,7 +95,7 @@ pub struct ChaCha20: Sendable {
     /// Zeroizes stack key state before returning.
     ///
     /// @req(RFC-8439)
-    pub fun block(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, mut out: Span<u8>)
+    pub static fun block(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && out.count >= 64
@@ -114,20 +114,20 @@ pub struct ChaCha20: Sendable {
 
         // 10 double rounds = 20 ChaCha rounds
         for _r in 0..10 {
-            ChaCha20.quarterRound(mut work, a: 0, b: 4, c: 8, d: 12)
-            ChaCha20.quarterRound(mut work, a: 1, b: 5, c: 9, d: 13)
-            ChaCha20.quarterRound(mut work, a: 2, b: 6, c: 10, d: 14)
-            ChaCha20.quarterRound(mut work, a: 3, b: 7, c: 11, d: 15)
-            ChaCha20.quarterRound(mut work, a: 0, b: 5, c: 10, d: 15)
-            ChaCha20.quarterRound(mut work, a: 1, b: 6, c: 11, d: 12)
-            ChaCha20.quarterRound(mut work, a: 2, b: 7, c: 8, d: 13)
-            ChaCha20.quarterRound(mut work, a: 3, b: 4, c: 9, d: 14)
+            ChaCha20.quarterRound(inout work, a: 0, b: 4, c: 8, d: 12)
+            ChaCha20.quarterRound(inout work, a: 1, b: 5, c: 9, d: 13)
+            ChaCha20.quarterRound(inout work, a: 2, b: 6, c: 10, d: 14)
+            ChaCha20.quarterRound(inout work, a: 3, b: 7, c: 11, d: 15)
+            ChaCha20.quarterRound(inout work, a: 0, b: 5, c: 10, d: 15)
+            ChaCha20.quarterRound(inout work, a: 1, b: 6, c: 11, d: 12)
+            ChaCha20.quarterRound(inout work, a: 2, b: 7, c: 8, d: 13)
+            ChaCha20.quarterRound(inout work, a: 3, b: 4, c: 9, d: 14)
         }
         for i in 0..16 {
-            ChaCha20.storeLE32(mut out, at: i * 4, work[i] +% initializeState[i])
+            ChaCha20.storeLE32(inout out, at: i * 4, work[i] +% initializeState[i])
         }
-        ConstantTime.wipe(mut initializeState)
-        ConstantTime.wipe(mut work)
+        ConstantTime.wipe(inout initializeState)
+        ConstantTime.wipe(inout work)
     }
 
     /// Encrypts or decrypts `input[0..n)` into `out[0..n)` using RFC 8439 ChaCha20 XOR keystream.
@@ -135,13 +135,13 @@ pub struct ChaCha20: Sendable {
     /// and zeroizes the stack keystream buffer before returning.
     ///
     /// @req(RFC-8439)
-    pub fun xorStream(
+    pub static fun xorStream(
         _ key: Span<u8>,
         counter: u32,
         _ nonce: Span<u8>,
         _ input: Span<u8>,
         len n: usize,
-        mut out: Span<u8>
+        out: inout Span<u8>
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -153,7 +153,7 @@ pub struct ChaCha20: Sendable {
         var off: usize = 0
         var ctr: u32 = counter
         for off < n limit n - off invariant off <= n {
-            ChaCha20.block(key, counter: ctr, nonce, mut ks)
+            ChaCha20.block(key, counter: ctr, nonce, inout ks)
             let rem: usize = n - off
             let chunk: usize = rem < 64 ? rem : 64
             for i in 0..chunk {
@@ -164,14 +164,14 @@ pub struct ChaCha20: Sendable {
             off += chunk
             ctr = ctr +% 1
         }
-        ConstantTime.wipe(mut ks)
+        ConstantTime.wipe(inout ks)
     }
     /// Generates one 64-byte RFC 8439 ChaCha20 keystream block for `(key, counter, nonce)` using
     /// 4×128-bit `Simd4<u32>` NEON/AVX2/WASM vector registers (~420 MB/s on Apple Silicon!).
     ///
     /// @req(RFC-8439)
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    pub fun blockSimd(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, mut out: Span<u8>)
+    pub static fun blockSimd(_ key: Span<u8>, counter: u32, _ nonce: Span<u8>, out: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && out.count >= 64
@@ -213,16 +213,16 @@ pub struct ChaCha20: Sendable {
             r2 = r2.rotate_lanes(2)
             r3 = r3.rotate_lanes(1)
         }
-        r0.add(s0).store(mut out, at: 0)
-        r1.add(s1).store(mut out, at: 16)
-        r2.add(s2).store(mut out, at: 32)
-        r3.add(s3).store(mut out, at: 48)
+        r0.add(s0).store(inout out, at: 0)
+        r1.add(s1).store(inout out, at: 16)
+        r2.add(s2).store(inout out, at: 32)
+        r3.add(s3).store(inout out, at: 48)
     }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    private fun xorBlocks4Simd(
+    private static fun xorBlocks4Simd(
         _ key: Span<u8>, ctr: u32, n0: u32, n1: u32, n2: u32,
-        _ inBlk: Span<u8>, mut out: Span<u8>, at off: usize
+        _ inBlk: Span<u8>, out: inout Span<u8>, at off: usize
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -341,22 +341,22 @@ pub struct ChaCha20: Sendable {
             d2 = d2.rotate_lanes(2)
             d3 = d3.rotate_lanes(1)
         }
-        Simd4<u32>.load(inBlk, at: 0).xor(a0.add(s0)).store(mut out, at: off)
-        Simd4<u32>.load(inBlk, at: 16).xor(a1.add(s1)).store(mut out, at: off + 16)
-        Simd4<u32>.load(inBlk, at: 32).xor(a2.add(s2)).store(mut out, at: off + 32)
-        Simd4<u32>.load(inBlk, at: 48).xor(a3.add(a3i)).store(mut out, at: off + 48)
-        Simd4<u32>.load(inBlk, at: 64).xor(b0.add(s0)).store(mut out, at: off + 64)
-        Simd4<u32>.load(inBlk, at: 80).xor(b1.add(s1)).store(mut out, at: off + 80)
-        Simd4<u32>.load(inBlk, at: 96).xor(b2.add(s2)).store(mut out, at: off + 96)
-        Simd4<u32>.load(inBlk, at: 112).xor(b3.add(b3i)).store(mut out, at: off + 112)
-        Simd4<u32>.load(inBlk, at: 128).xor(c0.add(s0)).store(mut out, at: off + 128)
-        Simd4<u32>.load(inBlk, at: 144).xor(c1.add(s1)).store(mut out, at: off + 144)
-        Simd4<u32>.load(inBlk, at: 160).xor(c2.add(s2)).store(mut out, at: off + 160)
-        Simd4<u32>.load(inBlk, at: 176).xor(c3.add(c3i)).store(mut out, at: off + 176)
-        Simd4<u32>.load(inBlk, at: 192).xor(d0.add(s0)).store(mut out, at: off + 192)
-        Simd4<u32>.load(inBlk, at: 208).xor(d1.add(s1)).store(mut out, at: off + 208)
-        Simd4<u32>.load(inBlk, at: 224).xor(d2.add(s2)).store(mut out, at: off + 224)
-        Simd4<u32>.load(inBlk, at: 240).xor(d3.add(d3i)).store(mut out, at: off + 240)
+        Simd4<u32>.load(inBlk, at: 0).xor(a0.add(s0)).store(inout out, at: off)
+        Simd4<u32>.load(inBlk, at: 16).xor(a1.add(s1)).store(inout out, at: off + 16)
+        Simd4<u32>.load(inBlk, at: 32).xor(a2.add(s2)).store(inout out, at: off + 32)
+        Simd4<u32>.load(inBlk, at: 48).xor(a3.add(a3i)).store(inout out, at: off + 48)
+        Simd4<u32>.load(inBlk, at: 64).xor(b0.add(s0)).store(inout out, at: off + 64)
+        Simd4<u32>.load(inBlk, at: 80).xor(b1.add(s1)).store(inout out, at: off + 80)
+        Simd4<u32>.load(inBlk, at: 96).xor(b2.add(s2)).store(inout out, at: off + 96)
+        Simd4<u32>.load(inBlk, at: 112).xor(b3.add(b3i)).store(inout out, at: off + 112)
+        Simd4<u32>.load(inBlk, at: 128).xor(c0.add(s0)).store(inout out, at: off + 128)
+        Simd4<u32>.load(inBlk, at: 144).xor(c1.add(s1)).store(inout out, at: off + 144)
+        Simd4<u32>.load(inBlk, at: 160).xor(c2.add(s2)).store(inout out, at: off + 160)
+        Simd4<u32>.load(inBlk, at: 176).xor(c3.add(c3i)).store(inout out, at: off + 176)
+        Simd4<u32>.load(inBlk, at: 192).xor(d0.add(s0)).store(inout out, at: off + 192)
+        Simd4<u32>.load(inBlk, at: 208).xor(d1.add(s1)).store(inout out, at: off + 208)
+        Simd4<u32>.load(inBlk, at: 224).xor(d2.add(s2)).store(inout out, at: off + 224)
+        Simd4<u32>.load(inBlk, at: 240).xor(d3.add(d3i)).store(inout out, at: off + 240)
     }
 
     /// High-throughput 4-block interleaved `Simd4<u32>` NEON/AVX2/WASM RFC 8439 ChaCha20 XOR stream
@@ -364,13 +364,13 @@ pub struct ChaCha20: Sendable {
     ///
     /// @req(RFC-8439)
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
-    pub fun xorStreamSimd(
+    pub static fun xorStreamSimd(
         _ key: Span<u8>,
         counter: u32,
         _ nonce: Span<u8>,
         _ input: Span<u8>,
         len n: usize,
-        mut out: Span<u8>
+        out: inout Span<u8>
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -384,30 +384,30 @@ pub struct ChaCha20: Sendable {
         var off: usize = 0
         var ctr: u32 = counter
         for off + 256 <= n limit n - off invariant off <= n {
-            ChaCha20.xorBlocks4Simd(key, ctr: ctr, n0: n0, n1: n1, n2: n2, input[off..(off + 256)], mut out, at: off)
+            ChaCha20.xorBlocks4Simd(key, ctr: ctr, n0: n0, n1: n1, n2: n2, input[off..(off + 256)], inout out, at: off)
             off += 256
             ctr = ctr +% 4
         }
         for off + 64 <= n limit n - off invariant off <= n {
             let inBlk: Span<u8> = input[off..(off + 64)]
             var ks = Span<u8>(capacity: 64)
-            ChaCha20.blockSimd(key, counter: ctr, nonce, mut ks)
-            Simd4<u32>.load(inBlk, at: 0).xor(Simd4<u32>.load(ks, at: 0)).store(mut out, at: off)
-            Simd4<u32>.load(inBlk, at: 16).xor(Simd4<u32>.load(ks, at: 16)).store(mut out, at: off + 16)
-            Simd4<u32>.load(inBlk, at: 32).xor(Simd4<u32>.load(ks, at: 32)).store(mut out, at: off + 32)
-            Simd4<u32>.load(inBlk, at: 48).xor(Simd4<u32>.load(ks, at: 48)).store(mut out, at: off + 48)
-            ConstantTime.wipe(mut ks)
+            ChaCha20.blockSimd(key, counter: ctr, nonce, inout ks)
+            Simd4<u32>.load(inBlk, at: 0).xor(Simd4<u32>.load(ks, at: 0)).store(inout out, at: off)
+            Simd4<u32>.load(inBlk, at: 16).xor(Simd4<u32>.load(ks, at: 16)).store(inout out, at: off + 16)
+            Simd4<u32>.load(inBlk, at: 32).xor(Simd4<u32>.load(ks, at: 32)).store(inout out, at: off + 32)
+            Simd4<u32>.load(inBlk, at: 48).xor(Simd4<u32>.load(ks, at: 48)).store(inout out, at: off + 48)
+            ConstantTime.wipe(inout ks)
             off += 64
             ctr = ctr +% 1
         }
         if off < n {
             var ks = Span<u8>(capacity: 64)
-            ChaCha20.blockSimd(key, counter: ctr, nonce, mut ks)
+            ChaCha20.blockSimd(key, counter: ctr, nonce, inout ks)
             let rem: usize = n - off
             for i in 0..rem {
                 if off + i < input.count && off + i < out.count && i < 64 { out[off + i] = input[off + i] ^ ks[i] }
             }
-            ConstantTime.wipe(mut ks)
+            ConstantTime.wipe(inout ks)
         }
     }
 }
@@ -421,7 +421,7 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
         nonce[3] = 0x09
         nonce[7] = 0x4a
         var out = Span<u8>(capacity: 64)
-        ChaCha20.block(key, counter: 1, nonce, mut out)
+        ChaCha20.block(key, counter: 1, nonce, inout out)
         ChaCha20.keyBytes() == 32 && ChaCha20.nonceBytes() == 12 && ChaCha20.blockByteCount() == 64
             && out[0] == 0x10 && out[1] == 0xf1 && out[2] == 0xe7 && out[3] == 0xe4
             && out[4] == 0xd1 && out[5] == 0x3b && out[6] == 0x59 && out[7] == 0x15
@@ -437,8 +437,8 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
         var cipher = Span<u8>(capacity: 96)
         var roundtrip = Span<u8>(capacity: 96)
         for i in 0..96 { plain[i] = ((i *% 3) +% 11) as u8 }
-        ChaCha20.xorStream(key, counter: 1, nonce, plain, len: 96, mut cipher)
-        ChaCha20.xorStream(key, counter: 1, nonce, cipher, len: 96, mut roundtrip)
+        ChaCha20.xorStream(key, counter: 1, nonce, plain, len: 96, inout cipher)
+        ChaCha20.xorStream(key, counter: 1, nonce, cipher, len: 96, inout roundtrip)
         var ok: bool = cipher[0] != plain[0]
         for i in 0..96 {
             if roundtrip[i] != plain[i] { ok = false }

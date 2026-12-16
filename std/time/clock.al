@@ -8,19 +8,19 @@ native fun time(_ timeLocation: i64) -> i64
 /// Monotonic nanosecond clock and zero-allocation RFC 9110 HTTP-date formatter.
 pub struct Clock: Sendable {
     /// Darwin `CLOCK_UPTIME_RAW` (8) monotonic nanosecond timer (immune to wall-clock jumps).
-    pub fun nowNanoseconds() -> u64
+    pub static fun nowNanoseconds() -> u64
     spec { effects no_alloc, no_recursion } {
         clock_gettime_nsec_np(8)
     }
 
     /// Current Unix epoch time in whole seconds (`>= 0` on valid systems).
-    pub fun unixSeconds() -> i64
+    pub static fun unixSeconds() -> i64
     spec { effects no_alloc, no_recursion } {
         time(0)
     }
 
     /// Formats a 2-digit decimal number (`00..99`) into `output[offset..offset+2)`.
-    private fun writeTwoDigits(mut output: Span<u8>, at offset: usize, _ value: u32)
+    private static fun writeTwoDigits(output: inout Span<u8>, at offset: usize, _ value: u32)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 2 <= output.count
@@ -31,7 +31,7 @@ pub struct Clock: Sendable {
     }
 
     /// Formats a 4-digit decimal year (`0000..9999`) into `output[offset..offset+4)`.
-    private fun writeFourDigits(mut output: Span<u8>, at offset: usize, _ value: u32)
+    private static fun writeFourDigits(output: inout Span<u8>, at offset: usize, _ value: u32)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 4 <= output.count
@@ -44,7 +44,7 @@ pub struct Clock: Sendable {
     }
 
     /// Writes 3-letter ASCII weekday (`Thu` for Unix day 0 = 1970-01-01) at `output[offset..offset+3)`.
-    private fun writeWeekday(mut output: Span<u8>, at offset: usize, _ weekday: u32)
+    private static fun writeWeekday(output: inout Span<u8>, at offset: usize, _ weekday: u32)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 3 <= output.count
@@ -57,7 +57,7 @@ pub struct Clock: Sendable {
     }
 
     /// Writes 3-letter ASCII month (`1..12`) at `output[offset..offset+3)`.
-    private fun writeMonth(mut output: Span<u8>, at offset: usize, _ month: u32)
+    private static fun writeMonth(output: inout Span<u8>, at offset: usize, _ month: u32)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 3 <= output.count
@@ -72,7 +72,7 @@ pub struct Clock: Sendable {
 
     /// Formats a Unix timestamp (`seconds >= 0`) into an exact 29-byte RFC 9110 IMF-fixdate:
     /// `"Sun, 06 Nov 1994 08:49:37 GMT"` (Howard Hinnant's civil-from-days algorithm, zero allocation).
-    pub fun formatIMFFixdate(_ seconds: u64, mut output: Span<u8>) -> usize
+    pub static fun formatIMFFixdate(_ seconds: u64, output: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires seconds <= 253_402_300_799 && output.count >= 29
@@ -98,20 +98,20 @@ pub struct Clock: Sendable {
         let year64: u64 = month <= 2 ? (baseYear +% 1) : baseYear
         let year: u32 = year64 as u32
 
-        Clock.writeWeekday(mut output, at: 0, weekday)
+        Clock.writeWeekday(inout output, at: 0, weekday)
         output[3] = 44
         output[4] = 32
-        Clock.writeTwoDigits(mut output, at: 5, day)
+        Clock.writeTwoDigits(inout output, at: 5, day)
         output[7] = 32
-        Clock.writeMonth(mut output, at: 8, month)
+        Clock.writeMonth(inout output, at: 8, month)
         output[11] = 32
-        Clock.writeFourDigits(mut output, at: 12, year)
+        Clock.writeFourDigits(inout output, at: 12, year)
         output[16] = 32
-        Clock.writeTwoDigits(mut output, at: 17, hour)
+        Clock.writeTwoDigits(inout output, at: 17, hour)
         output[19] = 58
-        Clock.writeTwoDigits(mut output, at: 20, minute)
+        Clock.writeTwoDigits(inout output, at: 20, minute)
         output[22] = 58
-        Clock.writeTwoDigits(mut output, at: 23, second)
+        Clock.writeTwoDigits(inout output, at: 23, second)
         let suffix: Span<u8> = " GMT"
         for index in 0..4 { output[25 + index] = suffix[index] }
         29
@@ -120,13 +120,13 @@ pub struct Clock: Sendable {
 
 test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactly" {
     var epochBuffer = Span<u8>(capacity: 32)
-    let epochLength: usize = Clock.formatIMFFixdate(0, mut epochBuffer)
+    let epochLength: usize = Clock.formatIMFFixdate(0, inout epochBuffer)
     let expectedEpoch: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
     var epochMatches: bool = epochLength == 29
     for index in 0..29 { if epochBuffer[index] != expectedEpoch[index] { epochMatches = false } }
 
     var sampleBuffer = Span<u8>(capacity: 32)
-    let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, mut sampleBuffer)
+    let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, inout sampleBuffer)
     let expectedSample: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     var sampleMatches: bool = sampleLength == 29
     for index in 0..29 { if sampleBuffer[index] != expectedSample[index] { sampleMatches = false } }

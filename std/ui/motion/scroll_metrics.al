@@ -48,7 +48,7 @@ pub struct ScrollConfig: Sendable {
     pub let showsIndicators: bool
 
     /// Default macOS scroll configuration (`basedOnSize` bounce, free target, indicators shown).
-    pub fun standard() -> ScrollConfig {
+    pub static fun standard() -> ScrollConfig {
         ScrollConfig(
             bounceBehavior: ScrollBounceBehavior.basedOnSize,
             targetBehavior: ScrollTargetBehavior.free,
@@ -57,7 +57,7 @@ pub struct ScrollConfig: Sendable {
     }
 
     /// Creates a custom scroll configuration matching SwiftUI's scroll modifiers.
-    pub fun custom(
+    pub static fun custom(
         bounce: u32 = 2, target: u32 = 0, itemPitch: f32 = 0.0,
         disabled: bool = false, showsIndicators: bool = true
     ) -> ScrollConfig {
@@ -69,7 +69,7 @@ pub struct ScrollConfig: Sendable {
     }
 
     /// Returns `true` if elastic rubber-banding is allowed for the given `maxScroll`.
-    pub fun allowsBounce(self, maxScroll: f32) -> bool {
+    pub fun allowsBounce(maxScroll: f32) -> bool {
         if self.scrollDisabled || self.bounceBehavior == ScrollBounceBehavior.never { return false }
         if self.bounceBehavior == ScrollBounceBehavior.always { return true }
         maxScroll > 0.5
@@ -79,14 +79,14 @@ pub struct ScrollConfig: Sendable {
 /// Closed-form macOS AppKit scroll momentum, acceleration, target snapping, and hyperbolic rubber-band math.
 pub struct ScrollMetrics: Sendable {
     /// Apple `_NSScrollingMomentumBasCalculator` normal per-millisecond deceleration rate (`0.998`).
-    pub fun basDecelerationRate() -> f32 { 0.998 }
+    pub static fun basDecelerationRate() -> f32 { 0.998 }
     /// Apple `_NSScrollingRubberbandFilter` exact hyperbolic coefficient (`0.55`).
-    pub fun rubberBandCoefficient() -> f32 { 0.55 }
+    pub static fun rubberBandCoefficient() -> f32 { 0.55 }
     /// Apple `_NSScrollingMomentumCatesCalculator` velocity divisor (`4000.0 pt/s`).
-    pub fun catesDivisor() -> f32 { 4000.0 }
+    pub static fun catesDivisor() -> f32 { 4000.0 }
 
     /// Range-reduced Newton-Raphson cube root for `x >= 0` (exact to `f32` precision across all magnitudes).
-    pub fun cbrt(_ x: f32) -> f32 {
+    pub static fun cbrt(_ x: f32) -> f32 {
         let a: f32 = FloatMath.sanitize(x, fallback: 0.0)
         if a <= 0.0 { return 0.0 }
         var r: f32 = 1.0
@@ -103,7 +103,7 @@ pub struct ScrollMetrics: Sendable {
     }
 
     /// Smooth `exp(-x)` approximation for `x >= 0`.
-    pub fun expNeg(_ x: f32) -> f32 {
+    pub static fun expNeg(_ x: f32) -> f32 {
         let a: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: 16.0)
         let s: f32 = 1.0 + a * 0.125
         let s2: f32 = s * s
@@ -112,7 +112,7 @@ pub struct ScrollMetrics: Sendable {
     }
 
     /// Exact `_NSScrollingMomentumCatesCalculator` stop duration `T(v0) = cbrt(|v0| / 4000.0)` in seconds.
-    pub fun catesDuration(velocity: f32) -> f32 {
+    pub static fun catesDuration(velocity: f32) -> f32 {
         let av: f32 = FloatMath.clamp(FloatMath.abs(FloatMath.sanitize(velocity, fallback: 0.0)), lower: 0.0, upper: 50_000.0)
         if av < 1.0 { return 0.0 }
         ScrollMetrics.cbrt(av / 4000.0)
@@ -120,7 +120,7 @@ pub struct ScrollMetrics: Sendable {
 
     /// Exact `_NSScrollingMomentumCatesCalculator` displacement at `elapsed` seconds:
     /// `D * (1 - (1 - t/T)^4)` where `D = v0 * T / 4.0`.
-    pub fun catesDisplacement(velocity: f32, elapsed: f32) -> f32 {
+    pub static fun catesDisplacement(velocity: f32, elapsed: f32) -> f32 {
         let v: f32 = FloatMath.clamp(FloatMath.sanitize(velocity, fallback: 0.0), lower: -50_000.0, upper: 50_000.0)
         let tDur: f32 = ScrollMetrics.catesDuration(velocity: v)
         if tDur <= 0.0001 { return 0.0 }
@@ -131,7 +131,7 @@ pub struct ScrollMetrics: Sendable {
     }
 
     /// Exact `_NSScrollingMomentumCatesCalculator` instantaneous velocity `v0 * (1 - t/T)^3`.
-    pub fun catesVelocity(velocity: f32, elapsed: f32) -> f32 {
+    pub static fun catesVelocity(velocity: f32, elapsed: f32) -> f32 {
         let v: f32 = FloatMath.clamp(FloatMath.sanitize(velocity, fallback: 0.0), lower: -50_000.0, upper: 50_000.0)
         let tDur: f32 = ScrollMetrics.catesDuration(velocity: v)
         if tDur <= 0.0001 { return 0.0 }
@@ -140,7 +140,7 @@ pub struct ScrollMetrics: Sendable {
     }
 
     /// Exact `_NSScrollingRubberbandFilter` hyperbolic stretch (`c = 0.55`).
-    pub fun rubberBand(overscroll: f32, dimension: f32) -> f32 {
+    pub static fun rubberBand(overscroll: f32, dimension: f32) -> f32 {
         let d: f32 = FloatMath.max(FloatMath.sanitize(dimension, fallback: 300.0), 1.0)
         let ax: f32 = FloatMath.abs(FloatMath.sanitize(overscroll, fallback: 0.0))
         let stretched: f32 = (ax * 0.55 * d) / (d + 0.55 * ax)
@@ -148,13 +148,13 @@ pub struct ScrollMetrics: Sendable {
     }
 
     /// Non-linear macOS discrete mouse-wheel rapid-flick acceleration multiplier (`1.0x .. 4.2x`).
-    pub fun wheelAcceleration(interNotchSeconds: f32) -> f32 {
+    pub static fun wheelAcceleration(interNotchSeconds: f32) -> f32 {
         let dt: f32 = FloatMath.clamp(FloatMath.sanitize(interNotchSeconds, fallback: 1.0), lower: 0.004, upper: 1.0)
         1.0 + 3.2 * ScrollMetrics.expNeg(dt / 0.14)
     }
 
     /// Snaps a projected scroll destination according to SwiftUI `ScrollTargetBehavior`.
-    pub fun snapTarget(projected: f32, config: ScrollConfig, maxScroll: f32, viewportExtent: f32) -> f32 {
+    pub static fun snapTarget(projected: f32, config: ScrollConfig, maxScroll: f32, viewportExtent: f32) -> f32 {
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(projected, fallback: 0.0), lower: 0.0, upper: hi)
         if config.targetBehavior == ScrollTargetBehavior.paging && viewportExtent > 1.0 {

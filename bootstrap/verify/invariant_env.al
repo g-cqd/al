@@ -7,7 +7,7 @@ use bootstrap.emit.llvm_obj
 
 /// Flat stack-allocated field-interval environment `[count, ..., k, lo, hi, ub]` for `InvariantVerifier`.
 pub struct InvariantEnv {
-    pub fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
         if (ti as usize) >= tokens.count { return 0 }
         let t: u64 = tokens[ti as usize]
         let off: usize = tokenOffset(t)
@@ -17,19 +17,19 @@ pub struct InvariantEnv {
         h
     }
 
-    pub fun isSelfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
+    pub static fun isSelfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
         if AstArena.nodeKind(ast, node) != AstKind.ident() { return false }
         let ti: usize = AstArena.nodeToken(ast, node) as usize
         ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x666C6573, len: 4)
     }
 
-    pub fun selfFieldHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
+    pub static fun selfFieldHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
         if AstArena.nodeKind(ast, node) != AstKind.member() { return 0 }
         if !InvariantEnv.isSelfIdent(src, tokens, ast, node: AstArena.nodeA(ast, node)) { return 0 }
         InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node))
     }
 
-    pub fun evalIntLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, mut out: Span<u64>) -> bool {
+    pub static fun evalIntLit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, out: inout Span<u64>) -> bool {
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 0 {
             let v: u64 = LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node))
@@ -46,7 +46,7 @@ pub struct InvariantEnv {
         true
     }
 
-    pub fun flipCmp(_ op: u32) -> u32 {
+    pub static fun flipCmp(_ op: u32) -> u32 {
         switch op {
             case 45 { 46 }
             case 46 { 45 }
@@ -56,7 +56,7 @@ pub struct InvariantEnv {
         }
     }
 
-    pub fun findField(_ env: Span<u64>, k: u32) -> usize {
+    pub static fun findField(_ env: Span<u64>, k: u32) -> usize {
         let n: usize = env[0] as usize
         let ku: u64 = k as u64
         for i in 0..n {
@@ -66,7 +66,7 @@ pub struct InvariantEnv {
         0xFFFF_FFFF
     }
 
-    pub fun bindField(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
+    pub static fun bindField(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
         let b: usize = InvariantEnv.findField(env, k: k)
         if b != 0xFFFF_FFFF && b +% 3 < env.count {
             env[b +% 1] = lo as u64
@@ -86,7 +86,7 @@ pub struct InvariantEnv {
     }
 
     /// Havocs every field currently present in `env` (used for whole `self = ...` or `mut self` escape).
-    pub fun havocAllFields(mut env: Span<u64>) {
+    pub static fun havocAllFields(env: inout Span<u64>) {
         let n: usize = env[0] as usize
         for i in 0..n {
             let b: usize = 4 +% (i *% 4)
@@ -94,10 +94,10 @@ pub struct InvariantEnv {
         }
     }
 
-    pub fun narrowField(mut env: Span<u64>, k: u32, nLo: i64, nHi: i64, nUb: u32) {
+    pub static fun narrowField(env: inout Span<u64>, k: u32, nLo: i64, nHi: i64, nUb: u32) {
         let b: usize = InvariantEnv.findField(env, k: k)
         if b == 0xFFFF_FFFF {
-            InvariantEnv.bindField(mut env, k: k, lo: nLo, hi: nHi, ub: nUb)
+            InvariantEnv.bindField(inout env, k: k, lo: nLo, hi: nHi, ub: nUb)
             return
         }
         if (nUb & 1) == 0 && ((env[b +% 3] & 1) != 0 || nLo > (env[b +% 1] as i64)) {
@@ -111,55 +111,55 @@ pub struct InvariantEnv {
     }
 
     /// Narrows `fh` by `self.fh op c`; returns `1` on impossible `> i64.max` or `< i64.min` (RT-AX-2P1 CRITICAL-5).
-    pub fun narrowByOp(mut env: Span<u64>, fh: u32, op: u32, c: i64) -> u32 {
+    pub static fun narrowByOp(env: inout Span<u64>, fh: u32, op: u32, c: i64) -> u32 {
         let i64Max: i64 = 0x7FFF_FFFF_FFFF_FFFF as i64
         let i64Min: i64 = (0x8000_0000_0000_0000 as u64) as i64
         if (op == 46 && c == i64Max) || (op == 45 && c == i64Min) { return 1 }
         switch op {
-            case 48 { InvariantEnv.narrowField(mut env, k: fh, nLo: c, nHi: c, nUb: 0) }
-            case 51 { InvariantEnv.narrowField(mut env, k: fh, nLo: c, nHi: 0, nUb: 2) }
-            case 46 { InvariantEnv.narrowField(mut env, k: fh, nLo: c +% 1, nHi: 0, nUb: 2) }
-            case 50 { InvariantEnv.narrowField(mut env, k: fh, nLo: 0, nHi: c, nUb: 1) }
-            case 45 { InvariantEnv.narrowField(mut env, k: fh, nLo: 0, nHi: c -% 1, nUb: 1) }
+            case 48 { InvariantEnv.narrowField(inout env, k: fh, nLo: c, nHi: c, nUb: 0) }
+            case 51 { InvariantEnv.narrowField(inout env, k: fh, nLo: c, nHi: 0, nUb: 2) }
+            case 46 { InvariantEnv.narrowField(inout env, k: fh, nLo: c +% 1, nHi: 0, nUb: 2) }
+            case 50 { InvariantEnv.narrowField(inout env, k: fh, nLo: 0, nHi: c, nUb: 1) }
+            case 45 { InvariantEnv.narrowField(inout env, k: fh, nLo: 0, nHi: c -% 1, nUb: 1) }
             default {}
         }
         0
     }
 
-    pub fun extractFieldConstCmp(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, mut out: Span<u64>
+    pub static fun extractFieldConstCmp(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, out: inout Span<u64>
     ) -> u32 {
         let fhL: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
-        if fhL != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, mut out) {
+        if fhL != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, inout out) {
             out[1] = op as u64
             return fhL
         }
         let fhR: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: rhs)
-        if fhR != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: lhs, mut out) {
+        if fhR != 0 && InvariantEnv.evalIntLit(src, tokens, ast, node: lhs, inout out) {
             out[1] = InvariantEnv.flipCmp(op) as u64
             return fhR
         }
         0
     }
 
-    private fun checkLoOrHi(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
+    private static fun checkLoOrHi(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
         if (ub & 1) == 0 && (op == 51 ? lo >= c : (op == 46 && lo > c)) { return true }
         (ub & 2) == 0 && (op == 50 ? hi <= c : (op == 45 && hi < c))
     }
 
-    pub fun isBoundProven(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
+    pub static fun isBoundProven(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
         if op == 48 { return (ub & 3) == 0 && lo == c && hi == c }
         if op == 49 { return InvariantEnv.checkLoOrHi(lo: lo, hi: hi, ub: ub, op: 45, c: c) || InvariantEnv.checkLoOrHi(lo: lo, hi: hi, ub: ub, op: 46, c: c) }
         InvariantEnv.checkLoOrHi(lo: lo, hi: hi, ub: ub, op: op, c: c)
     }
 
-    private fun relLtOrGt(lo1: i64, hi1: i64, u1: u64, lo2: i64, hi2: i64, u2: u64, op: u32) -> bool {
+    private static fun relLtOrGt(lo1: i64, hi1: i64, u1: u64, lo2: i64, hi2: i64, u2: u64, op: u32) -> bool {
         if (u1 & 2) == 0 && (u2 & 1) == 0 && (op == 45 ? hi1 < lo2 : (op == 50 && hi1 <= lo2)) { return true }
         (u1 & 1) == 0 && (u2 & 2) == 0 && (op == 46 ? lo1 > hi2 : (op == 51 && lo1 >= hi2))
     }
 
     /// Sound interval check for field-vs-field comparisons `self.f1 op self.f2` (RT-AX-2P1 CRITICAL-2).
-    pub fun isRelBoundProven(_ env: Span<u64>, b1: usize, b2: usize, op: u32) -> bool {
+    pub static fun isRelBoundProven(_ env: Span<u64>, b1: usize, b2: usize, op: u32) -> bool {
         if b1 +% 3 >= env.count || b2 +% 3 >= env.count { return false }
         let lo1: i64 = env[b1 +% 1] as i64
         let hi1: i64 = env[b1 +% 2] as i64
@@ -172,11 +172,11 @@ pub struct InvariantEnv {
         InvariantEnv.relLtOrGt(lo1: lo1, hi1: hi1, u1: u1, lo2: lo2, hi2: hi2, u2: u2, op: op)
     }
 
-    pub fun isLoopOrCase(_ k: u32) -> bool {
+    pub static fun isLoopOrCase(_ k: u32) -> bool {
         k == AstKind.caseArm() || k == AstKind.forRange() || k == AstKind.forCondition() || k == AstKind.forIn()
     }
 
-    pub fun isMutSelfOrInit(_ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32) -> bool {
+    pub static fun isMutSelfOrInit(_ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32) -> bool {
         if (AstArena.nodeAux(ast, fnNode) & 16) != 0 { return true }
         let meta: usize = AstArena.nodeA(ast, fnNode) as usize
         if meta +% 1 >= extra.count || extra[meta +% 1] == 0 { return false }
@@ -184,7 +184,7 @@ pub struct InvariantEnv {
         pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) == 3
     }
 
-    pub fun checkEncapAndSat(_ fAux: Span<u32>, _ refFlags: Span<u32>, fCnt: usize, _ env: Span<u64>) -> u32 {
+    pub static fun checkEncapAndSat(_ fAux: Span<u32>, _ refFlags: Span<u32>, fCnt: usize, _ env: Span<u64>) -> u32 {
         var errs: u32 = 0
         for i in 0..fCnt { if refFlags[i] != 0 && (fAux[i] & 3) == 3 { errs = errs +% 1 } }
         let nEnv: usize = env[0] as usize
@@ -197,7 +197,7 @@ pub struct InvariantEnv {
 
     /// Records a directed relational inequality `loH < hiH` (`strict == 1`) or `loH <= hiH` (`strict == 0`)
     /// into `edges` (`[count, lo, hi, strict, ...]`) and returns `1` on a strict cycle (`a < b && b <= a`) (RT-AX-2P1-v2 M-2).
-    pub fun recordRelEdge(mut edges: Span<u32>, loH: u32, hiH: u32, strict: u32) -> u32 {
+    pub static fun recordRelEdge(edges: inout Span<u32>, loH: u32, hiH: u32, strict: u32) -> u32 {
         if loH == hiH { return strict }
         let n: usize = edges[0] as usize
         for i in 0..n {
@@ -217,7 +217,7 @@ pub struct InvariantEnv {
     }
 
     /// Returns `true` iff `initNode` matches `callN`'s exact argument count & labeled argument names (RT-AX-2P1-v2 H-1).
-    pub fun initMatchesCall(
+    pub static fun initMatchesCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, initNode: u32, callN: u32
     ) -> bool {
         let meta: usize = AstArena.nodeA(ast, initNode) as usize
@@ -238,18 +238,18 @@ pub struct InvariantEnv {
         true
     }
 
-    pub fun recordFieldRel(mut edges: Span<u32>, fhL: u32, fhR: u32, op: u32) -> u32 {
-        if op == 45 || op == 50 { return InvariantEnv.recordRelEdge(mut edges, loH: fhL, hiH: fhR, strict: op == 45 ? 1 : 0) }
-        if op == 46 || op == 51 { return InvariantEnv.recordRelEdge(mut edges, loH: fhR, hiH: fhL, strict: op == 46 ? 1 : 0) }
+    pub static fun recordFieldRel(edges: inout Span<u32>, fhL: u32, fhR: u32, op: u32) -> u32 {
+        if op == 45 || op == 50 { return InvariantEnv.recordRelEdge(inout edges, loH: fhL, hiH: fhR, strict: op == 45 ? 1 : 0) }
+        if op == 46 || op == 51 { return InvariantEnv.recordRelEdge(inout edges, loH: fhR, hiH: fhL, strict: op == 46 ? 1 : 0) }
         (op == 49 && fhL == fhR) ? 1 : 0
     }
 
-    pub fun isCtorUnaryKind(_ k: u32) -> bool {
+    pub static fun isCtorUnaryKind(_ k: u32) -> bool {
         k == AstKind.expressionStatement() || k == AstKind.returnStatement() || k == AstKind.deferStatement()
             || k == AstKind.callArgument() || k == AstKind.unary() || k == AstKind.castExpression()
     }
 
-    pub fun isCtorRhsKind(_ k: u32) -> bool {
+    pub static fun isCtorRhsKind(_ k: u32) -> bool {
         k == AstKind.letStatement() || k == AstKind.variableStatement()
             || k == AstKind.assignStatement() || InvariantEnv.isLoopOrCase(k)
     }

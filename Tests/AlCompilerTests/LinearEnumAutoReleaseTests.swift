@@ -12,7 +12,7 @@ struct LinearEnumAutoReleaseTests {
             case owned(u64)
             case empty
 
-            pub fun release(move self) {
+            pub consuming fun release() {
                 switch self {
                     case .owned(let ptr) {
                         unsafe {
@@ -29,7 +29,7 @@ struct LinearEnumAutoReleaseTests {
             case owned(u64)
             case empty
 
-            pub async fun release(move self) {
+            pub async consuming fun release() {
                 switch self {
                     case .owned(let ptr) {
                         unsafe {

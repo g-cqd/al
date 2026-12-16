@@ -96,7 +96,7 @@ struct TypeInvariantTests {
             var head: u64
             invariant { self.head < 64 }
         }
-        pub fun smash(mut b: Boxed) {
+        pub fun smash(b: inout Boxed) {
             b.head = 99
         }
         """
@@ -106,11 +106,11 @@ struct TypeInvariantTests {
         pub struct Boxed {
             private var head: u64
             invariant { self.head < 64 }
-            pub fun escape(mut self) {
-                clobber(mut self.head)
+            pub mutating fun escape() {
+                clobber(inout self.head)
             }
         }
-        fun clobber(mut x: u64) { x = 99 }
+        fun clobber(x: inout u64) { x = 99 }
         """
 
     private static let rawLoadSource = """
@@ -154,7 +154,7 @@ struct TypeInvariantTests {
             private var head: u64
             invariant { self.head < 64 }
 
-            pub fun breakOnThrow(mut self, flag: bool) throws(E) {
+            pub mutating fun breakOnThrow(flag: bool) throws(E) {
                 self.head = 99
                 if flag { throw E.fail }
                 self.head = 0
@@ -169,7 +169,7 @@ struct TypeInvariantTests {
             private var bal: u64
             invariant { self.bal <= 1000 }
 
-            pub async fun badSuspend(mut self) -> u64 {
+            pub async mutating fun badSuspend() -> u64 {
                 self.bal = 9999
                 let n: u64 = await yieldOnce()
                 self.bal = 0
@@ -185,7 +185,7 @@ struct TypeInvariantTests {
             private var bal: u64
             invariant { self.bal <= 1000 }
 
-            pub async fun safeSuspend(mut self) -> u64
+            pub async mutating fun safeSuspend() -> u64
             spec { ensures result <= 1000 } {
                 self.bal = 500
                 let _n: u64 = await yieldOnce()
@@ -278,7 +278,7 @@ struct TypeInvariantTests {
                     let _x: u64 = self.peek()
                     RingHead(head: 0)
                 }
-                pub fun peek(self) -> u64 { self.head }
+                pub fun peek() -> u64 { self.head }
             }
             """
         let badInit = Checker.check(try Parser.parse(badInitSrc))
@@ -291,7 +291,7 @@ struct TypeInvariantTests {
             pub struct RingHead {
                 private var head: u64
                 invariant { self.head < 64 }
-                pub fun tempMut(mut self) {
+                pub mutating fun tempMut() {
                     defer { self.head = 0 }
                     self.head = 99
                 }
@@ -306,7 +306,7 @@ struct TypeInvariantTests {
             pub struct RingHead {
                 private var head: u64
                 invariant { self.head < 64 }
-                pub fun breakInDefer(mut self) {
+                pub mutating fun breakInDefer() {
                     defer { self.head = 99 }
                     self.head = 0
                 }

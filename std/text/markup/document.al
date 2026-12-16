@@ -25,17 +25,17 @@ pub struct MarkupOptions: Sendable {
     pub let maxAttributes: u32
 
     /// Strict W3C XML 1.0 security-first defaults (refuses DTD, validates UTF-8 + XML 1.0 §2.2).
-    pub fun xmlStrict() -> MarkupOptions {
+    pub static fun xmlStrict() -> MarkupOptions {
         MarkupOptions(strictXML: true, skipDoctype: false, maxDepth: 256, maxAttributes: 256)
     }
 
     /// XML 1.0 mode suitable for SVG files (allows skipping `<!DOCTYPE svg ...>` without expanding entities).
-    pub fun svg() -> MarkupOptions {
+    pub static fun svg() -> MarkupOptions {
         MarkupOptions(strictXML: true, skipDoctype: true, maxDepth: 128, maxAttributes: 128)
     }
 
     /// Forgiving HTML5-subset mode (void tags `br/hr/img/meta/link/input`, unquoted attrs).
-    pub fun html() -> MarkupOptions {
+    pub static fun html() -> MarkupOptions {
         MarkupOptions(strictXML: false, skipDoctype: true, maxDepth: 256, maxAttributes: 256)
     }
 }
@@ -60,7 +60,7 @@ pub linear struct MarkupDocument {
 
     /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with flat tape & scratch capacities.
     /// Passing `0` auto-sizes proportionally to `sourceLen` (bounded to `4M` slots / `16 MiB` scratch).
-    pub fun create(
+    pub static fun create(
         source: u64, sourceLen: u64, ownsSource: bool, tapeCap: u32 = 0, scratchCap: u32 = 0
     ) -> MarkupDocument
     spec { effects unsafe } {
@@ -84,7 +84,7 @@ pub linear struct MarkupDocument {
     }
 
     /// Deterministically frees tape, scratch, and owned source copy (auto-synthesized on scope exit).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
         if self.scratch != 0 { unsafe { UnsafeRawBuffer.free(self.scratch) } }
         if self.tape != 0 { unsafe { UnsafeRawBuffer.free(self.tape) } }
@@ -92,23 +92,23 @@ pub linear struct MarkupDocument {
     }
 
     /// Returns `true` when tape, scratch, and metadata allocations succeeded.
-    pub fun isValid(self) -> bool { self.tape != 0 && self.scratch != 0 && self.meta != 0 }
+    pub fun isValid() -> bool { self.tape != 0 && self.scratch != 0 && self.meta != 0 }
 
     /// Number of 64-bit slots recorded on the tape.
-    pub fun slotCount(self) -> u32 { self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32) }
+    pub fun slotCount() -> u32 { self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32) }
     /// Total byte length of the backing source buffer.
-    pub fun sourceLength(self) -> u64 { self.sourceLen }
+    pub fun sourceLength() -> u64 { self.sourceLen }
     /// Number of decoded bytes written into `scratch`.
-    pub fun scratchCount(self) -> u32 { self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } as u32) }
+    pub fun scratchCount() -> u32 { self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } as u32) }
     /// Raw source buffer address (`effects unsafe`).
-    pub fun rawSource(self) -> u64 spec { effects unsafe } { self.source }
+    pub fun rawSource() -> u64 spec { effects unsafe } { self.source }
     /// Raw scratch buffer address (`effects unsafe`).
-    pub fun rawScratch(self) -> u64 spec { effects unsafe } { self.scratch }
+    pub fun rawScratch() -> u64 spec { effects unsafe } { self.scratch }
     /// Scratch buffer capacity in bytes.
-    pub fun scratchCapacity(self) -> u64 { self.scratchCap }
+    pub fun scratchCapacity() -> u64 { self.scratchCap }
 
     /// Appends one 64-bit `slot` to the tape and returns its slot index.
-    pub fun pushSlot(self, _ slot: u64) throws(MarkupError) -> u32
+    pub fun pushSlot(_ slot: u64) throws(MarkupError) -> u32
     spec { effects unsafe } {
         if self.tape == 0 || self.meta == 0 { throw .capacityExceeded(0) }
         let n: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
@@ -119,25 +119,25 @@ pub linear struct MarkupDocument {
     }
 
     /// Overwrites an existing tape slot (used to backpatch `nextTokenIndex` and `attrCount`).
-    pub fun setSlot(self, at idx: u32, _ slot: u64)
+    pub fun setSlot(at idx: u32, _ slot: u64)
     spec { effects unsafe } {
         if self.tape != 0 && (idx as u64) < self.tapeCap { UnsafeRawBuffer.store<u64>(self.tape, at: idx as u64, slot) }
     }
 
     /// Reads 64-bit tape slot `idx` (`0` if out of bounds).
-    pub fun slot(self, _ idx: u32) -> u64 {
+    pub fun slot(_ idx: u32) -> u64 {
         if self.tape == 0 || (idx as u64) >= (self.slotCount() as u64) { return 0 }
         unsafe { UnsafeRawBuffer.load<u64>(self.tape, at: idx as u64) }
     }
 
     /// Updates scratch write cursor after decoding entities or normalizing line breaks.
-    pub fun setScratchCount(self, _ newLen: u64)
+    pub fun setScratchCount(_ newLen: u64)
     spec { effects unsafe } {
         if self.meta != 0 && newLen <= self.scratchCap { UnsafeRawBuffer.store<u64>(self.meta, at: 1, newLen) }
     }
 
     /// Returns the next token slot index following token `idx`.
-    pub fun nextToken(self, _ idx: u32) -> u32 {
+    pub fun nextToken(_ idx: u32) -> u32 {
         let s: u64 = self.slot(idx)
         let t: u8 = TapeSlot.tag(s)
         if t == MarkupTag.startElement() || t == MarkupTag.endElement()
@@ -148,12 +148,12 @@ pub linear struct MarkupDocument {
     }
 
     /// Resolves the backing byte pointer (`source` or `scratch`) for range-shaped `slot` (`effects unsafe`).
-    pub fun rangeBuffer(self, _ rangeSlot: u64) -> u64 spec { effects unsafe } {
+    pub fun rangeBuffer(_ rangeSlot: u64) -> u64 spec { effects unsafe } {
         TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
     }
 
     /// Returns the bounds-checked valid byte length of `rangeSlot` (`0` if out of range).
-    pub fun rangeSafeLength(self, _ rangeSlot: u64) -> u32 {
+    pub fun rangeSafeLength(_ rangeSlot: u64) -> u32 {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
@@ -164,7 +164,7 @@ pub linear struct MarkupDocument {
     }
 
     /// Reads one byte at `index` within `rangeSlot` (bounds-checked; returns `0` if out of range).
-    pub fun rangeByte(self, _ rangeSlot: u64, at index: u32) -> u8 {
+    pub fun rangeByte(_ rangeSlot: u64, at index: u32) -> u8 {
         let safeLen: u32 = self.rangeSafeLength(rangeSlot)
         if index >= safeLen { return 0 }
         let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
@@ -173,7 +173,7 @@ pub linear struct MarkupDocument {
     }
 
     /// Returns `true` when `rangeSlot` begins with lowercase ASCII `prefix` (case-insensitive, bounds-checked).
-    pub fun rangeHasPrefixLower(self, _ rangeSlot: u64, _ prefix: Str) -> bool {
+    pub fun rangeHasPrefixLower(_ rangeSlot: u64, _ prefix: Str) -> bool {
         let safeLen: u32 = self.rangeSafeLength(rangeSlot)
         let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
         let off: u64 = TapeSlot.low(rangeSlot) as u64
@@ -189,7 +189,7 @@ pub linear struct MarkupDocument {
     }
 
     /// Compares a range-shaped `slot` against static string `lit` (case-sensitive, bounds-checked!).
-    pub fun rangeEquals(self, _ rangeSlot: u64, _ lit: Str) -> bool {
+    pub fun rangeEquals(_ rangeSlot: u64, _ lit: Str) -> bool {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
@@ -200,7 +200,7 @@ pub linear struct MarkupDocument {
     }
 
     /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, bounds-checked!).
-    pub fun rangeEqualsLower(self, _ rangeSlot: u64, _ lit: Str) -> bool {
+    pub fun rangeEqualsLower(_ rangeSlot: u64, _ lit: Str) -> bool {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
@@ -211,22 +211,22 @@ pub linear struct MarkupDocument {
     }
 
     /// Returns the number of attributes on a `startElement` token at `idx`.
-    pub fun attributeCount(self, _ idx: u32) -> u32 {
+    pub fun attributeCount(_ idx: u32) -> u32 {
         let s: u64 = self.slot(idx)
         TapeSlot.tag(s) == MarkupTag.startElement() ? (TapeSlot.aux(s) & 0x0FFF) : 0
     }
 
     /// Returns `true` when the `startElement` token at `idx` was self-closing (`<tag/>`).
-    pub fun isSelfClosing(self, _ idx: u32) -> bool {
+    pub fun isSelfClosing(_ idx: u32) -> bool {
         let s: u64 = self.slot(idx)
         TapeSlot.tag(s) == MarkupTag.startElement() && (TapeSlot.aux(s) & 0x1000) != 0
     }
 
     /// Returns the name slot of a `startElement` or `endElement` token at `idx`.
-    pub fun elementNameSlot(self, _ idx: u32) -> u64 { self.slot(idx +% 1) }
+    pub fun elementNameSlot(_ idx: u32) -> u64 { self.slot(idx +% 1) }
 
     /// Finds the decoded value slot for attribute `name` on `startElement` at `idx` (`0` if absent).
-    pub fun findAttributeValue(self, tokenIdx: u32, _ name: Str, caseInsensitive: bool = false) -> u64 {
+    pub fun findAttributeValue(tokenIdx: u32, _ name: Str, caseInsensitive: bool = false) -> u64 {
         let cnt: usize = self.attributeCount(tokenIdx) as usize
         for a in 0..cnt {
             let nSlot: u64 = self.slot(tokenIdx +% 2 +% ((a as u32) *% 2))

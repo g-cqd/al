@@ -9,7 +9,7 @@ use al.std.text.scan
 
 /// Compact space-delimited ASCII word-list matcher (zero allocation, `O(n)` branch-free loop).
 struct WordSet {
-    private fun wordMatches(
+    private static fun wordMatches(
         _ doc: MarkupDocument, _ slot: u64, slotLen: u32, _ list: Str, start: u64, len: u64
     ) -> bool {
         if len != (slotLen as u64) { return false }
@@ -21,7 +21,7 @@ struct WordSet {
         true
     }
 
-    fun containsLower(_ doc: MarkupDocument, _ slot: u64, words list: Str) -> bool {
+    static fun containsLower(_ doc: MarkupDocument, _ slot: u64, words list: Str) -> bool {
         let slotLen: u32 = doc.rangeSafeLength(slot)
         if slotLen == 0 { return false }
         var i: u64 = 0
@@ -50,20 +50,20 @@ struct WordSet {
 pub struct HTMLRules: Sendable {
     /// Returns `true` for all 13 WHATWG HTML5 void elements (`area`, `base`, `br`, `col`, `embed`,
     /// `hr`, `img`, `input`, `link`, `meta`, `source`, `track`, `wbr`).
-    pub fun isVoidTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
+    pub static fun isVoidTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
         WordSet.containsLower(doc, nameSlot, words: "area base br col embed hr img input link meta source track wbr")
     }
 
     /// Returns `true` for elements whose entire subtree must be dropped during HTML sanitization
     /// (`script`, `style`, `iframe`, `object`, `embed`, `applet`, `noscript`, `template`, `textarea`,
     /// `title`, `xmp`, `noembed`, `noframes`, `svg`, `math`).
-    pub fun isDropSubtreeTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
+    pub static fun isDropSubtreeTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
         WordSet.containsLower(doc, nameSlot, words: "script style iframe object embed applet noscript")
             || WordSet.containsLower(doc, nameSlot, words: "template textarea title xmp noembed noframes svg math")
     }
 
     /// Returns `true` when `nameSlot` is in `AemiHTML.HTMLSanitizer.Policy.standard.allowedElements`.
-    pub fun isAllowedProseTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
+    pub static fun isAllowedProseTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
         WordSet.containsLower(doc, nameSlot, words: "a abbr article aside b bdi bdo blockquote br caption cite code")
             || WordSet.containsLower(doc, nameSlot, words: "col colgroup data dd del details dfn div dl dt em figure")
             || WordSet.containsLower(doc, nameSlot, words: "figcaption footer h1 h2 h3 h4 h5 h6 header hr i img ins")
@@ -73,16 +73,16 @@ pub struct HTMLRules: Sendable {
     }
 
     /// Returns `true` for URL-bearing attributes (`href`, `src`, `cite`, `action`, `formaction`).
-    pub fun isURLAttribute(_ doc: MarkupDocument, _ attrSlot: u64) -> bool {
+    pub static fun isURLAttribute(_ doc: MarkupDocument, _ attrSlot: u64) -> bool {
         WordSet.containsLower(doc, attrSlot, words: "href src cite action formaction")
     }
 
     /// Returns `true` for `srcset` attributes requiring per-candidate URL validation.
-    pub fun isSrcsetAttribute(_ doc: MarkupDocument, _ attrSlot: u64) -> bool {
+    pub static fun isSrcsetAttribute(_ doc: MarkupDocument, _ attrSlot: u64) -> bool {
         doc.rangeEqualsLower(attrSlot, "srcset")
     }
 
-    private fun isLinkOrMediaAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
+    private static fun isLinkOrMediaAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
         if doc.rangeEqualsLower(tag, "a") {
             return WordSet.containsLower(doc, a, words: "href rel target hreflang download")
         }
@@ -95,7 +95,7 @@ pub struct HTMLRules: Sendable {
         false
     }
 
-    private fun isTableAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
+    private static fun isTableAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
         if doc.rangeEqualsLower(tag, "td") || doc.rangeEqualsLower(tag, "th") {
             return WordSet.containsLower(doc, a, words: "colspan rowspan headers scope")
         }
@@ -104,7 +104,7 @@ pub struct HTMLRules: Sendable {
             && doc.rangeEqualsLower(a, "span")
     }
 
-    private fun isMetaAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
+    private static fun isMetaAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
         if doc.rangeEqualsLower(tag, "time") || doc.rangeEqualsLower(tag, "ins")
             || doc.rangeEqualsLower(tag, "del") {
             return WordSet.containsLower(doc, a, words: "datetime cite")
@@ -118,7 +118,7 @@ pub struct HTMLRules: Sendable {
 
     /// Returns `true` when `attrSlot` is allowed on `tagSlot` under the standard prose policy.
     /// Unconditionally rejects `on*` event handler attributes.
-    pub fun isAllowedAttribute(_ doc: MarkupDocument, _ attrSlot: u64, onTag tagSlot: u64) -> bool {
+    pub static fun isAllowedAttribute(_ doc: MarkupDocument, _ attrSlot: u64, onTag tagSlot: u64) -> bool {
         if doc.rangeHasPrefixLower(attrSlot, "on") { return false }
         if doc.rangeHasPrefixLower(attrSlot, "aria-") { return true }
         if WordSet.containsLower(doc, attrSlot, words: "id class title lang dir role tabindex hidden") { return true }
@@ -130,25 +130,25 @@ pub struct HTMLRules: Sendable {
     /// Validates byte slice `[start..end)` of `valSlot` as a safe URL (strips ASCII controls `<= 0x20`
     /// and `0x7F`, rejects protocol-relative `//`, `/\`, and leading `\`, and allows only `#fragment`,
     /// `/path`, scheme-less relative paths, `http`/`https`/`mailto`/`tel`, and optional `data:image/*;`).
-    pub fun isSafeURLSlice(
+    pub static fun isSafeURLSlice(
         _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32, allowDataImages: bool = false
     ) -> bool {
         URLRules.isSafeURLSlice(doc, valSlot, from: start, to: end, allowDataImages: allowDataImages)
     }
 
     /// Strict mXSS-safe URL validator ported from `AemiHTML.HTMLSanitizer.isSafeURL`.
-    pub fun isSafeURL(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
+    pub static fun isSafeURL(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
         let len: u32 = doc.rangeSafeLength(valSlot)
         URLRules.isSafeURLSlice(doc, valSlot, from: 0, to: len, allowDataImages: allowDataImages)
     }
 
     /// Validates every comma-separated URL candidate in an HTML `srcset` attribute against `isSafeURLSlice`.
-    pub fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
+    pub static fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
         URLRules.isSafeSrcset(doc, valSlot, allowDataImages: allowDataImages)
     }
 
     /// Returns `true` when any open element on `openStack[0..depth)` is a foreign HTML5 root (`svg` or `math`).
-    pub fun inForeignStack(ptr: u64, openStack: u64, depth: u32) -> bool
+    pub static fun inForeignStack(ptr: u64, openStack: u64, depth: u32) -> bool
     spec { effects unsafe } {
         let lim: usize = depth <= 256 ? (depth as usize) : 256
         for i in 0..lim {
@@ -165,15 +165,15 @@ pub struct HTMLRules: Sendable {
 
     /// Returns `true` for all 9 WHATWG HTML5 RAWTEXT/RCDATA elements (`script`, `style`, `xmp`, `iframe`,
     /// `noembed`, `noframes`, `noscript`, `textarea`, `title`) whose bodies must not parse nested tags/comments.
-    pub fun isHTMLRawTextTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
+    pub static fun isHTMLRawTextTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
         WordSet.containsLower(doc, nameSlot, words: "script style xmp iframe noembed noframes noscript textarea title")
     }
 
-    private fun isTagTerm(_ b: u8) -> bool { b == 62 || b == 47 || MarkupCodec.isSpace(b) }
+    private static fun isTagTerm(_ b: u8) -> bool { b == 62 || b == 47 || MarkupCodec.isSpace(b) }
 
     /// SIMD-accelerated scan for the matching HTML raw-text closing tag `</name` (case-insensitive).
     /// Returns the byte offset of `<` in `</name...>` or `len` if no closing tag exists.
-    pub fun findRawTextClose(_ ptr: u64, from start: u64, len: u64, tagStart: u64, tagLen: u64) -> u64
+    pub static fun findRawTextClose(_ ptr: u64, from start: u64, len: u64, tagStart: u64, tagLen: u64) -> u64
     spec { effects unsafe } {
         var p: u64 = start
         for p < len limit 1_048_576 {
@@ -199,8 +199,8 @@ pub struct HTMLRules: Sendable {
     }
 
     /// Emits an HTML raw-text element's body (`<script>`, `<style>`, `<xmp>`, etc.) as a zero-copy text slot.
-    pub fun emitHTMLRawText(
-        _ doc: MarkupDocument, ptr: u64, len: u64, nameSlot: u64, mut pos: u64
+    pub static fun emitHTMLRawText(
+        _ doc: MarkupDocument, ptr: u64, len: u64, nameSlot: u64, pos: inout u64
     ) throws(MarkupError)
     spec { effects unsafe } {
         let nOff: u64 = TapeSlot.low(nameSlot) as u64

@@ -47,7 +47,7 @@ private fun noteMatches(_ query: TextBuffer, _ idx: i32) -> bool {
     query.matchesText(noteTitle(idx)) || query.matchesText(noteSubtitle(idx))
 }
 
-private fun notesScrollList(theme: UITheme, query: TextBuffer, mut selected: i32, mut scrollY: f32) {
+private fun notesScrollList(theme: UITheme, query: TextBuffer, selected: inout i32, scrollY: inout f32) {
     var matches: i64 = 0
     for i in 0..8 {
         if noteMatches(query, i as i32) { matches += 1 }
@@ -61,7 +61,7 @@ private fun notesScrollList(theme: UITheme, query: TextBuffer, mut selected: i32
         return
     }
     let contentH: f32 = (matches as f32) * 62.0
-    ScrollView(mut scrollY, contentHeight: contentH, viewportHeight: 230.0, id: 900, theme: theme) {
+    ScrollView(inout scrollY, contentHeight: contentH, viewportHeight: 230.0, id: 900, theme: theme) {
         for i in 0..8 {
             let idx: i32 = i as i32
             if noteMatches(query, idx) {
@@ -76,7 +76,7 @@ private fun notesScrollList(theme: UITheme, query: TextBuffer, mut selected: i32
     }.frame(height: 230.0)
 }
 
-private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, mut showReset: bool) {
+private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, showReset: inout bool) {
     VStack(spacing: 12.0) {
         Banner(noteSubtitle(selected), tint: theme.accent, theme: theme)
         Section("PIPELINE TELEMETRY", theme: theme, spacing: 6.0) {
@@ -117,7 +117,7 @@ spec { effects io<window> } {
                     Text("LIVE SEARCH").font(size: 11.0).tracking(0.8).foregroundColor(theme.mutedText)
                     TextField("Type to filter...", query, id: 700, theme: theme)
                     Spacer()
-                    Toggle("Dark Mode", mut darkMode, theme: theme)
+                    Toggle("Dark Mode", inout darkMode, theme: theme)
                 }, detail: {
                     Toolbar(
                         section == 0 ? "Architecture Notes" : "Pipeline Inspector",
@@ -129,10 +129,10 @@ spec { effects io<window> } {
                     }
                     VStack(spacing: 12.0) {
                         if section == 0 {
-                            notesScrollList(theme: theme, query: query, mut selected, mut scrollY)
-                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, mut showReset)
+                            notesScrollList(theme: theme, query: query, inout selected, inout scrollY)
+                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, inout showReset)
                         } else {
-                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, mut showReset)
+                            inspectorPanel(theme: theme, selected: selected, darkMode: darkMode, inout showReset)
                             EmptyState(
                                 "Multi-Platform Ready",
                                 subtitle: "macOS Metal live; Linux Wayland/Vulkan shares DisplayList",

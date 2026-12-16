@@ -3,7 +3,7 @@ proven mod aemi.kernels.scan
 /// SIMD-accelerated byte scanning kernels scoped on `Bytes`.
 pub struct Bytes {
     /// Returns the first index of `needle` in `buf`, or `buf.count` if absent.
-    pub fun findByte(_ buf: Span<u8>, target needle: u8) -> usize
+    pub static fun findByte(_ buf: Span<u8>, target needle: u8) -> usize
     spec {
         ensures result <= buf.count
     } {

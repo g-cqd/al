@@ -8,10 +8,10 @@ proven mod al.bootstrap.analyze.cfg
 
 /// Shared zero-allocation CFG dominators, liveness, and obligation dataflow (`proven`, `no_alloc`, `no_recursion`).
 pub struct CfgAnalysis {
-    pub fun undef() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
+    pub static fun undef() -> u32 spec { ensures result == 0xFFFF_FFFF } { 0xFFFF_FFFF }
 
     /// Intersects two nodes in the Cooper–Harvey–Kennedy dominator tree using RPO numbers.
-    private fun intersect(_ firstInput: u32, _ secondInput: u32, _ idom: Span<u32>, _ rpoPositions: Span<u32>, n: usize) -> u32
+    private static fun intersect(_ firstInput: u32, _ secondInput: u32, _ idom: Span<u32>, _ rpoPositions: Span<u32>, n: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires n <= 4_096 && n <= idom.count && n <= rpoPositions.count
@@ -37,7 +37,7 @@ pub struct CfgAnalysis {
         f1
     }
 
-    private fun joinPredecessorDominators(
+    private static fun joinPredecessorDominators(
         b: usize, blockCount: usize, _ predecessorOffsets: Span<u32>, _ predecessorColumns: Span<u32>, _ idom: Span<u32>, _ rpoPositions: Span<u32>
     ) -> u32
     spec {
@@ -64,13 +64,13 @@ pub struct CfgAnalysis {
     /// Computes Cooper–Harvey–Kennedy immediate dominators `idom[0..bb_count)` from CSR predecessor lists.
     /// `rpo_order[0..bb_count)` lists basic blocks in reverse postorder (`rpo_order[0]` = entry block);
     /// `rpo_pos[bb]` is `bb`'s index in `rpo_order`. Returns number of fixpoint iterations.
-    pub fun computeImmediateDominators(
+    pub static fun computeImmediateDominators(
         blockCount: usize,
         _ predecessorOffsets: Span<u32>,
         _ predecessorColumns: Span<u32>,
         _ rpoOrder: Span<u32>,
         _ rpoPositions: Span<u32>,
-        mut idom: Span<u32>
+        idom: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -108,14 +108,14 @@ pub struct CfgAnalysis {
     /// Equations:
     /// - `live_out[b] = OR_{s in succ(b)} live_in[s]`
     /// - `live_in[b]  = use_mask[b] | (live_out[b] & ~def_mask[b])`
-    pub fun computeLiveness(
+    pub static fun computeLiveness(
         blockCount: usize,
         _ successorOffsets: Span<u32>,
         _ successorColumns: Span<u32>,
         _ useMasks: Span<u64>,
         _ definitionMasks: Span<u64>,
-        mut liveIn: Span<u64>,
-        mut liveOut: Span<u64>
+        liveIn: inout Span<u64>,
+        liveOut: inout Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -154,8 +154,8 @@ pub struct CfgAnalysis {
         iters
     }
 
-    private fun propagateHeldSuccessors(
-        b: usize, blockCount: usize, heldOutValue: u64, _ successorOffsets: Span<u32>, _ successorColumns: Span<u32>, mut heldIn: Span<u64>
+    private static fun propagateHeldSuccessors(
+        b: usize, blockCount: usize, heldOutValue: u64, _ successorOffsets: Span<u32>, _ successorColumns: Span<u32>, heldIn: inout Span<u64>
     ) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -179,15 +179,15 @@ pub struct CfgAnalysis {
     }
 
     /// Forward 64-handle `HeldBitSet` may-hold dataflow fixpoint (`arcleak` `ResourceRule` / `leak-on-exit`).
-    pub fun computeHeldExits(
+    pub static fun computeHeldExits(
         blockCount: usize,
         _ successorOffsets: Span<u32>,
         _ successorColumns: Span<u32>,
         _ generateMasks: Span<u64>,
         _ killMasks: Span<u64>,
         _ exitFlags: Span<u8>,
-        mut heldIn: Span<u64>,
-        mut heldOut: Span<u64>
+        heldIn: inout Span<u64>,
+        heldOut: inout Span<u64>
     ) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -207,7 +207,7 @@ pub struct CfgAnalysis {
                     heldOut[b] = heldOutValue
                     changed = true
                 }
-                if CfgAnalysis.propagateHeldSuccessors(b: b, blockCount: blockCount, heldOutValue: heldOutValue, successorOffsets, successorColumns, mut heldIn) {
+                if CfgAnalysis.propagateHeldSuccessors(b: b, blockCount: blockCount, heldOutValue: heldOutValue, successorOffsets, successorColumns, inout heldIn) {
                     changed = true
                 }
             }
@@ -228,14 +228,14 @@ pub fun al_cfg_dominators(
     _ predecessorColumns: Span<u32>,
     _ rpoOrder: Span<u32>,
     _ rpoPositions: Span<u32>,
-    mut idom: Span<u32>
+    idom: inout Span<u32>
 ) -> u32
 spec {
     effects no_alloc, no_recursion
     requires blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
     requires blockCount <= rpoOrder.count && blockCount <= rpoPositions.count && blockCount <= idom.count
 } {
-    CfgAnalysis.computeImmediateDominators(blockCount: blockCount, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, mut idom)
+    CfgAnalysis.computeImmediateDominators(blockCount: blockCount, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, inout idom)
 }
 
 /// C-ABI entry point: backward 64-slot bitvector liveness for `dead-store` analysis.
@@ -245,8 +245,8 @@ pub fun al_cfg_liveness(
     _ successorColumns: Span<u32>,
     _ useMasks: Span<u64>,
     _ definitionMasks: Span<u64>,
-    mut liveIn: Span<u64>,
-    mut liveOut: Span<u64>
+    liveIn: inout Span<u64>,
+    liveOut: inout Span<u64>
 ) -> u32
 spec {
     effects no_alloc, no_recursion
@@ -254,7 +254,7 @@ spec {
     requires blockCount <= useMasks.count && blockCount <= definitionMasks.count
     requires blockCount <= liveIn.count && blockCount <= liveOut.count
 } {
-    CfgAnalysis.computeLiveness(blockCount: blockCount, successorOffsets, successorColumns, useMasks, definitionMasks, mut liveIn, mut liveOut)
+    CfgAnalysis.computeLiveness(blockCount: blockCount, successorOffsets, successorColumns, useMasks, definitionMasks, inout liveIn, inout liveOut)
 }
 
 /// C-ABI entry point: forward 64-slot `HeldBitSet` may-hold dataflow for `native-handle-leak`.
@@ -265,8 +265,8 @@ pub fun al_cfg_held_exits(
     _ generateMasks: Span<u64>,
     _ killMasks: Span<u64>,
     _ exitFlags: Span<u8>,
-    mut heldIn: Span<u64>,
-    mut heldOut: Span<u64>
+    heldIn: inout Span<u64>,
+    heldOut: inout Span<u64>
 ) -> u64
 spec {
     effects no_alloc, no_recursion
@@ -274,7 +274,7 @@ spec {
     requires blockCount <= generateMasks.count && blockCount <= killMasks.count && blockCount <= exitFlags.count
     requires blockCount <= heldIn.count && blockCount <= heldOut.count
 } {
-    CfgAnalysis.computeHeldExits(blockCount: blockCount, successorOffsets, successorColumns, generateMasks, killMasks, exitFlags, mut heldIn, mut heldOut)
+    CfgAnalysis.computeHeldExits(blockCount: blockCount, successorOffsets, successorColumns, generateMasks, killMasks, exitFlags, inout heldIn, inout heldOut)
 }
 
 test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet leak-on-exit" {
@@ -286,7 +286,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var rpoOrder: Span<u32> = [0, 1, 2, 3]
     var rpoPositions: Span<u32> = [0, 1, 2, 3]
     var idom: Span<u32> = Span<u32>(stack: 4)
-    let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, mut idom)
+    let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, inout idom)
     let dominatorsValid: bool = idom[0] == 0 && idom[1] == 0 && idom[2] == 0 && idom[3] == 0
 
     // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead!
@@ -294,7 +294,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var definitionMasks: Span<u64> = [3, 0, 0, 0]
     var lin: Span<u64> = Span<u64>(stack: 4)
     var lout: Span<u64> = Span<u64>(stack: 4)
-    let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, mut lin, mut lout)
+    let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, inout lin, inout lout)
     let livenessValid: bool = lout[0] == 1 && lin[1] == 1 && lout[1] == 0
 
     // HeldBitSet: bb0 acquires fd0 (bit 1) & fd1 (bit 2); bb1 closes both (kill=3); bb2 closes only fd0 (kill=1)
@@ -304,6 +304,6 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var exits: Span<u8> = [0, 0, 0, 1]
     var hin: Span<u64> = Span<u64>(stack: 4)
     var hout: Span<u64> = Span<u64>(stack: 4)
-    let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, mut hin, mut hout)
+    let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, inout hin, inout hout)
     dominatorsValid && livenessValid && leaked == 2
 }

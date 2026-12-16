@@ -34,7 +34,7 @@ struct CoverageAndHardeningTests {
             mod test.lin_ret_leak
             pub linear struct Handle {
                 let fd: i32
-                pub fun close(move self) {}
+                pub consuming fun close() {}
             }
             pub fun leaky(flag: bool) -> i32 {
                 let h: Handle = Handle(fd: 3)
@@ -50,7 +50,7 @@ struct CoverageAndHardeningTests {
             mod test.lin_throw_leak
             pub linear struct Handle {
                 let fd: i32
-                pub fun close(move self) {}
+                pub consuming fun close() {}
             }
             pub fun leaky_throw(flag: bool) throws(i32) -> i32 {
                 let h: Handle = Handle(fd: 3)
@@ -66,7 +66,7 @@ struct CoverageAndHardeningTests {
             mod test.lin_defer_safe
             pub linear struct Handle {
                 let fd: i32
-                pub fun close(move self) {}
+                pub consuming fun close() {}
             }
             pub fun safe_fn(flag: bool) throws(i32) -> i32 {
                 let h: Handle = Handle(fd: 3)
@@ -82,7 +82,7 @@ struct CoverageAndHardeningTests {
             mod test.lin_loop
             pub linear struct Handle {
                 let fd: i32
-                pub fun close(move self) {}
+                pub consuming fun close() {}
             }
             pub fun bad_loop(_ n: usize) {
                 let h: Handle = Handle(fd: 3)
@@ -151,7 +151,7 @@ struct CoverageAndHardeningTests {
                 var value: u32
                 let limit: u32
 
-                pub fun create(limit: u32) -> Counter
+                pub static fun create(limit: u32) -> Counter
                 spec {
                     ensures result.value == 0
                     ensures result.limit == limit
@@ -159,7 +159,7 @@ struct CoverageAndHardeningTests {
                     Counter(value: 0, limit: limit)
                 }
 
-                pub fun remaining(self) -> u32
+                pub fun remaining() -> u32
                 spec {
                     requires self.value <= self.limit
                     ensures  result == self.limit - self.value
@@ -167,7 +167,7 @@ struct CoverageAndHardeningTests {
                     self.limit - self.value
                 }
 
-                pub fun classify(_ code: u32) -> u32
+                pub static fun classify(_ code: u32) -> u32
                 spec {
                     requires code <= 2
                     ensures  result >= 10 && result <= 30

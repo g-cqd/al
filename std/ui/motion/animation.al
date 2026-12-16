@@ -26,7 +26,7 @@ pub struct SpringParameters: Sendable {
     }
 
     /// SwiftUI-compatible `response` (undamped period in seconds) and `dampingFraction` (`1.0` = critical).
-    pub fun response(_ response: f32, dampingFraction: f32) -> SpringParameters {
+    pub static fun response(_ response: f32, dampingFraction: f32) -> SpringParameters {
         let period: f32 = FloatMath.max(FloatMath.sanitize(response, fallback: 0.35), 0.01)
         let fraction: f32 = FloatMath.max(FloatMath.sanitize(dampingFraction, fallback: 1.0), 0.0)
         let omega: f32 = 2.0 * FloatMath.pi() / period
@@ -34,13 +34,13 @@ pub struct SpringParameters: Sendable {
     }
 
     /// Returns the undamped angular natural frequency `sqrt(stiffness / mass)`.
-    pub fun naturalFrequency(self) -> f32 { FloatMath.sqrt(self.stiffness / self.mass) }
+    pub fun naturalFrequency() -> f32 { FloatMath.sqrt(self.stiffness / self.mass) }
 
     /// Returns the dimensionless damping ratio `c / (2 * sqrt(k * m))`.
-    pub fun dampingRatio(self) -> f32 { self.damping / (2.0 * FloatMath.sqrt(self.stiffness * self.mass)) }
+    pub fun dampingRatio() -> f32 { self.damping / (2.0 * FloatMath.sqrt(self.stiffness * self.mass)) }
 
     /// 0 = underdamped, 1 = critically damped (`|ratio - 1| < 1e-4`), 2 = overdamped.
-    pub fun regime(self) -> u32 {
+    pub fun regime() -> u32 {
         let ratio: f32 = self.dampingRatio()
         if FloatMath.abs(ratio - 1.0) < 0.0001 { return 1 }
         ratio < 1.0 ? 0 : 2
@@ -50,7 +50,7 @@ pub struct SpringParameters: Sendable {
 /// Exact analytical solutions returning `Point2D(x: displacement, y: velocity)`.
 pub struct SpringSolver: Sendable {
     /// Evaluates `(displacement, velocity)` at `elapsed` seconds across all damping regimes.
-    pub fun evaluate(_ parameters: SpringParameters, displacement: f32, velocity: f32, elapsed: f32) -> Point2D {
+    pub static fun evaluate(_ parameters: SpringParameters, displacement: f32, velocity: f32, elapsed: f32) -> Point2D {
         let safeTime: f32 = FloatMath.max(FloatMath.sanitize(elapsed, fallback: 0.0), 0.0)
         let omega: f32 = parameters.naturalFrequency()
         let ratio: f32 = parameters.dampingRatio()
@@ -61,7 +61,7 @@ pub struct SpringSolver: Sendable {
     }
 
     /// Closed-form underdamped (`ratio < 1`) harmonic solution returning `(displacement, velocity)`.
-    pub fun underdamped(_ omega: f32, _ ratio: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
+    pub static fun underdamped(_ omega: f32, _ ratio: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
         let dampedFreq: f32 = omega * FloatMath.sqrt(1.0 - ratio * ratio)
         let decay: f32 = ratio * omega
         let envelope: f32 = FloatMath.exp(0.0 - decay * elapsed)
@@ -75,14 +75,14 @@ pub struct SpringSolver: Sendable {
     }
 
     /// Closed-form critically damped (`ratio == 1`) solution returning `(displacement, velocity)`.
-    pub fun criticallyDamped(_ omega: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
+    pub static fun criticallyDamped(_ omega: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
         let envelope: f32 = FloatMath.exp(0.0 - omega * elapsed)
         let coeff: f32 = v0 + omega * x0
         Point2D(x: (x0 + coeff * elapsed) * envelope, y: (v0 - omega * coeff * elapsed) * envelope)
     }
 
     /// Closed-form overdamped (`ratio > 1`) solution returning `(displacement, velocity)`.
-    pub fun overdamped(_ omega: f32, _ ratio: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
+    pub static fun overdamped(_ omega: f32, _ ratio: f32, _ x0: f32, _ v0: f32, _ elapsed: f32) -> Point2D {
         let spread: f32 = omega * FloatMath.sqrt(ratio * ratio - 1.0)
         let root1: f32 = 0.0 - ratio * omega + spread
         let root2: f32 = 0.0 - ratio * omega - spread
@@ -128,12 +128,12 @@ pub struct Spring {
     }
 
     /// Reconstructs the `SpringParameters` bundle from this spring's physical constants.
-    pub fun parameters(self) -> SpringParameters {
+    pub fun parameters() -> SpringParameters {
         SpringParameters(mass: self.mass, stiffness: self.stiffness, damping: self.damping)
     }
 
     /// Evaluates the spring's instantaneous position at `self.elapsed`.
-    pub fun value(self) -> f32 {
+    pub fun value() -> f32 {
         let state: Point2D = SpringSolver.evaluate(
             self.parameters(),
             displacement: self.initialDisplacement,
@@ -144,7 +144,7 @@ pub struct Spring {
     }
 
     /// Evaluates the spring's instantaneous velocity at `self.elapsed`.
-    pub fun velocity(self) -> f32 {
+    pub fun velocity() -> f32 {
         SpringSolver.evaluate(
             self.parameters(),
             displacement: self.initialDisplacement,
@@ -154,7 +154,7 @@ pub struct Spring {
     }
 
     /// Advances elapsed time by `deltaTime` (clamped to `[0, 0.25]`) and returns the new position.
-    pub fun step(mut self, deltaTime: f32) -> f32 {
+    pub mutating fun step(deltaTime: f32) -> f32 {
         let clampedDelta: f32 = FloatMath.clamp(deltaTime, lower: 0.0, upper: 0.25)
         self.elapsed = self.elapsed + clampedDelta
         self.value()
@@ -169,7 +169,7 @@ pub struct Spring {
     /// let after: f32 = spring.step(deltaTime: 0.2)
     /// mid > 10.0 && after < mid
     /// ```
-    pub fun retarget(mut self, to newTarget: f32) {
+    pub mutating fun retarget(to newTarget: f32) {
         let current: Point2D = SpringSolver.evaluate(
             self.parameters(),
             displacement: self.initialDisplacement,
@@ -185,7 +185,7 @@ pub struct Spring {
     }
 
     /// Returns `true` when both displacement and velocity magnitude are within `tolerance`.
-    pub fun isSettled(self, tolerance: f32 = 0.001) -> bool {
+    pub fun isSettled(tolerance: f32 = 0.001) -> bool {
         let current: Point2D = SpringSolver.evaluate(
             self.parameters(),
             displacement: self.initialDisplacement,

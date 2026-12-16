@@ -37,7 +37,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Feeds `ticks` into `hasher` (`Hashable`).
     ///
     /// @req(FIN-001)
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.ticks) }
 
     /// Exact value equality (`a == b`, derived `a != b`).
@@ -83,7 +83,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Decimal scale factor (`10_000` ticks per whole currency unit).
     ///
     /// @req(FIN-001)
-    pub fun scale() -> i64
+    pub static fun scale() -> i64
     spec {
         effects no_alloc, no_recursion
         ensures result == 10_000
@@ -105,7 +105,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Returns the raw scaled integer tick value.
     ///
     /// @req(FIN-001)
-    pub fun rawTicks(self) -> i64
+    pub fun rawTicks() -> i64
     spec {
         effects no_alloc, no_recursion
         ensures result == self.ticks
@@ -114,7 +114,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Exact checked addition; throws `FinanceError.overflow` instead of wrapping.
     ///
     /// @req(FIN-002)
-    pub fun add(_ a: i64, _ b: i64) throws(FinanceError) -> i64
+    pub static fun add(_ a: i64, _ b: i64) throws(FinanceError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires a >= -1_000_000_000_000_000 && a <= 1_000_000_000_000_000
@@ -129,7 +129,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Exact checked subtraction; throws `FinanceError.overflow` on out-of-range inputs.
     ///
     /// @req(FIN-002)
-    pub fun sub(_ a: i64, _ b: i64) throws(FinanceError) -> i64
+    pub static fun sub(_ a: i64, _ b: i64) throws(FinanceError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires a >= -1_000_000_000_000_000 && a <= 1_000_000_000_000_000
@@ -145,7 +145,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// exact banker's rounding (`half_even`: ties round to the nearest even tick).
     ///
     /// @req(FIN-003)
-    pub fun multiplyBasisPointsHalfEven(_ amountTicks: u32, bps: u32) -> u32
+    pub static fun multiplyBasisPointsHalfEven(_ amountTicks: u32, bps: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires amountTicks <= 200_000
@@ -162,7 +162,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Applies a basis-point rate (`bps` in `0..10_000`) using exact floor rounding.
     ///
     /// @req(FIN-003)
-    pub fun multiplyBasisPointsFloor(_ amountTicks: u32, bps: u32) -> u32
+    pub static fun multiplyBasisPointsFloor(_ amountTicks: u32, bps: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires amountTicks <= 200_000
@@ -175,7 +175,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// returns the base share (`total_ticks / parts`).
     ///
     /// @req(FIN-004)
-    pub fun splitShare(_ totalTicks: u32, parts: u32) -> u32
+    pub static fun splitShare(_ totalTicks: u32, parts: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires parts >= 1 && parts <= 1_000
@@ -188,7 +188,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     /// Penny-exact remainder (`total_ticks % parts`) guaranteed strictly less than `parts`.
     ///
     /// @req(FIN-004)
-    pub fun splitRemainder(_ totalTicks: u32, parts: u32) -> u32
+    pub static fun splitRemainder(_ totalTicks: u32, parts: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires parts >= 1 && parts <= 1_000
@@ -219,7 +219,7 @@ pub struct LedgerPair: Sendable {
     /// Transfers `amount` from `from_balance` to `to_balance`, returning total conserved funds.
     ///
     /// @req(FIN-005)
-    pub fun transferConserved(mut self, amount: u64) -> u64
+    pub mutating fun transferConserved(amount: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         requires amount <= self.fromBalance
@@ -247,9 +247,9 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let q: u32 = Decimal64.splitShare(100_00, parts: 3)
         let r: u32 = Decimal64.splitRemainder(100_00, parts: 3)
         var hd1: Hasher = Hasher(k0: 7, k1: 9)
-        d.hash(into: mut hd1)
+        d.hash(into: inout hd1)
         var hd2: Hasher = Hasher(k0: 7, k1: 9)
-        d.hash(into: mut hd2)
+        d.hash(into: inout hd2)
         Decimal64.scale() == 10_000
             && s == 130_000
             && decimalSum == 13

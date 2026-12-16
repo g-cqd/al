@@ -13,26 +13,26 @@ struct TypedThrowsTests {
                 case empty
                 case bad_byte(u32)
             }
-            pub fun parse_code(_ x: u32, mut log: Span<u64>) throws(ParseErr) -> u32 {
+            pub fun parse_code(_ x: u32, log: inout Span<u64>) throws(ParseErr) -> u32 {
                 defer { log[0] = log[0] *% 10 +% 2 }
                 defer(on_error) { log[0] = log[0] *% 10 +% 1 }
                 if x == 0 { throw ParseErr.empty }
                 if x > 100 { throw ParseErr.bad_byte(x) }
                 x *% 3
             }
-            pub fun wrapper(_ x: u32, mut log: Span<u64>) throws(ParseErr) -> u32 {
-                let v: u32 = try parse_code(x, mut log)
+            pub fun wrapper(_ x: u32, log: inout Span<u64>) throws(ParseErr) -> u32 {
+                let v: u32 = try parse_code(x, inout log)
                 v +% 1
             }
             throws test "happy path skips defer(on_error) and returns unwrapped u32" {
                 var log: Span<u64> = Span<u64>(stack: 1); log[0] = 0
-                let v: u32 = try wrapper(10, mut log)
+                let v: u32 = try wrapper(10, inout log)
                 v == 31 && log[0] == 2
             }
             test "do/catch catches typed ParseErr payload and fires both defer(on_error) and defer (12)" {
                 var log: Span<u64> = Span<u64>(stack: 1); log[0] = 0
                 let caught: u32 = do {
-                    let _v: u32 = try wrapper(250, mut log)
+                    let _v: u32 = try wrapper(250, inout log)
                     0
                 } catch err {
                     switch err {

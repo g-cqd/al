@@ -17,7 +17,7 @@ pub struct ColorRGB: Sendable {
     pub let a: f32
 
     /// Constructs a NaN-safe clamped `ColorRGB`.
-    pub fun rgb(_ r: f32, _ g: f32, _ b: f32, a: f32 = 1.0) -> ColorRGB {
+    pub static fun rgb(_ r: f32, _ g: f32, _ b: f32, a: f32 = 1.0) -> ColorRGB {
         ColorRGB(
             r: FloatMath.clamp(FloatMath.sanitize(r, fallback: 0.0), lower: 0.0, upper: 1.0),
             g: FloatMath.clamp(FloatMath.sanitize(g, fallback: 0.0), lower: 0.0, upper: 1.0),
@@ -27,7 +27,7 @@ pub struct ColorRGB: Sendable {
     }
 
     /// Unpacks a `0xRRGGBBAA` color token (as used by `UITheme` and `DisplayList`) into `ColorRGB`.
-    pub fun fromRGBA8(_ rgba: u32) -> ColorRGB {
+    pub static fun fromRGBA8(_ rgba: u32) -> ColorRGB {
         let inv: f32 = 1.0 / 255.0
         ColorRGB(
             r: (((rgba >> 24) & 0xFF) as f32) * inv,
@@ -38,7 +38,7 @@ pub struct ColorRGB: Sendable {
     }
 
     /// Packs this `ColorRGB` back into a `0xRRGGBBAA` integer with round-to-nearest quantization.
-    pub fun toRGBA8(self) -> u32 {
+    pub fun toRGBA8() -> u32 {
         let ri: u32 = FloatMath.clamp(self.r * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
         let gi: u32 = FloatMath.clamp(self.g * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
         let bi: u32 = FloatMath.clamp(self.b * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
@@ -47,19 +47,19 @@ pub struct ColorRGB: Sendable {
     }
 
     /// IEC 61966-2-1 sRGB transfer decode (`sRGB -> linear`).
-    pub fun sRGBToLinear(_ value: f32) -> f32 {
+    pub static fun sRGBToLinear(_ value: f32) -> f32 {
         let c: f32 = FloatMath.clamp(FloatMath.sanitize(value, fallback: 0.0), lower: 0.0, upper: 1.0)
         c <= 0.04045 ? (c / 12.92) : FloatMath.pow((c + 0.055) / 1.055, 2.4)
     }
 
     /// IEC 61966-2-1 sRGB transfer encode (`linear -> sRGB`, clamped to `[0.0, 1.0]`).
-    pub fun linearToSRGB(_ value: f32) -> f32 {
+    pub static fun linearToSRGB(_ value: f32) -> f32 {
         let c: f32 = FloatMath.clamp(FloatMath.sanitize(value, fallback: 0.0), lower: 0.0, upper: 1.0)
         c <= 0.0031308 ? (12.92 * c) : (1.055 * FloatMath.pow(c, 1.0 / 2.4) - 0.055)
     }
 
     /// WCAG 2.1 relative luminance in `[0.0, 1.0]` computed in linear sRGB.
-    pub fun relativeLuminance(self) -> f32 {
+    pub fun relativeLuminance() -> f32 {
         0.2126 * ColorRGB.sRGBToLinear(self.r)
         + 0.7152 * ColorRGB.sRGBToLinear(self.g)
         + 0.0722 * ColorRGB.sRGBToLinear(self.b)
@@ -67,7 +67,7 @@ pub struct ColorRGB: Sendable {
 
     /// Physically correct linear-light alpha compositing (`self` over opaque `backdrop`), avoiding
     /// gamma-space darkening on translucent edges and shadows.
-    pub fun overLinear(self, _ backdrop: ColorRGB) -> ColorRGB {
+    pub fun overLinear(_ backdrop: ColorRGB) -> ColorRGB {
         let t: f32 = self.a
         let u: f32 = 1.0 - t
         let lr: f32 = ColorRGB.sRGBToLinear(self.r) * t + ColorRGB.sRGBToLinear(backdrop.r) * u
@@ -86,7 +86,7 @@ pub struct OKLab: Sendable {
     /// Blue-yellow opponent axis `b`.
     pub let b: f32
 
-    private fun cbrt(_ x: f32) -> f32 {
+    private static fun cbrt(_ x: f32) -> f32 {
         let s: f32 = FloatMath.sanitize(x, fallback: 0.0)
         if FloatMath.abs(s) < 0.000_000_1 { return 0.0 }
         let mag: f32 = FloatMath.pow(FloatMath.abs(s), 1.0 / 3.0)
@@ -100,7 +100,7 @@ pub struct OKLab: Sendable {
     /// let back: ColorRGB = OKLab.fromRGB(orig).toRGB()
     /// FloatMath.abs(back.r - orig.r) < 0.001 && FloatMath.abs(back.b - orig.b) < 0.001
     /// ```
-    pub fun fromRGB(_ c: ColorRGB) -> OKLab {
+    pub static fun fromRGB(_ c: ColorRGB) -> OKLab {
         let lr: f32 = ColorRGB.sRGBToLinear(c.r)
         let lg: f32 = ColorRGB.sRGBToLinear(c.g)
         let lb: f32 = ColorRGB.sRGBToLinear(c.b)
@@ -115,7 +115,7 @@ pub struct OKLab: Sendable {
     }
 
     /// Converts back to sRGB (clamped to `[0.0, 1.0]` per channel).
-    pub fun toRGB(self, alpha: f32 = 1.0) -> ColorRGB {
+    pub fun toRGB(alpha: f32 = 1.0) -> ColorRGB {
         let lC: f32 = self.l + 0.39633778 * self.a + 0.21580376 * self.b
         let mC: f32 = self.l - 0.10556135 * self.a - 0.06385417 * self.b
         let sC: f32 = self.l - 0.08948418 * self.a - 1.29148555 * self.b
@@ -129,7 +129,7 @@ pub struct OKLab: Sendable {
     }
 
     /// Returns `true` when this `OKLab` coordinate lies inside the linear `[0, 1]^3` sRGB gamut.
-    pub fun inSRGBGamut(self) -> bool {
+    pub fun inSRGBGamut() -> bool {
         let lC: f32 = self.l + 0.39633778 * self.a + 0.21580376 * self.b
         let mC: f32 = self.l - 0.10556135 * self.a - 0.06385417 * self.b
         let sC: f32 = self.l - 0.08948418 * self.a - 1.29148555 * self.b
@@ -143,7 +143,7 @@ pub struct OKLab: Sendable {
     }
 
     /// Converts to polar `OKLCH` (`lightness`, `chroma >= 0`, `hueDegrees` in `[0, 360)`).
-    pub fun toOKLCH(self) -> OKLCH {
+    pub fun toOKLCH() -> OKLCH {
         let ch: f32 = FloatMath.sqrt(self.a * self.a + self.b * self.b)
         let deg: f32 = FloatMath.atan2(self.b, self.a) * (180.0 / FloatMath.pi())
         OKLCH.create(l: self.l, c: ch, h: deg)
@@ -160,7 +160,7 @@ pub struct OKLCH: Sendable {
     pub let h: f32
 
     /// Constructs a sanitized `OKLCH` with non-negative chroma and hue wrapped to `[0, 360)`.
-    pub fun create(l: f32, c: f32, h: f32) -> OKLCH {
+    pub static fun create(l: f32, c: f32, h: f32) -> OKLCH {
         let safeL: f32 = FloatMath.sanitize(l, fallback: 0.0)
         let safeC: f32 = FloatMath.max(FloatMath.sanitize(c, fallback: 0.0), 0.0)
         let safeH: f32 = FloatMath.sanitize(h, fallback: 0.0)
@@ -170,10 +170,10 @@ pub struct OKLCH: Sendable {
     }
 
     /// Converts an sRGB `ColorRGB` into polar `OKLCH`.
-    pub fun fromRGB(_ color: ColorRGB) -> OKLCH { OKLab.fromRGB(color).toOKLCH() }
+    pub static fun fromRGB(_ color: ColorRGB) -> OKLCH { OKLab.fromRGB(color).toOKLCH() }
 
     /// Converts back to Cartesian `OKLab`.
-    pub fun toOKLab(self) -> OKLab {
+    pub fun toOKLab() -> OKLab {
         let rad: f32 = self.h * (FloatMath.pi() / 180.0)
         OKLab(l: self.l, a: self.c * FloatMath.cos(rad), b: self.c * FloatMath.sin(rad))
     }
@@ -187,7 +187,7 @@ pub struct OKLCH: Sendable {
     /// let back: OKLCH = OKLCH.fromRGB(mapped)
     /// FloatMath.abs(back.l - 0.7) < 0.03 && FloatMath.abs(back.h - 145.0) < 3.0
     /// ```
-    pub fun gamutMappedRGB(self, alpha: f32 = 1.0) -> ColorRGB {
+    pub fun gamutMappedRGB(alpha: f32 = 1.0) -> ColorRGB {
         let direct: OKLab = self.toOKLab()
         if direct.inSRGBGamut() { return direct.toRGB(alpha: alpha) }
         var lo: f32 = 0.0

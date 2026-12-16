@@ -13,16 +13,16 @@ mod al.std.intrinsics.simd
 /// ```
 pub struct Simd2<T> {
     /// Broadcasts scalar `value` across both 64-bit lanes.
-    pub native "intrinsic" fun splat(_ value: T) -> Simd2<T>
+    pub native "intrinsic" static fun splat(_ value: T) -> Simd2<T>
 
     /// Constructs a 2-lane vector from explicit lane values `(a, b)`.
-    pub native "intrinsic" fun make(_ a: T, _ b: T) -> Simd2<T>
+    pub native "intrinsic" static fun make(_ a: T, _ b: T) -> Simd2<T>
 
     /// Loads 2 contiguous lanes (`128` bits) starting at `buf[offset]`.
-    pub native "intrinsic" fun load(_ buf: Span<T>, at offset: usize) -> Simd2<T>
+    pub native "intrinsic" static fun load(_ buf: Span<T>, at offset: usize) -> Simd2<T>
 
     /// Stores 2 lanes into `buf[offset ..< offset + 2]`.
-    pub native "intrinsic" fun store(self, mut buf: Span<T>, at offset: usize)
+    pub native "intrinsic" fun store(self, buf: inout Span<T>, at offset: usize)
 
     /// Extracts the scalar element at constant lane `index` (`0` or `1`).
     pub native "intrinsic" fun lane(self, _ index: usize) -> T
@@ -77,16 +77,16 @@ pub struct Simd2<T> {
 /// with hardware `fma(b, c)` lowering to NEON `FMLA.4S` and ARMv8 SHA-256 vector ops.
 pub struct Simd4<T> {
     /// Broadcasts scalar `value` across all 4 lanes.
-    pub native "intrinsic" fun splat(_ value: T) -> Simd4<T>
+    pub native "intrinsic" static fun splat(_ value: T) -> Simd4<T>
 
     /// Constructs a 4-lane vector from `(a, b, c, d)`.
-    pub native "intrinsic" fun make(_ a: T, _ b: T, _ c: T, _ d: T) -> Simd4<T>
+    pub native "intrinsic" static fun make(_ a: T, _ b: T, _ c: T, _ d: T) -> Simd4<T>
 
     /// Loads 4 contiguous lanes starting at `buf[offset]`.
-    pub native "intrinsic" fun load(_ buf: Span<T>, at offset: usize) -> Simd4<T>
+    pub native "intrinsic" static fun load(_ buf: Span<T>, at offset: usize) -> Simd4<T>
 
     /// Stores 4 lanes into `buf[offset ..< offset + 4]`.
-    pub native "intrinsic" fun store(self, mut buf: Span<T>, at offset: usize)
+    pub native "intrinsic" fun store(self, buf: inout Span<T>, at offset: usize)
 
     /// Extracts the scalar element at lane `index` (`0..3`).
     pub native "intrinsic" fun lane(self, _ index: usize) -> T
@@ -145,13 +145,13 @@ pub struct Simd4<T> {
 /// ```
 pub struct Simd16<T> {
     /// Broadcasts `byte` across all 16 lanes of a 128-bit vector.
-    pub native "intrinsic" fun splat(_ byte: T) -> Simd16<T>
+    pub native "intrinsic" static fun splat(_ byte: T) -> Simd16<T>
 
     /// Loads 16 contiguous bytes starting at `buf[offset]`.
-    pub native "intrinsic" fun load(_ buf: Span<T>, at offset: usize) -> Simd16<T>
+    pub native "intrinsic" static fun load(_ buf: Span<T>, at offset: usize) -> Simd16<T>
 
     /// Stores 16 bytes into `buf[offset ..< offset + 16]`.
-    pub native "intrinsic" fun store(self, mut buf: Span<T>, at offset: usize)
+    pub native "intrinsic" fun store(self, buf: inout Span<T>, at offset: usize)
 
     /// Extracts the byte at lane `index` (`0..15`).
     pub native "intrinsic" fun lane(self, _ index: usize) -> T
@@ -193,39 +193,39 @@ pub struct Simd16<T> {
 /// Hardware bit-manipulation intrinsics lowering to `@llvm.cttz`, `@llvm.ctlz`, `@llvm.ctpop`, `@llvm.bswap`, `@llvm.fshl`, `@llvm.fshr`.
 pub struct Bits {
     /// Counts trailing zero bits in a 32-bit unsigned integer (`CTZ` / `TZCNT` / `i32.ctz`).
-    pub native "intrinsic" fun trailingZeros32(_ x: u32) -> u32
+    pub native "intrinsic" static fun trailingZeros32(_ x: u32) -> u32
     /// Counts leading zero bits in a 32-bit unsigned integer (`CLZ` / `LZCNT` / `i32.clz`).
-    pub native "intrinsic" fun leadingZeros32(_ x: u32) -> u32
+    pub native "intrinsic" static fun leadingZeros32(_ x: u32) -> u32
     /// Counts set `1` bits in a 32-bit unsigned integer (`CNT` / `POPCNT` / `i32.popcnt`).
-    pub native "intrinsic" fun popcount32(_ x: u32) -> u32
+    pub native "intrinsic" static fun popcount32(_ x: u32) -> u32
     /// Reverses the byte order of a 32-bit unsigned integer (`REV` / `BSWAP`).
-    pub native "intrinsic" fun byteSwap32(_ x: u32) -> u32
+    pub native "intrinsic" static fun byteSwap32(_ x: u32) -> u32
     /// Rotates a 32-bit unsigned integer left by `bits` (`0..31`).
-    pub native "intrinsic" fun rotateLeft32(_ x: u32, _ bits: u32) -> u32
+    pub native "intrinsic" static fun rotateLeft32(_ x: u32, _ bits: u32) -> u32
     /// Rotates a 32-bit unsigned integer right by `bits` (`0..31`).
-    pub native "intrinsic" fun rotateRight32(_ x: u32, _ bits: u32) -> u32
+    pub native "intrinsic" static fun rotateRight32(_ x: u32, _ bits: u32) -> u32
     /// Counts trailing zero bits in a 64-bit unsigned integer (`CTZ` / `TZCNT`).
-    pub native "intrinsic" fun trailingZeros64(_ x: u64) -> u64
+    pub native "intrinsic" static fun trailingZeros64(_ x: u64) -> u64
     /// Counts leading zero bits in a 64-bit unsigned integer (`CLZ` / `LZCNT`).
-    pub native "intrinsic" fun leadingZeros64(_ x: u64) -> u64
+    pub native "intrinsic" static fun leadingZeros64(_ x: u64) -> u64
     /// Counts set `1` bits in a 64-bit unsigned integer (`CNT` / `POPCNT`).
-    pub native "intrinsic" fun popcount64(_ x: u64) -> u64
+    pub native "intrinsic" static fun popcount64(_ x: u64) -> u64
     /// Reverses the byte order of a 64-bit unsigned integer (`REV` / `BSWAP`).
-    pub native "intrinsic" fun byteSwap64(_ x: u64) -> u64
+    pub native "intrinsic" static fun byteSwap64(_ x: u64) -> u64
     /// Rotates a 64-bit unsigned integer left by `bits` (`0..63`).
-    pub native "intrinsic" fun rotateLeft64(_ x: u64, _ bits: u64) -> u64
+    pub native "intrinsic" static fun rotateLeft64(_ x: u64, _ bits: u64) -> u64
     /// Rotates a 64-bit unsigned integer right by `bits` (`0..63`).
-    pub native "intrinsic" fun rotateRight64(_ x: u64, _ bits: u64) -> u64
+    pub native "intrinsic" static fun rotateRight64(_ x: u64, _ bits: u64) -> u64
 }
 
 /// Hardware IEEE-754 floating-point intrinsics lowering to `@llvm.fma` and `@llvm.sqrt`.
 pub struct Math {
     /// Single-precision fused multiply-add `a * b + c` with single IEEE-754 rounding (`FMADD`).
-    pub native "intrinsic" fun fma32(_ a: f32, _ b: f32, _ c: f32) -> f32
+    pub native "intrinsic" static fun fma32(_ a: f32, _ b: f32, _ c: f32) -> f32
     /// Single-precision hardware square root (`FSQRT`).
-    pub native "intrinsic" fun sqrt32(_ x: f32) -> f32
+    pub native "intrinsic" static fun sqrt32(_ x: f32) -> f32
     /// Double-precision fused multiply-add `a * b + c` with single IEEE-754 rounding (`FMADD`).
-    pub native "intrinsic" fun fma64(_ a: f64, _ b: f64, _ c: f64) -> f64
+    pub native "intrinsic" static fun fma64(_ a: f64, _ b: f64, _ c: f64) -> f64
     /// Double-precision hardware square root (`FSQRT`).
-    pub native "intrinsic" fun sqrt64(_ x: f64) -> f64
+    pub native "intrinsic" static fun sqrt64(_ x: f64) -> f64
 }

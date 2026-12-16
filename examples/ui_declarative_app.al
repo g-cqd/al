@@ -17,9 +17,9 @@ use al.std.ui.dsl.view
 
 private fun overviewTab(
     theme: UITheme,
-    mut tasksDone: i64,
-    mut load: f32,
-    mut showAbout: bool
+    tasksDone: inout i64,
+    load: inout f32,
+    showAbout: inout bool
 ) {
     VStack(spacing: 12.0) {
         HStack(spacing: 10.0) {
@@ -28,9 +28,9 @@ private fun overviewTab(
         }.frame(height: 92.0)
 
         Section("WORKLOAD", theme: theme) {
-            StepperRow("Completed Tasks", mut tasksDone, min: 0, max: 20, theme: theme)
+            StepperRow("Completed Tasks", inout tasksDone, min: 0, max: 20, theme: theme)
             Divider(color: theme.separator)
-            SliderBar("GPU Utilization", mut load, step: 0.1, theme: theme)
+            SliderBar("GPU Utilization", inout load, step: 0.1, theme: theme)
             HStack(spacing: 10.0) {
                 PrimaryButton("About Sheet", theme: theme) { showAbout = true }.flex(1.0)
                 DestructiveButton("Reset All", theme: theme) {
@@ -42,13 +42,13 @@ private fun overviewTab(
     }
 }
 
-private fun settingsTab(theme: UITheme, mut darkMode: bool, mut vsync: bool, mut dense: bool) {
+private fun settingsTab(theme: UITheme, darkMode: inout bool, vsync: inout bool, dense: inout bool) {
     Section("APPEARANCE & ENGINE", theme: theme) {
-        Toggle("Dark Appearance", mut darkMode, theme: theme)
+        Toggle("Dark Appearance", inout darkMode, theme: theme)
         Divider(color: theme.separator)
-        Toggle("120 Hz ProMotion VSync", mut vsync, theme: theme)
+        Toggle("120 Hz ProMotion VSync", inout vsync, theme: theme)
         Divider(color: theme.separator)
-        Toggle("Compact Spacing", mut dense, theme: theme)
+        Toggle("Compact Spacing", inout dense, theme: theme)
     }
 }
 
@@ -80,9 +80,9 @@ spec { effects io<window> } {
                 }.frame(height: 36.0)
 
                 if activeTab == 0 {
-                    overviewTab(theme: theme, mut tasksDone, mut load, mut showAbout)
+                    overviewTab(theme: theme, inout tasksDone, inout load, inout showAbout)
                 } else {
-                    settingsTab(theme: theme, mut darkMode, mut vsync, mut dense)
+                    settingsTab(theme: theme, inout darkMode, inout vsync, inout dense)
                 }
                 Spacer()
             }

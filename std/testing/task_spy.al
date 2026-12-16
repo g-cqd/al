@@ -17,7 +17,7 @@ pub enum TaskRole: u8 {
     ///
     /// @param role Encoded [[TaskRole]] discriminant (`0` or `1`).
     /// @returns `true` iff `role == 0`.
-    pub fun isWork(_ role: u8) -> bool
+    pub static fun isWork(_ role: u8) -> bool
     spec {
         requires role <= 1
         ensures  result == (role == 0)
@@ -29,7 +29,7 @@ pub enum TaskRole: u8 {
 /// Zero-overhead production task seam forwarding directly to `Task`.
 pub struct LiveTaskProvider: Sendable {
     /// Returns `false` because production tasks are not intercepted by a spy handle registry.
-    pub fun tracksHandles() -> bool
+    pub static fun tracksHandles() -> bool
     spec { ensures result == false } { false }
 }
 
@@ -44,11 +44,11 @@ pub linear struct TaskSpy {
     var observedFinished: u64
 
     /// Returns `true` because [[TaskSpy]] tracks every spawned task handle for deterministic settling.
-    pub fun tracksHandles() -> bool
+    pub static fun tracksHandles() -> bool
     spec { ensures result == true } { true }
 
     /// Counts a newly spawned task under its `TaskRole` (`.work` vs `.observation`).
-    pub fun recordSpawn(_ currentCount: u64) -> u64
+    pub static fun recordSpawn(_ currentCount: u64) -> u64
     spec {
         ensures result >= currentCount
     } {
@@ -56,7 +56,7 @@ pub linear struct TaskSpy {
     }
 
     /// Computes remaining in-flight `.work` tasks (never underflows).
-    pub fun pendingWork(_ spawned: u64, finished: u64) -> u64
+    pub static fun pendingWork(_ spawned: u64, finished: u64) -> u64
     spec {
         requires finished <= spawned
         ensures  result == spawned - finished
@@ -67,7 +67,7 @@ pub linear struct TaskSpy {
     /// Transitive settling predicate for `wait_for_all_tasks()`:
     /// settled iff every spawned `.work` task has finished AND spawn count stabilized across checks.
     /// Long-lived `.observation` tasks are intentionally excluded!
-    pub fun isWorkSettled(_ spawnedBefore: u64, spawnedAfter: u64, finished: u64) -> bool
+    pub static fun isWorkSettled(_ spawnedBefore: u64, spawnedAfter: u64, finished: u64) -> bool
     spec {
         requires spawnedBefore <= spawnedAfter
         requires finished <= spawnedAfter
@@ -77,7 +77,7 @@ pub linear struct TaskSpy {
     }
 
     /// Computes remaining live `.observation` tasks awaiting `cancel_observations()`.
-    pub fun activeObservations(_ spawned: u64, finished: u64) -> u64
+    pub static fun activeObservations(_ spawned: u64, finished: u64) -> u64
     spec {
         requires finished <= spawned
         ensures  result == spawned - finished

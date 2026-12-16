@@ -9,7 +9,7 @@ mod al.std.math.simd
 ///   - WebAssembly: `v128` SIMD
 pub struct SIMDOperations: Sendable {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
-    pub fun xorSumU64(_ a: Span<u64>, _ b: Span<u64>) -> u64
+    pub static fun xorSumU64(_ a: Span<u64>, _ b: Span<u64>) -> u64
     spec {
         requires a.count <= b.count && a.count <= 1_000_000_000
     } {
@@ -25,7 +25,7 @@ pub struct SIMDOperations: Sendable {
     }
 
     /// Vectorized 16-byte constant-time equality check using `Simd16<u8>`.
-    pub fun equals16(_ a: Span<u8>, _ b: Span<u8>) -> bool {
+    pub static fun equals16(_ a: Span<u8>, _ b: Span<u8>) -> bool {
         let va: Simd16<u8> = Simd16<u8>.load(a, at: 0)
         let vb: Simd16<u8> = Simd16<u8>.load(b, at: 0)
         va.xor(vb).all_zero()
@@ -64,7 +64,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let v4b: Simd4<u32> = Simd4<u32>.splat(5)
         let v4sum: Simd4<u32> = v4a.add(v4b)
         var out4 = Span<u32>(capacity: 4)
-        v4sum.store(mut out4, at: 0)
+        v4sum.store(inout out4, at: 0)
         let reloaded: Simd4<u32> = Simd4<u32>.load(out4, at: 0)
         let wordsA: Span<u64> = [10, 11, 12, 13]
         let wordsB: Span<u64> = [3, 4, 5, 6]
@@ -80,7 +80,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         // fma: [2.5, 4.5, 6.5, 8.5] => sum = 22.0
         let fmaResult: Simd4<f32> = a.fma(b, c)
         var buf = Span<f32>(capacity: 4)
-        fmaResult.store(mut buf, at: 0)
+        fmaResult.store(inout buf, at: 0)
         let reloaded: Simd4<f32> = Simd4<f32>.load(buf, at: 0)
         reloaded.lane(0) == 2.5 && reloaded.lane(3) == 8.5 && reloaded.reduce_add() == 22.0
     }

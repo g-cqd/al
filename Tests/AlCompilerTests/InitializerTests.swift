@@ -162,7 +162,7 @@ struct InitializerTests {
             mod root
             use vault
             extend Positive {
-                pub fun forge() -> Positive {
+                pub static fun forge() -> Positive {
                     Positive(value: 0)
                 }
             }
@@ -261,7 +261,7 @@ struct InitializerTests {
                 pub init() {
                     Self(total: 0)
                 }
-                pub fun append(mut self, _ element: u64) {
+                pub mutating fun append(_ element: u64) {
                     self.total = self.total +% element
                 }
             }
@@ -313,10 +313,10 @@ struct InitializerTests {
                 pub init(tag: u64) {
                     Self(tag: tag, sum: 0)
                 }
-                pub fun empty() -> MyCol {
+                pub static fun empty() -> MyCol {
                     MyCol(tag: 99, sum: 0)
                 }
-                pub fun append(mut self, _ x: u64) {
+                pub mutating fun append(_ x: u64) {
                     self.sum = self.sum +% x
                 }
             }
@@ -325,7 +325,7 @@ struct InitializerTests {
                 pub init(secret: u64) {
                     Self(len: secret)
                 }
-                pub fun fromStringLiteral(_ s: Str) -> MyStr {
+                pub static fun fromStringLiteral(_ s: Str) -> MyStr {
                     MyStr(len: 77)
                 }
             }

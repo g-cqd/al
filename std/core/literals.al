@@ -27,7 +27,7 @@ pub protocol ExpressibleByStringLiteral {
 pub protocol ExpressibleByArrayLiteral {
     associatedtype ArrayLiteralElement
     init()
-    fun append(mut self, _ element: ArrayLiteralElement)
+    mutating fun append(_ element: ArrayLiteralElement)
 }
 
 /// A type that can be initialized directly from a dictionary literal (`var m: [u64: u64] = [1: 10]`).
@@ -35,5 +35,5 @@ pub protocol ExpressibleByDictionaryLiteral {
     associatedtype Key
     associatedtype Value
     init()
-    fun set(mut self, _ key: Key, _ value: Value)
+    mutating fun set(_ key: Key, _ value: Value)
 }

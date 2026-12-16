@@ -65,7 +65,7 @@ pub struct SFSymbolInfo: Sendable {
 /// Public Darwin-only SF Symbols runtime query & SF Symbols SVG template loader.
 pub struct SFSymbols: Sendable {
     /// Returns `true` when the current host is Darwin with AppKit `NSImage` SF Symbol support available.
-    pub fun isSupportedHost() -> bool {
+    pub static fun isSupportedHost() -> bool {
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSImage", image: .appKit)
         let cfgCls: ObjCClass = ObjCRuntime.lookupClass("NSImageSymbolConfiguration", image: .appKit)
         cls.isValid() && cfgCls.isValid()
@@ -73,7 +73,7 @@ pub struct SFSymbols: Sendable {
 
     /// Queries a system SF Symbol by canonical `name` (e.g. `"wifi"`, `"heart.fill"`) using Apple's
     /// 100% public `NSImage.imageWithSystemSymbolName:accessibilityDescription:` + `NSImageSymbolConfiguration`.
-    pub fun query(
+    pub static fun query(
         _ name: Str, pointSize: f64 = 24.0, weight: f64 = 0.0, scale: i64 = 2
     ) -> SFSymbolInfo {
         let nameHash: u64 = VectorHash.str64(name)
@@ -125,7 +125,7 @@ pub struct SFSymbols: Sendable {
     /// )
     /// ok && dst.findLayerByHash(VectorHash.str64("dot")) == 0
     /// ```
-    pub fun importTemplate(_ svgTemplate: Str, into dest: VectorOutline) -> bool {
+    pub static fun importTemplate(_ svgTemplate: Str, into dest: VectorOutline) -> bool {
         SVGImporter.parseString(svgTemplate, into: dest)
     }
 }

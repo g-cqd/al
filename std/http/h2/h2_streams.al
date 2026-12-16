@@ -68,7 +68,7 @@ pub struct HTTP2StreamTable {
     }
 
     /// Finds the slot index of live stream `streamId`, or `self.capacity` if not present.
-    pub fun findSlot(self, _ streamIds: Span<u32>, streamId: u32) -> usize
+    pub fun findSlot(_ streamIds: Span<u32>, streamId: u32) -> usize
     spec {
         effects no_alloc, no_recursion
         requires self.capacity >= 1 && self.capacity <= 1024 && self.capacity <= streamIds.count
@@ -84,14 +84,13 @@ pub struct HTTP2StreamTable {
     /// Opens a new peer-initiated stream on receiving `HEADERS` (RFC 9113 §5.1.1 / §5.1.2).
     /// Enforces strictly monotonic stream IDs (`streamId > lastPeerStreamId`), concurrency limit
     /// (`REFUSED_STREAM`), and initial `END_STREAM` transition directly to `halfClosedRemote`.
-    pub fun openPeerStream(
-        mut self,
-        mut streamIds: Span<u32>,
-        mut states: Span<u8>,
-        mut sendWindows: Span<i64>,
-        mut recvWindows: Span<i64>,
-        mut urgencies: Span<u8>,
-        mut incrementalFlags: Span<u8>,
+    pub mutating fun openPeerStream(
+        streamIds: inout Span<u32>,
+        states: inout Span<u8>,
+        sendWindows: inout Span<i64>,
+        recvWindows: inout Span<i64>,
+        urgencies: inout Span<u8>,
+        incrementalFlags: inout Span<u8>,
         streamId: u32,
         endStream: bool
     ) -> HTTP2StreamResult
@@ -136,11 +135,10 @@ pub struct HTTP2StreamTable {
     /// Processes an incoming DATA frame on `streamId`: checks stream is `open` or `halfClosedLocal`,
     /// deducts `framePayloadLength` from stream `recvWindow` (`FLOW_CONTROL_ERROR` if negative),
     /// and transitions to `halfClosedRemote` / `closed` on `endStream`.
-    pub fun onReceiveData(
-        mut self,
-        mut streamIds: Span<u32>,
-        mut states: Span<u8>,
-        mut recvWindows: Span<i64>,
+    pub mutating fun onReceiveData(
+        streamIds: inout Span<u32>,
+        states: inout Span<u8>,
+        recvWindows: inout Span<i64>,
         streamId: u32,
         framePayloadLength: u32,
         endStream: bool
@@ -178,9 +176,8 @@ pub struct HTTP2StreamTable {
 
     /// Processes a stream-level `WINDOW_UPDATE` (`increment >= 1`), rejecting overflow past `2^31 - 1` (RFC 9113 §6.9.1).
     pub fun onStreamWindowUpdate(
-        self,
         _ streamIds: Span<u32>,
-        mut sendWindows: Span<i64>,
+        sendWindows: inout Span<i64>,
         streamId: u32,
         increment: u32
     ) -> HTTP2StreamResult
@@ -208,10 +205,9 @@ pub struct HTTP2StreamTable {
 
     /// RFC 9113 §6.9.2: applies `SETTINGS_INITIAL_WINDOW_SIZE` change to ALL live streams atomically
     /// (fails with `FLOW_CONTROL_ERROR` if any stream window would exceed `2^31 - 1`).
-    pub fun applyInitialWindowSize(
-        mut self,
+    pub mutating fun applyInitialWindowSize(
         _ streamIds: Span<u32>,
-        mut sendWindows: Span<i64>,
+        sendWindows: inout Span<i64>,
         newInitialWindow: u32
     ) -> u32
     spec {
@@ -240,10 +236,9 @@ pub struct HTTP2StreamTable {
     }
 
     /// Closes a stream (`RST_STREAM` or local+remote `END_STREAM`) and frees its slot.
-    pub fun closeStream(
-        mut self,
-        mut streamIds: Span<u32>,
-        mut states: Span<u8>,
+    pub mutating fun closeStream(
+        streamIds: inout Span<u32>,
+        states: inout Span<u8>,
         streamId: u32
     ) -> bool
     spec {
@@ -259,13 +254,13 @@ pub struct HTTP2StreamTable {
         true
     }
 
-    private fun isRunnable(_ sid: u32, _ win: i64, _ pending: u8) -> bool
+    private static fun isRunnable(_ sid: u32, _ win: i64, _ pending: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         sid != 0 && pending != 0 && win > 0
     }
 
     private fun findUrgentSlot(
-        self, _ streamIds: Span<u32>, _ sendWindows: Span<i64>, _ urgencies: Span<u8>, _ hasPendingData: Span<u8>,
+        _ streamIds: Span<u32>, _ sendWindows: Span<i64>, _ urgencies: Span<u8>, _ hasPendingData: Span<u8>,
         bestUrgency: u8, cursorSlot: usize
     ) -> usize
     spec {
@@ -288,7 +283,6 @@ pub struct HTTP2StreamTable {
 
     /// RFC 9218 Extensible Priority Scheduler: picks the highest-urgency (`0`..`7`) runnable stream slot.
     pub fun scheduleNextSlot(
-        self,
         _ streamIds: Span<u32>,
         _ sendWindows: Span<i64>,
         _ urgencies: Span<u8>,
@@ -333,20 +327,20 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     }
 
     var tbl: HTTP2StreamTable = HTTP2StreamTable(capacity: 8, maxConcurrent: 4)
-    let s1: HTTP2StreamResult = tbl.openPeerStream(mut ids, mut states, mut sendWin, mut recvWin, mut urg, mut incr, streamId: 1, endStream: false)
-    let s3: HTTP2StreamResult = tbl.openPeerStream(mut ids, mut states, mut sendWin, mut recvWin, mut urg, mut incr, streamId: 3, endStream: false)
+    let s1: HTTP2StreamResult = tbl.openPeerStream(inout ids, inout states, inout sendWin, inout recvWin, inout urg, inout incr, streamId: 1, endStream: false)
+    let s3: HTTP2StreamResult = tbl.openPeerStream(inout ids, inout states, inout sendWin, inout recvWin, inout urg, inout incr, streamId: 3, endStream: false)
     // Non-monotonic stream ID (1 again) MUST fail PROTOCOL_ERROR!
-    let dupBlocked: HTTP2StreamResult = tbl.openPeerStream(mut ids, mut states, mut sendWin, mut recvWin, mut urg, mut incr, streamId: 1, endStream: false)
+    let dupBlocked: HTTP2StreamResult = tbl.openPeerStream(inout ids, inout states, inout sendWin, inout recvWin, inout urg, inout incr, streamId: 1, endStream: false)
 
     // DATA flow-control deduction + END_STREAM transition to halfClosedRemote
-    let dOk: HTTP2StreamResult = tbl.onReceiveData(mut ids, mut states, mut recvWin, streamId: 1, framePayloadLength: 1000, endStream: true)
+    let dOk: HTTP2StreamResult = tbl.onReceiveData(inout ids, inout states, inout recvWin, streamId: 1, framePayloadLength: 1000, endStream: true)
     // DATA after END_STREAM on halfClosedRemote MUST fail STREAM_CLOSED!
-    let dAfterEnd: HTTP2StreamResult = tbl.onReceiveData(mut ids, mut states, mut recvWin, streamId: 1, framePayloadLength: 10, endStream: false)
+    let dAfterEnd: HTTP2StreamResult = tbl.onReceiveData(inout ids, inout states, inout recvWin, streamId: 1, framePayloadLength: 10, endStream: false)
 
     // RFC 9113 §6.9.2 SETTINGS_INITIAL_WINDOW_SIZE shrink makes stream 3 sendWindow shrink cleanly
-    let shrinkErr: u32 = tbl.applyInitialWindowSize(ids, mut sendWin, newInitialWindow: 1024)
+    let shrinkErr: u32 = tbl.applyInitialWindowSize(ids, inout sendWin, newInitialWindow: 1024)
     // Stream WINDOW_UPDATE overflow check past 2^31 - 1
-    let ovfRes: HTTP2StreamResult = tbl.onStreamWindowUpdate(ids, mut sendWin, streamId: 3, increment: 2_147_483_647)
+    let ovfRes: HTTP2StreamResult = tbl.onStreamWindowUpdate(ids, inout sendWin, streamId: 3, increment: 2_147_483_647)
 
     // RFC 9218 priority scheduling: stream 3 urgency 1 beats stream 1 urgency 5!
     urg[s1.slot] = 5

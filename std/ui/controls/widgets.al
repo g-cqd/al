@@ -52,7 +52,7 @@ pub fun Chip(
 /// Collapsible SwiftUI `DisclosureGroup` accordion (`DisclosureGroup("Details", mut open, theme: t) { ... }`).
 pub fun DisclosureGroup(
     _ title: Str,
-    mut isExpanded: bool,
+    isExpanded: inout bool,
     theme: UITheme = UITheme.dark(),
     id: u32 = 0,
     _ content: () -> void
@@ -87,7 +87,7 @@ pub fun SegmentedPicker(
     _ label0: Str,
     _ label1: Str,
     _ label2: Str,
-    mut selected: i32,
+    selected: inout i32,
     theme: UITheme = UITheme.dark()
 ) -> View {
     HStack(spacing: 4.0) {
@@ -244,12 +244,12 @@ suite "al.std.ui.controls.widgets DisclosureGroup, SegmentedPicker, Chip, Toast,
         let n: u32 = renderScene(scene) {
             ZStack {
                 VStack(spacing: 10.0) {
-                    SegmentedPicker("All", "GPU", "Text", mut seg, theme: theme)
+                    SegmentedPicker("All", "GPU", "Text", inout seg, theme: theme)
                     HStack(spacing: 6.0) {
                         Chip("Metal", selected: true, theme: theme) {}
                         KeyBadge("Cmd+K", theme: theme)
                     }
-                    DisclosureGroup("Inspector", mut open, theme: theme, id: 601) {
+                    DisclosureGroup("Inspector", inout open, theme: theme, id: 601) {
                         MetricBar("Frame", fraction: 0.25, detail: "0.4 ms", theme: theme)
                     }
                     CodeBlock("app.al", "UIApp.run(title: \"App\") {", "  Text(\"Hello\")", "}", theme: theme)

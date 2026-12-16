@@ -44,16 +44,16 @@ pub struct FramePacer {
     /// Exponentially smoothed frame interval in milliseconds.
     pub var smoothedFrameMs: f32
 
-    private fun clampRefreshHz(_ hz: f32) -> f32 {
+    private static fun clampRefreshHz(_ hz: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(hz, fallback: 60.0), lower: 24.0, upper: 240.0)
     }
 
-    private fun sanitizeTime(_ seconds: f64) -> f64 {
+    private static fun sanitizeTime(_ seconds: f64) -> f64 {
         let finite: bool = (seconds == seconds) && seconds >= 0.0 && seconds < 1_000_000_000_000.0
         finite ? seconds : 0.0
     }
 
-    private fun cadenceHz(maxHz: f32, cadence: FrameCadence) -> f32 {
+    private static fun cadenceHz(maxHz: f32, cadence: FrameCadence) -> f32 {
         switch cadence {
             case .idle { 0.0 }
             case .lowPower { FloatMath.min(maxHz, 30.0) }
@@ -88,7 +88,7 @@ pub struct FramePacer {
     }
 
     /// Resets timing history and enters idle state cleanly (e.g. after window hide or sleep).
-    pub fun reset(mut self) {
+    pub mutating fun reset() {
         self.lastTimestamp = 0.0
         self.nextDeadline = 0.0
         self.wasIdle = true
@@ -97,13 +97,13 @@ pub struct FramePacer {
     }
 
     /// Marks the host event loop as entering idle Mach wait (`0.0%` CPU).
-    pub fun enterIdle(mut self) {
+    pub mutating fun enterIdle() {
         self.wasIdle = true
         self.nextDeadline = 0.0
         if self.isAdaptive() { self.activeTargetHz = 0.0 }
     }
 
-    private fun isAdaptive(self) -> bool {
+    private fun isAdaptive() -> bool {
         switch self.cadence {
             case .adaptive { true }
             default { false }
@@ -112,7 +112,7 @@ pub struct FramePacer {
 
     /// Updates the ProMotion VRR target refresh rate based on active animation peak velocity (pt/s).
     /// Steps `maxHz -> 60 Hz -> 30 Hz -> 0 Hz (idle)` when `cadence == .adaptive`.
-    pub fun updateAdaptiveCadence(mut self, animating: bool, peakVelocity: f32) {
+    pub mutating fun updateAdaptiveCadence(animating: bool, peakVelocity: f32) {
         if !animating {
             self.enterIdle()
             return
@@ -132,14 +132,14 @@ pub struct FramePacer {
     }
 
     /// Nominal interval in seconds for the current target refresh rate (`0.25 s` while idle).
-    pub fun targetInterval(self) -> f64 {
+    pub fun targetInterval() -> f64 {
         if self.activeTargetHz <= 0.0 { return 0.25 }
         1.0 / (self.activeTargetHz as f64)
     }
 
     /// Recommended event-wait timeout in seconds from monotonic timestamp `now` until `nextDeadline`.
     /// Returns `0.25 s` when `!animating` so the host thread sleeps at `0.0%` CPU.
-    pub fun waitSeconds(self, now: f64, animating: bool) -> f64 {
+    pub fun waitSeconds(now: f64, animating: bool) -> f64 {
         if !animating || self.activeTargetHz <= 0.0 { return 0.25 }
         let interval: f64 = self.targetInterval()
         let t: f64 = FramePacer.sanitizeTime(now)
@@ -149,13 +149,13 @@ pub struct FramePacer {
         remaining < interval ? remaining : interval
     }
 
-    private fun resolveEffectiveHz(self) -> f32 {
+    private fun resolveEffectiveHz() -> f32 {
         if self.activeTargetHz > 0.0 { return self.activeTargetHz }
         let fallback: f32 = FramePacer.cadenceHz(maxHz: self.maxRefreshRateHz, cadence: self.cadence)
         fallback > 0.0 ? fallback : self.maxRefreshRateHz
     }
 
-    private fun computeNextDeadline(currentDeadline: f64, now: f64, nominal: f64, animating: bool) -> f64 {
+    private static fun computeNextDeadline(currentDeadline: f64, now: f64, nominal: f64, animating: bool) -> f64 {
         if !animating { return 0.0 }
         let candidate: f64 = currentDeadline + nominal
         let phaseLocked: bool = currentDeadline > 0.0 && candidate > now && candidate <= now + nominal * 1.5
@@ -164,7 +164,7 @@ pub struct FramePacer {
 
     /// Starts a new frame at monotonic timestamp `now` (seconds) and returns a sanitized, spike-free
     /// `deltaTime` (`f32` seconds) ready for `Spring`, `ShapeMorph`, `SymbolTransition`, and `ColorMorph`.
-    pub fun beginFrame(mut self, now: f64, animating: bool) -> f32 {
+    pub mutating fun beginFrame(now: f64, animating: bool) -> f32 {
         let t: f64 = FramePacer.sanitizeTime(now)
         let nominal: f64 = 1.0 / (self.resolveEffectiveHz() as f64)
         let discontinuous: bool = self.wasIdle || self.lastTimestamp <= 0.0 || t < self.lastTimestamp
@@ -186,7 +186,7 @@ pub struct FramePacer {
     }
 
     /// Rolling smoothed frames-per-second derived from `smoothedFrameMs`.
-    pub fun effectiveFPS(self) -> f32 {
+    pub fun effectiveFPS() -> f32 {
         if self.smoothedFrameMs <= 0.001 { return 0.0 }
         1000.0 / self.smoothedFrameMs
     }

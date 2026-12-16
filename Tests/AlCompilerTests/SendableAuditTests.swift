@@ -16,7 +16,7 @@ struct SendableAuditTests {
                 pub fun free(self) { } }
             pub struct Holder { pub let address: RawAddress }
             pub linear struct Owner { pub let id: u64
-                pub fun free(move self) { } }
+                pub consuming fun free() { } }
             pub struct Box<T> { pub let value: T }
             struct Hidden { pub let x: u64 }
             """

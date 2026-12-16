@@ -7,11 +7,11 @@ use al.std.net.posix
 native fun sendto(_ fileDescriptor: i32, _ buffer: Span<u8>, _ length: usize, _ flags: i32, _ address: Span<u8>, _ addressLength: u32) -> i64
 native fun recvfrom(
     _ fileDescriptor: i32,
-    mut buffer: Span<u8>,
+    buffer: inout Span<u8>,
     _ length: usize,
     _ flags: i32,
-    mut address: Span<u8>,
-    mut addressLength: Span<u32>
+    address: inout Span<u8>,
+    addressLength: inout Span<u32>
 ) -> i64
 
 /// Typed error domain for UDP socket operations.
@@ -26,16 +26,16 @@ pub enum UDPError {
 /// UDP helper facade delegating to shared `POSIXNet` (`proven`).
 pub struct UDP: Sendable {
     /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port`.
-    pub fun encodeLoopback(mut address: Span<u8>, port: u16)
+    pub static fun encodeLoopback(address: inout Span<u8>, port: u16)
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 16
     } {
-        POSIXNet.encodeLoopback(mut address, port: port)
+        POSIXNet.encodeLoopback(inout address, port: port)
     }
 
     /// Decodes the host-order UDP port from a `sockaddr_in` buffer.
-    pub fun decodePort(_ address: Span<u8>) -> u16
+    pub static fun decodePort(_ address: Span<u8>) -> u16
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 4
@@ -50,13 +50,13 @@ pub linear struct UDPSocket: Releasable {
     let localPort: u16
 
     /// Returns the underlying OS socket file descriptor.
-    pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
 
     /// Returns the local UDP port bound to this socket.
-    pub fun port(self) -> u16 spec { ensures result == self.localPort } { self.localPort }
+    pub fun port() -> u16 spec { ensures result == self.localPort } { self.localPort }
 
     /// Binds a linear UDP socket on `127.0.0.1:port` (`port == 0` picks an ephemeral port).
-    pub fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
+    pub static fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
     spec { effects no_alloc, no_recursion } {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockDatagram, protocolNumber: POSIXNet.ipProtoUDP)
         if descriptor < 0 { throw .socketFailed }
@@ -72,46 +72,46 @@ pub linear struct UDPSocket: Releasable {
     }
 
     /// Sends a single datagram `buffer[0..length)` to `127.0.0.1:peerPort`.
-    pub fun sendToLoopback(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
+    pub fun sendToLoopback(_ buffer: Span<u8>, length: usize, port peerPort: u16) throws(UDPError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
         if length > buffer.count { throw .sendFailed }
         var destination = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(mut destination, port: peerPort)
+        POSIXNet.encodeLoopback(inout destination, port: peerPort)
         let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
         if sentCount < 0 { throw .sendFailed }
         sentCount
     }
 
     /// Sends a non-blocking datagram (`MSG_DONTWAIT`) to `127.0.0.1:peerPort`.
-    pub fun sendToLoopbackNonblocking(self, _ buffer: Span<u8>, length: usize, port peerPort: u16) -> i64
+    pub fun sendToLoopbackNonblocking(_ buffer: Span<u8>, length: usize, port peerPort: u16) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
         if length > buffer.count { return -1 }
         var destination = Span<u8>(capacity: 16)
-        POSIXNet.encodeLoopback(mut destination, port: peerPort)
+        POSIXNet.encodeLoopback(inout destination, port: peerPort)
         sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination, 16)
     }
 
     /// Receives a datagram into `buffer[0..length)` and writes sender `sockaddr_in` into `peerAddress[0..16)`.
-    pub fun receiveFrom(self, mut buffer: Span<u8>, length: usize, mut peerAddress: Span<u8>) throws(UDPError) -> i64
+    pub fun receiveFrom(buffer: inout Span<u8>, length: usize, peerAddress: inout Span<u8>) throws(UDPError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count && peerAddress.count >= 16
     } {
         if length > buffer.count || peerAddress.count < 16 { throw .receiveFailed }
         var peerLength: Span<u32> = [16]
-        let receivedCount: i64 = recvfrom(self.fileDescriptor, mut buffer, length, 0, mut peerAddress, mut peerLength)
+        let receivedCount: i64 = recvfrom(self.fileDescriptor, inout buffer, length, 0, inout peerAddress, inout peerLength)
         if receivedCount < 0 { throw .receiveFailed }
         receivedCount
     }
 
     /// Consumes and closes the UDP socket file descriptor.
-    pub fun release(move self)
+    pub consuming fun release()
     spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.fileDescriptor) }
 }
 
@@ -126,7 +126,7 @@ test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
 
         var receiveBuffer = Span<u8>(capacity: 16)
         var peerAddress = Span<u8>(capacity: 16)
-        let receivedCount: i64 = try server.receiveFrom(mut receiveBuffer, length: 16, mut peerAddress)
+        let receivedCount: i64 = try server.receiveFrom(inout receiveBuffer, length: 16, inout peerAddress)
         let peerPort: u16 = UDP.decodePort(peerAddress)
 
         succeeded = sentCount == 4 && receivedCount == 4 && peerPort == client.port()

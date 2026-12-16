@@ -36,7 +36,7 @@ struct SVGGroupState {
 struct SVGStateStack {
     let buf: u64
 
-    fun storeAt(self, depth: usize, _ st: SVGGroupState)
+    fun storeAt(depth: usize, _ st: SVGGroupState)
     spec { effects unsafe } {
         if self.buf == 0 || depth >= 128 { return }
         let b: u64 = (depth as u64) *% 16
@@ -55,7 +55,7 @@ struct SVGStateStack {
         UnsafeRawBuffer.store<u32>(self.buf, at: b +% 12, ((st.motionGroup as u32) << 8) | (st.fillRule as u32))
     }
 
-    fun loadAt(self, depth: usize) -> SVGGroupState
+    fun loadAt(depth: usize) -> SVGGroupState
     spec { effects unsafe } {
         let d: usize = depth < 128 ? depth : 127
         let b: u64 = (d as u64) *% 16
@@ -84,7 +84,7 @@ struct SVGStateStack {
 
 /// Pure-`al` SVG 1.1 importer compiling `MarkupDocument` flat tapes into layered `VectorOutline` trees.
 pub struct SVGImporter: Sendable {
-    private fun attrFloat(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: f32) -> f32
+    private static fun attrFloat(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: f32) -> f32
     spec { effects unsafe } {
         let val: u64 = doc.findAttributeValue(tokenIdx: tok, name)
         if val == 0 { return fallback }
@@ -92,11 +92,11 @@ pub struct SVGImporter: Sendable {
         var p: u64 = TapeSlot.low(val) as u64
         let end: u64 = p +% (TapeSlot.rangeLength(val) as u64)
         var ok: bool = false
-        let v: f32 = SVGScanner.parseFloat(ptr, mut p, end: end, mut ok)
+        let v: f32 = SVGScanner.parseFloat(ptr, inout p, end: end, inout ok)
         ok ? v : fallback
     }
 
-    private fun attrColor(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: u32) -> u32
+    private static fun attrColor(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: u32) -> u32
     spec { effects unsafe } {
         let val: u64 = doc.findAttributeValue(tokenIdx: tok, name)
         if val == 0 { return fallback }
@@ -105,7 +105,7 @@ pub struct SVGImporter: Sendable {
         SVGAttrParser.parseColor(ptr, start: s, end: s +% (TapeSlot.rangeLength(val) as u64), fallback: fallback)
     }
 
-    private fun inheritState(_ doc: MarkupDocument, tok: u32, parent: SVGGroupState) -> SVGGroupState
+    private static fun inheritState(_ doc: MarkupDocument, tok: u32, parent: SVGGroupState) -> SVGGroupState
     spec { effects unsafe } {
         let xfVal: u64 = doc.findAttributeValue(tokenIdx: tok, "transform")
         let xf: SVGMatrix = xfVal != 0
@@ -137,7 +137,7 @@ pub struct SVGImporter: Sendable {
         )
     }
 
-    private fun parseViewBox(_ doc: MarkupDocument, tok: u32, into out: VectorOutline)
+    private static fun parseViewBox(_ doc: MarkupDocument, tok: u32, into out: VectorOutline)
     spec { effects unsafe } {
         let vb: u64 = doc.findAttributeValue(tokenIdx: tok, "viewBox")
         if vb != 0 {
@@ -148,10 +148,10 @@ pub struct SVGImporter: Sendable {
             var o1: bool = false
             var o2: bool = false
             var o3: bool = false
-            let x: f32 = SVGScanner.parseFloat(ptr, mut p, end: e, mut o0)
-            let y: f32 = SVGScanner.parseFloat(ptr, mut p, end: e, mut o1)
-            let w: f32 = SVGScanner.parseFloat(ptr, mut p, end: e, mut o2)
-            let h: f32 = SVGScanner.parseFloat(ptr, mut p, end: e, mut o3)
+            let x: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o0)
+            let y: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o1)
+            let w: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o2)
+            let h: f32 = SVGScanner.parseFloat(ptr, inout p, end: e, inout o3)
             if o0 && o1 && o2 && o3 && w > 0.0 && h > 0.0 {
                 out.setMetrics(VectorMetrics(
                         minX: x, minY: y, maxX: x + w, maxY: y + h,
@@ -168,7 +168,7 @@ pub struct SVGImporter: Sendable {
         ))
     }
 
-    private fun emitPrimitive(_ doc: MarkupDocument, tok: u32, nameSlot: u64, xf: SVGMatrix, into out: VectorOutline)
+    private static fun emitPrimitive(_ doc: MarkupDocument, tok: u32, nameSlot: u64, xf: SVGMatrix, into out: VectorOutline)
     spec { effects unsafe } {
         if doc.rangeEquals(nameSlot, "path") {
             let dVal: u64 = doc.findAttributeValue(tokenIdx: tok, "d")
@@ -228,7 +228,7 @@ pub struct SVGImporter: Sendable {
         }
     }
 
-    private fun pushLayerForShape(firstC: u32, st: SVGGroupState, into out: VectorOutline) {
+    private static fun pushLayerForShape(firstC: u32, st: SVGGroupState, into out: VectorOutline) {
         let added: u32 = out.contourCount() -% firstC
         if added == 0 { return }
         let strokeOnly: bool = st.fillColor == 0 && st.strokeColor != 0
@@ -246,7 +246,7 @@ pub struct SVGImporter: Sendable {
     }
 
     /// Compiles an already-parsed `MarkupDocument` (XML/SVG/HTML flat tape) into `dest` (`VectorOutline`).
-    pub fun importDocument(_ doc: MarkupDocument, into dest: VectorOutline) -> bool {
+    pub static fun importDocument(_ doc: MarkupDocument, into dest: VectorOutline) -> bool {
         dest.clear()
         let stackBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 128 * 16 * 4) }
         if stackBuf == 0 { return false }
@@ -287,7 +287,7 @@ pub struct SVGImporter: Sendable {
     }
 
     /// Parses untrusted SVG UTF-8 bytes via `MarkupParser` (`MarkupOptions.svg()`) into `dest`.
-    pub fun parseBytes(_ ptr: u64, length: u64, into dest: VectorOutline) -> bool
+    pub static fun parseBytes(_ ptr: u64, length: u64, into dest: VectorOutline) -> bool
     spec { effects unsafe } {
         let doc: MarkupDocument = do {
             try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.svg())
@@ -296,7 +296,7 @@ pub struct SVGImporter: Sendable {
     }
 
     /// Parses a static UTF-8 `Str` SVG document via `MarkupParser` into `dest`.
-    pub fun parseString(_ svg: Str, into dest: VectorOutline) -> bool {
+    pub static fun parseString(_ svg: Str, into dest: VectorOutline) -> bool {
         let doc: MarkupDocument = do {
             try MarkupParser.parseString(svg, options: MarkupOptions.svg())
         } catch _ { return false }

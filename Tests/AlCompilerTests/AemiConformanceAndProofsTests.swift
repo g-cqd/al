@@ -372,7 +372,7 @@ private enum RT10SecurityProbes {
                 // HIGH-3: NaN coordinate in FontVariation returns finite value (never NaN)
                 let high3OK: bool = do {
                     let data: FontData = try FontCatalog.load(.system)
-                    let face: FontFace = try FontFace.parse(move data)
+                    let face: FontFace = try FontFace.parse(consume data)
                     defer { face.release() }
                     var nanCoords: Span<f32> = Span<f32>(stack: 4)
                     let nanVal: f32 = (0.0 as f32) / (0.0 as f32)

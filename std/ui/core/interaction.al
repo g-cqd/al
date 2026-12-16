@@ -11,25 +11,25 @@ use al.std.math.float_math
 /// Per-frame focus, keyboard, and scroll-wheel routing stored inside `UIScene`.
 pub struct UISceneInput: Sendable {
     /// Sets the focused interactive control ID (`0` = none).
-    pub fun setFocused(_ scene: UIScene, id: u32) {
+    pub static fun setFocused(_ scene: UIScene, id: u32) {
         let h: u64 = unsafe { scene.headerAddress() }
         if h != 0 { unsafe { UnsafeRawBuffer.store<u32>(h, at: 35, id) } }
     }
 
     /// Returns the currently focused control ID (`0` = none).
-    pub fun focusedID(_ scene: UIScene) -> u32 {
+    pub static fun focusedID(_ scene: UIScene) -> u32 {
         let h: u64 = unsafe { scene.headerAddress() }
         h == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) }
     }
 
     /// Returns the focused ID for the active thread-local `UIScene` (`0` outside `renderScene`).
-    pub fun activeFocusedID() -> u32 {
+    pub static fun activeFocusedID() -> u32 {
         let h: u64 = unsafe { UISceneStore.activeHeader() }
         h == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) }
     }
 
     /// Sets the pending key event for this frame (`keyCode = 0xFFFF_FFFF` clears it).
-    pub fun setPendingKey(_ scene: UIScene, keyCode: u32, modifiers: u32) {
+    pub static fun setPendingKey(_ scene: UIScene, keyCode: u32, modifiers: u32) {
         let h: u64 = unsafe { scene.headerAddress() }
         if h == 0 { return }
         unsafe { UnsafeRawBuffer.store<u32>(h, at: 36, keyCode) }
@@ -38,7 +38,7 @@ pub struct UISceneInput: Sendable {
 
     /// Consumes the pending key if `targetID` is currently focused; returns `(modifiers << 32) | keyCode`
     /// or `0xFFFF_FFFF_FFFF_FFFF` if none is available for `targetID`.
-    pub fun takeKeyIfFocused(targetID: u32) -> u64 {
+    pub static fun takeKeyIfFocused(targetID: u32) -> u64 {
         let h: u64 = unsafe { UISceneStore.activeHeader() }
         if h == 0 || targetID == 0 { return 0xFFFF_FFFF_FFFF_FFFF }
         if unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) } != targetID { return 0xFFFF_FFFF_FFFF_FFFF }
@@ -51,7 +51,7 @@ pub struct UISceneInput: Sendable {
     }
 
     /// Sets a pending scroll wheel delta targeting `scrollHitID` (`0` clears).
-    pub fun setPendingScroll(_ scene: UIScene, targetHitID: u32, deltaY: f32) {
+    pub static fun setPendingScroll(_ scene: UIScene, targetHitID: u32, deltaY: f32) {
         let h: u64 = unsafe { scene.headerAddress() }
         if h == 0 { return }
         unsafe { UnsafeRawBuffer.store<u32>(h, at: 41, targetHitID) }
@@ -59,7 +59,7 @@ pub struct UISceneInput: Sendable {
     }
 
     /// Consumes and returns the pending scroll deltaY if it targets `scrollHitID` (else `0.0`).
-    pub fun takeScrollDelta(scrollHitID: u32) -> f32 {
+    pub static fun takeScrollDelta(scrollHitID: u32) -> f32 {
         let h: u64 = unsafe { UISceneStore.activeHeader() }
         if h == 0 || scrollHitID == 0 { return 0.0 }
         if unsafe { UnsafeRawBuffer.load<u32>(h, at: 41) } != scrollHitID { return 0.0 }
@@ -70,7 +70,7 @@ pub struct UISceneInput: Sendable {
     }
 
     /// Modulates the alpha channel of RGBA8 color `rgba` by `opacity` in `[0.0, 1.0]`.
-    pub fun modulateAlpha(_ rgba: u32, opacity: f32) -> u32 {
+    pub static fun modulateAlpha(_ rgba: u32, opacity: f32) -> u32 {
         if opacity >= 0.999 { return rgba }
         if opacity <= 0.001 { return rgba & 0xFFFF_FF00 }
         let a: f32 = ((rgba & 0xFF) as f32) * FloatMath.clamp(opacity, lower: 0.0, upper: 1.0)

@@ -15,7 +15,7 @@ pub struct ChunkDecodeResult: Sendable {
 
 /// RFC 9112 §7.1 chunked transfer-encoding codec (`proven`, `no_alloc`, `no_recursion`).
 pub struct ChunkedCodec: Sendable {
-    private fun hexValue(_ b: u8) -> u8
+    private static fun hexValue(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
         if b >= 48 && b <= 57 { return b -% 48 }
         if b >= 65 && b <= 70 { return (b -% 65) +% 10 }
@@ -25,7 +25,7 @@ pub struct ChunkedCodec: Sendable {
 
     /// Scans chunk extensions up to `\r`, returning `limit +% 1` on any illegal CTL / bare `\n` byte
     /// (blocks RFC 9112 §7.1 bare-LF chunk-extension HTTP request smuggling!).
-    private fun skipToCarriageReturn(_ source: Span<u8>, from start: usize, limit: usize) -> usize
+    private static fun skipToCarriageReturn(_ source: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= source.count && limit <= 1_000_000
@@ -44,13 +44,13 @@ pub struct ChunkedCodec: Sendable {
         limit
     }
 
-    private fun finishChunkHeader(
+    private static fun finishChunkHeader(
         _ source: Span<u8>,
         from position: usize,
         limit: usize,
         accumulator: u64,
-        mut sizeOutput: Span<u64>,
-        mut nextOffsetOutput: Span<u64>
+        sizeOutput: inout Span<u64>,
+        nextOffsetOutput: inout Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -66,12 +66,12 @@ pub struct ChunkedCodec: Sendable {
         HTTPError.ok
     }
 
-    private fun parseChunkSize(
+    private static fun parseChunkSize(
         _ source: Span<u8>,
         from start: usize,
         limit: usize,
-        mut sizeOutput: Span<u64>,
-        mut nextOffsetOutput: Span<u64>
+        sizeOutput: inout Span<u64>,
+        nextOffsetOutput: inout Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -95,13 +95,13 @@ pub struct ChunkedCodec: Sendable {
         if digits == 0 || position > limit { return HTTPError.invalidChunk }
         ChunkedCodec.finishChunkHeader(
             source, from: position, limit: limit, accumulator: accumulator,
-            mut sizeOutput, mut nextOffsetOutput
+            inout sizeOutput, inout nextOffsetOutput
         )
     }
 
-    private fun copyChunkBytes(
+    private static fun copyChunkBytes(
         _ source: Span<u8>, from dataStart: usize,
-        mut destination: Span<u8>, at lengthOutput: usize,
+        destination: inout Span<u8>, at lengthOutput: usize,
         length chunkSizeUsize: usize
     )
     spec {
@@ -115,7 +115,7 @@ pub struct ChunkedCodec: Sendable {
         }
     }
 
-    private fun finishZeroChunk(
+    private static fun finishZeroChunk(
         _ source: Span<u8>,
         dataStart: usize,
         n: usize,
@@ -135,7 +135,7 @@ pub struct ChunkedCodec: Sendable {
         ChunkDecodeResult(status: HTTPError.ok, written: lengthOutput, consumed: dataStart +% 2)
     }
 
-    private fun validateChunkData(
+    private static fun validateChunkData(
         _ source: Span<u8>,
         dataStart: usize,
         csz: u64,
@@ -160,7 +160,7 @@ pub struct ChunkedCodec: Sendable {
     }
 
     /// Decodes a complete chunked body from `src[0..n)` into `dst[0..dst.count)`.
-    pub fun decode(_ source: Span<u8>, length n: usize, mut destination: Span<u8>, maximumBody: u64) -> ChunkDecodeResult
+    pub static fun decode(_ source: Span<u8>, length n: usize, destination: inout Span<u8>, maximumBody: u64) -> ChunkDecodeResult
     spec {
         effects no_alloc, no_recursion
         requires n <= source.count && n <= 1_000_000
@@ -173,7 +173,7 @@ pub struct ChunkedCodec: Sendable {
         for position < n
         invariant position <= n && lengthOutput <= 1_000_000
         limit (n -% position) +% 1 {
-            let resultCode: u32 = ChunkedCodec.parseChunkSize(source, from: position, limit: n, mut sizeBox, mut nextOffsetBox)
+            let resultCode: u32 = ChunkedCodec.parseChunkSize(source, from: position, limit: n, inout sizeBox, inout nextOffsetBox)
             if resultCode != HTTPError.ok { return ChunkDecodeResult(status: resultCode, written: lengthOutput, consumed: position) }
             let csz: u64 = sizeBox[0]
             let dataStart: usize = nextOffsetBox[0] as usize
@@ -188,7 +188,7 @@ pub struct ChunkedCodec: Sendable {
             if drc != HTTPError.ok { return ChunkDecodeResult(status: drc, written: lengthOutput, consumed: position) }
             let chunkSizeUsize: usize = csz as usize
             if chunkSizeUsize <= 1_000_000 && lengthOutput +% chunkSizeUsize <= 1_000_000 && dataStart +% chunkSizeUsize +% 2 <= n && dataStart +% chunkSizeUsize +% 2 > position {
-                ChunkedCodec.copyChunkBytes(source, from: dataStart, mut destination, at: lengthOutput, length: chunkSizeUsize)
+                ChunkedCodec.copyChunkBytes(source, from: dataStart, inout destination, at: lengthOutput, length: chunkSizeUsize)
                 lengthOutput = lengthOutput +% chunkSizeUsize
                 position = dataStart +% chunkSizeUsize +% 2
             } else {
@@ -229,7 +229,7 @@ test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trail
     s[24]=13
     s[25]=10
     var destination = Span<u8>(capacity: 32)
-    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, mut destination, maximumBody: 1024)
+    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, inout destination, maximumBody: 1024)
     r.status == HTTPError.ok && r.written == 11 && r.consumed == 26
         && destination[0] == 72 && destination[5] == 32 && destination[10] == 100
 }

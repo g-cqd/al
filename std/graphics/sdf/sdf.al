@@ -17,25 +17,25 @@ pub struct CornerCurve: Sendable {
     pub let exponent: f32
 
     /// Apple exact `CALayerCornerCurveContinuous` / `RoundedCornerStyle.continuous` (`mode = 0`).
-    pub fun appleContinuous() -> CornerCurve { CornerCurve(mode: 0, exponent: 4.0) }
+    pub static fun appleContinuous() -> CornerCurve { CornerCurve(mode: 0, exponent: 4.0) }
 
     /// Apple `RoundedCornerStyle.circular` quarter-circle L2 SDF (`mode = 1`).
-    pub fun circular() -> CornerCurve { CornerCurve(mode: 1, exponent: 2.0) }
+    pub static fun circular() -> CornerCurve { CornerCurve(mode: 1, exponent: 2.0) }
 
     /// Classic generalized Lp superellipse SDF with custom `exponent` clamped to `[1.0, 32.0]` (`mode = 2`).
-    pub fun superellipse(_ exponent: f32 = 4.0) -> CornerCurve {
+    pub static fun superellipse(_ exponent: f32 = 4.0) -> CornerCurve {
         let p: f32 = FloatMath.clamp(FloatMath.sanitize(exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
         CornerCurve(mode: 2, exponent: p)
     }
 
     /// Crisp 45° chamfer / bevel corner (`superellipse(1.0)`).
-    pub fun chamfer() -> CornerCurve { CornerCurve(mode: 2, exponent: 1.0) }
+    pub static fun chamfer() -> CornerCurve { CornerCurve(mode: 2, exponent: 1.0) }
 }
 
 /// Internal Newton solver for Apple's cubic curvature-ramp lead-in segment (`P0.x = P1.x = P2.x = 0`).
 struct AppleCubicSDF {
     /// Returns signed distance (positive outside, negative inside) to the cubic `(0, L) -> (0.0749114, 0.631494)`.
-    fun signedDistance(x: f32, y: f32, edgeInset: f32) -> f32 {
+    static fun signedDistance(x: f32, y: f32, edgeInset: f32) -> f32 {
         let s: f32 = FloatMath.clamp((edgeInset - 1.0) / 0.528665, lower: 0.0, upper: 1.0)
         let y0: f32 = edgeInset
         let y1: f32 = 0.96 + 0.128490 * s
@@ -79,7 +79,7 @@ struct AppleCubicSDF {
 /// Exact analytical signed distance evaluators mirrored 1:1 between CPU `Framebuffer` and Metal `UIShader`.
 pub struct CornerSDF: Sendable {
     /// Exact quarter-circle L2 Euclidean rounded-box SDF (`RoundedCornerStyle.circular`).
-    pub fun circular(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
+    pub static fun circular(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
         let r: f32 = FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(halfWidth, halfHeight))
         let qx: f32 = FloatMath.abs(px) - halfWidth + r
         let qy: f32 = FloatMath.abs(py) - halfHeight + r
@@ -89,7 +89,7 @@ pub struct CornerSDF: Sendable {
     }
 
     /// Classic generalized Lp superellipse SDF with custom `exponent` in `[1.0, 32.0]`.
-    pub fun superellipse(
+    pub static fun superellipse(
         _ px: f32,
         _ py: f32,
         _ halfWidth: f32,
@@ -125,7 +125,7 @@ pub struct CornerSDF: Sendable {
         (maxAxis * k - r) * FloatMath.pow(k, p - 1.0) / FloatMath.max(grad, 0.000_001)
     }
 
-    private fun appleCornerDistance(ax: f32, ay: f32, lx: f32, ly: f32) -> f32 {
+    private static fun appleCornerDistance(ax: f32, ay: f32, lx: f32, ly: f32) -> f32 {
         let dyL: f32 = FloatMath.max(ly - ay, 0.0)
         let dxL: f32 = FloatMath.max(lx - ax, 0.0)
         let dVLine: f32 = FloatMath.sqrt(ax * ax + dyL * dyL)
@@ -155,7 +155,7 @@ pub struct CornerSDF: Sendable {
     /// let outside: f32 = CornerSDF.appleContinuous(45.0, 0.0, 40.0, 20.0, 12.0)
     /// inside < 0.0 && outside > 4.0
     /// ```
-    pub fun appleContinuous(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
+    pub static fun appleContinuous(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
         let r: f32 = FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(halfWidth, halfHeight))
         if r <= 0.0001 { return CornerSDF.circular(px, py, halfWidth, halfHeight, 0.0) }
         let ax: f32 = (halfWidth - FloatMath.abs(px)) / r
@@ -169,7 +169,7 @@ pub struct CornerSDF: Sendable {
     }
 
     /// Unified corner SDF dispatcher (`mode: 0 = Apple Continuous, 1 = Circular, 2 = Classic Superellipse(exponent)`).
-    pub fun evaluate(
+    pub static fun evaluate(
         _ px: f32,
         _ py: f32,
         _ halfWidth: f32,

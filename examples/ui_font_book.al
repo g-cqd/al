@@ -22,7 +22,7 @@ use examples.font_book_views
 
 private fun drawFrame(
     _ window: NativeWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField,
-    _ idx: SystemFontIndex, _ cov: UnicodeCoverage, _ st: FontBookState, mut lastHash: u64, synchronous: bool = false
+    _ idx: SystemFontIndex, _ cov: UnicodeCoverage, _ st: FontBookState, lastHash: inout u64, synchronous: bool = false
 ) {
     let size: Size = window.contentSize()
     let scale: f32 = window.backingScale()
@@ -47,27 +47,27 @@ private fun drawFrame(
 
 private fun processPointer(
     _ ev: UIEvent, _ sz: Size, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
-    mut st: FontBookState, mut rig: ScrollRig, dt: f32
+    st: inout FontBookState, rig: inout ScrollRig, dt: f32
 ) -> bool {
     if ev.kind == EventKind.pointerMoved {
         st.hoverX = ev.x
         st.hoverY = ev.y
         if st.draggingMinimap && st.activeTab == 1 {
-            FontBookInput.scrubMinimap(cov, mut st, mut rig, y: ev.y, w: sz.width, h: sz.height)
+            FontBookInput.scrubMinimap(cov, inout st, inout rig, y: ev.y, w: sz.width, h: sz.height)
         } else if st.draggingContent != 0 {
-            FontBookInput.onDragMove(idx, cov, mut st, mut rig, y: ev.y, w: sz.width, h: sz.height, dt: dt)
+            FontBookInput.onDragMove(idx, cov, inout st, inout rig, y: ev.y, w: sz.width, h: sz.height, dt: dt)
         }
         return true
     }
     if ev.kind == EventKind.pointerUp {
-        if FontBookInput.onPointerUp(idx, cov, mut st, mut rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
-            FontBookInput.reloadSelectedFace(idx, atlas, cov, mut st, mut rig)
+        if FontBookInput.onPointerUp(idx, cov, inout st, inout rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
+            FontBookInput.reloadSelectedFace(idx, atlas, cov, inout st, inout rig)
         }
         return true
     }
     if ev.kind == EventKind.pointerDown {
-        if FontBookInput.onPointerDown(idx, cov, mut st, mut rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
-            FontBookInput.reloadSelectedFace(idx, atlas, cov, mut st, mut rig)
+        if FontBookInput.onPointerDown(idx, cov, inout st, inout rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
+            FontBookInput.reloadSelectedFace(idx, atlas, cov, inout st, inout rig)
         }
         return true
     }
@@ -76,14 +76,14 @@ private fun processPointer(
 
 private fun processEvent(
     _ ev: UIEvent, _ sz: Size, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
-    mut st: FontBookState, mut rig: ScrollRig, mut running: bool, now: f64, dt: f32
+    st: inout FontBookState, rig: inout ScrollRig, running: inout bool, now: f64, dt: f32
 ) -> bool {
     if ev.kind == EventKind.windowClosed || (ev.kind == EventKind.keyDown && ev.keyCode == KeyCode.escape) {
         running = false
         return false
     }
     if ev.kind == EventKind.scroll {
-        FontBookInput.onScroll(ev, idx, cov, mut st, mut rig, w: sz.width, h: sz.height, now: now)
+        FontBookInput.onScroll(ev, idx, cov, inout st, inout rig, w: sz.width, h: sz.height, now: now)
         return true
     }
     if ev.kind == EventKind.keyDown && ev.keyCode == 48 {
@@ -91,7 +91,7 @@ private fun processEvent(
         rig.tabAnimating = true
         return true
     }
-    processPointer(ev, sz, idx, atlas, cov, mut st, mut rig, dt: dt)
+    processPointer(ev, sz, idx, atlas, cov, inout st, inout rig, dt: dt)
 }
 
 /// Runs the native macOS System Font Book & Interactive Unicode Minimap Explorer at native display refresh rate.
@@ -102,8 +102,8 @@ spec { effects io<window> } {
     if idx.familyCount() == 0 { return 1 }
 
     let uiData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-    let uiFace: FontFace = do { try FontFace.parse(move uiData) } catch _ { return 1 }
-    let atlas: FontAtlas = FontAtlas(move uiFace, width: 2048, height: 2048)
+    let uiFace: FontFace = do { try FontFace.parse(consume uiData) } catch _ { return 1 }
+    let atlas: FontAtlas = FontAtlas(consume uiFace, width: 2048, height: 2048)
     defer { atlas.release() }
 
     let window: NativeWindow = NativeWindow.open(title: "al Font Book — Typefaces & Unicode Minimap", width: 1120.0, height: 740.0, maxCommands: 8192)
@@ -127,7 +127,7 @@ spec { effects io<window> } {
         faceUpem: 2048, faceAsc: 1854, faceDesc: -434, faceCap: 1466, faceGlyphs: 0
     )
     var rig: ScrollRig = ScrollRig.create()
-    FontBookInput.reloadSelectedFace(idx, atlas, cov, mut st, mut rig)
+    FontBookInput.reloadSelectedFace(idx, atlas, cov, inout st, inout rig)
     rig.sidebar.jumpImmediate(to: (st.familyIdx as f32) * FontBookLayout.rowH() - 120.0, maxScroll: FontBookLayout.maxSidebarScroll(idx, 740.0))
     st.sidebarScroll = rig.sidebar.position
 
@@ -137,21 +137,21 @@ spec { effects io<window> } {
     var lastTick: f64 = MetalUIRenderer.uptimeSeconds()
     for running && window.isOpen() limit 3_600_000 {
         let ev: UIEvent = window.waitEventLive(timeoutSeconds: rig.isAnimating() ? window.frameInterval() : 0.25) {
-            drawFrame(window, dl, atlas, cf, idx, cov, st, mut lastHash, synchronous: true)
+            drawFrame(window, dl, atlas, cf, idx, cov, st, inout lastHash, synchronous: true)
         }
         let now: f64 = MetalUIRenderer.uptimeSeconds()
         let dt: f32 = FloatMath.clamp((now - lastTick) as f32, lower: 0.001, upper: 0.05)
         lastTick = now
         let sz: Size = window.contentSize()
-        if processEvent(ev, sz, idx, atlas, cov, mut st, mut rig, mut running, now: now, dt: dt) { needsDraw = true }
+        if processEvent(ev, sz, idx, atlas, cov, inout st, inout rig, inout running, now: now, dt: dt) { needsDraw = true }
         for _ in 0..32 {
             let queued: UIEvent = window.pollEvent()
             if queued.kind == EventKind.none { break }
-            if processEvent(queued, sz, idx, atlas, cov, mut st, mut rig, mut running, now: now, dt: dt) { needsDraw = true }
+            if processEvent(queued, sz, idx, atlas, cov, inout st, inout rig, inout running, now: now, dt: dt) { needsDraw = true }
         }
-        if FontBookInput.stepAnimations(idx, cov, mut st, mut rig, w: sz.width, h: sz.height, dt: dt) { needsDraw = true }
+        if FontBookInput.stepAnimations(idx, cov, inout st, inout rig, w: sz.width, h: sz.height, dt: dt) { needsDraw = true }
         if needsDraw {
-            drawFrame(window, dl, atlas, cf, idx, cov, st, mut lastHash)
+            drawFrame(window, dl, atlas, cf, idx, cov, st, inout lastHash)
             needsDraw = false
         }
     }

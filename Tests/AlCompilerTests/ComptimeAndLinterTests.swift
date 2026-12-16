@@ -11,9 +11,9 @@ struct ComptimeAndLinterTests {
         let src = """
             mod test.comptime_fold
             pub protocol Dim { static fun width() -> u32 }
-            pub struct Small: Dim { pub fun width() -> u32 { 3 } }
+            pub struct Small: Dim { pub static fun width() -> u32 { 3 } }
             pub struct Grid<D: Dim> {
-                pub fun cells() -> u32 {
+                pub static fun cells() -> u32 {
                     if D.width() == 3 { D.width() * 3 } else { 999 }
                 }
             }

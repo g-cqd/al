@@ -19,7 +19,7 @@ use al.std.ui.dsl.view
 
 /// GPU-clipped vertical scroll viewport with automatic wheel routing and macOS overlay scrollbar thumb.
 pub fun ScrollView(
-    mut offset: f32,
+    offset: inout f32,
     contentHeight: f32,
     viewportHeight: f32 = 300.0,
     spacing: f32 = 8.0,
@@ -252,7 +252,7 @@ suite "al.std.ui.controls.controls workspace components and ScrollView" {
                         Toolbar("Workspace", subtitle: "Pure-al Metal", theme: theme) {
                             Badge("120 Hz", tint: theme.success)
                         }
-                        ScrollView(mut scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {
+                        ScrollView(inout scrollY, contentHeight: 600.0, viewportHeight: 200.0, id: 900, theme: theme) {
                             ListRow("First Note", subtitle: "Declarative GPU UI", selected: true, theme: theme) {}
                             ListRow("Second Note", subtitle: "4-bin subpixel SF Pro", theme: theme) {}
                         }.frame(height: 200.0)

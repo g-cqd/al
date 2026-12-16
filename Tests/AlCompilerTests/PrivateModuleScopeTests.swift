@@ -89,7 +89,7 @@ struct PrivateModuleScopeTests {
             pub fun callsInner() -> i32 { inner() }
             pub struct Holder {
                 pub let v: i32
-                private fun secret() -> i32 { 3 }
+                private static fun secret() -> i32 { 3 }
                 pub fun method(self, _ x: i32 = Holder.secret()) -> i32 { x }
             }
             """

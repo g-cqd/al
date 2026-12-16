@@ -2,7 +2,7 @@
 proven mod al.std.crypto.csprng
 
 /// OS kernel CSPRNG syscall (max 256 bytes per call per POSIX/Darwin/Linux contract).
-native fun getentropy(mut buffer: Span<u8>, _ length: usize) -> i32
+native fun getentropy(buffer: inout Span<u8>, _ length: usize) -> i32
 
 /// Error returned when the OS CSPRNG fails.
 pub enum RandomError {
@@ -12,22 +12,22 @@ pub enum RandomError {
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
 pub struct CSPRNG: Sendable {
     /// Fills `output[0..length)` with CSPRNG bytes (`length <= 256` per direct syscall).
-    pub fun fill(mut output: Span<u8>, length: usize) throws(RandomError)
+    pub static fun fill(output: inout Span<u8>, length: usize) throws(RandomError)
     spec {
         effects no_alloc, no_recursion
     } {
         if length > output.count || length > 256 { throw .entropyFailed }
         if length == 0 { return }
-        if getentropy(mut output, length) != 0 {
+        if getentropy(inout output, length) != 0 {
             throw .entropyFailed
         }
     }
 
     /// Generates a cryptographically secure random `u64`.
-    pub fun nextU64() throws(RandomError) -> u64
+    pub static fun nextU64() throws(RandomError) -> u64
     spec { effects no_alloc, no_recursion } {
         var bytes = Span<u8>(capacity: 8)
-        try CSPRNG.fill(mut bytes, length: 8)
+        try CSPRNG.fill(inout bytes, length: 8)
         (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16) | ((bytes[3] as u64) << 24) |
             ((bytes[4] as u64) << 32) | ((bytes[5] as u64) << 40) | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)
     }
@@ -37,7 +37,7 @@ test "CSPRNG.fill generates non-zero entropy bytes" {
     var buffer = Span<u8>(capacity: 32)
     var succeeded: bool = false
     do {
-        try CSPRNG.fill(mut buffer, length: 32)
+        try CSPRNG.fill(inout buffer, length: 32)
         var accumulator: u8 = 0
         for index in 0..32 { accumulator = accumulator | buffer[index] }
         let firstRandom: u64 = try CSPRNG.nextU64()

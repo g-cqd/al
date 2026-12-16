@@ -13,7 +13,7 @@ pub struct DeadlineWheel: Sendable {
     pub static let tickNanoseconds: u64 = 50_000_000
 
     /// Initializes all 256 bucket heads and `slots` link triples in `wheel[0..1024)` to `none()`.
-    pub fun initialize(mut wheel: Span<u32>, slots: usize)
+    pub static fun initialize(wheel: inout Span<u32>, slots: usize)
     spec {
         effects no_alloc, no_recursion
         requires wheel.count >= 1_024 && slots <= 256
@@ -29,7 +29,7 @@ pub struct DeadlineWheel: Sendable {
     }
 
     /// Maps a monotonic timestamp in nanoseconds to its quantized 50 ms bucket (`0..255`).
-    pub fun bucketFor(_ deadlineNanoseconds: u64) -> usize
+    pub static fun bucketFor(_ deadlineNanoseconds: u64) -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result < 256
@@ -38,7 +38,7 @@ pub struct DeadlineWheel: Sendable {
     }
 
     /// O(1) unlinks `slot` from whichever bucket it is currently armed in (no-op if disarmed).
-    pub fun disarm(mut wheel: Span<u32>, slot: usize)
+    pub static fun disarm(wheel: inout Span<u32>, slot: usize)
     spec {
         effects no_alloc, no_recursion
         requires wheel.count >= 1_024 && slot < 256
@@ -63,7 +63,7 @@ pub struct DeadlineWheel: Sendable {
     }
 
     /// O(1) arms or re-arms `slot` into the 50 ms bucket for `deadline_ns`.
-    pub fun arm(mut wheel: Span<u32>, slot: usize, deadlineNanoseconds: u64)
+    pub static fun arm(wheel: inout Span<u32>, slot: usize, deadlineNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
         requires wheel.count >= 1_024 && slot < 256
@@ -71,7 +71,7 @@ pub struct DeadlineWheel: Sendable {
         let bucket: usize = DeadlineWheel.bucketFor(deadlineNanoseconds)
         let o: usize = 256 +% (slot *% 3)
         if wheel[o + 2] == (bucket as u32) { return }
-        DeadlineWheel.disarm(mut wheel, slot: slot)
+        DeadlineWheel.disarm(inout wheel, slot: slot)
         let oldHead: u32 = wheel[bucket]
         wheel[o] = DeadlineWheel.none
         wheel[o + 1] = oldHead
@@ -86,7 +86,7 @@ pub struct DeadlineWheel: Sendable {
 /// 87.5% hysteresis admission gate (`AemiHTTP` `ConnectionAdmission` parity, `proven`).
 pub struct AdmissionGate: Sendable {
     /// Initializes `gate[0..4)` (`[active, capacity, lowWatermark = 7/8 capacity, saturated]`).
-    pub fun initialize(mut gate: Span<u64>, capacity: usize)
+    pub static fun initialize(gate: inout Span<u64>, capacity: usize)
     spec {
         effects no_alloc, no_recursion
         requires gate.count >= 4 && capacity >= 1 && capacity <= 256
@@ -99,7 +99,7 @@ pub struct AdmissionGate: Sendable {
     }
 
     /// Increments active count; returns `true` on the transition into saturation (disable ingress accept).
-    pub fun onAdmit(mut gate: Span<u64>) -> bool
+    pub static fun onAdmit(gate: inout Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires gate.count >= 4
@@ -113,7 +113,7 @@ pub struct AdmissionGate: Sendable {
     }
 
     /// Decrements active count; returns `true` when draining below the 87.5% low watermark (re-enable accept).
-    pub fun onRelease(mut gate: Span<u64>) -> bool
+    pub static fun onRelease(gate: inout Span<u64>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires gate.count >= 4
@@ -129,19 +129,19 @@ pub struct AdmissionGate: Sendable {
 
 test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hysteresis watermark" {
     var wheel = Span<u32>(capacity: 1_024)
-    DeadlineWheel.initialize(mut wheel, slots: 8)
+    DeadlineWheel.initialize(inout wheel, slots: 8)
     let bucket: usize = DeadlineWheel.bucketFor(1_000_000_000)
-    DeadlineWheel.arm(mut wheel, slot: 2, deadlineNanoseconds: 1_000_000_000)
-    DeadlineWheel.arm(mut wheel, slot: 5, deadlineNanoseconds: 1_020_000_000)
+    DeadlineWheel.arm(inout wheel, slot: 2, deadlineNanoseconds: 1_000_000_000)
+    DeadlineWheel.arm(inout wheel, slot: 5, deadlineNanoseconds: 1_020_000_000)
     let armedValid: bool = wheel[bucket] == 5 && wheel[256 + 15 + 1] == 2 && wheel[256 + 6] == 5
-    DeadlineWheel.disarm(mut wheel, slot: 5)
+    DeadlineWheel.disarm(inout wheel, slot: 5)
     let disarmedValid: bool = wheel[bucket] == 2 && wheel[256 + 6] == DeadlineWheel.none
 
     var gate = Span<u64>(capacity: 4)
-    AdmissionGate.initialize(mut gate, capacity: 8)
+    AdmissionGate.initialize(inout gate, capacity: 8)
     var saturationEdges: u32 = 0
-    for _ in 0..8 { if AdmissionGate.onAdmit(mut gate) { saturationEdges = saturationEdges +% 1 } }
-    let resumeAtSeven: bool = AdmissionGate.onRelease(mut gate)
-    let noDouble: bool = !AdmissionGate.onRelease(mut gate)
+    for _ in 0..8 { if AdmissionGate.onAdmit(inout gate) { saturationEdges = saturationEdges +% 1 } }
+    let resumeAtSeven: bool = AdmissionGate.onRelease(inout gate)
+    let noDouble: bool = !AdmissionGate.onRelease(inout gate)
     armedValid && disarmedValid && saturationEdges == 1 && resumeAtSeven && noDouble
 }

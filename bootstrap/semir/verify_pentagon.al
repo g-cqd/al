@@ -8,7 +8,7 @@ proven mod bootstrap.semir.verify_pentagon
 /// Bit-parallel Tier-1 Pentagon relational domain (`strictLess` & `lessOrEqual`, `proven`, zero alloc).
 pub struct SemPentagon {
     /// Clears both 64×64 relational bitmatrices (`ltRows[0..64]`, `leRows[0..64]`).
-    pub fun clear(mut ltRows: Span<u64>, mut leRows: Span<u64>)
+    pub static fun clear(ltRows: inout Span<u64>, leRows: inout Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires ltRows.count >= 64 && leRows.count >= 64
@@ -20,7 +20,7 @@ pub struct SemPentagon {
     }
 
     /// Records `a < b` (which also implies `a <= b`) when `a < 64 && b < 64 && a != b`.
-    pub fun addLt(mut ltRows: Span<u64>, mut leRows: Span<u64>, a: usize, b: usize)
+    pub static fun addLt(ltRows: inout Span<u64>, leRows: inout Span<u64>, a: usize, b: usize)
     spec {
         effects no_alloc, no_recursion
         requires ltRows.count >= 64 && leRows.count >= 64
@@ -32,7 +32,7 @@ pub struct SemPentagon {
     }
 
     /// Records `a <= b` when `a < 64 && b < 64`.
-    pub fun addLe(mut leRows: Span<u64>, a: usize, b: usize)
+    pub static fun addLe(leRows: inout Span<u64>, a: usize, b: usize)
     spec {
         effects no_alloc, no_recursion
         requires leRows.count >= 64
@@ -42,7 +42,7 @@ pub struct SemPentagon {
     }
 
     /// Computes the set of all nodes `u` reachable from `start` via `<=` edges (`start <= u`).
-    pub fun reachableLe(_ leRows: Span<u64>, from start: usize) -> u64
+    pub static fun reachableLe(_ leRows: Span<u64>, from start: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires leRows.count >= 64
@@ -63,7 +63,7 @@ pub struct SemPentagon {
     }
 
     /// Returns `true` iff `a <= b` is provable via transitive `<=` reachability (`a <= ... <= b`).
-    pub fun provesLe(_ leRows: Span<u64>, a: usize, b: usize) -> bool
+    pub static fun provesLe(_ leRows: Span<u64>, a: usize, b: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires leRows.count >= 64
@@ -78,7 +78,7 @@ pub struct SemPentagon {
 
     /// Returns `true` iff `a < b` is provable via `(a <= u) ∧ (u < v) ∧ (v <= b)`!
     /// Soundness follows directly from `AlVerifyContracts.pentagonTransitivityIsSound`.
-    pub fun provesLt(_ ltRows: Span<u64>, _ leRows: Span<u64>, a: usize, b: usize) -> bool
+    pub static fun provesLt(_ ltRows: Span<u64>, _ leRows: Span<u64>, a: usize, b: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires ltRows.count >= 64 && leRows.count >= 64

@@ -10,11 +10,11 @@ use al.std.ui.core.input
 
 /// Strict AppKit `NSEvent` translator shared by `NativeWindow` (Metal) and `CPUWindow` (CoreGraphics).
 pub struct AppKitEvents: Sendable {
-    private fun inContent(_ x: f32, _ y: f32, _ size: Size) -> bool {
+    private static fun inContent(_ x: f32, _ y: f32, _ size: Size) -> bool {
         x >= 0.0 && x < size.width && y >= 0.0 && y < size.height
     }
 
-    private fun clearHoverOnce(_ scratch: u64) -> UIEvent spec { effects unsafe } {
+    private static fun clearHoverOnce(_ scratch: u64) -> UIEvent spec { effects unsafe } {
         if UnsafeRawBuffer.load<u64>(scratch, at: 10) != 0 {
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
             return UIEvent(kind: EventKind.pointerMoved, x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
@@ -22,7 +22,7 @@ pub struct AppKitEvents: Sendable {
         UIEvent.none()
     }
 
-    private fun translateForeignPointer(nsType: u64, scratch: u64) -> UIEvent spec { effects unsafe } {
+    private static fun translateForeignPointer(nsType: u64, scratch: u64) -> UIEvent spec { effects unsafe } {
         if nsType == 5 || nsType == 9 { return AppKitEvents.clearHoverOnce(scratch) }
         if nsType == 2 {
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
@@ -31,7 +31,7 @@ pub struct AppKitEvents: Sendable {
         UIEvent.none()
     }
 
-    private fun translatePointer(
+    private static fun translatePointer(
         ev: ObjCObject, win: ObjCObject, nsType: u64, scratch: u64, size: Size
     ) -> UIEvent spec { effects unsafe } {
         // AppKit sets [event window] == nil when mouse is outside our window and returns SCREEN coordinates!
@@ -56,7 +56,7 @@ pub struct AppKitEvents: Sendable {
         UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp : EventKind.pointerMoved, x: x, y: y, windowHeight: size.height)
     }
 
-    private fun translateScroll(ev: ObjCObject, win: ObjCObject, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
+    private static fun translateScroll(ev: ObjCObject, win: ObjCObject, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
         if win.isNull() || !ev.send0("window").equals(win) { return UIEvent.none() }
         ev.callPoint("locationInWindow", scratch: scratch)
         let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
@@ -70,7 +70,7 @@ pub struct AppKitEvents: Sendable {
     }
 
     /// Translates one AppKit `NSEvent` into a `UIEvent`, rejecting out-of-window events.
-    pub fun translate(
+    pub static fun translate(
         event: u64, nsWindow: u64, nsType: u64, scratch: u64, size: Size
     ) -> UIEvent spec { effects unsafe } {
         let ev: ObjCObject = ObjCObject.fromRaw(event)

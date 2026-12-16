@@ -14,7 +14,7 @@ struct ConstantStackCountTests {
             pub struct Limits {
                 pub static let small: usize = 16
                 pub static let doubled: usize = small * 2
-                pub fun own() -> u8 {
+                pub static fun own() -> u8 {
                     var s = Span<u8>(stack: small)
                     s[0] = 7
                     s[0]

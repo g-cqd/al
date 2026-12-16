@@ -16,14 +16,14 @@ pub struct BlurRecipe: Sendable {
     pub let captureScale: f32
 
     /// Adaptive capture scale (`radius <= 8 -> 1.0`, else `clamp(4 / radius, 0.125, 1.0)`).
-    pub fun adaptiveCaptureScale(radius: f32) -> f32 {
+    pub static fun adaptiveCaptureScale(radius: f32) -> f32 {
         let r: f32 = FloatMath.sanitize(radius, fallback: 0.0)
         if r <= 8.0 { return 1.0 }
         FloatMath.clamp(4.0 / r, lower: 0.125, upper: 1.0)
     }
 
     /// Creates a uniform blur recipe with adaptive capture scaling.
-    pub fun uniform(radius: f32, saturation: f32 = 1.0, brightness: f32 = 0.0) -> BlurRecipe {
+    pub static fun uniform(radius: f32, saturation: f32 = 1.0, brightness: f32 = 0.0) -> BlurRecipe {
         let r: f32 = FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: 100.0)
         BlurRecipe(
             radius: r,
@@ -63,7 +63,7 @@ pub struct ClearGlassStyle: Sendable {
     pub let outlineReach: f32
 
     /// Native Clear Glass optical preset (measured on macOS 26–27 Liquid Glass clear).
-    pub fun nativeClear() -> ClearGlassStyle {
+    pub static fun nativeClear() -> ClearGlassStyle {
         ClearGlassStyle(
             blurRadius: 2.0, rimDepth: 42.0, rimHeight: 18.0,
             lift: 0.1255, liftFalloff: 0.83,
@@ -74,7 +74,7 @@ pub struct ClearGlassStyle: Sendable {
     }
 
     /// Frosted Liquid Glass preset with stronger interior diffusion and luminous specular rim.
-    pub fun liquidRegular() -> ClearGlassStyle {
+    pub static fun liquidRegular() -> ClearGlassStyle {
         ClearGlassStyle(
             blurRadius: 10.0, rimDepth: 28.0, rimHeight: 16.0,
             lift: 0.19, liftFalloff: 0.65,
@@ -86,13 +86,13 @@ pub struct ClearGlassStyle: Sendable {
 
     /// Exact circular-arc inward backdrop refraction pull at `depth` points inside the edge:
     /// `rimDepth * (1 - sqrt(t * (2 - t)))` where `t = clamp(depth / rimHeight, 0, 1)`.
-    pub fun rimPull(self, depth: f32) -> f32 {
+    pub fun rimPull(depth: f32) -> f32 {
         if self.rimDepth <= 0.0 || self.rimHeight <= 0.001 || depth >= self.rimHeight { return 0.0 }
         let t: f32 = FloatMath.clamp(depth / self.rimHeight, lower: 0.0, upper: 1.0)
         self.rimDepth * (1.0 - FloatMath.sqrt(t * (2.0 - t)))
     }
 
-    private fun expDecay(_ x: f32) -> f32 {
+    private static fun expDecay(_ x: f32) -> f32 {
         let a: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: 14.0)
         let s: f32 = 1.0 + a * 0.125
         let s2: f32 = s * s
@@ -101,7 +101,7 @@ pub struct ClearGlassStyle: Sendable {
     }
 
     /// Directional rim specular light at `depth` points inside the edge for outward `normalY` and `backdropLuma`.
-    pub fun rimLight(self, depth: f32, normalY: f32, backdropLuma: f32) -> f32 {
+    pub fun rimLight(depth: f32, normalY: f32, backdropLuma: f32) -> f32 {
         if self.rimEdgeStrength <= 0.0 && self.rimTailStrength <= 0.0 { return 0.0 }
         let ny: f32 = FloatMath.clamp(FloatMath.abs(normalY), lower: 0.0, upper: 1.0)
         let ny2: f32 = ny * ny

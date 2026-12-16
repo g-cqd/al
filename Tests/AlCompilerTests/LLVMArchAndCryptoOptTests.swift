@@ -195,8 +195,8 @@ struct LLVMArchAndCryptoOptTests {
                 let lens: Span<usize> = [0, 1, 63, 64, 65, 255, 256, 257, 320, 513]
                 for li in 0..10 {
                     let n: usize = lens[li]
-                    ChaCha20.xorStream(key, counter: 1, nonce, inp, len: n, mut o1)
-                    ChaCha20.xorStreamSimd(key, counter: 1, nonce, inp, len: n, mut o2)
+                    ChaCha20.xorStream(key, counter: 1, nonce, inp, len: n, inout o1)
+                    ChaCha20.xorStreamSimd(key, counter: 1, nonce, inp, len: n, inout o2)
                     for j in 0..n { if o1[j] != o2[j] { return (li + 1) as i32 } }
                 }
                 0
@@ -489,7 +489,7 @@ struct LLVMLtoAndRT6Tests {
             mod probe.rt8_mut_param
             pub struct Holder {
                 pub var s: Span<u8>
-                pub fun stash(mut self, _ out: Span<u8>) { self.s = out }
+                pub mutating fun stash(_ out: Span<u8>) { self.s = out }
             }
             """
         #expect(!Checker.check(try Parser.parse(crossFnSmuggle)).isValid)
@@ -502,7 +502,7 @@ struct LLVMLtoAndRT6Tests {
             mod probe.rt9_ms
             pub local struct Box {
                 pub var s: Span<u8>
-                pub fun writeZero(mut self) {
+                pub mutating fun writeZero() {
                     if self.s.count >= 16 { self.s[0] = 77 }
                 }
             }

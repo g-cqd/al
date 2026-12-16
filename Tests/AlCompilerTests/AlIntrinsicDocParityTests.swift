@@ -153,7 +153,7 @@ struct AlIntrinsicDocParityTests {
         // RT-27 CRITICAL-1b: `native "intrinsic" fun forged_span() -> Span<u8>` MUST fail both reserved & span-escape!
         let escapeSpan = """
             mod probe.p1_span
-            pub struct Forge { pub native "intrinsic" fun forgedSpan() -> Span<u8> }
+            pub struct Forge { pub native "intrinsic" static fun forgedSpan() -> Span<u8> }
             pub fun main() -> i32 { 0 }
             """
         let chkSpan = Checker.check(try Parser.parse(escapeSpan))
@@ -163,7 +163,7 @@ struct AlIntrinsicDocParityTests {
         // RT-28 HIGH-1: spoofing `mod al.std.intrinsics.pwn` from an untrusted file MUST STILL fail check!
         let spoofMod = """
             mod al.std.intrinsics.pwn
-            pub struct Evil { pub native "intrinsic" fun forgedSpan() -> Span<u8> }
+            pub struct Evil { pub native "intrinsic" static fun forgedSpan() -> Span<u8> }
             pub fun main() -> i32 { 0 }
             """
         let spoofResolved = ModuleLoader.resolve(try Parser.parse(spoofMod), filePath: "/tmp/t9_spoof_member.al")

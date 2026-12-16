@@ -6,7 +6,7 @@ use bootstrap.parser.cursor
 /// Self-hosted Stage-1 static safety & policy auditor scoped on `ModuleChecker`.
 pub struct ModuleChecker {
     /// Exact 10-byte matcher for `declassify`.
-    pub fun isWordDeclassify(_ src: Span<u8>, _ tok: u64) -> bool
+    pub static fun isWordDeclassify(_ src: Span<u8>, _ tok: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
@@ -20,7 +20,7 @@ pub struct ModuleChecker {
     }
 
     /// Returns `true` if `tok` names a built-in linear type (`Arena` or `Socket`).
-    pub fun isLinearTypeName(_ src: Span<u8>, _ tok: u64) -> bool
+    pub static fun isLinearTypeName(_ src: Span<u8>, _ tok: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
@@ -30,7 +30,7 @@ pub struct ModuleChecker {
     }
 
     /// Returns `true` if `tok` names a `Free`-only container (`Arena` or `Shared`).
-    pub fun isFreeContainerName(_ src: Span<u8>, _ tok: u64) -> bool
+    pub static fun isFreeContainerName(_ src: Span<u8>, _ tok: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
@@ -40,7 +40,7 @@ pub struct ModuleChecker {
     }
 
     /// Skips balanced delimiter pairs (`<...>`, `(...)`, `{...}`) starting at `start`.
-    pub fun skipBalanced(_ tokens: Span<u64>, start: usize, openK: u8, closeK: u8) -> usize
+    pub static fun skipBalanced(_ tokens: Span<u64>, start: usize, openK: u8, closeK: u8) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= tokens.count && tokens.count <= 1_000_000_000
@@ -59,12 +59,12 @@ pub struct ModuleChecker {
     }
 
     /// Scans a `spec { ... }` body for `unsafe` (forbidden in `sealed`) and `div`.
-    pub fun auditSpecEffects(
+    pub static fun auditSpecEffects(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at bracePosition: usize,
         policy: u64,
-        mut divideFlag: Span<u8>,
+        divideFlag: inout Span<u8>,
     ) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -85,7 +85,7 @@ pub struct ModuleChecker {
         errCode
     }
 
-    private fun isDeclarationBoundary(_ k: u8) -> bool
+    private static fun isDeclarationBoundary(_ k: u8) -> bool
     spec {
         effects no_alloc, no_recursion
     } {
@@ -93,7 +93,7 @@ pub struct ModuleChecker {
     }
 
     /// Advances past generics, parameter list, and return type to reach `spec` or `{`.
-    pub fun findFunSpecOrBody(_ src: Span<u8>, _ tokens: Span<u64>, from start: usize) -> usize
+    pub static fun findFunSpecOrBody(_ src: Span<u8>, _ tokens: Span<u64>, from start: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && start <= tokens.count
@@ -115,13 +115,13 @@ pub struct ModuleChecker {
     }
 
     /// Audits one top-level `pub fun` signature (`1` = missing spec, `2` = unsafe in sealed, `3` = generic seam).
-    pub fun auditPublicFun(
+    pub static fun auditPublicFun(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at pos: usize,
         policy: u64,
         isSeam: u64,
-        mut divideFlag: Span<u8>,
+        divideFlag: inout Span<u8>,
     ) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -136,13 +136,13 @@ pub struct ModuleChecker {
         let hasSpec: bool = j < n && isWord(src, tokens[j], expected: 0x63657073, expectedLength: 4)
         if policy >= 2 && !hasSpec { return 1 }
         if hasSpec && j + 1 < n && tokenKind(tokens[j + 1]) == 33 {
-            return ModuleChecker.auditSpecEffects(src, tokens, at: j + 1, policy: policy, mut divideFlag)
+            return ModuleChecker.auditSpecEffects(src, tokens, at: j + 1, policy: policy, inout divideFlag)
         }
         0
     }
 
     /// Returns `true` if the `for` loop at `pos` is a bounded range or carries a `limit` clause.
-    pub fun hasLoopLimit(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize) -> bool
+    pub static fun hasLoopLimit(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && pos < tokens.count
@@ -158,7 +158,7 @@ pub struct ModuleChecker {
     }
 
     /// Checks token-level safety rules (`4` = Linear in Arena/Shared, `5` = runtime `reflect.declassify`).
-    pub fun checkTokenSafety(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, inSpec: bool) -> u64
+    pub static fun checkTokenSafety(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, inSpec: bool) -> u64
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && i < tokens.count
@@ -176,7 +176,7 @@ pub struct ModuleChecker {
     }
 
     /// Marks `state[1] = 1` when entering a `spec { ... }` block.
-    pub fun enterSpecIfNeeded(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, mut state: Span<u8>)
+    pub static fun enterSpecIfNeeded(_ src: Span<u8>, _ tokens: Span<u64>, at i: usize, state: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
@@ -191,12 +191,12 @@ pub struct ModuleChecker {
     }
 
     /// Audits one token at `i` inside `ModuleChecker.check`.
-    pub fun checkStep(
+    pub static fun checkStep(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at i: usize,
         _ meta: Span<u64>,
-        mut state: Span<u8>,
+        state: inout Span<u8>,
     ) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -214,11 +214,11 @@ pub struct ModuleChecker {
                 at: i,
                 policy: meta[0],
                 isSeam: meta[1],
-                mut state,
+                inout state,
             )
             if functionError != 0 { return functionError }
         }
-        ModuleChecker.enterSpecIfNeeded(src, tokens, at: i, mut state)
+        ModuleChecker.enterSpecIfNeeded(src, tokens, at: i, inout state)
         let isLoopKw: bool = k == 16 || isWord(src, tokens[i], expected: 0x656c696877, expectedLength: 5)
         if isLoopKw && meta[0] >= 1 && state[3] == 0 && !ModuleChecker.hasLoopLimit(src, tokens, at: i) {
             return 6
@@ -228,7 +228,7 @@ pub struct ModuleChecker {
 
     /// Checks a tokenized module against policy, `seam`, `Free`/`Linear`, `reflect.declassify`, and `limit`.
     /// Returns `0` when valid or diagnostic code `1..6`.
-    pub fun check(_ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u64>, mut state: Span<u8>) -> u64
+    pub static fun check(_ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u64>, state: inout Span<u8>) -> u64
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
@@ -254,7 +254,7 @@ pub struct ModuleChecker {
                 if state[0] == 0 { state[3] = 0 }
                 continue
             }
-            let stepError: u64 = ModuleChecker.checkStep(src, tokens, at: i, meta, mut state)
+            let stepError: u64 = ModuleChecker.checkStep(src, tokens, at: i, meta, inout state)
             if stepError != 0 { return stepError }
         }
         0
@@ -262,12 +262,12 @@ pub struct ModuleChecker {
 }
 
 /// C-ABI entry point forwarding to `ModuleChecker.check`.
-pub fun al_check_module(_ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u64>, mut state: Span<u8>) -> u64
+pub fun al_check_module(_ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u64>, state: inout Span<u8>) -> u64
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000
     requires meta.count >= 2 && state.count >= 4
     ensures  result <= 6
 } {
-    ModuleChecker.check(src, tokens, meta, mut state)
+    ModuleChecker.check(src, tokens, meta, inout state)
 }

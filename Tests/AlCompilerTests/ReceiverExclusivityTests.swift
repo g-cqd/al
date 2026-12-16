@@ -12,31 +12,31 @@ struct ReceiverExclusivityTests {
             pub struct Buffer {
                 pub var n: u64
                 pub var data: Span<u8>
-                pub fun absorb(mut self, mut x: u64) -> u64 {
+                pub mutating fun absorb(x: inout u64) -> u64 {
                     self.n = self.n +% 100
                     x = x +% 1
                     self.n
                 }
-                pub fun absorbAll(mut self, mut other: Buffer) -> u64 {
+                pub mutating fun absorbAll(other: inout Buffer) -> u64 {
                     other.n = 5
                     self.n
                 }
-                pub fun fill(mut self, from source: Span<u8>) -> u64 { self.n }
-                pub fun add(mut self, _ amount: u64) -> u64 {
+                pub mutating fun fill(from source: Span<u8>) -> u64 { self.n }
+                pub mutating fun add(_ amount: u64) -> u64 {
                     self.n = self.n +% amount
                     self.n
                 }
-                pub fun peek(self, mut into: u64) -> u64 {
+                pub fun peek(into: inout u64) -> u64 {
                     into = self.n
                     into
                 }
             }
-            pub fun mutFieldOfReceiver(mut c: Buffer) -> u64 { c.absorb(mut c.n) }
-            pub fun mutReceiverItself(mut c: Buffer) -> u64 { c.absorbAll(mut c) }
-            pub fun lendsItsOwnSpan(mut c: Buffer) -> u64 { c.fill(from: c.data) }
-            pub fun writesWhileReading(mut c: Buffer) -> u64 { c.peek(into: mut c.n) }
-            pub fun copiesAScalarFirst(mut c: Buffer) -> u64 { c.add(c.n) }
-            pub fun anotherValue(mut c: Buffer, mut d: Buffer) -> u64 { c.absorbAll(mut d) }
+            pub fun mutFieldOfReceiver(c: inout Buffer) -> u64 { c.absorb(inout c.n) }
+            pub fun mutReceiverItself(c: inout Buffer) -> u64 { c.absorbAll(inout c) }
+            pub fun lendsItsOwnSpan(c: inout Buffer) -> u64 { c.fill(from: c.data) }
+            pub fun writesWhileReading(c: inout Buffer) -> u64 { c.peek(into: inout c.n) }
+            pub fun copiesAScalarFirst(c: inout Buffer) -> u64 { c.add(c.n) }
+            pub fun anotherValue(c: inout Buffer, d: inout Buffer) -> u64 { c.absorbAll(inout d) }
             """
         let diagnostics = Checker.check(try Parser.parse(source)).diagnostics
         func messages(_ name: String) -> [String] { diagnostics.filter { $0.functionName == name }.map(\.message) }
@@ -54,17 +54,17 @@ struct ReceiverExclusivityTests {
             mod probe.closure_exclusivity
             pub struct Counter {
                 pub var n: i32
-                pub fun run(mut self, _ f: () -> void) {
+                pub mutating fun run(_ f: () -> void) {
                     self.n = self.n +% 1
                     f()
                     self.n = self.n +% 1
                 }
-                pub fun read(self, _ f: () -> void) -> i32 {
+                pub fun read(_ f: () -> void) -> i32 {
                     f()
                     self.n
                 }
             }
-            pub fun bump(mut v: i32, _ f: () -> void) {
+            pub fun bump(v: inout i32, _ f: () -> void) {
                 v = v +% 1
                 f()
             }
@@ -75,12 +75,12 @@ struct ReceiverExclusivityTests {
             }
             pub fun argumentCaptured() -> i32 {
                 var v: i32 = 1
-                bump(mut v, { v = 100 })
+                bump(inout v, { v = 100 })
                 v
             }
             pub fun readThroughTheClosure() -> i32 {
                 var v: i32 = 1
-                bump(mut v, { let w: i32 = v })
+                bump(inout v, { let w: i32 = v })
                 v
             }
             pub fun closureMadeEarlier() -> i32 {

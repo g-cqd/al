@@ -26,12 +26,12 @@ spec {
 } {
     var table: Span<u64> = Span<u64>(stack: 32)
     var count: Span<u32> = Span<u32>(stack: 2)
-    SemType.initScalarTable(mut table, mut count)
+    SemType.initScalarTable(inout table, inout count)
     if count[0] != 13 { return false }
 
-    let spanU8: u32 = SemType.internSpan(mut table, mut count, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
-    let spanU8Dup: u32 = SemType.internSpan(mut table, mut count, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
-    let locStruct: u32 = SemType.internLocalStruct(mut table, mut count, symbolID: 42, fieldCount: 3, qualifiers: SemType.qualSecret())
+    let spanU8: u32 = SemType.internSpan(inout table, inout count, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
+    let spanU8Dup: u32 = SemType.internSpan(inout table, inout count, elementType: SemType.typeU8(), isMut: false, qualifiers: 0)
+    let locStruct: u32 = SemType.internLocalStruct(inout table, inout count, symbolID: 42, fieldCount: 3, qualifiers: SemType.qualSecret())
     if spanU8 != 13 || spanU8Dup != 13 || locStruct != 14 { return false }
 
     let locQual: u8 = SemType.entryQualifiers(table[14])
@@ -67,24 +67,24 @@ spec {
     var deferFrames: Span<u32> = Span<u32>(stack: 4)
     count[0] = 0
 
-    let began: bool = SemInstBuf.beginBlock(mut blocks, blockID: 0, count)
+    let began: bool = SemInstBuf.beginBlock(inout blocks, blockID: 0, count)
     let v0: u32 = SemInstBuf.append(
-        mut words, mut count, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
+        inout words, inout count, op: SemOp.opAddChecked(), qualifiers: SemType.qualSecret(),
         flags: SemOp.flagDmpSafe(), typeID: SemType.typeU64(), arg0: 11, arg1: 22
     )
-    let marked: bool = SemInstBuf.markFlags(mut words, id: v0, addFlags: SemOp.flagOverflowProven() | SemOp.flagCtMasked())
+    let marked: bool = SemInstBuf.markFlags(inout words, id: v0, addFlags: SemOp.flagOverflowProven() | SemOp.flagCtMasked())
 
     asyncHandles[0] = 100
     asyncHandles[1] = 101
     deferFrames[0] = 200
     let edges: usize = SemInstBuf.emitExitEdges(
-        mut words, mut count, asyncHandles, asyncCount: 2, deferFrames, deferCount: 1
+        inout words, inout count, asyncHandles, asyncCount: 2, deferFrames, deferCount: 1
     )
     let retID: u32 = SemInstBuf.append(
-        mut words, mut count, op: SemOp.opRet(), qualifiers: 0, flags: 0,
+        inout words, inout count, op: SemOp.opRet(), qualifiers: 0, flags: 0,
         typeID: SemType.typeVoid(), arg0: v0, arg1: 0
     )
-    let sealed: bool = SemInstBuf.endBlock(mut blocks, blockID: 0, count)
+    let sealed: bool = SemInstBuf.endBlock(inout blocks, blockID: 0, count)
     if !began || !marked || !sealed || edges != 3 || retID != 4 { return false }
     if !verifyInstRoundTrip(words, id: v0) { return false }
 
@@ -107,24 +107,24 @@ spec {
 
     var sigA: Span<u64> = Span<u64>(stack: 2)
     var sigB: Span<u64> = Span<u64>(stack: 2)
-    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, mut sigA)
-    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, mut sigB)
+    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, inout sigA)
+    SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, inout sigB)
     if !SemHash.digestsEqual(sigA, sigB) { return false }
 
     var words: Span<u64> = Span<u64>(stack: 8)
     var count: Span<u32> = Span<u32>(stack: 2)
     count[0] = 0
     let v0: u32 = SemInstBuf.append(
-        mut words, mut count, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0,
+        inout words, inout count, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0,
         typeID: SemType.typeU64(), arg0: 1, arg1: 2
     )
     var body1: Span<u64> = Span<u64>(stack: 2)
     var body2: Span<u64> = Span<u64>(stack: 2)
     var bodyMut: Span<u64> = Span<u64>(stack: 2)
-    SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, mut body1)
-    SemHash.hashBody(sigB, words, startInst: 0, instCount: 1, mut body2)
-    let _m: bool = SemInstBuf.markFlags(mut words, id: v0, addFlags: SemOp.flagOverflowProven())
-    SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, mut bodyMut)
+    SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, inout body1)
+    SemHash.hashBody(sigB, words, startInst: 0, instCount: 1, inout body2)
+    let _m: bool = SemInstBuf.markFlags(inout words, id: v0, addFlags: SemOp.flagOverflowProven())
+    SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, inout bodyMut)
 
     SemHash.digestsEqual(body1, body2) && !SemHash.digestsEqual(body1, bodyMut)
 }

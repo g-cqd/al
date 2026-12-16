@@ -11,9 +11,9 @@ struct LinearDeferAndMetalTests {
             mod test.linear_ok
             pub linear struct Handle {
                 let fd: i32
-                pub fun open(_ fd: i32) -> Handle { Handle(fd: fd) }
-                pub fun read(self) -> i32 { self.fd }
-                pub fun close(move self) {}
+                pub static fun open(_ fd: i32) -> Handle { Handle(fd: fd) }
+                pub fun read() -> i32 { self.fd }
+                pub consuming fun close() {}
             }
             pub fun good() -> i32 {
                 let h: Handle = Handle.open(7)
@@ -28,8 +28,8 @@ struct LinearDeferAndMetalTests {
             mod test.linear_leak
             pub linear struct Handle {
                 let fd: i32
-                pub fun open(_ fd: i32) -> Handle { Handle(fd: fd) }
-                pub fun close(move self) {}
+                pub static fun open(_ fd: i32) -> Handle { Handle(fd: fd) }
+                pub consuming fun close() {}
             }
             pub fun leaked() -> i32 {
                 let h: Handle = Handle.open(7)
@@ -44,8 +44,8 @@ struct LinearDeferAndMetalTests {
             mod test.linear_double
             pub linear struct Handle {
                 let fd: i32
-                pub fun open(_ fd: i32) -> Handle { Handle(fd: fd) }
-                pub fun close(move self) {}
+                pub static fun open(_ fd: i32) -> Handle { Handle(fd: fd) }
+                pub consuming fun close() {}
             }
             pub fun double_free() -> i32 {
                 let h: Handle = Handle.open(7)
@@ -69,11 +69,11 @@ struct LinearDeferAndMetalTests {
             mod test.linear_return
             pub linear struct Token {
                 let id: u64
-                pub fun mint(_ id: u64) -> Token {
+                pub static fun mint(_ id: u64) -> Token {
                     let t: Token = Token(id: id)
                     t
                 }
-                pub fun burn(move self) {}
+                pub consuming fun burn() {}
             }
             pub fun consume() -> u64 {
                 let t: Token = Token.mint(99)
@@ -94,7 +94,7 @@ struct LinearDeferAndMetalTests {
     func lifoDeferRuntimeOrder() throws {
         let src = """
             mod test.defer_lifo
-            pub fun trace(early: bool, mut out: Span<u64>) -> u64 {
+            pub fun trace(early: bool, out: inout Span<u64>) -> u64 {
                 defer { out[0] = out[0] *% 10 +% 3 }
                 defer { out[0] = out[0] *% 10 +% 2 }
                 defer { out[0] = out[0] *% 10 +% 1 }
@@ -104,8 +104,8 @@ struct LinearDeferAndMetalTests {
             test "three nested defers fire 1 -> 2 -> 3 on normal and early return" {
                 var a: Span<u64> = Span<u64>(stack: 1); a[0] = 0
                 var b: Span<u64> = Span<u64>(stack: 1); b[0] = 0
-                let r1: u64 = trace(early: false, mut a)
-                let r2: u64 = trace(early: true, mut b)
+                let r1: u64 = trace(early: false, inout a)
+                let r2: u64 = trace(early: true, inout b)
                 r1 == 20 && a[0] == 123 && r2 == 10 && b[0] == 123
             }
             """

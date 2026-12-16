@@ -131,7 +131,7 @@ struct InvariantRangeGateTests {
                 pub let v: u64
                 pub let tag: T
                 invariant { self.v < 64 }
-                pub fun get(self) -> u64 { self.v }
+                pub fun get() -> u64 { self.v }
             }
             pub fun bad(_ x: f64) -> G<u32> { G<u32>(v: x as u64, tag: 0) }
             pub fun main() -> i32 { 0 }

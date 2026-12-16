@@ -36,7 +36,7 @@ private struct StudioState {
     var colorMorph: ColorMorph
     var reducedMotion: bool
 
-    fun initState(reducedMotion: bool) -> StudioState {
+    static fun initState(reducedMotion: bool) -> StudioState {
         let sA: ShapeDescriptor = ShapeDescriptor.circle(Rect(x: 110.0, y: 120.0, width: 120.0, height: 120.0))
         let sB: ShapeDescriptor = ShapeDescriptor.roundedRect(Rect(x: 270.0, y: 120.0, width: 170.0, height: 120.0), radius: 28.0)
         StudioState(
@@ -50,7 +50,7 @@ private struct StudioState {
         )
     }
 
-    fun trigger(mut self) {
+    mutating fun trigger() {
         self.toggled = !self.toggled
         let target: f32 = self.toggled ? 1.0 : 0.0
         self.symTr.interrupt(to: target)
@@ -58,13 +58,13 @@ private struct StudioState {
         self.colorMorph.interrupt(to: target)
     }
 
-    fun setEffect(mut self, _ eff: u32) {
+    mutating fun setEffect(_ eff: u32) {
         self.effect = eff
         self.toggled = true
         self.symTr = SymbolTransition(effect: eff, reducedMotion: self.reducedMotion)
     }
 
-    fun cycleMorphMode(mut self) {
+    mutating fun cycleMorphMode() {
         self.morphMode = (self.morphMode +% 1) % 3
         let sA: ShapeDescriptor = ShapeDescriptor.roundedRect(Rect(x: 110.0, y: 120.0, width: 130.0, height: 120.0), radius: 24.0)
         let sB: ShapeDescriptor = self.morphMode == 1
@@ -75,7 +75,7 @@ private struct StudioState {
         )
     }
 
-    fun step(mut self, deltaTime: f32) -> bool {
+    mutating fun step(deltaTime: f32) -> bool {
         var changed: bool = false
         if self.symTr.active {
             let _a: bool = self.symTr.step(deltaTime: deltaTime)
@@ -92,7 +92,7 @@ private struct StudioState {
         changed
     }
 
-    fun isAnimating(self) -> bool { self.symTr.active || self.shapeMorph.active || self.colorMorph.active }
+    fun isAnimating() -> bool { self.symTr.active || self.shapeMorph.active || self.colorMorph.active }
 }
 
 private fun parseStudioSVGs(bell: VectorOutline, bellSlash: VectorOutline, checkDraw: VectorOutline) {
@@ -127,7 +127,7 @@ private fun renderFrame(
         : renderer.drawTransition(transition: state.symTr, from: bell, to: bellSlash, destRect: symRect, colorRGBA: 0x0A84_FFFF, into: fb)
 }
 
-private fun handleStudioEvent(_ ev: UIEvent, mut state: StudioState, mut running: bool) -> bool {
+private fun handleStudioEvent(_ ev: UIEvent, state: inout StudioState, running: inout bool) -> bool {
     if ev.kind == EventKind.windowClosed {
         running = false
         return false
@@ -175,7 +175,7 @@ spec { effects io<window> } {
     for running && win.isOpen() limit 3_600_000 {
         let timeout: f64 = state.isAnimating() ? win.frameInterval() : 0.25
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: timeout) { return }
-        if handleStudioEvent(ev, mut state, mut running) { dirty = true }
+        if handleStudioEvent(ev, inout state, inout running) { dirty = true }
         if state.step(deltaTime: dtStep) { dirty = true }
         if dirty {
             renderFrame(fb, renderer, bell: bell, bellSlash: bellSlash, checkDraw: checkDraw, state: state)

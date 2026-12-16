@@ -14,7 +14,7 @@ use al.std.ui.window.platform_kit
 
 /// Strongly-typed AppKit / NSKit / UIKit platform service bridge.
 pub struct NativeKit: Sendable {
-    private fun cursorSelector(_ cursor: PointerCursor) -> Str {
+    private static fun cursorSelector(_ cursor: PointerCursor) -> Str {
         switch cursor {
             case .arrow { "arrowCursor" }
             case .iBeam { "IBeamCursor" }
@@ -28,7 +28,7 @@ pub struct NativeKit: Sendable {
         }
     }
 
-    private fun appKitHapticPattern(_ style: HapticStyle) -> u64 {
+    private static fun appKitHapticPattern(_ style: HapticStyle) -> u64 {
         switch style {
             case .alignment { 1 }
             case .levelChange { 2 }
@@ -37,7 +37,7 @@ pub struct NativeKit: Sendable {
     }
 
     /// Sets the active pointer cursor via image- & signature-verified AppKit `NSCursor` (macOS only).
-    pub fun setCursor(_ cursor: PointerCursor) -> bool {
+    pub static fun setCursor(_ cursor: PointerCursor) -> bool {
         if Target.os != .macOS { return false }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSCursor", image: .appKit)
@@ -48,7 +48,7 @@ pub struct NativeKit: Sendable {
     }
 
     /// Triggers tactile haptic feedback via image-verified AppKit `NSHapticFeedbackManager` (macOS).
-    pub fun performHaptic(_ style: HapticStyle) -> bool {
+    pub static fun performHaptic(_ style: HapticStyle) -> bool {
         if Target.os != .macOS { return false }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSHapticFeedbackManager", image: .appKit)
@@ -62,7 +62,7 @@ pub struct NativeKit: Sendable {
         true
     }
 
-    private fun workspaceFlag(_ selector: Str) -> bool {
+    private static fun workspaceFlag(_ selector: Str) -> bool {
         if Target.os != .macOS { return false }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
@@ -71,27 +71,27 @@ pub struct NativeKit: Sendable {
     }
 
     /// Queries macOS System Settings -> Accessibility -> Reduce Motion.
-    pub fun isReduceMotionEnabled() -> bool {
+    pub static fun isReduceMotionEnabled() -> bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldReduceMotion")
     }
 
     /// Queries macOS System Settings -> Accessibility -> Reduce Transparency.
-    pub fun isReduceTransparencyEnabled() -> bool {
+    pub static fun isReduceTransparencyEnabled() -> bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldReduceTransparency")
     }
 
     /// Queries macOS System Settings -> Accessibility -> Increase Contrast.
-    pub fun isIncreaseContrastEnabled() -> bool {
+    pub static fun isIncreaseContrastEnabled() -> bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldIncreaseContrast")
     }
 
     /// Queries macOS System Settings -> Accessibility -> Differentiate Without Color.
-    pub fun isDifferentiateWithoutColorEnabled() -> bool {
+    pub static fun isDifferentiateWithoutColorEnabled() -> bool {
         NativeKit.workspaceFlag("accessibilityDisplayShouldDifferentiateWithoutColor")
     }
 
     /// Queries the live Retina backing scale factor from `NSScreen.mainScreen` (`1.0..4.0`, default `2.0`).
-    pub fun mainDisplayScale() -> f32 {
+    pub static fun mainDisplayScale() -> f32 {
         if Target.os != .macOS { return 2.0 }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
@@ -105,7 +105,7 @@ pub struct NativeKit: Sendable {
     }
 
     /// Queries the live display maximum refresh rate (e.g., `120 Hz` ProMotion or `60 Hz`) from `NSScreen.mainScreen`.
-    pub fun mainDisplayRefreshRateHz() -> f32 {
+    pub static fun mainDisplayRefreshRateHz() -> f32 {
         if Target.os != .macOS { return 60.0 }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
@@ -120,7 +120,7 @@ pub struct NativeKit: Sendable {
     }
 
     /// Captures live system accessibility and display metrics into a strongly-typed `UIEnvironment`.
-    pub fun readEnvironment(
+    pub static fun readEnvironment(
         colorScheme: ColorScheme = .dark,
         displayScale: f32 = 2.0,
         refreshRateHz: f32 = 60.0
@@ -141,7 +141,7 @@ pub struct NativeKit: Sendable {
     }
 
     /// Captures live system accessibility PLUS live `NSScreen` Retina scale & ProMotion refresh rate.
-    pub fun readLiveEnvironment(colorScheme: ColorScheme = .dark) -> UIEnvironment {
+    pub static fun readLiveEnvironment(colorScheme: ColorScheme = .dark) -> UIEnvironment {
         NativeKit.readEnvironment(
             colorScheme: colorScheme,
             displayScale: NativeKit.mainDisplayScale(),
@@ -150,7 +150,7 @@ pub struct NativeKit: Sendable {
     }
 
     /// Copies UTF-8 text to the macOS general clipboard (`NSPasteboard.generalPasteboard`).
-    pub fun copyToClipboard(_ text: Str) -> bool {
+    pub static fun copyToClipboard(_ text: Str) -> bool {
         if Target.os != .macOS { return false }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSPasteboard", image: .appKit)

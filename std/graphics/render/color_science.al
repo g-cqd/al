@@ -43,7 +43,7 @@ pub struct CVDKind: Sendable {
 /// W3C CSS Color 4/5 compliant `color-mix()` engine with premultiplied alpha, percentage
 /// normalization (`p1 + p2 < 100%` alpha multiplier), and cylindrical OKLCH hue interpolation.
 pub struct ColorMix: Sendable {
-    private fun adjustArc(mut h1: f32, mut h2: f32, longer: bool) {
+    private static fun adjustArc(h1: inout f32, h2: inout f32, longer: bool) {
         let diff: f32 = h2 - h1
         if !longer {
             if diff > 180.0 { h1 = h1 + 360.0 }
@@ -54,9 +54,9 @@ pub struct ColorMix: Sendable {
         else if diff > -180.0 && diff <= 0.0 { h2 = h2 + 360.0 }
     }
 
-    private fun adjustHue(mut h1: f32, mut h2: f32, method: u32) {
+    private static fun adjustHue(h1: inout f32, h2: inout f32, method: u32) {
         if method == HueMethod.shorter || method == HueMethod.longer {
-            ColorMix.adjustArc(mut h1, mut h2, longer: method == HueMethod.longer)
+            ColorMix.adjustArc(inout h1, inout h2, longer: method == HueMethod.longer)
         } else if method == HueMethod.increasing && h2 < h1 {
             h2 = h2 + 360.0
         } else if method == HueMethod.decreasing && h1 < h2 {
@@ -64,7 +64,7 @@ pub struct ColorMix: Sendable {
         }
     }
 
-    private fun interpolateHue(c1: OKLCH, c2: OKLCH, t: f32, method: u32) -> f32 {
+    private static fun interpolateHue(c1: OKLCH, c2: OKLCH, t: f32, method: u32) -> f32 {
         let a1: bool = c1.c < 0.000_01
         let a2: bool = c2.c < 0.000_01
         if a1 && a2 { return 0.0 }
@@ -72,12 +72,12 @@ pub struct ColorMix: Sendable {
         if a2 { return c1.h }
         var h1: f32 = c1.h
         var h2: f32 = c2.h
-        ColorMix.adjustHue(mut h1, mut h2, method: method)
+        ColorMix.adjustHue(inout h1, inout h2, method: method)
         let raw: f32 = h1 + (h2 - h1) * t
         raw - FloatMath.floor(raw / 360.0) * 360.0
     }
 
-    private fun mixLinear(
+    private static fun mixLinear(
         first: ColorRGB, second: ColorRGB, wa1: f32, wa2: f32, invAlpha: f32, finalAlpha: f32
     ) -> ColorRGB {
         let r: f32 = (ColorRGB.sRGBToLinear(first.r) * wa1 + ColorRGB.sRGBToLinear(second.r) * wa2) * invAlpha
@@ -86,7 +86,7 @@ pub struct ColorMix: Sendable {
         ColorRGB.rgb(ColorRGB.linearToSRGB(r), ColorRGB.linearToSRGB(g), ColorRGB.linearToSRGB(b), a: finalAlpha)
     }
 
-    private fun mixOKLab(
+    private static fun mixOKLab(
         first: ColorRGB, second: ColorRGB, wa1: f32, wa2: f32, invAlpha: f32, finalAlpha: f32
     ) -> ColorRGB {
         let l1: OKLab = OKLab.fromRGB(first)
@@ -107,7 +107,7 @@ pub struct ColorMix: Sendable {
     /// let longM: ColorRGB = ColorMix.mix(space: ColorSpace.oklch, hue: HueMethod.longer, first: red, second: blue)
     /// longM.g > shortM.g + 0.2
     /// ```
-    pub fun mix(
+    pub static fun mix(
         space: u32 = ColorSpace.oklab,
         hue: u32 = HueMethod.shorter,
         first: ColorRGB,
@@ -155,7 +155,7 @@ pub struct ColorMix: Sendable {
     }
 
     /// Convenience perceptual OKLab mix between two packed `0xRRGGBBAA` colors at `t` in `[0.0, 1.0]`.
-    pub fun mixRGBA8(_ a: u32, _ b: u32, fraction t: f32) -> u32 {
+    pub static fun mixRGBA8(_ a: u32, _ b: u32, fraction t: f32) -> u32 {
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(t, fallback: 0.5), lower: 0.0, upper: 1.0)
         let p2: f32 = clamped * 100.0
         ColorMix.mix(
@@ -169,7 +169,7 @@ pub struct ColorMix: Sendable {
 /// WCAG 2.1 contrast ratio (`1..21`) and APCA-W3 0.0.98G-4g signed lightness contrast (`Lc` in `[-108, +106]`).
 pub struct ColorContrast: Sendable {
     /// WCAG 2.1 symmetric contrast ratio in `[1.0, 21.0]` (`>= 4.5` AA body, `>= 7.0` AAA).
-    pub fun wcagRatio(_ first: ColorRGB, _ second: ColorRGB) -> f32 {
+    pub static fun wcagRatio(_ first: ColorRGB, _ second: ColorRGB) -> f32 {
         let l1: f32 = FloatMath.clamp(first.relativeLuminance(), lower: 0.0, upper: 1.0)
         let l2: f32 = FloatMath.clamp(second.relativeLuminance(), lower: 0.0, upper: 1.0)
         let hi: f32 = FloatMath.max(l1, l2)
@@ -178,7 +178,7 @@ pub struct ColorContrast: Sendable {
     }
 
     /// APCA screen luminance `Y` (`2.4` power curve + soft black clamp at `0.022`).
-    pub fun apcaLuminance(_ color: ColorRGB) -> f32 {
+    pub static fun apcaLuminance(_ color: ColorRGB) -> f32 {
         let r: f32 = FloatMath.pow(FloatMath.clamp(color.r, lower: 0.0, upper: 1.0), 2.4)
         let g: f32 = FloatMath.pow(FloatMath.clamp(color.g, lower: 0.0, upper: 1.0), 2.4)
         let b: f32 = FloatMath.pow(FloatMath.clamp(color.b, lower: 0.0, upper: 1.0), 2.4)
@@ -193,7 +193,7 @@ pub struct ColorContrast: Sendable {
     /// let wob: f32 = ColorContrast.apca(text: ColorRGB.rgb(1.0, 1.0, 1.0), background: ColorRGB.rgb(0.0, 0.0, 0.0))
     /// bow > 100.0 && wob < -100.0
     /// ```
-    pub fun apca(text: ColorRGB, background: ColorRGB) -> f32 {
+    pub static fun apca(text: ColorRGB, background: ColorRGB) -> f32 {
         let txtY: f32 = ColorContrast.apcaLuminance(text)
         let bgY: f32 = ColorContrast.apcaLuminance(background)
         if FloatMath.abs(bgY - txtY) < 0.0005 { return 0.0 }
@@ -209,7 +209,7 @@ pub struct ColorContrast: Sendable {
 /// Physiological Color-Vision-Deficiency (CVD) dichromat simulator (Machado et al., IEEE TVCG 2009).
 pub struct CVD: Sendable {
     /// Simulates how `color` appears under full dichromatic vision (`CVDKind.protanopia`/`deuteranopia`/`tritanopia`).
-    pub fun simulate(_ color: ColorRGB, kind: u32) -> ColorRGB {
+    pub static fun simulate(_ color: ColorRGB, kind: u32) -> ColorRGB {
         let r: f32 = ColorRGB.sRGBToLinear(color.r)
         let g: f32 = ColorRGB.sRGBToLinear(color.g)
         let b: f32 = ColorRGB.sRGBToLinear(color.b)

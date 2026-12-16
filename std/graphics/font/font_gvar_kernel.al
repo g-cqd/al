@@ -7,8 +7,8 @@ use al.std.graphics.font.sfnt_tables
 /// Simple `glyf` flags and delta coordinate decoder.
 pub struct GlyfDecoder: Sendable {
     /// Decodes one `glyf` coordinate axis (X or Y) into `outArr` (`f32`) advancing `pos`.
-    pub fun decodeGlyfAxis(
-        _ buf: u64, _ len: u64, mut pos: u64, nPts: u32, flags: u64, outArr: u64, bits: u32
+    pub static fun decodeGlyfAxis(
+        _ buf: u64, _ len: u64, pos: inout u64, nPts: u32, flags: u64, outArr: u64, bits: u32
     )
     spec { effects unsafe } {
         let shortBit: u8 = (bits & 0xFF) as u8
@@ -29,7 +29,7 @@ pub struct GlyfDecoder: Sendable {
     }
 
     /// Decodes RLE-compressed `glyf` point flags into `flags` (`u8`) advancing `pos`.
-    pub fun decodeGlyfFlags(_ buf: u64, _ len: u64, mut pos: u64, nPts: u32, flags: u64)
+    pub static fun decodeGlyfFlags(_ buf: u64, _ len: u64, pos: inout u64, nPts: u32, flags: u64)
     spec { effects unsafe } {
         var i: u32 = 0
         for i < nPts && pos < len limit 4096 {
@@ -53,15 +53,15 @@ pub struct GlyfDecoder: Sendable {
 /// OpenType `gvar` packed point/delta & IUP kernel (`al.std.ui` internal).
 pub struct GvarKernel: Sendable {
     /// Overflow-free bounds check (`[off, off + count) <= len`).
-    pub fun inRange(_ off: u64, _ count: u64, _ len: u64) -> bool {
+    pub static fun inRange(_ off: u64, _ count: u64, _ len: u64) -> bool {
         off <= len && count <= len -% off
     }
 
     /// Reads an `F2DOT14` signed fixed-point scalar into `f32`.
-    pub fun readF2Dot14(_ buf: u64, _ len: u64, _ off: u64) -> f32
+    pub static fun readF2Dot14(_ buf: u64, _ len: u64, _ off: u64) -> f32
     spec { effects unsafe } { (BigEndian.readI16(buf, len, off) as f32) / 16384.0 }
 
-    private fun readPointStep(_ buf: u64, _ len: u64, mut pos: u64, endOff: u64, is16: bool) -> u32
+    private static fun readPointStep(_ buf: u64, _ len: u64, pos: inout u64, endOff: u64, is16: bool) -> u32
     spec { effects unsafe } {
         if is16 {
             let v: u32 = pos +% 2 <= endOff ? BigEndian.readU16(buf, len, pos) : 0
@@ -74,8 +74,8 @@ pub struct GvarKernel: Sendable {
     }
 
     /// Decodes OpenType `gvar` packed point numbers into `outPts` (`0` = all glyph points).
-    pub fun decodePackedPoints(
-        _ buf: u64, _ len: u64, mut pos: u64, endOff: u64, outPts: u64, maxOut: u32
+    pub static fun decodePackedPoints(
+        _ buf: u64, _ len: u64, pos: inout u64, endOff: u64, outPts: u64, maxOut: u32
     ) -> u32
     spec { effects unsafe } {
         if pos >= endOff { return 0 }
@@ -97,7 +97,7 @@ pub struct GvarKernel: Sendable {
             let runLen: u32 = (ctrl & 0x7F) +% 1
             for _ in 0..(runLen as usize) {
                 if read >= total { break }
-                prevPt = prevPt +% GvarKernel.readPointStep(buf, len, mut pos, endOff: endOff, is16: is16)
+                prevPt = prevPt +% GvarKernel.readPointStep(buf, len, inout pos, endOff: endOff, is16: is16)
                 if read < maxOut { UnsafeRawBuffer.store<u32>(outPts, at: read as u64, prevPt) }
                 read = read +% 1
             }
@@ -105,7 +105,7 @@ pub struct GvarKernel: Sendable {
         read <= maxOut ? read : maxOut
     }
 
-    private fun readOneDelta(_ buf: u64, _ len: u64, mut pos: u64, endOff: u64, isZero: bool, is16: bool) -> i32
+    private static fun readOneDelta(_ buf: u64, _ len: u64, pos: inout u64, endOff: u64, isZero: bool, is16: bool) -> i32
     spec { effects unsafe } {
         if isZero { return 0 }
         if is16 {
@@ -119,8 +119,8 @@ pub struct GvarKernel: Sendable {
     }
 
     /// Decodes `count` packed signed deltas (`i32`) into `outDeltas` and advances `pos`.
-    pub fun decodePackedDeltas(
-        _ buf: u64, _ len: u64, mut pos: u64, endOff: u64, count: u32, outDeltas: u64, maxOut: u32
+    pub static fun decodePackedDeltas(
+        _ buf: u64, _ len: u64, pos: inout u64, endOff: u64, count: u32, outDeltas: u64, maxOut: u32
     )
     spec { effects unsafe } {
         var idx: u32 = 0
@@ -132,14 +132,14 @@ pub struct GvarKernel: Sendable {
             let is16: bool = !isZero && (ctrl & 0x40) != 0
             for _ in 0..(runLen as usize) {
                 if idx >= count { break }
-                let val: i32 = GvarKernel.readOneDelta(buf, len, mut pos, endOff: endOff, isZero: isZero, is16: is16)
+                let val: i32 = GvarKernel.readOneDelta(buf, len, inout pos, endOff: endOff, isZero: isZero, is16: is16)
                 if idx < maxOut { UnsafeRawBuffer.store<i32>(outDeltas, at: idx as u64, val) }
                 idx = idx +% 1
             }
         }
     }
 
-    private fun interpolateSpan(orig: u64, delta: u64, pA: u32, pB: u32, start: u32, end: u32)
+    private static fun interpolateSpan(orig: u64, delta: u64, pA: u32, pB: u32, start: u32, end: u32)
     spec { effects unsafe } {
         let cA: f32 = UnsafeRawBuffer.load<f32>(orig, at: pA as u64)
         let cB: f32 = UnsafeRawBuffer.load<f32>(orig, at: pB as u64)
@@ -165,7 +165,7 @@ pub struct GvarKernel: Sendable {
         }
     }
 
-    private fun nextTouched(touched: u64, after: u32, start: u32, end: u32) -> u32
+    private static fun nextTouched(touched: u64, after: u32, start: u32, end: u32) -> u32
     spec { effects unsafe } {
         var pB: u32 = after == end ? start : (after +% 1)
         for pB != after limit 4096 {
@@ -175,7 +175,7 @@ pub struct GvarKernel: Sendable {
         after
     }
 
-    private fun countTouched(touched: u64, start: u32, n: u32) -> u64
+    private static fun countTouched(touched: u64, start: u32, n: u32) -> u64
     spec { effects unsafe } {
         var firstT: u32 = 0xFFFF_FFFF
         var count: u32 = 0
@@ -190,7 +190,7 @@ pub struct GvarKernel: Sendable {
     }
 
     /// OpenType IUP (Interpolation of Untouched Points) for one axis on contour `[start..=end]`.
-    pub fun iupContourAxis(orig: u64, delta: u64, touched: u64, start: u32, end: u32)
+    pub static fun iupContourAxis(orig: u64, delta: u64, touched: u64, start: u32, end: u32)
     spec { effects unsafe } {
         if end < start { return }
         let n: u32 = end -% start +% 1
@@ -212,14 +212,14 @@ pub struct GvarKernel: Sendable {
         }
     }
 
-    private fun evalWeight(startC: f32, peak: f32, endC: f32, sv: f32) -> f32 {
+    private static fun evalWeight(startC: f32, peak: f32, endC: f32, sv: f32) -> f32 {
         if peak == 0.0 || sv == peak { return 1.0 }
         if startC > peak || peak > endC || (startC < 0.0 && endC > 0.0) { return 1.0 }
         if sv <= startC || sv >= endC { return 0.0 }
         sv < peak ? ((sv - startC) / (peak - startC)) : ((endC - sv) / (endC - peak))
     }
 
-    private fun axisScalar(
+    private static fun axisScalar(
         _ buf: u64, _ len: u64, peakOff: u64, interOff: u64, hasInter: bool,
         axisCount: u32, a: usize, v: f32
     ) -> f32
@@ -236,7 +236,7 @@ pub struct GvarKernel: Sendable {
     }
 
     /// Applies OpenType IUP across every contour using `touched` flags.
-    pub fun applyIUPContours(
+    pub static fun applyIUPContours(
         origX: u64, origY: u64, tmpDX: u64, tmpDY: u64, touched: u64, ends: u64, nPts: u32, numC: u32
     )
     spec { effects unsafe } {
@@ -252,7 +252,7 @@ pub struct GvarKernel: Sendable {
     }
 
     /// Evaluates one `gvar` tuple header scalar across `axisCount` normalized coordinates.
-    pub fun tupleScalar(
+    pub static fun tupleScalar(
         _ buf: u64, _ len: u64, peakOff: u64, interOff: u64, hasInter: bool,
         axisCount: u32, coords: Span<f32>, coordCount: u32
     ) -> f32

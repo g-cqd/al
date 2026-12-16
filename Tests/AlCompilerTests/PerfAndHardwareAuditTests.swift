@@ -100,11 +100,11 @@ struct PerfAndHardwareAuditTests {
         let src = """
             mod probe.t209_view
             pub protocol View {
-                pub fun tag(self) -> u64
+                pub fun tag() -> u64
             }
             pub struct Label: View {
                 pub let id: u64
-                pub fun tag(self) -> u64 { self.id }
+                pub fun tag() -> u64 { self.id }
             }
             pub fun makeView(_ id: u64) -> some View {
                 Label(id: id)
@@ -120,7 +120,7 @@ struct PerfAndHardwareAuditTests {
 
         let badSrc = """
             mod probe.t209_view_bad
-            pub protocol View { pub fun tag(self) -> u64 }
+            pub protocol View { pub fun tag() -> u64 }
             pub struct NotAView { pub let id: u64 }
             pub fun bad() -> some View { NotAView(id: 1) }
             """

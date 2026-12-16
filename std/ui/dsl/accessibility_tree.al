@@ -32,7 +32,7 @@ pub struct AccessibilityNode: Sendable {
     pub let frame: Rect
 
     /// Invalid sentinel node returned on out-of-bounds queries.
-    pub fun invalid() -> AccessibilityNode {
+    pub static fun invalid() -> AccessibilityNode {
         AccessibilityNode(
             sceneIndex: 0xFFFF_FFFF,
             parentIndex: 0xFFFF_FFFF,
@@ -44,17 +44,17 @@ pub struct AccessibilityNode: Sendable {
     }
 
     /// Returns `true` when this node is visible to assistive technologies.
-    pub fun isAccessible(self) -> bool {
+    pub fun isAccessible() -> bool {
         self.sceneIndex != 0xFFFF_FFFF && !self.traits.contains(AccessibilityTraits.hidden)
     }
 
     /// Returns `true` when this node is disabled.
-    pub fun isDisabled(self) -> bool {
+    pub fun isDisabled() -> bool {
         self.traits.contains(AccessibilityTraits.disabled)
     }
 
     /// Returns `true` when this node can receive keyboard / VoiceOver focus.
-    pub fun isFocusable(self) -> bool {
+    pub fun isFocusable() -> bool {
         if !self.isAccessible() || self.isDisabled() { return false }
         switch self.role {
             case .button { true }
@@ -79,7 +79,7 @@ pub linear struct AccessibilityTree {
 
     private static let strideWords: u64 = 9
 
-    private fun roleToU32(_ role: AccessibilityRole) -> u32 {
+    private static fun roleToU32(_ role: AccessibilityRole) -> u32 {
         switch role {
             case .none { 0 }
             case .button { 1 }
@@ -95,7 +95,7 @@ pub linear struct AccessibilityTree {
         }
     }
 
-    private fun u32ToRole(_ code: u32) -> AccessibilityRole {
+    private static fun u32ToRole(_ code: u32) -> AccessibilityRole {
         switch code {
             case 1 { .button }
             case 2 { .heading }
@@ -111,7 +111,7 @@ pub linear struct AccessibilityTree {
         }
     }
 
-    private fun inferRole(kind: u32, hitID: u32) -> AccessibilityRole {
+    private static fun inferRole(kind: u32, hitID: u32) -> AccessibilityRole {
         if kind == UINodeKind.root { return .window }
         if kind == UINodeKind.button { return .button }
         if kind == UINodeKind.scrollView { return .scrollArea }
@@ -130,13 +130,13 @@ pub linear struct AccessibilityTree {
     }
 
     /// Releases backing SoA storage cleanly (also invoked automatically by `Checker+AutoRelease`).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.header != 0 { unsafe { UnsafeRawBuffer.free(self.header) } }
         if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
     }
 
     /// Number of semantic nodes synchronized from the last `UIScene` (`<= capacity <= 65_536`).
-    pub fun nodeCount(self) -> u32 {
+    pub fun nodeCount() -> u32 {
         if self.header == 0 { return 0 }
         let raw: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 0) }
         let cap: u64 = self.capacity <= 65_536 ? (self.capacity as u64) : 65_536
@@ -144,7 +144,6 @@ pub linear struct AccessibilityTree {
     }
 
     private fun storeNode(
-        self,
         index: u32,
         parent: u32,
         roleCode: u32,
@@ -165,7 +164,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Synchronizes semantic roles, traits (inheriting ancestor `hidden`/`disabled`), and frames from `scene`.
-    pub fun sync(self, from scene: UIScene) -> u32 {
+    pub fun sync(from scene: UIScene) -> u32 {
         if self.header == 0 || self.data == 0 { return 0 }
         let hdr: u64 = unsafe { scene.headerAddress() }
         if hdr == 0 {
@@ -205,7 +204,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Overrides the semantic role and traits for a specific synchronized node (`ViewAccessibility`).
-    pub fun applyAccessibility(self, index: u32, _ descriptor: ViewAccessibility) {
+    pub fun applyAccessibility(index: u32, _ descriptor: ViewAccessibility) {
         if self.data == 0 || index >= self.nodeCount() { return }
         let base: u64 = (index as u64) * AccessibilityTree.strideWords
         unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 2, AccessibilityTree.roleToU32(descriptor.role)) }
@@ -213,7 +212,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Reads the `AccessibilityNode` snapshot at `index` (or `AccessibilityNode.invalid()` if out of bounds).
-    pub fun nodeAt(self, _ index: u32) -> AccessibilityNode {
+    pub fun nodeAt(_ index: u32) -> AccessibilityNode {
         if self.data == 0 || index >= self.nodeCount() { return AccessibilityNode.invalid() }
         let base: u64 = (index as u64) * AccessibilityTree.strideWords
         AccessibilityNode(
@@ -231,7 +230,7 @@ pub linear struct AccessibilityTree {
         )
     }
 
-    private fun isHitCandidate(_ node: AccessibilityNode) -> bool {
+    private static fun isHitCandidate(_ node: AccessibilityNode) -> bool {
         if !node.isAccessible() { return false }
         switch node.role {
             case .none { false }
@@ -243,7 +242,7 @@ pub linear struct AccessibilityTree {
 
     /// Reverse Z-order VoiceOver / touch-exploration hit test returning the top accessible node index
     /// covering `(x, y)`, or `0xFFFF_FFFF` when none matches.
-    pub fun hitTest(self, x: f32, y: f32) -> u32 {
+    pub fun hitTest(x: f32, y: f32) -> u32 {
         let count: u32 = self.nodeCount()
         if count == 0 || x != x || y != y { return 0xFFFF_FFFF }
         var step: u32 = 0
@@ -259,7 +258,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Returns the first keyboard-focusable node index, or `0xFFFF_FFFF` if none exist.
-    pub fun firstFocusable(self) -> u32 {
+    pub fun firstFocusable() -> u32 {
         let count: u32 = self.nodeCount()
         for rawIdx in 0..(count as usize) {
             let idx: u32 = rawIdx as u32
@@ -269,7 +268,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Returns the next keyboard-focusable node after `currentIndex` (Tab wraparound), or `0xFFFF_FFFF`.
-    pub fun nextFocusable(self, after currentIndex: u32) -> u32 {
+    pub fun nextFocusable(after currentIndex: u32) -> u32 {
         let count: u32 = self.nodeCount()
         if count == 0 || count > 65_536 { return 0xFFFF_FFFF }
         let last: u32 = count - 1
@@ -282,7 +281,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Returns the previous keyboard-focusable node before `currentIndex` (Shift-Tab wraparound).
-    pub fun previousFocusable(self, before currentIndex: u32) -> u32 {
+    pub fun previousFocusable(before currentIndex: u32) -> u32 {
         let count: u32 = self.nodeCount()
         if count == 0 || count > 65_536 { return 0xFFFF_FFFF }
         let last: u32 = count - 1
@@ -295,7 +294,7 @@ pub linear struct AccessibilityTree {
     }
 
     /// Counts all accessible (non-hidden) nodes matching `role`.
-    pub fun countByRole(self, _ role: AccessibilityRole) -> u32 {
+    pub fun countByRole(_ role: AccessibilityRole) -> u32 {
         let target: u32 = AccessibilityTree.roleToU32(role)
         let count: u32 = self.nodeCount()
         if count == 0 || count > 65_536 { return 0 }

@@ -194,8 +194,8 @@ struct VerificationAndGenericsTests {
                 msg[0] = 97; msg[1] = 98; msg[2] = 99
                 var d1: Span<u8> = Span<u8>(stack: 32)
                 var d2: Span<u8> = Span<u8>(stack: 32)
-                Blake2b.hash(msg, count: 3, mut d1, digestLength: 32)
-                Blake2b.hash(msg, count: 3, mut d2, digestLength: 32)
+                Blake2b.hash(msg, count: 3, inout d1, digestLength: 32)
+                Blake2b.hash(msg, count: 3, inout d2, digestLength: 32)
                 ConstantTime.equalBytes(d1, d2)
             }
 
@@ -287,15 +287,15 @@ struct VerificationAndGenericsTests {
             pub protocol GridDim {
                 static fun width() -> usize
             }
-            pub struct Dim3: GridDim { pub fun width() -> usize { 3 } }
-            pub struct Dim4: GridDim { pub fun width() -> usize { 4 } }
+            pub struct Dim3: GridDim { pub static fun width() -> usize { 3 } }
+            pub struct Dim4: GridDim { pub static fun width() -> usize { 4 } }
 
             pub struct ProtoGrid<W: GridDim> {
-                pub fun cells() -> usize
+                pub static fun cells() -> usize
                 spec { ensures result == W.width() * W.width() } {
                     W.width() * W.width()
                 }
-                pub fun is_odd_grid() -> bool {
+                pub static fun is_odd_grid() -> bool {
                     if (W.width() & 1) == 1 { true } else { false }
                 }
             }

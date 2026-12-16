@@ -62,7 +62,7 @@ pub struct UITheme: Sendable {
     pub let scrim: u32
 
     /// macOS dark appearance semantic palette.
-    pub fun dark() -> UITheme {
+    pub static fun dark() -> UITheme {
         UITheme(
             isDark: true,
             canvasTop: 0x1316_20FF,
@@ -98,7 +98,7 @@ pub struct UITheme: Sendable {
     /// let light: UITheme = UITheme.light()
     /// dark.isDark && !light.isDark && dark.surface != light.surface
     /// ```
-    pub fun light() -> UITheme {
+    pub static fun light() -> UITheme {
         UITheme(
             isDark: false,
             canvasTop: 0xF5F7_FCFF,
@@ -128,7 +128,7 @@ pub struct UITheme: Sendable {
     }
 
     /// Returns the semantic palette for `mode`.
-    pub fun forMode(_ mode: ThemeMode) -> UITheme {
+    pub static fun forMode(_ mode: ThemeMode) -> UITheme {
         switch mode {
             case .dark { UITheme.dark() }
             case .light { UITheme.light() }

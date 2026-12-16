@@ -8,7 +8,7 @@ proven mod al.bootstrap.graph.scc
 /// topological order via Kahn's algorithm and certifying DAG acyclicity (`processed == n`).
 pub struct SelfHostGraph {
     /// Returns `true` when Kahn's topological sort visited every node (proving the graph is a DAG).
-    pub fun isDag(visited: usize, nodeCount2: usize) -> bool
+    pub static fun isDag(visited: usize, nodeCount2: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (visited == nodeCount2)
@@ -16,7 +16,7 @@ pub struct SelfHostGraph {
         visited == nodeCount2
     }
 
-    private fun popZeroIndegree(
+    private static fun popZeroIndegree(
         _ indeg: Span<u32>,
         _ visited: Span<u8>,
         nodeCount2: usize
@@ -34,12 +34,12 @@ pub struct SelfHostGraph {
         nodeCount2
     }
 
-    private fun releaseDependents(
+    private static fun releaseDependents(
         _ u: usize,
         _ rowPointer: Span<u32>,
         _ colIndex: Span<u32>,
         nodeCount2: usize,
-        mut indeg: Span<u32>
+        indeg: inout Span<u32>
     )
     spec {
         effects no_alloc, no_recursion
@@ -57,11 +57,11 @@ pub struct SelfHostGraph {
         }
     }
 
-    private fun initializeIndegrees(
+    private static fun initializeIndegrees(
         nodeCount2: usize,
         _ rowPointer: Span<u32>,
         _ colIndex: Span<u32>,
-        mut indeg: Span<u32>
+        indeg: inout Span<u32>
     )
     spec {
         effects no_alloc, no_recursion
@@ -83,13 +83,13 @@ pub struct SelfHostGraph {
     /// (`node_count` nodes, `row_ptr[0..node_count]`, `col_idx`).
     /// Writes sorted node IDs into `out_order[0..written)` and returns `written`:
     /// `written == node_count` iff the graph is acyclic (DAG); `written < node_count` iff a cycle exists!
-    pub fun kahnTopoSort(
+    pub static fun kahnTopoSort(
         nodeCount2: usize,
         _ rowPointer: Span<u32>,
         _ colIndex: Span<u32>,
-        mut indeg: Span<u32>,
-        mut visited: Span<u8>,
-        mut outputOrder: Span<u32>
+        indeg: inout Span<u32>,
+        visited: inout Span<u8>,
+        outputOrder: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -101,7 +101,7 @@ pub struct SelfHostGraph {
             indeg[i] = 0
             visited[i] = 0
         }
-        SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, mut indeg)
+        SelfHostGraph.initializeIndegrees(nodeCount2: nodeCount2, rowPointer, colIndex, inout indeg)
 
         var written: usize = 0
         for step in 0..nodeCount2 invariant written <= nodeCount2 && written <= outputOrder.count {
@@ -112,7 +112,7 @@ pub struct SelfHostGraph {
                 outputOrder[written] = nextU as u32
                 written += 1
             }
-            SelfHostGraph.releaseDependents(nextU, rowPointer, colIndex, nodeCount2: nodeCount2, mut indeg)
+            SelfHostGraph.releaseDependents(nextU, rowPointer, colIndex, nodeCount2: nodeCount2, inout indeg)
         }
         written
     }
@@ -123,9 +123,9 @@ pub fun al_graph_kahn_sort(
     nodeCount2: usize,
     _ rowPointer: Span<u32>,
     _ colIndex: Span<u32>,
-    mut indeg: Span<u32>,
-    mut visited: Span<u8>,
-    mut outputOrder: Span<u32>
+    indeg: inout Span<u32>,
+    visited: inout Span<u8>,
+    outputOrder: inout Span<u32>
 ) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -136,8 +136,8 @@ spec {
         nodeCount2: nodeCount2,
         rowPointer,
         colIndex,
-        mut indeg,
-        mut visited,
-        mut outputOrder
+        inout indeg,
+        inout visited,
+        inout outputOrder
     )
 }

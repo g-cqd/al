@@ -14,12 +14,12 @@ struct LinuxTargetTests {
             pub struct Mutex<T> {
                 var lock_word: u32
                 var value: T
-                pub fun create(_ initial: T) -> Mutex<T> { Mutex<T>(lock_word: 0, value: initial) }
+                pub static fun create(_ initial: T) -> Mutex<T> { Mutex<T>(lock_word: 0, value: initial) }
             }
             pub struct Semaphore {
                 let handle: u64
                 let capacity: u32
-                pub fun create(_ initial: u32) -> Semaphore { Semaphore(handle: 0, capacity: initial) }
+                pub static fun create(_ initial: u32) -> Semaphore { Semaphore(handle: 0, capacity: initial) }
             }
             pub fun exercise() -> u64 {
                 var m: Mutex<u64> = Mutex<u64>(10)

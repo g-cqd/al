@@ -80,7 +80,7 @@ struct IntrinsicSpellingTests {
             mod probe.unknown
             pub struct Wire {
                 pub let v: u8
-                pub fun needsKeyUpdate(packets: u64) -> bool { packets >= 8_388_608 }
+                pub static fun needsKeyUpdate(packets: u64) -> bool { packets >= 8_388_608 }
             }
             pub fun f(_ n: u64) -> u64 {
                 if Wire.needsKeyPhaseRotation(packets: n) { return 0 }

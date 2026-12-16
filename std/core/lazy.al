@@ -25,7 +25,7 @@ pub enum LazyError {
 pub struct LazyState: Sendable {
     /// Returns the numeric code for `Uninit` (`0`).
     /// @req(LAZY-001)
-    pub fun uninit() -> u8
+    pub static fun uninit() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 0
@@ -33,7 +33,7 @@ pub struct LazyState: Sendable {
 
     /// Returns the numeric code for `Initializing` (`1`).
     /// @req(LAZY-001)
-    pub fun initializing() -> u8
+    pub static fun initializing() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 1
@@ -41,7 +41,7 @@ pub struct LazyState: Sendable {
 
     /// Returns the numeric code for `Ready` (`2`).
     /// @req(LAZY-001)
-    pub fun ready() -> u8
+    pub static fun ready() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 2
@@ -49,7 +49,7 @@ pub struct LazyState: Sendable {
 
     /// Returns the numeric code for `Poisoned` (`3`).
     /// @req(LAZY-001)
-    pub fun poisoned() -> u8
+    pub static fun poisoned() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 3
@@ -60,7 +60,7 @@ pub struct LazyState: Sendable {
     /// Only `Uninit -> Initializing`, `Initializing -> Ready`, and `Initializing -> Poisoned` are legal;
     /// `Ready` and `Poisoned` are absorbing terminal states.
     /// @req(LAZY-001)
-    pub fun isValidTransition(from prev: u8, to next: u8) -> bool
+    pub static fun isValidTransition(from prev: u8, to next: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures prev != 2 || !result
@@ -75,7 +75,7 @@ pub struct LazyState: Sendable {
     ///
     /// Returns `1` (`Initializing`) iff `cur == 0`; otherwise leaves `cur` unchanged.
     /// @req(LAZY-001)
-    pub fun tryClaim(_ cur: u8) -> u8
+    pub static fun tryClaim(_ cur: u8) -> u8
     spec {
         effects no_alloc, no_recursion
         requires cur <= 3
@@ -108,7 +108,7 @@ pub struct LazyCell {
 
     /// Returns `true` iff this cell has been committed and holds a valid initialized value.
     /// @req(LAZY-002)
-    pub fun isReady(self) -> bool
+    pub fun isReady() -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
@@ -118,7 +118,7 @@ pub struct LazyCell {
 
     /// Non-mutating read of an initialized cell; throws `LazyError` if not `Ready`.
     /// @req(LAZY-002)
-    pub fun tryGet(self) throws(LazyError) -> u64
+    pub fun tryGet() throws(LazyError) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -130,7 +130,7 @@ pub struct LazyCell {
 
     /// Begins explicit two-phase initialization (`Uninit -> Initializing`), catching re-entrancy.
     /// @req(LAZY-002)
-    pub fun beginInitialize(mut self) throws(LazyError)
+    pub mutating fun beginInitialize() throws(LazyError)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -142,7 +142,7 @@ pub struct LazyCell {
 
     /// Commits a computed value (`Initializing -> Ready`), making the cell permanently immutable.
     /// @req(LAZY-002)
-    pub fun commitInitialize(mut self, _ val: u64) throws(LazyError)
+    pub mutating fun commitInitialize(_ val: u64) throws(LazyError)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -155,7 +155,7 @@ pub struct LazyCell {
 
     /// Marks a failed in-progress initialization as `Poisoned` (`Initializing -> Poisoned`).
     /// @req(LAZY-002)
-    pub fun poison(mut self)
+    pub mutating fun poison()
     spec {
         effects no_alloc, no_recursion
     } {
@@ -166,7 +166,7 @@ pub struct LazyCell {
 
     /// Idempotent single-step lazy initializer: stores `val` iff `Uninit`, and returns the canonical value.
     /// @req(LAZY-002)
-    pub fun getOrSet(mut self, _ val: u64) throws(LazyError) -> u64
+    pub mutating fun getOrSet(_ val: u64) throws(LazyError) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -199,7 +199,7 @@ pub struct OnceLock {
 
     /// Protocol conformance: returns `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
-    pub fun isReady(self) -> bool
+    pub fun isReady() -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
@@ -207,7 +207,7 @@ pub struct OnceLock {
 
     /// Protocol conformance: non-mutating read, throwing `LazyError.Uninitialized` if unset.
     /// @req(LAZY-003)
-    pub fun tryGet(self) throws(LazyError) -> u64
+    pub fun tryGet() throws(LazyError) -> u64
     spec { effects no_alloc, no_recursion } {
         if self.state != 2 { throw LazyError.Uninitialized }
         self.value
@@ -215,7 +215,7 @@ pub struct OnceLock {
 
     /// Returns `true` iff the lock has been permanently initialized.
     /// @req(LAZY-003)
-    pub fun isInitialized(self) -> bool
+    pub fun isInitialized() -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (self.state == 2)
@@ -223,7 +223,7 @@ pub struct OnceLock {
 
     /// Sets the value exactly once; fails with `LazyError.AlreadyInitialized` on any second write.
     /// @req(LAZY-003)
-    pub fun set(mut self, _ val: u64) throws(LazyError)
+    pub mutating fun set(_ val: u64) throws(LazyError)
     spec {
         effects no_alloc, no_recursion
     } {
@@ -234,7 +234,7 @@ pub struct OnceLock {
 
     /// Non-mutating read of the initialized value; throws `LazyError.Uninitialized` if unset.
     /// @req(LAZY-003)
-    pub fun get(self) throws(LazyError) -> u64
+    pub fun get() throws(LazyError) -> u64
     spec {
         effects no_alloc, no_recursion
     } {

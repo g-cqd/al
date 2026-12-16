@@ -35,7 +35,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     }
 
     /// Feeds `(year, month, day)` into `hasher` (`Hashable`).
-    pub fun hash(self, into hasher: mut Hasher)
+    pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } {
         hasher.combine(self.year)
         hasher.combine(self.month)
@@ -49,7 +49,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     /// let roundTrip: CivilDate = CivilDate(days: d.toDays())
     /// CivilDate.isLeapYear(2024) && !CivilDate.isLeapYear(1900) && d.isValid() && roundTrip == d
     /// ```
-    pub fun isLeapYear(_ year: i64) -> bool
+    pub static fun isLeapYear(_ year: i64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires year >= -1_000_000 && year <= 1_000_000
@@ -59,7 +59,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     }
 
     /// Number of days in `month` (1–12) of `year`.
-    pub fun daysInMonth(_ year: i64, _ month: u32) -> u32
+    pub static fun daysInMonth(_ year: i64, _ month: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires year >= -1_000_000 && year <= 1_000_000
@@ -74,14 +74,14 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     }
 
     /// `true` when the fields name a real date.
-    pub fun isValid(self) -> bool
+    pub fun isValid() -> bool
     spec { effects no_alloc, no_recursion } {
         self.year >= -1_000_000 && self.year <= 1_000_000 && self.month >= 1 && self.month <= 12
             && self.day >= 1 && self.day <= CivilDate.daysInMonth(self.year, self.month)
     }
 
     /// Days since 1970-01-01 (negative before it).
-    pub fun toDays(self) -> i64
+    pub fun toDays() -> i64
     spec {
         effects no_alloc, no_recursion
         requires self.year >= -1_000_000 && self.year <= 1_000_000
@@ -124,7 +124,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     }
 
     /// ISO weekday of the date `days` after 1970-01-01: 1 = Monday … 7 = Sunday (1970-01-01 was a Thursday).
-    pub fun weekday(_ days: i64) -> u32
+    pub static fun weekday(_ days: i64) -> u32
     spec {
         effects no_alloc, no_recursion
         requires days >= -366_000_000 && days <= 366_000_000
@@ -143,9 +143,9 @@ suite "Civil calendar" {
         let before: CivilDate = [1969, 12, 31]
         let roundTrip: CivilDate = CivilDate(days: 11016)
         var h1: Hasher = Hasher(k0: 1, k1: 2)
-        roundTrip.hash(into: mut h1)
+        roundTrip.hash(into: inout h1)
         var h2: Hasher = Hasher(k0: 1, k1: 2)
-        leap.hash(into: mut h2)
+        leap.hash(into: inout h2)
         epoch.toDays() == 0 && leap.toDays() == 11016 && year2038.toDays() == 24855 && before.toDays() == -1
             && roundTrip == leap && h1.finalize() == h2.finalize()
             && before < epoch && epoch < leap && leap < year2038

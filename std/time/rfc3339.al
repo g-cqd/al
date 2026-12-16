@@ -13,11 +13,11 @@ pub enum TimestampError {
 /// RFC 3339 timestamp formatter and parser (`YYYY-MM-DDTHH:MM:SSZ` / offset forms) over Unix seconds.
 pub struct RFC3339: Sendable {
     /// Minimum representable Unix timestamp in seconds (`0000-01-01T00:00:00Z`).
-    pub fun minimumSeconds() -> i64
+    pub static fun minimumSeconds() -> i64
     spec { ensures result == -62167219200 } { -62167219200 }
 
     /// Maximum representable Unix timestamp in seconds (`9999-12-31T23:59:59Z`).
-    pub fun maximumSeconds() -> i64
+    pub static fun maximumSeconds() -> i64
     spec { ensures result == 253402300799 } { 253402300799 }
 
     /// Writes `seconds` as `YYYY-MM-DDTHH:MM:SSZ` (20 bytes) at `output[position..]`; returns 20.
@@ -28,7 +28,7 @@ pub struct RFC3339: Sendable {
     /// let parsed: i64 = do { try RFC3339.parse(buf, length: n) } catch _ { -1 }
     /// n == 20 && parsed == 1700000000
     /// ```
-    pub fun format(_ seconds: i64, mut output: Span<u8>, at position: usize) -> usize
+    pub static fun format(_ seconds: i64, output: inout Span<u8>, at position: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires seconds >= -62167219200 && seconds <= 253402300799
@@ -39,22 +39,22 @@ pub struct RFC3339: Sendable {
         let days: i64 = rawDays < -719528 ? -719528 : (rawDays > 2932896 ? 2932896 : rawDays)
         let timeOfDay: i32 = RFC3339.clamp(seconds -% days *% 86400, 86399)
         let date: CivilDate = CivilDate(days: days)
-        RFC3339.writeFourDigits(mut output, at: position, RFC3339.clamp(date.year, 9999))
+        RFC3339.writeFourDigits(inout output, at: position, RFC3339.clamp(date.year, 9999))
         output[position + 4] = 45
-        RFC3339.writeTwoDigits(mut output, at: position + 5, RFC3339.clamp(date.month as i64, 12))
+        RFC3339.writeTwoDigits(inout output, at: position + 5, RFC3339.clamp(date.month as i64, 12))
         output[position + 7] = 45
-        RFC3339.writeTwoDigits(mut output, at: position + 8, RFC3339.clamp(date.day as i64, 31))
+        RFC3339.writeTwoDigits(inout output, at: position + 8, RFC3339.clamp(date.day as i64, 31))
         output[position + 10] = 84
-        RFC3339.writeTwoDigits(mut output, at: position + 11, timeOfDay / 3600)
+        RFC3339.writeTwoDigits(inout output, at: position + 11, timeOfDay / 3600)
         output[position + 13] = 58
-        RFC3339.writeTwoDigits(mut output, at: position + 14, (timeOfDay / 60) % 60)
+        RFC3339.writeTwoDigits(inout output, at: position + 14, (timeOfDay / 60) % 60)
         output[position + 16] = 58
-        RFC3339.writeTwoDigits(mut output, at: position + 17, timeOfDay % 60)
+        RFC3339.writeTwoDigits(inout output, at: position + 17, timeOfDay % 60)
         output[position + 19] = 90
         20
     }
 
-    private fun clamp(_ value: i64, _ upperBound: i32) -> i32
+    private static fun clamp(_ value: i64, _ upperBound: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         requires upperBound >= 0
@@ -63,7 +63,7 @@ pub struct RFC3339: Sendable {
         value < 0 ? 0 : (value > (upperBound as i64) ? upperBound : value as i32)
     }
 
-    private fun writeTwoDigits(mut output: Span<u8>, at position: usize, _ value: i32)
+    private static fun writeTwoDigits(output: inout Span<u8>, at position: usize, _ value: i32)
     spec {
         effects no_alloc, no_recursion
         requires position <= output.count && output.count - position >= 2 && value >= 0 && value < 100
@@ -72,17 +72,17 @@ pub struct RFC3339: Sendable {
         output[position + 1] = (48 + value % 10) as u8
     }
 
-    private fun writeFourDigits(mut output: Span<u8>, at position: usize, _ value: i32)
+    private static fun writeFourDigits(output: inout Span<u8>, at position: usize, _ value: i32)
     spec {
         effects no_alloc, no_recursion
         requires position <= output.count && output.count - position >= 4 && value >= 0 && value < 10000
     } {
-        RFC3339.writeTwoDigits(mut output, at: position, value / 100)
-        RFC3339.writeTwoDigits(mut output, at: position + 2, value % 100)
+        RFC3339.writeTwoDigits(inout output, at: position, value / 100)
+        RFC3339.writeTwoDigits(inout output, at: position + 2, value % 100)
     }
 
     /// Value of the `digitCount` decimal digits at `source[position..]`.
-    private fun parseDigits(_ source: Span<u8>, at position: usize, count digitCount: usize) throws(TimestampError) -> i32
+    private static fun parseDigits(_ source: Span<u8>, at position: usize, count digitCount: usize) throws(TimestampError) -> i32
     spec {
         effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && digitCount <= 4 && position + digitCount <= source.count
@@ -97,7 +97,7 @@ pub struct RFC3339: Sendable {
         value
     }
 
-    private fun expectByte(_ source: Span<u8>, at position: usize, _ first: u8, or second: u8) throws(TimestampError)
+    private static fun expectByte(_ source: Span<u8>, at position: usize, _ first: u8, or second: u8) throws(TimestampError)
     spec {
         effects no_alloc, no_recursion
         requires position < source.count
@@ -106,7 +106,7 @@ pub struct RFC3339: Sendable {
     }
 
     /// Unix seconds of the RFC 3339 timestamp in `source[0..length]`.
-    pub fun parse(_ source: Span<u8>, length: usize) throws(TimestampError) -> i64
+    pub static fun parse(_ source: Span<u8>, length: usize) throws(TimestampError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= source.count && length <= 1_000_000_000
@@ -119,7 +119,7 @@ pub struct RFC3339: Sendable {
     }
 
     /// Days since 1970-01-01 of the `YYYY-MM-DD` at `source[0..10]`.
-    private fun parseDate(_ source: Span<u8>) throws(TimestampError) -> i64
+    private static fun parseDate(_ source: Span<u8>) throws(TimestampError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires source.count >= 20
@@ -139,7 +139,7 @@ pub struct RFC3339: Sendable {
     }
 
     /// Seconds into the day of the `THH:MM:SS` at `source[10..19]`.
-    private fun parseTime(_ source: Span<u8>) throws(TimestampError) -> i32
+    private static fun parseTime(_ source: Span<u8>) throws(TimestampError) -> i32
     spec {
         effects no_alloc, no_recursion
         requires source.count >= 20
@@ -156,7 +156,7 @@ pub struct RFC3339: Sendable {
     }
 
     /// Index just past the optional `.digits` fraction that follows the seconds (always `< length`).
-    private fun skipFraction(_ source: Span<u8>, length: usize) throws(TimestampError) -> usize
+    private static fun skipFraction(_ source: Span<u8>, length: usize) throws(TimestampError) -> usize
     spec {
         effects no_alloc, no_recursion
         requires length <= source.count && length <= 1_000_000_000 && length >= 20
@@ -176,7 +176,7 @@ pub struct RFC3339: Sendable {
     }
 
     /// Seconds east of UTC from the zone suffix after the (optional) fraction: `Z` or `±HH:MM`.
-    private fun parseZoneOffset(_ source: Span<u8>, length: usize) throws(TimestampError) -> i64
+    private static fun parseZoneOffset(_ source: Span<u8>, length: usize) throws(TimestampError) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= source.count && length <= 1_000_000_000 && length >= 20
@@ -201,9 +201,9 @@ pub struct RFC3339: Sendable {
 suite "RFC 3339" {
     test "format known instants" {
         var output = Span<u8>(capacity: 20)
-        let written: usize = RFC3339.format(1797178520, mut output, at: 0)
+        let written: usize = RFC3339.format(1797178520, inout output, at: 0)
         var epoch = Span<u8>(capacity: 20)
-        let _epochWritten: usize = RFC3339.format(-1, mut epoch, at: 0)
+        let _epochWritten: usize = RFC3339.format(-1, inout epoch, at: 0)
         let expected: Span<u8> = "2026-12-13T16:15:20Z"
         let expectedEpoch: Span<u8> = "1969-12-31T23:59:59Z"
         var matches: bool = written == 20
@@ -216,7 +216,7 @@ suite "RFC 3339" {
     throws test "parse round trips format and honours offsets and fractions" {
         var buffer = Span<u8>(capacity: 32)
         let sampleSeconds: i64 = 1797178520
-        let _written: usize = RFC3339.format(sampleSeconds, mut buffer, at: 0)
+        let _written: usize = RFC3339.format(sampleSeconds, inout buffer, at: 0)
         let parsed: i64 = try RFC3339.parse(buffer, length: 20)
         let offsetSample: Span<u8> = "2026-12-13T17:15:20.987+01:00"
         let shifted: i64 = try RFC3339.parse(offsetSample, length: offsetSample.count)

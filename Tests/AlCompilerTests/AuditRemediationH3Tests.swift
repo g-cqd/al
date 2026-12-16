@@ -41,17 +41,17 @@ struct AuditRemediationH3Tests {
         let src = """
             mod test.mutabi
             pub struct Counter { pub var value: i32 }
-            pub fun incScalar(mut x: i32, by delta: i32) {
+            pub fun incScalar(x: inout i32, by delta: i32) {
                 x += delta
             }
-            pub fun bumpStruct(mut c: Counter) {
+            pub fun bumpStruct(c: inout Counter) {
                 c.value += 10
             }
             pub fun main() -> i32 {
                 var n: i32 = 5
-                incScalar(mut n, by: 37)
+                incScalar(inout n, by: 37)
                 var c: Counter = Counter(value: 32)
-                bumpStruct(mut c)
+                bumpStruct(inout c)
                 if n == 42 && c.value == 42 { 0 } else { 1 }
             }
             """
@@ -102,11 +102,11 @@ struct AuditRemediationH3Tests {
             mod test.actoriso
             pub actor Bank {
                 pub var balance: i64
-                pub fun deposit(mut self, _ amount: i64) {
+                pub mutating fun deposit(_ amount: i64) {
                     self.balance += amount
                 }
             }
-            pub fun steal(mut b: Bank) -> i64 {
+            pub fun steal(b: inout Bank) -> i64 {
                 b.balance = 0
                 b.balance
             }
@@ -122,12 +122,12 @@ struct AuditRemediationH3Tests {
             mod test.actorok
             pub actor Vault {
                 pub var balance: i64
-                pub fun add(mut self, _ n: i64) -> i64 {
+                pub mutating fun add(_ n: i64) -> i64 {
                     self.balance += n
                     self.balance
                 }
             }
-            pub async fun useVault(mut v: Vault) -> i64 {
+            pub async fun useVault(v: inout Vault) -> i64 {
                 await v.add(5)
             }
             """
@@ -142,12 +142,12 @@ struct AuditRemediationH3Tests {
             mod test.actornoawait
             pub actor Vault {
                 pub var balance: i64
-                pub fun add(mut self, _ n: i64) -> i64 {
+                pub mutating fun add(_ n: i64) -> i64 {
                     self.balance += n
                     self.balance
                 }
             }
-            pub fun badCall(mut v: Vault) -> i64 {
+            pub fun badCall(v: inout Vault) -> i64 {
                 v.add(5)
             }
             """

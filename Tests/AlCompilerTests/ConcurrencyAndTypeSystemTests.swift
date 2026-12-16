@@ -52,9 +52,9 @@ struct ConcurrencyAndTypeSystemTests {
             isolated(main)
             pub async fun ui_ping() -> u32 { 1 }
             concurrent
-            pub async fun bad_lock(move lock: Lock) -> u32 {
+            pub async fun bad_lock(lock: consuming Lock) -> u32 {
                 let r: u32 = await ui_ping()
-                let _ = move lock
+                let _ = consume lock
                 r
             }
             """
@@ -81,9 +81,9 @@ struct ConcurrencyAndTypeSystemTests {
             isolated(main)
             pub struct ViewModel {
                 let version: u32
-                pub fun render(_ v: u32) -> u32 { v + 1 }
-                nonisolated pub fun pure_tag() -> u32 { 7 }
-                concurrent pub async fun load_bg(_ v: u32) -> u32 {
+                pub static fun render(_ v: u32) -> u32 { v + 1 }
+                nonisolated pub static fun pure_tag() -> u32 { 7 }
+                concurrent pub async static fun load_bg(_ v: u32) -> u32 {
                     let t: u32 = ViewModel.pure_tag()
                     await ViewModel.render(v + t)
                 }
@@ -98,7 +98,7 @@ struct ConcurrencyAndTypeSystemTests {
             isolated(main)
             pub struct ViewModel {
                 let version: u32
-                pub fun render(_ v: u32) -> u32 { v }
+                pub static fun render(_ v: u32) -> u32 { v }
             }
             concurrent
             pub async fun bad_bg() -> u32 {
@@ -122,7 +122,7 @@ struct ConcurrencyAndTypeSystemTests {
             pub protocol Hashable { static fun hash(_ v: u32) -> u32 }
             pub struct Item { let id: u32 }
             extend Item: Hashable {
-                pub fun hash(_ v: u32) -> u32 { v ^ 0x55 }
+                pub static fun hash(_ v: u32) -> u32 { v ^ 0x55 }
             }
             serialized suite "Extended Conformance" {
                 test "hash via extend" { Item.hash(0) == 0x55 }
@@ -177,15 +177,15 @@ struct ConcurrencyAndTypeSystemTests {
                 var count: u32
                 let step: u32
 
-                pub fun make(step: u32) -> Counter {
+                pub static fun make(step: u32) -> Counter {
                     Counter(count: 0, step: step)
                 }
 
-                pub fun value(self) -> u32 {
+                pub fun value() -> u32 {
                     self.count
                 }
 
-                pub fun increment(mut self) -> u32 {
+                pub mutating fun increment() -> u32 {
                     self.count += self.step
                     self.count
                 }
@@ -210,7 +210,7 @@ struct ConcurrencyAndTypeSystemTests {
             mod test.badmut
             pub struct Counter {
                 let step: u32
-                pub fun break_it(mut self) {
+                pub mutating fun break_it() {
                     self.step = 99
                 }
             }
@@ -230,9 +230,9 @@ struct ConcurrencyAndTypeSystemTests {
             pub struct Box<T> {
                 var item: T
 
-                pub fun create(_ v: T) -> Box<T> { Box<T>(item: v) }
-                pub fun get(self) -> T { self.item }
-                pub fun set(mut self, _ v: T) { self.item = v }
+                pub static fun create(_ v: T) -> Box<T> { Box<T>(item: v) }
+                pub fun get() -> T { self.item }
+                pub mutating fun set(_ v: T) { self.item = v }
             }
 
             test "Box<u32> and Box<u64> specialize independently with zero boxing" {
@@ -265,13 +265,13 @@ struct ConcurrencyAndTypeSystemTests {
                 var value: T
             }
 
-            pub fun hammer_atomic(mut counter: Atomic<u64>, _ iters: u64) {
+            pub fun hammer_atomic(counter: inout Atomic<u64>, _ iters: u64) {
                 for _ in 0..iters {
                     let _ = counter.fetchAdd(1)
                 }
             }
 
-            pub fun hammer_mutex(mut m: Mutex<u64>, _ iters: u64) {
+            pub fun hammer_mutex(m: inout Mutex<u64>, _ iters: u64) {
                 for _ in 0..iters {
                     let _ = m.withLock { v in
                         v += 1
@@ -351,12 +351,12 @@ struct ConcurrencyAndTypeSystemTests {
 
             pub global actor CounterActor {
                 let id: u32
-                pub fun step(_ x: u32) -> u32 { x + 1 }
+                pub static isolated(CounterActor) fun step(_ x: u32) -> u32 { x + 1 }
             }
 
             pub struct Atomic<T> {
                 var value: T
-                pub fun create(_ v: T) -> Atomic<T> { Atomic<T>(value: v) }
+                pub static fun create(_ v: T) -> Atomic<T> { Atomic<T>(value: v) }
             }
 
             pub struct Semaphore {

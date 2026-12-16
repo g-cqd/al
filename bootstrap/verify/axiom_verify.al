@@ -14,11 +14,11 @@ use bootstrap.verify.axiom_env
 /// Self-hosted relational 2-safety / 3-safety axiom verifier over flat `AstArena` trees (AX-3).
 pub struct AxiomVerifier {
     /// FNV-1a hash of token `ti`.
-    pub fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
+    pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
         AxiomEnv.hashTok(src, tokens, ti: ti)
     }
 
-    private fun purityOfList(_ ast: Span<u32>, _ extra: Span<u32>, off: usize, n: usize, depth: u32) -> u32 {
+    private static fun purityOfList(_ ast: Span<u32>, _ extra: Span<u32>, off: usize, n: usize, depth: u32) -> u32 {
         var errs: u32 = 0
         for i in 0..n {
             if off +% i < extra.count { errs = errs +% AxiomVerifier.checkPurity(ast, extra, node: extra[off +% i], depth: depth) }
@@ -26,16 +26,16 @@ pub struct AxiomVerifier {
         errs
     }
 
-    private fun isForbiddenKind(_ k: u32) -> bool {
+    private static fun isForbiddenKind(_ k: u32) -> bool {
         k == AstKind.tryExpression() || k == AstKind.deferStatement() || k == AstKind.assignStatement()
     }
 
-    private fun isUnaryLikeKind(_ k: u32) -> bool {
+    private static fun isUnaryLikeKind(_ k: u32) -> bool {
         k == AstKind.unary() || k == AstKind.member() || k == AstKind.castExpression()
     }
 
     /// Returns `0` iff `node` is pure and wait-free (rejects `try`, `mut` call args, statements).
-    pub fun checkPurity(_ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32) -> u32 {
+    pub static fun checkPurity(_ ast: Span<u32>, _ extra: Span<u32>, node: u32, depth: u32) -> u32 {
         if node == 0 || depth > 14 { return 0 }
         let k: u32 = AstArena.nodeKind(ast, node)
         if AxiomVerifier.isForbiddenKind(k) { return 1 }
@@ -55,14 +55,14 @@ pub struct AxiomVerifier {
             +% AxiomVerifier.purityOfList(ast, extra, off: AstArena.nodeB(ast, node) as usize, n: AstArena.nodeAux(ast, node) as usize, depth: depth +% 1)
     }
 
-    private fun evalEqOp(op: u32, l: u64, r: u64) -> u64 {
+    private static fun evalEqOp(op: u32, l: u64, r: u64) -> u64 {
         if op == 48 { return l == r ? 1 : 0 }
         if op == 49 { return l != r ? 1 : 0 }
         if op == 66 { return (l != 0 && r != 0) ? 1 : 0 }
         (l != 0 || r != 0) ? 1 : 0
     }
 
-    private fun evalOrdOp(op: u32, l: u64, r: u64) -> u64 {
+    private static fun evalOrdOp(op: u32, l: u64, r: u64) -> u64 {
         let sl: i64 = l as i64
         let sr: i64 = r as i64
         if op == 45 { return sl < sr ? 1 : 0 }
@@ -71,7 +71,7 @@ pub struct AxiomVerifier {
         sl >= sr ? 1 : 0
     }
 
-    private fun evalBitOp(op: u32, l: u64, r: u64, mut ok: Span<u32>) -> u64 {
+    private static fun evalBitOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
         if op == 65 { return l & r }
         if op == 67 { return l | r }
         if op == 69 { return l ^ r }
@@ -79,7 +79,7 @@ pub struct AxiomVerifier {
         0
     }
 
-    private fun evalDivOp(op: u32, l: u64, r: u64, mut ok: Span<u32>) -> u64 {
+    private static fun evalDivOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
         if r == 0 {
             ok[0] = 0
             return 0
@@ -87,21 +87,21 @@ pub struct AxiomVerifier {
         op == 55 ? l / r : l % r
     }
 
-    private fun evalArithOp(op: u32, l: u64, r: u64, mut ok: Span<u32>) -> u64 {
+    private static fun evalArithOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
         if op == 52 || op == 57 { return l +% r }
         if op == 53 || op == 58 { return l -% r }
         if op == 54 || op == 59 { return l *% r }
-        if op == 55 || op == 56 { return AxiomVerifier.evalDivOp(op: op, l: l, r: r, mut ok) }
-        AxiomVerifier.evalBitOp(op: op, l: l, r: r, mut ok)
+        if op == 55 || op == 56 { return AxiomVerifier.evalDivOp(op: op, l: l, r: r, inout ok) }
+        AxiomVerifier.evalBitOp(op: op, l: l, r: r, inout ok)
     }
 
-    private fun evalBinOp(op: u32, l: u64, r: u64, mut ok: Span<u32>) -> u64 {
+    private static fun evalBinOp(op: u32, l: u64, r: u64, ok: inout Span<u32>) -> u64 {
         if op == 48 || op == 49 || op == 66 || op == 68 { return AxiomVerifier.evalEqOp(op: op, l: l, r: r) }
         if op == 45 || op == 46 || op == 50 || op == 51 { return AxiomVerifier.evalOrdOp(op: op, l: l, r: r) }
-        AxiomVerifier.evalArithOp(op: op, l: l, r: r, mut ok)
+        AxiomVerifier.evalArithOp(op: op, l: l, r: r, inout ok)
     }
 
-    private fun findFnInDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, decl: u32, fnHash: u32) -> u32 {
+    private static fun findFnInDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, decl: u32, fnHash: u32) -> u32 {
         let dk: u32 = AstArena.nodeKind(ast, decl)
         if dk == AstKind.funDeclaration() && AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, decl)) == fnHash { return decl }
         if dk != AstKind.structDeclaration() { return 0 }
@@ -115,7 +115,7 @@ pub struct AxiomVerifier {
         0
     }
 
-    private fun findFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, fnHash: u32) -> u32 {
+    private static fun findFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, fnHash: u32) -> u32 {
         let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
@@ -126,9 +126,9 @@ pub struct AxiomVerifier {
         0
     }
 
-    private fun evalFnBody(
+    private static fun evalFnBody(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        moduleRoot: u32, blk: u32, _ fnEnv: Span<u64>, depth: u32, mut ok: Span<u32>
+        moduleRoot: u32, blk: u32, _ fnEnv: Span<u64>, depth: u32, ok: inout Span<u32>
     ) -> u64 {
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
             ok[0] = 0
@@ -143,13 +143,13 @@ pub struct AxiomVerifier {
         let last: u32 = extra[off +% (n -% 1)]
         let lk: u32 = AstArena.nodeKind(ast, last)
         let exprN: u32 = (lk == AstKind.returnStatement() || lk == AstKind.expressionStatement()) ? AstArena.nodeA(ast, last) : last
-        AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: exprN, fnEnv, depth: depth +% 1, mut ok)
+        AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: exprN, fnEnv, depth: depth +% 1, inout ok)
     }
 
-    private fun bindCallArgs(
+    private static fun bindCallArgs(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, callN: u32, fnNode: u32, pStart: usize,
-        _ env: Span<u64>, depth: u32, mut subEnv: Span<u64>, mut ok: Span<u32>
+        _ env: Span<u64>, depth: u32, subEnv: inout Span<u64>, ok: inout Span<u32>
     ) {
         let meta: usize = AstArena.nodeA(ast, fnNode) as usize
         let pOff: usize = extra[meta] as usize
@@ -161,26 +161,26 @@ pub struct AxiomVerifier {
             if aOff +% i >= extra.count || pIdx >= pCnt || pOff +% pIdx >= extra.count { break }
             let argN: u32 = AstArena.nodeA(ast, extra[aOff +% i])
             let pH: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, extra[pOff +% pIdx]))
-            if !AxiomVerifier.bindRecordArg(src, tokens, ast, extra, argN: argN, toHash: pH, env, mut subEnv) {
-                let argV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: argN, env, depth: depth +% 1, mut ok)
-                AxiomEnv.push(mut subEnv, h: pH, v: argV)
+            if !AxiomVerifier.bindRecordArg(src, tokens, ast, extra, argN: argN, toHash: pH, env, inout subEnv) {
+                let argV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: argN, env, depth: depth +% 1, inout ok)
+                AxiomEnv.push(inout subEnv, h: pH, v: argV)
             }
             pIdx = pIdx +% 1
         }
     }
 
     /// Binds a record-valued argument (`b` where `b: Self`) field by field; `false` when `argN` is not a record.
-    private fun bindRecordArg(
+    private static fun bindRecordArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        argN: u32, toHash: u32, _ env: Span<u64>, mut subEnv: Span<u64>
+        argN: u32, toHash: u32, _ env: Span<u64>, subEnv: inout Span<u64>
     ) -> bool {
         if AstArena.nodeKind(ast, argN) != AstKind.ident() { return false }
         let from: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, argN))
-        AxiomEnv.copyRecord(src, tokens, ast, extra, from: from, to: toHash, env, mut subEnv)
+        AxiomEnv.copyRecord(src, tokens, ast, extra, from: from, to: toHash, env, inout subEnv)
     }
 
     /// Methods resolve in the conforming struct (`env[1]`) first, then module-wide.
-    private fun resolveCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, callee: u32, ctxStruct: u32) -> u32 {
+    private static fun resolveCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, callee: u32, ctxStruct: u32) -> u32 {
         let ck: u32 = AstArena.nodeKind(ast, callee)
         if ck != AstKind.ident() && ck != AstKind.member() { return 0 }
         let h: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, callee))
@@ -189,7 +189,7 @@ pub struct AxiomVerifier {
     }
 
     /// Finds method `fnHash` in any declaration of the context type (its `struct` and every `extend` of it).
-    private fun findInSameType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, ctxStruct: u32, fnHash: u32) -> u32 {
+    private static fun findInSameType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, ctxStruct: u32, fnHash: u32) -> u32 {
         let typeHash: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, ctxStruct))
         let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
@@ -204,9 +204,9 @@ pub struct AxiomVerifier {
         0
     }
 
-    private fun evalCall(
+    private static fun evalCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        moduleRoot: u32, callN: u32, _ env: Span<u64>, depth: u32, mut ok: Span<u32>
+        moduleRoot: u32, callN: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>
     ) -> u64 {
         let callee: u32 = AstArena.nodeA(ast, callN)
         let fnNode: u32 = AxiomVerifier.resolveCallee(src, tokens, ast, extra, moduleRoot: moduleRoot, callee: callee, ctxStruct: env[1] as u32)
@@ -224,18 +224,18 @@ pub struct AxiomVerifier {
         if AstArena.nodeKind(ast, callee) == AstKind.member() && pCnt > 0 && pOff < extra.count {
             let recvN: u32 = AstArena.nodeA(ast, callee)
             let selfH: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, extra[pOff]))
-            if !AxiomVerifier.bindRecordArg(src, tokens, ast, extra, argN: recvN, toHash: selfH, env, mut subEnv) {
-                let recvV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: recvN, env, depth: depth +% 1, mut ok)
-                AxiomEnv.push(mut subEnv, h: selfH, v: recvV)
+            if !AxiomVerifier.bindRecordArg(src, tokens, ast, extra, argN: recvN, toHash: selfH, env, inout subEnv) {
+                let recvV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: recvN, env, depth: depth +% 1, inout ok)
+                AxiomEnv.push(inout subEnv, h: selfH, v: recvV)
             }
             pStart = 1
         }
-        AxiomVerifier.bindCallArgs(src, tokens, ast, extra, moduleRoot: moduleRoot, callN: callN, fnNode: fnNode, pStart: pStart, env, depth: depth, mut subEnv, mut ok)
-        AxiomVerifier.evalFnBody(src, tokens, ast, extra, moduleRoot: moduleRoot, blk: AstArena.nodeB(ast, fnNode), subEnv, depth: depth, mut ok)
+        AxiomVerifier.bindCallArgs(src, tokens, ast, extra, moduleRoot: moduleRoot, callN: callN, fnNode: fnNode, pStart: pStart, env, depth: depth, inout subEnv, inout ok)
+        AxiomVerifier.evalFnBody(src, tokens, ast, extra, moduleRoot: moduleRoot, blk: AstArena.nodeB(ast, fnNode), subEnv, depth: depth, inout ok)
     }
 
-    private fun evalUnary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, mut ok: Span<u32>) -> u64 {
-        let v: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, mut ok)
+    private static fun evalUnary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>) -> u64 {
+        let v: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, inout ok)
         let op: u32 = AstArena.nodeAux(ast, node)
         if op == 53 { return 0 -% v }
         if op == 71 { return v == 0 ? 1 : 0 }
@@ -244,44 +244,44 @@ pub struct AxiomVerifier {
         0
     }
 
-    private fun evalTernary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, mut ok: Span<u32>) -> u64 {
-        let cv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, mut ok)
+    private static fun evalTernary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>) -> u64 {
+        let cv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, inout ok)
         let p: usize = AstArena.nodeB(ast, node) as usize
         if p +% 1 >= extra.count {
             ok[0] = 0
             return 0
         }
-        AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: cv != 0 ? extra[p] : extra[p +% 1], env, depth: depth +% 1, mut ok)
+        AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: cv != 0 ? extra[p] : extra[p +% 1], env, depth: depth +% 1, inout ok)
     }
 
-    private fun evalBinary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, mut ok: Span<u32>) -> u64 {
-        let lv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, mut ok)
-        let rv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeB(ast, node), env, depth: depth +% 1, mut ok)
-        ok[0] != 0 ? AxiomVerifier.evalBinOp(op: AstArena.nodeAux(ast, node), l: lv, r: rv, mut ok) : 0
+    private static fun evalBinary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>) -> u64 {
+        let lv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, inout ok)
+        let rv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeB(ast, node), env, depth: depth +% 1, inout ok)
+        ok[0] != 0 ? AxiomVerifier.evalBinOp(op: AstArena.nodeAux(ast, node), l: lv, r: rv, inout ok) : 0
     }
 
-    private fun evalMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, mut ok: Span<u32>) -> u64 {
+    private static fun evalMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, ok: inout Span<u32>) -> u64 {
         let base: u32 = AstArena.nodeA(ast, node)
         var tmp: Span<u64> = Span<u64>(stack: 1)
         if AstArena.nodeKind(ast, base) == AstKind.ident() {
             let key: u32 = AxiomEnv.fieldKey(v: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, base)), f: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node)))
-            if AxiomEnv.lookup(env, h: key, mut tmp) { return tmp[0] }
+            if AxiomEnv.lookup(env, h: key, inout tmp) { return tmp[0] }
         }
         ok[0] = 0
         0
     }
 
-    private fun evalIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, mut ok: Span<u32>) -> u64 {
+    private static fun evalIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, ok: inout Span<u32>) -> u64 {
         var tmp: Span<u64> = Span<u64>(stack: 1)
-        if AxiomEnv.lookup(env, h: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node)), mut tmp) { return tmp[0] }
+        if AxiomEnv.lookup(env, h: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node)), inout tmp) { return tmp[0] }
         ok[0] = 0
         0
     }
 
     /// Evaluates pure expression `node` under parameter binding table `env`; sets `ok[0] = 0` on error.
-    pub fun evalExpr(
+    pub static fun evalExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, mut ok: Span<u32>
+        moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>
     ) -> u64 {
         if node == 0 || depth > 14 || ok[0] == 0 {
             ok[0] = 0
@@ -290,12 +290,12 @@ pub struct AxiomVerifier {
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.intLiteral() { return LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, node)) }
         if k == AstKind.boolLiteral() { return AstArena.nodeAux(ast, node) as u64 }
-        if k == AstKind.ident() { return AxiomVerifier.evalIdent(src, tokens, ast, node: node, env, mut ok) }
-        if k == AstKind.unary() { return AxiomVerifier.evalUnary(src, tokens, ast, extra, moduleRoot: moduleRoot, node: node, env, depth: depth, mut ok) }
-        if k == AstKind.binary() { return AxiomVerifier.evalBinary(src, tokens, ast, extra, moduleRoot: moduleRoot, node: node, env, depth: depth, mut ok) }
-        if k == AstKind.call() { return AxiomVerifier.evalCall(src, tokens, ast, extra, moduleRoot: moduleRoot, callN: node, env, depth: depth, mut ok) }
-        if k == AstKind.member() { return AxiomVerifier.evalMember(src, tokens, ast, node: node, env, mut ok) }
-        if k == AstKind.ternary() { return AxiomVerifier.evalTernary(src, tokens, ast, extra, moduleRoot: moduleRoot, node: node, env, depth: depth, mut ok) }
+        if k == AstKind.ident() { return AxiomVerifier.evalIdent(src, tokens, ast, node: node, env, inout ok) }
+        if k == AstKind.unary() { return AxiomVerifier.evalUnary(src, tokens, ast, extra, moduleRoot: moduleRoot, node: node, env, depth: depth, inout ok) }
+        if k == AstKind.binary() { return AxiomVerifier.evalBinary(src, tokens, ast, extra, moduleRoot: moduleRoot, node: node, env, depth: depth, inout ok) }
+        if k == AstKind.call() { return AxiomVerifier.evalCall(src, tokens, ast, extra, moduleRoot: moduleRoot, callN: node, env, depth: depth, inout ok) }
+        if k == AstKind.member() { return AxiomVerifier.evalMember(src, tokens, ast, node: node, env, inout ok) }
+        if k == AstKind.ternary() { return AxiomVerifier.evalTernary(src, tokens, ast, extra, moduleRoot: moduleRoot, node: node, env, depth: depth, inout ok) }
         ok[0] = 0
         0
     }

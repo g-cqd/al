@@ -11,13 +11,13 @@ use al.std.graphics.sdf.sdf
 /// (including underdamped spring overshoot outside `[0.0, 1.0]`).
 pub protocol Interpolatable {
     /// Returns the interpolated value between `self` (`t == 0`) and `target` (`t == 1`).
-    fun interpolated(self, to target: Self, progress: f32) -> Self
+    fun interpolated(to target: Self, progress: f32) -> Self
 }
 
 /// Overshoot-safe interpolation helpers separating linear spatial bounce from positive-domain invariants.
 pub struct MorphMath: Sendable {
     /// Linearly interpolates spatial values while preserving organic spring overshoot outside `[0, 1]`.
-    pub fun lerpUnclamped(_ from: f32, _ to: f32, _ t: f32) -> f32 {
+    pub static fun lerpUnclamped(_ from: f32, _ to: f32, _ t: f32) -> f32 {
         let a: f32 = FloatMath.sanitize(from, fallback: 0.0)
         let b: f32 = FloatMath.sanitize(to, fallback: a)
         let safeT: f32 = FloatMath.clamp(FloatMath.sanitize(t, fallback: 0.0), lower: -0.5, upper: 1.5)
@@ -25,13 +25,13 @@ pub struct MorphMath: Sendable {
     }
 
     /// Interpolates non-negative geometric extents (width, height, radius), never going below `minValue`.
-    pub fun lerpPositive(_ from: f32, _ to: f32, _ t: f32, minValue: f32 = 0.0) -> f32 {
+    pub static fun lerpPositive(_ from: f32, _ to: f32, _ t: f32, minValue: f32 = 0.0) -> f32 {
         let raw: f32 = MorphMath.lerpUnclamped(from, to, t)
         FloatMath.max(raw, FloatMath.max(FloatMath.sanitize(minValue, fallback: 0.0), 0.0))
     }
 
     /// Interpolates bounded unit-interval quantities (`opacity`, SDF blend weight) clamped to `[0.0, 1.0]`.
-    pub fun lerpUnit(_ from: f32, _ to: f32, _ t: f32) -> f32 {
+    pub static fun lerpUnit(_ from: f32, _ to: f32, _ t: f32) -> f32 {
         let w: f32 = FloatMath.clamp(FloatMath.sanitize(t, fallback: 0.0), lower: 0.0, upper: 1.0)
         let a: f32 = FloatMath.clamp(FloatMath.sanitize(from, fallback: 0.0), lower: 0.0, upper: 1.0)
         let b: f32 = FloatMath.clamp(FloatMath.sanitize(to, fallback: a), lower: 0.0, upper: 1.0)
@@ -39,7 +39,7 @@ pub struct MorphMath: Sendable {
     }
 
     /// Polynomial smooth-minimum (`smin`) for organic liquid shape merge & split (`k == 0` is exact `min`).
-    pub fun smoothMin(_ dA: f32, _ dB: f32, k: f32) -> f32 {
+    pub static fun smoothMin(_ dA: f32, _ dB: f32, k: f32) -> f32 {
         let safeK: f32 = FloatMath.max(FloatMath.sanitize(k, fallback: 0.0), 0.0)
         if safeK <= 0.0001 { return FloatMath.min(dA, dB) }
         let h: f32 = FloatMath.max(safeK - FloatMath.abs(dA - dB), 0.0) / safeK
@@ -47,7 +47,7 @@ pub struct MorphMath: Sendable {
     }
 
     /// Bell-shaped liquid bridge radius that vanishes cleanly at both `t <= 0` and `t >= 1`.
-    pub fun liquidBridgeRadius(progress: f32, maxRadius: f32) -> f32 {
+    pub static fun liquidBridgeRadius(progress: f32, maxRadius: f32) -> f32 {
         let w: f32 = FloatMath.clamp(FloatMath.sanitize(progress, fallback: 0.0), lower: 0.0, upper: 1.0)
         let safeMax: f32 = FloatMath.max(FloatMath.sanitize(maxRadius, fallback: 0.0), 0.0)
         4.0 * w * (1.0 - w) * safeMax
@@ -66,12 +66,12 @@ pub struct ShapeDescriptor: Interpolatable, Sendable {
     pub let cornerCurve: CornerCurve
 
     /// Constructs a rounded-rectangle shape descriptor.
-    pub fun roundedRect(_ frame: Rect, radius: f32, curve: CornerCurve = CornerCurve.appleContinuous()) -> ShapeDescriptor {
+    pub static fun roundedRect(_ frame: Rect, radius: f32, curve: CornerCurve = CornerCurve.appleContinuous()) -> ShapeDescriptor {
         ShapeDescriptor(kind: 0, frame: frame, cornerRadius: FloatMath.max(radius, 0.0), cornerCurve: curve)
     }
 
     /// Constructs a circle shape descriptor inscribed in `frame` (normalized to its centered square bounds).
-    pub fun circle(_ frame: Rect) -> ShapeDescriptor {
+    pub static fun circle(_ frame: Rect) -> ShapeDescriptor {
         let d: f32 = FloatMath.min(frame.width, frame.height)
         let sq: Rect = Rect(
             x: frame.x + (frame.width - d) * 0.5,
@@ -83,19 +83,19 @@ pub struct ShapeDescriptor: Interpolatable, Sendable {
     }
 
     /// Constructs a capsule (pill) shape descriptor.
-    pub fun capsule(_ frame: Rect) -> ShapeDescriptor {
+    pub static fun capsule(_ frame: Rect) -> ShapeDescriptor {
         let r: f32 = FloatMath.min(frame.width, frame.height) * 0.5
         ShapeDescriptor(kind: 2, frame: frame, cornerRadius: r, cornerCurve: CornerCurve.circular())
     }
 
     /// Constructs a chamfered diamond / rhombus shape descriptor (`superellipse(1.0)`).
-    pub fun diamond(_ frame: Rect) -> ShapeDescriptor {
+    pub static fun diamond(_ frame: Rect) -> ShapeDescriptor {
         let r: f32 = FloatMath.min(frame.width, frame.height) * 0.5
         ShapeDescriptor(kind: 4, frame: frame, cornerRadius: r, cornerCurve: CornerCurve.chamfer())
     }
 
     /// Evaluates the exact signed distance at window point `(px, py)` (negative inside, positive outside).
-    pub fun signedDistance(self, px: f32, py: f32) -> f32 {
+    pub fun signedDistance(px: f32, py: f32) -> f32 {
         let hw: f32 = FloatMath.max(self.frame.width * 0.5, 0.001)
         let hh: f32 = FloatMath.max(self.frame.height * 0.5, 0.001)
         let lx: f32 = px - (self.frame.x + hw)
@@ -127,7 +127,7 @@ pub struct ShapeDescriptor: Interpolatable, Sendable {
     /// let mid: ShapeDescriptor = a.interpolated(to: b, progress: 0.5)
     /// mid.frame.width == 60.0 && mid.cornerRadius == 14.0
     /// ```
-    pub fun interpolated(self, to target: ShapeDescriptor, progress: f32) -> ShapeDescriptor {
+    pub fun interpolated(to target: ShapeDescriptor, progress: f32) -> ShapeDescriptor {
         let x: f32 = MorphMath.lerpUnclamped(self.frame.x, target.frame.x, progress)
         let y: f32 = MorphMath.lerpUnclamped(self.frame.y, target.frame.y, progress)
         let w: f32 = MorphMath.lerpPositive(self.frame.width, target.frame.width, progress, minValue: 0.0)
@@ -157,11 +157,11 @@ pub struct ShapeDescriptor: Interpolatable, Sendable {
 /// Liquid Glass container transition modes matching Apple `GlassEffectTransition` (macOS 26 / iOS 26).
 pub struct GlassTransitionMode: Sendable {
     /// No geometry morph; immediate identity swap (`0`).
-    pub fun identity() -> u32 { 0 }
+    pub static fun identity() -> u32 { 0 }
     /// Continuous SDF morph / liquid merge between matched shapes (`1`).
-    pub fun matchedGeometry() -> u32 { 1 }
+    pub static fun matchedGeometry() -> u32 { 1 }
     /// Materialize in place with soft scale + opacity settle (`2`).
-    pub fun materialize() -> u32 { 2 }
+    pub static fun materialize() -> u32 { 2 }
 }
 
 /// Shape-aware SDF transition evaluator supporting parameter morph, cross-family field blend,
@@ -206,7 +206,7 @@ pub struct ShapeMorph {
     }
 
     /// Advances the spring by `deltaTime` seconds and returns `true` while still animating (`false` => `0%` CPU).
-    pub fun step(mut self, deltaTime: f32) -> bool {
+    pub mutating fun step(deltaTime: f32) -> bool {
         if !self.active { return false }
         let _v: f32 = self.spring.step(deltaTime: deltaTime)
         if self.spring.isSettled(tolerance: 0.001) {
@@ -216,23 +216,23 @@ pub struct ShapeMorph {
     }
 
     /// Interrupts mid-flight toward `targetProgress` (`0.0` reverses, `1.0` completes) while preserving velocity.
-    pub fun interrupt(mut self, to targetProgress: f32) {
+    pub mutating fun interrupt(to targetProgress: f32) {
         self.spring.retarget(to: FloatMath.clamp(targetProgress, lower: 0.0, upper: 1.0))
         self.active = true
     }
 
     /// Returns current spring progress (`[0, 1]` when settled or reduced-motion; allows overshoot otherwise).
-    pub fun progress(self) -> f32 {
+    pub fun progress() -> f32 {
         let raw: f32 = self.active ? self.spring.value() : self.spring.target
         self.reducedMotion ? FloatMath.clamp(raw, lower: 0.0, upper: 1.0) : raw
     }
 
-    private fun isSquare(_ frame: Rect) -> bool {
+    private static fun isSquare(_ frame: Rect) -> bool {
         FloatMath.isApproximatelyEqual(frame.width, frame.height, tolerance: 0.5)
     }
 
     /// Returns `true` when `from` and `to` share an exact parametric SDF family & corner curve (no pop).
-    pub fun isSameFamily(self) -> bool {
+    pub fun isSameFamily() -> bool {
         if self.from.cornerCurve.mode != self.to.cornerCurve.mode { return false }
         if self.from.kind == 1 && !ShapeMorph.isSquare(self.from.frame) { return false }
         if self.to.kind == 1 && !ShapeMorph.isSquare(self.to.frame) { return false }
@@ -241,7 +241,7 @@ pub struct ShapeMorph {
     }
 
     /// Evaluates the morphed signed distance at window point `(px, py)` for the current spring state.
-    pub fun signedDistance(self, px: f32, py: f32) -> f32 {
+    pub fun signedDistance(px: f32, py: f32) -> f32 {
         let t: f32 = self.progress()
         if self.mode == 2 {
             let dA: f32 = self.from.signedDistance(px: px, py: py)

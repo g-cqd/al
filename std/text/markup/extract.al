@@ -15,13 +15,13 @@ use al.std.text.markup.tree
 
 /// Extracts clean, whitespace-normalized readable plain text from untrusted HTML5 documents.
 pub struct HTMLExtractor: Sendable {
-    private fun isHeadingTag(_ doc: MarkupDocument, _ s: u64) -> bool {
+    private static fun isHeadingTag(_ doc: MarkupDocument, _ s: u64) -> bool {
         doc.rangeEqualsLower(s, "h1") || doc.rangeEqualsLower(s, "h2")
             || doc.rangeEqualsLower(s, "h3") || doc.rangeEqualsLower(s, "h4")
             || doc.rangeEqualsLower(s, "h5") || doc.rangeEqualsLower(s, "h6")
     }
 
-    private fun isBlockTag(_ doc: MarkupDocument, _ s: u64) -> bool {
+    private static fun isBlockTag(_ doc: MarkupDocument, _ s: u64) -> bool {
         doc.rangeEqualsLower(s, "p") || doc.rangeEqualsLower(s, "div")
             || doc.rangeEqualsLower(s, "li") || doc.rangeEqualsLower(s, "br")
             || doc.rangeEqualsLower(s, "tr") || doc.rangeEqualsLower(s, "blockquote")
@@ -30,16 +30,16 @@ pub struct HTMLExtractor: Sendable {
             || HTMLExtractor.isHeadingTag(doc, s)
     }
 
-    private fun isSkippedTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
+    private static fun isSkippedTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
         HTMLRules.isDropSubtreeTag(doc, nameSlot) || doc.rangeEqualsLower(nameSlot, "head")
     }
 
-    private fun isASCIIWhitespace(_ b: u8) -> bool {
+    private static fun isASCIIWhitespace(_ b: u8) -> bool {
         b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D
     }
 
-    private fun appendCollapsedText(
-        _ doc: MarkupDocument, _ slot: u64, mut needSpace: bool, mut hasContent: bool, into out: MarkupBuffer
+    private static fun appendCollapsedText(
+        _ doc: MarkupDocument, _ slot: u64, needSpace: inout bool, hasContent: inout bool, into out: MarkupBuffer
     ) {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
@@ -55,34 +55,34 @@ pub struct HTMLExtractor: Sendable {
         }
     }
 
-    private fun emitNewlineIfNeeded(mut needSpace: bool, hasContent: bool, into out: MarkupBuffer) {
+    private static fun emitNewlineIfNeeded(needSpace: inout bool, hasContent: bool, into out: MarkupBuffer) {
         let n: u64 = out.byteCount()
         if hasContent && n > 0 && out.byte(at: n -% 1) != 0x0A { out.pushByte(0x0A) }
         needSpace = false
     }
 
-    private fun unwindBlocks(
-        _ stack: Span<u32>, mut top: usize, untilDepth: u32,
-        mut needSpace: bool, hasContent: bool, into out: MarkupBuffer
+    private static fun unwindBlocks(
+        _ stack: Span<u32>, top: inout usize, untilDepth: u32,
+        needSpace: inout bool, hasContent: bool, into out: MarkupBuffer
     ) {
         for _ in 0..256 {
             if top == 0 || top > 256 { break }
             let idx: usize = top - 1
             if stack[idx] < untilDepth { break }
             top = idx
-            HTMLExtractor.emitNewlineIfNeeded(mut needSpace, hasContent: hasContent, into: out)
+            HTMLExtractor.emitNewlineIfNeeded(inout needSpace, hasContent: hasContent, into: out)
         }
     }
 
-    private fun stepNode(
+    private static fun stepNode(
         _ doc: MarkupDocument, _ tree: MarkupTree, cur: u32,
-        mut blockStack: Span<u32>, mut blockTop: usize,
-        mut needSpace: bool, mut hasContent: bool, into out: MarkupBuffer
+        blockStack: inout Span<u32>, blockTop: inout usize,
+        needSpace: inout bool, hasContent: inout bool, into out: MarkupBuffer
     ) -> u32 {
         let k: u8 = tree.kind(cur)
         if k == MarkupNodeKind.text {
             HTMLExtractor.appendCollapsedText(
-                doc, doc.slot(tree.tokenSlot(cur)), mut needSpace, mut hasContent, into: out
+                doc, doc.slot(tree.tokenSlot(cur)), inout needSpace, inout hasContent, into: out
             )
             return tree.nextPreorder(after: cur, within: 0)
         }
@@ -92,7 +92,7 @@ pub struct HTMLExtractor: Sendable {
             return tree.nextAfterSubtree(skipping: cur, within: 0)
         }
         if HTMLExtractor.isBlockTag(doc, name) {
-            HTMLExtractor.emitNewlineIfNeeded(mut needSpace, hasContent: hasContent, into: out)
+            HTMLExtractor.emitNewlineIfNeeded(inout needSpace, hasContent: hasContent, into: out)
             if !HTMLRules.isVoidTag(doc, name) && blockTop < 256 {
                 blockStack[blockTop] = tree.depth(cur)
                 blockTop = blockTop +% 1
@@ -103,7 +103,7 @@ pub struct HTMLExtractor: Sendable {
 
     /// Extracts readable plain text from an already-parsed `MarkupDocument` into a linear `MarkupBuffer`.
     /// Fails closed (returns empty buffer) if output capacity overflows.
-    pub fun extractDocument(_ doc: MarkupDocument) -> MarkupBuffer {
+    pub static fun extractDocument(_ doc: MarkupDocument) -> MarkupBuffer {
         let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
         let cap: u64 = doc.sourceLength() +% (doc.scratchCount() as u64) +% 256
         let out: MarkupBuffer = MarkupBuffer.create(capacity: cap)
@@ -116,12 +116,12 @@ pub struct HTMLExtractor: Sendable {
         for _ in 0..1_048_576 {
             if cur == MarkupNodeID.none { break }
             HTMLExtractor.unwindBlocks(
-                blockStack, mut blockTop, untilDepth: tree.depth(cur),
-                mut needSpace, hasContent: hasContent, into: out
+                blockStack, inout blockTop, untilDepth: tree.depth(cur),
+                inout needSpace, hasContent: hasContent, into: out
             )
             cur = HTMLExtractor.stepNode(
-                doc, tree, cur: cur, mut blockStack, mut blockTop,
-                mut needSpace, mut hasContent, into: out
+                doc, tree, cur: cur, inout blockStack, inout blockTop,
+                inout needSpace, inout hasContent, into: out
             )
         }
         if out.didOverflow() { out.clear() }
@@ -135,7 +135,7 @@ pub struct HTMLExtractor: Sendable {
     /// let txt: MarkupBuffer = HTMLExtractor.extractText(raw)
     /// txt.containsLower("hi\na & b") && !txt.containsLower("skip") && !txt.containsLower("x()")
     /// ```
-    pub fun extractText(_ source: Str) -> MarkupBuffer {
+    pub static fun extractText(_ source: Str) -> MarkupBuffer {
         do {
             let doc: MarkupDocument = try MarkupParser.parseString(source, options: MarkupOptions.html())
             HTMLExtractor.extractDocument(doc)

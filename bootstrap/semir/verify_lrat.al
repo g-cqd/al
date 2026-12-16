@@ -16,7 +16,7 @@ use bootstrap.verify.rup_checker
 
 /// O(|P|) linear-time LRAT proof certificate checker integrated with `proven` `RupChecker` (`proven`).
 pub struct SemLratChecker {
-    private fun assignLit(mut assign: Span<u8>, mut trail: Span<u32>, mut trailLength: Span<u32>, _ lit: u32)
+    private static fun assignLit(assign: inout Span<u8>, trail: inout Span<u32>, trailLength: inout Span<u32>, _ lit: u32)
     spec {
         effects no_alloc, no_recursion
         requires trailLength.count >= 1
@@ -36,12 +36,12 @@ pub struct SemLratChecker {
     /// - `0`: unsatisfied / non-unit (invalid hint!)
     /// - `1`: all literals falsified (CONFLICT — lemma proven!)
     /// - `2`: exactly one unassigned literal -> propagates it to true on `assign`/`trail`
-    private fun checkHintClause(
+    private static fun checkHintClause(
         _ cnf: Span<u32>,
         offset: usize,
-        mut assign: Span<u8>,
-        mut trail: Span<u32>,
-        mut trailLength: Span<u32>
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        trailLength: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -64,13 +64,13 @@ pub struct SemLratChecker {
         }
         if undefCount == 0 { return 1 }
         if undefCount == 1 {
-            SemLratChecker.assignLit(mut assign, mut trail, mut trailLength, unitLit)
+            SemLratChecker.assignLit(inout assign, inout trail, inout trailLength, unitLit)
             return 2
         }
         0
     }
 
-    private fun unwindAssign(mut assign: Span<u8>, _ trail: Span<u32>, mut trailLength: Span<u32>, to mark: u32)
+    private static fun unwindAssign(assign: inout Span<u8>, _ trail: Span<u32>, trailLength: inout Span<u32>, to mark: u32)
     spec {
         effects no_alloc, no_recursion
         requires trailLength.count >= 1
@@ -88,14 +88,14 @@ pub struct SemLratChecker {
         trailLength[0] = mark
     }
 
-    private fun assumeNegatedLemma(
+    private static fun assumeNegatedLemma(
         _ proof: Span<u32>,
         proofLength: usize,
         from start: usize,
-        mut assign: Span<u8>,
-        mut trail: Span<u32>,
-        mut trailLength: Span<u32>,
-        mut outInfo: Span<u32>
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        trailLength: inout Span<u32>,
+        outInfo: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -111,7 +111,7 @@ pub struct SemLratChecker {
             if RupChecker.literalValue(assign, nl) == 2 {
                 trivial = 1
             } else {
-                SemLratChecker.assignLit(mut assign, mut trail, mut trailLength, nl)
+                SemLratChecker.assignLit(inout assign, inout trail, inout trailLength, nl)
             }
             litCount = litCount +% 1
             pi = pi + 1
@@ -121,13 +121,13 @@ pub struct SemLratChecker {
         pi >= start && pi <= proofLength ? pi : proofLength
     }
 
-    private fun evalHintByCid(
+    private static fun evalHintByCid(
         _ cnf: Span<u32>,
         _ clauseOffsets: Span<u32>,
         cid: usize,
-        mut assign: Span<u8>,
-        mut trail: Span<u32>,
-        mut trailLength: Span<u32>
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        trailLength: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -137,19 +137,19 @@ pub struct SemLratChecker {
         if cid >= clauseOffsets.count { return 0 }
         let off: u32 = clauseOffsets[cid]
         if off == 0xFFFF_FFFF || (off as usize) >= cnf.count { return 0 }
-        SemLratChecker.checkHintClause(cnf, offset: off as usize, mut assign, mut trail, mut trailLength)
+        SemLratChecker.checkHintClause(cnf, offset: off as usize, inout assign, inout trail, inout trailLength)
     }
 
-    private fun replayHints(
+    private static fun replayHints(
         _ cnf: Span<u32>,
         _ clauseOffsets: Span<u32>,
         _ proof: Span<u32>,
         proofLength: usize,
         from hintStart: usize,
-        mut assign: Span<u8>,
-        mut trail: Span<u32>,
-        mut trailLength: Span<u32>,
-        mut outConflict: Span<u32>
+        assign: inout Span<u8>,
+        trail: inout Span<u32>,
+        trailLength: inout Span<u32>,
+        outConflict: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -165,7 +165,7 @@ pub struct SemLratChecker {
             pi = pi + 1
             if conflict == 0 {
                 let r: u32 = SemLratChecker.evalHintByCid(
-                    cnf, clauseOffsets, cid: cid, mut assign, mut trail, mut trailLength
+                    cnf, clauseOffsets, cid: cid, inout assign, inout trail, inout trailLength
                 )
                 if r == 1 { conflict = 1 }
                 else if r == 0 {
@@ -178,9 +178,9 @@ pub struct SemLratChecker {
         pi >= hintStart && pi <= proofLength ? pi : proofLength
     }
 
-    private fun appendDerivedClause(
-        mut cnf: Span<u32>,
-        mut clauseOffsets: Span<u32>,
+    private static fun appendDerivedClause(
+        cnf: inout Span<u32>,
+        clauseOffsets: inout Span<u32>,
         cnfCursor: usize,
         newCid: usize,
         _ proof: Span<u32>,
@@ -211,10 +211,10 @@ pub struct SemLratChecker {
 
     /// Verifies an LRAT UNSAT proof certificate in strictly linear O(|proof|) time.
     /// Returns `true` iff every step's explicit hint chain reaches conflict and derives `⊥`.
-    pub fun verifyLratProof(
-        mut cnf: Span<u32>,
+    pub static fun verifyLratProof(
+        cnf: inout Span<u32>,
         origCnfLength: usize,
-        mut clauseOffsets: Span<u32>,
+        clauseOffsets: inout Span<u32>,
         _ proof: Span<u32>,
         proofLength: usize,
         numVariables: usize
@@ -240,18 +240,18 @@ pub struct SemLratChecker {
             let litStart: usize = pi
             let mark: u32 = trailLength[0]
             let litEnd: usize = SemLratChecker.assumeNegatedLemma(
-                proof, proofLength: proofLength, from: litStart, mut assign, mut trail, mut trailLength, mut litInfo
+                proof, proofLength: proofLength, from: litStart, inout assign, inout trail, inout trailLength, inout litInfo
             )
             let hintStart: usize = litEnd < proofLength ? (litEnd + 1) : proofLength
             let hintEnd: usize = SemLratChecker.replayHints(
                 cnf, clauseOffsets, proof, proofLength: proofLength, from: hintStart,
-                mut assign, mut trail, mut trailLength, mut conflictOut
+                inout assign, inout trail, inout trailLength, inout conflictOut
             )
-            SemLratChecker.unwindAssign(mut assign, trail, mut trailLength, to: mark)
+            SemLratChecker.unwindAssign(inout assign, trail, inout trailLength, to: mark)
             if litInfo[1] == 0 && conflictOut[0] == 0 { return false }
             if litInfo[0] == 0 { return true }
             cnfCur = SemLratChecker.appendDerivedClause(
-                mut cnf, mut clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
+                inout cnf, inout clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
             )
             pi = hintEnd < proofLength ? (hintEnd + 1) : proofLength
         }

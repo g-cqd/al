@@ -37,7 +37,7 @@ private fun gaugesRow(theme: UITheme, cpuAnim: f32, gpuAnim: f32, memAnim: f32) 
     }.frame(height: 142.0)
 }
 
-private fun studioHeader(theme: UITheme, darkMode: bool, mut showPalette: bool) {
+private fun studioHeader(theme: UITheme, darkMode: bool, showPalette: inout bool) {
     Toolbar("al Command Studio", subtitle: "Spring-animated SDF gauges, multiline SF Pro & Cmd+K", theme: theme) {
         SecondaryButton("Cmd+K Palette", theme: theme, size: 13.0) { showPalette = true }
             .padding(0.0)
@@ -48,9 +48,9 @@ private fun studioHeader(theme: UITheme, darkMode: bool, mut showPalette: bool) 
 
 private fun presetBar(
     theme: UITheme,
-    mut preset: i32,
+    preset: inout i32,
     history: UndoHistory,
-    mut toastOn: bool
+    toastOn: inout bool
 ) {
     HStack(spacing: 8.0, alignment: .center) {
         Chip("Balanced", selected: preset == 0, tint: theme.accent, theme: theme) {
@@ -143,19 +143,19 @@ private fun detailSection(
     theme: UITheme,
     viewMode: i32,
     gpuVal: f32,
-    mut expanded: bool,
-    mut darkMode: bool
+    expanded: inout bool,
+    darkMode: inout bool
 ) {
     if viewMode == 0 {
         cornerCurveShowcase(theme: theme)
-        DisclosureGroup("Architecture Notes (Multiline Word-Wrap)", mut expanded, theme: theme) {
+        DisclosureGroup("Architecture Notes (Multiline Word-Wrap)", inout expanded, theme: theme) {
             architectureNotes(theme: theme)
         }
     } else if viewMode == 1 {
         Section("SUBSYSTEM BUDGETS", theme: theme) {
             MetricBar("Layout + Paint", fraction: 0.18, detail: "0.09 ms", tint: theme.success, theme: theme)
             MetricBar("Metal Draw", fraction: gpuVal, detail: "1 instanced call", tint: theme.accent, theme: theme)
-            Toggle("Dark Appearance", mut darkMode, theme: theme)
+            Toggle("Dark Appearance", inout darkMode, theme: theme)
         }
     } else {
         CodeBlock(
@@ -172,9 +172,9 @@ private fun paletteOverlay(
     theme: UITheme,
     cmdQuery: TextBuffer,
     history: UndoHistory,
-    mut darkMode: bool,
-    mut preset: i32,
-    mut showPalette: bool
+    darkMode: inout bool,
+    preset: inout i32,
+    showPalette: inout bool
 ) {
     CommandPalette(isPresented: showPalette, query: cmdQuery, theme: theme, onDismiss: { showPalette = false }) {
         if cmdQuery.matchesText("Toggle Dark / Light Appearance") {
@@ -204,9 +204,9 @@ private fun handleStudioKey(
     code: u32,
     mods: u32,
     history: UndoHistory,
-    mut preset: i32,
-    mut showPalette: bool,
-    mut toastOn: bool
+    preset: inout i32,
+    showPalette: inout bool,
+    toastOn: inout bool
 ) -> bool {
     let cmd: bool = (mods & 0x10_0000) != 0
     let shift: bool = (mods & 0x2_0000) != 0
@@ -252,7 +252,7 @@ spec { effects io<window> } {
         onKey: { code, mods in
             handleStudioKey(
                 code: code as u32, mods: mods as u32, history: history,
-                mut preset, mut showPalette, mut toastOn
+                inout preset, inout showPalette, inout toastOn
             )
         },
         onTick: { _dt in animator.step(deltaTime: 0.016) }
@@ -263,12 +263,12 @@ spec { effects io<window> } {
         let memVal: f32 = animator.animate(key: 3, target: preset == 0 ? 0.38 : (preset == 1 ? 0.74 : 0.18))
         ZStack {
             VStack(spacing: 0.0) {
-                studioHeader(theme: theme, darkMode: darkMode, mut showPalette)
+                studioHeader(theme: theme, darkMode: darkMode, inout showPalette)
                 VStack(spacing: 12.0) {
-                    presetBar(theme: theme, mut preset, history: history, mut toastOn)
+                    presetBar(theme: theme, inout preset, history: history, inout toastOn)
                     gaugesRow(theme: theme, cpuAnim: cpuVal, gpuAnim: gpuVal, memAnim: memVal)
-                    SegmentedPicker("Overview", "Pipeline", "Code", mut viewMode, theme: theme)
-                    detailSection(theme: theme, viewMode: viewMode, gpuVal: gpuVal, mut expanded, mut darkMode)
+                    SegmentedPicker("Overview", "Pipeline", "Code", inout viewMode, theme: theme)
+                    detailSection(theme: theme, viewMode: viewMode, gpuVal: gpuVal, inout expanded, inout darkMode)
                     Spacer()
                 }.padding(16.0).flex(1.0)
             }.gradientBackground(top: theme.canvasTop, bottom: theme.canvasBottom)
@@ -277,7 +277,7 @@ spec { effects io<window> } {
             }
             paletteOverlay(
                 theme: theme, cmdQuery: cmdQuery, history: history,
-                mut darkMode, mut preset, mut showPalette
+                inout darkMode, inout preset, inout showPalette
             )
         }
     }

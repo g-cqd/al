@@ -16,7 +16,7 @@ use al.std.ui.dsl.view
 
 /// Pure macOS virtual keycode-to-ASCII translation table (`0` = non-printable).
 struct MacKeyMap {
-    fun ascii(keyCode: u32, shift: bool) -> u8 {
+    static fun ascii(keyCode: u32, shift: bool) -> u8 {
         let lower: Span<u8> = [
             97, 115, 100, 102, 104, 103, 122, 120, 99, 118, 0, 98, 113, 119, 101, 114,
             121, 116, 49, 50, 51, 52, 54, 53, 61, 57, 55, 45, 56, 48, 93, 111,
@@ -52,26 +52,26 @@ pub linear struct TextBuffer {
     }
 
     /// Releases backing storage cleanly (`defer { buf.release() }`).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.storage != 0 { unsafe { UnsafeRawBuffer.free(self.storage) } }
         if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Current text length in bytes.
-    pub fun length(self) -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
+    pub fun length() -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
 
     /// Current caret byte offset (`0..length()`).
-    pub fun caret(self) -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) } }
+    pub fun caret() -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) } }
 
     /// Clears all text and resets caret to `0`.
-    pub fun clear(self) {
+    pub fun clear() {
         if self.meta == 0 { return }
         unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) }
         unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0) }
     }
 
     /// Replaces the buffer contents with static string `text` and moves caret to end.
-    pub fun setText(self, _ text: Str) {
+    pub fun setText(_ text: Str) {
         if self.storage == 0 || self.meta == 0 { return }
         var n: u32 = 0
         let lim: usize = self.capacity as usize
@@ -86,7 +86,7 @@ pub linear struct TextBuffer {
     }
 
     /// Inserts a printable byte at the current caret position (no-op if full).
-    pub fun insertByte(self, _ byte: u8) -> bool {
+    pub fun insertByte(_ byte: u8) -> bool {
         if self.storage == 0 || self.meta == 0 { return false }
         let len: u32 = self.length()
         if len >= self.capacity || len >= 4096 { return false }
@@ -103,7 +103,7 @@ pub linear struct TextBuffer {
     }
 
     /// Deletes one byte immediately before the caret (Backspace).
-    pub fun backspace(self) -> bool {
+    pub fun backspace() -> bool {
         if self.storage == 0 || self.meta == 0 { return false }
         let len: u32 = self.length()
         let pos: u32 = self.caret() <= len ? self.caret() : len
@@ -120,7 +120,7 @@ pub linear struct TextBuffer {
     }
 
     /// Moves caret one byte left/right (`delta = -1` or `+1`) clamped to `[0, length()]`.
-    pub fun moveCaret(self, delta: i32) {
+    pub fun moveCaret(delta: i32) {
         if self.meta == 0 { return }
         let len: u32 = self.length()
         let cur: u32 = self.caret() <= len ? self.caret() : len
@@ -131,7 +131,7 @@ pub linear struct TextBuffer {
     }
 
     /// Applies one macOS virtual keystroke (`keyCode`, `modifiers`) and returns `true` if handled.
-    pub fun handleMacKey(self, keyCode: u32, modifiers: u32) -> bool {
+    pub fun handleMacKey(keyCode: u32, modifiers: u32) -> bool {
         let cmd: bool = (modifiers & 0x10_0000) != 0
         let shift: bool = (modifiers & 0x2_0000) != 0
         if cmd && keyCode == 51 {
@@ -161,7 +161,7 @@ pub linear struct TextBuffer {
     }
 
     /// Copies buffer contents into `out` (with optional `|` caret bar inserted when `showCaret` is true).
-    pub fun renderBytes(self, mut out: Span<u8>, showCaret: bool) -> usize {
+    pub fun renderBytes(out: inout Span<u8>, showCaret: bool) -> usize {
         if self.storage == 0 || out.count == 0 { return 0 }
         let len: u32 = self.length()
         let pos: u32 = self.caret() <= len ? self.caret() : len
@@ -182,9 +182,9 @@ pub linear struct TextBuffer {
         dst
     }
 
-    private fun asciiLower(_ b: u8) -> u8 { b >= 65 && b <= 90 ? (b + 32) : b }
+    private static fun asciiLower(_ b: u8) -> u8 { b >= 65 && b <= 90 ? (b + 32) : b }
 
-    private fun matchAt(self, start: usize, _ needle: Str, nLen: usize) -> bool
+    private fun matchAt(start: usize, _ needle: Str, nLen: usize) -> bool
     spec { effects unsafe } {
         for k in 0..nLen {
             let hb: u8 = TextBuffer.asciiLower(UnsafeRawBuffer.load<u8>(self.storage, at: (start +% k) as u64))
@@ -195,7 +195,7 @@ pub linear struct TextBuffer {
     }
 
     /// Returns `true` if `needle` (`Str`) is a case-insensitive ASCII substring of this buffer.
-    pub fun containsInsensitive(self, _ needle: Str) -> bool {
+    pub fun containsInsensitive(_ needle: Str) -> bool {
         if self.storage == 0 { return false }
         let hayLen: usize = self.length() as usize
         var nLen: usize = 0
@@ -212,7 +212,7 @@ pub linear struct TextBuffer {
         false
     }
 
-    private fun matchQueryAt(self, _ hay: Str, start: usize, qLen: usize) -> bool
+    private fun matchQueryAt(_ hay: Str, start: usize, qLen: usize) -> bool
     spec { effects unsafe } {
         for k in 0..qLen {
             let hb: u8 = TextBuffer.asciiLower(UnsafeRawBuffer.stringByte(hay, at: (start +% k) as u64))
@@ -223,7 +223,7 @@ pub linear struct TextBuffer {
     }
 
     /// Returns `true` if this buffer's current text matches `haystack` (case-insensitive substring).
-    pub fun matchesText(self, _ haystack: Str) -> bool {
+    pub fun matchesText(_ haystack: Str) -> bool {
         let qLen: usize = self.length() as usize
         if qLen == 0 { return true }
         if self.storage == 0 { return false }
@@ -264,7 +264,7 @@ pub fun TextField(
     }
     let hasText: bool = buffer.length() > 0
     var viewBuf = Span<u8>(capacity: 260)
-    let count: usize = buffer.renderBytes(mut viewBuf, showCaret: focused)
+    let count: usize = buffer.renderBytes(inout viewBuf, showCaret: focused)
     let ring: u32 = focused ? theme.accent : theme.cardBorder
     let ringW: f32 = focused ? 2.0 : 1.0
     ZStack {

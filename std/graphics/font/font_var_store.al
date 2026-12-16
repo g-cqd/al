@@ -7,17 +7,17 @@ use al.std.graphics.font.sfnt_tables
 /// Low-level OpenType `ItemVariationStore` (`IVS`) and `DeltaSetIndexMap` binary evaluator.
 pub struct ItemVarStore: Sendable {
     /// Overflow-free range check (`[offset, offset + count) <= length`).
-    pub fun inRange(_ offset: u64, _ count: u64, _ length: u64) -> bool
+    pub static fun inRange(_ offset: u64, _ count: u64, _ length: u64) -> bool
     spec { ensures result == (offset <= length && count <= length -% offset) } {
         offset <= length && count <= length -% offset
     }
 
     /// Reads a signed OpenType `F2DOT14` value as `f32`.
-    pub fun readF2Dot14(_ buf: u64, _ len: u64, _ off: u64) -> f32
+    pub static fun readF2Dot14(_ buf: u64, _ len: u64, _ off: u64) -> f32
     spec { effects unsafe } { (BigEndian.readI16(buf, len, off) as f32) / 16384.0 }
 
     /// Reads a signed OpenType `Fixed 16.16` value as `f32`.
-    pub fun readFixed1616(_ buf: u64, _ len: u64, _ off: u64) -> f32
+    pub static fun readFixed1616(_ buf: u64, _ len: u64, _ off: u64) -> f32
     spec { effects unsafe } {
         if !BigEndian.fits(off, 4, len) { return 0.0 }
         let raw: u32 = BigEndian.readU32(buf, len, off)
@@ -25,7 +25,7 @@ pub struct ItemVarStore: Sendable {
         (s as f32) / 65536.0
     }
 
-    private fun axisWeight(startC: f32, peakC: f32, endC: f32, v: f32) -> f32 {
+    private static fun axisWeight(startC: f32, peakC: f32, endC: f32, v: f32) -> f32 {
         let sv: f32 = FloatMath.sanitize(v, fallback: 0.0)
         if peakC == 0.0 || sv == peakC { return 1.0 }
         if startC > peakC || peakC > endC { return 1.0 }
@@ -35,7 +35,7 @@ pub struct ItemVarStore: Sendable {
     }
 
     /// Computes the scalar weight of variation region `regIdx` at normalized `coords`.
-    pub fun regionScalar(
+    pub static fun regionScalar(
         _ buf: u64, _ len: u64, regBase: u64, regAxisCnt: u32, regIdx: u32, coords: Span<f32>, coordCount: u32
     ) -> f32
     spec { effects unsafe } {
@@ -58,7 +58,7 @@ pub struct ItemVarStore: Sendable {
         scalar
     }
 
-    private fun readItemDelta(_ buf: u64, _ len: u64, cur: u64, isWord: bool, longWords: bool) -> i32
+    private static fun readItemDelta(_ buf: u64, _ len: u64, cur: u64, isWord: bool, longWords: bool) -> i32
     spec { effects unsafe } {
         if isWord && longWords {
             let u: u32 = BigEndian.readU32(buf, len, cur)
@@ -69,7 +69,7 @@ pub struct ItemVarStore: Sendable {
         b >= 128 ? ((b as i32) - 256) : (b as i32)
     }
 
-    private fun readDeltaRow(
+    private static fun readDeltaRow(
         _ buf: u64, _ len: u64, regListOff: u64, regAxisAndCnt: u64,
         regIdxTable: u64, deltaBase: u64, countsAndLong: u64, coords: Span<f32>, coordCount: u32
     ) -> f32
@@ -97,7 +97,7 @@ pub struct ItemVarStore: Sendable {
         total
     }
 
-    private fun evalSubtable(
+    private static fun evalSubtable(
         _ buf: u64, _ len: u64, regListOff: u64, subOff: u64, innerIdx: u32,
         coords: Span<f32>, coordCount: u32
     ) -> f32
@@ -129,7 +129,7 @@ pub struct ItemVarStore: Sendable {
     }
 
     /// Evaluates `ItemVariationStore` delta at `(outerIdx, innerIdx)` for normalized `coords`.
-    pub fun evalDelta(
+    pub static fun evalDelta(
         _ buf: u64, _ len: u64, ivsOff: u64, outerIdx: u32, innerIdx: u32, coords: Span<f32>, coordCount: u32
     ) -> f32
     spec { effects unsafe } {
@@ -149,7 +149,7 @@ pub struct ItemVarStore: Sendable {
     }
 
     /// Decodes an OpenType `DeltaSetIndexMap` entry into `(outer << 32) | inner`.
-    pub fun mapDeltaIndex(_ buf: u64, _ len: u64, mapOff: u64, glyphID: u32) -> u64
+    pub static fun mapDeltaIndex(_ buf: u64, _ len: u64, mapOff: u64, glyphID: u32) -> u64
     spec { effects unsafe } {
         if mapOff == 0 || !BigEndian.fits(mapOff, 4, len) { return glyphID as u64 }
         let fmt: u32 = BigEndian.readU8(buf, len, mapOff)

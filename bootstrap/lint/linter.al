@@ -11,35 +11,35 @@ use bootstrap.checker.check
 /// max parameter count (12), max cyclomatic complexity (12), `lowerCamelCase`, and forbids redundant `effects total`.
 pub struct SelfHostLinter {
     /// Maximum lines permitted in a single `.al` source file.
-    pub fun maximumFileLines() -> usize
+    pub static fun maximumFileLines() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 350
     } { 350 }
 
     /// Maximum lines permitted in a single function body.
-    pub fun maxFunctionLines() -> usize
+    pub static fun maxFunctionLines() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 80
     } { 80 }
 
     /// Maximum parameter count permitted in a single function declaration.
-    pub fun maximumParameters() -> usize
+    pub static fun maximumParameters() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 12
     } { 12 }
 
     /// Maximum cyclomatic complexity permitted in a single function body.
-    pub fun maxComplexity() -> usize
+    pub static fun maxComplexity() -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result == 12
     } { 12 }
 
     /// Returns `true` when `kind` increments cyclomatic complexity (`if`, `for`, `?`, `&&`, `||`).
-    pub fun isBranchToken(_ kind: u8) -> bool
+    pub static fun isBranchToken(_ kind: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (kind == 14 || kind == 16 || kind == 44 || kind == 66 || kind == 68)
@@ -48,7 +48,7 @@ pub struct SelfHostLinter {
     }
 
     /// Returns `true` for opening delimiters `(`, `[`, `<`.
-    pub fun isOpenDelimiter(_ kind: u8) -> bool
+    pub static fun isOpenDelimiter(_ kind: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (kind == 35 || kind == 37 || kind == 45)
@@ -57,7 +57,7 @@ pub struct SelfHostLinter {
     }
 
     /// Returns `true` for closing delimiters `)`, `]`, `>`.
-    pub fun isCloseDelimiter(_ kind: u8) -> bool
+    pub static fun isCloseDelimiter(_ kind: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (kind == 36 || kind == 38 || kind == 46)
@@ -66,7 +66,7 @@ pub struct SelfHostLinter {
     }
 
     /// Counts newlines in `src[from..to)` (`1 + newline count` for non-empty ranges).
-    pub fun countLinesIn(_ src: Span<u8>, from start: usize, to end: usize) -> usize
+    pub static fun countLinesIn(_ src: Span<u8>, from start: usize, to end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
@@ -80,7 +80,7 @@ pub struct SelfHostLinter {
         lines
     }
 
-    private fun isTrailingComma(_ tokens: Span<u64>, at i: usize, end: usize) -> bool
+    private static fun isTrailingComma(_ tokens: Span<u64>, at i: usize, end: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires tokens.count <= 1_000_000_000 && end <= tokens.count && i < end
@@ -89,7 +89,7 @@ pub struct SelfHostLinter {
     }
 
     /// Counts comma-separated parameters inside `( ... )` starting at `lparenIndex`.
-    pub fun countParameters(_ tokens: Span<u64>, at lparenIndex: usize) -> usize
+    pub static fun countParameters(_ tokens: Span<u64>, at lparenIndex: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires tokens.count <= 1_000_000_000 && lparenIndex <= tokens.count
@@ -111,7 +111,7 @@ pub struct SelfHostLinter {
     }
 
     /// Computes cyclomatic complexity (`1 + branch tokens`) across token range `[start, end)`.
-    pub fun measureComplexity(_ tokens: Span<u64>, from start: usize, to end: usize) -> usize
+    pub static fun measureComplexity(_ tokens: Span<u64>, from start: usize, to end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires tokens.count <= 1_000_000_000 && start <= end
@@ -126,7 +126,7 @@ pub struct SelfHostLinter {
     }
 
     /// Checks whether a `spec { ... }` block declares redundant `effects total`.
-    pub fun hasRedundantTotal(_ src: Span<u8>, _ tokens: Span<u64>, at bracePosition: usize) -> bool
+    pub static fun hasRedundantTotal(_ src: Span<u8>, _ tokens: Span<u64>, at bracePosition: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && bracePosition < tokens.count
@@ -143,7 +143,7 @@ pub struct SelfHostLinter {
         false
     }
 
-    private fun auditBodyWith(
+    private static fun auditBodyWith(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at bracePosition: usize,
@@ -171,7 +171,7 @@ pub struct SelfHostLinter {
         mask
     }
 
-    private fun skipSpecBlock(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize) -> usize
+    private static fun skipSpecBlock(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && pos <= tokens.count
@@ -184,7 +184,7 @@ pub struct SelfHostLinter {
         pos
     }
 
-    private fun checkSpecRedundantTotal(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize, checkTotal: bool) -> u64
+    private static fun checkSpecRedundantTotal(_ src: Span<u8>, _ tokens: Span<u64>, at pos: usize, checkTotal: bool) -> u64
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && pos <= tokens.count
@@ -198,7 +198,7 @@ pub struct SelfHostLinter {
 
     /// Audits one `fun` declaration with configurable thresholds; returns violation bitmask:
     /// `2` = redundant_total, `4` = parameter_count, `8` = function_length, `16` = cyclomatic_complexity.
-    pub fun auditFunctionWith(
+    pub static fun auditFunctionWith(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         at funPosition: usize,
@@ -227,7 +227,7 @@ pub struct SelfHostLinter {
         mask | SelfHostLinter.auditBodyWith(src, tokens, at: bodyPos, maximumFunctionLines: maximumFunctionLines, maximumComplexity: maximumComplexity)
     }
 
-    private fun startsWith3(_ src: Span<u8>, at off: usize, length: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> bool
+    private static fun startsWith3(_ src: Span<u8>, at off: usize, length: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && off <= src.count && length <= src.count - off
@@ -235,7 +235,7 @@ pub struct SelfHostLinter {
         length >= 3 && src[off] == b0 && src[off + 1] == b1 && src[off + 2] == b2
     }
 
-    private fun isExemptPrefix(_ src: Span<u8>, at off: usize, length: usize) -> bool
+    private static fun isExemptPrefix(_ src: Span<u8>, at off: usize, length: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && off < src.count && length >= 1 && length <= src.count - off
@@ -248,7 +248,7 @@ pub struct SelfHostLinter {
 
     /// Returns `true` when identifier token `token` uses `snake_case` (internal `_`),
     /// exempting `_`-prefixed discards, `al_*`/`al1_*` C-ABI exports, and `op_*` operator hooks.
-    pub fun isSnakeCaseIdentifier(_ src: Span<u8>, _ token: u64) -> bool
+    pub static fun isSnakeCaseIdentifier(_ src: Span<u8>, _ token: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
@@ -265,7 +265,7 @@ pub struct SelfHostLinter {
     }
 
     /// Checks whether a declaration keyword at `index` (`fun`/`let`/`var`/`case`) introduces a `snake_case` name.
-    private fun hasSnakeCaseDecl(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
+    private static fun hasSnakeCaseDecl(_ src: Span<u8>, _ tokens: Span<u64>, at index: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && index < tokens.count
@@ -280,7 +280,7 @@ pub struct SelfHostLinter {
     }
 
     /// Lints an entire `.al` module with explicit limits; returns `0` if clean or violation bitmask (`1|2|4|8|16|32`).
-    pub fun lintModuleWith(
+    pub static fun lintModuleWith(
         _ src: Span<u8>,
         _ tokens: Span<u64>,
         maximumFileLines: usize,
@@ -312,7 +312,7 @@ pub struct SelfHostLinter {
     }
 
     /// Lints an entire `.al` module with default thresholds; returns `0` if clean or violation bitmask (`1|2|4|8|16|32`).
-    pub fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
+    pub static fun lintModule(_ src: Span<u8>, _ tokens: Span<u64>) -> u64
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000

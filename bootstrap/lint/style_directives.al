@@ -26,13 +26,13 @@ use bootstrap.lint.format_helpers
 /// Pure-`al` unified `// style:...` directive parser (`AlStyleDirectives`) shared by `AlFormatter` and `AlStyleLinter`.
 pub struct AlStyleDirectives {
     /// Returns the bitmask for a rule code (`0` = format, `1..15` = lint rule codes, `17` = missing_doc_comment).
-    pub fun ruleBit(_ code: u32) -> u32
+    pub static fun ruleBit(_ code: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if code == 17 { return 1 << 17 }
         code < 16 ? (1 << code) : 0
     }
 
-    private fun startsWithLit(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun startsWithLit(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -43,7 +43,7 @@ pub struct AlStyleDirectives {
         true
     }
 
-    private fun wordEquals(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun wordEquals(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -53,7 +53,7 @@ pub struct AlStyleDirectives {
         true
     }
 
-    private fun scanRuleTokenEnd(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    private static fun scanRuleTokenEnd(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -66,7 +66,7 @@ pub struct AlStyleDirectives {
         i
     }
 
-    private fun matchRuleBitLow(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
+    private static fun matchRuleBitLow(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -83,7 +83,7 @@ pub struct AlStyleDirectives {
         0
     }
 
-    private fun findReasonSplit(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    private static fun findReasonSplit(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -99,7 +99,7 @@ pub struct AlStyleDirectives {
         hi
     }
 
-    private fun hasNonEmptyReason(_ src: Span<u8>, from dashAt: usize, to hi: usize) -> bool
+    private static fun hasNonEmptyReason(_ src: Span<u8>, from dashAt: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && dashAt <= hi && hi <= src.count
@@ -109,7 +109,7 @@ pub struct AlStyleDirectives {
         s < hi
     }
 
-    private fun matchRuleBitHigh(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
+    private static fun matchRuleBitHigh(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -127,7 +127,7 @@ pub struct AlStyleDirectives {
         0
     }
 
-    private fun applyRuleBit(_ bit: u32, mut acc: Span<u32>)
+    private static fun applyRuleBit(_ bit: u32, acc: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires acc.count >= 3
@@ -145,7 +145,7 @@ pub struct AlStyleDirectives {
     /// - Empty list -> `0xFFFF` (`all`: format + all lint rules).
     /// - `lint` followed by specific rules narrows to those specific rules (plus `format` if also listed).
     /// - Unknown/typo tokens FAIL CLOSED (do not widen to `all`!).
-    pub fun parseRuleMask(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
+    pub static fun parseRuleMask(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -165,7 +165,7 @@ pub struct AlStyleDirectives {
                 let low: u32 = AlStyleDirectives.matchRuleBitLow(src, from: i, to: endW)
                 let bit: u32 = low != 0 ? low : AlStyleDirectives.matchRuleBitHigh(src, from: i, to: endW)
                 if bit == 0 { return 0 }
-                AlStyleDirectives.applyRuleBit(bit, mut acc)
+                AlStyleDirectives.applyRuleBit(bit, inout acc)
                 i = endW
             }
         }
@@ -174,13 +174,13 @@ pub struct AlStyleDirectives {
         acc[0] | effLint
     }
 
-    private fun packDirective(action: u32, mask: u32, hasReason: bool) -> u64
+    private static fun packDirective(action: u32, mask: u32, hasReason: bool) -> u64
     spec { effects no_alloc, no_recursion } {
         let rBit: u64 = hasReason ? (1 << 40) : 0
         mask == 0 ? 0 : (((action as u64) << 32) | rBit | (mask as u64))
     }
 
-    private fun isSepOrEnd(_ src: Span<u8>, at idx: usize, to hi: usize) -> bool
+    private static fun isSepOrEnd(_ src: Span<u8>, at idx: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && idx <= hi && hi <= src.count
@@ -188,7 +188,7 @@ pub struct AlStyleDirectives {
         idx >= hi || FormatHelpers.isHorizSpace(src[idx]) || src[idx] == 58 || src[idx] == 44
     }
 
-    private fun matchScopeAt(_ src: Span<u8>, at lo: usize, to hi: usize, verb: u32) -> u32
+    private static fun matchScopeAt(_ src: Span<u8>, at lo: usize, to hi: usize, verb: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -201,7 +201,7 @@ pub struct AlStyleDirectives {
     }
 
     /// Parses optional `:this` | `:next` | `:file` scope after `<action>` (`verb`: `1=ignore`, `2=disable`, `3=enable`).
-    private fun parseScopeAndRules(_ src: Span<u8>, from lo: usize, to hi: usize, verb: u32, isTrailing: bool) -> u64
+    private static fun parseScopeAndRules(_ src: Span<u8>, from lo: usize, to hi: usize, verb: u32, isTrailing: bool) -> u64
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -222,7 +222,7 @@ pub struct AlStyleDirectives {
     }
 
     /// Parses `// style:<ignore|disable|enable>[:this|:next|:file] [lint|format]? [rules...]` in `src[cmtAt..hi)`.
-    pub fun parseComment(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool) -> u64
+    pub static fun parseComment(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool) -> u64
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
@@ -245,7 +245,7 @@ pub struct AlStyleDirectives {
 
     /// Applies packed directive to `st[offset]` (`activeMask`) and `st[offset+1]` (`nextDis | (nextEn << 24)`),
     /// returning the effective disable bitmask (24-bit) for the current line.
-    pub fun stepLineDirectivesAt(_ packed: u64, mut st: Span<usize>, offset: usize) -> u32
+    pub static fun stepLineDirectivesAt(_ packed: u64, st: inout Span<usize>, offset: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires offset <= 64 && offset + 2 <= st.count
@@ -272,7 +272,7 @@ pub struct AlStyleDirectives {
     /// Parses and applies any `// style:...` directive in `src[cmtAt..hi)` directly to `st[offset..offset+2)`,
     /// returning the effective disable bitmask (bits 0..17, excluding bit 16) plus bit 16 (`0x1_0000`) when a
     /// directive lacks a `-- <reason>` explanation (enforced in `--strict` mode).
-    pub fun parseAndStep(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool, mut st: Span<usize>, offset: usize) -> u32
+    pub static fun parseAndStep(_ src: Span<u8>, from cmtAt: usize, to hi: usize, isTrailing: bool, st: inout Span<usize>, offset: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count && offset <= 64 && offset + 2 <= st.count
@@ -282,6 +282,6 @@ pub struct AlStyleDirectives {
         let action: u32 = ((packed >> 32) & 0xFF) as u32
         let hasReason: bool = ((packed >> 40) & 1) != 0
         let missingReason: u32 = (action == 1 || action == 3 || action == 4 || action == 5) && !hasReason ? 0x1_0000 : 0
-        (AlStyleDirectives.stepLineDirectivesAt(packed, mut st, offset: offset) & 0x2_FFFF) | missingReason
+        (AlStyleDirectives.stepLineDirectivesAt(packed, inout st, offset: offset) & 0x2_FFFF) | missingReason
     }
 }

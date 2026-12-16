@@ -8,7 +8,7 @@ use al.std.http.validation
 /// Low-level SIMD CRLF scanner and zero-copy header section parser (`proven`).
 pub struct HTTP1Scanner: Sendable {
     /// 16-byte-at-a-time NEON/AVX2 `Simd16<u8>` scan for `'\n'` (`0x0A`) in `buf[start..lim)`.
-    pub fun simdFindLineFeed(_ buffer: Span<u8>, from start: usize, limit: usize) -> usize
+    pub static fun simdFindLineFeed(_ buffer: Span<u8>, from start: usize, limit: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buffer.count && limit <= 1_000_000
@@ -30,7 +30,7 @@ pub struct HTTP1Scanner: Sendable {
     }
 
     /// Scans for `needle` byte in `buf[start..lim)`; returns `lim` if absent.
-    pub fun findByte(_ buffer: Span<u8>, from start: usize, limit: usize, _ needle: u8) -> usize
+    pub static fun findByte(_ buffer: Span<u8>, from start: usize, limit: usize, _ needle: u8) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buffer.count && limit <= 1_000_000
@@ -47,7 +47,7 @@ pub struct HTTP1Scanner: Sendable {
     }
 
     /// Checks exact 8-byte `"HTTP/1.1"` or `"HTTP/1.0"` via 1 SWAR u64 compare.
-    pub fun parseVersion8(_ buffer: Span<u8>, offset: usize) -> u8
+    pub static fun parseVersion8(_ buffer: Span<u8>, offset: usize) -> u8
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= buffer.count
@@ -62,7 +62,7 @@ pub struct HTTP1Scanner: Sendable {
         255
     }
 
-    private fun trimOptionalWhitespaceStart(_ buffer: Span<u8>, from start: usize, end: usize) -> usize
+    private static fun trimOptionalWhitespaceStart(_ buffer: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buffer.count && end <= 1_000_000
@@ -79,7 +79,7 @@ pub struct HTTP1Scanner: Sendable {
         end
     }
 
-    private fun trimOptionalWhitespaceEnd(_ buffer: Span<u8>, start: usize, end: usize) -> usize
+    private static fun trimOptionalWhitespaceEnd(_ buffer: Span<u8>, start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buffer.count && end <= 1_000_000
@@ -96,7 +96,7 @@ pub struct HTTP1Scanner: Sendable {
         start
     }
 
-    private fun checkValueCharacters(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    private static fun checkValueCharacters(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
@@ -107,12 +107,12 @@ pub struct HTTP1Scanner: Sendable {
         true
     }
 
-    private fun updateKnownHeader(
+    private static fun updateKnownHeader(
         _ buffer: Span<u8>,
         knownIdentifier: u8,
         valueOffset: usize,
         valueLength: usize,
-        mut metadata: Span<u64>
+        metadata: inout Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -127,7 +127,7 @@ pub struct HTTP1Scanner: Sendable {
             }
             case 2 {
                 var parsedContentLength = Span<u64>(capacity: 1)
-                if !HeaderCodec.parseContentLength(buffer, offset: valueOffset, length: valueLength, mut parsedContentLength) {
+                if !HeaderCodec.parseContentLength(buffer, offset: valueOffset, length: valueLength, inout parsedContentLength) {
                     return HTTPError.invalidContentLength
                 }
                 if metadata[2] > 0 && metadata[4] != parsedContentLength[0] { return HTTPError.duplicateContentLength }
@@ -148,13 +148,13 @@ pub struct HTTP1Scanner: Sendable {
         HTTPError.ok
     }
 
-    private fun parseSingleHeader(
+    private static fun parseSingleHeader(
         _ buffer: Span<u8>,
         position: usize,
         lineEnd: usize,
         index: u32,
-        mut headersOutput: Span<u64>,
-        mut metadata: Span<u64>
+        headersOutput: inout Span<u64>,
+        metadata: inout Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -179,17 +179,17 @@ pub struct HTTP1Scanner: Sendable {
             )
         }
         let knownIdentifier: u8 = HeaderCodec.classifyName(buffer, offset: position, length: nameLength)
-        HTTP1Scanner.updateKnownHeader(buffer, knownIdentifier: knownIdentifier, valueOffset: valueStart, valueLength: valueLength, mut metadata)
+        HTTP1Scanner.updateKnownHeader(buffer, knownIdentifier: knownIdentifier, valueOffset: valueStart, valueLength: valueLength, inout metadata)
     }
 
     /// Parses RFC 9112 header section starting at `start` into SoA `headers_out` and `meta[0..9)`.
-    pub fun parseHeaders(
+    pub static fun parseHeaders(
         _ buffer: Span<u8>,
         from start: usize,
         limit: usize,
         limits: HTTPLimits,
-        mut headersOutput: Span<u64>,
-        mut metadata: Span<u64>
+        headersOutput: inout Span<u64>,
+        metadata: inout Span<u64>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -212,7 +212,7 @@ pub struct HTTP1Scanner: Sendable {
             if lineEnd - position > (limits.maximumFieldBytes as usize) { return HTTPError.fieldTooLarge }
             if headerCount >= limits.maximumHeaderCount { return HTTPError.tooManyHeaders }
             let resultCode: u32 = HTTP1Scanner.parseSingleHeader(
-                buffer, position: position, lineEnd: lineEnd, index: headerCount, mut headersOutput, mut metadata
+                buffer, position: position, lineEnd: lineEnd, index: headerCount, inout headersOutput, inout metadata
             )
             if resultCode != HTTPError.ok { return resultCode }
             headerCount = headerCount +% 1

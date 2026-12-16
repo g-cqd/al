@@ -53,7 +53,7 @@ pub struct Mutex<T>: Lockable {
     }
 
     /// Strict lock-ordering deadlock prevention check (`held_rank < next_rank`).
-    pub fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
+    pub static fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
     spec {
         ensures result == (heldRank < nextRank)
     } {
@@ -71,7 +71,7 @@ pub struct LockSpy: Lockable {
     /// @param held_rank Rank of the currently held lock.
     /// @param next_rank Rank of the lock being acquired next.
     /// @returns `true` iff `held_rank < next_rank`.
-    pub fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
+    pub static fun canAcquire(held heldRank: u16, next nextRank: u16) -> bool
     spec {
         ensures result == (heldRank < nextRank)
     } {
@@ -90,17 +90,17 @@ pub struct LockSpy: Lockable {
     }
 
     /// Records a lock acquisition on this spy.
-    pub fun lock(mut self)
+    pub mutating fun lock()
     spec { requires self.acquisitions < 0xFFFFFFFF } { self.acquisitions += 1 }
 
     /// Records a lock release on this spy.
-    pub fun unlock(mut self)
+    pub mutating fun unlock()
     spec { requires self.releases < 0xFFFFFFFF } { self.releases += 1 }
 
     /// Returns `true` when every recorded `lock()` has been matched by an `unlock()`.
     ///
     /// @returns `true` iff `acquisitions == releases`.
-    pub fun isBalanced(self) -> bool
+    pub fun isBalanced() -> bool
     spec { ensures result == (self.acquisitions == self.releases) } { self.acquisitions == self.releases }
 }
 
@@ -111,7 +111,7 @@ pub struct Semaphore {
     let capacity: u32
 
     /// Acquires one permit when `available > 0`; never underflows.
-    pub fun tryAcquire(_ available: u32, capacity: u32) -> u32
+    pub static fun tryAcquire(_ available: u32, capacity: u32) -> u32
     spec {
         requires available <= capacity
         ensures  result <= capacity
@@ -122,7 +122,7 @@ pub struct Semaphore {
     }
 
     /// Releases one permit up to `capacity`; never overflows.
-    pub fun release(_ available: u32, capacity: u32) -> u32
+    pub static fun release(_ available: u32, capacity: u32) -> u32
     spec {
         requires available <= capacity
         ensures  result <= capacity
@@ -138,7 +138,7 @@ pub struct Barrier: Sendable {
     let parties: u32
 
     /// Records one arriving thread, wrapping to `0` when all `parties` have arrived.
-    pub fun arrive(_ arrived: u32, parties: u32) -> u32
+    pub static fun arrive(_ arrived: u32, parties: u32) -> u32
     spec {
         requires parties >= 1
         requires arrived < parties
@@ -149,7 +149,7 @@ pub struct Barrier: Sendable {
     }
 
     /// Cooperative OS thread yield directly via POSIX `sched_yield(2)`.
-    pub fun yieldNow() -> i32 {
+    pub static fun yieldNow() -> i32 {
         sched_yield()
     }
 }

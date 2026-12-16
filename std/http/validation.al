@@ -10,7 +10,7 @@ use al.std.http.headers
 /// Strict zero-allocation RFC 9110 / 9112 security validators (`proven`, `no_alloc`, `no_recursion`).
 pub struct FieldValidation: Sendable {
     /// RFC 9112 §3.2 request-target validation: non-empty visible ASCII (`0x21..0x7E`, no CTLs/SP/DEL).
-    pub fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    pub static fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
@@ -24,7 +24,7 @@ pub struct FieldValidation: Sendable {
     }
 
     /// Validates an optional numeric TCP port slice `buf[off..off+n)` (`0..=65535`, digits only).
-    pub fun isValidPort(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    pub static fun isValidPort(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_255 && n <= 255 && offset + n <= buffer.count
@@ -39,18 +39,18 @@ pub struct FieldValidation: Sendable {
         accumulator <= 65_535
     }
 
-    private fun isIPv6Byte(_ b: u8) -> bool
+    private static fun isIPv6Byte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102) || b == 58 || b == 46
     }
 
-    private fun isRegisteredHostByte(_ b: u8) -> bool
+    private static fun isRegisteredHostByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         b > 32 && b < 127 && b != 64 && b != 47 && b != 63 && b != 35 && b != 92 && b != 91 && b != 93
     }
 
     /// Validates bracketed IPv6 literal `[::1]` with optional `:port` (RFC 3986 §3.2.2).
-    private fun isValidIPv6Host(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    private static fun isValidIPv6Host(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n >= 1 && n <= 255 && offset + n <= buffer.count
@@ -73,7 +73,7 @@ pub struct FieldValidation: Sendable {
 
     /// RFC 9110 §7.2 / RFC 3986 §3.2.2 strict `Host = uri-host [ ":" port ]` validator.
     /// Rejects empty, whitespace, CTLs, `@`, `/`, `?`, `#`, `\`, duplicate `:`, and invalid/overflow ports.
-    pub fun isValidHost(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    pub static fun isValidHost(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
@@ -99,7 +99,7 @@ pub struct FieldValidation: Sendable {
     }
 
     /// Detects `http://` (returns 7) or `https://` (returns 8) scheme prefix; `0` otherwise.
-    private fun httpSchemeLength(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
+    private static fun httpSchemeLength(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
@@ -113,7 +113,7 @@ pub struct FieldValidation: Sendable {
     }
 
     /// Detects any RFC 3986 `scheme "://"` prefix (returns offset right after `://`, or `0` if none).
-    private fun uriSchemeAuthorityStart(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
+    private static fun uriSchemeAuthorityStart(_ buffer: Span<u8>, offset: usize, length n: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
@@ -135,7 +135,7 @@ pub struct FieldValidation: Sendable {
 
     /// RFC 9112 §3.2.2: if request-target is `absolute-form` (`scheme://authority/...`), rejects `@`
     /// userinfo (RFC 9110 §4.2.4) and verifies authority matches `Host` case-insensitively.
-    pub fun absoluteTargetMatchesHost(
+    pub static fun absoluteTargetMatchesHost(
         _ buffer: Span<u8>,
         targetOffset: usize,
         targetLength: usize,
@@ -167,7 +167,7 @@ pub struct FieldValidation: Sendable {
         true
     }
 
-    private fun matchConnectionToken(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64
+    private static fun matchConnectionToken(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_004_096 && n <= 4_096 && offset + n <= buffer.count
@@ -184,7 +184,7 @@ pub struct FieldValidation: Sendable {
     }
 
     /// RFC 9110 §7.6.1 comma-separated `Connection:` option scanner (`bit 0 = close`, `bit 1 = keep-alive`).
-    pub fun scanConnectionFlags(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64
+    pub static fun scanConnectionFlags(_ buffer: Span<u8>, offset: usize, length n: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires offset <= 990_000 && n <= 4_096 && offset + n <= buffer.count
@@ -203,7 +203,7 @@ pub struct FieldValidation: Sendable {
         flags
     }
 
-    private fun classifyTrimmedConnection(_ buffer: Span<u8>, offset: usize, from s0: usize, to e0: usize) -> u64
+    private static fun classifyTrimmedConnection(_ buffer: Span<u8>, offset: usize, from s0: usize, to e0: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires offset <= 990_000 && s0 <= e0 && e0 <= 4_096 && offset + e0 <= buffer.count

@@ -10,14 +10,14 @@ use al.std.graphics.font.utf8_decoder
 
 /// 1:1 Retina pixel-snapped TrueType text & glyph renderer for `DisplayList` supporting dual `FontAtlas` slots.
 pub struct FontDraw: Sendable {
-    private fun snap(_ v: f32, scale: f32) -> f32 { FloatMath.floor(v * scale + 0.5) / scale }
+    private static fun snap(_ v: f32, scale: f32) -> f32 { FloatMath.floor(v * scale + 0.5) / scale }
 
-    private fun pxSize(_ fontSize: f32, scale: f32) -> u32 {
+    private static fun pxSize(_ fontSize: f32, scale: f32) -> u32 {
         FloatMath.clamp(FloatMath.floor(fontSize * scale + 0.5), lower: 8.0, upper: 256.0) as u32
     }
 
     /// Draws a single Unicode scalar `cp` centered inside `box` using `fontSlot` (`0` UI chrome, `1` preview font).
-    pub fun drawCodePointCentered(
+    pub static fun drawCodePointCentered(
         _ dl: DisplayList, _ atlas: FontAtlas, cp: u32, box: Rect, fontSize: f32,
         rgba: u32, scale: f32 = 2.0, fontSlot: u32 = 1
     ) {
@@ -36,7 +36,7 @@ pub struct FontDraw: Sendable {
     }
 
     /// Draws UTF-8 byte span `bytes[0..count]` starting at `(x, baselineY)` with GPOS kerning & Retina snapping.
-    pub fun drawBytes(
+    pub static fun drawBytes(
         _ dl: DisplayList, _ atlas: FontAtlas, _ bytes: Span<u8>, count: usize,
         x: f32, baselineY: f32, fontSize: f32, rgba: u32,
         scale: f32 = 2.0, fontSlot: u32 = 0, maxWidth: f32 = 100_000.0
@@ -74,7 +74,7 @@ pub struct FontDraw: Sendable {
     }
 
     /// Draws a UTF-8 `Str` literal starting at `(x, baselineY)` with GPOS kerning & 1:1 Retina snapping.
-    pub fun drawText(
+    pub static fun drawText(
         _ dl: DisplayList, _ atlas: FontAtlas, _ text: Str,
         x: f32, baselineY: f32, fontSize: f32, rgba: u32,
         scale: f32 = 2.0, fontSlot: u32 = 0, maxWidth: f32 = 100_000.0
@@ -91,7 +91,7 @@ pub struct FontDraw: Sendable {
     }
 
     /// Formats a Unicode scalar value as `"U+XXXX"` (or `"U+XXXXX"`) into `out`; returns byte count.
-    pub fun formatCodePoint(_ cp: u32, mut out: Span<u8>) -> usize {
+    pub static fun formatCodePoint(_ cp: u32, out: inout Span<u8>) -> usize {
         if out.count < 8 { return 0 }
         out[0] = 85
         out[1] = 43
@@ -105,7 +105,7 @@ pub struct FontDraw: Sendable {
     }
 
     /// Formats an unsigned integer `value` into decimal ASCII inside `out`; returns byte count.
-    pub fun formatU32(_ value: u32, mut out: Span<u8>) -> usize {
+    pub static fun formatU32(_ value: u32, out: inout Span<u8>) -> usize {
         if out.count == 0 { return 0 }
         if value == 0 { out[0] = 48; return 1 }
         var rev = Span<u8>(capacity: 12)

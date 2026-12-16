@@ -6,7 +6,7 @@ use al.std.http.server.supervisor
 
 /// WHATWG Server-Sent Events (SSE) wire encoder with strict CR/LF/NUL injection prevention (`proven`).
 pub struct SSECodec: Sendable {
-    private fun hasLineBreakOrNull(_ s: Span<u8>, length: usize) -> bool
+    private static fun hasLineBreakOrNull(_ s: Span<u8>, length: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires length <= 65_536 && length <= s.count
@@ -18,7 +18,7 @@ pub struct SSECodec: Sendable {
         false
     }
 
-    private fun writeLiteral(mut out: Span<u8>, at off: usize, _ lit: Span<u8>) -> usize
+    private static fun writeLiteral(out: inout Span<u8>, at off: usize, _ lit: Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000 && lit.count <= 16 && off + lit.count <= out.count
@@ -28,14 +28,14 @@ pub struct SSECodec: Sendable {
         off + lit.count
     }
 
-    private fun writeDataLines(mut out: Span<u8>, at startOff: usize, _ data: Span<u8>, dataLen: usize) -> usize
+    private static fun writeDataLines(out: inout Span<u8>, at startOff: usize, _ data: Span<u8>, dataLen: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires startOff <= 900_000 && dataLen <= 4_096 && dataLen <= data.count
         requires startOff + 16 + (dataLen * 7) <= out.count
         ensures  result <= out.count
     } {
-        var p: usize = SSECodec.writeLiteral(mut out, at: startOff, "data: ")
+        var p: usize = SSECodec.writeLiteral(inout out, at: startOff, "data: ")
         let limit: usize = out.count -% 16
         var prevCR: bool = false
         for i in 0..dataLen {
@@ -49,7 +49,7 @@ pub struct SSECodec: Sendable {
                 prevCR = b == 13
                 out[p] = 10
                 p = p +% 1
-                if p <= limit && p <= 950_000 { p = SSECodec.writeLiteral(mut out, at: p, "data: ") }
+                if p <= limit && p <= 950_000 { p = SSECodec.writeLiteral(inout out, at: p, "data: ") }
             } else {
                 prevCR = false
                 out[p] = b
@@ -64,8 +64,8 @@ pub struct SSECodec: Sendable {
 
     /// Encodes one WHATWG SSE event (`event:`, `id:`, multi-line `data:` + blank line) into `out[0..)`.
     /// Returns `0` if `event` or `id` contains CR/LF/NUL (prevents SSE event-stream injection!).
-    pub fun encodeEvent(
-        mut out: Span<u8>,
+    pub static fun encodeEvent(
+        out: inout Span<u8>,
         _ eventName: Span<u8>, eventLen: usize,
         _ eventId: Span<u8>, idLen: usize,
         _ data: Span<u8>, dataLen: usize
@@ -80,20 +80,20 @@ pub struct SSECodec: Sendable {
         }
         var p: usize = 0
         if eventLen > 0 {
-            p = SSECodec.writeLiteral(mut out, at: p, "event: ")
+            p = SSECodec.writeLiteral(inout out, at: p, "event: ")
             for i in 0..eventLen { out[p + i] = eventName[i] }
             p = p + eventLen
             out[p] = 10
             p = p + 1
         }
         if idLen > 0 {
-            p = SSECodec.writeLiteral(mut out, at: p, "id: ")
+            p = SSECodec.writeLiteral(inout out, at: p, "id: ")
             for i in 0..idLen { out[p + i] = eventId[i] }
             p = p + idLen
             out[p] = 10
             p = p + 1
         }
-        SSECodec.writeDataLines(mut out, at: p, data, dataLen: dataLen)
+        SSECodec.writeDataLines(inout out, at: p, data, dataLen: dataLen)
     }
 }
 
@@ -141,7 +141,7 @@ pub struct SupervisionTree {
 
     /// Computes bitmask of children (`bit i == 1` -> restart child `i`) when `failedChild` crashes at `nowNs`.
     /// Returns `0` when the supervisor's restart intensity budget is exceeded or draining (escalate/shutdown!).
-    pub fun restartMaskOnCrash(mut self, failedChild: u8, nowNs: u64) -> u64
+    pub mutating fun restartMaskOnCrash(failedChild: u8, nowNs: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         requires self.childCount >= 1 && self.childCount <= 64 && failedChild < self.childCount
@@ -188,7 +188,7 @@ pub struct SeamDrainCoordinator {
     }
 
     /// Begins serving a request on the current active generation; returns the generation token.
-    pub fun enterRequest(mut self) -> u64
+    pub mutating fun enterRequest() -> u64
     spec {
         effects no_alloc, no_recursion
         ensures result == self.activeGeneration
@@ -198,7 +198,7 @@ pub struct SeamDrainCoordinator {
     }
 
     /// Completes a request on `generation`; returns `true` iff `drainingGeneration` just reached 0 (safe to unload!).
-    pub fun leaveRequest(mut self, generation: u64) -> bool
+    pub mutating fun leaveRequest(generation: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         if generation == self.activeGeneration {
             if self.activeInFlight > 0 { self.activeInFlight = self.activeInFlight -% 1 }
@@ -212,7 +212,7 @@ pub struct SeamDrainCoordinator {
     }
 
     /// Atomically swaps in a new hot-reloaded `seam` generation if no prior generation is still draining.
-    pub fun beginReload(mut self) -> bool
+    pub mutating fun beginReload() -> bool
     spec { effects no_alloc, no_recursion } {
         if self.drainingInFlight > 0 || self.activeGeneration == 0xFFFF_FFFF_FFFF_FFFF { return false }
         self.drainingGeneration = self.activeGeneration
@@ -225,8 +225,8 @@ pub struct SeamDrainCoordinator {
 
 test "SSECodec prevents injection & splits multiline data; SupervisionTree & SeamDrainCoordinator enforce OTP/reload invariants" {
     var out = Span<u8>(capacity: 512)
-    let w1: usize = SSECodec.encodeEvent(mut out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
-    let injRej: usize = SSECodec.encodeEvent(mut out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
+    let w1: usize = SSECodec.encodeEvent(inout out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
+    let injRej: usize = SSECodec.encodeEvent(inout out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
 
     var rfo: SupervisionTree = SupervisionTree(strategy: SupervisionStrategy.restForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     let m1: u64 = rfo.restartMaskOnCrash(failedChild: 1, nowNs: 10)

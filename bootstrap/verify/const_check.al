@@ -10,7 +10,7 @@ use bootstrap.sema.symbols
 
 /// Static constant expression and cycle validator shared by `LlvmBinEmit` and `SelfHostCheck`.
 pub struct ConstCheck {
-    private fun findInContainer(
+    private static fun findInContainer(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         containerNode: u32, targetKey: u64, ownerTok: u32
     ) -> u32 {
@@ -27,7 +27,7 @@ pub struct ConstCheck {
         0
     }
 
-    private fun findInModule(
+    private static fun findInModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, targetKey: u64
     ) -> u32 {
         let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
@@ -47,7 +47,7 @@ pub struct ConstCheck {
         0
     }
 
-    private fun isAllowedCall(
+    private static fun isAllowedCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         symCount: u32, ownerTok: u32, callNode: u32
     ) -> bool {
@@ -62,7 +62,7 @@ pub struct ConstCheck {
         fl == 0x20 || fl == 0x80
     }
 
-    private fun resolveIdentRefKey(
+    private static fun resolveIdentRefKey(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerTok: u32, nt: u32
     ) -> u64 {
         if ownerTok != 0xFFFF_FFFF {
@@ -75,7 +75,7 @@ pub struct ConstCheck {
         (ms != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, ms)) ? (mh != 0 ? mh : 1) : 0
     }
 
-    private fun resolveRefKey(
+    private static fun resolveRefKey(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerTok: u32, node: u32
     ) -> u64 {
         let k: u32 = AstArena.nodeKind(ast, node)
@@ -93,7 +93,7 @@ pub struct ConstCheck {
         0
     }
 
-    private fun checkCallExpr(
+    private static fun checkCallExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, callNode: u32, targetKey: u64, depth: u32
     ) -> bool {
@@ -108,7 +108,7 @@ pub struct ConstCheck {
         true
     }
 
-    private fun checkConstRef(
+    private static fun checkConstRef(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, refKey: u64, targetKey: u64, depth: u32
     ) -> bool {
@@ -126,7 +126,7 @@ pub struct ConstCheck {
         ConstCheck.checkExpr(src, tokens, ast, extra, syms, nextCtx, exprNode: AstArena.nodeA(ast, extra[nbo]), targetKey: targetKey, depth: depth +% 1)
     }
 
-    private fun checkCompound(
+    private static fun checkCompound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
     ) -> bool {
@@ -147,7 +147,7 @@ pub struct ConstCheck {
         true
     }
 
-    private fun checkExpr(
+    private static fun checkExpr(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ ctx: Span<u32>, exprNode: u32, targetKey: u64, depth: u32
     ) -> bool {
@@ -163,7 +163,7 @@ pub struct ConstCheck {
     }
 
     /// Returns `true` iff constant declaration `functionNode` passes type, clash, purity, and cycle checks.
-    pub fun isValidConstant(
+    pub static fun isValidConstant(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symCount: u32, moduleRoot: u32, ownerToken: u32, functionNode: u32
     ) -> bool {

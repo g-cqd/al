@@ -19,7 +19,7 @@ pub enum ReactiveError {
 /// dirty bitmask (`(readMask & dirtyMask) == 0` => O(1) subtree skip with zero allocation!).
 pub struct ReadMask: Sendable {
     /// Returns the 64-bit bitmask bit for observable field `fieldIndex` (`0 <= fieldIndex < 64`).
-    pub fun bit(_ fieldIndex: u8) -> u64
+    pub static fun bit(_ fieldIndex: u8) -> u64
     spec {
         effects no_alloc, no_recursion
         requires fieldIndex < 64
@@ -29,7 +29,7 @@ pub struct ReadMask: Sendable {
     }
 
     /// Combines two 64-bit field-read masks (`a | b`).
-    pub fun union(_ a: u64, _ b: u64) -> u64
+    pub static fun union(_ a: u64, _ b: u64) -> u64
     spec {
         effects no_alloc, no_recursion
         ensures result == (a | b)
@@ -44,7 +44,7 @@ pub struct ReadMask: Sendable {
     /// ReadMask.needsUpdate(readMask: read, dirtyMask: ReadMask.bit(4))
     ///     && ReadMask.canSkipSubtree(readMask: read, dirtyMask: ReadMask.bit(2))
     /// ```
-    pub fun needsUpdate(readMask: u64, dirtyMask: u64) -> bool
+    pub static fun needsUpdate(readMask: u64, dirtyMask: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == ((readMask & dirtyMask) != 0)
@@ -53,7 +53,7 @@ pub struct ReadMask: Sendable {
     }
 
     /// Returns `true` iff the view subtree can be skipped in O(1) (`(readMask & dirtyMask) == 0`).
-    pub fun canSkipSubtree(readMask: u64, dirtyMask: u64) -> bool
+    pub static fun canSkipSubtree(readMask: u64, dirtyMask: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == ((readMask & dirtyMask) == 0)
@@ -66,7 +66,7 @@ pub struct ReadMask: Sendable {
 pub struct SignalFlags: Sendable {
     /// Clean state (`0`): cached value is valid at current epoch.
     /// @req(REACT-001)
-    pub fun clean() -> u8
+    pub static fun clean() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 0
@@ -74,7 +74,7 @@ pub struct SignalFlags: Sendable {
 
     /// Check state (`1`): an upstream ancestor changed; pull must verify whether inputs changed.
     /// @req(REACT-001)
-    pub fun check() -> u8
+    pub static fun check() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 1
@@ -82,7 +82,7 @@ pub struct SignalFlags: Sendable {
 
     /// Dirty state (`2`): direct dependency changed; node MUST recompute on next pull.
     /// @req(REACT-001)
-    pub fun dirty() -> u8
+    pub static fun dirty() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 2
@@ -90,7 +90,7 @@ pub struct SignalFlags: Sendable {
 
     /// Recursed state (`3`): node is currently on the active evaluation stack (cycle guard).
     /// @req(REACT-001)
-    pub fun recursed() -> u8
+    pub static fun recursed() -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 3
@@ -99,7 +99,7 @@ pub struct SignalFlags: Sendable {
     /// Push-phase transition: direct dependents become `Dirty (2)`; indirect dependents escalate `Clean (0) -> Check (1)`.
     /// Total over all `u8` states (saturates `>= 3` to `Recursed (3)`).
     /// @req(REACT-001)
-    pub fun pushMark(_ cur: u8, isDirect: bool) -> u8
+    pub static fun pushMark(_ cur: u8, isDirect: bool) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result <= 3
@@ -111,7 +111,7 @@ pub struct SignalFlags: Sendable {
 
     /// Equality-cutoff transition: after recomputing a node, returns `Clean (0)` and reports whether downstream must escalate.
     /// @req(REACT-001)
-    pub fun shouldPropagate(oldValue: i64, newValue: i64) -> bool
+    pub static fun shouldPropagate(oldValue: i64, newValue: i64) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (oldValue != newValue)
@@ -126,7 +126,7 @@ pub struct SignalFlags: Sendable {
 pub struct ReactiveOp: Sendable {
     /// Evaluates a derived node deterministically with wrapping 64-bit semantics (zero overflow UB).
     /// @req(REACT-002)
-    pub fun eval(_ op: u8, _ a: i64, _ b: i64, k: i64) -> i64
+    pub static fun eval(_ op: u8, _ a: i64, _ b: i64, k: i64) -> i64
     spec {
         effects no_alloc, no_recursion
         ensures op != 1 || result == (a +% b)
@@ -144,7 +144,7 @@ pub struct ReactiveOp: Sendable {
 
     /// Returns `true` iff node `id` is strictly within `count <= cap` and `dep < id` (topological acyclicity).
     /// @req(REACT-002)
-    pub fun isAcyclicDependency(nodeIdentifier: usize, dependencyIdentifier: usize) -> bool
+    pub static fun isAcyclicDependency(nodeIdentifier: usize, dependencyIdentifier: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (dependencyIdentifier < nodeIdentifier)
@@ -156,13 +156,13 @@ pub struct ReactiveOp: Sendable {
 /// Zero-allocation push-pull reactive engine operating over caller-owned flat SoA `Span`s.
 pub struct ReactiveEngine: Sendable {
     /// Marks direct dependents of `changed_id` as `Dirty` in topological suffix `changed_id + 1 .. count`.
-    private fun escalateDependents(
+    private static fun escalateDependents(
         changedIdentifier: usize,
         count: usize,
         _ ops: Span<u8>,
         _ dependencyA: Span<usize>,
         _ dependencyB: Span<usize>,
-        mut states: Span<u8>
+        states: inout Span<u8>
     )
     spec {
         effects no_alloc, no_recursion
@@ -183,15 +183,15 @@ pub struct ReactiveEngine: Sendable {
     /// Writes `new_val` to source `src_id` with equality cutoff; marks direct dependents `Dirty` and transitive `Check`.
     /// Returns `true` iff the source value actually changed.
     /// @req(REACT-003)
-    pub fun pushSource(
+    pub static fun pushSource(
         sourceIdentifier: usize,
         newValue: i64,
         count: usize,
         _ ops: Span<u8>,
         _ dependencyA: Span<usize>,
         _ dependencyB: Span<usize>,
-        mut vals: Span<i64>,
-        mut states: Span<u8>
+        vals: inout Span<i64>,
+        states: inout Span<u8>
     ) throws(ReactiveError) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -225,14 +225,14 @@ pub struct ReactiveEngine: Sendable {
     /// Pulls and reconciles all `Check`/`Dirty` nodes in one linear topological pass with equality cutoff!
     /// Returns the exact count of derived nodes that actually recomputed (glitch-free: each node runs at most once).
     /// @req(REACT-003)
-    pub fun flush(
+    pub static fun flush(
         count: usize,
         _ ops: Span<u8>,
         _ dependencyA: Span<usize>,
         _ dependencyB: Span<usize>,
         _ ks: Span<i64>,
-        mut vals: Span<i64>,
-        mut states: Span<u8>
+        vals: inout Span<i64>,
+        states: inout Span<u8>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -256,7 +256,7 @@ pub struct ReactiveEngine: Sendable {
                 evals += 1
                 if SignalFlags.shouldPropagate(oldValue: oldValue, newValue: nextValue) {
                     ReactiveEngine.escalateDependents(
-                        changedIdentifier: i, count: count, ops, dependencyA, dependencyB, mut states
+                        changedIdentifier: i, count: count, ops, dependencyA, dependencyB, inout states
                     )
                 }
             } else if st == 1 {
@@ -299,17 +299,17 @@ suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
         var states: Span<u8> = [0, 0, 0, 0]
 
         // 1. No-op write (x = 2 -> 2): equality cutoff triggers 0 propagations & 0 evals!
-        let ch0: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 2, count: 4, ops, dependencyA, dependencyB, mut vals, mut states)
-        let ev0: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, mut vals, mut states)
+        let ch0: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 2, count: 4, ops, dependencyA, dependencyB, inout vals, inout states)
+        let ev0: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, inout vals, inout states)
 
         // 2. Write x = 3: node 1 recomputes (still 0!), EQUALITY CUTOFF skips node 2! Only nodes 1 & 3 eval (2 evals, NOT 3!)
-        let ch1: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 3, count: 4, ops, dependencyA, dependencyB, mut vals, mut states)
-        let ev1: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, mut vals, mut states)
+        let ch1: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 3, count: 4, ops, dependencyA, dependencyB, inout vals, inout states)
+        let ev1: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, inout vals, inout states)
         let v3After3: i64 = vals[3]
 
         // 3. Write x = 0: node 1 flips 0 -> 1, escalates node 2 (0 -> 100), node 3 computes 0 + 100 = 100 (3 evals, glitch-free!)
-        let ch2: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 0, count: 4, ops, dependencyA, dependencyB, mut vals, mut states)
-        let ev2: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, mut vals, mut states)
+        let ch2: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 0, count: 4, ops, dependencyA, dependencyB, inout vals, inout states)
+        let ev2: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, inout vals, inout states)
 
         !ch0 && ev0 == 0
             && ch1 && ev1 == 2 && v3After3 == 3

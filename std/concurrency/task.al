@@ -11,7 +11,7 @@ pub global actor MainActor {
     let executorIdentifier: u32
 
     /// Isolated to `MainActor` by default (zero boilerplate!).
-    pub async fun tick(_ frame: u32) -> u32
+    pub async static isolated(MainActor) fun tick(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFF
         ensures  result == frame + 1
@@ -21,7 +21,7 @@ pub global actor MainActor {
 
     /// Opts a pure helper out of `MainActor` isolation via `nonisolated`.
     nonisolated
-    pub fun executorTag() -> u32
+    pub static fun executorTag() -> u32
     spec { ensures result == 1 } { 1 }
 }
 
@@ -45,7 +45,7 @@ pub struct Task<T> {
     /// let stayedCompleted: u8 = Task<u64>.cancel(2)
     /// running == 1 && cancelled == 3 && stayedCompleted == 2
     /// ```
-    pub fun start(_ state: u8) -> u8
+    pub static fun start(_ state: u8) -> u8
     spec {
         requires state <= 3
         ensures  result <= 3
@@ -56,7 +56,7 @@ pub struct Task<T> {
     }
 
     /// Cooperatively cancels a `pending` or `running` task (`-> 3`); `completed` stays `2`.
-    pub fun cancel(_ state: u8) -> u8
+    pub static fun cancel(_ state: u8) -> u8
     spec {
         requires state <= 3
         ensures  result <= 3
@@ -68,7 +68,7 @@ pub struct Task<T> {
 
     /// Runs background work on the global cooperative pool and commits on `isolated(main)`.
     concurrent
-    pub async fun computeAndCommit(_ frame: u32) -> u32
+    pub async static fun computeAndCommit(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFE
         ensures  result == frame + 1
@@ -84,7 +84,7 @@ pub struct TaskGroup<T> {
     let maximumChildren: u32
 
     /// Accounts for spawning one child task up to `max_children`.
-    pub fun spawn(_ inFlight: u32, maximumChildren: u32) -> u32
+    pub static fun spawn(_ inFlight: u32, maximumChildren: u32) -> u32
     spec {
         requires inFlight < maximumChildren
         ensures  result == inFlight + 1
@@ -94,7 +94,7 @@ pub struct TaskGroup<T> {
     }
 
     /// Accounts for joining one completed child task; never underflows `0`.
-    pub fun join(_ inFlight: u32) -> u32
+    pub static fun join(_ inFlight: u32) -> u32
     spec {
         ensures inFlight == 0 ==> result == 0
         ensures inFlight > 0 ==> result == inFlight - 1

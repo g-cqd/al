@@ -20,18 +20,18 @@ pub struct ConcentricRadii: Sendable {
     pub let bottomLeft: f32
 
     /// Creates uniform radii with all four corners equal to `radius`.
-    pub fun uniform(_ radius: f32) -> ConcentricRadii {
+    pub static fun uniform(_ radius: f32) -> ConcentricRadii {
         let r: f32 = FloatMath.max(FloatMath.sanitize(radius, fallback: 0.0), 0.0)
         ConcentricRadii(topLeft: r, topRight: r, bottomRight: r, bottomLeft: r)
     }
 
     /// Maximum resolved corner radius across all four corners.
-    pub fun maxCorner(self) -> f32 {
+    pub fun maxCorner() -> f32 {
         FloatMath.max(FloatMath.max(self.topLeft, self.topRight), FloatMath.max(self.bottomRight, self.bottomLeft))
     }
 
     /// Minimum resolved corner radius across all four corners.
-    pub fun minCorner(self) -> f32 {
+    pub fun minCorner() -> f32 {
         FloatMath.min(FloatMath.min(self.topLeft, self.topRight), FloatMath.min(self.bottomRight, self.bottomLeft))
     }
 }
@@ -39,13 +39,13 @@ pub struct ConcentricRadii: Sendable {
 /// Pure mathematical concentric corner-radius laws preserving shared superellipse arc centers.
 pub struct ConcentricMath: Sendable {
     /// Clamps `radius` to `[0, min(rect.width, rect.height) * 0.5]`.
-    pub fun clampForRect(_ radius: f32, _ rect: Rect) -> f32 {
+    pub static fun clampForRect(_ radius: f32, _ rect: Rect) -> f32 {
         let cap: f32 = FloatMath.min(FloatMath.max(rect.width, 0.0), FloatMath.max(rect.height, 0.0)) * 0.5
         FloatMath.clamp(FloatMath.sanitize(radius, fallback: 0.0), lower: 0.0, upper: cap)
     }
 
     /// Returns `true` iff `outer` geometrically encloses `inner` (within `0.5pt` Retina tolerance).
-    pub fun encloses(outer: Rect, inner: Rect) -> bool {
+    pub static fun encloses(outer: Rect, inner: Rect) -> bool {
         inner.width > 0.0 && inner.height > 0.0
             && inner.x >= outer.x - 0.5
             && inner.y >= outer.y - 0.5
@@ -55,7 +55,7 @@ pub struct ConcentricMath: Sendable {
 
     /// Computes exact 4-corner concentric radii (`R_inner = max(minRadius, R_outer - max(dx, dy))`)
     /// so every nested corner shares the exact center of curvature with `outer`.
-    pub fun cornerRadii(outer: Rect, outerRadii: ConcentricRadii, inner: Rect, minRadius: f32 = 0.0) -> ConcentricRadii {
+    pub static fun cornerRadii(outer: Rect, outerRadii: ConcentricRadii, inner: Rect, minRadius: f32 = 0.0) -> ConcentricRadii {
         let dL: f32 = FloatMath.max(inner.x - outer.x, 0.0)
         let dT: f32 = FloatMath.max(inner.y - outer.y, 0.0)
         let dR: f32 = FloatMath.max(outer.maxX() - inner.maxX(), 0.0)
@@ -73,7 +73,7 @@ pub struct ConcentricMath: Sendable {
     /// - Uses exact corner concentricity when anchored near a corner (`max(dH, dV)`).
     /// - Preserves smooth edge-parallel concentricity for sliding elements inside tracks/rails/sidebars
     ///   (`R_inner = max(minRadius, R_outer - edgeInset)` when inset closely along the constrained axis).
-    pub fun uniformRadius(outer: Rect, outerRadius: f32, inner: Rect, minRadius: f32 = 0.0) -> f32 {
+    pub static fun uniformRadius(outer: Rect, outerRadius: f32, inner: Rect, minRadius: f32 = 0.0) -> f32 {
         let oR: f32 = FloatMath.max(FloatMath.sanitize(outerRadius, fallback: 0.0), 0.0)
         let floorR: f32 = FloatMath.max(FloatMath.sanitize(minRadius, fallback: 0.0), 0.0)
         if oR <= 0.0 { return ConcentricMath.clampForRect(floorR, inner) }
@@ -111,22 +111,22 @@ pub linear struct ConcentricField {
     }
 
     /// Releases the concentric field buffers cleanly.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
         if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Clears all published surfaces in `O(1)` at the start of a frame (zero heap allocations!).
-    pub fun reset(self) {
+    pub fun reset() {
         if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) } }
     }
 
     /// Number of currently published concentric surfaces across all layers.
-    pub fun count(self) -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
+    pub fun count() -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
 
     /// Publishes an explicit rounded surface on `layer` into the field; returns its slot index.
     pub fun publish(
-        self, frame: Rect, radii: ConcentricRadii, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF
+        frame: Rect, radii: ConcentricRadii, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF
     ) -> u32 {
         let n: u32 = self.count()
         if self.data == 0 || n >= self.capacity || frame.width <= 0.0 || frame.height <= 0.0 { return 0xFFFF_FFFF }
@@ -148,11 +148,11 @@ pub linear struct ConcentricField {
     }
 
     /// Convenience helper publishing a uniform rounded surface on `layer`.
-    pub fun publishUniform(self, frame: Rect, radius: f32, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF) -> u32 {
+    pub fun publishUniform(frame: Rect, radius: f32, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF) -> u32 {
         self.publish(frame: frame, radii: ConcentricRadii.uniform(radius), layer: layer, parentSlot: parentSlot)
     }
 
-    private fun findEnclosingSlot(self, inner: Rect, layer: u32, parentSlot: u32) -> u32 {
+    private fun findEnclosingSlot(inner: Rect, layer: u32, parentSlot: u32) -> u32 {
         let n: u32 = self.count()
         if self.data == 0 || n == 0 { return 0xFFFF_FFFF }
         var bestSlot: u32 = 0xFFFF_FFFF
@@ -183,7 +183,7 @@ pub linear struct ConcentricField {
 
     /// Resolves exact 4-corner concentric radii for `inner` across BOTH ancestors (`parentSlot`) AND lower/equal `layer`s.
     pub fun resolveCornerRadii(
-        self, inner: Rect, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF, minRadius: f32 = 0.0, fallback: f32 = 0.0
+        inner: Rect, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF, minRadius: f32 = 0.0, fallback: f32 = 0.0
     ) -> ConcentricRadii {
         let slot: u32 = self.findEnclosingSlot(inner: inner, layer: layer, parentSlot: parentSlot)
         if slot == 0xFFFF_FFFF { return ConcentricRadii.uniform(ConcentricMath.clampForRect(fallback, inner)) }
@@ -204,7 +204,7 @@ pub linear struct ConcentricField {
     /// Resolves a uniform concentric squircle radius across BOTH ancestors & stacked layers, AND optionally publishes
     /// this surface back into the field so its own descendants & higher overlay layers stay concentric transitively!
     pub fun resolveUniform(
-        self, inner: Rect, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF,
+        inner: Rect, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF,
         minRadius: f32 = 0.0, fallback: f32 = 0.0, propagate: bool = true
     ) -> f32 {
         let slot: u32 = self.findEnclosingSlot(inner: inner, layer: layer, parentSlot: parentSlot)
@@ -227,7 +227,7 @@ pub linear struct ConcentricField {
         resolved
     }
     /// Runs one-pass O(N) concentric corner propagation over laid-out `UIScene` nodes (descendants + cross-layer).
-    pub fun propagateScene(_ header: u64, count: usize, rootW: f32, rootH: f32) spec { effects unsafe } {
+    pub static fun propagateScene(_ header: u64, count: usize, rootW: f32, rootH: f32) spec { effects unsafe } {
         var anyConcentric: bool = false
         for i in 0..count {
             if (UISceneStore.loadU32(header, i as u32, UIColumn.flags) & 32) != 0 {

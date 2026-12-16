@@ -30,7 +30,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     }
 
     /// Feeds `raw` into `hasher` (`Hashable`).
-    pub fun hash(self, into hasher: mut Hasher) {
+    pub fun hash(into hasher: mut Hasher) {
         hasher.combine(self.raw)
     }
 
@@ -40,7 +40,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     /// let lo: u32 = IPv4Address.pack(127, 0, 0, 1)
     /// lo == IPv4Address.loopback() && IPv4Address.htons(IPv4Address.htons(8080)) == 8080
     /// ```
-    pub fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
+    pub static fun pack(_ a: u8, _ b: u8, _ c: u8, _ d: u8) -> u32
     spec {
         ensures ((result >> 24) & 0xFF) == (a as u32)
         ensures (result & 0xFF) == (d as u32)
@@ -49,7 +49,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     }
 
     /// Loopback IPv4 address `127.0.0.1` (`0x7F000001`).
-    pub fun loopback() -> u32
+    pub static fun loopback() -> u32
     spec {
         ensures result == 0x7F000001
     } {
@@ -57,7 +57,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     }
 
     /// Unspecified wildcard address `0.0.0.0`.
-    pub fun any() -> u32
+    pub static fun any() -> u32
     spec {
         ensures result == 0
     } {
@@ -65,7 +65,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     }
 
     /// 16-bit host-to-network byte swap (`htons`) — proven self-inverse.
-    pub fun htons(_ port: u16) -> u16
+    pub static fun htons(_ port: u16) -> u16
     spec {
         ensures ((result >> 8) | (result << 8)) == port
     } {
@@ -73,7 +73,7 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     }
 
     /// 32-bit host-to-network byte swap (`htonl`) — proven exact octet reversal.
-    pub fun htonl(_ addr: u32) -> u32
+    pub static fun htonl(_ addr: u32) -> u32
     spec {
         ensures ((result >> 24) & 0xFF) == (addr & 0xFF)
         ensures (result & 0xFF) == ((addr >> 24) & 0xFF)
@@ -99,7 +99,7 @@ pub struct SocketAddressV4: Equatable, Hashable, Sendable {
     }
 
     /// Feeds `(ip, port)` into `hasher` (`Hashable`).
-    pub fun hash(self, into hasher: mut Hasher) {
+    pub fun hash(into hasher: mut Hasher) {
         hasher.combine(self.ip)
         hasher.combine(self.port)
     }

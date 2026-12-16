@@ -10,7 +10,7 @@ use al.std.math.geometry
 /// Topology compatibility, layer bounds/centroid anchors, and overshoot-safe point morphing.
 pub struct VectorMorph: Sendable {
     /// Computes the tight bounding rectangle of layer `layerIdx` (for `Replace` / `matchedGeometry` anchors).
-    pub fun layerBounds(_ outline: VectorOutline, _ layerIdx: u32) -> Rect {
+    pub static fun layerBounds(_ outline: VectorOutline, _ layerIdx: u32) -> Rect {
         let layer: VectorLayer = outline.layer(layerIdx)
         var hasAny: bool = false
         var minX: f32 = 0.0
@@ -43,13 +43,13 @@ pub struct VectorMorph: Sendable {
     }
 
     /// Computes the geometric center (`Point2D`) of layer `layerIdx` (anchor for scale/rotate/replace).
-    pub fun layerCentroid(_ outline: VectorOutline, _ layerIdx: u32) -> Point2D {
+    pub static fun layerCentroid(_ outline: VectorOutline, _ layerIdx: u32) -> Point2D {
         let r: Rect = VectorMorph.layerBounds(outline, layerIdx)
         Point2D(x: r.x + r.width * 0.5, y: r.y + r.height * 0.5)
     }
 
     /// Returns `true` when `a` and `b` share identical layer, contour, and point topology.
-    pub fun isCompatible(_ a: VectorOutline, _ b: VectorOutline) -> bool {
+    pub static fun isCompatible(_ a: VectorOutline, _ b: VectorOutline) -> bool {
         if a.pointCount() != b.pointCount() || a.contourCount() != b.contourCount()
             || a.layerCount() != b.layerCount() { return false }
         let cc: usize = a.contourCount() as usize
@@ -74,7 +74,7 @@ pub struct VectorMorph: Sendable {
     /// let _p1: u32 = b.pushPoint(x: 10.0, y: 20.0, tag: VectorPointTag.onCurve)
     /// VectorMorph.interpolate(from: a, to: b, progress: 0.5, into: dst) && dst.pointX(0) == 5.0
     /// ```
-    pub fun interpolate(
+    pub static fun interpolate(
         from a: VectorOutline, to b: VectorOutline, progress t: f32, into dest: VectorOutline
     ) -> bool {
         if !VectorMorph.isCompatible(a, b) { return false }

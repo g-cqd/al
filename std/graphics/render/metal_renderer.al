@@ -14,7 +14,7 @@ native fun clock_gettime_nsec_np(_ clockID: i32) -> u64
 
 /// Internal Metal `MTLBinaryArchive` disk PSO cache helper (Impeller/GPUI-style warm start).
 struct MetalArchiveCache {
-    fun attachOrSave(device: ObjCObject, descriptor: ObjCObject) -> ObjCObject
+    static fun attachOrSave(device: ObjCObject, descriptor: ObjCObject) -> ObjCObject
     spec { effects unsafe } {
         let url: ObjCObject = ObjCRuntime.lookupClass("NSURL", image: .foundation)
             .send1Object("fileURLWithPath:", ObjCRuntime.nsString("/tmp/al_ui_pso_v5.metallib"))
@@ -45,7 +45,7 @@ struct MetalArchiveCache {
 /// Metal render pipeline and texture helpers shared by macOS AppKit and iOS UIKit window hosts.
 pub struct MetalUIRenderer: Sendable {
     /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
-    pub fun buildPipeline(device: u64) -> u64
+    pub static fun buildPipeline(device: u64) -> u64
     spec { effects unsafe } {
         let dev: ObjCObject = ObjCObject.fromRaw(device)
         let src: ObjCObject = ObjCRuntime.nsString(UIShader.source())
@@ -81,7 +81,7 @@ pub struct MetalUIRenderer: Sendable {
 
     /// Populates `atlasBuffer` (`>= 32768` bytes) with `BuiltinFont5x7` glyphs and creates a zero-copy
     /// linear `MTLTexture` (`128x64` `RGBA8Unorm`, `bytesPerRow = 512`).
-    pub fun buildAtlasTexture(atlasBuffer: u64) -> u64
+    pub static fun buildAtlasTexture(atlasBuffer: u64) -> u64
     spec { effects unsafe } {
         let buf: ObjCObject = ObjCObject.fromRaw(atlasBuffer)
         if buf.isNull() { return 0 }
@@ -98,7 +98,7 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Copies a dirty byte range `[byteOffset .. byteOffset + byteCount)` of an `R8` atlas into shared `MTLBuffer`.
-    pub fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64, byteOffset: u64 = 0)
+    pub static fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64, byteOffset: u64 = 0)
     spec { effects unsafe } {
         let buf: ObjCObject = ObjCObject.fromRaw(gpuBuffer)
         if buf.isNull() || pixels == 0 || byteCount == 0 { return }
@@ -113,7 +113,7 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Creates a linear `MTLPixelFormatR8Unorm` (`10`) Metal texture backed by `gpuBuffer` (`1` byte/pixel).
-    pub fun buildR8AtlasTexture(gpuBuffer: u64, pixels: u64, width: u32, height: u32) -> u64
+    pub static fun buildR8AtlasTexture(gpuBuffer: u64, pixels: u64, width: u32, height: u32) -> u64
     spec { effects unsafe } {
         let buf: ObjCObject = ObjCObject.fromRaw(gpuBuffer)
         if buf.isNull() || pixels == 0 || width == 0 || height == 0 { return 0 }
@@ -129,7 +129,7 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Prepares a clear-action `MTLRenderPassDescriptor` targeting `drawable` with explicit `alpha`.
-    pub fun prepareClearPassRGBA(drawable: u64, red: f64, green: f64, blue: f64, alpha: f64) -> u64
+    pub static fun prepareClearPassRGBA(drawable: u64, red: f64, green: f64, blue: f64, alpha: f64) -> u64
     spec { effects unsafe } {
         let texture: ObjCObject = ObjCObject.fromRaw(drawable).send0("texture")
         if texture.isNull() { return 0 }
@@ -144,13 +144,13 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Prepares an opaque clear-action `MTLRenderPassDescriptor` targeting `drawable`.
-    pub fun prepareClearPass(drawable: u64, red: f64, green: f64, blue: f64) -> u64
+    pub static fun prepareClearPass(drawable: u64, red: f64, green: f64, blue: f64) -> u64
     spec { effects unsafe } {
         MetalUIRenderer.prepareClearPassRGBA(drawable: drawable, red: red, green: green, blue: blue, alpha: 1.0)
     }
 
     /// Configures `NSWindow` and `CAMetalLayer` for 2-drawable Retina presentation and returns backing scale.
-    pub fun configureWindowAndLayer(
+    pub static fun configureWindowAndLayer(
         app: u64, nsWindow: u64, contentView: u64, metalLayer: u64,
         device: u64, title: Str, width: f32, height: f32
     ) -> f64
@@ -180,7 +180,7 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Releases any non-zero `+1` retained Metal initialization handles cleanly.
-    pub fun releaseHandles(
+    pub static fun releaseHandles(
         device: u64, queue: u64, pipeline: u64, atlasBuffer: u64, atlasTexture: u64, commandBuffer: u64
     )
     spec { effects unsafe } {
@@ -193,7 +193,7 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Copies `displayList` into the next 256B-aligned triple-buffer slot and encodes a single Metal draw call.
-    pub fun encodeDraw(
+    pub static fun encodeDraw(
         encoder: u64, pipeline: u64, atlasTexture: u64, commandGpuBuffer: u64,
         commandCapacity: u32, scratch: u64, _ displayList: DisplayList
     )
@@ -227,7 +227,7 @@ pub struct MetalUIRenderer: Sendable {
 
     /// Commits `commandBuffer` and presents `drawable`, using Apple's synchronous `CATransaction`
     /// handoff (`commit` -> `waitUntilScheduled` -> `[drawable present]`) when `synchronous` is true.
-    pub fun commitDrawable(metalLayer: u64, commandBuffer: u64, drawable: u64, synchronous: bool)
+    pub static fun commitDrawable(metalLayer: u64, commandBuffer: u64, drawable: u64, synchronous: bool)
     spec { effects unsafe } {
         let cmd: ObjCObject = ObjCObject.fromRaw(commandBuffer)
         let drw: ObjCObject = ObjCObject.fromRaw(drawable)
@@ -244,7 +244,7 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Creates an AppKit `NSWindow` with an explicit `NSWindow.StyleMask` and optional transparent titlebar.
-    pub fun createNSWindow(
+    pub static fun createNSWindow(
         app: u64, width: f32, height: f32, styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> u64
     spec { effects unsafe } {
@@ -262,14 +262,14 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Returns clamped `[1.0, 4.0]` backing scale factor for `nsWindow`.
-    pub fun clampedScale(nsWindow: u64) -> f64
+    pub static fun clampedScale(nsWindow: u64) -> f64
     spec { effects unsafe } {
         let raw: f64 = ObjCObject.fromRaw(nsWindow).callDouble("backingScaleFactor")
         raw >= 1.0 && raw <= 4.0 ? raw : 1.0
     }
 
     /// Queries the active macOS display's native maximum refresh rate (`120.0` ProMotion, `60.0` standard).
-    pub fun refreshRateHz(nsWindow: u64) -> f32
+    pub static fun refreshRateHz(nsWindow: u64) -> f32
     spec { effects unsafe } {
         var screen: ObjCObject = ObjCObject.fromRaw(nsWindow).send0("screen")
         if screen.isNull() {
@@ -281,5 +281,5 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Monotonic high-resolution uptime clock in seconds (`CLOCK_UPTIME_RAW`, nanosecond precision).
-    pub fun uptimeSeconds() -> f64 { (clock_gettime_nsec_np(8) as f64) * 0.000_000_001 }
+    pub static fun uptimeSeconds() -> f64 { (clock_gettime_nsec_np(8) as f64) * 0.000_000_001 }
 }

@@ -68,26 +68,26 @@ pub linear struct DisplayList {
     }
 
     /// Consumes and frees all backing allocations.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.buffer != 0 { unsafe { UnsafeRawBuffer.free(self.buffer) } }
         if self.clips != 0 { unsafe { UnsafeRawBuffer.free(self.clips) } }
         if self.metadata != 0 { unsafe { UnsafeRawBuffer.free(self.metadata) } }
     }
 
     /// Raw command buffer address (borrowed; valid until `release()`).
-    pub fun rawBuffer(self) -> u64 { self.buffer }
+    pub fun rawBuffer() -> u64 { self.buffer }
 
     /// Maximum command capacity.
-    pub fun capacity(self) -> u32 { self.maxCapacity }
+    pub fun capacity() -> u32 { self.maxCapacity }
 
     /// Number of recorded commands.
-    pub fun count(self) -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 0) } }
+    pub fun count() -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 0) } }
 
     /// Current clip stack depth (`0..32`).
-    pub fun clipDepth(self) -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 1) } }
+    pub fun clipDepth() -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 1) } }
 
     /// Fast 64-bit FNV-1a fingerprint over all recorded GPU commands (for identical-frame GPU skip).
-    pub fun contentHash(self) -> u64 {
+    pub fun contentHash() -> u64 {
         let n: u32 = self.count()
         var h: u64 = 0xCBF2_9CE4_8422_2325 ^ (n as u64)
         let words: usize = (n as usize) * 8
@@ -98,7 +98,7 @@ pub linear struct DisplayList {
     }
 
     /// Empties the list and sets the root scissor to `[0, width) x [0, height)`.
-    pub fun reset(self, width: f32, height: f32) {
+    pub fun reset(width: f32, height: f32) {
         unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 0, 0) }
         unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 1, 0) }
         unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: 0, 0.0) }
@@ -108,21 +108,21 @@ pub linear struct DisplayList {
     }
 
     /// Reads 32-bit word `lane` (`0..15`) of command `index`.
-    pub fun word(self, _ index: u32, _ lane: u64) -> u32 {
+    pub fun word(_ index: u32, _ lane: u64) -> u32 {
         index < self.count() && lane < 16
         ? unsafe { UnsafeRawBuffer.load<u32>(self.buffer, at: (index as u64) *% 16 +% lane) }
         : 0
     }
 
     /// Reads `f32` word `lane` (`0..15`) of command `index`.
-    pub fun float32Word(self, _ index: u32, _ lane: u64) -> f32 {
+    pub fun float32Word(_ index: u32, _ lane: u64) -> f32 {
         index < self.count() && lane < 16
         ? unsafe { UnsafeRawBuffer.load<f32>(self.buffer, at: (index as u64) *% 16 +% lane) }
         : 0.0
     }
 
     /// Current active scissor rectangle.
-    pub fun currentClip(self) -> Rect {
+    pub fun currentClip() -> Rect {
         let base: u64 = (self.clipDepth() as u64) *% 4
         Rect(
             x: unsafe { UnsafeRawBuffer.load<f32>(self.clips, at: base) },
@@ -133,7 +133,7 @@ pub linear struct DisplayList {
     }
 
     /// Pushes `rect intersect currentClip` onto the scissor stack (clamped at depth 32).
-    pub fun pushClip(self, _ rect: Rect) {
+    pub fun pushClip(_ rect: Rect) {
         let current: Rect = self.currentClip()
         let x0: f32 = FloatMath.max(current.x, rect.x)
         let y0: f32 = FloatMath.max(current.y, rect.y)
@@ -149,14 +149,13 @@ pub linear struct DisplayList {
     }
 
     /// Pops the top scissor rectangle.
-    pub fun popClip(self) {
+    pub fun popClip() {
         let depth: u32 = self.clipDepth()
         unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 1, depth > 0 ? depth - 1 : 0) }
     }
 
     /// Appends a raw 16-word draw command; sanitizes all floats and returns `false` if full or clipped.
     pub fun pushRaw(
-        self,
         op: u32,
         rect: Rect,
         color0: u32,
@@ -193,7 +192,7 @@ pub linear struct DisplayList {
     }
 
     /// Sets `aux` (word 13) and `atlas` (word 14) on the most recently recorded command.
-    pub fun setLastGlyphMetadata(self, aux: u32, atlas: u32) {
+    pub fun setLastGlyphMetadata(aux: u32, atlas: u32) {
         let n: u32 = self.count()
         if n == 0 { return }
         let base: u64 = ((n - 1) as u64) *% 16
@@ -203,7 +202,7 @@ pub linear struct DisplayList {
 
     /// Sets corner curve `mode` (`0` = Apple continuous, `1` = circular, `2` = superellipse) and
     /// custom Lp `exponent` (`[1.0, 32.0]`) on the most recently recorded shape command.
-    pub fun setLastCornerCurve(self, mode: u32, exponent: f32 = 4.0) {
+    pub fun setLastCornerCurve(mode: u32, exponent: f32 = 4.0) {
         let n: u32 = self.count()
         if n == 0 { return }
         let base: u64 = ((n - 1) as u64) *% 16
@@ -213,56 +212,56 @@ pub linear struct DisplayList {
     }
 
     /// Records a solid or circular-rounded rectangle fill command.
-    pub fun rect(self, _ rect: Rect, color: u32, radius: f32 = 0.0) -> bool {
+    pub fun rect(_ rect: Rect, color: u32, radius: f32 = 0.0) -> bool {
         if !self.pushRaw(op: 1, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) { return false }
         self.setLastCornerCurve(mode: 1, exponent: 2.0)
         true
     }
 
     /// Records an Apple continuous-corner squircle fill command.
-    pub fun squircle(self, _ rect: Rect, color: u32, radius: f32) -> bool {
+    pub fun squircle(_ rect: Rect, color: u32, radius: f32) -> bool {
         if !self.pushRaw(op: 2, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) { return false }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records a stroked continuous-corner border command of `width` logical points.
-    pub fun border(self, _ rect: Rect, color: u32, radius: f32, width: f32) -> bool {
+    pub fun border(_ rect: Rect, color: u32, radius: f32, width: f32) -> bool {
         if !self.pushRaw(op: 3, rect: rect, color0: color, color1: 0, radius: radius, parameter: width) { return false }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records an analytical rounded drop-shadow command with blur radius `blur`.
-    pub fun shadow(self, _ rect: Rect, color: u32, radius: f32, blur: f32) -> bool {
+    pub fun shadow(_ rect: Rect, color: u32, radius: f32, blur: f32) -> bool {
         if !self.pushRaw(op: 4, rect: rect, color0: color, color1: 0, radius: radius, parameter: blur) { return false }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records a vertical linear gradient fill from `top` to `bottom`.
-    pub fun gradient(self, _ rect: Rect, top: u32, bottom: u32, radius: f32 = 0.0) -> bool {
+    pub fun gradient(_ rect: Rect, top: u32, bottom: u32, radius: f32 = 0.0) -> bool {
         if !self.pushRaw(op: 5, rect: rect, color0: top, color1: bottom, radius: radius, parameter: 0.0) { return false }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records a textured glyph quad sampling `(atlasX, atlasY, sourceWidth, sourceHeight)` tinted by `color`.
-    pub fun glyph(self, _ rect: Rect, color: u32, atlasX: u32, atlasY: u32, sourceWidth: u32, sourceHeight: u32) -> bool {
+    pub fun glyph(_ rect: Rect, color: u32, atlasX: u32, atlasY: u32, sourceWidth: u32, sourceHeight: u32) -> bool {
         if !self.pushRaw(op: 6, rect: rect, color0: color, color1: 0, radius: 0.0, parameter: 0.0) { return false }
         self.setLastGlyphMetadata(aux: (sourceWidth << 16) | (sourceHeight & 0xFFFF), atlas: (atlasX << 16) | (atlasY & 0xFFFF))
         true
     }
 
     /// Anti-aliased SDF circular gauge arc (`fraction` in `[0.0, 1.0]`, clockwise from 12 o'clock).
-    pub fun arc(self, _ rect: Rect, fraction: f32, thickness: f32, activeColor: u32, trackColor: u32) -> bool {
+    pub fun arc(_ rect: Rect, fraction: f32, thickness: f32, activeColor: u32, trackColor: u32) -> bool {
         let clampedF: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
         let safeT: f32 = FloatMath.clamp(FloatMath.sanitize(thickness, fallback: 6.0), lower: 1.0, upper: 64.0)
         self.pushRaw(op: 7, rect: rect, color0: activeColor, color1: trackColor, radius: safeT, parameter: clampedF)
     }
 
     /// Records a protocol-oriented [[FilledShape]] directly into the display list.
-    pub fun fillShape(self, _ rect: Rect, _ filled: FilledShape) -> bool {
+    pub fun fillShape(_ rect: Rect, _ filled: FilledShape) -> bool {
         if filled.paint.kind == 5 {
             return self.gradient(rect, top: filled.paint.color0, bottom: filled.paint.color1, radius: filled.radius)
         }
@@ -288,7 +287,7 @@ pub struct UIShader: Sendable {
 
     /// Returns the embedded Metal Shading Language source for `ui_raster`, `ui_vertex`, and `ui_fragment`.
     // style:ignore:next -- Metal Shading Language GPU source literal
-    pub fun source() -> Str {
+    pub static fun source() -> Str {
         "#include <metal_stdlib>\nusing namespace metal;\nstruct Cmd { uint op; float x; float y; float w; float h; uint c0; uint c1; float r; float p; float cx; float cy; float cw; float ch; uint aux; uint atlas; uint pad; };\nstatic float ui_apple_cubic(float x, float y, float L) { float s = clamp((L - 1.0) / 0.528665, 0.0, 1.0); float y0 = L; float y1 = 0.96 + 0.128490 * s; float y2 = 0.82 + 0.048407 * s; float x3 = 0.0749114; float y3 = 0.6314940; float t = clamp((y0 - y) / max(y0 - y3, 0.001), 0.0, 1.0); float d0 = y1 - y0; float d1 = y2 - y1; float d2 = y3 - y2; float dd0 = d1 - d0; float dd1 = d2 - d1; for (int i = 0; i < 4; i++) { float u = 1.0 - t; float t2 = t * t; float u2 = u * u; float dx = x3 * t2 * t - x; float dy = (u2 * u * y0 + 3.0 * u2 * t * y1 + 3.0 * u * t2 * y2 + t2 * t * y3) - y; float vx = 3.0 * x3 * t2; float vy = 3.0 * (u2 * d0 + 2.0 * u * t * d1 + t2 * d2); float fp = vx * vx + vy * vy + dx * (6.0 * x3 * t) + dy * (6.0 * (u * dd0 + t * dd1)); if (abs(fp) > 1e-6) { t = clamp(t - (dx * vx + dy * vy) / fp, 0.0, 1.0); } } float u = 1.0 - t; float t2 = t * t; float u2 = u * u; float bx = x3 * t2 * t; float by = u2 * u * y0 + 3.0 * u2 * t * y1 + 3.0 * u * t2 * y2 + t2 * t * y3; float vx = 3.0 * x3 * t2; float vy = 3.0 * (u2 * d0 + 2.0 * u * t * d1 + t2 * d2); float dist = length(float2(x - bx, y - by)); return ((x - bx) * (-vy) + (y - by) * vx >= 0.0) ? -dist : dist; }\nstatic float ui_sd_apple(float2 q0, float2 hs, float r_in) { float r = clamp(r_in, 0.0, min(hs.x, hs.y)); if (r <= 0.0001) { float2 q = abs(q0) - hs; return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0); } float ax = (hs.x - abs(q0.x)) / r; float ay = (hs.y - abs(q0.y)) / r; float lx = min(1.528665, hs.x / r); float ly = min(1.528665, hs.y / r); if (ax >= lx && ay >= ly) { return -min(ax, ay) * r; } if (ax >= lx && ay <= 0.0) { return -ay * r; } if (ay >= ly && ax <= 0.0) { return -ax * r; } float dVL = length(float2(ax, max(ly - ay, 0.0))); float dHL = length(float2(max(lx - ax, 0.0), ay)); float sdV = ui_apple_cubic(ax, ay, ly); float sdH = ui_apple_cubic(ay, ax, lx); float ux = 0.950002 - ax; float uy = 0.950002 - ay; bool inW = ux > 0.0 && uy > 0.0 && uy >= 0.36397023 * ux && ux >= 0.36397023 * uy; float aLen = length(float2(ux, uy)); float dA = inW ? abs(aLen - 0.931253) : min(length(float2(ax - 0.0749114, ay - 0.6314940)), length(float2(ax - 0.6314940, ay - 0.0749114))); float md = min(min(dVL, dHL), min(min(abs(sdV), abs(sdH)), dA)); bool ins = ax >= 0.0 && ay >= 0.0 && (ax >= lx || ay >= ly || (inW ? (aLen <= 0.931253) : (ay >= ax ? (sdV <= 0.0) : (sdH <= 0.0)))); return (ins ? -md : md) * r; }\nstatic float ui_sd(uint op, uint aux, uint pad, float2 q0, float2 hs, float r_in) { float r = clamp(r_in, 0.0, min(hs.x, hs.y)); if (r <= 0.0001 || aux == 1u) { float2 q = abs(q0) - hs + r; float2 m = max(q, float2(0.0)); return length(m) + min(max(q.x, q.y), 0.0) - r; } if (aux == 2u) { float expn = clamp(as_type<float>(pad), 1.0, 32.0); float2 q = abs(q0) - hs + r; float2 m = max(q, float2(0.0)); float mm = max(m.x, m.y); if (mm <= 0.0) { return min(max(q.x, q.y), 0.0) - r; } float u = precise::divide(m.x, mm); float v = precise::divide(m.y, mm); if (abs(expn - 2.0) < 0.001) { return length(m) - r; } if (abs(expn - 4.0) < 0.001) { float u2 = u * u; float v2 = v * v; float k = precise::sqrt(precise::sqrt(u2 * u2 + v2 * v2)); float g = precise::sqrt(u2 * u2 * u2 + v2 * v2 * v2); return precise::divide((mm * k - r) * (k * k * k), g); } float k = pow(pow(u, expn) + pow(v, expn), 1.0 / expn); float ge = 2.0 * expn - 2.0; float g = sqrt(pow(u, ge) + pow(v, ge)); return (mm * k - r) * pow(k, expn - 1.0) / max(g, 1e-6); } return ui_sd_apple(q0, hs, r); }\nstatic float ui_ss(float e0, float e1, float x) { float t = clamp((x - e0) / (e1 - e0), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }\nstatic float ui_cov(uint op, float d, float p) { if (op == 4u) { float b = max(p, 0.5); return 1.0 - ui_ss(-b, b, d); } float c = clamp(0.5 - d, 0.0, 1.0); return op == 3u ? c * clamp(0.5 + d + p, 0.0, 1.0) : c; }\nstatic uint ui_mix(uint a, uint b, float t) { uint o = 0u; for (uint s = 0u; s < 32u; s += 8u) { float ca = float((a >> s) & 255u); float cb = float((b >> s) & 255u); o |= (uint(ca + (cb - ca) * t + 0.5) & 255u) << s; } return o; }\nstatic uint ui_bl(uint s, uint d, uint a) { return (s * a + d * (255u - a) + 127u) / 255u; }\nstatic uint ui_blend(uint col, float cov, uint dst) { uint a = min(uint(max(cov * float(col & 255u) + 0.5, 0.0)), 255u); if (a == 0u) { return dst; } return (ui_bl((col >> 24) & 255u, (dst >> 24) & 255u, a) << 24) | (ui_bl((col >> 16) & 255u, (dst >> 16) & 255u, a) << 16) | (ui_bl((col >> 8) & 255u, (dst >> 8) & 255u, a) << 8) | ui_bl(255u, dst & 255u, a); }\nstatic bool ui_in_clip(Cmd c, float2 px, float s) { return px.x >= floor(c.cx * s) && px.x < ceil((c.cx + c.cw) * s) && px.y >= floor(c.cy * s) && px.y < ceil((c.cy + c.ch) * s); }\nstatic float ui_dist(Cmd c, float2 px, float s) { float hw = c.w * s * 0.5; float hh = c.h * s * 0.5; float2 q = float2(px.x + 0.5 - (c.x * s + hw), px.y + 0.5 - (c.y * s + hh)); return ui_sd(c.op, c.aux, c.pad, q, float2(hw, hh), c.r * s); }\nstatic uint ui_color(Cmd c, float2 px, float s) { float span = max(c.h * s, 1.0); return c.op == 5u ? ui_mix(c.c0, c.c1, clamp((px.y + 0.5 - c.y * s) / span, 0.0, 1.0)) : c.c0; }\nstatic uint ui_shade(Cmd c, float2 px, float s, uint dst) { if (c.op == 0u || !ui_in_clip(c, px, s)) { return dst; } return ui_blend(ui_color(c, px, s), ui_cov(c.op, ui_dist(c, px, s), c.p * s), dst); }\nkernel void ui_raster(device const Cmd* cmds [[buffer(0)]], constant uint& count [[buffer(1)]], constant uint& width [[buffer(2)]], constant uint& height [[buffer(3)]], device uint* fb [[buffer(4)]], constant uint& scale_bits [[buffer(5)]], uint2 gid [[thread_position_in_grid]]) { if (gid.x >= width || gid.y >= height) { return; } float s = as_type<float>(scale_bits); uint i = gid.y * width + gid.x; uint dst = fb[i]; float2 px = float2(gid); for (uint k = 0u; k < count; k++) { dst = ui_shade(cmds[k], px, s, dst); } fb[i] = dst; }\nstruct UiVOut { float4 pos [[position]]; float2 px; uint idx [[flat]]; };\nvertex UiVOut ui_vertex(uint vid [[vertex_id]], device const Cmd* cmds [[buffer(0)]], constant float4& vp [[buffer(1)]]) { uint idx = vid / 6u; uint k = vid % 6u; uint corner = k < 3u ? k : (k == 3u ? 2u : (k == 4u ? 1u : 3u)); Cmd c = cmds[idx]; float s = vp.z; float g = c.op == 4u ? c.p * s * 2.0 + 1.0 : 1.0; float2 clo = floor(float2(c.cx, c.cy) * s); float2 chi = ceil(float2(c.cx + c.cw, c.cy + c.ch) * s); float2 lo = max(float2(c.x, c.y) * s - g, clo); float2 hi = min(float2(c.x + c.w, c.y + c.h) * s + g, chi); if (lo.x >= hi.x || lo.y >= hi.y) { hi = lo; } float2 p = mix(lo, hi, float2(float(corner & 1u), float(corner >> 1u))); UiVOut o; o.pos = float4(p / vp.xy * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0); o.px = p; o.idx = idx; return o; }\nfragment float4 ui_fragment(UiVOut in [[stage_in]], device const Cmd* cmds [[buffer(0)]], constant float4& vp [[buffer(1)]], texture2d<float> atlas [[texture(0)]]) { Cmd c = cmds[in.idx]; float s = vp.z; float2 px = floor(in.px); if (!ui_in_clip(c, px, s)) { discard_fragment(); } float cov = 0.0; bool is_tt = false; uint col = ui_color(c, px, s); if (c.op == 7u) { float2 ctr = float2(c.x + c.w * 0.5, c.y + c.h * 0.5) * s; float2 dp = in.px - ctr; float th = max(c.r * s, 1.0); float rad = max(min(c.w, c.h) * s * 0.5 - th * 0.5, 1.0); float ring_d = abs(length(dp) - rad) - th * 0.5; cov = clamp(0.5 - ring_d, 0.0, 1.0); float ang = atan2(dp.x, -dp.y); if (ang < 0.0) { ang += 6.2831853; } float sweep = clamp(c.p, 0.0, 1.0) * 6.2831853; float2 cap0 = float2(0.0, -rad); float2 cap1 = float2(sin(sweep) * rad, -cos(sweep) * rad); bool in_act = (sweep > 0.001) && (ang <= sweep || length(dp - cap0) <= th * 0.5 || length(dp - cap1) <= th * 0.5); col = in_act ? c.c0 : c.c1; } else if (c.op == 6u) { float2 o = float2(float(c.atlas >> 16), float(c.atlas & 65535u)); uint sw = c.aux >> 16; uint sh = c.aux & 65535u; if (sw > 0u && sh > 0u) { float2 dst_sz = max(float2(c.w, c.h) * s, float2(1.0)); float2 local = in.px - float2(c.x, c.y) * s; float2 uv = local / dst_sz; if (uv.x < 0.0 || uv.x >= 1.0 || uv.y < 0.0 || uv.y >= 1.0) { discard_fragment(); } is_tt = (sw > 8u || sh > 8u); float2 sz = float2(float(sw), float(sh)); if (is_tt && abs(dst_sz.x - sz.x) < 0.6 && abs(dst_sz.y - sz.y) < 0.6) { constexpr sampler nsmp(coord::pixel, filter::nearest); cov = atlas.sample(nsmp, o + floor(local) + float2(0.5, 0.5)).r; } else if (is_tt) { constexpr sampler lsmp(coord::pixel, filter::linear); cov = atlas.sample(lsmp, o + clamp(uv * sz, float2(0.5), sz - float2(0.5))).r; } else { constexpr sampler smp(coord::pixel, filter::nearest); cov = atlas.sample(smp, o + floor(uv * sz) + float2(0.5, 0.5)).r; } } else { constexpr sampler smp(coord::pixel, filter::linear); cov = ui_cov(c.op, ui_dist(c, px, s), c.p * s) * atlas.sample(smp, o + in.px - float2(c.x, c.y) * s).r; } } else { cov = ui_cov(c.op, ui_dist(c, px, s), c.p * s); } if (cov <= 0.001) { discard_fragment(); } float4 v = float4(float((col >> 24) & 255u), float((col >> 16) & 255u), float((col >> 8) & 255u), float(col & 255u)) / 255.0; if (is_tt) { float luma = dot(v.rgb, float3(0.2126, 0.7152, 0.0722)); cov = luma > 0.45 ? pow(cov, 1.0 / 1.48) : pow(cov, 1.15); } float a = v.a * cov; return float4(v.rgb * a, a); }\n"
     }
 }

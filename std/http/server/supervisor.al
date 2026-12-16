@@ -38,7 +38,7 @@ pub struct SupervisorBudget {
     }
 
     /// Records one child crash at `now_ns`; returns `true` iff restart is allowed within intensity budget.
-    pub fun allowRestart(mut self, nowNanoseconds: u64) -> bool
+    pub mutating fun allowRestart(nowNanoseconds: u64) -> bool
     spec {
         effects no_alloc, no_recursion
         requires self.periodNanoseconds >= 1 && self.maximumRestarts >= 1
@@ -58,7 +58,7 @@ pub struct SupervisorBudget {
     }
 
     /// Transitions supervisor into graceful drain mode (rejects new restarts and signals listeners to drain).
-    pub fun beginDrain(mut self)
+    pub mutating fun beginDrain()
     spec {
         effects no_alloc, no_recursion
         ensures self.draining
@@ -91,7 +91,7 @@ pub struct ReactorQuantum {
     }
 
     /// Attempts to admit one new TCP connection; returns `false` (triggers 503 load-shedding) when full.
-    pub fun tryAdmit(mut self) -> bool
+    pub mutating fun tryAdmit() -> bool
     spec {
         effects no_alloc, no_recursion
         requires self.activeConnections <= self.maximumConnections
@@ -103,7 +103,7 @@ pub struct ReactorQuantum {
     }
 
     /// Releases one closed connection slot cleanly (underflow-proof).
-    pub fun releaseConnection(mut self)
+    pub mutating fun releaseConnection()
     spec {
         effects no_alloc, no_recursion
         requires self.activeConnections <= self.maximumConnections

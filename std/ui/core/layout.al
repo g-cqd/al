@@ -22,7 +22,7 @@ pub struct ProposedSize: Sendable {
     }
 
     /// Returns a proposal reduced horizontally by `2 * dx` and vertically by `2 * dy`.
-    pub fun inset(self, dx: f32, dy: f32) -> ProposedSize {
+    pub fun inset(dx: f32, dy: f32) -> ProposedSize {
         ProposedSize(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
     }
 }
@@ -30,7 +30,7 @@ pub struct ProposedSize: Sendable {
 /// Pure single-pass stack placement helpers (`VStack`, `HStack`) without heap allocation.
 pub struct StackLayout: Sendable {
     /// Computes aligned cross-axis origin inside `[origin, origin + container)` for a child of `childSize`.
-    pub fun alignCross(origin: f32, container: f32, childSize: f32, alignment: Alignment) -> f32 {
+    pub static fun alignCross(origin: f32, container: f32, childSize: f32, alignment: Alignment) -> f32 {
         let gap: f32 = FloatMath.max(container - childSize, 0.0)
         switch alignment {
             case .leading { origin }
@@ -41,7 +41,7 @@ pub struct StackLayout: Sendable {
     }
 
     /// Computes child cross-axis size when `alignment == .fill`, else clamps `childSize` into `container`.
-    pub fun crossExtent(container: f32, childSize: f32, alignment: Alignment) -> f32 {
+    pub static fun crossExtent(container: f32, childSize: f32, alignment: Alignment) -> f32 {
         switch alignment {
             case .fill { FloatMath.max(container, 0.0) }
             default { FloatMath.min(FloatMath.max(childSize, 0.0), FloatMath.max(container, 0.0)) }
@@ -49,17 +49,17 @@ pub struct StackLayout: Sendable {
     }
 
     /// Places `childHeights[0..count)` vertically inside `bounds` with `spacing` and cross-axis `alignment`.
-    pub fun placeVStack(
+    pub static fun placeVStack(
         bounds: Rect,
         spacing: f32,
         alignment: Alignment,
         _ childWidths: Span<f32>,
         _ childHeights: Span<f32>,
         count: usize,
-        mut outX: Span<f32>,
-        mut outY: Span<f32>,
-        mut outWidth: Span<f32>,
-        mut outHeight: Span<f32>
+        outX: inout Span<f32>,
+        outY: inout Span<f32>,
+        outWidth: inout Span<f32>,
+        outHeight: inout Span<f32>
     ) -> f32 {
         let n: usize = count <= 256 ? count : 256
         if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
@@ -82,17 +82,17 @@ pub struct StackLayout: Sendable {
     }
 
     /// Places `childWidths[0..count)` horizontally inside `bounds` with `spacing` and cross-axis `alignment`.
-    pub fun placeHStack(
+    pub static fun placeHStack(
         bounds: Rect,
         spacing: f32,
         alignment: Alignment,
         _ childWidths: Span<f32>,
         _ childHeights: Span<f32>,
         count: usize,
-        mut outX: Span<f32>,
-        mut outY: Span<f32>,
-        mut outWidth: Span<f32>,
-        mut outHeight: Span<f32>
+        outX: inout Span<f32>,
+        outY: inout Span<f32>,
+        outWidth: inout Span<f32>,
+        outHeight: inout Span<f32>
     ) -> f32 {
         let n: usize = count <= 256 ? count : 256
         if n > childWidths.count || n > childHeights.count || n > outX.count || n > outY.count
@@ -136,10 +136,10 @@ suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
             widths,
             heights,
             count: 3,
-            mut outX,
-            mut outY,
-            mut outWidth,
-            mut outHeight
+            inout outX,
+            inout outY,
+            inout outWidth,
+            inout outHeight
         )
         totalHeight == 106.0
             && outX[0] == 110.0

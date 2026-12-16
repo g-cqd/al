@@ -9,7 +9,7 @@ use bootstrap.semir.check_effects
 /// AST-level IFC flow checker + module-level transitive effect call-graph builder for `SemPipeline`.
 pub struct SemAstAudit {
     /// Extracts `(secret | untrusted | linear)` qualifier bits from a parsed `typeReference` AST node.
-    pub fun extractTypeQual(_ ast: Span<u32>, typeNode: u32) -> u8 {
+    pub static fun extractTypeQual(_ ast: Span<u32>, typeNode: u32) -> u8 {
         if typeNode == 0 { return 0 }
         let aux: u32 = AstArena.nodeAux(ast, typeNode)
         let sec: u8 = (aux & 2) != 0 ? SemType.qualSecret() : 0
@@ -18,13 +18,13 @@ pub struct SemAstAudit {
         sec | unt | lin
     }
 
-    pub fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
+    pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
         let i: usize = tokIdx as usize
         if i >= tokens.count { return 0 }
         (AstArena.tokenHash(src, tokens[i]) & 0xFFFF_FFFF) as u32
     }
 
-    private fun lookupTaint(_ tbl: Span<u32>, target: u32) -> u8 {
+    private static fun lookupTaint(_ tbl: Span<u32>, target: u32) -> u8 {
         if tbl.count == 0 { return 0 }
         let cnt: usize = tbl[0] as usize
         var found: u8 = 0
@@ -36,7 +36,7 @@ pub struct SemAstAudit {
     }
 
     /// Records `(hash, taintMask)` into packed table `tbl` (`tbl[0]=cnt`, `[1+2*i]=hash`, `[2+2*i]=mask`).
-    pub fun recordTaint(mut tbl: Span<u32>, h: u32, m: u8) {
+    pub static fun recordTaint(tbl: inout Span<u32>, h: u32, m: u8) {
         if m == 0 || tbl.count < 3 { return }
         let n: usize = tbl[0] as usize
         for i in 0..n {
@@ -54,10 +54,10 @@ pub struct SemAstAudit {
         }
     }
 
-    private fun isUnaryKind(_ k: u32) -> bool { k == 35 || k == 40 || k == 41 || k == 44 }
-    private fun isControlStmt(_ sk: u32) -> bool { sk == 14 || sk == 15 || sk == 17 || sk == 18 || sk == 47 }
+    private static fun isUnaryKind(_ k: u32) -> bool { k == 35 || k == 40 || k == 41 || k == 44 }
+    private static fun isControlStmt(_ sk: u32) -> bool { sk == 14 || sk == 15 || sk == 17 || sk == 18 || sk == 47 }
 
-    private fun ternaryTaint(
+    private static fun ternaryTaint(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
     ) -> u8 {
         let cT: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
@@ -70,7 +70,7 @@ pub struct SemAstAudit {
         cT | armsT | ((cT & 1) != 0 ? 4 : 0)
     }
 
-    private fun exprTaint(
+    private static fun exprTaint(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
     ) -> u8 {
         if node == 0 || depth > 24 || tbl.count == 0 || tbl[0] == 0 { return 0 }
@@ -85,26 +85,26 @@ pub struct SemAstAudit {
         SemAstAudit.isUnaryKind(k) ? SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1) : 0
     }
 
-    private fun taintMismatchErrs(valTaint: u8, allowedQual: u8) -> usize {
+    private static fun taintMismatchErrs(valTaint: u8, allowedQual: u8) -> usize {
         let sErr: usize = ((valTaint & 1) != 0 && (allowedQual & 1) == 0) ? 1 : 0
         let uErr: usize = ((valTaint & 2) != 0 && (allowedQual & 2) == 0) ? 1 : 0
         let scErr: usize = (valTaint & 4) != 0 ? 1 : 0
         sErr +% uErr +% scErr
     }
 
-    private fun auditBindIfc(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, mut tbl: Span<u32>, st: u32
+    private static fun auditBindIfc(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, tbl: inout Span<u32>, st: u32
     ) -> usize {
         let vt: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, st), depth: 0)
         let dq: u8 = SemAstAudit.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, st))
         let h: u32 = SemAstAudit.hashIdentTok(src, tokens, tokIdx: AstArena.nodeToken(ast, st))
-        SemAstAudit.recordTaint(mut tbl, h: h, m: (vt | dq) & 3)
+        SemAstAudit.recordTaint(inout tbl, h: h, m: (vt | dq) & 3)
         SemAstAudit.taintMismatchErrs(valTaint: vt, allowedQual: dq)
     }
 
-    private fun auditLoopIfc(
+    private static fun auditLoopIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        mut tbl: Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
+        tbl: inout Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
     ) -> usize {
         var errs: usize = 0
         if sk == 17 {
@@ -113,51 +113,51 @@ pub struct SemAstAudit {
         } else if sk == 18 && (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 {
             errs = errs +% 1
         }
-        errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: AstArena.nodeB(ast, st), depth: depth +% 1)
+        errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: AstArena.nodeB(ast, st), depth: depth +% 1)
     }
 
-    private fun auditSwitchIfc(
+    private static fun auditSwitchIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        mut tbl: Span<u32>, retQual: u8, st: u32, depth: u32
+        tbl: inout Span<u32>, retQual: u8, st: u32, depth: u32
     ) -> usize {
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
         let aOff: usize = AstArena.nodeB(ast, st) as usize
         let aCnt: usize = AstArena.nodeAux(ast, st) as usize
         for j in 0..aCnt {
             if aOff +% j < extra.count {
-                errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
+                errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
             }
         }
         errs
     }
 
-    private fun auditControlIfc(
+    private static fun auditControlIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        mut tbl: Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
+        tbl: inout Span<u32>, retQual: u8, st: u32, sk: u32, depth: u32
     ) -> usize {
-        if sk == 15 { return SemAstAudit.auditSwitchIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, depth: depth) }
-        if sk != 14 { return SemAstAudit.auditLoopIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, sk: sk, depth: depth) }
+        if sk == 15 { return SemAstAudit.auditSwitchIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: st, depth: depth) }
+        if sk != 14 { return SemAstAudit.auditLoopIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: st, sk: sk, depth: depth) }
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
         let pair: usize = AstArena.nodeB(ast, st) as usize
         if pair +% 1 < extra.count {
-            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
-            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
+            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
+            errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
         }
         errs
     }
 
-    private fun auditStmtIfc(
+    private static fun auditStmtIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        mut tbl: Span<u32>, retQual: u8, st: u32, isLast: bool, depth: u32
+        tbl: inout Span<u32>, retQual: u8, st: u32, isLast: bool, depth: u32
     ) -> usize {
         let sk: u32 = AstArena.nodeKind(ast, st)
-        if sk == 11 || sk == 12 { return SemAstAudit.auditBindIfc(src, tokens, ast, extra, mut tbl, st: st) }
+        if sk == 11 || sk == 12 { return SemAstAudit.auditBindIfc(src, tokens, ast, extra, inout tbl, st: st) }
         if sk == 13 {
             let vt: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeB(ast, st), depth: 0)
             let lt: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0)
             return SemAstAudit.taintMismatchErrs(valTaint: vt, allowedQual: lt)
         }
-        if SemAstAudit.isControlStmt(sk) { return SemAstAudit.auditControlIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: st, sk: sk, depth: depth) }
+        if SemAstAudit.isControlStmt(sk) { return SemAstAudit.auditControlIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: st, sk: sk, depth: depth) }
         if sk == 19 || sk == 22 {
             let et: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0)
             if sk == 19 || isLast { return SemAstAudit.taintMismatchErrs(valTaint: et, allowedQual: retQual) }
@@ -167,9 +167,9 @@ pub struct SemAstAudit {
     }
 
     /// Audits `secret` & `untrusted` information flow across a parsed AST block.
-    pub fun auditBlockIfc(
+    pub static fun auditBlockIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        mut tbl: Span<u32>, retQual: u8, blk: u32, depth: u32
+        tbl: inout Span<u32>, retQual: u8, blk: u32, depth: u32
     ) -> usize {
         if blk == 0 || depth > 16 || tbl.count == 0 { return 0 }
         let off: usize = AstArena.nodeA(ast, blk) as usize
@@ -177,13 +177,13 @@ pub struct SemAstAudit {
         var errs: usize = 0
         for i in 0..n {
             if off +% i >= extra.count { break }
-            errs = errs +% SemAstAudit.auditStmtIfc(src, tokens, ast, extra, mut tbl, retQual: retQual, st: extra[off +% i], isLast: i +% 1 == n, depth: depth)
+            errs = errs +% SemAstAudit.auditStmtIfc(src, tokens, ast, extra, inout tbl, retQual: retQual, st: extra[off +% i], isLast: i +% 1 == n, depth: depth)
         }
         errs
     }
 
     /// Detects whether a function body token range contains a `HeapBuf` allocation (`effAlloc = 16`).
-    pub fun bodyDirectEffectMask(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32) -> u64 {
+    pub static fun bodyDirectEffectMask(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32) -> u64 {
         if bodyNode == 0 { return 0 }
         let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
         if startTok >= tokens.count { return 0 }
@@ -207,14 +207,14 @@ pub struct SemAstAudit {
         0
     }
 
-    private fun lookupFnByHash(_ fnHashes: Span<u32>, fnCount: usize, h: u32) -> usize {
+    private static fun lookupFnByHash(_ fnHashes: Span<u32>, fnCount: usize, h: u32) -> usize {
         for i in 0..fnCount { if i < fnHashes.count && fnHashes[i] == h { return i } }
         fnCount
     }
 
-    private fun recordCallIfKnown(
+    private static fun recordCallIfKnown(
         _ src: Span<u8>, _ tokens: Span<u64>, tokIdx: usize,
-        _ fnHashes: Span<u32>, fnCount: usize, mut colIdx: Span<u32>, cur: usize
+        _ fnHashes: Span<u32>, fnCount: usize, colIdx: inout Span<u32>, cur: usize
     ) -> usize {
         if tokIdx +% 1 >= tokens.count || tokenKind(tokens[tokIdx +% 1]) != 35 { return cur }
         let target: usize = SemAstAudit.lookupFnByHash(fnHashes, fnCount: fnCount, h: SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx as u32))
@@ -226,9 +226,9 @@ pub struct SemAstAudit {
     }
 
     /// Scans `bodyNode`'s token slice for direct function calls into `fnHashes[0..fnCount]`.
-    pub fun scanBodyCalls(
+    pub static fun scanBodyCalls(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, bodyNode: u32,
-        _ fnHashes: Span<u32>, fnCount: usize, mut colIdx: Span<u32>, edgeCursor: usize
+        _ fnHashes: Span<u32>, fnCount: usize, colIdx: inout Span<u32>, edgeCursor: usize
     ) -> usize {
         if bodyNode == 0 { return edgeCursor }
         let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
@@ -247,7 +247,7 @@ pub struct SemAstAudit {
                 if depth <= 1 { break }
                 depth = depth -% 1
             } else if sawOpen && k == 25 {
-                cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnCount: fnCount, mut colIdx, cur: cur)
+                cur = SemAstAudit.recordCallIfKnown(src, tokens, tokIdx: i, fnHashes, fnCount: fnCount, inout colIdx, cur: cur)
             }
         }
         cur

@@ -22,8 +22,8 @@ struct ThreadSanitizerAndActorUnwindTests {
 
             actor BoxActor {
                 var v: i32
-                pub fun ping(self) -> i32 { self.v }
-                pub async fun normalEndInst(mut self) -> i32 {
+                pub fun ping() -> i32 { self.v }
+                pub async mutating fun normalEndInst() -> i32 {
                     async let w: i32 = await self.ping()
                     self.v = 7
                     self.v

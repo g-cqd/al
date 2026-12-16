@@ -18,7 +18,7 @@ pub struct QUICWire: Sendable {
     pub static let maximumVariableInteger: u64 = 4_611_686_018_427_387_903
 
     /// Returns minimal RFC 9000 §16 byte length (`1`, `2`, `4`, or `8`) for `v <= 2^62 - 1`.
-    pub fun encodedLength(_ v: u64) -> usize
+    pub static fun encodedLength(_ v: u64) -> usize
     spec {
         effects no_alloc, no_recursion
         requires v <= 4_611_686_018_427_387_903
@@ -31,7 +31,7 @@ pub struct QUICWire: Sendable {
     }
 
     /// Encodes `v <= 2^62 - 1` into `out[off..)` in minimal RFC 9000 §16 big-endian varint format.
-    pub fun encodeVariableInteger(mut out: Span<u8>, at offset: usize, _ v: u64) -> usize
+    pub static fun encodeVariableInteger(out: inout Span<u8>, at offset: usize, _ v: u64) -> usize
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= out.count && v <= 4_611_686_018_427_387_903
@@ -65,7 +65,7 @@ pub struct QUICWire: Sendable {
     }
 
     /// Decodes an RFC 9000 §16 varint from `buf[off..lim)`.
-    pub fun decodeVariableInteger(_ buffer: Span<u8>, at offset: usize, limit: usize) -> QUICVariableIntegerResult
+    pub static fun decodeVariableInteger(_ buffer: Span<u8>, at offset: usize, limit: usize) -> QUICVariableIntegerResult
     spec {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
@@ -101,7 +101,7 @@ pub struct QUICWire: Sendable {
 
     /// RFC 9000 §8.1 3× anti-amplification budget for unvalidated peer addresses.
     /// Guaranteed overflow-free and never allows sending more than `3 * bytes_received`.
-    pub fun antiAmplificationAllowance(
+    pub static fun antiAmplificationAllowance(
         addressValidated: bool,
         bytesReceived: u64,
         bytesSent: u64,
@@ -122,7 +122,7 @@ pub struct QUICWire: Sendable {
 
     /// RFC 9001 §6.6 AEAD confidentiality limit check (`2^23 = 8_388_608` packets for AES-GCM;
     /// triggers proactive Key Phase rotation before limit is ever reached).
-    pub fun needsKeyUpdate(packetsEncrypted: u64, isAESGCM: bool) -> bool
+    pub static fun needsKeyUpdate(packetsEncrypted: u64, isAESGCM: bool) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures !isAESGCM || (packetsEncrypted >= 8_388_608 ? result : !result)
@@ -134,16 +134,16 @@ pub struct QUICWire: Sendable {
 
 test "QuicWire matches RFC 9000 §16 test vectors (37, 15293, 494878333, 151288809941952652) & 3x anti-amplification" {
     var b = Span<u8>(capacity: 16)
-    let l1: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 37)
+    let l1: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 37)
     let d1: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l1)
 
-    let l2: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 15_293)
+    let l2: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 15_293)
     let d2: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l2)
 
-    let l4: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 494_878_333)
+    let l4: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 494_878_333)
     let d4: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l4)
 
-    let l8: usize = QUICWire.encodeVariableInteger(mut b, at: 0, 151_288_809_941_952_652)
+    let l8: usize = QUICWire.encodeVariableInteger(inout b, at: 0, 151_288_809_941_952_652)
     let d8: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(b, at: 0, limit: l8)
 
     let amp1: u64 = QUICWire.antiAmplificationAllowance(addressValidated: false, bytesReceived: 1200, bytesSent: 3000, want: 1200)

@@ -11,7 +11,7 @@ struct OneLetterTypeNameTests {
         let source = """
             mod probe.one_letter
             pub protocol HasValue {
-                fun value(self) -> u64
+                fun value() -> u64
             }
             pub struct S: HasValue {
                 pub let x: u64

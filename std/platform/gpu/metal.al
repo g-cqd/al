@@ -23,29 +23,29 @@ pub linear struct UnifiedBuffer: Releasable {
     let alignedBytes: usize
 
     /// Releases this linear [[UnifiedBuffer]] handle.
-    pub fun release(move self) {}
+    pub consuming fun release() {}
 }
 
 /// Apple Silicon Metal GPU geometry, 16 KiB Unified Memory alignment & typed-throwing kernel dispatch (`Metal: ComputeDevice`).
 pub struct Metal: ComputeDevice, Sendable {
     /// Returns `true` because [[Metal]] dispatches compute kernels onto the Apple Silicon GPU.
-    pub fun isGPU() -> bool
+    pub static fun isGPU() -> bool
     spec { ensures result == true } { true }
 
     /// Apple Silicon hardware virtual memory page size is 16 KiB (`16_384` bytes).
-    pub fun pageSize() -> usize
+    pub static fun pageSize() -> usize
     spec { ensures result == 16384 } { 16384 }
 
     /// Apple Silicon GPU SIMD-group (warp/wavefront) width is 32 threads.
-    pub fun simdWidth() -> u32
+    pub static fun simdWidth() -> u32
     spec { ensures result == 32 } { 32 }
 
     /// Maximum threads per threadgroup on Apple M1–M4 GPUs.
-    pub fun maximumThreadsPerGroup() -> u32
+    pub static fun maximumThreadsPerGroup() -> u32
     spec { ensures result == 1024 } { 1024 }
 
     /// Rounds `bytes` up to the next 16 KiB Apple Silicon page boundary.
-    pub fun alignPage(_ bytes: usize) -> usize
+    pub static fun alignPage(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
         ensures  result >= bytes
@@ -55,7 +55,7 @@ pub struct Metal: ComputeDevice, Sendable {
     }
 
     /// Computes threadgroup count for `element_count` items with `threads_per_group` threads.
-    pub fun threadgroupsFor(_ elementCount: u32, threadsPerGroup: u32) -> u32
+    pub static fun threadgroupsFor(_ elementCount: u32, threadsPerGroup: u32) -> u32
     spec {
         requires threadsPerGroup >= 1 && threadsPerGroup <= 1024
         ensures  elementCount == 0 ==> result == 0
@@ -65,7 +65,7 @@ pub struct Metal: ComputeDevice, Sendable {
     }
 
     /// Selects an optimal Apple Silicon threadgroup size (multiple of 32, clamped to `[32, 256]`).
-    pub fun optimalThreadgroup(_ elementCount: u32) -> u32
+    pub static fun optimalThreadgroup(_ elementCount: u32) -> u32
     spec {
         ensures result >= 32 && result <= 256
         ensures (result & 31) == 0
@@ -75,7 +75,7 @@ pub struct Metal: ComputeDevice, Sendable {
 
     /// Dispatches a 1D Apple Silicon Metal compute shader (`vec_add_u32`) over `count` elements
     /// using linear `MetalDevice` / `MetalBuffer` / `MetalPipeline` + typed `throws(MetalError)` + `defer`.
-    pub fun runVectorAddU32(count: usize, threadsPerGroup: u32) throws(MetalError) -> bool
+    pub static fun runVectorAddU32(count: usize, threadsPerGroup: u32) throws(MetalError) -> bool
     spec {
         requires count >= 1 && count <= 16_777_216
         requires threadsPerGroup >= 1 && threadsPerGroup <= 1024
@@ -111,7 +111,7 @@ pub struct Metal: ComputeDevice, Sendable {
     }
 
     /// Dispatches a checked 2D tiled Metal compute kernel (`mat_add_2d`) over a `rows x cols` grid.
-    pub fun runTiledMatAddU32(rows: u32, cols: u32, tile: u32) throws(MetalError) -> bool
+    pub static fun runTiledMatAddU32(rows: u32, cols: u32, tile: u32) throws(MetalError) -> bool
     spec {
         requires rows >= 1 && rows <= 4096 && cols >= 1 && cols <= 4096
         requires tile >= 1 && tile <= 32
@@ -154,7 +154,7 @@ pub struct Metal: ComputeDevice, Sendable {
 
     /// Dispatches a checked 2D shared-memory tiled `f32` GEMM (`C = A * B`, `n x n`, 16x16 tiles)
     /// directly on the Apple Silicon GPU using linear `MetalBuffer` `f32` loads/stores + `throws(MetalError)`.
-    pub fun runTiledGemmF32(n: u32, tile: u32) throws(MetalError) -> bool
+    pub static fun runTiledGemmF32(n: u32, tile: u32) throws(MetalError) -> bool
     spec {
         requires n >= 16 && n <= 1024
         requires tile == 16
@@ -198,18 +198,18 @@ pub struct CPUReferenceDevice: ComputeDevice {
     var dispatches: u32
 
     /// Returns `false` because [[CPUReferenceDevice]] executes deterministically on CPU without GPU hardware.
-    pub fun isGPU() -> bool
+    pub static fun isGPU() -> bool
     spec { ensures result == false } { false }
 
     /// Returns the 128-byte Apple Silicon CPU cache-line alignment unit (`128`).
-    pub fun pageSize() -> usize
+    pub static fun pageSize() -> usize
     spec { ensures result == 128 } { 128 }
 
     /// Rounds `bytes` up to a 128-byte Apple Silicon cache line.
     ///
     /// @param bytes Unaligned byte count (`<= 0xFFFF0000`).
     /// @returns Byte count rounded up to a 128-byte multiple.
-    pub fun alignPage(_ bytes: usize) -> usize
+    pub static fun alignPage(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
         ensures  result >= bytes
@@ -229,7 +229,7 @@ pub struct CPUReferenceDevice: ComputeDevice {
     /// Increments and returns the recorded dispatch counter for test assertions.
     ///
     /// @returns Updated total dispatch count.
-    pub fun recordDispatch(mut self) -> u32
+    pub mutating fun recordDispatch() -> u32
     spec {
         requires self.dispatches < 0xFFFFFFFF
         ensures  result == self.dispatches

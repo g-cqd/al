@@ -54,11 +54,11 @@ pub struct HTTP2Connection {
     /// Whether a peer `GOAWAY` frame has been received.
     pub var goawayReceived: bool
 
-    private fun fail(_ code: u32, conn: bool) -> HTTP2FrameCheck spec { effects no_alloc, no_recursion } {
+    private static fun fail(_ code: u32, conn: bool) -> HTTP2FrameCheck spec { effects no_alloc, no_recursion } {
         HTTP2FrameCheck(ok: false, errorCode: code, isConnectionError: conn, payloadStart: 0, payloadLength: 0)
     }
 
-    private fun pass(start: usize, length: usize) -> HTTP2FrameCheck spec { effects no_alloc, no_recursion } {
+    private static fun pass(start: usize, length: usize) -> HTTP2FrameCheck spec { effects no_alloc, no_recursion } {
         HTTP2FrameCheck(ok: true, errorCode: 0, isConnectionError: false, payloadStart: start, payloadLength: length)
     }
 
@@ -77,7 +77,7 @@ pub struct HTTP2Connection {
         )
     }
 
-    private fun applyLowSetting(mut self, sid: u16, val: u32) -> u32
+    private mutating fun applyLowSetting(sid: u16, val: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if sid == HTTP2SettingID.headerTableSize {
             self.headerTableSize = val <= 1_048_576 ? val : 1_048_576
@@ -92,7 +92,7 @@ pub struct HTTP2Connection {
         HTTP2ErrorCode.noError
     }
 
-    private fun applyOneSetting(mut self, sid: u16, val: u32) -> u32
+    private mutating fun applyOneSetting(sid: u16, val: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         if sid <= 3 { return self.applyLowSetting(sid: sid, val: val) }
         if sid == HTTP2SettingID.initialWindowSize {
@@ -110,7 +110,7 @@ pub struct HTTP2Connection {
     }
 
     /// Applies an incoming peer SETTINGS frame payload (`length % 6 == 0`).
-    pub fun applyPeerSettings(mut self, _ payload: Span<u8>, at offset: usize, length: usize) -> u32
+    pub mutating fun applyPeerSettings(_ payload: Span<u8>, at offset: usize, length: usize) -> u32
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_010 && length <= 65_536 && offset + length <= payload.count
@@ -128,7 +128,7 @@ pub struct HTTP2Connection {
         HTTP2ErrorCode.noError
     }
 
-    private fun validateControlFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validateControlFrame(_ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
@@ -149,7 +149,7 @@ pub struct HTTP2Connection {
         HTTP2Connection.pass(start: rawStart, length: payLen)
     }
 
-    private fun validateWindowUpdate(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validateWindowUpdate(_ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
@@ -166,7 +166,7 @@ pub struct HTTP2Connection {
         HTTP2Connection.pass(start: rawStart, length: 4)
     }
 
-    private fun validateDataFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validateDataFrame(_ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
@@ -185,7 +185,7 @@ pub struct HTTP2Connection {
         HTTP2Connection.pass(start: dataStart, length: dataLen)
     }
 
-    private fun validateHeadersFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validateHeadersFrame(_ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
@@ -214,7 +214,7 @@ pub struct HTTP2Connection {
         HTTP2Connection.pass(start: fragStart, length: fragLen -% padLen)
     }
 
-    private fun validatePushPromise(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validatePushPromise(_ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
@@ -237,7 +237,7 @@ pub struct HTTP2Connection {
         HTTP2Connection.pass(start: fragStart +% 4, length: (fragLen -% 4) -% padLen)
     }
 
-    private fun validateStreamFrame(mut self, _ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validateStreamFrame(_ buffer: Span<u8>, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires rawStart <= 1_000_010 && payLen <= 65_536 && rawStart + payLen <= buffer.count
@@ -262,7 +262,7 @@ pub struct HTTP2Connection {
         HTTP2Connection.pass(start: rawStart, length: payLen)
     }
 
-    private fun validateContinuation(mut self, _ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
+    private mutating fun validateContinuation(_ hdr: HTTP2FrameHeader, rawStart: usize, payLen: usize) -> HTTP2FrameCheck
     spec { effects no_alloc, no_recursion } {
         if hdr.frameType != HTTP2FrameType.continuation || hdr.streamIdentifier != self.expectingContinuationStream {
             return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
@@ -272,7 +272,7 @@ pub struct HTTP2Connection {
     }
 
     /// Validates an incoming RFC 9113 frame header + payload slice (`buffer[offset .. offset + 9 + hdr.length)`).
-    pub fun validateIncomingFrame(mut self, _ buffer: Span<u8>, at offset: usize, available: usize) -> HTTP2FrameCheck
+    pub mutating fun validateIncomingFrame(_ buffer: Span<u8>, at offset: usize, available: usize) -> HTTP2FrameCheck
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && available <= 65_536 && offset + available <= buffer.count
@@ -295,16 +295,16 @@ pub struct HTTP2Connection {
 test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44487 rapid-reset defense" {
     var conn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 2)
     var frame = Span<u8>(capacity: 64)
-    let setLen: usize = HTTP2FrameEncoder.encodeSettings(mut frame, at: 0, isAck: false, maxConcurrentStreams: 256, initialWindowSize: 131_072, maxFrameSize: 32_768)
+    let setLen: usize = HTTP2FrameEncoder.encodeSettings(inout frame, at: 0, isAck: false, maxConcurrentStreams: 256, initialWindowSize: 131_072, maxFrameSize: 32_768)
     let setOk: bool = conn.validateIncomingFrame(frame, at: 0, available: setLen).ok && conn.maxFrameSize == 32_768
-    HTTP2Codec.encodeHeader(mut frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers, flags: 0, streamIdentifier: 1))
+    HTTP2Codec.encodeHeader(inout frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers, flags: 0, streamIdentifier: 1))
     let hOk: bool = conn.validateIncomingFrame(frame, at: 0, available: 11).ok
     var pingData = Span<u8>(capacity: 8)
-    let pingLen: usize = HTTP2FrameEncoder.encodePing(mut frame, at: 0, isAck: false, opaqueData: pingData, at: 0)
+    let pingLen: usize = HTTP2FrameEncoder.encodePing(inout frame, at: 0, isAck: false, opaqueData: pingData, at: 0)
     let interleaveBlocked: bool = !conn.validateIncomingFrame(frame, at: 0, available: pingLen).ok
-    HTTP2Codec.encodeHeader(mut frame, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.continuation, flags: HTTP2Flags.endHeaders, streamIdentifier: 1))
+    HTTP2Codec.encodeHeader(inout frame, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.continuation, flags: HTTP2Flags.endHeaders, streamIdentifier: 1))
     let cOk: bool = conn.validateIncomingFrame(frame, at: 0, available: 10).ok
-    let rstLen: usize = HTTP2FrameEncoder.encodeResetStream(mut frame, at: 0, streamId: 1, errorCode: HTTP2ErrorCode.cancel)
+    let rstLen: usize = HTTP2FrameEncoder.encodeResetStream(inout frame, at: 0, streamId: 1, errorCode: HTTP2ErrorCode.cancel)
     let r1: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r2: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r3: HTTP2FrameCheck = conn.validateIncomingFrame(frame, at: 0, available: rstLen)

@@ -12,8 +12,8 @@ struct SendableTests {
         pub struct RawAddress { pub let bits: u64 }
         pub linear struct Buffer {
             pub let id: u64
-            pub fun free(move self) { }
-            pub fun poke(self) -> u64 { self.id }
+            pub consuming fun free() { }
+            pub fun poke() -> u64 { self.id }
         }
         pub struct Cell {
             pub let address: RawAddress
@@ -29,7 +29,7 @@ struct SendableTests {
             pub let y: u64
         }
         pub async fun peek(_ b: Buffer) -> u64 { b.id }
-        pub async fun work(move b: Buffer) -> u64 {
+        pub async fun work(b: consuming Buffer) -> u64 {
             b.free()
             1
         }

@@ -8,7 +8,7 @@ pub struct Assert: Sendable {
     /// @param actual Observed value under test.
     /// @param expected Reference value to compare against.
     /// @returns `true` iff `actual == expected`.
-    pub fun equalsI32(_ actual: i32, _ expected: i32) -> bool
+    pub static fun equalsI32(_ actual: i32, _ expected: i32) -> bool
     spec {
         ensures result == (actual == expected)
     } {
@@ -20,7 +20,7 @@ pub struct Assert: Sendable {
     /// @param actual Observed `u64` value.
     /// @param expected Expected `u64` value.
     /// @returns `true` iff `actual == expected`.
-    pub fun equalsU64(_ actual: u64, _ expected: u64) -> bool
+    pub static fun equalsU64(_ actual: u64, _ expected: u64) -> bool
     spec {
         ensures result == (actual == expected)
     } {
@@ -32,7 +32,7 @@ pub struct Assert: Sendable {
     /// @param actual Observed `usize` value.
     /// @param expected Expected `usize` value.
     /// @returns `true` iff `actual == expected`.
-    pub fun equalsUsize(_ actual: usize, _ expected: usize) -> bool
+    pub static fun equalsUsize(_ actual: usize, _ expected: usize) -> bool
     spec {
         ensures result == (actual == expected)
     } {
@@ -49,7 +49,7 @@ pub struct Assert: Sendable {
     /// @param lo Inclusive lower bound (`lo <= hi`).
     /// @param hi Inclusive upper bound.
     /// @returns `true` iff `lo <= value && value <= hi`.
-    pub fun inRange(_ value: i32, from lo: i32, to hi: i32) -> bool
+    pub static fun inRange(_ value: i32, from lo: i32, to hi: i32) -> bool
     spec {
         requires lo <= hi
         ensures  result == (value >= lo && value <= hi)

@@ -26,6 +26,6 @@ pub struct RawAddress {
     }
 
     /// Frees memory from `allocate` (`UnsafeRawBuffer.free`).
-    pub fun free(self) spec { effects unsafe } { UnsafeRawBuffer.free(self.raw) }
+    pub fun free() spec { effects unsafe } { UnsafeRawBuffer.free(self.raw) }
 
 }

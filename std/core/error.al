@@ -7,7 +7,7 @@ pub enum MathError: Sendable {
     case outOfBounds(usize)
 
     /// Returns a compact numeric error tag (`1` = divide by zero, `2` = out of bounds).
-    pub fun code(self) -> i32 {
+    pub fun code() -> i32 {
         switch self {
             case .divisionByZero { 1 }
             case .outOfBounds(_) { 2 }
@@ -33,7 +33,7 @@ pub struct CheckedMath: Sendable {
     /// @returns Exact integer quotient `a / b`.
     /// @throws MathError [[MathError.divisionByZero]] when `b == 0`.
     /// @see CheckedMath.divideTwice
-    pub fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
+    pub static fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
     spec {
         ensures  result == a / b
     } {
@@ -44,7 +44,7 @@ pub struct CheckedMath: Sendable {
     }
 
     /// Chains two throwing divisions, executing `defer` on every exit and `defer(on_error)` ONLY on throw.
-    pub fun divideTwice(_ a: u64, by b: u64, then c: u64, mut stats: Span<u64>) throws(MathError) -> u64
+    pub static fun divideTwice(_ a: u64, by b: u64, then c: u64, stats: inout Span<u64>) throws(MathError) -> u64
     spec {
         requires stats.count >= 2
     } {
@@ -57,7 +57,7 @@ pub struct CheckedMath: Sendable {
     }
 
     /// Bounds-checked span lookup throwing `MathError.out_of_bounds(idx)`.
-    pub fun elementAt(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
+    pub static fun elementAt(_ xs: Span<u64>, at idx: usize) throws(MathError) -> u64
     spec { effects no_alloc, no_recursion } {
         if idx >= xs.count {
             throw .outOfBounds(idx)
@@ -66,7 +66,7 @@ pub struct CheckedMath: Sendable {
     }
 
     /// Sums two elements using `try` propagation.
-    pub fun sumPair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
+    pub static fun sumPair(_ xs: Span<u64>, _ i: usize, _ j: usize) throws(MathError) -> u64
     spec { effects no_alloc, no_recursion } {
         let a: u64 = try CheckedMath.elementAt(xs, at: i)
         let b: u64 = try CheckedMath.elementAt(xs, at: j)
@@ -77,14 +77,14 @@ pub struct CheckedMath: Sendable {
 suite "Zero-Cost Typed throws(E), throw, try, do/catch & defer(on_error)" {
     throws test "Typed throws(MathError) happy path propagates cleanly without firing defer(on_error)" {
         var stats: Span<u64> = [0, 0]
-        let q: u64 = try CheckedMath.divideTwice(100, by: 5, then: 2, mut stats)
+        let q: u64 = try CheckedMath.divideTwice(100, by: 5, then: 2, inout stats)
         q == 10 && stats[0] == 1 && stats[1] == 0
     }
 
     test "do { ... } catch err catches typed MathError payloads and triggers defer(on_error)" {
         var stats: Span<u64> = [0, 0]
         let divideErrorCode: i32 = do {
-            let _v: u64 = try CheckedMath.divideTwice(100, by: 0, then: 2, mut stats)
+            let _v: u64 = try CheckedMath.divideTwice(100, by: 0, then: 2, inout stats)
             0
         } catch err {
             err.code()

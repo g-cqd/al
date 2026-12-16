@@ -41,7 +41,7 @@ pub struct RenderWorkload: Sendable {
     pub let lowMemoryMode: bool
 
     /// Creates a workload snapshot for backend optimization decisions.
-    pub fun describe(
+    pub static fun describe(
         isAnimating: bool = false, commandCount: u32 = 0, pixelArea: u64 = 0,
         needsPixelReadback: bool = false, lowMemoryMode: bool = false
     ) -> RenderWorkload {
@@ -72,7 +72,7 @@ pub struct RenderPolicy: Sendable {
     /// RenderPolicy.select(RenderBackend.hybridAdaptive, workload: anim) == RenderBackend.metalGPU
     ///     && RenderPolicy.select(RenderBackend.hybridAdaptive, workload: snap) == RenderBackend.cpuSoftware
     /// ```
-    pub fun select(_ requested: u32, workload: RenderWorkload) -> u32 {
+    pub static fun select(_ requested: u32, workload: RenderWorkload) -> u32 {
         if requested == RenderBackend.metalGPU { return RenderBackend.metalGPU }
         if requested == RenderBackend.cpuSoftware { return RenderBackend.cpuSoftware }
         if workload.needsPixelReadback { return RenderBackend.cpuSoftware }
@@ -94,7 +94,7 @@ pub linear struct RenderSurface {
     let backdrop: WindowBackdropHost
 
     /// Opens a live macOS window on the chosen `backend` (`metalGPU` or `cpuSoftware`) with `WindowStyle`.
-    pub fun open(
+    pub static fun open(
         title: Str, width: f32, height: f32,
         backend: u32 = 0, style: WindowStyle = WindowStyle.opaque(), maxCommands: u32 = 4096,
         styleMask: u64 = 15, transparentTitlebar: bool = false
@@ -118,37 +118,37 @@ pub linear struct RenderSurface {
     }
 
     /// Returns `true` if the underlying window backend initialized cleanly.
-    pub fun isValid(self) -> bool {
+    pub fun isValid() -> bool {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.isValid() : self.gpuWindow.isValid()
     }
 
     /// Returns `true` while the window stays visible on screen.
-    pub fun isOpen(self) -> bool {
+    pub fun isOpen() -> bool {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.isOpen() : self.gpuWindow.isOpen()
     }
 
     /// Current logical content size in points.
-    pub fun contentSize(self) -> Size {
+    pub fun contentSize() -> Size {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.contentSize() : self.gpuWindow.contentSize()
     }
 
     /// Current Retina backing scale (`1.0..4.0`).
-    pub fun backingScale(self) -> f32 {
+    pub fun backingScale() -> f32 {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.backingScale() : self.gpuWindow.backingScale()
     }
 
     /// Active display refresh rate in Hz (`120.0` ProMotion, `60.0` standard).
-    pub fun refreshRateHz(self) -> f32 {
+    pub fun refreshRateHz() -> f32 {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.refreshRateHz() : self.gpuWindow.refreshRateHz()
     }
 
     /// Native display frame interval in seconds (`1.0 / refreshRateHz()`).
-    pub fun frameInterval(self) -> f64 {
+    pub fun frameInterval() -> f64 {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.frameInterval() : self.gpuWindow.frameInterval()
     }
 
     /// Applies Sunset / AemiFX `WindowStyle` (materials, Liquid Glass, custom window blur) on EITHER backend!
-    pub fun setWindowStyle(self, _ style: WindowStyle) {
+    pub fun setWindowStyle(_ style: WindowStyle) {
         if self.backend == RenderBackend.cpuSoftware {
             self.cpuWindow.setWindowStyle(style)
         } else if self.gpuWindow.isValid() {
@@ -157,17 +157,17 @@ pub linear struct RenderSurface {
     }
 
     /// Binds a `FontAtlas` for hardware GPU rendering (no-op on pure CPU, which reads `FontAtlas` directly).
-    pub fun setFontAtlas(self, _ atlas: FontAtlas) -> bool {
+    pub fun setFontAtlas(_ atlas: FontAtlas) -> bool {
         self.backend == RenderBackend.cpuSoftware ? true : self.gpuWindow.setFontAtlas(atlas)
     }
 
     /// Synchronizes newly rasterized glyphs in `atlas` to the Metal GPU (zero-cost no-op on pure CPU).
-    pub fun syncFontAtlas(self, _ atlas: FontAtlas) {
+    pub fun syncFontAtlas(_ atlas: FontAtlas) {
         if self.backend != RenderBackend.cpuSoftware { self.gpuWindow.syncFontAtlas(atlas) }
     }
 
     /// Presents a `DisplayList` through whichever backend is active (`Metal GPU` OR `Pure-CPU Framebuffer`)!
-    pub fun presentDisplayList(self, _ dl: DisplayList, clearRGBA: u32 = 0x1010_15FF, synchronous: bool = false) -> bool {
+    pub fun presentDisplayList(_ dl: DisplayList, clearRGBA: u32 = 0x1010_15FF, synchronous: bool = false) -> bool {
         if self.backend == RenderBackend.cpuSoftware {
             let sz: Size = self.cpuWindow.contentSize()
             let scale: f32 = self.cpuWindow.backingScale()
@@ -182,19 +182,19 @@ pub linear struct RenderSurface {
     }
 
     /// Polls one pending AppKit event without blocking on EITHER backend.
-    pub fun pollEvent(self) -> UIEvent {
+    pub fun pollEvent() -> UIEvent {
         self.backend == RenderBackend.cpuSoftware ? self.cpuWindow.pollEvent() : self.gpuWindow.pollEvent()
     }
 
     /// Waits for the next AppKit event with live 120 Hz synchronous resize redraw on EITHER backend.
-    pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
+    pub fun waitEventLive(timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
         self.backend == RenderBackend.cpuSoftware
         ? self.cpuWindow.waitEventLive(timeoutSeconds: timeoutSeconds, onResize)
         : self.gpuWindow.waitEventLive(timeoutSeconds: timeoutSeconds, onResize)
     }
 
     /// Closes the surface and releases all GPU / CPU / backdrop resources cleanly.
-    pub fun close(move self) {
+    pub consuming fun close() {
         self.backdrop.release()
         self.cpuWindow.close()
         self.gpuWindow.close()

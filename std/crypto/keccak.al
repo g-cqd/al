@@ -6,18 +6,18 @@ use al.std.crypto.constant_time
 /// Keccak-f[1600] over 25 little-endian 64-bit lanes indexed `x + 5 * y`.
 pub struct Keccak: CryptographicDigest, Sendable {
     /// Default SHA3-256 digest length (`32` bytes).
-    pub fun digestByteCount() -> usize spec {
+    pub static fun digestByteCount() -> usize spec {
         effects no_alloc, no_recursion
         ensures result == 32
     } { 32 }
 
     /// Default SHA3-256 sponge rate / block length (`136` bytes).
-    pub fun blockByteCount() -> usize spec {
+    pub static fun blockByteCount() -> usize spec {
         effects no_alloc, no_recursion
         ensures result == 136
     } { 136 }
     /// Round constant `RC[i]` for round `i` in `[0, 23]` (FIPS 202 §3.2.5).
-    pub fun roundConstant(_ i: usize) -> u64
+    pub static fun roundConstant(_ i: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires i < 24
@@ -51,7 +51,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// Rotation offset of lane `x + 5 * y` for the ρ step (FIPS 202 §3.2.2).
-    pub fun rhoOffset(_ lane: usize) -> u64
+    pub static fun rhoOffset(_ lane: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires lane < 25
@@ -87,7 +87,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// 64-bit left rotation; `n == 0` is the identity.
-    pub fun rotl(_ x: u64, _ n: u64) -> u64
+    pub static fun rotl(_ x: u64, _ n: u64) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires n < 64
@@ -96,7 +96,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// One θ, ρ, π, χ, ι round with round constant `rc`.
-    private fun round(mut a: Span<u64>, mut b: Span<u64>, mut c: Span<u64>, rc: u64)
+    private static fun round(a: inout Span<u64>, b: inout Span<u64>, c: inout Span<u64>, rc: u64)
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 25 && b.count >= 25 && c.count >= 5
@@ -121,20 +121,20 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// The full 24-round Keccak-f[1600] permutation applied in place to `a[0..25]`.
-    pub fun permute(mut a: Span<u64>)
+    pub static fun permute(a: inout Span<u64>)
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 25
     } {
         var b = Span<u64>(capacity: 25)
         var c = Span<u64>(capacity: 5)
-        for i in 0..24 { Keccak.round(mut a, mut b, mut c, rc: Keccak.roundConstant(i)) }
-        ConstantTime.wipe(mut b)
-        ConstantTime.wipe(mut c)
+        for i in 0..24 { Keccak.round(inout a, inout b, inout c, rc: Keccak.roundConstant(i)) }
+        ConstantTime.wipe(inout b)
+        ConstantTime.wipe(inout c)
     }
 
     /// XORs `byte` into byte position `pos` (`< 200`) of the little-endian lane state.
-    private fun xorByte(mut a: Span<u64>, at pos: usize, _ byte: u8)
+    private static fun xorByte(a: inout Span<u64>, at pos: usize, _ byte: u8)
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 25 && pos < 200
@@ -143,7 +143,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     }
 
     /// Byte `pos` (`< 200`) of the little-endian lane state.
-    private fun stateByte(_ a: Span<u64>, at pos: usize) -> u8
+    private static fun stateByte(_ a: Span<u64>, at pos: usize) -> u8
     spec {
         effects no_alloc, no_recursion
         requires a.count >= 25 && pos < 200
@@ -153,7 +153,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
 
     /// Keccak sponge: absorbs `msg[0..len]` at byte rate `rate`, pads with domain byte `pad`,
     /// and squeezes `out_len` bytes into `out`.
-    pub fun sponge(_ msg: Span<u8>, len count: usize, rate: usize, pad: u8, mut out: Span<u8>, outputLength: usize)
+    pub static fun sponge(_ msg: Span<u8>, len count: usize, rate: usize, pad: u8, out: inout Span<u8>, outputLength: usize)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
@@ -164,16 +164,16 @@ pub struct Keccak: CryptographicDigest, Sendable {
         for i in 0..25 { a[i] = 0 }
         var pos: usize = 0
         for i in 0..count invariant pos < rate {
-            Keccak.xorByte(mut a, at: pos, msg[i])
+            Keccak.xorByte(inout a, at: pos, msg[i])
             pos += 1
             if pos >= rate {
-                Keccak.permute(mut a)
+                Keccak.permute(inout a)
                 pos = 0
             }
         }
-        Keccak.xorByte(mut a, at: pos, pad)
-        Keccak.xorByte(mut a, at: rate - 1, 0x80)
-        Keccak.permute(mut a)
+        Keccak.xorByte(inout a, at: pos, pad)
+        Keccak.xorByte(inout a, at: rate - 1, 0x80)
+        Keccak.permute(inout a)
         var o: usize = 0
         for o < outputLength
         invariant o <= outputLength
@@ -182,47 +182,47 @@ pub struct Keccak: CryptographicDigest, Sendable {
             let take: usize = left < rate ? left : rate
             for j in 0..take { out[o + j] = Keccak.stateByte(a, at: j) }
             o += take
-            if o < outputLength { Keccak.permute(mut a) }
+            if o < outputLength { Keccak.permute(inout a) }
         }
-        ConstantTime.wipe(mut a)
+        ConstantTime.wipe(inout a)
     }
 
     /// SHA3-256 (FIPS 202): 32-byte digest of `msg[0..len]` into `out[0..32]`.
-    pub fun sha3Digest256(_ msg: Span<u8>, len count: usize, mut out: Span<u8>)
+    pub static fun sha3Digest256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 32
     } {
-        Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, mut out, outputLength: 32)
+        Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, inout out, outputLength: 32)
     }
 
     /// SHA3-512 (FIPS 202): 64-byte digest of `msg[0..len]` into `out[0..64]`.
-    pub fun sha3Digest512(_ msg: Span<u8>, len count: usize, mut out: Span<u8>)
+    pub static fun sha3Digest512(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64
     } {
-        Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, mut out, outputLength: 64)
+        Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, inout out, outputLength: 64)
     }
 
     /// SHAKE128 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
-    pub fun shake128(_ msg: Span<u8>, len count: usize, mut out: Span<u8>, outputLength: usize)
+    pub static fun shake128(_ msg: Span<u8>, len count: usize, out: inout Span<u8>, outputLength: usize)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, mut out, outputLength: outputLength)
+        Keccak.sponge(msg, len: count, rate: 168, pad: 0x1f, inout out, outputLength: outputLength)
     }
 
     /// SHAKE256 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
-    pub fun shake256(_ msg: Span<u8>, len count: usize, mut out: Span<u8>, outputLength: usize)
+    pub static fun shake256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>, outputLength: usize)
     spec {
         effects no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
-        Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, mut out, outputLength: outputLength)
+        Keccak.sponge(msg, len: count, rate: 136, pad: 0x1f, inout out, outputLength: outputLength)
     }
 }
 
@@ -231,8 +231,8 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         let msg: Span<u8> = "abc"
         var d0 = Span<u8>(capacity: 32)
         var d1 = Span<u8>(capacity: 32)
-        Keccak.sha3Digest256(msg, len: 0, mut d0)
-        Keccak.sha3Digest256(msg, len: 3, mut d1)
+        Keccak.sha3Digest256(msg, len: 0, inout d0)
+        Keccak.sha3Digest256(msg, len: 3, inout d1)
         // a7ffc6f8...8434a and 3a985da7...431532
         d0[0] == 0xa7 && d0[1] == 0xff && d0[30] == 0x43 && d0[31] == 0x4a
             && d1[0] == 0x3a && d1[1] == 0x98 && d1[30] == 0x15 && d1[31] == 0x32
@@ -246,9 +246,9 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         var d200 = Span<u8>(capacity: 32)
         var d136 = Span<u8>(capacity: 32)
         var d300 = Span<u8>(capacity: 32)
-        Keccak.sha3Digest256(a3, len: 200, mut d200)
-        Keccak.sha3Digest256(pat, len: 136, mut d136)
-        Keccak.sha3Digest256(pat, len: 300, mut d300)
+        Keccak.sha3Digest256(a3, len: 200, inout d200)
+        Keccak.sha3Digest256(pat, len: 136, inout d136)
+        Keccak.sha3Digest256(pat, len: 300, inout d300)
         // 79f38ade...31787, 743bd32e...35cc45, 064af340...d61879
         d200[0] == 0x79 && d200[1] == 0xf3 && d200[31] == 0x87
             && d136[0] == 0x74 && d136[1] == 0x3b && d136[31] == 0x45
@@ -258,7 +258,7 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
     test "SHA3-512 of 'abc'" {
         let msg: Span<u8> = "abc"
         var d = Span<u8>(capacity: 64)
-        Keccak.sha3Digest512(msg, len: 3, mut d)
+        Keccak.sha3Digest512(msg, len: 3, inout d)
         // b751850b...4eec53f0
         d[0] == 0xb7 && d[1] == 0x51 && d[62] == 0x53 && d[63] == 0xf0
     }
@@ -267,12 +267,12 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         var empty = Span<u8>(capacity: 1)
         var s128 = Span<u8>(capacity: 32)
         var s256 = Span<u8>(capacity: 64)
-        Keccak.shake128(empty, len: 0, mut s128, outputLength: 32)
-        Keccak.shake256(empty, len: 0, mut s256, outputLength: 64)
+        Keccak.shake128(empty, len: 0, inout s128, outputLength: 32)
+        Keccak.shake256(empty, len: 0, inout s256, outputLength: 64)
         var pat = Span<u8>(capacity: 300)
         for i in 0..300 { pat[i] = ((i * 7 + 3) & 0xff) as u8 }
         var long = Span<u8>(capacity: 200)
-        Keccak.shake128(pat, len: 300, mut long, outputLength: 200)
+        Keccak.shake128(pat, len: 300, inout long, outputLength: 200)
         // 7f9c2ba4...66ef26, 46b9dd2b...b7c4be, e1fe170e...b8a3c5ea
         s128[0] == 0x7f && s128[1] == 0x9c && s128[31] == 0x26
             && s256[0] == 0x46 && s256[1] == 0xb9 && s256[63] == 0xbe

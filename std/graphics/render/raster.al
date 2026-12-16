@@ -47,30 +47,30 @@ pub linear struct Framebuffer {
         Self(pixels: unsafe { allocateZeroed((safeW as u64) * (safeH as u64), stride: 4) }, width: safeW, height: safeH)
     }
     /// Releases the underlying RGBA8 pixel buffer cleanly.
-    pub fun release(move self) { if self.pixels != 0 { unsafe { UnsafeRawBuffer.free(self.pixels) } } }
+    pub consuming fun release() { if self.pixels != 0 { unsafe { UnsafeRawBuffer.free(self.pixels) } } }
     /// Returns the raw backing pixel buffer address.
-    pub fun rawPixels(self) -> u64 { self.pixels }
+    pub fun rawPixels() -> u64 { self.pixels }
     /// Returns the total pixel count (`width * height`).
-    pub fun pixelCount(self) -> u64 { (self.width as u64) *% (self.height as u64) }
+    pub fun pixelCount() -> u64 { (self.width as u64) *% (self.height as u64) }
     /// Fills every pixel in the framebuffer with packed RGBA8 color `rgba`.
-    pub fun clear(self, _ rgba: u32) { for index in 0..self.pixelCount() { unsafe { UnsafeRawBuffer.store<u32>(self.pixels, at: index, rgba) } } }
+    pub fun clear(_ rgba: u32) { for index in 0..self.pixelCount() { unsafe { UnsafeRawBuffer.store<u32>(self.pixels, at: index, rgba) } } }
     /// Reads the packed RGBA8 pixel at `(x, y)` (`0` if out of bounds).
-    pub fun get(self, _ x: u32, _ y: u32) -> u32 {
+    pub fun get(_ x: u32, _ y: u32) -> u32 {
         x < self.width && y < self.height ? unsafe { UnsafeRawBuffer.load<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64)) } : 0
     }
     /// Writes packed RGBA8 color `rgba` at `(x, y)` (ignored if out of bounds).
-    pub fun set(self, _ x: u32, _ y: u32, _ rgba: u32) {
+    pub fun set(_ x: u32, _ y: u32, _ rgba: u32) {
         if x < self.width && y < self.height { unsafe { UnsafeRawBuffer.store<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64), rgba) } }
     }
     /// 64-bit FNV-1a snapshot hash over all RGBA8 pixels.
-    pub fun fnv1aHash(self) -> u64 {
+    pub fun fnv1aHash() -> u64 {
         var hash: u64 = 0xCBF2_9CE4_8422_2325
         for index in 0..self.pixelCount() { hash = (hash ^ (unsafe { UnsafeRawBuffer.load<u32>(self.pixels, at: index) } as u64)) *% 0x0000_0100_0000_01B3 }
         hash
     }
 
     /// Draws all commands in `displayList` intersecting `damage` and each command's clip scissor.
-    pub fun draw(self, _ displayList: DisplayList, damage: IntegerRect, scale: f32) -> u64 {
+    pub fun draw(_ displayList: DisplayList, damage: IntegerRect, scale: f32) -> u64 {
         if damage.isEmpty() { return 0 }
         let safeScale: f32 = FloatMath.max(FloatMath.sanitize(scale, fallback: 1.0), 0.25)
         let commandCount: usize = displayList.count() as usize
@@ -81,15 +81,15 @@ pub linear struct Framebuffer {
         shaded
     }
 
-    private fun clampI64ToI32(_ value: i64, lower: i64, upper: i64) -> i32 {
+    private static fun clampI64ToI32(_ value: i64, lower: i64, upper: i64) -> i32 {
         let clamped: i64 = value < lower ? lower : (value > upper ? upper : value)
         clamped as i32
     }
 
-    private fun maxI64(_ a: i64, _ b: i64) -> i64 { a > b ? a : b }
-    private fun minI64(_ a: i64, _ b: i64) -> i64 { a < b ? a : b }
+    private static fun maxI64(_ a: i64, _ b: i64) -> i64 { a > b ? a : b }
+    private static fun minI64(_ a: i64, _ b: i64) -> i64 { a < b ? a : b }
 
-    private fun commandPixelBounds(self, _ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> IntegerRect {
+    private fun commandPixelBounds(_ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> IntegerRect {
         let op: u32 = displayList.word(index, 0)
         let x: f32 = displayList.float32Word(index, 1) * scale
         let y: f32 = displayList.float32Word(index, 2) * scale
@@ -115,7 +115,7 @@ pub linear struct Framebuffer {
         IntegerRect(x: x0, y: y0, width: x1 - x0, height: y1 - y0)
     }
 
-    private fun drawCommand(self, _ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> u64 {
+    private fun drawCommand(_ displayList: DisplayList, _ index: u32, damage: IntegerRect, scale: f32) -> u64 {
         let op: u32 = displayList.word(index, 0)
         if op == 0 { return 0 }
         let bounds: IntegerRect = self.commandPixelBounds(displayList, index, damage: damage, scale: scale)
@@ -125,7 +125,7 @@ pub linear struct Framebuffer {
         self.shadeSignedDistance(displayList, index, bounds: bounds, scale: scale)
     }
 
-    private fun drawArcCommand(self, _ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
+    private fun drawArcCommand(_ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
         let cx: f32 = (displayList.float32Word(index, 1) + displayList.float32Word(index, 3) * 0.5) * scale
         let cy: f32 = (displayList.float32Word(index, 2) + displayList.float32Word(index, 4) * 0.5) * scale
         let th: f32 = FloatMath.max(displayList.float32Word(index, 7) * scale, 1.0)
@@ -159,10 +159,10 @@ pub linear struct Framebuffer {
         count
     }
 
-    private fun writePixelFast(pix: u64, off: u64, rowCol: u32, opaque: bool) spec { effects unsafe } {
+    private static fun writePixelFast(pix: u64, off: u64, rowCol: u32, opaque: bool) spec { effects unsafe } {
         UnsafeRawBuffer.store<u32>(pix, at: off, opaque ? rowCol : SignedDistance.blend(rowCol, 1.0, UnsafeRawBuffer.load<u32>(pix, at: off)))
     }
-    private fun shadeCircleFast(self, _ s: ShadeShape, bounds: IntegerRect) -> u64 {
+    private fun shadeCircleFast(_ s: ShadeShape, bounds: IntegerRect) -> u64 {
         let r: f32 = FloatMath.min(s.radius, FloatMath.min(s.halfW, s.halfH))
         let capX: f32 = FloatMath.max(s.halfW - r, 0.0)
         let capY: f32 = FloatMath.max(s.halfH - r, 0.0)
@@ -200,7 +200,7 @@ pub linear struct Framebuffer {
         }
         count
     }
-    private fun shadeRowPixels(pix: u64, rowBase: u64, _ s: ShadeShape, x0: i32, x1: i32, fy: f32, rowCol: u32) -> u64 spec { effects unsafe } {
+    private static fun shadeRowPixels(pix: u64, rowBase: u64, _ s: ShadeShape, x0: i32, x1: i32, fy: f32, rowCol: u32) -> u64 spec { effects unsafe } {
         let afy: f32 = FloatMath.abs(fy)
         let rowOpaque: bool = (rowCol & 255) == 255
         let edgeW: f32 = FloatMath.max(s.halfW - 1.0, 0.0)
@@ -224,7 +224,7 @@ pub linear struct Framebuffer {
         }
         count
     }
-    private fun shadeSignedDistance(self, _ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
+    private fun shadeSignedDistance(_ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
         let op: u32 = displayList.word(index, 0)
         let w: f32 = displayList.float32Word(index, 3) * scale
         let h: f32 = displayList.float32Word(index, 4) * scale
@@ -251,7 +251,7 @@ pub linear struct Framebuffer {
         count
     }
 
-    private fun sampleGlyphBit(bits: u64, u: f32, v: f32, sourceW: u32, sourceH: u32) -> bool {
+    private static fun sampleGlyphBit(bits: u64, u: f32, v: f32, sourceW: u32, sourceH: u32) -> bool {
         if u < 0.0 || u >= 1.0 || v < 0.0 || v >= 1.0 { return false }
         let row: u32 = FloatMath.floor(v * (sourceH as f32)) as u32
         let col: u32 = FloatMath.floor(u * (sourceW as f32)) as u32
@@ -259,7 +259,7 @@ pub linear struct Framebuffer {
         ((bits >> (((6 - row) as u64) * 5 + ((4 - col) as u64))) & 1) != 0
     }
 
-    private fun drawGlyphCommand(self, _ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
+    private fun drawGlyphCommand(_ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
         let x: f32 = displayList.float32Word(index, 1) * scale
         let y: f32 = displayList.float32Word(index, 2) * scale
         let w: f32 = displayList.float32Word(index, 3) * scale

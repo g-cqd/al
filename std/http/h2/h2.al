@@ -58,7 +58,7 @@ pub struct HTTP2Codec: Sendable {
     pub static let maximumWindow: u32 = 2_147_483_647
 
     /// Encodes a 9-byte RFC 9113 §4.1 frame header into `out[off..off+9)`.
-    pub fun encodeHeader(mut out: Span<u8>, at offset: usize, hdr: HTTP2FrameHeader)
+    pub static fun encodeHeader(out: inout Span<u8>, at offset: usize, hdr: HTTP2FrameHeader)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 9 <= out.count
@@ -77,7 +77,7 @@ pub struct HTTP2Codec: Sendable {
     }
 
     /// Decodes a 9-byte RFC 9113 §4.1 frame header from `buf[off..off+9)` (clears reserved R bit per spec).
-    pub fun decodeHeader(_ buffer: Span<u8>, at offset: usize) -> HTTP2FrameHeader
+    pub static fun decodeHeader(_ buffer: Span<u8>, at offset: usize) -> HTTP2FrameHeader
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 9 <= buffer.count
@@ -92,7 +92,7 @@ pub struct HTTP2Codec: Sendable {
     }
 
     /// RFC 9113 §6.9.1 overflow-proof window increment check (`window + increment <= 2^31 - 1`).
-    pub fun canIncreaseWindow(current: i64, increment: u32) -> bool
+    pub static fun canIncreaseWindow(current: i64, increment: u32) -> bool
     spec {
         effects no_alloc, no_recursion
         requires current >= -2_147_483_648 && current <= 2_147_483_647
@@ -103,7 +103,7 @@ pub struct HTTP2Codec: Sendable {
     }
 
     /// RFC 9218 O(1) extensible-priority urgency selector: returns lowest set urgency bucket (`0..7`) from `mask`.
-    pub fun pickHighestUrgency(_ nonEmptyMask: u8) -> u8
+    pub static fun pickHighestUrgency(_ nonEmptyMask: u8) -> u8
     spec {
         effects no_alloc, no_recursion
         requires nonEmptyMask != 0
@@ -119,7 +119,7 @@ pub struct HTTP2Codec: Sendable {
 test "H2Codec frame header round-trips, enforces 2^31-1 flow-control cap & RFC 9218 urgency" {
     var b = Span<u8>(capacity: 16)
     let h: HTTP2FrameHeader = HTTP2FrameHeader(length: 16_384, frameType: HTTP2FrameType.headers, flags: 0x05, streamIdentifier: 13)
-    HTTP2Codec.encodeHeader(mut b, at: 0, hdr: h)
+    HTTP2Codec.encodeHeader(inout b, at: 0, hdr: h)
     b[5] = b[5] | 0x80 // set reserved R bit; decoder MUST ignore it per RFC 9113 §4.1!
     let d: HTTP2FrameHeader = HTTP2Codec.decodeHeader(b, at: 0)
 

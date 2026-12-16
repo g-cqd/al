@@ -15,30 +15,30 @@ use bootstrap.semir.verify_facts
 
 /// Formally verified hardware side-channel & DMP auditor over `SemIR`.
 pub struct SemCtDmpAudit {
-    pub fun diagOk() -> u32 spec {
+    pub static fun diagOk() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub fun diagSecretBranch() -> u32 spec {
+    pub static fun diagSecretBranch() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun diagUnmaskedSecretLoad() -> u32 spec {
+    pub static fun diagUnmaskedSecretLoad() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun diagUnsafeDmpSecretStore() -> u32 spec {
+    pub static fun diagUnsafeDmpSecretStore() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
     /// AX-1 CT gate violation: a `secret`-tainted or `constant_time` instruction carries a proof-driven LLVM opt flag!
-    pub fun diagSecretProofOpt() -> u32 spec {
+    pub static fun diagSecretProofOpt() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
 
     /// Returns `true` if `typeID` is a 64-bit scalar type capable of forming an Apple Silicon DMP pointer pattern.
-    pub fun isWide64Scalar(_ typeID: u32) -> bool
+    pub static fun isWide64Scalar(_ typeID: u32) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (typeID == 5 || typeID == 9 || typeID == 10 || typeID == 12)
@@ -49,7 +49,7 @@ pub struct SemCtDmpAudit {
             || typeID == SemType.typeF64()
     }
 
-    private fun auditStoreDmp(
+    private static fun auditStoreDmp(
         _ words: Span<u64>,
         qual: u8,
         flags: u16,
@@ -79,7 +79,7 @@ pub struct SemCtDmpAudit {
         SemCtDmpAudit.diagOk()
     }
 
-    private fun hasSecretOperand(_ words: Span<u64>, op: u8, arg0: u32, arg1: u32) -> bool
+    private static fun hasSecretOperand(_ words: Span<u64>, op: u8, arg0: u32, arg1: u32) -> bool
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000
@@ -95,7 +95,7 @@ pub struct SemCtDmpAudit {
         false
     }
 
-    private fun violatesProofOptCt(
+    private static fun violatesProofOptCt(
         _ words: Span<u64>, op: u8, qual: u8, flags: u16, arg0: u32, arg1: u32, isConstantTimeFn: bool
     ) -> bool
     spec {
@@ -107,7 +107,7 @@ pub struct SemCtDmpAudit {
             || SemCtDmpAudit.hasSecretOperand(words, op: op, arg0: arg0, arg1: arg1)
     }
 
-    private fun auditMemOp(
+    private static fun auditMemOp(
         _ words: Span<u64>, op: u8, qual: u8, flags: u16, typeID: u32, arg0: u32, arg1: u32
     ) -> u32
     spec {
@@ -132,7 +132,7 @@ pub struct SemCtDmpAudit {
     }
 
     /// Audits a single `SemInst` at index `id` for constant-time, M1/M2 DMP, and AX-1 proof-opt CT gate safety.
-    pub fun auditInst(_ words: Span<u64>, at id: usize, isConstantTimeFn: bool = false) -> u32
+    pub static fun auditInst(_ words: Span<u64>, at id: usize, isConstantTimeFn: bool = false) -> u32
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && id < 250_000
@@ -162,7 +162,7 @@ pub struct SemCtDmpAudit {
         )
     }
 
-    private fun stepTaint(mut secBits: Span<u64>, _ words: Span<u64>, at i: usize) -> bool
+    private static fun stepTaint(secBits: inout Span<u64>, _ words: Span<u64>, at i: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && secBits.count >= 16 && i < 1024
@@ -175,18 +175,18 @@ pub struct SemCtDmpAudit {
         let s0: bool = SemProofFacts.arg0IsSsa(op) && a0 < i && SemProofFacts.bitTest(secBits, at: a0)
         let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
         let tainted: bool = !SemType.canBranchOrIndex(SemInstBuf.unpackQualifiers(w0)) || s0 || s1
-        if tainted { SemProofFacts.bitSet(mut secBits, at: i) }
+        if tainted { SemProofFacts.bitSet(inout secBits, at: i) }
         tainted
     }
 
     /// Scans `words[0..<instCount]` recording any CT/DMP/AX-1 violations into `diagCodes`/`diagInsts`.
     /// Returns the total violation count (`0` means proven constant-time & DMP-safe!).
-    pub fun auditFunctionWithCt(
+    pub static fun auditFunctionWithCt(
         _ words: Span<u64>,
         instCount: usize,
         isConstantTimeFn: bool,
-        mut diagCodes: Span<u32>,
-        mut diagInsts: Span<u32>
+        diagCodes: inout Span<u32>,
+        diagInsts: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -198,7 +198,7 @@ pub struct SemCtDmpAudit {
         for k in 0..16 { secBits[k] = 0 }
         var errs: usize = 0
         for i in 0..instCount invariant errs <= i {
-            let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(mut secBits, words, at: i) : false
+            let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(inout secBits, words, at: i) : false
             var code: u32 = SemCtDmpAudit.auditInst(words, at: i, isConstantTimeFn: isConstantTimeFn)
             if code == 0 && tainted {
                 let flags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: i as u32))
@@ -218,11 +218,11 @@ pub struct SemCtDmpAudit {
     }
 
     /// Backward-compatible CT/DMP function audit (non-`constant_time` function; still audits all `secret` values).
-    pub fun auditFunction(
+    pub static fun auditFunction(
         _ words: Span<u64>,
         instCount: usize,
-        mut diagCodes: Span<u32>,
-        mut diagInsts: Span<u32>
+        diagCodes: inout Span<u32>,
+        diagInsts: inout Span<u32>
     ) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -231,7 +231,7 @@ pub struct SemCtDmpAudit {
         ensures  result <= instCount
     } {
         SemCtDmpAudit.auditFunctionWithCt(
-            words, instCount: instCount, isConstantTimeFn: false, mut diagCodes, mut diagInsts
+            words, instCount: instCount, isConstantTimeFn: false, inout diagCodes, inout diagInsts
         )
     }
 }

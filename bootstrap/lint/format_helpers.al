@@ -5,20 +5,20 @@ proven mod al.bootstrap.lint.format_helpers
 /// Pure-`al` low-level formatting primitives (zero allocation, zero recursion, FormalSAT-proven bounds).
 pub struct FormatHelpers {
     /// Returns `true` for ASCII horizontal whitespace (`' '` or `'\t'`).
-    pub fun isHorizSpace(_ b: u8) -> bool
+    pub static fun isHorizSpace(_ b: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (b == 32 || b == 9)
     } { b == 32 || b == 9 }
 
     /// Returns `true` for ASCII identifier/number characters (`A-Z`, `a-z`, `0-9`, `_`).
-    pub fun isWordByte(_ b: u8) -> bool
+    pub static fun isWordByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || (b >= 48 && b <= 57) || b == 95
     }
 
     /// Writes one byte into `out[pos]` if in bounds, returning `pos + 1` (never traps on small buffers).
-    pub fun emitByte(mut out: Span<u8>, at pos: usize, _ b: u8) -> usize
+    pub static fun emitByte(out: inout Span<u8>, at pos: usize, _ b: u8) -> usize
     spec {
         effects no_alloc, no_recursion
         requires pos <= 1_000_000_000
@@ -29,7 +29,7 @@ pub struct FormatHelpers {
     }
 
     /// Writes `count` ASCII space bytes into `out` starting at `pos`.
-    pub fun emitSpaces(mut out: Span<u8>, at pos: usize, count: usize) -> usize
+    pub static fun emitSpaces(out: inout Span<u8>, at pos: usize, count: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires pos <= 1_000_000_000 && count <= 256
@@ -44,7 +44,7 @@ pub struct FormatHelpers {
     }
 
     /// Copies `src[lo..hi)` verbatim into `out` starting at `pos`.
-    pub fun emitRange(_ src: Span<u8>, from lo: usize, to hi: usize, mut out: Span<u8>, at pos: usize) -> usize
+    pub static fun emitRange(_ src: Span<u8>, from lo: usize, to hi: usize, out: inout Span<u8>, at pos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count && pos <= 1_000_000_000
@@ -59,7 +59,7 @@ pub struct FormatHelpers {
     }
 
     /// Advances `lo` past leading ASCII spaces and tabs within `[lo, hi)`.
-    pub fun trimStart(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun trimStart(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
@@ -71,7 +71,7 @@ pub struct FormatHelpers {
     }
 
     /// Retreats `hi` past trailing spaces, tabs, and `\r` within `[lo, hi)`.
-    pub fun trimEnd(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun trimEnd(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
@@ -85,7 +85,7 @@ pub struct FormatHelpers {
     }
 
     /// Returns `true` when trimmed slice `src[lo..hi)` begins with `use ` (an import statement).
-    pub fun startsWithUse(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun startsWithUse(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
@@ -94,7 +94,7 @@ pub struct FormatHelpers {
     }
 
     /// Compares `src[aLo..aHi)` and `src[bLo..bHi)` lexicographically (`-1`, `0`, or `1`).
-    pub fun compareRanges(_ src: Span<u8>, _ aLo: usize, _ aHi: usize, _ bLo: usize, _ bHi: usize) -> i32
+    pub static fun compareRanges(_ src: Span<u8>, _ aLo: usize, _ aHi: usize, _ bLo: usize, _ bHi: usize) -> i32
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && aLo <= aHi && aHi <= src.count && bLo <= bHi && bHi <= src.count
@@ -112,7 +112,7 @@ pub struct FormatHelpers {
 
     /// Scans past a `"..."` or `'...'` literal starting at `lo` (where `src[lo] == quote`),
     /// returning the offset just past the closing quote (or `hi` if unterminated).
-    pub fun scanQuotedLiteral(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun scanQuotedLiteral(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo < hi && hi <= src.count
@@ -133,7 +133,7 @@ pub struct FormatHelpers {
 
     /// Scans past an inline `"""..."""` triple-quoted literal starting at `lo`, returning the offset
     /// just past the closing `"""` (or `hi` if it continues onto subsequent lines).
-    pub fun scanTripleQuoteInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun scanTripleQuoteInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && hi <= src.count && lo <= hi && hi - lo >= 3
@@ -149,7 +149,7 @@ pub struct FormatHelpers {
 
     /// Scans past a (possibly nested) `/* ... */` block comment starting at `lo`, returning the offset
     /// just past the matching `*/` (or `hi` if it continues onto subsequent lines).
-    pub fun scanBlockCommentInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun scanBlockCommentInline(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && hi <= src.count && lo <= hi && hi - lo >= 2
@@ -174,7 +174,7 @@ pub struct FormatHelpers {
 
     /// If `src[i..hi)` starts a non-code span (`"""..."""`, `"..."`, `'...'`, or `/* ... */`),
     /// returns the offset just past that span (`> i`); otherwise returns `i`.
-    pub fun scanNonCodeAt(_ src: Span<u8>, at i: usize, to hi: usize) -> usize
+    pub static fun scanNonCodeAt(_ src: Span<u8>, at i: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count
@@ -194,7 +194,7 @@ pub struct FormatHelpers {
         i
     }
 
-    private fun isTripleAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    private static fun isTripleAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
@@ -202,7 +202,7 @@ pub struct FormatHelpers {
         hi - i >= 3 && src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34
     }
 
-    private fun isTwoBytesAt(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8) -> bool
+    private static fun isTwoBytesAt(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
@@ -210,11 +210,11 @@ pub struct FormatHelpers {
         hi - i >= 2 && src[i] == b0 && src[i + 1] == b1
     }
 
-    private fun stepMultilineInBlock(
+    private static fun stepMultilineInBlock(
         _ src: Span<u8>,
         at i: usize,
         to hi: usize,
-        mut st: Span<usize>,
+        st: inout Span<usize>,
         bcSlot: usize
     ) -> usize
     spec {
@@ -233,11 +233,11 @@ pub struct FormatHelpers {
         i + 1
     }
 
-    private fun stepMultilineNormal(
+    private static fun stepMultilineNormal(
         _ src: Span<u8>,
         at i: usize,
         to hi: usize,
-        mut st: Span<usize>,
+        st: inout Span<usize>,
         tqSlot: usize,
         bcSlot: usize
     ) -> usize
@@ -262,11 +262,11 @@ pub struct FormatHelpers {
 
     /// Updates multiline `inTripleQuote` (`st[tqSlot]`) and nested `blockCommentDepth` (`st[bcSlot]`)
     /// across `src[lo..hi)` in a single pass, stopping at `//` line comments when in normal code.
-    pub fun scanMultilineState(
+    pub static fun scanMultilineState(
         _ src: Span<u8>,
         from lo: usize,
         to hi: usize,
-        mut st: Span<usize>,
+        st: inout Span<usize>,
         tqSlot: usize,
         bcSlot: usize
     )
@@ -283,15 +283,15 @@ pub struct FormatHelpers {
                     i += 3
                 } else { i += 1 }
             } else if st[bcSlot] != 0 {
-                i = FormatHelpers.stepMultilineInBlock(src, at: i, to: hi, mut st, bcSlot: bcSlot)
+                i = FormatHelpers.stepMultilineInBlock(src, at: i, to: hi, inout st, bcSlot: bcSlot)
             } else {
-                i = FormatHelpers.stepMultilineNormal(src, at: i, to: hi, mut st, tqSlot: tqSlot, bcSlot: bcSlot)
+                i = FormatHelpers.stepMultilineNormal(src, at: i, to: hi, inout st, tqSlot: tqSlot, bcSlot: bcSlot)
             }
         }
     }
 
     /// Returns `true` when code slice `src[lo..hi)` contains any `;` outside strings, chars, `"""`, and `/* */`.
-    pub fun lineHasSemicolon(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun lineHasSemicolon(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -307,7 +307,7 @@ pub struct FormatHelpers {
     }
 
     /// Finds the start offset of a `//` line comment inside `src[lo..hi)`, ignoring strings, chars, `"""`, and `/* */`.
-    pub fun findLineComment(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun findLineComment(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -324,7 +324,7 @@ pub struct FormatHelpers {
     }
 
     /// Counts leading closing delimiters (`}`, `)`, `]`) at the beginning of a trimmed line.
-    pub fun countLeadingCloses(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
+    pub static fun countLeadingCloses(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
@@ -336,7 +336,7 @@ pub struct FormatHelpers {
     }
 
     /// Returns `true` when a trimmed line starts with a continuation operator (`&&`, `||`, or single `.`).
-    pub fun isContinuationStart(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun isContinuationStart(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
@@ -349,7 +349,7 @@ pub struct FormatHelpers {
     }
 
     /// Returns `true` when `src[i..hi)` begins with `-> void` followed by space, `{`, or end-of-code.
-    pub fun isRedundantVoidAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    pub static fun isRedundantVoidAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && i <= hi && hi <= src.count
@@ -362,7 +362,7 @@ pub struct FormatHelpers {
     }
 
     /// Returns the offset right past `-> void` when `isRedundantVoidAt` holds, or `i + 1` otherwise.
-    pub fun skipRedundantVoid(_ src: Span<u8>, at i: usize, to hi: usize) -> usize
+    pub static fun skipRedundantVoid(_ src: Span<u8>, at i: usize, to hi: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && i < hi && hi <= src.count
@@ -373,7 +373,7 @@ pub struct FormatHelpers {
         s + 4 <= hi ? s + 4 : hi
     }
 
-    private fun isWord4At(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8) -> bool
+    private static fun isWord4At(_ src: Span<u8>, at i: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
@@ -382,7 +382,7 @@ pub struct FormatHelpers {
         i + 4 == hi || !FormatHelpers.isWordByte(src[i + 4])
     }
 
-    private fun isWord5Where(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    private static fun isWord5Where(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
@@ -391,7 +391,7 @@ pub struct FormatHelpers {
         i + 5 == hi || !FormatHelpers.isWordByte(src[i + 5])
     }
 
-    private fun isVoidReturnFollower(_ src: Span<u8>, at after: usize, to hi: usize) -> bool
+    private static fun isVoidReturnFollower(_ src: Span<u8>, at after: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && after <= hi && hi <= src.count
@@ -400,10 +400,10 @@ pub struct FormatHelpers {
         FormatHelpers.isWord4At(src, at: after, to: hi, 115, 112, 101, 99) || FormatHelpers.isWord5Where(src, at: after, to: hi)
     }
 
-    private fun isScopeResetByte(_ c: u8) -> bool
+    private static fun isScopeResetByte(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } { c == 123 || c == 125 || c == 59 }
 
-    private fun stepVoidPrefixTopLevel(_ src: Span<u8>, lo: usize, at k: usize, to limitIdx: usize, mut st: Span<usize>) -> usize
+    private static fun stepVoidPrefixTopLevel(_ src: Span<u8>, lo: usize, at k: usize, to limitIdx: usize, st: inout Span<usize>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= k && k < limitIdx && limitIdx <= src.count && st.count >= 3
@@ -427,7 +427,7 @@ pub struct FormatHelpers {
         k + 1
     }
 
-    private fun stepVoidPrefixScan(_ src: Span<u8>, lo: usize, at k: usize, to limitIdx: usize, mut st: Span<usize>) -> usize
+    private static fun stepVoidPrefixScan(_ src: Span<u8>, lo: usize, at k: usize, to limitIdx: usize, st: inout Span<usize>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= k && k < limitIdx && limitIdx <= src.count && st.count >= 3
@@ -445,13 +445,13 @@ pub struct FormatHelpers {
             if st[0] > 0 { st[0] = st[0] - 1 }
             return k + 1
         }
-        st[0] != 0 ? k + 1 : FormatHelpers.stepVoidPrefixTopLevel(src, lo: lo, at: k, to: limitIdx, mut st)
+        st[0] != 0 ? k + 1 : FormatHelpers.stepVoidPrefixTopLevel(src, lo: lo, at: k, to: limitIdx, inout st)
     }
 
     /// Returns `true` iff `src[i..hi)` is a function's own redundant `-> void` return clause —
     /// NEVER matching function-type expressions like `_ cb: () -> void`, `let f: () -> void`,
     /// `typealias F = () -> void`, `fun make() -> () -> void`, or `{ () -> void in ... }`.
-    pub fun isReturnVoidAt(_ src: Span<u8>, from lo: usize, at i: usize, to hi: usize, startParenDepth: usize) -> bool
+    pub static fun isReturnVoidAt(_ src: Span<u8>, from lo: usize, at i: usize, to hi: usize, startParenDepth: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= i && i < hi && hi <= src.count
@@ -464,21 +464,21 @@ pub struct FormatHelpers {
         var st: Span<usize> = [startParenDepth <= 64 ? startParenDepth : 64, 0, 0]
         var k: usize = lo
         for k < i invariant k >= lo && k <= i limit i - k {
-            k = FormatHelpers.stepVoidPrefixScan(src, lo: lo, at: k, to: i, mut st)
+            k = FormatHelpers.stepVoidPrefixScan(src, lo: lo, at: k, to: i, inout st)
         }
         st[0] == 0 && st[2] == 0
     }
 
-    private fun shouldSpaceBrace(_ prev: u8, _ next: u8) -> bool
+    private static fun shouldSpaceBrace(_ prev: u8, _ next: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if prev == 0 || prev == 32 || prev == 40 || prev == 91 || prev == 123 { return false }
         next != 125 || prev != 123
     }
 
-    private fun shouldDropSpace(_ nc: u8) -> bool
+    private static fun shouldDropSpace(_ nc: u8) -> bool
     spec { effects no_alloc, no_recursion } { nc == 44 || nc == 41 || nc == 93 || nc == 59 }
 
-    private fun emitSpacedSpace(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, mut out: Span<u8>, at pos: usize) -> usize
+    private static fun emitSpacedSpace(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, out: inout Span<u8>, at pos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && i <= hi && hi <= src.count && pos <= 1_000_000_000
@@ -486,18 +486,18 @@ pub struct FormatHelpers {
     } {
         let nxt: usize = FormatHelpers.trimStart(src, from: i, to: hi)
         if nxt >= hi || prev == 0 || prev == 40 || prev == 91 || prev == 32 { return pos }
-        FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(mut out, at: pos, 32)
+        FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(inout out, at: pos, 32)
     }
 
     /// Returns `true` when `src[lo..hi)` begins with `///` (doc comment) or `pub ` (public declaration).
-    pub fun startsWithDocComment(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun startsWithDocComment(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
         hi - lo >= 3 && src[lo] == 47 && src[lo + 1] == 47 && src[lo + 2] == 47
     }
-    pub fun startsWithPubDecl(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun startsWithPubDecl(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -505,7 +505,7 @@ pub struct FormatHelpers {
         hi - lo >= 4 && src[lo] == 112 && src[lo + 1] == 117 && src[lo + 2] == 98 && src[lo + 3] == 32
     }
 
-    private fun equalsLit(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun equalsLit(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -515,7 +515,7 @@ pub struct FormatHelpers {
         true
     }
 
-    private fun startsWithLitBytes(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
+    private static fun startsWithLitBytes(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -528,7 +528,7 @@ pub struct FormatHelpers {
     /// Returns `true` when `src[lo..hi)` is a standalone declaration modifier line (`nonisolated`,
     /// `concurrent`, `serialized`, `observable`, `target(...)`, or `isolated(...)`) that preserves
     /// a preceding `///` doc comment for the declaration on the following line.
-    pub fun isStandaloneModifierLine(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun isStandaloneModifierLine(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -544,11 +544,11 @@ pub struct FormatHelpers {
         false
     }
 
-    pub fun isClosingDelim(_ b: u8) -> bool
+    pub static fun isClosingDelim(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } { b == 41 || b == 93 || b == 125 }
 
     /// Returns `true` when `src[i..hi)` is a trailing comma before `)`, `]`, or `}`.
-    pub fun isTrailingCommaBeforeClose(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
+    pub static fun isTrailingCommaBeforeClose(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count
@@ -559,7 +559,7 @@ pub struct FormatHelpers {
     }
 
     /// Returns `true` when code range `src[lo..hi)` contains a trailing comma before `)`, `]`, or `}` outside literals/comments.
-    pub fun lineHasTrailingComma(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
+    pub static fun lineHasTrailingComma(_ src: Span<u8>, from lo: usize, to hi: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
@@ -574,7 +574,7 @@ pub struct FormatHelpers {
         false
     }
 
-    private fun emitCodeByte(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, stripComma: bool, mut out: Span<u8>, at startPos: usize) -> usize
+    private static fun emitCodeByte(_ src: Span<u8>, at i: usize, to hi: usize, prev: u8, stripComma: bool, out: inout Span<u8>, at startPos: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count && startPos <= 999_999_990
@@ -584,14 +584,14 @@ pub struct FormatHelpers {
         let c: u8 = src[i]
         var pos: usize = startPos
         let nb: u8 = i + 1 < hi ? src[i + 1] : 0
-        if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) { pos = FormatHelpers.emitByte(mut out, at: pos, 32) }
-        pos = FormatHelpers.emitByte(mut out, at: pos, c)
+        if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) { pos = FormatHelpers.emitByte(inout out, at: pos, 32) }
+        pos = FormatHelpers.emitByte(inout out, at: pos, c)
         let addAfterComma: bool = c == 44 && i + 1 < hi && !FormatHelpers.isHorizSpace(nb) && nb != 41 && nb != 93 && nb != 125
-        if addAfterComma { pos = FormatHelpers.emitByte(mut out, at: pos, 32) }
+        if addAfterComma { pos = FormatHelpers.emitByte(inout out, at: pos, 32) }
         pos
     }
 
-    private fun shouldStripVoid(_ src: Span<u8>, from lo: usize, at i: usize, to hi: usize, enabled: bool, startParenDepth: usize) -> bool
+    private static fun shouldStripVoid(_ src: Span<u8>, from lo: usize, at i: usize, to hi: usize, enabled: bool, startParenDepth: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= i && i < hi && hi <= src.count
@@ -599,7 +599,7 @@ pub struct FormatHelpers {
         enabled && FormatHelpers.isReturnVoidAt(src, from: lo, at: i, to: hi, startParenDepth: startParenDepth)
     }
 
-    private fun clampPos(_ v: usize) -> usize
+    private static fun clampPos(_ v: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result <= 900_000_000
@@ -607,7 +607,7 @@ pub struct FormatHelpers {
         v <= 900_000_000 ? v : 900_000_000
     }
 
-    private fun nextPrevAfterCode(_ c: u8, oldPos: usize, newPos: usize) -> u8
+    private static fun nextPrevAfterCode(_ c: u8, oldPos: usize, newPos: usize) -> u8
     spec { effects no_alloc, no_recursion } {
         (c == 44 && newPos == (oldPos +% 2)) ? 32 : c
     }
@@ -615,11 +615,11 @@ pub struct FormatHelpers {
     /// Emits a single code slice `src[lo..hi)` (before any `//` comment) with canonical token spacing,
     /// preserving all string/char literals verbatim.
     /// `codeFlags`: bit 0 = strip `-> void`, bit 1 = strip trailing `,`, bits 8..15 = starting paren depth.
-    pub fun emitSpacedCode(
+    pub static fun emitSpacedCode(
         _ src: Span<u8>,
         from lo: usize,
         to hi: usize,
-        mut out: Span<u8>,
+        out: inout Span<u8>,
         at startPos: usize,
         codeFlags: u32
     ) -> usize
@@ -636,11 +636,11 @@ pub struct FormatHelpers {
         for i < hi invariant i >= lo && i <= hi && pos <= 900_000_000 limit hi - i {
             let endSkip: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
             if endSkip > i {
-                pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endSkip, mut out, at: pos))
+                pos = FormatHelpers.clampPos(FormatHelpers.emitRange(src, from: i, to: endSkip, inout out, at: pos))
                 prev = src[endSkip - 1]
                 i = endSkip
             } else if FormatHelpers.isHorizSpace(src[i]) {
-                let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, mut out, at: pos)
+                let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, inout out, at: pos)
                 if np > pos { prev = 32 }
                 pos = FormatHelpers.clampPos(np)
                 i = FormatHelpers.trimStart(src, from: i + 1, to: hi)
@@ -652,7 +652,7 @@ pub struct FormatHelpers {
                 i = FormatHelpers.skipRedundantVoid(src, at: i, to: hi)
             } else {
                 let c: u8 = src[i]
-                let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, stripComma: stripComma, mut out, at: pos)
+                let np: usize = FormatHelpers.emitCodeByte(src, at: i, to: hi, prev: prev, stripComma: stripComma, inout out, at: pos)
                 prev = FormatHelpers.nextPrevAfterCode(c, oldPos: pos, newPos: np)
                 pos = FormatHelpers.clampPos(np)
                 i += 1
@@ -661,7 +661,7 @@ pub struct FormatHelpers {
         pos
     }
 
-    private fun clampOff(_ raw: u32, cap: usize) -> usize
+    private static fun clampOff(_ raw: u32, cap: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result <= cap
@@ -670,7 +670,7 @@ pub struct FormatHelpers {
         v <= cap ? v : cap
     }
 
-    private fun clampEnd(_ raw: u32, lo: usize, cap: usize) -> usize
+    private static fun clampEnd(_ raw: u32, lo: usize, cap: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires lo <= cap
@@ -680,7 +680,7 @@ pub struct FormatHelpers {
         (v <= cap && v >= lo) ? v : lo
     }
 
-    private fun sortRangePairs(_ src: Span<u8>, mut starts: Span<u32>, mut ends: Span<u32>, count: usize)
+    private static fun sortRangePairs(_ src: Span<u8>, starts: inout Span<u32>, ends: inout Span<u32>, count: usize)
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && count <= 64 && count <= starts.count && count <= ends.count
@@ -705,12 +705,12 @@ pub struct FormatHelpers {
 
     /// Insertion-sorts and deduplicates a contiguous block of `use ...` import lines (`count <= 64`)
     /// and emits them cleanly into `out`.
-    pub fun emitSortedImports(
+    pub static fun emitSortedImports(
         _ src: Span<u8>,
-        mut starts: Span<u32>,
-        mut ends: Span<u32>,
+        starts: inout Span<u32>,
+        ends: inout Span<u32>,
         count: usize,
-        mut out: Span<u8>,
+        out: inout Span<u8>,
         at startPos: usize
     ) -> usize
     spec {
@@ -718,7 +718,7 @@ pub struct FormatHelpers {
         requires src.count <= 200_000_000 && count <= 64 && count <= starts.count && count <= ends.count
         requires startPos <= 500_000_000
     } {
-        FormatHelpers.sortRangePairs(src, mut starts, mut ends, count: count)
+        FormatHelpers.sortRangePairs(src, inout starts, inout ends, count: count)
         var pos: usize = startPos
         var prevLo: usize = 0
         var prevHi: usize = 0
@@ -730,8 +730,8 @@ pub struct FormatHelpers {
             let pHi: usize = (prevHi <= src.count && prevHi >= pLo) ? prevHi : pLo
             let isDup: bool = hasPrev && FormatHelpers.compareRanges(src, pLo, pHi, lo, hi) == 0
             if !isDup && pos <= 500_000_000 {
-                pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, mut out, at: pos, codeFlags: 0)
-                if pos <= 1_000_000_000 { pos = FormatHelpers.emitByte(mut out, at: pos, 10) }
+                pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, inout out, at: pos, codeFlags: 0)
+                if pos <= 1_000_000_000 { pos = FormatHelpers.emitByte(inout out, at: pos, 10) }
                 prevLo = lo
                 prevHi = hi
                 hasPrev = true

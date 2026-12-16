@@ -18,7 +18,7 @@ use al.std.graphics.render.render
 /// Pixel conversion helpers for Linux Wayland `wl_shm` (`WL_SHM_FORMAT_ARGB8888` / `XRGB8888`).
 pub struct WaylandPixelFormat: Sendable {
     /// Converts `al.std.ui` packed RGBA8 (`0xRRGGBBAA`) to Wayland `ARGB8888` (`0xAARRGGBB`).
-    pub fun rgbaToARGB8888(_ rgba: u32) -> u32 {
+    pub static fun rgbaToARGB8888(_ rgba: u32) -> u32 {
         let r: u32 = (rgba >> 24) & 0xFF
         let g: u32 = (rgba >> 16) & 0xFF
         let b: u32 = (rgba >> 8) & 0xFF
@@ -27,7 +27,7 @@ pub struct WaylandPixelFormat: Sendable {
     }
 
     /// Converts Wayland `ARGB8888` (`0xAARRGGBB`) back to `al.std.ui` RGBA8 (`0xRRGGBBAA`).
-    pub fun argb8888ToRGBA(_ argb: u32) -> u32 {
+    pub static fun argb8888ToRGBA(_ argb: u32) -> u32 {
         let a: u32 = (argb >> 24) & 0xFF
         let r: u32 = (argb >> 16) & 0xFF
         let g: u32 = (argb >> 8) & 0xFF
@@ -69,7 +69,7 @@ pub linear struct SoftwareSurface {
     }
 
     /// Releases all backing buffers deterministically (`defer { surface.release() }`).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.state != 0 { unsafe { UnsafeRawBuffer.free(self.state) } }
         self.framebuffer.release()
         self.displayList.release()
@@ -78,7 +78,7 @@ pub linear struct SoftwareSurface {
 
     /// Evaluates `body`, lays out, paints `DisplayList`, and rasterizes into `framebuffer` ONLY when
     /// the emitted `DisplayList.contentHash()` changed (returns `true` if rasterized, `false` if skipped).
-    pub fun renderFrame(self, clearColor: u32 = 0x1013_1BFF, _ body: () -> void) -> bool {
+    pub fun renderFrame(clearColor: u32 = 0x1013_1BFF, _ body: () -> void) -> bool {
         let size: Size = Size(width: self.width as f32, height: self.height as f32)
         let _nodes: u32 = renderScene(self.scene, body)
         let _laid: u32 = UISceneEngine.layout(self.scene, size: size)
@@ -105,18 +105,18 @@ pub linear struct SoftwareSurface {
     }
 
     /// Reads the rendered RGBA8 pixel at physical `(x, y)` (for pixel-accurate verification tests).
-    pub fun pixelRGBA(self, x: u32, y: u32) -> u32 { self.framebuffer.get(x, y) }
+    pub fun pixelRGBA(x: u32, y: u32) -> u32 { self.framebuffer.get(x, y) }
 
     /// Reads the rendered pixel in Wayland `WL_SHM_FORMAT_ARGB8888` (`0xAARRGGBB`) byte order.
-    pub fun pixelWaylandARGB(self, x: u32, y: u32) -> u32 {
+    pub fun pixelWaylandARGB(x: u32, y: u32) -> u32 {
         WaylandPixelFormat.rgbaToARGB8888(self.framebuffer.get(x, y))
     }
 
     /// Deterministic 64-bit FNV-1a snapshot hash over all rendered pixels.
-    pub fun snapshotHash(self) -> u64 { self.framebuffer.fnv1aHash() }
+    pub fun snapshotHash() -> u64 { self.framebuffer.fnv1aHash() }
 
     /// Exports `maxPixels` pixels starting at `(0, 0)` into a Wayland `wl_shm` `ARGB8888` destination span.
-    pub fun copyWaylandARGBRow(self, y: u32, mut dst: Span<u32>) -> usize {
+    pub fun copyWaylandARGBRow(y: u32, dst: inout Span<u32>) -> usize {
         if y >= self.framebuffer.height { return 0 }
         let count: usize = (self.framebuffer.width as usize) < dst.count
         ? (self.framebuffer.width as usize)
@@ -128,7 +128,7 @@ pub linear struct SoftwareSurface {
     }
 
     /// Returns current presentation and dirty-hash skip telemetry snapshot.
-    pub fun metrics(self) -> FrameMetrics {
+    pub fun metrics() -> FrameMetrics {
         FrameMetrics(
             presentedFrames: self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 1) },
             skippedFrames: self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 2) },
@@ -154,7 +154,7 @@ suite "al.std.ui.core.surface cross-platform CPU / Wayland wl_shm surface" {
         let px: u32 = surface.pixelRGBA(x: 40, y: 30)
         let wl: u32 = surface.pixelWaylandARGB(x: 40, y: 30)
         var row = Span<u32>(capacity: 80)
-        let copied: usize = surface.copyWaylandARGBRow(y: 30, mut row)
+        let copied: usize = surface.copyWaylandARGBRow(y: 30, inout row)
         let m: FrameMetrics = surface.metrics()
         drew1 && !drew2 && px == 0x0A84_FFFF && wl == 0xFF0A_84FF
             && WaylandPixelFormat.argb8888ToRGBA(wl) == px

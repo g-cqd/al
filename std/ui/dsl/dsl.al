@@ -16,13 +16,13 @@ use al.std.ui.dsl.view
 /// Internal helpers for declarative container & leaf emission.
 pub struct UIDSLInternal: Sendable {
     /// Returns the active frame generation counter for `header`.
-    pub fun currentGen(_ header: u64) -> u32
+    pub static fun currentGen(_ header: u64) -> u32
     spec { effects unsafe } {
         header == 0 ? 0 : (UnsafeRawBuffer.load<u64>(header, at: 9) as u32)
     }
 
     /// Pushes a container node onto the active `UIScene` stack, runs `content()`, and pops cleanly.
-    pub fun pushContainer(kind: u32, spacing: f32, alignment: Alignment, _ content: () -> void) -> View {
+    pub static fun pushContainer(kind: u32, spacing: f32, alignment: Alignment, _ content: () -> void) -> View {
         let header: u64 = unsafe { UISceneStore.activeHeader() }
         if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
         let idx: u32 = unsafe { UISceneStore.pushNode(header, kind: kind) }

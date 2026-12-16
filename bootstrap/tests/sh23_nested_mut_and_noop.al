@@ -6,7 +6,7 @@ pub struct InnerCounter {
     pub var value: i64
     pub var scale: f64
 
-    pub fun bump(mut self, delta: i64 = 1) -> i64 {
+    pub mutating fun bump(delta: i64 = 1) -> i64 {
         self.value = self.value + delta
         self.value
     }
@@ -16,7 +16,7 @@ pub struct OuterHolder {
     pub var counter: InnerCounter
     pub var tag: u32
 
-    pub fun advance(mut self, delta: i64) -> i64 {
+    pub mutating fun advance(delta: i64) -> i64 {
         let a: i64 = self.counter.bump(delta: delta)
         let b: i64 = self.counter.bump(delta: 1)
         a + b
@@ -27,7 +27,7 @@ pub struct TopWrapper {
     pub var holder: OuterHolder
     pub var id: u32
 
-    pub fun deepBump(mut self, delta: i64) -> i64 {
+    pub mutating fun deepBump(delta: i64) -> i64 {
         self.holder.counter.bump(delta: delta)
     }
 }

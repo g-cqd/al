@@ -7,17 +7,17 @@ use al.std.crypto.constant_time
 /// Uses SWAR nibble-packed `sigma` message schedule (zero table memory traffic!).
 pub struct Blake2b: CryptographicDigest, Sendable {
     /// Default BLAKE2b-512 digest length (`64` bytes).
-    pub fun digestByteCount() -> usize spec {
+    pub static fun digestByteCount() -> usize spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }
 
     /// BLAKE2b compression block length (`128` bytes).
-    pub fun blockByteCount() -> usize spec {
+    pub static fun blockByteCount() -> usize spec {
         effects no_alloc, no_recursion
         ensures result == 128
     } { 128 }
-    private fun iv(_ i: usize) -> u64 {
+    private static fun iv(_ i: usize) -> u64 {
         switch i {
             case 0 { 0x6a09e667f3bcc908 }
             case 1 { 0xbb67ae8584caa73b }
@@ -30,7 +30,7 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         }
     }
 
-    private fun sigmaRow(_ round: usize) -> u64 {
+    private static fun sigmaRow(_ round: usize) -> u64 {
         switch round % 10 {
             case 0 { 0xFEDCBA9876543210 }
             case 1 { 0x357B20C16DF984AE }
@@ -45,14 +45,14 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         }
     }
 
-    private fun rotr64(_ x: u64, _ n: u64) -> u64
+    private static fun rotr64(_ x: u64, _ n: u64) -> u64
     spec {
         requires n >= 1 && n < 64
     } {
         (x >> n) | (x << (64 - n))
     }
 
-    private fun mixQuarter(mut v: Span<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
+    private static fun mixQuarter(v: inout Span<u64>, a: usize, b: usize, c: usize, d: usize, x: u64, y: u64) {
         var va: u64 = v[a] +% v[b] +% x
         var vd: u64 = Blake2b.rotr64(v[d] ^ va, 32)
         var vc: u64 = v[c] +% vd
@@ -68,7 +68,7 @@ pub struct Blake2b: CryptographicDigest, Sendable {
     }
 
     /// Compresses one 128-byte block `m` (`16 x u64`) into `state` (`8 x u64`).
-    pub fun compress(mut state: Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool) {
+    pub static fun compress(state: inout Span<u64>, _ m: Span<u64>, countLow: u64, countHigh: u64, isLast: bool) {
         var v = Span<u64>(capacity: 16)
         for i in 0..8 {
             v[i] = state[i]
@@ -81,22 +81,22 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         }
         for r in 0..12 {
             let row: u64 = Blake2b.sigmaRow(r)
-            Blake2b.mixQuarter(mut v, a: 0, b: 4, c: 8, d: 12, x: m[((row >> 0) & 15) as usize], y: m[((row >> 4) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 1, b: 5, c: 9, d: 13, x: m[((row >> 8) & 15) as usize], y: m[((row >> 12) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 2, b: 6, c: 10, d: 14, x: m[((row >> 16) & 15) as usize], y: m[((row >> 20) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 3, b: 7, c: 11, d: 15, x: m[((row >> 24) & 15) as usize], y: m[((row >> 28) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 0, b: 5, c: 10, d: 15, x: m[((row >> 32) & 15) as usize], y: m[((row >> 36) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 1, b: 6, c: 11, d: 12, x: m[((row >> 40) & 15) as usize], y: m[((row >> 44) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 2, b: 7, c: 8, d: 13, x: m[((row >> 48) & 15) as usize], y: m[((row >> 52) & 15) as usize])
-            Blake2b.mixQuarter(mut v, a: 3, b: 4, c: 9, d: 14, x: m[((row >> 56) & 15) as usize], y: m[((row >> 60) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 0, b: 4, c: 8, d: 12, x: m[((row >> 0) & 15) as usize], y: m[((row >> 4) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 1, b: 5, c: 9, d: 13, x: m[((row >> 8) & 15) as usize], y: m[((row >> 12) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 2, b: 6, c: 10, d: 14, x: m[((row >> 16) & 15) as usize], y: m[((row >> 20) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 3, b: 7, c: 11, d: 15, x: m[((row >> 24) & 15) as usize], y: m[((row >> 28) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 0, b: 5, c: 10, d: 15, x: m[((row >> 32) & 15) as usize], y: m[((row >> 36) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 1, b: 6, c: 11, d: 12, x: m[((row >> 40) & 15) as usize], y: m[((row >> 44) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 2, b: 7, c: 8, d: 13, x: m[((row >> 48) & 15) as usize], y: m[((row >> 52) & 15) as usize])
+            Blake2b.mixQuarter(inout v, a: 3, b: 4, c: 9, d: 14, x: m[((row >> 56) & 15) as usize], y: m[((row >> 60) & 15) as usize])
         }
         for i in 0..8 {
             state[i] = state[i] ^ v[i] ^ v[i + 8]
         }
-        ConstantTime.wipe(mut v)
+        ConstantTime.wipe(inout v)
     }
 
-    private fun loadBlock(_ data: Span<u8>, offset: usize, count: usize, mut m: Span<u64>) {
+    private static fun loadBlock(_ data: Span<u8>, offset: usize, count: usize, m: inout Span<u64>) {
         for w in 0..16 { m[w] = 0 }
         for i in 0..count {
             let word: usize = i >> 3
@@ -106,7 +106,7 @@ pub struct Blake2b: CryptographicDigest, Sendable {
     }
 
     /// Computes unkeyed RFC 7693 BLAKE2b digest (`1 <= digestLength <= 64`) under hardware `PSTATE.DIT`.
-    pub fun hash(_ data: Span<u8>, count: usize, mut out: Span<u8>, digestLength: usize)
+    pub static fun hash(_ data: Span<u8>, count: usize, out: inout Span<u8>, digestLength: usize)
     spec {
         requires count <= data.count && digestLength >= 1 && digestLength <= 64 && digestLength <= out.count
     } {
@@ -121,22 +121,22 @@ pub struct Blake2b: CryptographicDigest, Sendable {
         for (count - offset) > 128
         invariant offset <= count
         limit count - offset {
-            Blake2b.loadBlock(data, offset: offset, count: 128, mut m)
+            Blake2b.loadBlock(data, offset: offset, count: 128, inout m)
             total = total +% 128
-            Blake2b.compress(mut state, m, countLow: total, countHigh: 0, isLast: false)
+            Blake2b.compress(inout state, m, countLow: total, countHigh: 0, isLast: false)
             offset += 128
         }
         let rem: usize = count - offset
-        Blake2b.loadBlock(data, offset: offset, count: rem, mut m)
+        Blake2b.loadBlock(data, offset: offset, count: rem, inout m)
         total = total +% (rem as u64)
-        Blake2b.compress(mut state, m, countLow: total, countHigh: 0, isLast: true)
+        Blake2b.compress(inout state, m, countLow: total, countHigh: 0, isLast: true)
 
         for i in 0..digestLength {
             let word: u64 = state[i >> 3]
             out[i] = ((word >> (((i & 7) as u64) * 8)) & 0xFF) as u8
         }
-        ConstantTime.wipe(mut state)
-        ConstantTime.wipe(mut m)
+        ConstantTime.wipe(inout state)
+        ConstantTime.wipe(inout m)
         ConstantTime.endTimingSafe(ditToken)
     }
 }
@@ -145,7 +145,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for empty input" {
         var empty = Span<u8>(capacity: 1)
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(empty, count: 0, mut digest, digestLength: 64)
+        Blake2b.hash(empty, count: 0, inout digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("") = 786a02f742015903...fe9be2ce
         digest[0] == 0x78 && digest[1] == 0x6A && digest[2] == 0x02 && digest[3] == 0xF7
             && digest[60] == 0xFE && digest[61] == 0x9B && digest[62] == 0xE2 && digest[63] == 0xCE
@@ -154,14 +154,14 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 64)
-        Blake2b.hash(msg, count: 3, mut digest, digestLength: 64)
+        Blake2b.hash(msg, count: 3, inout digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
         var st = Span<u64>(capacity: 8)
         var blk = Span<u64>(capacity: 16)
         for i in 0..8 { st[i] = Blake2b.iv(i) }
         st[0] = st[0] ^ 0x01010040
         for i in 0..16 { blk[i] = 0 }
-        Blake2b.compress(mut st, blk, countLow: 0, countHigh: 0, isLast: true)
+        Blake2b.compress(inout st, blk, countLow: 0, countHigh: 0, isLast: true)
         let directByte0: u8 = (st[0] & 0xFF) as u8
 
         digest[0] == 0xBA && digest[1] == 0x80 && digest[2] == 0xA5 && digest[3] == 0x3F

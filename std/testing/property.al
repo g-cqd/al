@@ -17,14 +17,14 @@ pub struct SplitMix64: RandomSource {
     var state: u64
 
     /// Always returns `true` because [[SplitMix64]] is strictly seed-reproducible.
-    pub fun isDeterministic() -> bool
+    pub static fun isDeterministic() -> bool
     spec { ensures result == true } { true }
 
     /// Advances a SplitMix64 state by one golden-ratio Weyl increment (`0x9E3779B97F4A7C15`).
     ///
     /// @param state Current 64-bit generator state.
     /// @returns Next internal generator state.
-    pub fun step(_ state: u64) -> u64
+    pub static fun step(_ state: u64) -> u64
     spec { ensures result == (state +% 0x9E3779B97F4A7C15) } {
         state +% 0x9E3779B97F4A7C15
     }
@@ -33,7 +33,7 @@ pub struct SplitMix64: RandomSource {
     ///
     /// @param state Generator state word to avalanche.
     /// @returns Finalized 64-bit pseudorandom output.
-    pub fun mix(_ state: u64) -> u64
+    pub static fun mix(_ state: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         let z1: u64 = (state ^ (state >> 30)) *% 0xBF58476D1CE4E5B9
         let z2: u64 = (z1 ^ (z1 >> 27)) *% 0x94D049BB133111EB
@@ -46,7 +46,7 @@ pub struct SplitMix64: RandomSource {
     /// @param lo Inclusive lower bound (`lo <= u32.max - mask`).
     /// @param mask Bitmask applied to `raw`.
     /// @returns Value guaranteed in `[lo, lo + mask]`.
-    pub fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
+    pub static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
         ensures  result >= lo && result <= lo + mask
@@ -66,7 +66,7 @@ pub struct SplitMix64: RandomSource {
     /// Advances the generator state in place and returns the next 64-bit sample.
     ///
     /// @returns Next pseudorandom `u64` value.
-    pub fun next(mut self) -> u64
+    pub mutating fun next() -> u64
     spec { effects no_alloc, no_recursion } {
         self.state = SplitMix64.step(self.state)
         SplitMix64.mix(self.state)
@@ -79,7 +79,7 @@ pub struct FixedRandom: RandomSource {
     var draws: u32
 
     /// Always returns `true` because [[FixedRandom]] yields a constant fixed sequence.
-    pub fun isDeterministic() -> bool
+    pub static fun isDeterministic() -> bool
     spec { ensures result == true } { true }
 
     /// Creates a [[FixedRandom]] double that returns `value` on every `draw()`.
@@ -97,7 +97,7 @@ pub struct FixedRandom: RandomSource {
     /// Increments the draw counter and returns `fixed_value`.
     ///
     /// @returns Configured `fixed_value`.
-    pub fun draw(mut self) -> u64
+    pub mutating fun draw() -> u64
     spec { ensures result == self.fixedValue } {
         self.draws = self.draws +% 1
         self.fixedValue
@@ -109,7 +109,7 @@ pub struct FixedRandom: RandomSource {
     /// @param lo Inclusive lower bound.
     /// @param mask Bitmask applied to `raw`.
     /// @returns Masked value in `[lo, lo + mask]`.
-    pub fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
+    pub static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
         ensures  result >= lo && result <= lo + mask

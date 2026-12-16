@@ -8,10 +8,10 @@ use al.std.crypto.constant_time
 pub struct HKDFSHA256: Sendable {
     /// RFC 5869 §2.2: `pseudorandomKey = HMAC-SHA256(salt, inputKeyMaterial)`.
     /// If `saltLength == 0`, uses 32 zero bytes per RFC 5869 §2.2.
-    pub fun extract(
+    pub static fun extract(
         _ salt: Span<u8>, saltLength: usize,
         _ inputKeyMaterial: Span<u8>, inputKeyMaterialLength: usize,
-        mut pseudorandomKey: Span<u8>
+        pseudorandomKey: inout Span<u8>
     )
     spec {
         effects no_alloc, no_recursion
@@ -22,18 +22,18 @@ pub struct HKDFSHA256: Sendable {
         if saltLength == 0 {
             var zeroSalt = Span<u8>(capacity: 32)
             for index in 0..32 { zeroSalt[index] = 0 }
-            HMACSHA256.mac(zeroSalt, keyLength: 32, inputKeyMaterial, messageLength: inputKeyMaterialLength, mut pseudorandomKey)
+            HMACSHA256.mac(zeroSalt, keyLength: 32, inputKeyMaterial, messageLength: inputKeyMaterialLength, inout pseudorandomKey)
         } else {
-            HMACSHA256.mac(salt, keyLength: saltLength, inputKeyMaterial, messageLength: inputKeyMaterialLength, mut pseudorandomKey)
+            HMACSHA256.mac(salt, keyLength: saltLength, inputKeyMaterial, messageLength: inputKeyMaterialLength, inout pseudorandomKey)
         }
     }
 
-    private fun expandBlock(
+    private static fun expandBlock(
         _ pseudorandomKey: Span<u8>, pseudorandomKeyLength: usize,
         _ previousBlock: Span<u8>, hasPrevious: bool,
         _ info: Span<u8>, infoLength: usize,
         counter: u8,
-        mut outputBlock: Span<u8>
+        outputBlock: inout Span<u8>
     )
     spec {
         effects no_alloc, no_recursion
@@ -55,16 +55,16 @@ pub struct HKDFSHA256: Sendable {
             messageLength = messageLength +% 1
         }
         if messageLength <= 448 {
-            HMACSHA256.mac(pseudorandomKey, keyLength: pseudorandomKeyLength, message, messageLength: messageLength, mut outputBlock)
+            HMACSHA256.mac(pseudorandomKey, keyLength: pseudorandomKeyLength, message, messageLength: messageLength, inout outputBlock)
         }
-        ConstantTime.wipe(mut message)
+        ConstantTime.wipe(inout message)
     }
 
     /// RFC 5869 §2.3: `outputKeyMaterial = HKDF-Expand(pseudorandomKey, info, outputLength)` (`outputLength <= 256`).
-    pub fun expand(
+    pub static fun expand(
         _ pseudorandomKey: Span<u8>, pseudorandomKeyLength: usize,
         _ info: Span<u8>, infoLength: usize,
-        mut outputKeyMaterial: Span<u8>, outputLength: usize
+        outputKeyMaterial: inout Span<u8>, outputLength: usize
     )
     spec {
         effects no_alloc, no_recursion
@@ -80,7 +80,7 @@ pub struct HKDFSHA256: Sendable {
         for produced < outputLength && counter <= 8 limit 8 {
             HKDFSHA256.expandBlock(
                 pseudorandomKey, pseudorandomKeyLength: pseudorandomKeyLength, previousBlock, hasPrevious: counter > 1,
-                info, infoLength: infoLength, counter: counter, mut currentBlock
+                info, infoLength: infoLength, counter: counter, inout currentBlock
             )
             let remaining: usize = outputLength -% produced
             let take: usize = remaining <= 32 ? remaining : 32
@@ -91,16 +91,16 @@ pub struct HKDFSHA256: Sendable {
             produced = produced +% take
             counter = counter +% 1
         }
-        ConstantTime.wipe(mut previousBlock)
-        ConstantTime.wipe(mut currentBlock)
+        ConstantTime.wipe(inout previousBlock)
+        ConstantTime.wipe(inout currentBlock)
     }
 
     /// RFC 8446 §7.1 & RFC 9001 §5.1 `HKDF-Expand-Label(secret, label, context, outputLength)`.
-    pub fun expandLabel(
+    pub static fun expandLabel(
         _ secret: Span<u8>,
         _ label: Span<u8>, labelLength: usize,
         _ context: Span<u8>, contextLength: usize,
-        mut output: Span<u8>, outputLength: usize
+        output: inout Span<u8>, outputLength: usize
     )
     spec {
         effects no_alloc, no_recursion
@@ -126,9 +126,9 @@ pub struct HKDFSHA256: Sendable {
         }
         let infoLength: usize = contextPosition +% 1 +% contextLength
         if infoLength <= 256 {
-            HKDFSHA256.expand(secret, pseudorandomKeyLength: 32, info, infoLength: infoLength, mut output, outputLength: outputLength)
+            HKDFSHA256.expand(secret, pseudorandomKeyLength: 32, info, infoLength: infoLength, inout output, outputLength: outputLength)
         }
-        ConstantTime.wipe(mut info)
+        ConstantTime.wipe(inout info)
     }
 }
 
@@ -141,13 +141,13 @@ test "HKDFSHA256 matches official RFC 5869 Test Case 1 byte-for-byte" {
     for index in 0..10 { info[index] = (0xF0 +% index) as u8 }
 
     var pseudorandomKey = Span<u8>(capacity: 32)
-    HKDFSHA256.extract(salt, saltLength: 13, inputKeyMaterial, inputKeyMaterialLength: 22, mut pseudorandomKey)
+    HKDFSHA256.extract(salt, saltLength: 13, inputKeyMaterial, inputKeyMaterialLength: 22, inout pseudorandomKey)
     let pseudorandomKeyValid: bool = pseudorandomKey[0] == 0x07 && pseudorandomKey[1] == 0x77
         && pseudorandomKey[2] == 0x09 && pseudorandomKey[3] == 0x36
         && pseudorandomKey[30] == 0xB3 && pseudorandomKey[31] == 0xE5
 
     var outputKeyMaterial = Span<u8>(capacity: 42)
-    HKDFSHA256.expand(pseudorandomKey, pseudorandomKeyLength: 32, info, infoLength: 10, mut outputKeyMaterial, outputLength: 42)
+    HKDFSHA256.expand(pseudorandomKey, pseudorandomKeyLength: 32, info, infoLength: 10, inout outputKeyMaterial, outputLength: 42)
     let outputKeyMaterialValid: bool = outputKeyMaterial[0] == 0x3C && outputKeyMaterial[1] == 0xB2
         && outputKeyMaterial[2] == 0x5F && outputKeyMaterial[3] == 0x25
         && outputKeyMaterial[31] == 0xBF && outputKeyMaterial[32] == 0x34

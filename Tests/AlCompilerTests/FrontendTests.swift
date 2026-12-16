@@ -35,7 +35,7 @@ struct FrontendTests {
             pub struct Rect {
                 pub var width: u32 = 0
                 pub let height: u32 = 10
-                pub fun area(self) -> u32 { self.width * self.height }
+                pub fun area() -> u32 { self.width * self.height }
             }
             pub fun abs_i32(_ x: i32) -> i32 { x < 0 ? -x : x }
             test "abs works" { abs_i32(-7) == 7 && abs_i32(4) == 4 }

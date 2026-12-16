@@ -32,7 +32,7 @@ pub struct Router: Sendable {
     pub static let echoPost: u32 = 5
 
     /// Exact byte match of `buf[off..off+n)` against packed little-endian ASCII word (`n <= 8`).
-    private fun equalsWord(_ buffer: Span<u8>, offset: usize, length n: usize, _ word: u64, wordLength: usize) -> bool
+    private static fun equalsWord(_ buffer: Span<u8>, offset: usize, length n: usize, _ word: u64, wordLength: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count && wordLength <= 8
@@ -46,7 +46,7 @@ pub struct Router: Sendable {
     }
 
     /// Prefix match of `buf[off..off+n)` against a packed 7-byte prefix (`word_len <= 8`).
-    private fun hasPrefix(_ buffer: Span<u8>, offset: usize, length n: usize, _ word: u64, plen: usize) -> bool
+    private static fun hasPrefix(_ buffer: Span<u8>, offset: usize, length n: usize, _ word: u64, plen: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count && plen <= 8
@@ -59,7 +59,7 @@ pub struct Router: Sendable {
         w == word
     }
 
-    private fun isPlaintext(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    private static fun isPlaintext(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
@@ -68,7 +68,7 @@ pub struct Router: Sendable {
             && buffer[offset + 8] == 120 && buffer[offset + 9] == 116
     }
 
-    private fun matchGetRoute(_ buffer: Span<u8>, offset: usize, length n: usize) -> RouteMatch
+    private static fun matchGetRoute(_ buffer: Span<u8>, offset: usize, length n: usize) -> RouteMatch
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
@@ -90,7 +90,7 @@ pub struct Router: Sendable {
     }
 
     /// Matches `(method, path)` against the compiled parity route table in O(1) without allocation.
-    pub fun matchParity(_ buffer: Span<u8>, method: u8, pathOffset offset: usize, pathLength n: usize) -> RouteMatch
+    pub static fun matchParity(_ buffer: Span<u8>, method: u8, pathOffset offset: usize, pathLength n: usize) -> RouteMatch
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count

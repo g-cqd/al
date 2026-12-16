@@ -10,7 +10,7 @@ struct RuntimeCheckedEntryPointsTests {
     private let src = """
         mod probe.entry_points
         pub fun readAt(_ b: Span<u8>, _ i: usize) -> u8 { b[i] }
-        pub fun mixer(mut out: Span<u8>, _ i: usize)
+        pub fun mixer(out: inout Span<u8>, _ i: usize)
         spec { effects unsafe } {
             out[i] = 1
         }

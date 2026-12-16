@@ -6,7 +6,7 @@ use bootstrap.lexer.token
 use bootstrap.lexer.scanners
 
 /// Scans `#` or a raw extended-delimiter string `#"..."#` / `#"""..."""#`.
-pub fun scanHashOrRaw(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanHashOrRaw(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -16,14 +16,14 @@ spec {
     if start + hashes < src.count && src[start + hashes] == 0x22 {
         meta[0] = 29
         meta[1] = 4
-        return scanStringEnd(src, start: start, prefixLength: 0, hashes: hashes, mut meta)
+        return scanStringEnd(src, start: start, prefixLength: 0, hashes: hashes, inout meta)
     }
     meta[0] = 43
     start + 1
 }
 
 /// Scans a backtick-escaped identifier (`` `type` ``, `` `let` ``, etc.).
-pub fun scanBacktickIdentifier(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanBacktickIdentifier(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -69,7 +69,7 @@ spec {
 }
 
 /// Scans a `\.field` / `\Type.field` keypath or `@tag` directive if present (`0` otherwise).
-pub fun scanKeypathOrTag(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanKeypathOrTag(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -89,24 +89,24 @@ spec {
     0
 }
 
-pub fun scanLiteral(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanLiteral(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
     ensures  result == 0 || (result > start && result <= src.count)
 } {
     let b: u8 = src[start]
-    if b == 0x23 { return scanHashOrRaw(src, from: start, mut meta) }
+    if b == 0x23 { return scanHashOrRaw(src, from: start, inout meta) }
     if b == 0x22 {
         meta[0] = 29
-        return scanStringEnd(src, start: start, prefixLength: 0, hashes: 0, mut meta)
+        return scanStringEnd(src, start: start, prefixLength: 0, hashes: 0, inout meta)
     }
     if b == 0x27 {
         meta[0] = 28
-        return scanCharEnd(src, from: start, mut meta)
+        return scanCharEnd(src, from: start, inout meta)
     }
-    if b == 0x60 { return scanBacktickIdentifier(src, from: start, mut meta) }
-    scanKeypathOrTag(src, from: start, mut meta)
+    if b == 0x60 { return scanBacktickIdentifier(src, from: start, inout meta) }
+    scanKeypathOrTag(src, from: start, inout meta)
 }
 
 /// Scans an identifier starting at `start`, returning its end offset via 1-load `asciiClass` LUT loop.
@@ -123,7 +123,7 @@ spec {
 }
 
 /// Scans an identifier, hard keyword, or `b"..."` / `b#"..."#` byte-string literal.
-pub fun scanIdentifierOrByteString(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanIdentifierOrByteString(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -135,7 +135,7 @@ spec {
         if start + 1 + hashes < n && src[start + 1 + hashes] == 0x22 {
             meta[0] = 30
             meta[1] = hashes > 0 ? 4 : 0
-            return scanStringEnd(src, start: start, prefixLength: 1, hashes: hashes, mut meta)
+            return scanStringEnd(src, start: start, prefixLength: 1, hashes: hashes, inout meta)
         }
     }
     let end: usize = scanIdentEnd(src, from: start)
@@ -144,7 +144,7 @@ spec {
 }
 
 /// Scans `.`, `..`, `..=`, `>`, `>=`, or any operator sequence.
-pub fun scanDotGtOrOpcode(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanDotGtOrOpcode(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -166,7 +166,7 @@ spec {
         meta[0] = isGe ? 51 : 46
         return isGe ? start + 2 : start + 1
     }
-    scanOpcodeEnd(src, from: start, mut meta)
+    scanOpcodeEnd(src, from: start, inout meta)
 }
 
 /// Skips a `//` line comment starting at `start`.
@@ -182,7 +182,7 @@ spec {
     i
 }
 
-pub fun stepTrivia(_ src: Span<u8>, at i: usize, mut nl: Span<u8>) -> usize
+pub fun stepTrivia(_ src: Span<u8>, at i: usize, nl: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires i < src.count && src.count <= 1_000_000_000 && nl.count >= 2
@@ -197,13 +197,13 @@ spec {
     }
     if b == 0x2F && i + 1 < n {
         if src[i + 1] == 0x2F { return skipLineComment(src, from: i) }
-        if src[i + 1] == 0x2A { return skipBlockComment(src, from: i, mut nl) }
+        if src[i + 1] == 0x2A { return skipBlockComment(src, from: i, inout nl) }
     }
     i
 }
 
 /// Skips whitespace and `//` or nested `/* */` comments; sets `nl[0] = 1` on newlines and `nl[1] = 1` on unclosed block comment.
-pub fun skipTrivia(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize
+pub fun skipTrivia(_ src: Span<u8>, from start: usize, nl: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= src.count && src.count <= 1_000_000_000 && nl.count >= 2
@@ -216,14 +216,14 @@ spec {
             i = i + 4
             continue
         }
-        let next: usize = stepTrivia(src, at: i, mut nl)
+        let next: usize = stepTrivia(src, at: i, inout nl)
         if next == i { return i }
         i = next
     }
     i
 }
 
-pub fun appendPackedToken(mut out: Span<u64>, count: usize, kind: u8, flags: u8, offset: usize, length: usize) -> usize
+pub fun appendPackedToken(out: inout Span<u64>, count: usize, kind: u8, flags: u8, offset: usize, length: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires count <= out.count && out.count <= 1_000_000_000
@@ -238,13 +238,13 @@ spec {
 
 /// Scoped self-hosted lexer facade (`AlLexer.tokenize`).
 pub struct AlLexer {
-    pub fun tokenize(_ src: Span<u8>, mut out: Span<u64>, mut scratch: Span<u8>) -> usize
+    pub static fun tokenize(_ src: Span<u8>, out: inout Span<u64>, scratch: inout Span<u8>) -> usize
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && out.count <= 1_000_000_000 && scratch.count >= 2
         ensures  result <= out.count
     } {
-        al_lex_tokenize(src, mut out, mut scratch)
+        al_lex_tokenize(src, inout out, inout scratch)
     }
 }
 
@@ -257,11 +257,11 @@ spec {
 } {
     var meta: Span<u8> = Span<u8>(stack: 2)
     var end: usize = start + 1
-    if cls == 0 { end = scanIdentifierOrByteString(src, from: start, mut meta) }
-    else if cls == 1 { end = scanNumberEnd(src, from: start, mut meta) }
+    if cls == 0 { end = scanIdentifierOrByteString(src, from: start, inout meta) }
+    else if cls == 1 { end = scanNumberEnd(src, from: start, inout meta) }
     else {
-        let specialEnd: usize = scanLiteral(src, from: start, mut meta)
-        end = specialEnd != 0 ? specialEnd : scanDotGtOrOpcode(src, from: start, mut meta)
+        let specialEnd: usize = scanLiteral(src, from: start, inout meta)
+        end = specialEnd != 0 ? specialEnd : scanDotGtOrOpcode(src, from: start, inout meta)
     }
     ((meta[0] as u64) << 56) | (((meta[1] & 0x0F) as u64) << 52) | ((end as u64) & 0xFFFFFFFF)
 }
@@ -300,25 +300,25 @@ spec {
         if s1 >= src.count || asciiClass(src[s1]) < 128 { return (s1 as u64) & 0xFFFFFFFF }
     }
     var nl: Span<u8> = Span<u8>(stack: 2)
-    let nextI: usize = skipTrivia(src, from: start, mut nl)
+    let nextI: usize = skipTrivia(src, from: start, inout nl)
     let nlBit: u64 = nl[0] != 0 ? (1 as u64) << 56 : 0
     let unclosedBit: u64 = nl[1] != 0 ? (1 as u64) << 52 : 0
     nlBit | unclosedBit | ((nextI as u64) & 0xFFFFFFFF)
 }
 
 /// Emits an invalid unclosed-comment token followed by EOF.
-pub fun emitUnclosedComment(mut out: Span<u64>, count: usize, sawNl: bool, start: usize, end: usize, total: usize) -> usize
+pub fun emitUnclosedComment(out: inout Span<u64>, count: usize, sawNl: bool, start: usize, end: usize, total: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires count <= out.count && out.count <= 1_000_000_000 && start <= end && end <= total
     ensures  result <= out.count
 } {
-    let c1: usize = appendPackedToken(mut out, count: count, kind: 86, flags: sawNl ? 1 : 0, offset: start, length: end - start)
-    appendPackedToken(mut out, count: c1, kind: 0, flags: 0, offset: total, length: 0)
+    let c1: usize = appendPackedToken(inout out, count: count, kind: 86, flags: sawNl ? 1 : 0, offset: start, length: end - start)
+    appendPackedToken(inout out, count: c1, kind: 0, flags: 0, offset: total, length: 0)
 }
 
 /// Entry point: tokenizes UTF-8 `src` into packed 64-bit tokens in `out`, returning count (with EOF).
-pub fun al_lex_tokenize(_ src: Span<u8>, mut out: Span<u64>, mut scratch: Span<u8>) -> usize
+pub fun al_lex_tokenize(_ src: Span<u8>, out: inout Span<u64>, scratch: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires src.count <= 1_000_000_000 && out.count <= 1_000_000_000 && scratch.count >= 2
@@ -339,19 +339,19 @@ spec {
             let tr: u64 = skipTriviaPacked(src, from: i, cls: cls)
             let nextI: usize = (tr & 0xFFFFFFFF) as usize
             sawNl = ((tr >> 56) & 1) != 0
-            if ((tr >> 52) & 1) != 0 { return emitUnclosedComment(mut out, count: count, sawNl: sawNl, start: triviaStart, end: nextI, total: n) }
+            if ((tr >> 52) & 1) != 0 { return emitUnclosedComment(inout out, count: count, sawNl: sawNl, start: triviaStart, end: nextI, total: n) }
             i = nextI
-            if i >= n { return appendPackedToken(mut out, count: count, kind: 0, flags: sawNl ? 1 : 0, offset: n, length: 0) }
+            if i >= n { return appendPackedToken(inout out, count: count, kind: 0, flags: sawNl ? 1 : 0, offset: n, length: 0) }
             b = src[i]
             cls = asciiClass(b)
         }
         let tok: u64 = scanAnyTokenPacked(src, from: i, byte: b, cls: cls)
         let end: usize = (tok & 0xFFFFFFFF) as usize
         let flags: u8 = (sawNl ? 1 : 0) | ((firstToken2 || i > triviaStart) ? 0 : 2) | (((tok >> 52) & 0x0F) as u8)
-        count = appendPackedToken(mut out, count: count, kind: ((tok >> 56) & 0xFF) as u8, flags: flags, offset: i, length: end - i)
+        count = appendPackedToken(inout out, count: count, kind: ((tok >> 56) & 0xFF) as u8, flags: flags, offset: i, length: end - i)
         i = end
         firstToken2 = false
     }
 
-    appendPackedToken(mut out, count: count, kind: 0, flags: 0, offset: n, length: 0)
+    appendPackedToken(inout out, count: count, kind: 0, flags: 0, offset: n, length: 0)
 }

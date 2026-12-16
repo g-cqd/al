@@ -6,7 +6,7 @@ proven mod al.std.http.h2.hpack_huffman_table
 
 /// RFC 7541 Appendix B 256-symbol canonical Huffman table (`proven`).
 pub struct HPACKHuffmanTable: Sendable {
-    private fun range0(_ s: u8) -> u64 spec {
+    private static fun range0(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -30,7 +30,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range1(_ s: u8) -> u64 spec {
+    private static fun range1(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -54,7 +54,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range2(_ s: u8) -> u64 spec {
+    private static fun range2(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -78,7 +78,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range3(_ s: u8) -> u64 spec {
+    private static fun range3(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -102,7 +102,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range4(_ s: u8) -> u64 spec {
+    private static fun range4(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -126,7 +126,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range5(_ s: u8) -> u64 spec {
+    private static fun range5(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -150,7 +150,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range6(_ s: u8) -> u64 spec {
+    private static fun range6(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -174,7 +174,7 @@ pub struct HPACKHuffmanTable: Sendable {
         }
     }
 
-    private fun range7(_ s: u8) -> u64 spec {
+    private static fun range7(_ s: u8) -> u64 spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30
     } {
@@ -199,7 +199,7 @@ pub struct HPACKHuffmanTable: Sendable {
     }
 
     /// Returns `(code << 8) | bitLength` for RFC 7541 Appendix B byte symbol `symbol ∈ 0..255`.
-    pub fun codeEntry(_ symbol: u8) -> u64
+    pub static fun codeEntry(_ symbol: u8) -> u64
     spec {
         effects no_alloc, no_recursion
         ensures (result & 0xFF) >= 5 && (result & 0xFF) <= 30

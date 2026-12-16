@@ -9,7 +9,7 @@ use bootstrap.semir.types
 /// Width- and signedness-exact O(1) proof queries over `AbstractBV` slots (`proven`).
 pub struct SemProofFacts {
     /// Returns exact integer bit width (`8`/`16`/`32`/`64`, or `0` for non-integer `SemType`).
-    pub fun bitWidthForType(_ typeID: u32) -> u8
+    pub static fun bitWidthForType(_ typeID: u32) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result == 0 || result == 8 || result == 16 || result == 32 || result == 64
@@ -22,7 +22,7 @@ pub struct SemProofFacts {
     }
 
     /// Returns `true` iff `typeID` is a signed integer `SemType` (`i8`/`i16`/`i32`/`i64`).
-    pub fun isSignedType(_ typeID: u32) -> bool
+    pub static fun isSignedType(_ typeID: u32) -> bool
     spec {
         effects no_alloc, no_recursion
     } {
@@ -30,7 +30,7 @@ pub struct SemProofFacts {
             || typeID == SemType.typeI32() || typeID == SemType.typeI64()
     }
     /// Maximum unsigned value for integer width `bw ∈ {8, 16, 32, 64}` (`0` otherwise).
-    pub fun uMaxForWidth(_ bw: u8) -> u64
+    pub static fun uMaxForWidth(_ bw: u8) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -42,7 +42,7 @@ pub struct SemProofFacts {
     }
 
     /// Maximum non-negative signed value (`2^(bw-1) - 1`) for width `bw ∈ {8, 16, 32, 64}` (`0` otherwise).
-    pub fun sMaxForWidth(_ bw: u8) -> u64
+    pub static fun sMaxForWidth(_ bw: u8) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -54,7 +54,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width unsigned `a + b` no-overflow proof (`hiA <= uMax && hiB <= uMax && hiA <= uMax - hiB`).
-    pub fun mustBeUnsignedAddNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
+    pub static fun mustBeUnsignedAddNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -67,7 +67,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width unsigned `a - b` no-underflow proof (`hiA <= uMax && hiB <= uMax && loA >= hiB`).
-    pub fun mustBeUnsignedSubNoUnderflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
+    pub static fun mustBeUnsignedSubNoUnderflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -78,7 +78,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width unsigned `a * b` no-overflow proof.
-    pub fun mustBeUnsignedMulNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
+    pub static fun mustBeUnsignedMulNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -93,7 +93,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width non-negative check (`hi <= 2^(bw-1) - 1`, sound for `zext nneg` from `i<bw>`!).
-    pub fun mustBeNonNeg(_ slots: Span<u64>, a: usize, bw: u8) -> bool
+    pub static fun mustBeNonNeg(_ slots: Span<u64>, a: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && (a * 4) + 4 <= slots.count
@@ -103,7 +103,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width signed `a + b` no-overflow proof on non-negative `[0, sMax]` operands (`add nsw` sound!).
-    pub fun mustBeSignedAddNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
+    pub static fun mustBeSignedAddNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -116,7 +116,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width signed `a - b` no-overflow proof on non-negative `[0, sMax]` operands (`a - b ∈ [-sMax, +sMax]`).
-    pub fun mustBeSignedSubNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
+    pub static fun mustBeSignedSubNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -126,7 +126,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width signed `a * b` no-overflow proof on non-negative `[0, sMax]` operands (`mul nsw` sound!).
-    pub fun mustBeSignedMulNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
+    pub static fun mustBeSignedMulNoOverflow(_ slots: Span<u64>, a: usize, b: usize, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -141,7 +141,7 @@ pub struct SemProofFacts {
     }
 
     /// O(1) proof that `a` and `b` have NO overlapping possible 1-bits (`or disjoint` sound!).
-    pub fun mustBeDisjoint(_ slots: Span<u64>, a: usize, b: usize) -> bool
+    pub static fun mustBeDisjoint(_ slots: Span<u64>, a: usize, b: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
@@ -153,7 +153,7 @@ pub struct SemProofFacts {
     }
 
     /// O(1) proof that every concrete `x ∈ a` is strictly non-zero (`lo >= 1` or some known 1-bit).
-    pub fun mustBeNonZero(_ slots: Span<u64>, a: usize) -> bool
+    pub static fun mustBeNonZero(_ slots: Span<u64>, a: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && (a * 4) + 4 <= slots.count
@@ -163,7 +163,7 @@ pub struct SemProofFacts {
     }
 
     /// O(1) proof that a base pointer address `ptr` is 16-byte aligned (`(addr & 15) == 0`).
-    pub fun mustBeAlign16(_ slots: Span<u64>, a: usize) -> bool
+    pub static fun mustBeAlign16(_ slots: Span<u64>, a: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && (a * 4) + 4 <= slots.count
@@ -173,7 +173,7 @@ pub struct SemProofFacts {
     }
 
     /// Exact-width O(1) proof that `a >> shiftBits` is in-bounds (`shiftBits < bw`) and drops only zero bits!
-    pub fun mustBeShiftExact(_ slots: Span<u64>, a: usize, shiftBits: u64, bw: u8) -> bool
+    pub static fun mustBeShiftExact(_ slots: Span<u64>, a: usize, shiftBits: u64, bw: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && (a * 4) + 4 <= slots.count
@@ -187,7 +187,7 @@ pub struct SemProofFacts {
 
     /// Validates that `[lo, hi]` can be emitted as LLVM half-open `!range !{iN lo, iN upper}`
     /// without violating LLVM IR verifier rules (rejects empty `lo > hi` AND full-domain `[0, max]`).
-    pub fun isValidLlvmRange(lo: u64, hi: u64, bitWidth: u8) -> bool
+    pub static fun isValidLlvmRange(lo: u64, hi: u64, bitWidth: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures !result || (lo <= hi && (bitWidth == 8 || bitWidth == 16 || bitWidth == 32 || bitWidth == 64))
@@ -199,7 +199,7 @@ pub struct SemProofFacts {
     }
 
     /// Computes LLVM half-open `!range` upper bound `(hi + 1) mod 2^bw` (wraps `uMax -> 0` cleanly!).
-    pub fun llvmRangeUpper(hi: u64, bitWidth: u8) -> u64
+    pub static fun llvmRangeUpper(hi: u64, bitWidth: u8) -> u64
     spec {
         effects no_alloc, no_recursion
     } {
@@ -210,7 +210,7 @@ pub struct SemProofFacts {
 
     /// Truncates/masks an `AbstractBV` slot to exact integer bit width `bw ∈ {8, 16, 32, 64}`.
     /// Prevents narrow wrapping ops (`u8 200 +% 56 == 0`) from leaking stale unmasked 64-bit `[256, 256]` intervals!
-    pub fun maskSlotToWidth(mut slots: Span<u64>, at id: usize, bw: u8)
+    pub static fun maskSlotToWidth(slots: inout Span<u64>, at id: usize, bw: u8)
     spec {
         effects no_alloc, no_recursion
         requires id < 250_000 && (id * 4) + 4 <= slots.count
@@ -240,7 +240,7 @@ pub struct SemProofFacts {
     }
 
     /// Returns `true` iff `arg0` of opcode `op` is an SSA instruction ID (false for `opConst`, `opParam`, `opStoreField`, `opBranch`).
-    pub fun arg0IsSsa(_ op: u8) -> bool
+    pub static fun arg0IsSsa(_ op: u8) -> bool
     spec {
         effects no_alloc, no_recursion
     } {
@@ -248,7 +248,7 @@ pub struct SemProofFacts {
     }
 
     /// Returns `true` iff `arg1` of opcode `op` is an SSA instruction ID.
-    pub fun arg1IsSsa(_ op: u8) -> bool
+    pub static fun arg1IsSsa(_ op: u8) -> bool
     spec {
         effects no_alloc, no_recursion
     } {
@@ -257,7 +257,7 @@ pub struct SemProofFacts {
     }
 
     /// Reads bit `idx` (`0..<1024`) from a 16-word stack bitset.
-    pub fun bitTest(_ bits: Span<u64>, at idx: usize) -> bool
+    pub static fun bitTest(_ bits: Span<u64>, at idx: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires bits.count >= 16 && idx < 1024
@@ -266,7 +266,7 @@ pub struct SemProofFacts {
     }
 
     /// Sets bit `idx` (`0..<1024`) in a 16-word stack bitset.
-    pub fun bitSet(mut bits: Span<u64>, at idx: usize)
+    pub static fun bitSet(bits: inout Span<u64>, at idx: usize)
     spec {
         effects no_alloc, no_recursion
         requires bits.count >= 16 && idx < 1024

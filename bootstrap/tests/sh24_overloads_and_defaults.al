@@ -16,7 +16,7 @@ pub struct BoxMetrics {
         BoxMetrics(padH: all, padV: all)
     }
 
-    pub fun padding(self, _ axis: u32, _ length: f32) -> BoxMetrics {
+    pub fun padding(_ axis: u32, _ length: f32) -> BoxMetrics {
         axis == PadStyle.horizontal
             ? BoxMetrics(padH: length, padV: self.padV)
             : BoxMetrics(padH: self.padH, padV: length)
@@ -34,10 +34,10 @@ pub struct MixCfg {
     pub static let modeA: u32 = 10
     pub static let modeB: u32 = 20
 
-    pub fun defaultScale() -> i64 { 2 }
-    pub fun defaultBias() -> i64 { 7 }
+    pub static fun defaultScale() -> i64 { 2 }
+    pub static fun defaultBias() -> i64 { 7 }
 
-    pub fun compute(
+    pub static fun compute(
         mode: u32 = MixCfg.modeA,
         base: i64,
         scale: i64 = MixCfg.defaultScale(),
@@ -46,7 +46,7 @@ pub struct MixCfg {
         (mode as i64) +% base *% scale +% offset
     }
 
-    pub fun sevenDefaults(
+    pub static fun sevenDefaults(
         a: i64 = 1,
         b: i64 = 2,
         c: i64 = 3,

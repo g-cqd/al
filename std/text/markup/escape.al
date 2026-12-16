@@ -12,7 +12,7 @@ pub linear struct MarkupBuffer {
     let cap: u64
 
     /// Allocates an empty linear UTF-8 byte sink (`capacity` clamped to `[64, 16_777_216]`).
-    pub fun create(capacity: u64 = 1024) -> MarkupBuffer {
+    pub static fun create(capacity: u64 = 1024) -> MarkupBuffer {
         let c: u64 = capacity < 64 ? 64 : (capacity > 16_777_216 ? 16_777_216 : capacity)
         let data: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: c) }
         let meta: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
@@ -27,30 +27,30 @@ pub linear struct MarkupBuffer {
     }
 
     /// Releases the underlying buffer cleanly.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
         if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Returns `true` when the underlying allocation succeeded.
-    pub fun isValid(self) -> bool { self.data != 0 && self.meta != 0 }
+    pub fun isValid() -> bool { self.data != 0 && self.meta != 0 }
     /// Returns `true` when any write attempted to exceed buffer capacity (enables fail-closed callers).
-    pub fun didOverflow(self) -> bool { self.meta == 0 || unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } != 0 }
+    pub fun didOverflow() -> bool { self.meta == 0 || unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } != 0 }
     /// Number of UTF-8 bytes currently written into this buffer.
-    pub fun byteCount(self) -> u64 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } }
+    pub fun byteCount() -> u64 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } }
     /// Resets written length to `0` (used to fail closed on truncation).
-    pub fun clear(self) { if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, 0) } } }
+    pub fun clear() { if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, 0) } } }
     /// Raw backing byte address (`effects unsafe`).
-    pub fun rawBytes(self) -> u64 spec { effects unsafe } { self.data }
+    pub fun rawBytes() -> u64 spec { effects unsafe } { self.data }
 
     /// Reads byte `index` (`0` if out of bounds).
-    pub fun byte(self, at index: u64) -> u8 {
+    pub fun byte(at index: u64) -> u8 {
         if self.data == 0 || index >= self.byteCount() { return 0 }
         unsafe { UnsafeRawBuffer.load<u8>(self.data, at: index) }
     }
 
     /// Appends a single byte if capacity permits; sets `didOverflow()` on capacity exhaustion.
-    pub fun pushByte(self, _ b: u8) {
+    pub fun pushByte(_ b: u8) {
         if self.data == 0 || self.meta == 0 { return }
         let n: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
         if n >= self.cap {
@@ -62,7 +62,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Appends a static ASCII/UTF-8 string literal.
-    pub fun pushStr(self, _ lit: Str) {
+    pub fun pushStr(_ lit: Str) {
         for i in 0..256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
             if b == 0 { break }
@@ -71,7 +71,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Appends a `MarkupDocument` range lowercased (for canonical lowercase HTML tag/attribute names).
-    pub fun pushLowerRange(self, _ doc: MarkupDocument, _ slot: u64) {
+    pub fun pushLowerRange(_ doc: MarkupDocument, _ slot: u64) {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
@@ -80,7 +80,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Appends a `MarkupDocument` text range with strict HTML text escaping (`&`, `<`, `>`).
-    pub fun pushEscapedText(self, _ doc: MarkupDocument, _ slot: u64) {
+    pub fun pushEscapedText(_ doc: MarkupDocument, _ slot: u64) {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
@@ -97,7 +97,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Appends a `MarkupDocument` attribute value with strict HTML attribute escaping (`&`, `"`, `<`, `>`).
-    pub fun pushEscapedAttr(self, _ doc: MarkupDocument, _ slot: u64) {
+    pub fun pushEscapedAttr(_ doc: MarkupDocument, _ slot: u64) {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
@@ -116,7 +116,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Returns `true` when this buffer's bytes equal `other`'s bytes exactly.
-    pub fun equals(self, _ other: MarkupBuffer) -> bool {
+    pub fun equals(_ other: MarkupBuffer) -> bool {
         let n: u64 = self.byteCount()
         if n != other.byteCount() { return false }
         for i in 0..(n as usize) {
@@ -126,7 +126,7 @@ pub linear struct MarkupBuffer {
     }
 
     /// Returns `true` when `needleLower` (ASCII lowercase) occurs anywhere in this buffer (case-insensitive).
-    pub fun containsLower(self, _ needleLower: Str) -> bool {
+    pub fun containsLower(_ needleLower: Str) -> bool {
         var nLen: u64 = 0
         for i in 0..64 {
             if unsafe { UnsafeRawBuffer.stringByte(needleLower, at: i as u64) } == 0 { break }
@@ -155,7 +155,7 @@ pub linear struct MarkupBuffer {
 /// WHATWG HTML5 §13.2.5.17–13.2.5.32 raw-text `<script>` / `<style>` escaping accelerated by
 /// hardware `Simd16<u8>` `ByteScan.findByte(..., needle: 60)` (ported from `AemiHTML.HTMLScriptEscape`).
 pub struct HTMLScriptEscape: Sendable {
-    private fun matchLowerAt(_ ptr: u64, at pos: u64, len: u64, _ lit: Str, litLen: u64) -> bool
+    private static fun matchLowerAt(_ ptr: u64, at pos: u64, len: u64, _ lit: Str, litLen: u64) -> bool
     spec { effects unsafe } {
         if pos > len || litLen > len -% pos { return false }
         for k in 0..(litLen as usize) {
@@ -166,7 +166,7 @@ pub struct HTMLScriptEscape: Sendable {
         true
     }
 
-    private fun copySpan(_ dst: MarkupBuffer, _ src: u64, from start: u64, to end: u64)
+    private static fun copySpan(_ dst: MarkupBuffer, _ src: u64, from start: u64, to end: u64)
     spec { effects unsafe } {
         var i: u64 = start
         for i < end limit 1_048_576 {
@@ -175,7 +175,7 @@ pub struct HTMLScriptEscape: Sendable {
         }
     }
 
-    private fun copyStr(_ source: Str, mut len: u64) -> u64
+    private static fun copyStr(_ source: Str, len: inout u64) -> u64
     spec { effects unsafe } {
         len = 0
         for i in 0..4_194_304 {
@@ -197,16 +197,16 @@ pub struct HTMLScriptEscape: Sendable {
     /// let out: MarkupBuffer = HTMLScriptEscape.escapeScript("const s = \"<!-- <SCRIPT>x</ScRiPt>\";")
     /// !out.containsLower("<!--") && !out.containsLower("<script") && !out.containsLower("</script")
     /// ```
-    pub fun escapeScript(_ source: Str) -> MarkupBuffer {
+    pub static fun escapeScript(_ source: Str) -> MarkupBuffer {
         var len: u64 = 0
-        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, mut len) }
+        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, inout len) }
         if raw == 0 { return MarkupBuffer.create(capacity: 64) }
         defer { unsafe { UnsafeRawBuffer.free(raw) } }
         unsafe { HTMLScriptEscape.escapeScriptBytes(raw, length: len) }
     }
 
     /// SIMD-accelerated `escapeScript` over borrowed raw bytes `ptr[0..length)`.
-    pub fun escapeScriptBytes(_ ptr: u64, length: u64) -> MarkupBuffer
+    pub static fun escapeScriptBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
         let out: MarkupBuffer = MarkupBuffer.create(capacity: length *% 3 +% 64)
         if ptr == 0 || !out.isValid() { return out }
@@ -242,16 +242,16 @@ pub struct HTMLScriptEscape: Sendable {
     /// let out: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
     /// !out.containsLower("</style") && out.containsLower("<\\/style")
     /// ```
-    pub fun escapeStyle(_ css: Str) -> MarkupBuffer {
+    pub static fun escapeStyle(_ css: Str) -> MarkupBuffer {
         var len: u64 = 0
-        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, mut len) }
+        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, inout len) }
         if raw == 0 { return MarkupBuffer.create(capacity: 64) }
         defer { unsafe { UnsafeRawBuffer.free(raw) } }
         unsafe { HTMLScriptEscape.escapeStyleBytes(raw, length: len) }
     }
 
     /// SIMD-accelerated `escapeStyle` over borrowed raw bytes `ptr[0..length)`.
-    pub fun escapeStyleBytes(_ ptr: u64, length: u64) -> MarkupBuffer
+    pub static fun escapeStyleBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
         let out: MarkupBuffer = MarkupBuffer.create(capacity: length *% 2 +% 32)
         if ptr == 0 || !out.isValid() { return out }

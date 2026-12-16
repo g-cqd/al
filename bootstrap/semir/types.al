@@ -10,105 +10,105 @@ proven mod bootstrap.semir.types
 /// Canonical scalar & structural `TypeID` constants and flat interning table (`proven`, zero heap alloc).
 pub struct SemType {
     // Canonical pre-interned scalar TypeIDs (0..15)
-    pub fun typeVoid() -> u32 spec {
+    pub static fun typeVoid() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub fun typeBool() -> u32 spec {
+    pub static fun typeBool() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun typeU8() -> u32 spec {
+    pub static fun typeU8() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun typeU16() -> u32 spec {
+    pub static fun typeU16() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub fun typeU32() -> u32 spec {
+    pub static fun typeU32() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub fun typeU64() -> u32 spec {
+    pub static fun typeU64() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
-    pub fun typeI8() -> u32 spec {
+    pub static fun typeI8() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 6
     } { 6 }
-    pub fun typeI16() -> u32 spec {
+    pub static fun typeI16() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 7
     } { 7 }
-    pub fun typeI32() -> u32 spec {
+    pub static fun typeI32() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 8
     } { 8 }
-    pub fun typeI64() -> u32 spec {
+    pub static fun typeI64() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 9
     } { 9 }
-    pub fun typeUsize() -> u32 spec {
+    pub static fun typeUsize() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 10
     } { 10 }
-    pub fun typeF32() -> u32 spec {
+    pub static fun typeF32() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 11
     } { 11 }
-    pub fun typeF64() -> u32 spec {
+    pub static fun typeF64() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 12
     } { 12 }
 
     // Composite type kind tags stored in the interning table (`kind: u8 | flags: u8 | aux: u16 | payload: u32`)
-    pub fun kindScalar() -> u8 spec {
+    pub static fun kindScalar() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub fun kindSpan() -> u8 spec {
+    pub static fun kindSpan() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun kindStruct() -> u8 spec {
+    pub static fun kindStruct() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun kindEnum() -> u8 spec {
+    pub static fun kindEnum() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub fun kindFnType() -> u8 spec {
+    pub static fun kindFnType() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub fun kindLocalStruct() -> u8 spec {
+    pub static fun kindLocalStruct() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
 
     // 4-bit safety qualifier bit constants
-    pub fun qualSecret() -> u8 spec {
+    pub static fun qualSecret() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun qualUntrusted() -> u8 spec {
+    pub static fun qualUntrusted() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun qualLinear() -> u8 spec {
+    pub static fun qualLinear() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub fun qualLocal() -> u8 spec {
+    pub static fun qualLocal() -> u8 spec {
         effects no_alloc, no_recursion
         ensures result == 8
     } { 8 }
 
     /// Packs a 4-bit safety qualifier mask (`secret | untrusted | linear | local`).
-    pub fun packQualifiers(secret: bool, untrusted: bool, linear: bool, local: bool) -> u8
+    pub static fun packQualifiers(secret: bool, untrusted: bool, linear: bool, local: bool) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures result <= 15
@@ -125,7 +125,7 @@ pub struct SemType {
     }
 
     /// Lattice join `lhs ⊔ rhs` on 4-bit safety qualifiers (monotonic, commutative, idempotent).
-    pub fun joinQualifiers(_ lhs: u8, _ rhs: u8) -> u8
+    pub static fun joinQualifiers(_ lhs: u8, _ rhs: u8) -> u8
     spec {
         effects no_alloc, no_recursion
         requires lhs <= 15 && rhs <= 15
@@ -138,7 +138,7 @@ pub struct SemType {
     /// Single-instruction IFC & ownership sink check: returns `true` iff flowing a value with
     /// `srcQual` into a sink expecting `dstQual` violates confidentiality, integrity, linearity,
     /// or non-escaping locality (`(srcQual & ~dstQual) != 0`).
-    pub fun isIllegalFlow(srcQual: u8, dstQual: u8) -> bool
+    pub static fun isIllegalFlow(srcQual: u8, dstQual: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires srcQual <= 15 && dstQual <= 15
@@ -153,7 +153,7 @@ pub struct SemType {
     }
 
     /// Endorsement (`reflect.endorse`): clears `untrusted` (`bit 1`) while preserving `secret`, `linear`, `local`.
-    pub fun endorseQualifiers(_ qual: u8) -> u8
+    pub static fun endorseQualifiers(_ qual: u8) -> u8
     spec {
         effects no_alloc, no_recursion
         requires qual <= 15
@@ -167,7 +167,7 @@ pub struct SemType {
     }
 
     /// Returns `true` when `qual` permits branching or memory indexing (Blade CT: `secret` bit must be 0).
-    pub fun canBranchOrIndex(_ qual: u8) -> bool
+    pub static fun canBranchOrIndex(_ qual: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         requires qual <= 15
@@ -178,7 +178,7 @@ pub struct SemType {
 
     /// Packs a canonical type descriptor entry into one 64-bit word:
     /// `[ kind: 8 (63..56) | qualifiers: 8 (55..48) | aux: 16 (47..32) | payload: 32 (31..0) ]`.
-    pub fun packTypeEntry(kind: u8, qualifiers: u8, aux: u16, payload: u32) -> u64
+    pub static fun packTypeEntry(kind: u8, qualifiers: u8, aux: u16, payload: u32) -> u64
     spec {
         effects no_alloc, no_recursion
         requires qualifiers <= 15
@@ -194,7 +194,7 @@ pub struct SemType {
         k | q | a | p
     }
 
-    pub fun entryKind(_ entry: u64) -> u8
+    pub static fun entryKind(_ entry: u64) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures (result as u64) == ((entry >> 56) & 0xFF)
@@ -202,7 +202,7 @@ pub struct SemType {
         ((entry >> 56) & 0xFF) as u8
     }
 
-    pub fun entryQualifiers(_ entry: u64) -> u8
+    pub static fun entryQualifiers(_ entry: u64) -> u8
     spec {
         effects no_alloc, no_recursion
         ensures (result as u64) == ((entry >> 48) & 0x0F)
@@ -210,7 +210,7 @@ pub struct SemType {
         ((entry >> 48) & 0x0F) as u8
     }
 
-    pub fun entryAux(_ entry: u64) -> u16
+    pub static fun entryAux(_ entry: u64) -> u16
     spec {
         effects no_alloc, no_recursion
         ensures (result as u64) == ((entry >> 32) & 0xFFFF)
@@ -218,7 +218,7 @@ pub struct SemType {
         ((entry >> 32) & 0xFFFF) as u16
     }
 
-    pub fun entryPayload(_ entry: u64) -> u32
+    pub static fun entryPayload(_ entry: u64) -> u32
     spec {
         effects no_alloc, no_recursion
         ensures (result as u64) == (entry & 0xFFFF_FFFF)
@@ -227,7 +227,7 @@ pub struct SemType {
     }
 
     /// Initializes the 13 pre-interned canonical scalar types (`0..12`) in `table` and sets `countOut[0] = 13`.
-    pub fun initScalarTable(mut table: Span<u64>, mut countOut: Span<u32>)
+    pub static fun initScalarTable(table: inout Span<u64>, countOut: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
         requires table.count >= 16 && countOut.count >= 1
@@ -250,7 +250,7 @@ pub struct SemType {
 
     /// Interns a composite type entry (`Span<T>`, `struct`, `enum`, `fnType`, `local struct`) into `table`,
     /// deduplicating against existing entries `0..count` and returning the canonical `TypeID` (or `0xFFFF_FFFF` if full).
-    pub fun internType(mut table: Span<u64>, mut countOut: Span<u32>, entry: u64) -> u32
+    pub static fun internType(table: inout Span<u64>, countOut: inout Span<u32>, entry: u64) -> u32
     spec {
         effects no_alloc, no_recursion
         requires countOut.count >= 1 && table.count <= 1_000_000
@@ -267,9 +267,9 @@ pub struct SemType {
     }
 
     /// Interns `Span<elemType>` (automatically marking `local` when `isMut` or element is `local`).
-    pub fun internSpan(
-        mut table: Span<u64>,
-        mut countOut: Span<u32>,
+    pub static fun internSpan(
+        table: inout Span<u64>,
+        countOut: inout Span<u32>,
         elementType: u32,
         isMut: bool,
         qualifiers: u8
@@ -285,13 +285,13 @@ pub struct SemType {
             aux: mutFlag,
             payload: elementType
         )
-        SemType.internType(mut table, mut countOut, entry: entry)
+        SemType.internType(inout table, inout countOut, entry: entry)
     }
 
     /// Interns a `local struct` type, unconditionally enforcing `qualLocal` (`bit 3`) in the descriptor.
-    pub fun internLocalStruct(
-        mut table: Span<u64>,
-        mut countOut: Span<u32>,
+    pub static fun internLocalStruct(
+        table: inout Span<u64>,
+        countOut: inout Span<u32>,
         symbolID: u32,
         fieldCount: u16,
         qualifiers: u8
@@ -307,6 +307,6 @@ pub struct SemType {
             aux: fieldCount,
             payload: symbolID
         )
-        SemType.internType(mut table, mut countOut, entry: entry)
+        SemType.internType(inout table, inout countOut, entry: entry)
     }
 }

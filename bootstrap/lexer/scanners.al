@@ -17,7 +17,7 @@ spec {
 }
 
 /// Skips nested `/* ... */` block comment starting at `start`; sets `nl[0] = 1` if newline seen.
-pub fun skipBlockComment(_ src: Span<u8>, from start: usize, mut nl: Span<u8>) -> usize
+pub fun skipBlockComment(_ src: Span<u8>, from start: usize, nl: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && start + 2 <= src.count && src.count <= 1_000_000_000 && nl.count >= 2
@@ -101,7 +101,7 @@ spec {
 }
 
 pub fun stepStringEscape(
-    _ src: Span<u8>, at i: usize, hashes: usize, mut meta: Span<u8>
+    _ src: Span<u8>, at i: usize, hashes: usize, meta: inout Span<u8>
 ) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -123,7 +123,7 @@ spec {
 
 /// Scans a normal, raw (`#"..."#`), multiline (`"""`), or byte (`b"..."`) string literal.
 pub fun scanStringEnd(
-    _ src: Span<u8>, start: usize, prefixLength: usize, hashes: usize, mut meta: Span<u8>
+    _ src: Span<u8>, start: usize, prefixLength: usize, hashes: usize, meta: inout Span<u8>
 ) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -141,7 +141,7 @@ spec {
     for i < n invariant i > start && i <= n limit n - i {
         let ch: u8 = src[i]
         if ch == 0x5C {
-            i = stepStringEscape(src, at: i, hashes: hashes, mut meta)
+            i = stepStringEscape(src, at: i, hashes: hashes, inout meta)
             continue
         }
         if ch == 0x22 && matchesCloseDelimiter(src, at: i, qCount: qCount, hashes: hashes) {
@@ -155,7 +155,7 @@ spec {
 }
 
 /// Scans a single character literal `'x'` or `'\n'`.
-pub fun scanCharEnd(_ src: Span<u8>, from start: usize, mut meta: Span<u8>) -> usize
+pub fun scanCharEnd(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
@@ -232,7 +232,7 @@ spec {
 }
 
 /// Scans an integer (`0x`, `0b`, decimal) or float literal; writes `26` or `27` to `kindOutput[0]`.
-pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u8>) -> usize
+pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, kindOutput: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && kindOutput.count >= 1
@@ -251,7 +251,7 @@ spec {
 }
 
 /// Returns the kind (`75`/`74`/`85`) and byte length of a 3- or 4-byte operator, or `0`.
-pub fun multiCharOpcodeLength(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, mut kindOutput: Span<u8>) -> usize
+pub fun multiCharOpcodeLength(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, kindOutput: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires kindOutput.count >= 1
@@ -277,7 +277,7 @@ spec {
 }
 
 /// Scans an operator token (`<==>`, `==>`, `<@>`, 2-char, or 1-char) and writes its kind to `kindOutput[0]`.
-pub fun scanOpcodeEnd(_ src: Span<u8>, from start: usize, mut kindOutput: Span<u8>) -> usize
+pub fun scanOpcodeEnd(_ src: Span<u8>, from start: usize, kindOutput: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && kindOutput.count >= 1
@@ -288,7 +288,7 @@ spec {
     let b1: u8 = start + 1 < n ? src[start + 1] : 0
     let b2: u8 = start + 2 < n ? src[start + 2] : 0
     let b3: u8 = start + 3 < n ? src[start + 3] : 0
-    let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, mut kindOutput)
+    let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, inout kindOutput)
     if multi != 0 && start + multi <= n { return start + multi }
     let two: u8 = twoCharOpcode(b0, b1)
     if two != 0 && start + 2 <= n {

@@ -42,7 +42,7 @@ pub struct UIEnvironment: Sendable {
     pub let backgroundMaterial: MaterialStyle
 
     /// Default macOS dark desktop environment (`2x` Retina, `60 Hz`, Display P3, `.large` Dynamic Type).
-    pub fun desktopDark() -> UIEnvironment {
+    pub static fun desktopDark() -> UIEnvironment {
         UIEnvironment(
             toolkit: .appKit,
             colorScheme: .dark,
@@ -62,12 +62,12 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Default macOS light desktop environment.
-    pub fun desktopLight() -> UIEnvironment {
+    pub static fun desktopLight() -> UIEnvironment {
         UIEnvironment.desktopDark().withColorScheme(.light)
     }
 
     /// Default iOS/iPadOS UIKit environment with standard status-bar & home-indicator safe areas.
-    pub fun mobileDefault(colorScheme: ColorScheme = .dark) -> UIEnvironment {
+    pub static fun mobileDefault(colorScheme: ColorScheme = .dark) -> UIEnvironment {
         UIEnvironment(
             toolkit: .uiKit,
             colorScheme: colorScheme,
@@ -87,7 +87,7 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Returns a copy with updated `colorScheme`.
-    pub fun withColorScheme(self, _ scheme: ColorScheme) -> UIEnvironment {
+    pub fun withColorScheme(_ scheme: ColorScheme) -> UIEnvironment {
         let accent: u32 = switch scheme {
             case .light { 0x007A_FFFF }
             case .dark { 0x0A84_FFFF }
@@ -106,7 +106,6 @@ pub struct UIEnvironment: Sendable {
 
     /// Returns a copy with updated accessibility flags.
     pub fun withAccessibility(
-        self,
         reducedMotion: bool,
         reduceTransparency: bool = false,
         increaseContrast: bool = false,
@@ -125,7 +124,7 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Returns a copy with updated display scale, refresh rate, and color gamut.
-    pub fun withDisplay(self, scale: f32, refreshRateHz: f32, gamut: ColorGamut = .displayP3) -> UIEnvironment {
+    pub fun withDisplay(scale: f32, refreshRateHz: f32, gamut: ColorGamut = .displayP3) -> UIEnvironment {
         let safeScale: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 1.0, upper: 4.0)
         let safeHz: f32 = FloatMath.clamp(FloatMath.sanitize(refreshRateHz, fallback: 60.0), lower: 24.0, upper: 240.0)
         UIEnvironment(
@@ -140,7 +139,7 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Returns a copy with updated `dynamicTypeSize`.
-    pub fun withDynamicType(self, _ size: DynamicTypeSize) -> UIEnvironment {
+    pub fun withDynamicType(_ size: DynamicTypeSize) -> UIEnvironment {
         UIEnvironment(
             toolkit: self.toolkit, colorScheme: self.colorScheme, scenePhase: self.scenePhase,
             displayScale: self.displayScale, refreshRateHz: self.refreshRateHz,
@@ -154,7 +153,7 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Returns a copy with updated `safeAreaInsets`.
-    pub fun withSafeArea(self, _ insets: EdgeInsets) -> UIEnvironment {
+    pub fun withSafeArea(_ insets: EdgeInsets) -> UIEnvironment {
         UIEnvironment(
             toolkit: self.toolkit, colorScheme: self.colorScheme, scenePhase: self.scenePhase,
             displayScale: self.displayScale, refreshRateHz: self.refreshRateHz,
@@ -168,7 +167,7 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Returns the legacy `ThemeMode` corresponding to `self.colorScheme`.
-    pub fun themeMode(self) -> ThemeMode {
+    pub fun themeMode() -> ThemeMode {
         switch self.colorScheme {
             case .light { .light }
             case .dark { .dark }
@@ -176,23 +175,23 @@ pub struct UIEnvironment: Sendable {
     }
 
     /// Scales a base point font size by the active `dynamicTypeSize` ratio.
-    pub fun scaledFontSize(self, _ basePoints: f32) -> f32 {
+    pub fun scaledFontSize(_ basePoints: f32) -> f32 {
         let safeBase: f32 = FloatMath.max(FloatMath.sanitize(basePoints, fallback: 13.0), 6.0)
         safeBase * PlatformKit.dynamicTypeScale(self.dynamicTypeSize)
     }
 
     /// Resolves `requested` material, collapsing to `.none` (opaque) when `reduceTransparency` is enabled.
-    pub fun effectiveMaterial(self, _ requested: MaterialStyle) -> MaterialStyle {
+    pub fun effectiveMaterial(_ requested: MaterialStyle) -> MaterialStyle {
         self.reduceTransparency ? .none : requested
     }
 
     /// Resolves `requested` Liquid Glass style, collapsing to `.identity` when `reduceTransparency` is enabled.
-    pub fun effectiveGlass(self, _ requested: GlassStyle) -> GlassStyle {
+    pub fun effectiveGlass(_ requested: GlassStyle) -> GlassStyle {
         self.reduceTransparency ? .identity : requested
     }
 
     /// Returns the optimal frame interval in seconds (`1.0 / refreshRateHz`).
-    pub fun frameInterval(self) -> f32 {
+    pub fun frameInterval() -> f32 {
         1.0 / FloatMath.max(self.refreshRateHz, 24.0)
     }
 }

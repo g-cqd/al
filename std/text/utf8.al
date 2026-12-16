@@ -5,25 +5,25 @@ proven mod al.std.text.utf8
 /// Strict RFC 3629 UTF-8 byte-stream validator & safe codepoint-boundary truncator (`no_alloc`).
 pub struct UTF8: Sendable {
     /// Returns `true` when `byte` is a 7-bit ASCII byte (`0x00..0x7F`).
-    pub fun isASCIIByte(_ byte: u8) -> bool
+    pub static fun isASCIIByte(_ byte: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == (byte < 0x80)
     } { byte < 0x80 }
 
     /// Returns `true` when `byte` is a UTF-8 continuation byte (`10xxxxxx`: `0x80..0xBF`).
-    pub fun isContinuation(_ byte: u8) -> bool
+    pub static fun isContinuation(_ byte: u8) -> bool
     spec {
         effects no_alloc, no_recursion
         ensures result == ((byte & 0xC0) == 0x80)
     } { (byte & 0xC0) == 0x80 }
 
-    private fun isValidTwoByte(_ first: u8, _ second: u8) -> bool
+    private static fun isValidTwoByte(_ first: u8, _ second: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         first >= 0xC2 && first <= 0xDF && UTF8.isContinuation(second)
     }
 
-    private fun isValidThreeByte(_ first: u8, _ second: u8, _ third: u8) -> bool
+    private static fun isValidThreeByte(_ first: u8, _ second: u8, _ third: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) { return false }
         if first == 0xE0 { return second >= 0xA0 }
@@ -31,7 +31,7 @@ pub struct UTF8: Sendable {
         first >= 0xE1 && first <= 0xEF
     }
 
-    private fun isValidFourByte(_ first: u8, _ second: u8, _ third: u8, _ fourth: u8) -> bool
+    private static fun isValidFourByte(_ first: u8, _ second: u8, _ third: u8, _ fourth: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) || !UTF8.isContinuation(fourth) { return false }
         if first == 0xF0 { return second >= 0x90 }
@@ -41,7 +41,7 @@ pub struct UTF8: Sendable {
 
     /// Returns the largest byte offset `<= maximumBytes` (and `<= bytes.count`) that lies on a
     /// UTF-8 codepoint boundary (`cut-then-decode` safe truncation primitive).
-    pub fun prefixAtBoundary(_ bytes: Span<u8>, maximumBytes: usize) -> usize
+    pub static fun prefixAtBoundary(_ bytes: Span<u8>, maximumBytes: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         ensures result <= bytes.count && result <= maximumBytes
@@ -58,7 +58,7 @@ pub struct UTF8: Sendable {
         0
     }
 
-    private fun validLongSequenceLength(_ bytes: Span<u8>, at index: usize) -> usize
+    private static fun validLongSequenceLength(_ bytes: Span<u8>, at index: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires index < bytes.count && index <= 1_000_000_000
@@ -77,7 +77,7 @@ pub struct UTF8: Sendable {
         0
     }
 
-    private fun validSequenceLength(_ bytes: Span<u8>, at index: usize) -> usize
+    private static fun validSequenceLength(_ bytes: Span<u8>, at index: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires index < bytes.count && index <= 1_000_000_000
@@ -92,7 +92,7 @@ pub struct UTF8: Sendable {
     }
 
     /// Backtracks up to 3 bytes if the last SIMD block ended inside an incomplete multi-byte sequence.
-    private fun rewindIncomplete(_ bytes: Span<u8>, at index: usize) -> usize
+    private static fun rewindIncomplete(_ bytes: Span<u8>, at index: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires index <= bytes.count
@@ -105,7 +105,7 @@ pub struct UTF8: Sendable {
     }
 
     /// Scalar UTF-8 validation of `bytes[start..bytes.count)`.
-    private fun validateScalarTail(_ bytes: Span<u8>, from start: usize) -> bool
+    private static fun validateScalarTail(_ bytes: Span<u8>, from start: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires start <= bytes.count && bytes.count <= 1_000_000_000
@@ -124,7 +124,7 @@ pub struct UTF8: Sendable {
 
     /// Runs the Keiser-Lemire (2021) 3-LUT `Simd16<u8>.tbl` loop from codepoint boundary `start >= 3`.
     /// Returns the ending byte offset (`<= bytes.count`), or `bytes.count + 1` on any UTF-8 violation.
-    private fun validateSimdBlocks(_ bytes: Span<u8>, from start: usize) -> usize
+    private static fun validateSimdBlocks(_ bytes: Span<u8>, from start: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start >= 3 && start <= bytes.count && bytes.count <= 1_000_000_000
@@ -170,7 +170,7 @@ pub struct UTF8: Sendable {
 
     /// Validates an entire byte span as strict RFC 3629 UTF-8 using a 16-byte `Simd16<u8>` ASCII fast-path
     /// paired with the Keiser-Lemire (2021) 3-LUT SIMD validator for multi-byte chunks (zero allocation).
-    pub fun isValid(_ bytes: Span<u8>) -> bool
+    pub static fun isValid(_ bytes: Span<u8>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires bytes.count <= 1_000_000_000

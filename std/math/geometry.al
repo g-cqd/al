@@ -8,21 +8,21 @@ use al.std.math.float_math
 /// 26.6 fixed-point layout units (`64` units = 1 point). Max extent is `2^26` units (1,048,576 pt).
 pub struct FixedPoint: Sendable {
     /// One whole point in 26.6 fixed-point units (`64`).
-    pub fun one() -> i32
+    pub static fun one() -> i32
     spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }
 
     /// Maximum representable 26.6 magnitude (`67_108_864` = `1_048_576` pt).
-    pub fun maxExtent() -> i32
+    pub static fun maxExtent() -> i32
     spec {
         effects no_alloc, no_recursion
         ensures result == 67_108_864
     } { 67_108_864 }
 
     /// Converts whole points to 26.6 (`points * 64`), proven overflow-free in `[-1_048_576, 1_048_576]`.
-    pub fun fromPoints(_ points: i32) -> i32
+    pub static fun fromPoints(_ points: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         requires points >= -1_048_576 && points <= 1_048_576
@@ -32,16 +32,16 @@ pub struct FixedPoint: Sendable {
     }
 
     /// Rounds a finite `f32` point value to 26.6, saturating into `[-maxExtent, maxExtent]`.
-    pub fun fromFloat32(_ value: f32) -> i32 {
+    pub static fun fromFloat32(_ value: f32) -> i32 {
         let rounded: i32 = FloatMath.roundToInt32(FloatMath.sanitize(value, fallback: 0.0) * 64.0)
         FixedPoint.clamp(rounded, lower: -67_108_864, upper: 67_108_864)
     }
 
     /// Converts 26.6 fixed-point units to `f32` points.
-    pub fun toFloat32(_ value: i32) -> f32 { (value as f32) * 0.015625 }
+    pub static fun toFloat32(_ value: i32) -> f32 { (value as f32) * 0.015625 }
 
     /// Clamps `value` into `[lower, upper]`.
-    pub fun clamp(_ value: i32, lower: i32, upper: i32) -> i32
+    pub static fun clamp(_ value: i32, lower: i32, upper: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         requires lower <= upper
@@ -51,7 +51,7 @@ pub struct FixedPoint: Sendable {
     }
 
     /// Floors negative extents to zero.
-    pub fun nonNegative(_ value: i32) -> i32
+    pub static fun nonNegative(_ value: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         ensures result >= 0 && (value < 0 || result == value)
@@ -60,7 +60,7 @@ pub struct FixedPoint: Sendable {
     }
 
     /// Saturating subtraction `max(lhs - rhs, 0)` for non-negative extents.
-    pub fun saturatingSubtract(_ lhs: i32, _ rhs: i32) -> i32
+    pub static fun saturatingSubtract(_ lhs: i32, _ rhs: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         requires lhs >= 0 && rhs >= 0
@@ -70,7 +70,7 @@ pub struct FixedPoint: Sendable {
     }
 
     /// Saturating addition capped at `67_108_864` (`maxExtent`).
-    pub fun saturatingAdd(_ lhs: i32, _ rhs: i32) -> i32
+    pub static fun saturatingAdd(_ lhs: i32, _ rhs: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         requires lhs >= 0 && rhs >= 0 && lhs <= 67_108_864 && rhs <= 67_108_864
@@ -83,7 +83,7 @@ pub struct FixedPoint: Sendable {
 /// Proven 1-D interval arithmetic shared by `IntegerRect`, layout, damage tracking, and scissors.
 pub struct Extent: Sendable {
     /// Length of `[firstStart, firstStart + firstLength) intersect [secondStart, secondStart + secondLength)`.
-    pub fun overlap(_ firstStart: i32, _ firstLength: i32, _ secondStart: i32, _ secondLength: i32) -> i32
+    pub static fun overlap(_ firstStart: i32, _ firstLength: i32, _ secondStart: i32, _ secondLength: i32) -> i32
     spec {
         effects no_alloc, no_recursion
         requires firstLength >= 0 && secondLength >= 0 && firstLength <= 67_108_864 && secondLength <= 67_108_864
@@ -99,7 +99,7 @@ pub struct Extent: Sendable {
     }
 
     /// Half-open containment `origin <= point < origin + length`.
-    pub fun contains(_ point: i32, origin: i32, length: i32) -> bool
+    pub static fun contains(_ point: i32, origin: i32, length: i32) -> bool
     spec {
         effects no_alloc, no_recursion
         requires length >= 0 && length <= 67_108_864 && origin >= -67_108_864 && origin <= 67_108_864
@@ -126,10 +126,10 @@ pub struct IntegerRect: Sendable {
     }
 
     /// Returns `true` when either extent is zero or negative.
-    pub fun isEmpty(self) -> bool { self.width <= 0 || self.height <= 0 }
+    pub fun isEmpty() -> bool { self.width <= 0 || self.height <= 0 }
 
     /// Overflow-safe union of two damage rectangles (for incremental dirty-rect tracking).
-    pub fun union(self, _ other: IntegerRect) -> IntegerRect {
+    pub fun union(_ other: IntegerRect) -> IntegerRect {
         if self.isEmpty() { return other }
         if other.isEmpty() { return self }
         let x0: i64 = (self.x as i64) < (other.x as i64) ? (self.x as i64) : (other.x as i64)
@@ -192,17 +192,17 @@ pub struct Rect: Sendable {
     }
 
     /// Right-edge X coordinate (`x + width`).
-    pub fun maxX(self) -> f32 { self.x + self.width }
+    pub fun maxX() -> f32 { self.x + self.width }
     /// Bottom-edge Y coordinate (`y + height`).
-    pub fun maxY(self) -> f32 { self.y + self.height }
+    pub fun maxY() -> f32 { self.y + self.height }
 
     /// Half-open point containment check (`[x, maxX) x [y, maxY)`).
-    pub fun contains(self, x: f32, y: f32) -> bool {
+    pub fun contains(x: f32, y: f32) -> bool {
         x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
     }
 
     /// Returns a rectangle inset symmetrically by `dx` horizontally and `dy` vertically.
-    pub fun inset(self, dx: f32, dy: f32) -> Rect {
+    pub fun inset(dx: f32, dy: f32) -> Rect {
         Rect(x: self.x + dx, y: self.y + dy, width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
     }
 }
@@ -210,13 +210,13 @@ pub struct Rect: Sendable {
 /// Proven integer RGBA8 channel arithmetic (packed `0xRRGGBBAA`).
 pub struct Color8: Sendable {
     /// Packs four 8-bit channels into `0xRRGGBBAA`.
-    pub fun pack(red: u32, green: u32, blue: u32, alpha: u32) -> u32
+    pub static fun pack(red: u32, green: u32, blue: u32, alpha: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         ((red & 255) << 24) | ((green & 255) << 16) | ((blue & 255) << 8) | (alpha & 255)
     }
 
     /// Extracts one 8-bit channel from packed `0xRRGGBBAA` at bit offset `shift`.
-    pub fun channel(_ color: u32, shift: u32) -> u32
+    pub static fun channel(_ color: u32, shift: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         ensures result <= 255
@@ -225,7 +225,7 @@ pub struct Color8: Sendable {
     }
 
     /// Source-over blend of one 8-bit channel with 8-bit coverage `alpha`, proven `<= 255`.
-    pub fun blend(source: u32, destination: u32, alpha: u32) -> u32
+    pub static fun blend(source: u32, destination: u32, alpha: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires source <= 255 && destination <= 255 && alpha <= 255

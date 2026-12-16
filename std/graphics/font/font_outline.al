@@ -11,7 +11,7 @@ use al.std.graphics.font.sfnt_tables
 
 /// TrueType `glyf` simple + composite outline decoder.
 pub struct TrueTypeOutline: Sendable {
-    private fun decodeAxis(
+    private static fun decodeAxis(
         buf: u64,
         len: u64,
         startOffset: u64,
@@ -39,7 +39,7 @@ pub struct TrueTypeOutline: Sendable {
         off
     }
 
-    private fun decodeFlags(buf: u64, len: u64, startOffset: u64, flBuf: u64, nPts: u32) -> u64
+    private static fun decodeFlags(buf: u64, len: u64, startOffset: u64, flBuf: u64, nPts: u32) -> u64
     spec { effects unsafe } {
         var off: u64 = startOffset
         var pIdx: u32 = 0
@@ -62,7 +62,7 @@ pub struct TrueTypeOutline: Sendable {
         off
     }
 
-    private fun readEndPts(_ buf: u64, _ flen: u64, at: u64, nContours: usize, epBuf: u64, maxPts: u32) -> u32
+    private static fun readEndPts(_ buf: u64, _ flen: u64, at: u64, nContours: usize, epBuf: u64, maxPts: u32) -> u32
     spec { effects unsafe } {
         var off: u64 = at +% 10
         var lastPt: u32 = 0
@@ -76,7 +76,7 @@ pub struct TrueTypeOutline: Sendable {
         lastPt +% 1
     }
 
-    private fun extractSimple(
+    private static fun extractSimple(
         _ face: FontFace, _ scratch: GlyphRasterScratch, glyphID: u32, edgeCount: u32,
         scale: f32, ox: f32, oy: f32
     ) -> u32
@@ -113,13 +113,13 @@ pub struct TrueTypeOutline: Sendable {
         count
     }
 
-    private fun readSignedByte(_ buf: u64, _ len: u64, _ off: u64) -> f32
+    private static fun readSignedByte(_ buf: u64, _ len: u64, _ off: u64) -> f32
     spec { effects unsafe } {
         let b: u32 = BigEndian.readU8(buf, len, off)
         (b >= 128 ? ((b as i32) - 256) : (b as i32)) as f32
     }
 
-    private fun extractComposite(
+    private static fun extractComposite(
         _ face: FontFace,
         _ scratch: GlyphRasterScratch,
         startOffset: u64,
@@ -163,7 +163,7 @@ pub struct TrueTypeOutline: Sendable {
     }
 
     /// Extracts flattened pixel-space edges for a simple or composite TrueType glyph.
-    pub fun extractEdges(_ face: FontFace, _ scratch: GlyphRasterScratch, glyphID: u32, scale: f32, ox: f32, oy: f32) -> u32
+    pub static fun extractEdges(_ face: FontFace, _ scratch: GlyphRasterScratch, glyphID: u32, scale: f32, ox: f32, oy: f32) -> u32
     spec { effects unsafe } {
         let range: u64 = face.glyphByteRange(glyphID)
         if (range & 0xFFFF_FFFF) < 10 { return 0 }

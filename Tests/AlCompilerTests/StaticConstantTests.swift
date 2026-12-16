@@ -258,7 +258,7 @@ struct StaticConstantTests {
                 pub let v: u32
                 pub static let unknown: Box = Box(v: other)
                 pub static let make: u32 = 1
-                pub fun make() -> u32 { 2 }
+                pub static fun make() -> u32 { 2 }
                 pub static let key: secret u32 = 1
                 pub static let view: Span<u8> = [1, 2]
                 pub static let handle: Handle = Handle(fd: 0)
@@ -327,7 +327,7 @@ struct StaticConstantTests {
             }
             extend S {
                 pub static let x: u64 = 2
-                pub fun y() -> u64 { 2 }
+                pub static fun y() -> u64 { 2 }
             }
             """
         )
@@ -344,17 +344,17 @@ struct StaticConstantTests {
             pub struct Size {
                 pub var w: u64
                 pub static let unit: Size = Size(w: 1)
-                pub fun grow(mut self) -> u64 {
+                pub mutating fun grow() -> u64 {
                     self.w = self.w +% 1
                     self.w
                 }
             }
             let limit: u64 = 3
-            pub fun bump(mut s: Size) { s.w = 9 }
+            pub fun bump(s: inout Size) { s.w = 9 }
             pub fun main() -> u64 {
                 Size.unit.w = 5
                 let a: u64 = Size.unit.grow()
-                bump(mut Size.unit)
+                bump(inout Size.unit)
                 limit = 4
                 var copy: Size = Size.unit
                 copy.w = 7

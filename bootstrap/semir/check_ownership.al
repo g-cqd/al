@@ -20,32 +20,32 @@ use bootstrap.semir.inst
 
 /// Single-pass linear-resource, non-escaping `local`, and structured-concurrency capture verifier (`proven`).
 pub struct SemOwnCheck {
-    pub fun diagOk() -> u32 spec {
+    pub static fun diagOk() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 0
     } { 0 }
-    pub fun diagUseAfterMove() -> u32 spec {
+    pub static fun diagUseAfterMove() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 1
     } { 1 }
-    pub fun diagDoubleConsume() -> u32 spec {
+    pub static fun diagDoubleConsume() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 2
     } { 2 }
-    pub fun diagLinearLeak() -> u32 spec {
+    pub static fun diagLinearLeak() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 3
     } { 3 }
-    pub fun diagLocalEscape() -> u32 spec {
+    pub static fun diagLocalEscape() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 4
     } { 4 }
-    pub fun diagConcurrentCapture() -> u32 spec {
+    pub static fun diagConcurrentCapture() -> u32 spec {
         effects no_alloc, no_recursion
         ensures result == 5
     } { 5 }
 
-    private fun readQual(_ words: Span<u64>, lim: usize, id: u32) -> u8
+    private static fun readQual(_ words: Span<u64>, lim: usize, id: u32) -> u8
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && lim <= (words.count >> 1)
@@ -56,7 +56,7 @@ pub struct SemOwnCheck {
         SemInstBuf.unpackQualifiers(words[idx << 1])
     }
 
-    private fun isConsumed(_ linearState: Span<u8>, lim: usize, id: u32) -> bool
+    private static fun isConsumed(_ linearState: Span<u8>, lim: usize, id: u32) -> bool
     spec {
         effects no_alloc, no_recursion
         requires lim <= linearState.count
@@ -65,7 +65,7 @@ pub struct SemOwnCheck {
         idx < lim && linearState[idx] == 2
     }
 
-    private fun hasUnconsumedLinear(_ linearState: Span<u8>, lim: usize) -> bool
+    private static fun hasUnconsumedLinear(_ linearState: Span<u8>, lim: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires lim <= linearState.count && lim <= 1_000_000
@@ -76,18 +76,18 @@ pub struct SemOwnCheck {
         false
     }
 
-    private fun skipsOperandUseCheck(_ op: u8) -> bool
+    private static fun skipsOperandUseCheck(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         op == SemOp.opConst() || op == SemOp.opParam() || op == SemOp.opBranch()
         || op == SemOp.opMove() || op == SemOp.opRelease() || op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin()
     }
 
-    private fun hasSecondOperand(_ op: u8) -> bool
+    private static fun hasSecondOperand(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         op != SemOp.opCondBr() && op != SemOp.opRet() && op != SemOp.opThrow()
     }
 
-    private fun checkConsumedOperands(
+    private static fun checkConsumedOperands(
         _ linearState: Span<u8>,
         lim: usize,
         op: u8,
@@ -107,7 +107,7 @@ pub struct SemOwnCheck {
         0
     }
 
-    private fun checkLocalAndAsyncRules(
+    private static fun checkLocalAndAsyncRules(
         _ words: Span<u64>,
         lim: usize,
         op: u8,
@@ -138,8 +138,8 @@ pub struct SemOwnCheck {
         0
     }
 
-    private fun applyConsumeOrCleanup(
-        mut linearState: Span<u8>,
+    private static fun applyConsumeOrCleanup(
+        linearState: inout Span<u8>,
         lim: usize,
         op: u8,
         arg0: u32
@@ -162,7 +162,7 @@ pub struct SemOwnCheck {
         0
     }
 
-    private fun checkExitLeaks(mut linearState: Span<u8>, lim: usize, op: u8, arg0: u32) -> u32
+    private static fun checkExitLeaks(linearState: inout Span<u8>, lim: usize, op: u8, arg0: u32) -> u32
     spec {
         effects no_alloc, no_recursion
         requires lim <= linearState.count && lim <= 1_000_000
@@ -175,11 +175,11 @@ pub struct SemOwnCheck {
         SemOwnCheck.hasUnconsumedLinear(linearState, lim: lim) ? SemOwnCheck.diagLinearLeak() : 0
     }
 
-    private fun checkInstStep(
+    private static fun checkInstStep(
         _ words: Span<u64>,
         lim: usize,
         at i: usize,
-        mut linearState: Span<u8>
+        linearState: inout Span<u8>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -206,19 +206,19 @@ pub struct SemOwnCheck {
         )
         if esc != 0 { return esc }
 
-        let cons: u32 = SemOwnCheck.applyConsumeOrCleanup(mut linearState, lim: lim, op: op, arg0: arg0)
+        let cons: u32 = SemOwnCheck.applyConsumeOrCleanup(inout linearState, lim: lim, op: op, arg0: arg0)
         if cons != 0 { return cons }
 
-        SemOwnCheck.checkExitLeaks(mut linearState, lim: lim, op: op, arg0: arg0)
+        SemOwnCheck.checkExitLeaks(inout linearState, lim: lim, op: op, arg0: arg0)
     }
 
     /// Verifies linear ownership, `local` non-escape, and `async` capture safety across `words[0..instCount)`.
     /// Caller supplies scratch `linearState` (`linearState.count >= instCount`) and `diagOut` (`>= 2`).
-    pub fun checkFunction(
+    pub static fun checkFunction(
         _ words: Span<u64>,
         instCount: usize,
-        mut linearState: Span<u8>,
-        mut diagOut: Span<u32>
+        linearState: inout Span<u8>,
+        diagOut: inout Span<u32>
     ) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -234,7 +234,7 @@ pub struct SemOwnCheck {
         for k in 0..lim { linearState[k] = 0 }
 
         for i in 0..lim {
-            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, mut linearState)
+            let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, inout linearState)
             if err != 0 {
                 diagOut[0] = err
                 diagOut[1] = i as u32

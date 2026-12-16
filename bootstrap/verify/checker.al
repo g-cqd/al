@@ -32,8 +32,8 @@ use bootstrap.semir.pipeline
 
 /// Pure-`al` semantic checker & RUP-certified verifier for zero-Swift `al3`.
 pub struct SelfHostCheck {
-    private fun checkConstRange(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, mut rep: Span<u32>
+    private static fun checkConstRange(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, rep: inout Span<u32>
     ) {
         let off: usize = AstArena.nodeA(ast, node) as usize
         if off +% 1 >= extra.count { return }
@@ -47,13 +47,13 @@ pub struct SelfHostCheck {
         }
     }
 
-    private fun isPrivateViolation(_ syms: Span<u64>, symIdx: u32, curFileId: u32) -> bool {
+    private static fun isPrivateViolation(_ syms: Span<u64>, symIdx: u32, curFileId: u32) -> bool {
         if symIdx == 0xFFFF_FFFF { return false }
         let fl: u32 = SemaTable.symbolFlags(syms, symIdx)
         (fl & 8) != 0 && SemaTable.symbolFileIdentifier(syms, symIdx) != curFileId
     }
 
-    private fun checkResolvedSymbol(_ syms: Span<u64>, symIdx: u32, argc: u32, curFileId: u32, mut rep: Span<u32>) {
+    private static fun checkResolvedSymbol(_ syms: Span<u64>, symIdx: u32, argc: u32, curFileId: u32, rep: inout Span<u32>) {
         if symIdx == 0xFFFF_FFFF || rep.count < 3 { return }
         let fl: u32 = SemaTable.symbolFlags(syms, symIdx)
         if SelfHostCheck.isPrivateViolation(syms, symIdx: symIdx, curFileId: curFileId) { rep[2] = rep[2] +% 1 }
@@ -65,7 +65,7 @@ pub struct SelfHostCheck {
         }
     }
 
-    private fun lookupOwnerForLocal(
+    private static fun lookupOwnerForLocal(
         _ src: Span<u8>, _ tokens: Span<u64>, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize, nameTok: u32
     ) -> u32 {
         let h: u32 = SelfHostCheck.hashIdentTok(src, tokens, tokIdx: nameTok)
@@ -77,10 +77,10 @@ pub struct SelfHostCheck {
         0xFFFF_FFFF
     }
 
-    private fun checkMemberCall(
+    private static fun checkMemberCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        callee: u32, argc: u32, curFileId: u32, mut rep: Span<u32>
+        callee: u32, argc: u32, curFileId: u32, rep: inout Span<u32>
     ) {
         let recvN: u32 = AstArena.nodeA(ast, callee)
         let btok: u32 = AstArena.nodeToken(ast, recvN)
@@ -90,13 +90,13 @@ pub struct SelfHostCheck {
         let otok: u32 = isType ? btok : SelfHostCheck.lookupOwnerForLocal(src, tokens, lkeys, lowners, lcnt: lcnt, nameTok: btok)
         if otok == 0xFFFF_FFFF { return }
         let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: AstArena.nodeToken(ast, callee)))
-        SelfHostCheck.checkResolvedSymbol(syms, symIdx: symIdx, argc: isType ? argc : (argc +% 1), curFileId: curFileId, mut rep)
+        SelfHostCheck.checkResolvedSymbol(syms, symIdx: symIdx, argc: isType ? argc : (argc +% 1), curFileId: curFileId, inout rep)
     }
 
-    private fun checkCallNode(
+    private static fun checkCallNode(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        node: u32, mut rep: Span<u32>
+        node: u32, rep: inout Span<u32>
     ) {
         if rep.count >= 2 { rep[1] = rep[1] +% 1 }
         let callee: u32 = AstArena.nodeA(ast, node)
@@ -105,15 +105,15 @@ pub struct SelfHostCheck {
         let curFileId: u32 = rep.count >= 8 ? rep[7] : 0
         if ck == AstKind.ident() {
             let symIdx: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, callee)))
-            SelfHostCheck.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, mut rep)
+            SelfHostCheck.checkResolvedSymbol(syms, symIdx: symIdx, argc: argc, curFileId: curFileId, inout rep)
             return
         }
         if ck == AstKind.member() {
-            SelfHostCheck.checkMemberCall(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, callee: callee, argc: argc, curFileId: curFileId, mut rep)
+            SelfHostCheck.checkMemberCall(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, callee: callee, argc: argc, curFileId: curFileId, inout rep)
         }
     }
 
-    private fun resolveOwnerTok(_ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
+    private static fun resolveOwnerTok(_ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
         if typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() { return AstArena.nodeToken(ast, typeNode) }
         if initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call() {
             let callee: u32 = AstArena.nodeA(ast, initNode)
@@ -122,10 +122,10 @@ pub struct SelfHostCheck {
         0xFFFF_FFFF
     }
 
-    private fun recordLocalOwner(
+    private static fun recordLocalOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         nameTok: u32, typeNode: u32, initNode: u32,
-        mut lkeys: Span<u32>, mut lowners: Span<u32>, mut lcnt: Span<u32>
+        lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>
     ) {
         let otok: u32 = SelfHostCheck.resolveOwnerTok(ast, typeNode: typeNode, initNode: initNode)
         if otok == 0xFFFF_FFFF || (otok as usize) >= tokens.count { return }
@@ -139,82 +139,82 @@ pub struct SelfHostCheck {
         }
     }
 
-    private fun checkExpressionWalk(
+    private static fun checkExpressionWalk(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lkeys: Span<u32>, _ lowners: Span<u32>, lcnt: usize,
-        node: u32, depth: u32, mut rep: Span<u32>
+        node: u32, depth: u32, rep: inout Span<u32>
     ) {
         if node == 0 || depth > 24 { return }
         switch AstArena.nodeKind(ast, node) {
             case 38 {
-                SelfHostCheck.checkCallNode(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, mut rep)
+                SelfHostCheck.checkCallNode(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, inout rep)
                 let off: usize = AstArena.nodeB(ast, node) as usize
                 let cnt: usize = AstArena.nodeAux(ast, node) as usize
                 for i in 0..cnt {
                     if off +% i < extra.count {
-                        SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, extra[off +% i]), depth: depth +% 1, mut rep)
+                        SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, extra[off +% i]), depth: depth +% 1, inout rep)
                     }
                 }
             }
             case 36, 39 {
-                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, node), depth: depth +% 1, mut rep)
-                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeB(ast, node), depth: depth +% 1, mut rep)
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, node), depth: depth +% 1, inout rep)
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeB(ast, node), depth: depth +% 1, inout rep)
             }
             case 35, 40, 41, 44 {
-                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, node), depth: depth +% 1, mut rep)
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, node), depth: depth +% 1, inout rep)
             }
             default {}
         }
     }
 
-    private fun checkStatementWalk(
+    private static fun checkStatementWalk(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, mut lkeys: Span<u32>, mut lowners: Span<u32>, mut lcnt: Span<u32>,
-        st: u32, depth: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
+        st: u32, depth: u32, rep: inout Span<u32>
     ) {
         switch AstArena.nodeKind(ast, st) {
             case 18 {
                 if AstArena.nodeAux(ast, st) == 0 && rep.count >= 7 && rep[5] >= 2 && rep[6] == 0 { rep[2] = rep[2] +% 1 }
-                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, mut rep)
-                SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, mut lkeys, mut lowners, mut lcnt, blk: AstArena.nodeB(ast, st), depth: depth +% 1, mut rep)
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, inout rep)
+                SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, inout lkeys, inout lowners, inout lcnt, blk: AstArena.nodeB(ast, st), depth: depth +% 1, inout rep)
             }
             case 17 {
-                SelfHostCheck.checkConstRange(src, tokens, ast, extra, node: st, mut rep)
-                SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, mut lkeys, mut lowners, mut lcnt, blk: AstArena.nodeB(ast, st), depth: depth +% 1, mut rep)
+                SelfHostCheck.checkConstRange(src, tokens, ast, extra, node: st, inout rep)
+                SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, inout lkeys, inout lowners, inout lcnt, blk: AstArena.nodeB(ast, st), depth: depth +% 1, inout rep)
             }
             case 11, 12 {
-                SelfHostCheck.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, st), typeNode: AstArena.nodeA(ast, st), initNode: AstArena.nodeB(ast, st), mut lkeys, mut lowners, mut lcnt)
-                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, mut rep)
+                SelfHostCheck.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, st), typeNode: AstArena.nodeA(ast, st), initNode: AstArena.nodeB(ast, st), inout lkeys, inout lowners, inout lcnt)
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, inout rep)
             }
-            case 13 { SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, mut rep) }
-            case 19, 22, 24 { SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, mut rep) }
+            case 13 { SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeB(ast, st), depth: 0, inout rep) }
+            case 19, 22, 24 { SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, inout rep) }
             case 14 {
-                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, mut rep)
+                SelfHostCheck.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, inout rep)
                 let pair: usize = AstArena.nodeB(ast, st) as usize
                 if pair +% 1 < extra.count {
-                    SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, mut lkeys, mut lowners, mut lcnt, blk: extra[pair], depth: depth +% 1, mut rep)
-                    SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, mut lkeys, mut lowners, mut lcnt, blk: extra[pair +% 1], depth: depth +% 1, mut rep)
+                    SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, inout lkeys, inout lowners, inout lcnt, blk: extra[pair], depth: depth +% 1, inout rep)
+                    SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, inout lkeys, inout lowners, inout lcnt, blk: extra[pair +% 1], depth: depth +% 1, inout rep)
                 }
             }
             default {}
         }
     }
 
-    private fun checkBlockWalk(
+    private static fun checkBlockWalk(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, mut lkeys: Span<u32>, mut lowners: Span<u32>, mut lcnt: Span<u32>,
-        blk: u32, depth: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>,
+        blk: u32, depth: u32, rep: inout Span<u32>
     ) {
         if blk == 0 || depth > 16 { return }
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let cnt: usize = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count { break }
-            SelfHostCheck.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, mut lkeys, mut lowners, mut lcnt, st: extra[off +% i], depth: depth, mut rep)
+            SelfHostCheck.checkStatementWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, inout lkeys, inout lowners, inout lcnt, st: extra[off +% i], depth: depth, inout rep)
         }
     }
 
-    private fun detectPolicy(_ src: Span<u8>, _ tokens: Span<u64>) -> u32 {
+    private static fun detectPolicy(_ src: Span<u8>, _ tokens: Span<u64>) -> u32 {
         if tokens.count == 0 { return 0 }
         let t0: u64 = tokens[0]
         if AstArena.tokenIsWord(src, t0, 0x6E65766F7270, len: 6) { return 2 }
@@ -224,7 +224,7 @@ pub struct SelfHostCheck {
 
     /// Computes a deterministic 32-bit FNV-1a key from a token's identifier text so `locals` matches
     /// every identifier occurrence of the same parameter/variable name (not just identical token indices!).
-    private fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
+    private static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
         let ti: usize = tokIdx as usize
         if ti >= tokens.count { return tokIdx }
         let t: u64 = tokens[ti]
@@ -237,30 +237,30 @@ pub struct SelfHostCheck {
         h
     }
 
-    private fun bindParamsAndTaints(
+    private static fun bindParamsAndTaints(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        pOff: usize, pCnt: usize, mut locals: Span<u32>, mut localCnt: Span<u32>,
-        mut words: Span<u64>, mut instCnt: Span<u32>, mut taintTbl: Span<u32>
+        pOff: usize, pCnt: usize, locals: inout Span<u32>, localCnt: inout Span<u32>,
+        words: inout Span<u64>, instCnt: inout Span<u32>, taintTbl: inout Span<u32>
     ) {
         for pi in 0..pCnt {
             if pOff +% pi < extra.count {
                 let pNode: u32 = extra[pOff +% pi]
                 let pQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: AstArena.nodeA(ast, pNode))
-                let pSsa: u32 = SemInstBuf.append(mut words, mut instCnt, op: SemOp.opParam(), qualifiers: pQual, flags: 0, typeID: SemType.typeU64(), arg0: pi as u32, arg1: 0)
+                let pSsa: u32 = SemInstBuf.append(inout words, inout instCnt, op: SemOp.opParam(), qualifiers: pQual, flags: 0, typeID: SemType.typeU64(), arg0: pi as u32, arg1: 0)
                 let pTok: u32 = AstArena.nodeToken(ast, pNode)
-                let _b: bool = SemExprLower.bindLocal(mut locals, mut localCnt, key: pTok, ssaID: pSsa)
-                SemPipeline.recordTaint(mut taintTbl, h: SemPipeline.hashIdentTok(src, tokens, tokIdx: pTok), m: pQual & 3)
+                let _b: bool = SemExprLower.bindLocal(inout locals, inout localCnt, key: pTok, ssaID: pSsa)
+                SemPipeline.recordTaint(inout taintTbl, h: SemPipeline.hashIdentTok(src, tokens, tokIdx: pTok), m: pQual & 3)
             }
         }
     }
 
-    private fun runSemIrChecksOnWords(mut words: Span<u64>, nInst: usize, retQual: u8) -> usize {
+    private static fun runSemIrChecksOnWords(words: inout Span<u64>, nInst: usize, retQual: u8) -> usize {
         var stats: Span<u32> = Span<u32>(stack: 8)
-        SemPipeline.runOnWords(mut words, nInst: nInst, retQual: retQual, nameHash: nInst as u64, mut stats)
+        SemPipeline.runOnWords(inout words, nInst: nInst, retQual: retQual, nameHash: nInst as u64, inout stats)
     }
 
     /// Runs the formally proven `SemIR` lowering + IFC (`secret`/`untrusted`) + ownership + 4-tier verification + CT/DMP audit.
-    private fun runSemIrAudit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, bodyNode: u32) -> usize {
+    private static fun runSemIrAudit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, functionNode: u32, bodyNode: u32) -> usize {
         if bodyNode == 0 { return 0 }
         let metaOff: usize = AstArena.nodeA(ast, functionNode) as usize
         let pOff: usize = metaOff < extra.count ? (extra[metaOff] as usize) : 0
@@ -278,17 +278,17 @@ pub struct SelfHostCheck {
         taintTbl[0] = 0
 
         SelfHostCheck.bindParamsAndTaints(
-            src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, mut locals, mut localCnt, mut words, mut instCnt, mut taintTbl
+            src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, inout locals, inout localCnt, inout words, inout instCnt, inout taintTbl
         )
-        let ifcFlowErrs: usize = SemPipeline.auditBlockIfc(src, tokens, ast, extra, mut taintTbl, retQual: retQual, blk: bodyNode, depth: 0)
-        let _last: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: bodyNode, mut locals, mut localCnt, mut blocks, blockID: 0, mut words, mut instCnt)
+        let ifcFlowErrs: usize = SemPipeline.auditBlockIfc(src, tokens, ast, extra, inout taintTbl, retQual: retQual, blk: bodyNode, depth: 0)
+        let _last: u32 = SemAstLower.lowerBlock(ast, extra, blockNode: bodyNode, inout locals, inout localCnt, inout blocks, blockID: 0, inout words, inout instCnt)
         let nInst: usize = (instCnt[0] as usize) <= 128 ? (instCnt[0] as usize) : 128
-        ifcFlowErrs +% SelfHostCheck.runSemIrChecksOnWords(mut words, nInst: nInst, retQual: retQual)
+        ifcFlowErrs +% SelfHostCheck.runSemIrChecksOnWords(inout words, nInst: nInst, retQual: retQual)
     }
 
-    private fun seedParamOwners(
+    private static fun seedParamOwners(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        functionNode: u32, mut lkeys: Span<u32>, mut lowners: Span<u32>, mut lcnt: Span<u32>
+        functionNode: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>
     ) {
         let mOff: usize = AstArena.nodeA(ast, functionNode) as usize
         if mOff +% 1 >= extra.count { return }
@@ -297,14 +297,14 @@ pub struct SelfHostCheck {
         for i in 0..pCnt {
             if pOff +% i < extra.count {
                 let pn: u32 = extra[pOff +% i]
-                SelfHostCheck.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, pn), typeNode: AstArena.nodeA(ast, pn), initNode: 0, mut lkeys, mut lowners, mut lcnt)
+                SelfHostCheck.recordLocalOwner(src, tokens, ast, nameTok: AstArena.nodeToken(ast, pn), typeNode: AstArena.nodeA(ast, pn), initNode: 0, inout lkeys, inout lowners, inout lcnt)
             }
         }
     }
 
-    private fun checkOneFunction(
+    private static fun checkOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32, rep: inout Span<u32>
     ) {
         if rep.count >= 1 { rep[0] = rep[0] +% 1 }
         let ownErrs: u32 = OwnershipStmts.checkFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: functionNode, ownerToken: ownerToken)
@@ -316,26 +316,26 @@ pub struct SelfHostCheck {
             var lowners: Span<u32> = Span<u32>(stack: 64)
             var lcnt: Span<u32> = Span<u32>(stack: 2)
             lcnt[0] = 0
-            SelfHostCheck.seedParamOwners(src, tokens, ast, extra, functionNode: functionNode, mut lkeys, mut lowners, mut lcnt)
-            SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, mut lkeys, mut lowners, mut lcnt, blk: body, depth: 0, mut rep)
+            SelfHostCheck.seedParamOwners(src, tokens, ast, extra, functionNode: functionNode, inout lkeys, inout lowners, inout lcnt)
+            SelfHostCheck.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, inout lkeys, inout lowners, inout lcnt, blk: body, depth: 0, inout rep)
             let semErrs: usize = SelfHostCheck.runSemIrAudit(src, tokens, ast, extra, functionNode: functionNode, bodyNode: body)
             if semErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% (semErrs as u32) }
         }
     }
 
-    private fun checkConstIfNeeded(
+    private static fun checkConstIfNeeded(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, ownerToken: u32, functionNode: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, ownerToken: u32, functionNode: u32, rep: inout Span<u32>
     ) {
         if !ConstCheck.isValidConstant(src, tokens, ast, extra, syms, symCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerToken, functionNode: functionNode) && rep.count >= 3 {
             rep[2] = rep[2] +% 1
         }
     }
 
-    private fun checkStructMethods(
+    private static fun checkStructMethods(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, structNode: u32, mut rep: Span<u32>,
-        mut fnNodes: Span<u32>, fnIdx: usize
+        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, structNode: u32, rep: inout Span<u32>,
+        fnNodes: inout Span<u32>, fnIdx: usize
     ) -> usize {
         let mOffset: usize = AstArena.nodeA(ast, structNode) as usize
         let mCount: usize = AstArena.nodeB(ast, structNode) as usize
@@ -344,8 +344,8 @@ pub struct SelfHostCheck {
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 let m: u32 = extra[mOffset +% j]
-                SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, mut rep)
-                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, mut rep)
+                SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: ownerTok, functionNode: m, inout rep)
+                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: m, ownerToken: ownerTok, inout rep)
                 if idx < fnNodes.count {
                     fnNodes[idx] = m
                     idx = idx +% 1
@@ -355,9 +355,9 @@ pub struct SelfHostCheck {
         idx
     }
 
-    private fun isContainerDecl(_ dk: u32) -> bool { dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() }
+    private static fun isContainerDecl(_ dk: u32) -> bool { dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() }
 
-    private fun countInvalidTokens(_ tokens: Span<u64>) -> u32 {
+    private static fun countInvalidTokens(_ tokens: Span<u64>) -> u32 {
         var inv: u32 = 0
         for ti in 0..tokens.count {
             let tk: u8 = tokenKind(tokens[ti])
@@ -371,9 +371,9 @@ pub struct SelfHostCheck {
     /// `rep[0]` = checked functions, `rep[1]` = checked calls, `rep[2]` = error count,
     /// `rep[3]` = verified RUP proofs, `rep[4]` = checked constant range/bounds obligations,
     /// `rep[5]` = active module policy (`0` = default, `2` = proven, `3` = sealed).
-    pub fun checkModule(
+    pub static fun checkModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
         if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
         if rep.count >= 3 { rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens) }
@@ -386,14 +386,14 @@ pub struct SelfHostCheck {
             let d: u32 = extra[dOffset +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.funDeclaration() {
-                SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: d, mut rep)
-                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, ownerToken: 0xFFFF_FFFF, mut rep)
+                SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: d, inout rep)
+                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, ownerToken: 0xFFFF_FFFF, inout rep)
                 if fnIdx < fnNodes.count {
                     fnNodes[fnIdx] = d
                     fnIdx = fnIdx +% 1
                 }
             } else if SelfHostCheck.isContainerDecl(dk) {
-                fnIdx = SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: d, mut rep, mut fnNodes, fnIdx: fnIdx)
+                fnIdx = SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: d, inout rep, inout fnNodes, fnIdx: fnIdx)
             }
         }
         if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes, fnCount: fnIdx) != 0 && rep.count >= 3 {
@@ -404,15 +404,15 @@ pub struct SelfHostCheck {
 
     /// Runs semantic checking plus real `spec { requires / ensures }` formal verification + RUP/LRAT certification on `mod_root`.
     /// Rejects violated postconditions (e.g. `liar.al`!) with non-zero error count.
-    pub fun verifyModule2(
+    pub static fun verifyModule2(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, mut rep: Span<u32>
+        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
-        let errs: u32 = SelfHostCheck.checkModule(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, mut rep)
+        let errs: u32 = SelfHostCheck.checkModule(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, inout rep)
         if errs != 0 { return errs }
-        let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
-        let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
-        let axErrs: u32 = ProtocolAxiomVerifier.verifyModuleAxioms(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
+        let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, inout rep)
+        let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, inout rep)
+        let axErrs: u32 = ProtocolAxiomVerifier.verifyModuleAxioms(src, tokens, ast, extra, moduleRoot: moduleRoot, inout rep)
         let totalVerifyErrs: u32 = specErrs +% invErrs +% axErrs
         if totalVerifyErrs != 0 {
             if rep.count >= 3 { rep[2] = rep[2] +% totalVerifyErrs }

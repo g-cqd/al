@@ -16,12 +16,12 @@ pub struct Vec2 {
     let y: i64
 
     /// Computes the dot product of `self` and `other`.
-    pub fun dot(self, _ other: Vec2) -> i64 {
+    pub fun dot(_ other: Vec2) -> i64 {
         (self.x *% other.x) +% (self.y *% other.y)
     }
 
     /// Returns the component-wise sum of `self` and `other`.
-    pub fun addVector(self, _ other: Vec2) -> Vec2 {
+    pub fun addVector(_ other: Vec2) -> Vec2 {
         Vec2(x: self.x +% other.x, y: self.y +% other.y)
     }
 }

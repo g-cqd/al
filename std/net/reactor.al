@@ -9,7 +9,7 @@ native fun kevent(
     _ kqueueDescriptor: i32,
     _ changeList: Span<u8>,
     _ changeCount: i32,
-    mut eventList: Span<u8>,
+    eventList: inout Span<u8>,
     _ eventCount: i32,
     _ timeout: Span<u8>
 ) -> i32
@@ -45,7 +45,7 @@ pub struct Reactor: Sendable {
     /// Byte size of one 64-bit Darwin `struct kevent` entry (`32` bytes).
     pub static let keventByteCount: usize = 32
 
-    private fun writeU64(mut buffer: Span<u8>, at offset: usize, _ value: u64)
+    private static fun writeU64(buffer: inout Span<u8>, at offset: usize, _ value: u64)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= buffer.count
@@ -53,7 +53,7 @@ pub struct Reactor: Sendable {
         for index in 0..8 { buffer[offset + index] = ((value >> ((index as u64) * 8)) & 0xFF) as u8 }
     }
 
-    private fun readU64(_ buffer: Span<u8>, at offset: usize) -> u64
+    private static fun readU64(_ buffer: Span<u8>, at offset: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= buffer.count
@@ -64,32 +64,32 @@ pub struct Reactor: Sendable {
     }
 
     /// Encodes one 32-byte Darwin `struct kevent` entry into `buffer[offset..offset+32)`.
-    pub fun encodeKevent(mut buffer: Span<u8>, at offset: usize, fileDescriptor: i32, filter: u16, flags: u16, userData: u64)
+    pub static fun encodeKevent(buffer: inout Span<u8>, at offset: usize, fileDescriptor: i32, filter: u16, flags: u16, userData: u64)
     spec {
         effects no_alloc, no_recursion
         requires offset <= 999_900 && offset + 32 <= buffer.count && fileDescriptor >= 0
     } {
         for index in 0..32 { buffer[offset + index] = 0 }
-        Reactor.writeU64(mut buffer, at: offset, fileDescriptor as u64)
+        Reactor.writeU64(inout buffer, at: offset, fileDescriptor as u64)
         buffer[offset + 8] = (filter & 0xFF) as u8
         buffer[offset + 9] = ((filter >> 8) & 0xFF) as u8
         buffer[offset + 10] = (flags & 0xFF) as u8
         buffer[offset + 11] = ((flags >> 8) & 0xFF) as u8
-        Reactor.writeU64(mut buffer, at: offset + 24, userData)
+        Reactor.writeU64(inout buffer, at: offset + 24, userData)
     }
 
     /// Encodes a 16-byte POSIX `struct timespec` from `milliseconds`.
-    pub fun encodeTimespecMilliseconds(mut timespec: Span<u8>, milliseconds: u32)
+    pub static fun encodeTimespecMilliseconds(timespec: inout Span<u8>, milliseconds: u32)
     spec {
         effects no_alloc, no_recursion
         requires timespec.count >= 16
     } {
-        Reactor.writeU64(mut timespec, at: 0, (milliseconds / 1000) as u64)
-        Reactor.writeU64(mut timespec, at: 8, ((milliseconds % 1000) as u64) *% 1_000_000)
+        Reactor.writeU64(inout timespec, at: 0, (milliseconds / 1000) as u64)
+        Reactor.writeU64(inout timespec, at: 8, ((milliseconds % 1000) as u64) *% 1_000_000)
     }
 
     /// Decodes the socket file descriptor (`ident`) from `events[index]`.
-    pub fun eventFileDescriptor(_ events: Span<u8>, index: usize) -> i32
+    pub static fun eventFileDescriptor(_ events: Span<u8>, index: usize) -> i32
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
@@ -97,7 +97,7 @@ pub struct Reactor: Sendable {
         (Reactor.readU64(events, at: index *% 32) & 0x7FFF_FFFF) as i32
     }
 
-    private fun eventU16(_ events: Span<u8>, index: usize, fieldOffset: usize) -> u16
+    private static fun eventU16(_ events: Span<u8>, index: usize, fieldOffset: usize) -> u16
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && fieldOffset <= 30 && (index *% 32) +% fieldOffset +% 2 <= events.count
@@ -107,21 +107,21 @@ pub struct Reactor: Sendable {
     }
 
     /// Decodes the `filter` field (`EVFILT_READ` / `EVFILT_WRITE`) from `events[index]`.
-    pub fun eventFilter(_ events: Span<u8>, index: usize) -> u16
+    pub static fun eventFilter(_ events: Span<u8>, index: usize) -> u16
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
     } { Reactor.eventU16(events, index: index, fieldOffset: 8) }
 
     /// Decodes the `flags` bitmask (`EV_EOF`, `EV_ERROR`, ...) from `events[index]`.
-    pub fun eventFlags(_ events: Span<u8>, index: usize) -> u16
+    pub static fun eventFlags(_ events: Span<u8>, index: usize) -> u16
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
     } { Reactor.eventU16(events, index: index, fieldOffset: 10) }
 
     /// Decodes the kernel-reported `data` count (bytes readable/writable or listen backlog) from `events[index]`.
-    pub fun eventData(_ events: Span<u8>, index: usize) -> i64
+    pub static fun eventData(_ events: Span<u8>, index: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
@@ -130,7 +130,7 @@ pub struct Reactor: Sendable {
     }
 
     /// Decodes the opaque `udata` token attached when registering `events[index]`.
-    pub fun eventUserData(_ events: Span<u8>, index: usize) -> u64
+    pub static fun eventUserData(_ events: Span<u8>, index: usize) -> u64
     spec {
         effects no_alloc, no_recursion
         requires index <= 4096 && (index *% 32) +% 32 <= events.count
@@ -139,11 +139,11 @@ pub struct Reactor: Sendable {
     }
 
     /// Applies `TCP_NODELAY` and `SO_NOSIGPIPE` to `fileDescriptor`.
-    pub fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
+    pub static fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } { POSIXNet.tuneTCPFileDescriptor(fileDescriptor) }
 
     /// Creates a `SO_REUSEADDR | SO_REUSEPORT | SO_NOSIGPIPE` TCP listener on `127.0.0.1:port`.
-    pub fun listenLoopback(port: u16, backlog: i32, mut boundPortOutput: Span<u32>) throws(ReactorError) -> i32
+    pub static fun listenLoopback(port: u16, backlog: i32, boundPortOutput: inout Span<u32>) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
         requires boundPortOutput.count >= 1
@@ -166,16 +166,16 @@ pub struct Reactor: Sendable {
     }
 
     /// Accepts one queued peer on `listenFileDescriptor` and applies `TCP_NODELAY` + `SO_NOSIGPIPE`.
-    pub fun acceptNonblocking(_ listenFileDescriptor: i32) -> i32
+    pub static fun acceptNonblocking(_ listenFileDescriptor: i32) -> i32
     spec { effects no_alloc, no_recursion } {
         var peerAddress = Span<u8>(capacity: 16)
-        let clientFileDescriptor: i32 = POSIXNet.acceptPeer(listenFileDescriptor, mut peerAddress)
+        let clientFileDescriptor: i32 = POSIXNet.acceptPeer(listenFileDescriptor, inout peerAddress)
         if clientFileDescriptor >= 0 { POSIXNet.tuneTCPFileDescriptor(clientFileDescriptor) }
         clientFileDescriptor
     }
 
     /// Opens a TCP client socket connected to `127.0.0.1:port` with `TCP_NODELAY` + `SO_NOSIGPIPE`.
-    pub fun connectLoopback(port: u16) throws(ReactorError) -> i32
+    pub static fun connectLoopback(port: u16) throws(ReactorError) -> i32
     spec { effects no_alloc, no_recursion } {
         let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
         if fileDescriptor < 0 { throw .socketFailed }
@@ -188,39 +188,39 @@ pub struct Reactor: Sendable {
     }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` (blocking).
-    pub fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
+    pub static fun sendSpan(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } { POSIXNet.sendSpan(fileDescriptor, buffer, length: length) }
 
     /// Sends `buffer[0..length)` over `fileDescriptor` without blocking (`MSG_DONTWAIT`).
-    pub fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
+    pub static fun sendNonblocking(_ fileDescriptor: i32, _ buffer: Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } { POSIXNet.sendNonblocking(fileDescriptor, buffer, length: length) }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` (blocking).
-    pub fun receiveSpan(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
+    pub static fun receiveSpan(_ fileDescriptor: i32, buffer: inout Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
-    } { POSIXNet.receiveSpan(fileDescriptor, mut buffer, length: length) }
+    } { POSIXNet.receiveSpan(fileDescriptor, inout buffer, length: length) }
 
     /// Receives up to `length` bytes into `buffer[0..length)` from `fileDescriptor` without blocking (`MSG_DONTWAIT`).
-    pub fun receiveNonblocking(_ fileDescriptor: i32, mut buffer: Span<u8>, length: usize) -> i64
+    pub static fun receiveNonblocking(_ fileDescriptor: i32, buffer: inout Span<u8>, length: usize) -> i64
     spec {
         effects no_alloc, no_recursion
         requires length <= buffer.count
-    } { POSIXNet.receiveNonblocking(fileDescriptor, mut buffer, length: length) }
+    } { POSIXNet.receiveNonblocking(fileDescriptor, inout buffer, length: length) }
 
     /// Half-closes the write half (`SHUT_WR`) of `fileDescriptor`.
-    pub fun shutdownWrite(_ fileDescriptor: i32)
+    pub static fun shutdownWrite(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } { POSIXNet.shutdownWrite(fileDescriptor) }
 
     /// Closes a POSIX socket file descriptor.
-    pub fun closeFileDescriptor(_ fileDescriptor: i32)
+    pub static fun closeFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(fileDescriptor) }
 }
 
@@ -229,7 +229,7 @@ pub linear struct KqueueReactor: Releasable {
     let kqueueDescriptor: i32
 
     /// Returns the underlying OS `kqueue(2)` file descriptor.
-    pub fun rawFileDescriptor(self) -> i32 spec { ensures result == self.kqueueDescriptor } { self.kqueueDescriptor }
+    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.kqueueDescriptor } { self.kqueueDescriptor }
 
     /// Creates a new OS `kqueue(2)` descriptor, throwing [[ReactorError.kqueueFailed]] on failure.
     pub init() throws(ReactorError)
@@ -239,7 +239,7 @@ pub linear struct KqueueReactor: Releasable {
         KqueueReactor(kqueueDescriptor: descriptor)
     }
 
-    private fun applyFilter(self, fileDescriptor: i32, filter: u16, flags: u16, userData: u64) throws(ReactorError)
+    private fun applyFilter(fileDescriptor: i32, filter: u16, flags: u16, userData: u64) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
@@ -247,13 +247,13 @@ pub linear struct KqueueReactor: Releasable {
         var change = Span<u8>(capacity: 32)
         var empty = Span<u8>(capacity: 32)
         var timespec = Span<u8>(capacity: 16)
-        Reactor.encodeKevent(mut change, at: 0, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: userData)
-        Reactor.encodeTimespecMilliseconds(mut timespec, milliseconds: 0)
-        if kevent(self.kqueueDescriptor, change, 1, mut empty, 0, timespec) < 0 { throw .keventFailed }
+        Reactor.encodeKevent(inout change, at: 0, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: userData)
+        Reactor.encodeTimespecMilliseconds(inout timespec, milliseconds: 0)
+        if kevent(self.kqueueDescriptor, change, 1, inout empty, 0, timespec) < 0 { throw .keventFailed }
     }
 
     /// Registers `EVFILT_READ` interest for `fileDescriptor` tagged with `userData`.
-    pub fun registerRead(self, fileDescriptor: i32, userData: u64) throws(ReactorError)
+    pub fun registerRead(fileDescriptor: i32, userData: u64) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
@@ -262,7 +262,7 @@ pub linear struct KqueueReactor: Releasable {
     }
 
     /// Registers `EVFILT_WRITE` interest for `fileDescriptor` tagged with `userData`.
-    pub fun registerWrite(self, fileDescriptor: i32, userData: u64) throws(ReactorError)
+    pub fun registerWrite(fileDescriptor: i32, userData: u64) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
@@ -271,7 +271,7 @@ pub linear struct KqueueReactor: Releasable {
     }
 
     /// Removes `EVFILT_WRITE` interest for `fileDescriptor`.
-    pub fun unregisterWrite(self, fileDescriptor: i32) throws(ReactorError)
+    pub fun unregisterWrite(fileDescriptor: i32) throws(ReactorError)
     spec {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
@@ -280,7 +280,7 @@ pub linear struct KqueueReactor: Releasable {
     }
 
     /// Submits `changeCount` queued filter updates AND waits up to `timeoutMilliseconds` for `maximumEvents` in ONE syscall!
-    pub fun pollBatch(self, _ changes: Span<u8>, changeCount: i32, mut events: Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
+    pub fun pollBatch(_ changes: Span<u8>, changeCount: i32, events: inout Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
     } {
@@ -288,24 +288,24 @@ pub linear struct KqueueReactor: Releasable {
         let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
         if !chOk || !evOk { throw .keventFailed }
         var timespec = Span<u8>(capacity: 16)
-        Reactor.encodeTimespecMilliseconds(mut timespec, milliseconds: timeoutMilliseconds)
-        let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, mut events, maximumEvents, timespec)
+        Reactor.encodeTimespecMilliseconds(inout timespec, milliseconds: timeoutMilliseconds)
+        let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, inout events, maximumEvents, timespec)
         if readyCount < 0 { throw .keventFailed }
         readyCount
     }
 
     /// Polls up to `maximumEvents` ready kevents with no pending filter changes.
-    pub fun poll(self, mut events: Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
+    pub fun poll(events: inout Span<u8>, maximumEvents: i32, timeoutMilliseconds: u32) throws(ReactorError) -> i32
     spec {
         effects no_alloc, no_recursion
         requires maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
     } {
         var emptyChanges = Span<u8>(capacity: 32)
-        try self.pollBatch(emptyChanges, changeCount: 0, mut events, maximumEvents: maximumEvents, timeoutMilliseconds: timeoutMilliseconds)
+        try self.pollBatch(emptyChanges, changeCount: 0, inout events, maximumEvents: maximumEvents, timeoutMilliseconds: timeoutMilliseconds)
     }
 
     /// Consumes and closes the underlying `kqueue(2)` file descriptor.
-    pub fun release(move self)
+    pub consuming fun release()
     spec { effects no_alloc, no_recursion } { POSIXNet.closeFileDescriptor(self.kqueueDescriptor) }
 }
 
@@ -314,23 +314,23 @@ test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     do {
         let reactor: KqueueReactor = try KqueueReactor()
         var boundPort = Span<u32>(capacity: 1)
-        let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, mut boundPort)
+        let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, inout boundPort)
         defer { Reactor.closeFileDescriptor(listenFileDescriptor) }
         if listenFileDescriptor >= 0 {
             try reactor.registerRead(fileDescriptor: listenFileDescriptor, userData: 100)
             let clientFileDescriptor: i32 = try Reactor.connectLoopback(port: boundPort[0] as u16)
             defer { Reactor.closeFileDescriptor(clientFileDescriptor) }
             var events = Span<u8>(capacity: 256)
-            let acceptReady: i32 = try reactor.poll(mut events, maximumEvents: 8, timeoutMilliseconds: 500)
+            let acceptReady: i32 = try reactor.poll(inout events, maximumEvents: 8, timeoutMilliseconds: 500)
             let serverFileDescriptor: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
             defer { Reactor.closeFileDescriptor(serverFileDescriptor) }
             if acceptReady >= 1 && Reactor.eventUserData(events, index: 0) == 100 && serverFileDescriptor >= 0 {
                 try reactor.registerRead(fileDescriptor: serverFileDescriptor, userData: 200)
                 let payload: Span<u8> = "PING"
                 let sentCount: i64 = Reactor.sendSpan(clientFileDescriptor, payload, length: 4)
-                let readReady: i32 = try reactor.poll(mut events, maximumEvents: 8, timeoutMilliseconds: 500)
+                let readReady: i32 = try reactor.poll(inout events, maximumEvents: 8, timeoutMilliseconds: 500)
                 var receiveBuffer = Span<u8>(capacity: 16)
-                let receivedCount: i64 = Reactor.receiveSpan(serverFileDescriptor, mut receiveBuffer, length: 16)
+                let receivedCount: i64 = Reactor.receiveSpan(serverFileDescriptor, inout receiveBuffer, length: 16)
                 succeeded = sentCount == 4 && readReady >= 1 && Reactor.eventUserData(events, index: 0) == 200
                     && receivedCount == 4 && receiveBuffer[0] == 80 && receiveBuffer[3] == 71
             }

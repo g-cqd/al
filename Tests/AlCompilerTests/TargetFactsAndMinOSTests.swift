@@ -273,7 +273,7 @@ struct TargetFactsAndMinOSTests {
 
         pub actor Counter {
             pub var count: u64
-            pub async fun step(self) -> u64 {
+            pub async fun step() -> u64 {
                 await remoteAdd(self.count)
             }
         }

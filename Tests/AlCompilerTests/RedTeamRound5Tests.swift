@@ -84,11 +84,11 @@ struct RedTeamRound5Tests {
             mod probe.types5
             pub protocol Base {
                 associatedtype Element
-                fun first(self) -> Element
+                fun first() -> Element
             }
             pub protocol Derived: Base {
-                fun put(mut self, _ e: Element)
-                fun bad(self, _ x: Zork) -> Self
+                mutating fun put(_ e: Element)
+                fun bad(_ x: Zork) -> Self
             }
             pub fun leak(_ x: Element) -> u64 { 0 }
             pub fun body() -> u64 {
@@ -247,7 +247,7 @@ struct RedTeamRound5Tests {
                 pub fun ping(self) -> u64 { 1 }
             }
             extend P {
-                pub fun get(self) -> u64 { self.x }
+                pub fun get() -> u64 { self.x }
             }
             """
         let messages = Checker.check(try Parser.parse(typeSrc)).diagnostics.filter { $0.code == "unknown-type" }

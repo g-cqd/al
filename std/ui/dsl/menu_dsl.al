@@ -69,7 +69,7 @@ pub struct MenuEntry: Sendable {
     pub let checked: bool
 
     /// Sentinel entry returned on out-of-bounds reads.
-    pub fun empty() -> MenuEntry {
+    pub static fun empty() -> MenuEntry {
         MenuEntry(
             sectionID: 0, actionID: MenuAction.none,
             shortcut: KeyboardShortcut(keyCode: 0, modifiers: KeyModifiers.none),
@@ -78,7 +78,7 @@ pub struct MenuEntry: Sendable {
     }
 
     /// Returns `true` when this entry is an actionable (enabled, non-separator) command.
-    pub fun isActionable(self) -> bool {
+    pub fun isActionable() -> bool {
         if !self.enabled || self.actionID == MenuAction.none { return false }
         switch self.role {
             case .separator { false }
@@ -105,7 +105,7 @@ pub struct CommandMenu: Sendable {
     pub static let window: CommandMenu = CommandMenu(sectionID: 5)
 
     /// Creates a custom top-level `CommandMenu` section with an explicit `sectionID`.
-    pub fun custom(_ sectionID: u32) -> CommandMenu { CommandMenu(sectionID: sectionID) }
+    pub static fun custom(_ sectionID: u32) -> CommandMenu { CommandMenu(sectionID: sectionID) }
 }
 
 /// Pre-allocated zero-allocation flat SoA menu & shortcut registry (`linear struct MenuBar`).
@@ -120,7 +120,7 @@ pub linear struct MenuBar {
         self.capacity >= 16 && self.capacity <= 512
     }
 
-    private fun roleToU32(_ role: MenuRole) -> u32 {
+    private static fun roleToU32(_ role: MenuRole) -> u32 {
         switch role {
             case .standard { 0 }
             case .destructive { 1 }
@@ -130,7 +130,7 @@ pub linear struct MenuBar {
         }
     }
 
-    private fun u32ToRole(_ code: u32) -> MenuRole {
+    private static fun u32ToRole(_ code: u32) -> MenuRole {
         switch code {
             case 1 { .destructive }
             case 2 { .cancel }
@@ -155,12 +155,12 @@ pub linear struct MenuBar {
     }
 
     /// Releases backing SoA storage cleanly (invoked automatically by `Checker+AutoRelease`).
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.header != 0 { unsafe { UnsafeRawBuffer.free(self.header) } }
         if self.entries != 0 { unsafe { UnsafeRawBuffer.free(self.entries) } }
     }
     /// Current number of registered menu entries (`<= capacity <= 512`).
-    pub fun entryCount(self) -> u32 {
+    pub fun entryCount() -> u32 {
         if self.header == 0 { return 0 }
         let raw: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 0) }
         let cap: u64 = self.capacity <= 512 ? (self.capacity as u64) : 512
@@ -168,7 +168,7 @@ pub linear struct MenuBar {
     }
     /// Appends a typed command item to `menu`; returns its entry index or `0xFFFF_FFFF` if full.
     pub fun addItem(
-        self, menu: CommandMenu, actionID: u32, shortcut: KeyboardShortcut,
+        menu: CommandMenu, actionID: u32, shortcut: KeyboardShortcut,
         role: MenuRole = MenuRole.standard, enabled: bool = true, checked: bool = false
     ) -> u32 {
         if self.header == 0 || self.entries == 0 { return 0xFFFF_FFFF }
@@ -187,7 +187,7 @@ pub linear struct MenuBar {
         count
     }
     /// Appends a visual separator into `menu`.
-    pub fun addSeparator(self, menu: CommandMenu) -> u32 {
+    pub fun addSeparator(menu: CommandMenu) -> u32 {
         self.addItem(
             menu: menu, actionID: MenuAction.none,
             shortcut: KeyboardShortcut(keyCode: 0, modifiers: KeyModifiers.none),
@@ -195,7 +195,7 @@ pub linear struct MenuBar {
         )
     }
     /// Reads the `MenuEntry` at `index` (or `MenuEntry.empty()` if out of bounds).
-    pub fun entryAt(self, _ index: u32) -> MenuEntry {
+    pub fun entryAt(_ index: u32) -> MenuEntry {
         if self.entries == 0 || index >= self.entryCount() { return MenuEntry.empty() }
         let base: u64 = (index as u64) * MenuBar.strideWords
         let flags: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 5) }
@@ -211,7 +211,7 @@ pub linear struct MenuBar {
             checked: (flags & 2) != 0
         )
     }
-    private fun updateFlagBit(self, actionID: u32, bit: u32, set: bool) {
+    private fun updateFlagBit(actionID: u32, bit: u32, set: bool) {
         let count: u32 = self.entryCount()
         if self.entries == 0 || count == 0 || count > 512 { return }
         for rawIdx in 0..(count as usize) {
@@ -223,11 +223,11 @@ pub linear struct MenuBar {
         }
     }
     /// Updates the enabled state of every entry registered with `actionID`.
-    pub fun setEnabled(self, actionID: u32, enabled: bool) { self.updateFlagBit(actionID: actionID, bit: 1, set: enabled) }
+    pub fun setEnabled(actionID: u32, enabled: bool) { self.updateFlagBit(actionID: actionID, bit: 1, set: enabled) }
     /// Updates the checkmark state of every entry registered with `actionID`.
-    pub fun setChecked(self, actionID: u32, checked: bool) { self.updateFlagBit(actionID: actionID, bit: 2, set: checked) }
+    pub fun setChecked(actionID: u32, checked: bool) { self.updateFlagBit(actionID: actionID, bit: 2, set: checked) }
     /// Dispatches `(keyCode, modifiers)` against all enabled menu shortcuts; returns `MenuAction.none` if unmatched.
-    pub fun matchShortcut(self, keyCode: u32, modifiers: KeyModifiers) -> u32 {
+    pub fun matchShortcut(keyCode: u32, modifiers: KeyModifiers) -> u32 {
         let count: u32 = self.entryCount()
         if count == 0 || count > 512 { return MenuAction.none }
         for rawIdx in 0..(count as usize) {
@@ -237,12 +237,12 @@ pub linear struct MenuBar {
         MenuAction.none
     }
     /// Decodes AppKit `NSEvent.modifierFlags` and dispatches against all enabled menu shortcuts.
-    pub fun matchAppKitKey(self, keyCode: u32, flags: u32) -> u32 {
+    pub fun matchAppKitKey(keyCode: u32, flags: u32) -> u32 {
         self.matchShortcut(keyCode: keyCode, modifiers: KeyModifiers.fromAppKitFlags(flags))
     }
 
     /// Populates canonical desktop shortcuts (`Quit ⌘Q`, `Close ⌘W`, `Undo ⌘Z`, `Redo ⇧⌘Z`, `Copy ⌘C`, `Paste ⌘V`, `Select All ⌘A`).
-    pub fun populateStandardDesktop(self) {
+    pub fun populateStandardDesktop() {
         let _q: u32 = self.addItem(menu: CommandMenu.app, actionID: MenuAction.quit, shortcut: KeyboardShortcut.quit, role: MenuRole.destructive, enabled: true, checked: false)
         let _w: u32 = self.addItem(menu: CommandMenu.window, actionID: MenuAction.closeWindow, shortcut: KeyboardShortcut.closeWindow, role: MenuRole.standard, enabled: true, checked: false)
         let _u: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.undo, shortcut: KeyboardShortcut.undo, role: MenuRole.standard, enabled: true, checked: false)
@@ -253,7 +253,7 @@ pub linear struct MenuBar {
         let _a: u32 = self.addItem(menu: CommandMenu.edit, actionID: MenuAction.selectAll, shortcut: KeyboardShortcut.selectAll, role: MenuRole.standard, enabled: true, checked: false)
     }
 
-    private fun appendNativeItem(
+    private static fun appendNativeItem(
         _ menu: ObjCObject, title: Str, actionSelector: Str, keyEquiv: Str, shiftCmd: bool = false
     ) {
         if !PlatformKit.isMacOS || menu.isNull() { return }
@@ -269,7 +269,7 @@ pub linear struct MenuBar {
         }
     }
 
-    private fun attachSubmenu(_ mainMenu: ObjCObject, menuCls: ObjCClass, itemCls: ObjCClass, title: Str) -> ObjCObject {
+    private static fun attachSubmenu(_ mainMenu: ObjCObject, menuCls: ObjCClass, itemCls: ObjCClass, title: Str) -> ObjCObject {
         if !PlatformKit.isMacOS { return ObjCObject.null() }
         let holder: ObjCObject = unsafe { itemCls.allocInit() }
         let sub: ObjCObject = unsafe { menuCls.send0("alloc").send1("initWithTitle:", unsafe { ObjCRuntime.nsString(title) }) }
@@ -283,7 +283,7 @@ pub linear struct MenuBar {
 
     /// Installs a native macOS AppKit `NSMenu` main menu bar (`App`, `Edit`, `Window`) onto `NSApp`
     /// using image-verified `ObjCRuntime` lookups (compiled out completely on non-macOS targets).
-    pub fun installAppKitMainMenu(appName: Str) -> bool {
+    pub static fun installAppKitMainMenu(appName: Str) -> bool {
         if !PlatformKit.isMacOS { return false }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let appCls: ObjCClass = ObjCRuntime.lookupClass("NSApplication", image: .appKit)

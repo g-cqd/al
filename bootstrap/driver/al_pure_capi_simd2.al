@@ -7,14 +7,14 @@ mod bootstrap.driver.al_pure_capi_simd2
 
 /// Pure-`al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
 pub struct PureCapiSimd2 {
-    private fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
-    private fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
-    private fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
-    private fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
-    private fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
-    private fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, f) } }
+    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
+    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
+    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
+    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
+    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
+    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, f) } }
 
-    private fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
+    private static fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
         let fnVal: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) }, fty)
         let _lk: u64 = PureCapiSimd2.c2(api[6], fnVal, 8)
         let _sa: u64 = PureCapiSimd2.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
@@ -23,7 +23,7 @@ pub struct PureCapiSimd2 {
         fnVal
     }
 
-    private fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) {
+    private static fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let trapTy: u64 = PureCapiSimd2.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = PureCapiSimd2.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
@@ -41,7 +41,7 @@ pub struct PureCapiSimd2 {
         let _p1: u64 = PureCapiSimd2.c2(api[3], ct[19], okBb)
     }
 
-    private fun initSimd2Constructors(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd2Constructors(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -63,7 +63,7 @@ pub struct PureCapiSimd2 {
         let _rmk: u64 = PureCapiSimd2.c2(api[55], ct[19], mvec)
     }
 
-    private fun initSimd2Mem(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd2Mem(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -103,7 +103,7 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    private fun initSimd2OpsAndCrypto(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd2OpsAndCrypto(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         let v16: u64 = ct[26]
@@ -145,7 +145,7 @@ pub struct PureCapiSimd2 {
         }
     }
 
-    private fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v16: u64 = ct[26]
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -171,7 +171,7 @@ pub struct PureCapiSimd2 {
         let _rmc: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u16Ty, mcI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
     }
 
-    private fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -227,7 +227,7 @@ pub struct PureCapiSimd2 {
     }
 
     /// Initializes all `Simd2<u64>` + AES-128-GCM (`aese`/`aesmc`/`pmull`) helpers into `ct[18]`.
-    pub fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>) {
+    pub static fun initSimd2AndAes(_ api: Span<u64>, _ ct: Span<u64>) {
         PureCapiSimd2.initSimd2Constructors(api, ct)
         PureCapiSimd2.initSimd2Mem(api, ct)
         PureCapiSimd2.initSimd2OpsAndCrypto(api, ct)

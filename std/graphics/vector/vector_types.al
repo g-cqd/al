@@ -115,7 +115,7 @@ pub struct VectorMetrics: Sendable {
     pub let yUp: bool
 
     /// Empty zero-initialized metrics sentinel.
-    pub fun empty() -> VectorMetrics {
+    pub static fun empty() -> VectorMetrics {
         VectorMetrics(
             minX: 0.0, minY: 0.0, maxX: 0.0, maxY: 0.0,
             unitsPerEm: 100.0, advanceWidth: 0.0, baselineY: 0.0, yUp: false
@@ -123,7 +123,7 @@ pub struct VectorMetrics: Sendable {
     }
 
     /// Interpolates two `VectorMetrics` snapshots at `t` (safe for spring overshoot).
-    pub fun lerp(from a: VectorMetrics, to b: VectorMetrics, progress t: f32) -> VectorMetrics {
+    pub static fun lerp(from a: VectorMetrics, to b: VectorMetrics, progress t: f32) -> VectorMetrics {
         let u: f32 = 1.0 - t
         VectorMetrics(
             minX: a.minX * u + b.minX * t, minY: a.minY * u + b.minY * t,
@@ -138,7 +138,7 @@ pub struct VectorMetrics: Sendable {
 /// Deterministic FNV-1a 64-bit hashing helpers for stable cross-frame / `MagicReplace` layer IDs.
 pub struct VectorHash: Sendable {
     /// Computes deterministic 64-bit FNV-1a hash of a static string `name` (layer `idHash`).
-    pub fun str64(_ name: Str) -> u64 {
+    pub static fun str64(_ name: Str) -> u64 {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         for i in 0..256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(name, at: i as u64) }
@@ -149,7 +149,7 @@ pub struct VectorHash: Sendable {
     }
 
     /// Computes deterministic 64-bit FNV-1a hash of a raw byte slice `ptr[offset..offset+length]`.
-    pub fun raw64(_ ptr: u64, offset: u64, length: u64) -> u64
+    pub static fun raw64(_ ptr: u64, offset: u64, length: u64) -> u64
     spec { effects unsafe } {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         if ptr == 0 { return h }

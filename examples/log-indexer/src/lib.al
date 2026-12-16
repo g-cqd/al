@@ -7,7 +7,7 @@ pub struct LogIndexer {
     pub static let maxShards: u32 = 64
 
     /// Counts lines (`1 + newline_count` when non-empty, `0` when empty).
-    pub fun countLines(_ payload: Span<u8>) -> usize
+    pub static fun countLines(_ payload: Span<u8>) -> usize
     spec {
         ensures true
     } {
@@ -17,7 +17,7 @@ pub struct LogIndexer {
     }
 
     /// Computes capped batch size for parallel index shards (`1 <= result <= 64`).
-    pub fun shardCount(_ totalLines: u32) -> u32
+    pub static fun shardCount(_ totalLines: u32) -> u32
     spec {
         ensures result >= 1 && result <= 64
     } {

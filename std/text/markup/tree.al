@@ -42,14 +42,14 @@ pub struct MarkupNodeID: Sendable {
 }
 
 struct MarkupTreeOps {
-    fun resolveNamespace(_ doc: MarkupDocument, nameSlot: u64, parentNS: u8) -> u8 {
+    static fun resolveNamespace(_ doc: MarkupDocument, nameSlot: u64, parentNS: u8) -> u8 {
         if parentNS != MarkupNamespace.html { return parentNS }
         if doc.rangeEqualsLower(nameSlot, "svg") { return MarkupNamespace.svg }
         if doc.rangeEqualsLower(nameSlot, "math") { return MarkupNamespace.mathml }
         MarkupNamespace.html
     }
 
-    fun sameRangeLower(_ doc: MarkupDocument, _ a: u64, _ b: u64, len: u32) -> bool {
+    static fun sameRangeLower(_ doc: MarkupDocument, _ a: u64, _ b: u64, len: u32) -> bool {
         for i in 0..(len as usize) {
             let ca: u8 = doc.rangeByte(a, at: i as u32)
             let cb: u8 = doc.rangeByte(b, at: i as u32)
@@ -85,7 +85,7 @@ pub linear struct MarkupTree {
     ///     tree.nodeCount() >= 4 && tree.namespace(svgNode) == MarkupNamespace.svg
     /// } catch _ { false }
     /// ```
-    pub fun build(from doc: MarkupDocument, isHTML: bool = true) -> MarkupTree {
+    pub static fun build(from doc: MarkupDocument, isHTML: bool = true) -> MarkupTree {
         let req: u64 = (doc.slotCount() as u64) +% 16
         let cap: u64 = req < 32 ? 32 : (req > 1_048_576 ? 1_048_576 : req)
         let nodes: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: cap *% 32) }
@@ -105,66 +105,66 @@ pub linear struct MarkupTree {
     }
 
     /// Releases the arena buffers cleanly.
-    pub fun release(move self) {
+    pub consuming fun release() {
         if self.nodes != 0 { unsafe { UnsafeRawBuffer.free(self.nodes) } }
         if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Returns `true` when the tree arena was allocated successfully.
-    pub fun isValid(self) -> bool { self.nodes != 0 && self.meta != 0 && self.cap > 0 }
+    pub fun isValid() -> bool { self.nodes != 0 && self.meta != 0 && self.cap > 0 }
 
     /// Total number of nodes allocated in the arena (including root `0`).
-    pub fun nodeCount(self) -> u32 {
+    pub fun nodeCount() -> u32 {
         self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32)
     }
 
     /// Root document node index (`0`).
     pub fun root(self) -> u32 { 0 }
 
-    private fun loadWord(self, _ node: u32, field: u64) -> u32 {
+    private fun loadWord(_ node: u32, field: u64) -> u32 {
         if self.nodes == 0 || (node as u64) >= (self.nodeCount() as u64) { return MarkupNodeID.none }
         unsafe { UnsafeRawBuffer.load<u32>(self.nodes, at: (node as u64) *% 8 +% field) }
     }
 
-    private fun storeWord(self, _ node: u32, field: u64, _ val: u32) {
+    private fun storeWord(_ node: u32, field: u64, _ val: u32) {
         if self.nodes == 0 || (node as u64) >= self.cap { return }
         unsafe { UnsafeRawBuffer.store<u32>(self.nodes, at: (node as u64) *% 8 +% field, val) }
     }
 
     /// Returns the `MarkupNodeKind` of `node` (`0` if out of bounds).
-    pub fun kind(self, _ node: u32) -> u8 {
+    pub fun kind(_ node: u32) -> u8 {
         if (node as u64) >= (self.nodeCount() as u64) { return 0 }
         (self.loadWord(node, field: 0) & 0xFF) as u8
     }
 
     /// Returns the `MarkupNamespace` of `node` (`html`, `svg`, or `mathml`).
-    pub fun namespace(self, _ node: u32) -> u8 {
+    pub fun namespace(_ node: u32) -> u8 {
         if (node as u64) >= (self.nodeCount() as u64) { return 0 }
         ((self.loadWord(node, field: 0) >> 8) & 0xFF) as u8
     }
 
     /// Returns the nesting depth of `node` (`0` for root).
-    pub fun depth(self, _ node: u32) -> u32 {
+    pub fun depth(_ node: u32) -> u32 {
         if (node as u64) >= (self.nodeCount() as u64) { return 0 }
         (self.loadWord(node, field: 0) >> 16) & 0xFFFF
     }
 
     /// Returns the `MarkupDocument` tape slot index backing `node`.
-    pub fun tokenSlot(self, _ node: u32) -> u32 { self.loadWord(node, field: 1) }
+    pub fun tokenSlot(_ node: u32) -> u32 { self.loadWord(node, field: 1) }
     /// Returns the parent node index (`MarkupNodeID.none` for root or out of bounds).
-    pub fun parent(self, _ node: u32) -> u32 { self.loadWord(node, field: 2) }
+    pub fun parent(_ node: u32) -> u32 { self.loadWord(node, field: 2) }
     /// Returns the first child node index (`MarkupNodeID.none` if leaf).
-    pub fun firstChild(self, _ node: u32) -> u32 { self.loadWord(node, field: 3) }
+    pub fun firstChild(_ node: u32) -> u32 { self.loadWord(node, field: 3) }
     /// Returns the last child node index (`MarkupNodeID.none` if leaf).
-    pub fun lastChild(self, _ node: u32) -> u32 { self.loadWord(node, field: 4) }
+    pub fun lastChild(_ node: u32) -> u32 { self.loadWord(node, field: 4) }
     /// Returns the next sibling node index (`MarkupNodeID.none` if last child).
-    pub fun nextSibling(self, _ node: u32) -> u32 { self.loadWord(node, field: 5) }
+    pub fun nextSibling(_ node: u32) -> u32 { self.loadWord(node, field: 5) }
     /// Returns the previous sibling node index (`MarkupNodeID.none` if first child).
-    pub fun prevSibling(self, _ node: u32) -> u32 { self.loadWord(node, field: 6) }
+    pub fun prevSibling(_ node: u32) -> u32 { self.loadWord(node, field: 6) }
 
     /// Iterative stack-free preorder successor of `node` strictly inside subtree `within`.
     /// Returns `MarkupNodeID.none` when traversal of `within` completes.
-    pub fun nextPreorder(self, after node: u32, within root: u32) -> u32 {
+    pub fun nextPreorder(after node: u32, within root: u32) -> u32 {
         if (node as u64) >= (self.nodeCount() as u64) { return MarkupNodeID.none }
         let fc: u32 = self.firstChild(node)
         if fc != MarkupNodeID.none { return fc }
@@ -181,7 +181,7 @@ pub linear struct MarkupTree {
     }
 
     /// Iterative stack-free next node skipping the entire subtree rooted at `node`.
-    pub fun nextAfterSubtree(self, skipping node: u32, within root: u32) -> u32 {
+    pub fun nextAfterSubtree(skipping node: u32, within root: u32) -> u32 {
         if (node as u64) >= (self.nodeCount() as u64) || node == root { return MarkupNodeID.none }
         var cur: u32 = node
         for _ in 0..512 {
@@ -195,7 +195,7 @@ pub linear struct MarkupTree {
     }
 
     /// Finds the first element node in document order matching lowercase `tagLower` (`MarkupNodeID.none` if absent).
-    pub fun findFirstElement(self, _ doc: MarkupDocument, tagLower: Str) -> u32 {
+    pub fun findFirstElement(_ doc: MarkupDocument, tagLower: Str) -> u32 {
         var cur: u32 = self.firstChild(0)
         for _ in 0..1_048_576 {
             if cur == MarkupNodeID.none { break }
@@ -208,7 +208,7 @@ pub linear struct MarkupTree {
         MarkupNodeID.none
     }
 
-    private fun allocNode(self, kind: u8, ns: u8, depth: u32, tokenSlot: u32) -> u32 {
+    private fun allocNode(kind: u8, ns: u8, depth: u32, tokenSlot: u32) -> u32 {
         if self.meta == 0 || self.nodes == 0 { return MarkupNodeID.none }
         let idx: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
         if idx >= self.cap { return MarkupNodeID.none }
@@ -226,7 +226,7 @@ pub linear struct MarkupTree {
         n
     }
 
-    private fun appendChild(self, parent: u32, child: u32) {
+    private fun appendChild(parent: u32, child: u32) {
         if parent == MarkupNodeID.none || child == MarkupNodeID.none { return }
         let last: u32 = self.lastChild(parent)
         self.storeWord(child, field: 2, parent)
@@ -239,7 +239,7 @@ pub linear struct MarkupTree {
         self.storeWord(parent, field: 4, child)
     }
 
-    private fun unwindToMatch(self, _ doc: MarkupDocument, curParent: u32, closeSlot: u64) -> u32 {
+    private fun unwindToMatch(_ doc: MarkupDocument, curParent: u32, closeSlot: u64) -> u32 {
         var p: u32 = curParent
         for _ in 0..256 {
             if p == 0 || p == MarkupNodeID.none { return curParent }
@@ -255,7 +255,7 @@ pub linear struct MarkupTree {
     }
 
     private fun stepStartElement(
-        self, _ doc: MarkupDocument, tok: u32, curParent: u32, pDepth: u32, pNS: u8, isHTML: bool
+        _ doc: MarkupDocument, tok: u32, curParent: u32, pDepth: u32, pNS: u8, isHTML: bool
     ) -> u32 {
         let nameSlot: u64 = doc.elementNameSlot(tok)
         let ns: u8 = MarkupTreeOps.resolveNamespace(doc, nameSlot: nameSlot, parentNS: pNS)
@@ -267,7 +267,7 @@ pub linear struct MarkupTree {
         (!isVoid && nd != MarkupNodeID.none && pDepth < 255) ? nd : curParent
     }
 
-    private fun stepToken(self, _ doc: MarkupDocument, tok: u32, curParent: u32, isHTML: bool) -> u32 {
+    private fun stepToken(_ doc: MarkupDocument, tok: u32, curParent: u32, isHTML: bool) -> u32 {
         let tag: u8 = TapeSlot.tag(doc.slot(tok))
         let pDepth: u32 = self.depth(curParent)
         let pNS: u8 = self.namespace(curParent)
@@ -290,7 +290,7 @@ pub linear struct MarkupTree {
         curParent
     }
 
-    private fun populate(self, from doc: MarkupDocument, isHTML: bool) {
+    private fun populate(from doc: MarkupDocument, isHTML: bool) {
         let total: u32 = doc.slotCount()
         var tok: u32 = 0
         var curParent: u32 = 0

@@ -8,7 +8,7 @@ use al.std.graphics.font.font_scratch
 /// Adaptive quadratic Bézier contour flattener writing pixel-space edges into `GlyphRasterScratch`.
 pub struct ContourFlattener: Sendable {
     /// Appends a single non-horizontal pixel-space line segment into `scratch`.
-    pub fun pushEdge(_ scratch: GlyphRasterScratch, count: u32, x0: f32, y0: f32, x1: f32, y1: f32) -> u32
+    pub static fun pushEdge(_ scratch: GlyphRasterScratch, count: u32, x0: f32, y0: f32, x1: f32, y1: f32) -> u32
     spec { effects unsafe } {
         if count >= scratch.maxEdges || y0 == y1 { return count }
         let base: u64 = (count as u64) * 4
@@ -21,7 +21,7 @@ pub struct ContourFlattener: Sendable {
     }
 
     /// Flattens quadratic Bézier `(p0 -> ctrl -> p1)` adaptively into line segments.
-    pub fun flattenQuad(
+    pub static fun flattenQuad(
         _ scratch: GlyphRasterScratch, edgeCount: u32,
         p0x: f32, p0y: f32, cx: f32, cy: f32, p1x: f32, p1y: f32
     ) -> u32
@@ -44,12 +44,12 @@ pub struct ContourFlattener: Sendable {
         count
     }
 
-    private fun validContourRange(_ first: u32, _ last: u32, _ maxPoints: u32) -> bool {
+    private static fun validContourRange(_ first: u32, _ last: u32, _ maxPoints: u32) -> bool {
         last > first && last < maxPoints
     }
 
     /// Emits flattened pixel-space edges for one simple TrueType contour `[first..=last]`.
-    pub fun emitContour(
+    pub static fun emitContour(
         _ scratch: GlyphRasterScratch, edgeCount: u32, first: u32, last: u32,
         scale: f32, ox: f32, oy: f32
     ) -> u32

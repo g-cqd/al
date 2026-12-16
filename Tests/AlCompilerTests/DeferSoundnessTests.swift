@@ -41,7 +41,7 @@ struct DeferSoundnessTests {
 private enum DeferSoundnessSources {
     static let badSpecParam: String = """
         mod test.rt10_12_bad_param
-        pub fun badSpec(_ flag: bool, mut x: u64) -> u64 spec {
+        pub fun badSpec(_ flag: bool, x: inout u64) -> u64 spec {
             ensures x == 99
         } {
             defer {
@@ -59,7 +59,7 @@ private enum DeferSoundnessSources {
         mod test.rt10_12_bad_self
         pub struct Box {
             pub var v: u64
-            pub fun badSelf(mut self, _ flag: bool) -> u64 spec {
+            pub mutating fun badSelf(_ flag: bool) -> u64 spec {
                 ensures self.v == 99
             } {
                 defer {
@@ -79,7 +79,7 @@ private enum DeferSoundnessSources {
 
         pub fun apply(_ x: i32, _ f: (i32) -> i32) -> i32 { f(x) }
 
-        pub fun exactSpec(_ flag: bool, mut x: u64) -> u64 spec {
+        pub fun exactSpec(_ flag: bool, x: inout u64) -> u64 spec {
             ensures (flag ? x == 1 : x == 99)
         } {
             defer {
@@ -102,7 +102,7 @@ private enum DeferSoundnessSources {
             buf[0] as i32
         }
 
-        pub fun closureInsideDefer(mut out: i32) -> i32 {
+        pub fun closureInsideDefer(out: inout i32) -> i32 {
             defer { out = apply(20, { n in return n +% 1 }) }
             1
         }
@@ -110,13 +110,13 @@ private enum DeferSoundnessSources {
         suite "RT-10-12 soundness, heap span & closure in defer" {
             test "exactSpec, heapWithDeferReturn, and closureInsideDefer all execute cleanly" {
                 var a: u64 = 0
-                let _r1: u64 = exactSpec(true, mut a)
+                let _r1: u64 = exactSpec(true, inout a)
                 var b: u64 = 0
-                let _r2: u64 = exactSpec(false, mut b)
+                let _r2: u64 = exactSpec(false, inout b)
                 let h1: i32 = heapWithDeferReturn(true)
                 let h2: i32 = heapWithDeferReturn(false)
                 var cOut: i32 = 0
-                let cRet: i32 = closureInsideDefer(mut cOut)
+                let cRet: i32 = closureInsideDefer(inout cOut)
                 a == 1 && b == 99 && h1 == 42 && h2 == 42 && cRet == 1 && cOut == 21
             }
         }

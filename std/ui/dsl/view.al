@@ -12,11 +12,11 @@ use al.std.ui.core.arena
 
 /// Internal extent, alignment, and live-store helpers for `View`.
 struct ViewUtil {
-    fun sanitizeExtent(_ v: f32) -> f32 {
+    static fun sanitizeExtent(_ v: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
     }
 
-    fun alignmentCode(_ alignment: Alignment) -> u32 {
+    static fun alignmentCode(_ alignment: Alignment) -> u32 {
         switch alignment {
             case .leading { 0 }
             case .center { 1 }
@@ -25,7 +25,7 @@ struct ViewUtil {
         }
     }
 
-    fun isLive(_ index: u32, _ generation: u32, _ header: u64) -> bool
+    static fun isLive(_ index: u32, _ generation: u32, _ header: u64) -> bool
     spec { effects unsafe } {
         if header == 0 || index == 0xFFFF_FFFF { return false }
         let gen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
@@ -33,19 +33,19 @@ struct ViewUtil {
         generation == gen && index < count
     }
 
-    fun putF32(_ idx: u32, _ gen: u32, _ col: u64, _ val: f32)
+    static fun putF32(_ idx: u32, _ gen: u32, _ col: u64, _ val: f32)
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
         if ViewUtil.isLive(idx, gen, h) { UISceneStore.storeF32(h, idx, col, val) }
     }
 
-    fun putU32(_ idx: u32, _ gen: u32, _ col: u64, _ val: u32)
+    static fun putU32(_ idx: u32, _ gen: u32, _ col: u64, _ val: u32)
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
         if ViewUtil.isLive(idx, gen, h) { UISceneStore.storeU32(h, idx, col, val) }
     }
 
-    fun setFlag(_ idx: u32, _ gen: u32, bit: u32, enabled: bool)
+    static fun setFlag(_ idx: u32, _ gen: u32, bit: u32, enabled: bool)
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
         if ViewUtil.isLive(idx, gen, h) {
@@ -55,7 +55,7 @@ struct ViewUtil {
         }
     }
 
-    fun matchHit(_ idx: u32, _ gen: u32, slot: u64, isU32: bool) -> bool
+    static fun matchHit(_ idx: u32, _ gen: u32, slot: u64, isU32: bool) -> bool
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
         if !ViewUtil.isLive(idx, gen, h) { return false }
@@ -74,13 +74,13 @@ pub struct View: Sendable {
     /// Monotonic arena generation token used to reject stale handles.
     pub let generation: u32
 
-    private fun setFlag(self, bit: u32, enabled: bool) -> View {
+    private fun setFlag(bit: u32, enabled: bool) -> View {
         unsafe { ViewUtil.setFlag(self.index, self.generation, bit: bit, enabled: enabled) }
         self
     }
 
     /// Uniform padding on all four sides: `.padding(16.0)`.
-    pub fun padding(self, _ all: f32) -> View {
+    pub fun padding(_ all: f32) -> View {
         let p: f32 = ViewUtil.sanitizeExtent(all)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padH, p) }
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padV, p) }
@@ -88,7 +88,7 @@ pub struct View: Sendable {
     }
 
     /// Axis-specific padding: `.padding(.horizontal, 12.0)` or `.padding(.vertical, 8.0)`.
-    pub fun padding(self, _ edges: EdgeSet, _ length: f32) -> View {
+    pub fun padding(_ edges: EdgeSet, _ length: f32) -> View {
         let p: f32 = ViewUtil.sanitizeExtent(length)
         let setH: bool = switch edges {
             case .vertical { false }
@@ -104,14 +104,14 @@ pub struct View: Sendable {
     }
 
     /// Explicit horizontal and vertical padding: `.padding(horizontal: 12.0, vertical: 8.0)`.
-    pub fun padding(self, horizontal: f32 = 0.0, vertical: f32 = 0.0) -> View {
+    pub fun padding(horizontal: f32 = 0.0, vertical: f32 = 0.0) -> View {
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padH, ViewUtil.sanitizeExtent(horizontal)) }
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padV, ViewUtil.sanitizeExtent(vertical)) }
         self
     }
 
     /// Fixed width and/or height in points (`< 0.0` leaves that axis content-sized).
-    pub fun frame(self, width: f32 = -1.0, height: f32 = -1.0) -> View {
+    pub fun frame(width: f32 = -1.0, height: f32 = -1.0) -> View {
         if FloatMath.isFinite(width) && width >= 0.0 {
             unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.fixedWidth, ViewUtil.sanitizeExtent(width)) }
         }
@@ -122,20 +122,20 @@ pub struct View: Sendable {
     }
 
     /// Main-axis flexible weight inside `VStack`/`HStack` (e.g., `.flex(1.0)` or `.flex(2.0)`).
-    pub fun flex(self, _ weight: f32) -> View {
+    pub fun flex(_ weight: f32) -> View {
         let w: f32 = FloatMath.clamp(FloatMath.sanitize(weight, fallback: 0.0), lower: 0.0, upper: 1024.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.flexWeight, w) }
         self
     }
 
     /// Cross-axis / text alignment (`.leading`, `.center`, `.trailing`, `.fill`).
-    pub fun alignment(self, _ align: Alignment) -> View {
+    pub fun alignment(_ align: Alignment) -> View {
         unsafe { ViewUtil.putU32(self.index, self.generation, UIColumn.alignment, ViewUtil.alignmentCode(align)) }
         self
     }
 
     /// Solid RGBA8 background fill with optional continuous squircle `cornerRadius`.
-    pub fun background(self, _ rgba: u32, cornerRadius: f32 = 0.0) -> View {
+    pub fun background(_ rgba: u32, cornerRadius: f32 = 0.0) -> View {
         unsafe { ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor, rgba) }
         if cornerRadius > 0.0 {
             unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(cornerRadius)) }
@@ -144,7 +144,7 @@ pub struct View: Sendable {
     }
 
     /// Vertical linear RGBA8 gradient background with optional `cornerRadius`.
-    pub fun gradientBackground(self, top: u32, bottom: u32, cornerRadius: f32 = 0.0) -> View {
+    pub fun gradientBackground(top: u32, bottom: u32, cornerRadius: f32 = 0.0) -> View {
         unsafe { ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor, top) }
         unsafe { ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundBottom, bottom) }
         if cornerRadius > 0.0 {
@@ -154,47 +154,47 @@ pub struct View: Sendable {
     }
 
     /// Foreground RGBA8 text tint color.
-    pub fun foregroundColor(self, _ rgba: u32) -> View {
+    pub fun foregroundColor(_ rgba: u32) -> View {
         unsafe { ViewUtil.putU32(self.index, self.generation, UIColumn.foregroundColor, rgba) }
         self
     }
 
     /// Text scale multiplier (`0.5..32.0`) for bitmap glyphs.
-    pub fun fontScale(self, _ scale: f32) -> View {
+    pub fun fontScale(_ scale: f32) -> View {
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 32.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale, s) }
         self.setFlag(bit: 8, enabled: false)
     }
 
     /// Exact typographic point size (`6.0..180.0` pt) for TrueType vector font rendering.
-    pub fun font(self, size: f32) -> View {
+    pub fun font(size: f32) -> View {
         let pt: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 6.0, upper: 180.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale, pt) }
         self.setFlag(bit: 8, enabled: true)
     }
 
     /// Letter-spacing / tracking in points (`-4.0..20.0`, like SwiftUI `.tracking(_:)`).
-    pub fun tracking(self, _ points: f32) -> View {
+    pub fun tracking(_ points: f32) -> View {
         let tr: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -4.0, upper: 20.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.tracking, tr) }
         self
     }
 
     /// Extra line spacing in points (`0.0..64.0`, like SwiftUI `.lineSpacing(_:)`).
-    pub fun lineSpacing(self, _ points: f32) -> View {
+    pub fun lineSpacing(_ points: f32) -> View {
         let ls: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: 0.0, upper: 64.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.lineSpacing, ls) }
         self
     }
 
     /// Continuous corner radius in points.
-    pub fun cornerRadius(self, _ radius: f32) -> View {
+    pub fun cornerRadius(_ radius: f32) -> View {
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(radius)) }
         self
     }
 
     /// Selects corner SDF curve (`CornerCurve.appleContinuous()`, `.circular()`, `.superellipse(n)`, `.chamfer()`).
-    pub fun cornerCurve(self, _ curve: CornerCurve) -> View {
+    pub fun cornerCurve(_ curve: CornerCurve) -> View {
         let expn: f32 = FloatMath.clamp(FloatMath.sanitize(curve.exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.cornerExponent, expn) }
         let _a: View = self.setFlag(bit: 256, enabled: curve.mode == 1)
@@ -202,68 +202,68 @@ pub struct View: Sendable {
     }
 
     /// Uses Apple's exact `CALayerCornerCurveContinuous` curve (default for rounded backgrounds & borders).
-    pub fun continuousCorners(self) -> View { self.cornerCurve(CornerCurve.appleContinuous()) }
+    pub fun continuousCorners() -> View { self.cornerCurve(CornerCurve.appleContinuous()) }
     /// Uses Apple `RoundedCornerStyle.circular` quarter-circle L2 SDF.
-    pub fun circularCorners(self) -> View { self.cornerCurve(CornerCurve.circular()) }
+    pub fun circularCorners() -> View { self.cornerCurve(CornerCurve.circular()) }
     /// Uses classic Lp superellipse SDF with custom `exponent` (`1.0`=chamfer, `2.0`=circle, `4.0`=squircle).
-    pub fun superellipseCorners(self, _ exponent: f32 = 4.0) -> View {
+    pub fun superellipseCorners(_ exponent: f32 = 4.0) -> View {
         self.cornerCurve(CornerCurve.superellipse(exponent))
     }
 
     /// Marks this view's corner radius as concentric (`R_inner = max(minRadius, R_outer - inset)`),
     /// propagated during layout across enclosing ancestors and underlying `ZStack` layers.
-    pub fun concentric(self, minRadius: f32 = 0.0) -> View {
+    pub fun concentric(minRadius: f32 = 0.0) -> View {
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius, ViewUtil.sanitizeExtent(minRadius)) }
         self.setFlag(bit: 32, enabled: true)
     }
 
     /// Crisp analytical SDF border stroke (`rgba`, `width` in points).
-    pub fun border(self, _ rgba: u32, width: f32 = 1.0) -> View {
+    pub fun border(_ rgba: u32, width: f32 = 1.0) -> View {
         unsafe { ViewUtil.putU32(self.index, self.generation, UIColumn.borderColor, rgba) }
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.borderWidth, ViewUtil.sanitizeExtent(width)) }
         self
     }
 
     /// Soft analytical SDF drop shadow (`radius` blur in points).
-    pub fun shadow(self, radius: f32 = 12.0) -> View {
+    pub fun shadow(radius: f32 = 12.0) -> View {
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.shadowBlur, ViewUtil.sanitizeExtent(radius)) }
         self
     }
 
     /// Clips descendants and hit-testing strictly to this view's laid-out bounds.
-    pub fun clipped(self, _ enabled: bool = true) -> View { self.setFlag(bit: 1, enabled: enabled) }
+    pub fun clipped(_ enabled: bool = true) -> View { self.setFlag(bit: 1, enabled: enabled) }
     /// Disables pointer hit-testing for this view.
-    pub fun disabled(self, _ isDisabled: bool = true) -> View { self.setFlag(bit: 2, enabled: isDisabled) }
+    pub fun disabled(_ isDisabled: bool = true) -> View { self.setFlag(bit: 2, enabled: isDisabled) }
     /// Hides this view from layout, painting, and hit-testing.
-    pub fun hidden(self, _ isHidden: bool = true) -> View { self.setFlag(bit: 16, enabled: isHidden) }
+    pub fun hidden(_ isHidden: bool = true) -> View { self.setFlag(bit: 16, enabled: isHidden) }
     /// Enables greedy word-wrapping and `\n` line breaks for `Text` labels (`CoreText` parity).
-    pub fun multiline(self, _ enabled: bool = true) -> View { self.setFlag(bit: 128, enabled: enabled) }
+    pub fun multiline(_ enabled: bool = true) -> View { self.setFlag(bit: 128, enabled: enabled) }
     /// Draws an analytical crisp underline rule below `Text` baselines (GPUI `Underline` parity).
-    pub fun underline(self, _ enabled: bool = true) -> View { self.setFlag(bit: 64, enabled: enabled) }
+    pub fun underline(_ enabled: bool = true) -> View { self.setFlag(bit: 64, enabled: enabled) }
 
     /// Hierarchical opacity multiplier in `[0.0, 1.0]` (multiplies with ancestor opacity, like SwiftUI).
-    pub fun opacity(self, _ alpha: f32) -> View {
+    pub fun opacity(_ alpha: f32) -> View {
         let a: f32 = FloatMath.clamp(FloatMath.sanitize(alpha, fallback: 1.0), lower: 0.0, upper: 1.0)
         unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.opacity, a) }
         self
     }
 
     /// Returns `true` when this interactive view currently holds keyboard focus.
-    pub fun isFocused(self) -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 35, isU32: true) } }
+    pub fun isFocused() -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 35, isU32: true) } }
     /// Returns `true` when this button/interactive view is currently hovered by the pointer.
-    pub fun isHovered(self) -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 10, isU32: false) } }
+    pub fun isHovered() -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 10, isU32: false) } }
     /// Returns `true` when this button/interactive view is currently pressed by the pointer.
-    pub fun isPressed(self) -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 11, isU32: false) } }
+    pub fun isPressed() -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 11, isU32: false) } }
 
     /// Applies hover and press background tints automatically for interactive controls.
-    pub fun interactiveBackground(self, base: u32, hover: u32, press: u32, cornerRadius: f32 = 0.0) -> View {
+    pub fun interactiveBackground(base: u32, hover: u32, press: u32, cornerRadius: f32 = 0.0) -> View {
         let col: u32 = self.isPressed() ? press : (self.isHovered() ? hover : base)
         self.background(col, cornerRadius: cornerRadius)
     }
 
     /// Applies a Sunset / AemiFX component material style (`UltraThin..UltraThick`, `ClearGlass`, `LiquidGlass`,
     /// `Frosted`, `Acrylic`) with crisp specular rim border and Apple continuous corners.
-    pub fun material(self, _ style: SurfaceMaterial, cornerRadius: f32 = 14.0) -> View {
+    pub fun material(_ style: SurfaceMaterial, cornerRadius: f32 = 14.0) -> View {
         self.background(style.tintRGBA, cornerRadius: cornerRadius)
             .continuousCorners()
             .border(style.borderRGBA, width: style.rimLightStrength > 0.25 ? 1.25 : 1.0)

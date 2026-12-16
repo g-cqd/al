@@ -28,7 +28,7 @@ pub struct SmoothScrollAxis {
     var ignoreMomentum: bool
 
     /// Creates a settled scroll axis at `initial` points with optional SwiftUI `ScrollConfig`.
-    pub fun initial(_ offset: f32 = 0.0, config: ScrollConfig = ScrollConfig.standard()) -> SmoothScrollAxis {
+    pub static fun initial(_ offset: f32 = 0.0, config: ScrollConfig = ScrollConfig.standard()) -> SmoothScrollAxis {
         let p: f32 = FloatMath.max(FloatMath.sanitize(offset, fallback: 0.0), 0.0)
         SmoothScrollAxis(
             position: p, velocity: 0.0, config: config, rawOverscroll: 0.0, mode: 0,
@@ -38,10 +38,10 @@ pub struct SmoothScrollAxis {
     }
 
     /// Returns `true` while momentum coasting, elastic spring-back, or animated glide needs refresh-rate ticks.
-    pub fun isAnimating(self) -> bool { self.mode != 0 }
+    pub fun isAnimating() -> bool { self.mode != 0 }
 
     /// Immediately jumps to `offset` (used while dragging a scrollbar/minimap 1:1 or resetting on content change).
-    pub fun jumpImmediate(mut self, to offset: f32, maxScroll: f32) {
+    pub mutating fun jumpImmediate(to offset: f32, maxScroll: f32) {
         let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(offset, fallback: 0.0), lower: 0.0, upper: FloatMath.max(maxScroll, 0.0))
         self.position = clamped
         self.velocity = 0.0
@@ -52,14 +52,14 @@ pub struct SmoothScrollAxis {
     }
 
     /// Smoothly glides to `offset` via critically-damped analytical spring (e.g. clicking a Unicode minimap block).
-    pub fun animateTo(mut self, target offset: f32, maxScroll: f32) {
+    pub mutating fun animateTo(target offset: f32, maxScroll: f32) {
         self.targetPos = FloatMath.clamp(FloatMath.sanitize(offset, fallback: 0.0), lower: 0.0, upper: FloatMath.max(maxScroll, 0.0))
         self.rawOverscroll = 0.0
         self.ignoreMomentum = false
         self.mode = 3
     }
 
-    private fun beginElasticSnapBack(mut self, edge: f32, carryVelocity: f32) {
+    private mutating fun beginElasticSnapBack(edge: f32, carryVelocity: f32) {
         self.targetPos = edge
         self.velocity = FloatMath.clamp(carryVelocity, lower: -1800.0, upper: 1800.0)
         self.rawOverscroll = 0.0
@@ -67,7 +67,7 @@ pub struct SmoothScrollAxis {
         self.mode = 2
     }
 
-    private fun applyDirectDragDelta(mut self, delta: f32, hi: f32, viewportExtent: f32) {
+    private mutating fun applyDirectDragDelta(delta: f32, hi: f32, viewportExtent: f32) {
         let canBounce: bool = self.config.allowsBounce(maxScroll: hi)
         if self.rawOverscroll != 0.0 {
             let edge: f32 = self.rawOverscroll < 0.0 ? 0.0 as f32 : hi
@@ -95,7 +95,7 @@ pub struct SmoothScrollAxis {
         self.position = edge + ScrollMetrics.rubberBand(overscroll: self.rawOverscroll, dimension: viewportExtent)
     }
 
-    private fun finishDragOrSnap(mut self, hi: f32, viewportExtent: f32, carryVelocity: f32) {
+    private mutating fun finishDragOrSnap(hi: f32, viewportExtent: f32, carryVelocity: f32) {
         if self.position < 0.0 || self.position > hi {
             let edge: f32 = self.position < 0.0 ? 0.0 as f32 : hi
             self.beginElasticSnapBack(edge: edge, carryVelocity: 0.0)
@@ -110,7 +110,7 @@ pub struct SmoothScrollAxis {
     }
 
     /// Directly drags content by `delta` points (pointer/touch drag) — scrolls 1:1 immediately whenever scroll is possible!
-    pub fun dragBy(mut self, delta: f32, dt: f32, maxScroll: f32, viewportExtent: f32) {
+    pub mutating fun dragBy(delta: f32, dt: f32, maxScroll: f32, viewportExtent: f32) {
         if self.config.scrollDisabled { return }
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         self.mode = 0
@@ -121,7 +121,7 @@ pub struct SmoothScrollAxis {
     }
 
     /// Ends a direct pointer/touch drag gesture, triggering Cates momentum, target snap, or elastic spring-back.
-    pub fun endDrag(mut self, maxScroll: f32, viewportExtent: f32) {
+    pub mutating fun endDrag(maxScroll: f32, viewportExtent: f32) {
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         if self.position < 0.0 || self.position > hi {
             self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: 0.0)
@@ -139,7 +139,7 @@ pub struct SmoothScrollAxis {
         }
     }
 
-    private fun handleTrackpadTouch(mut self, delta: f32, phase: u32, hi: f32, viewportExtent: f32, dtEv: f32) {
+    private mutating fun handleTrackpadTouch(delta: f32, phase: u32, hi: f32, viewportExtent: f32, dtEv: f32) {
         if (phase & 24) != 0 {
             self.finishDragOrSnap(hi: hi, viewportExtent: viewportExtent, carryVelocity: self.velocity)
             return
@@ -151,7 +151,7 @@ pub struct SmoothScrollAxis {
         self.applyDirectDragDelta(delta: delta, hi: hi, viewportExtent: viewportExtent)
     }
 
-    private fun handleTrackpadMomentum(mut self, delta: f32, mPhase: u32, hi: f32, dtEv: f32) {
+    private mutating fun handleTrackpadMomentum(delta: f32, mPhase: u32, hi: f32, dtEv: f32) {
         if (mPhase & 24) != 0 {
             self.ignoreMomentum = false
             return
@@ -183,7 +183,7 @@ pub struct SmoothScrollAxis {
         }
     }
 
-    private fun applyDiscreteWheel(mut self, deltaLines: f32, dtEv: f32, hi: f32, viewportExtent: f32) {
+    private mutating fun applyDiscreteWheel(deltaLines: f32, dtEv: f32, hi: f32, viewportExtent: f32) {
         let impulseDist: f32 = deltaLines * 36.0 * ScrollMetrics.wheelAcceleration(interNotchSeconds: dtEv)
         let curV: f32 = self.mode == 1 ? ScrollMetrics.catesVelocity(velocity: self.coastV0, elapsed: self.coastElapsed) : 0.0
         let sameDir: bool = (curV >= 0.0 && impulseDist >= 0.0) || (curV <= 0.0 && impulseDist <= 0.0)
@@ -202,8 +202,8 @@ pub struct SmoothScrollAxis {
     }
 
     /// Feeds an AppKit `EventKind.scroll` event (trackpad OR discrete mouse wheel) into this scroll axis.
-    pub fun onScrollEvent(
-        mut self, deltaY: f32, precise: bool, phase: u32, momentumPhase: u32,
+    pub mutating fun onScrollEvent(
+        deltaY: f32, precise: bool, phase: u32, momentumPhase: u32,
         nowSeconds: f64, maxScroll: f32, viewportExtent: f32
     ) {
         if self.config.scrollDisabled { return }
@@ -224,7 +224,7 @@ pub struct SmoothScrollAxis {
         }
     }
 
-    private fun tickCatesCoast(mut self, safeDt: f32, hi: f32) {
+    private mutating fun tickCatesCoast(safeDt: f32, hi: f32) {
         self.coastElapsed = self.coastElapsed + safeDt
         let tDur: f32 = ScrollMetrics.catesDuration(velocity: self.coastV0)
         let nextP: f32 = self.coastStartPos + ScrollMetrics.catesDisplacement(velocity: self.coastV0, elapsed: self.coastElapsed)
@@ -242,7 +242,7 @@ pub struct SmoothScrollAxis {
         }
     }
 
-    private fun tickSpring(mut self, safeDt: f32, hi: f32) {
+    private mutating fun tickSpring(safeDt: f32, hi: f32) {
         let tgt: f32 = FloatMath.clamp(self.targetPos, lower: 0.0, upper: hi)
         let params: SpringParameters = SpringParameters.response(self.mode == 2 ? 0.34 : 0.30, dampingFraction: 1.0)
         let ev: Point2D = SpringSolver.evaluate(params, displacement: self.position - tgt, velocity: self.velocity, elapsed: safeDt)
@@ -257,7 +257,7 @@ pub struct SmoothScrollAxis {
     }
 
     /// Advances scroll momentum / elastic bounce-back / target glide by exact display frame `dt` seconds.
-    pub fun tick(mut self, dt: f32, maxScroll: f32, viewportExtent: f32) -> bool {
+    pub mutating fun tick(dt: f32, maxScroll: f32, viewportExtent: f32) -> bool {
         if self.mode == 0 { return false }
         let safeDt: f32 = FloatMath.clamp(FloatMath.sanitize(dt, fallback: 0.00833), lower: 0.001, upper: 0.05)
         let hi: f32 = FloatMath.max(maxScroll, 0.0)

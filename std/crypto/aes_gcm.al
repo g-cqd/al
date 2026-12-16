@@ -7,7 +7,7 @@ use al.std.crypto.constant_time
 
 /// Hardware-accelerated constant-time NIST FIPS 197 AES-128 & SP 800-38D AES-128-GCM (`proven`).
 pub struct AES128GCM: Sendable {
-    private fun rcon(_ round: usize) -> u8
+    private static fun rcon(_ round: usize) -> u8
     spec {
         effects constant_time, no_alloc, no_recursion
         requires round < 10
@@ -19,7 +19,7 @@ pub struct AES128GCM: Sendable {
     }
 
     /// Expands a 16-byte AES-128 key into 176 bytes (11 round keys) using zero-table `aese` S-box.
-    pub fun expandKey(_ key16: Span<u8>, mut rk176: Span<u8>)
+    pub static fun expandKey(_ key16: Span<u8>, rk176: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires key16.count >= 16 && rk176.count >= 176
@@ -37,7 +37,7 @@ pub struct AES128GCM: Sendable {
             let b3: u8 = rk176[prev + 15]
             let diag: Simd16<u8> = Simd16<u8>.make(b1, 0, 0, 0, 0, b2, 0, 0, 0, 0, b3, 0, 0, 0, 0, b0)
             let subbed: Simd16<u8> = diag.aese(zero)
-            subbed.store(mut tmp, at: 0)
+            subbed.store(inout tmp, at: 0)
             rk176[dst + 0] = rk176[prev + 0] ^ tmp[0] ^ AES128GCM.rcon(round)
             rk176[dst + 1] = rk176[prev + 1] ^ tmp[1]
             rk176[dst + 2] = rk176[prev + 2] ^ tmp[2]
@@ -46,11 +46,11 @@ pub struct AES128GCM: Sendable {
                 rk176[dst + j] = rk176[prev + j] ^ rk176[dst + j - 4]
             }
         }
-        ConstantTime.wipe(mut tmp)
+        ConstantTime.wipe(inout tmp)
     }
 
     /// Encrypts one 16-byte block under 11 expanded AES-128 round keys via ARMv8.2-A `aese`/`aesmc`.
-    pub fun encryptBlock(_ rk176: Span<u8>, _ in16: Span<u8>, mut out16: Span<u8>)
+    pub static fun encryptBlock(_ rk176: Span<u8>, _ in16: Span<u8>, out16: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires rk176.count >= 176 && in16.count >= 16 && out16.count >= 16
@@ -66,10 +66,10 @@ pub struct AES128GCM: Sendable {
         s = s.aese(Simd16<u8>.load(rk176, at: 112)).aesmc()
         s = s.aese(Simd16<u8>.load(rk176, at: 128)).aesmc()
         s = s.aese(Simd16<u8>.load(rk176, at: 144)).xor(Simd16<u8>.load(rk176, at: 160))
-        s.store(mut out16, at: 0)
+        s.store(inout out16, at: 0)
     }
 
-    private fun loadBE64(_ b: Span<u8>, at off: usize) -> u64
+    private static fun loadBE64(_ b: Span<u8>, at off: usize) -> u64
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000 && off + 8 <= b.count
@@ -79,7 +79,7 @@ pub struct AES128GCM: Sendable {
         hi | lo
     }
 
-    private fun storeBE64(mut out: Span<u8>, at off: usize, _ v: u64)
+    private static fun storeBE64(out: inout Span<u8>, at off: usize, _ v: u64)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000 && off + 8 <= out.count
@@ -89,7 +89,7 @@ pub struct AES128GCM: Sendable {
 
     /// Constant-time `GF(2^128)` multiply (`x^128 + x^7 + x^2 + x + 1`, SP 800-38D §6.3) via
     /// 3-instruction Karatsuba `Simd2<u64>.pmull` (ARMv8 `PMULL`/`PMULL2`) + Gueron–Kounavis shift-XOR reduction.
-    private fun ghashMul(mut acc: Span<u64>, _ h: Span<u64>)
+    private static fun ghashMul(acc: inout Span<u64>, _ h: Span<u64>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires acc.count >= 2 && h.count >= 2
@@ -124,8 +124,8 @@ pub struct AES128GCM: Sendable {
     /// 4-way aggregated Karatsuba GHASH step: computes `((acc^X0)*H^4) ^ (X1*H^3) ^ (X2*H^2) ^ (X3*H^1)`
     /// with ONE shared Gueron–Kounavis reduction per 64 bytes and 4× independent `PMULL` ILP!
     /// `hPow` holds `[H1_hi, H1_lo, H2_hi, H2_lo, H3_hi, H3_lo, H4_hi, H4_lo]`.
-    private fun ghashMul4(
-        mut acc: Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, at off: usize
+    private static fun ghashMul4(
+        acc: inout Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, at off: usize
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -179,14 +179,14 @@ pub struct AES128GCM: Sendable {
 
     /// Feeds `data[0..length)` (zero-padded to a 16-byte boundary) into GHASH accumulator `acc[0..1]`.
     /// Uses 4-way aggregated PMULL (`H^4..H^1`) for 64-byte chunks + single-block PMULL for the tail.
-    private fun ghashUpdate(mut acc: Span<u64>, _ h: Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, length: usize)
+    private static fun ghashUpdate(acc: inout Span<u64>, _ h: Span<u64>, _ hPow: Span<u64>, _ data: Span<u8>, length: usize)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires acc.count >= 2 && h.count >= 2 && hPow.count >= 8 && length <= 65_536 && length <= data.count
     } {
         let quads: usize = length >> 6
         for q in 0..quads {
-            AES128GCM.ghashMul4(mut acc, hPow, data, at: q << 6)
+            AES128GCM.ghashMul4(inout acc, hPow, data, at: q << 6)
         }
         let baseOff: usize = quads << 6
         let remFull: usize = (length -% baseOff) >> 4
@@ -195,7 +195,7 @@ pub struct AES128GCM: Sendable {
             let v: Simd2<u64> = Simd2<u64>.load(data, at: off).bswap()
             acc[0] = acc[0] ^ v.lane(0)
             acc[1] = acc[1] ^ v.lane(1)
-            AES128GCM.ghashMul(mut acc, h)
+            AES128GCM.ghashMul(inout acc, h)
         }
         let tailOff: usize = (length >> 4) << 4
         if tailOff < length {
@@ -207,13 +207,13 @@ pub struct AES128GCM: Sendable {
             let v: Simd2<u64> = Simd2<u64>.load(blk, at: 0).bswap()
             acc[0] = acc[0] ^ v.lane(0)
             acc[1] = acc[1] ^ v.lane(1)
-            AES128GCM.ghashMul(mut acc, h)
-            ConstantTime.wipe(mut blk)
+            AES128GCM.ghashMul(inout acc, h)
+            ConstantTime.wipe(inout blk)
         }
     }
 
-    private fun computeTag(
-        _ rk176: Span<u8>, _ iv12: Span<u8>, _ aad: Span<u8>, aadLen: usize, _ ct: Span<u8>, ctLen: usize, mut tag16: Span<u8>
+    private static fun computeTag(
+        _ rk176: Span<u8>, _ iv12: Span<u8>, _ aad: Span<u8>, aadLen: usize, _ ct: Span<u8>, ctLen: usize, tag16: inout Span<u8>
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -223,7 +223,7 @@ pub struct AES128GCM: Sendable {
         var zeroBlk = Span<u8>(capacity: 16)
         var hBytes = Span<u8>(capacity: 16)
         for i in 0..16 { zeroBlk[i] = 0 }
-        AES128GCM.encryptBlock(rk176, zeroBlk, mut hBytes)
+        AES128GCM.encryptBlock(rk176, zeroBlk, inout hBytes)
         var h = Span<u64>(capacity: 2)
         h[0] = AES128GCM.loadBE64(hBytes, at: 0)
         h[1] = AES128GCM.loadBE64(hBytes, at: 8)
@@ -234,23 +234,23 @@ pub struct AES128GCM: Sendable {
         hPow[1] = h[1]
         cur[0] = h[0]
         cur[1] = h[1]
-        AES128GCM.ghashMul(mut cur, h)
+        AES128GCM.ghashMul(inout cur, h)
         hPow[2] = cur[0]
         hPow[3] = cur[1]
-        AES128GCM.ghashMul(mut cur, h)
+        AES128GCM.ghashMul(inout cur, h)
         hPow[4] = cur[0]
         hPow[5] = cur[1]
-        AES128GCM.ghashMul(mut cur, h)
+        AES128GCM.ghashMul(inout cur, h)
         hPow[6] = cur[0]
         hPow[7] = cur[1]
         var acc = Span<u64>(capacity: 2)
         acc[0] = 0
         acc[1] = 0
-        AES128GCM.ghashUpdate(mut acc, h, hPow, aad, length: aadLen)
-        AES128GCM.ghashUpdate(mut acc, h, hPow, ct, length: ctLen)
+        AES128GCM.ghashUpdate(inout acc, h, hPow, aad, length: aadLen)
+        AES128GCM.ghashUpdate(inout acc, h, hPow, ct, length: ctLen)
         acc[0] = acc[0] ^ ((aadLen as u64) << 3)
         acc[1] = acc[1] ^ ((ctLen as u64) << 3)
-        AES128GCM.ghashMul(mut acc, h)
+        AES128GCM.ghashMul(inout acc, h)
 
         var j0 = Span<u8>(capacity: 16)
         var s0 = Span<u8>(capacity: 16)
@@ -259,22 +259,22 @@ pub struct AES128GCM: Sendable {
         j0[13] = 0
         j0[14] = 0
         j0[15] = 1
-        AES128GCM.encryptBlock(rk176, j0, mut s0)
-        AES128GCM.storeBE64(mut tag16, at: 0, acc[0] ^ AES128GCM.loadBE64(s0, at: 0))
-        AES128GCM.storeBE64(mut tag16, at: 8, acc[1] ^ AES128GCM.loadBE64(s0, at: 8))
-        ConstantTime.wipe(mut hBytes)
-        ConstantTime.wipe(mut s0)
-        ConstantTime.wipe(mut h)
-        ConstantTime.wipe(mut hPow)
-        ConstantTime.wipe(mut cur)
-        ConstantTime.wipe(mut acc)
+        AES128GCM.encryptBlock(rk176, j0, inout s0)
+        AES128GCM.storeBE64(inout tag16, at: 0, acc[0] ^ AES128GCM.loadBE64(s0, at: 0))
+        AES128GCM.storeBE64(inout tag16, at: 8, acc[1] ^ AES128GCM.loadBE64(s0, at: 8))
+        ConstantTime.wipe(inout hBytes)
+        ConstantTime.wipe(inout s0)
+        ConstantTime.wipe(inout h)
+        ConstantTime.wipe(inout hPow)
+        ConstantTime.wipe(inout cur)
+        ConstantTime.wipe(inout acc)
     }
 
     /// Encrypts 4 independent AES-128 counter blocks in parallel (saturates 4-wide Apple Silicon `AESE`/`AESMC` pipes)
     /// and XORs directly into `output[off ..< off + 64]`.
-    private fun ctrCrypt4Blocks(
+    private static fun ctrCrypt4Blocks(
         _ rk176: Span<u8>, _ iv12: Span<u8>, c0: u32,
-        _ input: Span<u8>, mut output: Span<u8>, at off: usize
+        _ input: Span<u8>, output: inout Span<u8>, at off: usize
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -339,13 +339,13 @@ pub struct AES128GCM: Sendable {
         s1 = s1.aese(k9).xor(k10)
         s2 = s2.aese(k9).xor(k10)
         s3 = s3.aese(k9).xor(k10)
-        s0.xor(Simd16<u8>.load(input, at: off)).store(mut output, at: off)
-        s1.xor(Simd16<u8>.load(input, at: off +% 16)).store(mut output, at: off +% 16)
-        s2.xor(Simd16<u8>.load(input, at: off +% 32)).store(mut output, at: off +% 32)
-        s3.xor(Simd16<u8>.load(input, at: off +% 48)).store(mut output, at: off +% 48)
+        s0.xor(Simd16<u8>.load(input, at: off)).store(inout output, at: off)
+        s1.xor(Simd16<u8>.load(input, at: off +% 16)).store(inout output, at: off +% 16)
+        s2.xor(Simd16<u8>.load(input, at: off +% 32)).store(inout output, at: off +% 32)
+        s3.xor(Simd16<u8>.load(input, at: off +% 48)).store(inout output, at: off +% 48)
     }
 
-    private fun ctrCrypt(_ rk176: Span<u8>, _ iv12: Span<u8>, _ input: Span<u8>, length: usize, mut output: Span<u8>)
+    private static fun ctrCrypt(_ rk176: Span<u8>, _ iv12: Span<u8>, _ input: Span<u8>, length: usize, output: inout Span<u8>)
     spec {
         effects constant_time, no_alloc, no_recursion
         requires rk176.count >= 176 && iv12.count >= 12 && length <= 65_536 && length <= input.count && length <= output.count
@@ -354,7 +354,7 @@ pub struct AES128GCM: Sendable {
         for q in 0..quads {
             let off: usize = q << 6
             let c: u32 = ((q << 2) as u32) +% 2 // J0 is counter 1; GCTR starts at inc32(J0) = 2!
-            AES128GCM.ctrCrypt4Blocks(rk176, iv12, c0: c, input, mut output, at: off)
+            AES128GCM.ctrCrypt4Blocks(rk176, iv12, c0: c, input, inout output, at: off)
         }
         let baseOff: usize = quads << 6
         let remBlocks: usize = ((length -% baseOff) +% 15) >> 4
@@ -368,9 +368,9 @@ pub struct AES128GCM: Sendable {
             ctrBlk[13] = ((c >> 16) & 0xFF) as u8
             ctrBlk[14] = ((c >> 8) & 0xFF) as u8
             ctrBlk[15] = (c & 0xFF) as u8
-            AES128GCM.encryptBlock(rk176, ctrBlk, mut ks)
+            AES128GCM.encryptBlock(rk176, ctrBlk, inout ks)
             if off +% 16 <= length {
-                Simd16<u8>.load(input, at: off).xor(Simd16<u8>.load(ks, at: 0)).store(mut output, at: off)
+                Simd16<u8>.load(input, at: off).xor(Simd16<u8>.load(ks, at: 0)).store(inout output, at: off)
             } else {
                 for j in 0..16 {
                     let idx: usize = off +% j
@@ -378,13 +378,13 @@ pub struct AES128GCM: Sendable {
                 }
             }
         }
-        ConstantTime.wipe(mut ks)
+        ConstantTime.wipe(inout ks)
     }
 
     /// NIST SP 800-38D AES-128-GCM `seal`: encrypts `plaintext[0..ptLen)` into `ciphertext` and emits 16-byte `tag16`.
-    pub fun seal(
+    pub static fun seal(
         _ key16: Span<u8>, _ iv12: Span<u8>, _ aad: Span<u8>, aadLen: usize,
-        _ plaintext: Span<u8>, ptLen: usize, mut ciphertext: Span<u8>, mut tag16: Span<u8>
+        _ plaintext: Span<u8>, ptLen: usize, ciphertext: inout Span<u8>, tag16: inout Span<u8>
     )
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -393,16 +393,16 @@ pub struct AES128GCM: Sendable {
         requires ptLen <= 65_536 && ptLen <= plaintext.count && ptLen <= ciphertext.count
     } {
         var rk = Span<u8>(capacity: 176)
-        AES128GCM.expandKey(key16, mut rk)
-        AES128GCM.ctrCrypt(rk, iv12, plaintext, length: ptLen, mut ciphertext)
-        AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ptLen, mut tag16)
-        ConstantTime.wipe(mut rk)
+        AES128GCM.expandKey(key16, inout rk)
+        AES128GCM.ctrCrypt(rk, iv12, plaintext, length: ptLen, inout ciphertext)
+        AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ptLen, inout tag16)
+        ConstantTime.wipe(inout rk)
     }
 
     /// NIST SP 800-38D AES-128-GCM `open`: verifies `tag16` in constant time; decrypts ONLY on valid tag (wipes output on failure!).
-    pub fun open(
+    pub static fun open(
         _ key16: Span<u8>, _ iv12: Span<u8>, _ aad: Span<u8>, aadLen: usize,
-        _ ciphertext: Span<u8>, ctLen: usize, _ tag16: Span<u8>, mut plaintext: Span<u8>
+        _ ciphertext: Span<u8>, ctLen: usize, _ tag16: Span<u8>, plaintext: inout Span<u8>
     ) -> bool
     spec {
         effects constant_time, no_alloc, no_recursion
@@ -412,16 +412,16 @@ pub struct AES128GCM: Sendable {
     } {
         var rk = Span<u8>(capacity: 176)
         var expected = Span<u8>(capacity: 16)
-        AES128GCM.expandKey(key16, mut rk)
-        AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ctLen, mut expected)
+        AES128GCM.expandKey(key16, inout rk)
+        AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ctLen, inout expected)
         var diff: u8 = 0
         for i in 0..16 { diff = diff | (expected[i] ^ tag16[i]) }
         let ok: bool = diff == 0
-        AES128GCM.ctrCrypt(rk, iv12, ciphertext, length: ctLen, mut plaintext)
+        AES128GCM.ctrCrypt(rk, iv12, ciphertext, length: ctLen, inout plaintext)
         let keepMask: u8 = ok ? 0xFF : 0x00
         for i in 0..ctLen { plaintext[i] = plaintext[i] & keepMask }
-        ConstantTime.wipe(mut rk)
-        ConstantTime.wipe(mut expected)
+        ConstantTime.wipe(inout rk)
+        ConstantTime.wipe(inout expected)
         ok
     }
 }
@@ -435,26 +435,26 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     var empty = Span<u8>(capacity: 16)
     var ct = Span<u8>(capacity: 16)
     var tag = Span<u8>(capacity: 16)
-    AES128GCM.seal(key, iv, empty, aadLen: 0, empty, ptLen: 0, mut ct, mut tag)
+    AES128GCM.seal(key, iv, empty, aadLen: 0, empty, ptLen: 0, inout ct, inout tag)
     let tc1Ok: bool = tag[0] == 0x58 && tag[1] == 0xe2 && tag[2] == 0xfc && tag[3] == 0xce
         && tag[12] == 0xa4 && tag[13] == 0xe7 && tag[14] == 0x45 && tag[15] == 0x5a
 
     // NIST SP 800-38D Test Case 2: K=0^128, IV=0^96, PT=0^128, AAD=""
     // CT = 0388dace60b6a392f328c2b971b2fe78, Tag = ab6e47d42cec13bdf53a67b21257bddf
     for i in 0..16 { empty[i] = 0 }
-    AES128GCM.seal(key, iv, empty, aadLen: 0, empty, ptLen: 16, mut ct, mut tag)
+    AES128GCM.seal(key, iv, empty, aadLen: 0, empty, ptLen: 16, inout ct, inout tag)
     let tc2CtOk: bool = ct[0] == 0x03 && ct[1] == 0x88 && ct[2] == 0xda && ct[15] == 0x78
     let tc2TagOk: bool = tag[0] == 0xab && tag[1] == 0x6e && tag[2] == 0x47 && tag[15] == 0xdf
 
     // Round-trip open + tamper rejection (must wipe plaintext!)
     var ptOut = Span<u8>(capacity: 16)
-    let openOk: bool = AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, mut ptOut)
+    let openOk: bool = AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, inout ptOut)
     var ptZero: bool = true
     for i in 0..16 { if ptOut[i] != 0 { ptZero = false } }
 
     tag[15] = tag[15] ^ 1
     ptOut[0] = 0xAA
-    let tamperRejected: bool = !AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, mut ptOut) && ptOut[0] == 0
+    let tamperRejected: bool = !AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, inout ptOut) && ptOut[0] == 0
 
     tc1Ok && tc2CtOk && tc2TagOk && openOk && ptZero && tamperRejected
 }

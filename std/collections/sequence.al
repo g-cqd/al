@@ -10,20 +10,20 @@ mod al.std.collections.sequence
 /// Stateful single-pass cursor yielding elements of a `Sequence` until `next()` returns `nil`.
 pub protocol IteratorProtocol {
     associatedtype Element
-    fun next(mut self) -> Element?
+    mutating fun next() -> Element?
 }
 
 /// A type providing sequential element-by-element iteration (`for elem in seq`).
 pub protocol Sequence {
     associatedtype Element
     associatedtype Iterator
-    fun makeIterator(self) -> Iterator
+    fun makeIterator() -> Iterator
 }
 
 /// A multi-pass indexed sequence supporting `count`, `subscript`, and `for elem in coll`.
 pub protocol Collection {
     associatedtype Element
-    fun count(self) -> usize
+    fun count() -> usize
     subscript(self, _ index: usize) -> Element
 }
 
@@ -34,14 +34,14 @@ pub protocol MutableCollection: Collection {
 
 /// A `Collection` guaranteeing O(1) random-access indexing (`Span<T>`, `Array<T>`, `Vector<T>`, `Ring<T>`).
 pub protocol RandomAccessCollection: Collection {
-    fun isEmpty(self) -> bool
+    fun isEmpty() -> bool
 }
 
 /// A `Collection` supporting zero-copy subrange slicing sugar (`coll[lo..hi]`, `coll[lo..=hi]`,
 /// `coll[..hi]`, `coll[lo..]`, `coll[..]`).
 pub protocol Sliceable {
     associatedtype SubSequence
-    fun slice(self, start: usize, end: usize) -> SubSequence
+    fun slice(start: usize, end: usize) -> SubSequence
 }
 
 /// Zero-allocation counting iterator (`0..<upper`) demonstrating `IteratorProtocol` + `Sequence`.
@@ -51,7 +51,7 @@ pub struct CountIterator: IteratorProtocol {
     let upper: u64
 
     /// Advances the cursor and yields the current value, or `nil` when exhausted.
-    pub fun next(mut self) -> u64?
+    pub mutating fun next() -> u64?
     spec {
         effects no_alloc, no_recursion
     } {
@@ -70,7 +70,7 @@ pub struct CountSequence: Sequence, Sendable {
     pub let limitValue: u64
 
     /// Creates a fresh zero-allocation [[CountIterator]] starting at `0`.
-    pub fun makeIterator(self) -> CountIterator
+    pub fun makeIterator() -> CountIterator
     spec {
         effects no_alloc, no_recursion
         ensures result.cursor == 0

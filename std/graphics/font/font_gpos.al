@@ -12,7 +12,7 @@ use al.std.graphics.font.sfnt_tables
 
 /// OpenType `GPOS` PairPos (`'kern'`) lookup engine.
 pub struct OpenTypeGPOS: Sendable {
-    private fun popcount8(_ v: u32) -> u64 {
+    private static fun popcount8(_ v: u32) -> u64 {
         var x: u32 = v & 0xFF
         var c: u64 = 0
         for _ in 0..8 {
@@ -23,7 +23,7 @@ pub struct OpenTypeGPOS: Sendable {
     }
 
     /// Returns coverage index for `gid` in a Format 1 or Format 2 Coverage table (`0xFFFF_FFFF` if absent).
-    private fun coverageIndex(_ buf: u64, _ len: u64, cov: u64, gid: u32) -> u32
+    private static fun coverageIndex(_ buf: u64, _ len: u64, cov: u64, gid: u32) -> u32
     spec { effects unsafe } {
         let fmt: u32 = BigEndian.readU16(buf, len, cov)
         let cnt: u64 = BigEndian.readU16(buf, len, cov +% 2) as u64
@@ -55,7 +55,7 @@ pub struct OpenTypeGPOS: Sendable {
     }
 
     /// Returns glyph class (`0` if uncovered) in a Format 1 or Format 2 ClassDef table.
-    private fun classDef(_ buf: u64, _ len: u64, cd: u64, gid: u32) -> u32
+    private static fun classDef(_ buf: u64, _ len: u64, cd: u64, gid: u32) -> u32
     spec { effects unsafe } {
         let fmt: u32 = BigEndian.readU16(buf, len, cd)
         if fmt == 1 {
@@ -84,7 +84,7 @@ pub struct OpenTypeGPOS: Sendable {
         0
     }
 
-    private fun evalPairPosFormat1(_ buf: u64, _ len: u64, sub: u64, ci: u32, right: u32, vf1: u32, vf2: u32) -> i32
+    private static fun evalPairPosFormat1(_ buf: u64, _ len: u64, sub: u64, ci: u32, right: u32, vf1: u32, vf2: u32) -> i32
     spec { effects unsafe } {
         let psCnt: u32 = BigEndian.readU16(buf, len, sub +% 8)
         if ci >= psCnt { return 0x7FFF_FFFF }
@@ -104,7 +104,7 @@ pub struct OpenTypeGPOS: Sendable {
         0x7FFF_FFFF
     }
 
-    private fun evalPairPosFormat2(_ buf: u64, _ len: u64, sub: u64, left: u32, right: u32, vf1: u32, vf2: u32) -> i32
+    private static fun evalPairPosFormat2(_ buf: u64, _ len: u64, sub: u64, left: u32, right: u32, vf1: u32, vf2: u32) -> i32
     spec { effects unsafe } {
         let cd1: u64 = sub +% (BigEndian.readU16(buf, len, sub +% 8) as u64)
         let cd2: u64 = sub +% (BigEndian.readU16(buf, len, sub +% 10) as u64)
@@ -119,7 +119,7 @@ pub struct OpenTypeGPOS: Sendable {
         BigEndian.readI16(buf, len, at)
     }
 
-    private fun evalLookup(_ buf: u64, _ len: u64, lookupAt: u64, left: u32, right: u32) -> i32
+    private static fun evalLookup(_ buf: u64, _ len: u64, lookupAt: u64, left: u32, right: u32) -> i32
     spec { effects unsafe } {
         let ltype: u32 = BigEndian.readU16(buf, len, lookupAt)
         if ltype != 2 && ltype != 9 { return 0x7FFF_FFFF }
@@ -149,7 +149,7 @@ pub struct OpenTypeGPOS: Sendable {
     }
 
     /// Evaluates OpenType `GPOS` `'kern'` horizontal XAdvance adjustment (in font design units) for `(left, right)`.
-    pub fun kerning(_ buf: u64, _ len: u64, gposOffset: u64, left: u32, right: u32) -> i32
+    pub static fun kerning(_ buf: u64, _ len: u64, gposOffset: u64, left: u32, right: u32) -> i32
     spec { effects unsafe } {
         if buf == 0 || gposOffset == 0 || left == 0 || right == 0 { return 0 }
         let fl: u64 = gposOffset +% (BigEndian.readU16(buf, len, gposOffset +% 6) as u64)
@@ -177,7 +177,7 @@ pub struct OpenTypeGPOS: Sendable {
 suite "Pure-al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
     throws test "extracts exact OpenType GPOS kerning for SFNS.ttf and InterVariable.ttf" {
         let sfData: FontData = try FontCatalog.load(.system)
-        let sf: FontFace = try FontFace.parse(move sfData)
+        let sf: FontFace = try FontFace.parse(consume sfData)
         let sfGpos: u64 = unsafe { FontTables.optional(sf.rawBuffer(), sf.length, tag: 0x4750_4F53) } >> 32
         let sfAV: i32 = unsafe { OpenTypeGPOS.kerning(
             sf.rawBuffer(), sf.length, gposOffset: sfGpos, left: sf.glyphIndex(65), right: sf.glyphIndex(86)

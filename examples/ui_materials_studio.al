@@ -21,9 +21,9 @@ use al.std.ui.window.cpu_window
 private linear struct StageCache {
     let meta: u64
 
-    fun create() -> StageCache { unsafe { StageCache(meta: allocateZeroed(6, stride: 8)) } }
+    static fun create() -> StageCache { unsafe { StageCache(meta: allocateZeroed(6, stride: 8)) } }
 
-    fun release(move self) {
+    consuming fun release() {
         unsafe {
             if self.meta != 0 {
                 let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
@@ -33,7 +33,7 @@ private linear struct StageCache {
         }
     }
 
-    fun isValidFor(self, w: u32, h: u32, opaque: bool, scale: f32) -> bool {
+    fun isValidFor(w: u32, h: u32, opaque: bool, scale: f32) -> bool {
         unsafe {
             self.meta != 0
                 && UnsafeRawBuffer.load<u64>(self.meta, at: 0) != 0
@@ -44,7 +44,7 @@ private linear struct StageCache {
         }
     }
 
-    fun save(self, _ fb: Framebuffer, opaque: bool, scale: f32) {
+    fun save(_ fb: Framebuffer, opaque: bool, scale: f32) {
         unsafe {
             if self.meta == 0 { return }
             let count: u64 = (fb.width as u64) *% (fb.height as u64)
@@ -66,7 +66,7 @@ private linear struct StageCache {
         }
     }
 
-    fun restore(self, _ fb: Framebuffer) {
+    fun restore(_ fb: Framebuffer) {
         unsafe {
             if self.meta == 0 { return }
             let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
@@ -220,7 +220,7 @@ private fun paintHeaderFast(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: FontA
     }
 }
 
-private fun handleClick(mut st: StudioState, x: f32, y: f32) -> bool {
+private fun handleClick(st: inout StudioState, x: f32, y: f32) -> bool {
     for i in 0..9 {
         if pillRect(i as u32).contains(x: x, y: y) && st.winPreset != (i as u32) {
             st.winPreset = i as u32
@@ -236,7 +236,7 @@ private fun handleClick(mut st: StudioState, x: f32, y: f32) -> bool {
     false
 }
 
-private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cache: StageCache, mut st: StudioState, liveResize: bool) {
+private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cache: StageCache, st: inout StudioState, liveResize: bool) {
     let sz: Size = win.contentSize()
     let scale: f32 = liveResize ? (1.0 as f32) : win.backingScale()
     let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
@@ -255,7 +255,7 @@ private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, 
     if liveResize { st.needsRetinaSettle = true }
 }
 
-private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, mut st: StudioState, mut running: bool) -> bool {
+private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, st: inout StudioState, running: inout bool) -> bool {
     if ev.kind == EventKind.windowClosed || (ev.kind == EventKind.keyDown && ev.keyCode == KeyCode.escape) {
         running = false
         return false
@@ -269,7 +269,7 @@ private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, mut st: StudioState, mu
         return false
     }
     if ev.kind == EventKind.pointerDown {
-        if handleClick(mut st, x: ev.x, y: ev.y) {
+        if handleClick(inout st, x: ev.x, y: ev.y) {
             win.setWindowStyle(makeWindowStyle(st.winPreset, blurIdx: st.blurPreset))
             return true
         }
@@ -286,8 +286,8 @@ private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, mut st: StudioState, mu
 pub fun main() -> i32
 spec { effects io<window> } {
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-    let sfFace: FontFace = do { try FontFace.parse(move sfData) } catch _ { return 1 }
-    let atlas: FontAtlas = FontAtlas(move sfFace, width: 1024, height: 1024)
+    let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
+    let atlas: FontAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
     defer { atlas.release() }
 
     var st: StudioState = StudioState(winPreset: 0, blurPreset: 0, lastHoveredPill: -1, needsRetinaSettle: false)
@@ -310,11 +310,11 @@ spec { effects io<window> } {
     var needsDraw: bool = true
     for running && win.isOpen() limit 3_600_000 {
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: st.needsRetinaSettle ? 0.04 : 0.25) {
-            renderLive(win, dl, atlas, cf, cache, mut st, liveResize: true)
+            renderLive(win, dl, atlas, cf, cache, inout st, liveResize: true)
         }
-        if handleEvent(ev, win, mut st, mut running) { needsDraw = true }
+        if handleEvent(ev, win, inout st, inout running) { needsDraw = true }
         if needsDraw {
-            renderLive(win, dl, atlas, cf, cache, mut st, liveResize: false)
+            renderLive(win, dl, atlas, cf, cache, inout st, liveResize: false)
             needsDraw = false
         }
     }

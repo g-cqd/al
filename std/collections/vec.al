@@ -21,7 +21,7 @@ pub struct Vector<T> {
     }
 
     /// Resets `len` to `0` without reallocating backing storage (`Resettable`).
-    pub fun reset(mut self) spec { ensures self.elementCount == 0 } { self.elementCount = 0 }
+    pub mutating fun reset() spec { ensures self.elementCount == 0 } { self.elementCount = 0 }
 
     /// Creates an empty vector metadata cursor over a backing `Span<T>` of `capacity` elements.
     pub init(capacity: usize)
@@ -37,7 +37,7 @@ pub struct Vector<T> {
     /// @param current Current capacity in elements.
     /// @param min_needed Minimum required capacity.
     /// @returns New capacity `>= max(current, min_needed)`.
-    pub fun nextCapacity(_ current: usize, minimumNeeded: usize) -> usize
+    pub static fun nextCapacity(_ current: usize, minimumNeeded: usize) -> usize
     spec {
         requires current <= 1_000_000_000
         requires minimumNeeded <= 1_000_000_000
@@ -49,7 +49,7 @@ pub struct Vector<T> {
     }
 
     /// Returns `true` when `index` is strictly within `[0, length)`.
-    pub fun indexInBounds(_ index: usize, length: usize) -> bool
+    pub static fun indexInBounds(_ index: usize, length: usize) -> bool
     spec {
         ensures result == (index < length)
     } {
@@ -74,7 +74,7 @@ pub struct Vector<T> {
     /// @param storage Backing mutable `Span<T>`.
     /// @param value Element to append.
     /// @throws VectorError [[VectorError.capacityExceeded]] when `self.elementCount >= storage.count`.
-    pub fun push(mut self, mut storage: Span<T>, _ value: T) throws(VectorError)
+    pub mutating fun push(storage: inout Span<T>, _ value: T) throws(VectorError)
     spec { effects no_alloc, no_recursion } {
         if self.elementCount >= self.cap || self.elementCount >= storage.count {
             throw .capacityExceeded
@@ -89,7 +89,7 @@ pub struct Vector<T> {
     /// @param index Zero-based element index.
     /// @returns Element value at `storage[index]`.
     /// @throws VectorError `out_of_bounds` when `index >= self.elementCount`.
-    pub fun get(self, _ storage: Span<T>, at index: usize) throws(VectorError) -> T
+    pub fun get(_ storage: Span<T>, at index: usize) throws(VectorError) -> T
     spec { effects no_alloc, no_recursion } {
         if index >= self.elementCount || index >= storage.count {
             throw .outOfBounds(index)
@@ -98,7 +98,7 @@ pub struct Vector<T> {
     }
 
     /// Pops and returns the last element, throwing `VectorError.empty` when empty.
-    pub fun pop(mut self, _ storage: Span<T>) throws(VectorError) -> T
+    pub mutating fun pop(_ storage: Span<T>) throws(VectorError) -> T
     spec { effects no_alloc, no_recursion } {
         if self.elementCount == 0 || self.elementCount > storage.count {
             throw .empty
@@ -108,7 +108,7 @@ pub struct Vector<T> {
     }
 
     /// Reverses `storage[0..<self.elementCount]` in place.
-    pub fun reverse(self, mut storage: Span<T>)
+    pub fun reverse(storage: inout Span<T>)
     spec {
         requires self.elementCount <= storage.count && self.elementCount <= 1_000_000_000
     } {
@@ -134,21 +134,21 @@ suite "Generic Vector<T> Monomorphization & Typed throws(VectorError)" {
     throws test "Generic Vector<u64>, Vector<u32>, and Vector<f32> monomorphize, push, reverse, pop & throw VectorError" {
         var b64 = Span<u64>(heap: 8)
         var v64: Vector<u64> = Vector<u64>(capacity: 8)
-        for i in 1..6 { try v64.push(mut b64, (i * 10) as u64) }
-        v64.reverse(mut b64)
+        for i in 1..6 { try v64.push(inout b64, (i * 10) as u64) }
+        v64.reverse(inout b64)
         let last64: u64 = try v64.pop(b64)
         let first64: u64 = try v64.get(b64, at: 0)
 
         var b32 = Span<u32>(capacity: 4)
         var v32: Vector<u32> = Vector<u32>(capacity: 4)
-        try v32.push(mut b32, 7)
-        try v32.push(mut b32, 99)
+        try v32.push(inout b32, 7)
+        try v32.push(inout b32, 99)
         let second32: u32 = try v32.get(b32, at: 1)
 
         var bf32 = Span<f32>(capacity: 4)
         var vf32: Vector<f32> = Vector<f32>(capacity: 4)
-        try vf32.push(mut bf32, 2.5)
-        try vf32.push(mut bf32, 7.5)
+        try vf32.push(inout bf32, 2.5)
+        try vf32.push(inout bf32, 7.5)
         let sumF32: f32 = (try vf32.get(bf32, at: 0)) + (try vf32.get(bf32, at: 1))
 
         let outOfBoundsIndex: usize = do {

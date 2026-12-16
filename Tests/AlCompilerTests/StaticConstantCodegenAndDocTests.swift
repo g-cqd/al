@@ -90,7 +90,7 @@ struct StaticConstantCodegenAndDocTests {
                 pub static let red: Color = Color(r: 255, g: 0, b: 0)
                 pub static let bonus: u32 = 2
 
-                pub fun total() -> u32 {
+                pub static fun total() -> u32 {
                     bonus +% (red.r as u32)
                 }
             }

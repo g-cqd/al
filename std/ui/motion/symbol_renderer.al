@@ -51,15 +51,15 @@ pub linear struct SymbolRenderer {
     }
 
     /// Releases the reusable scratch buffers and `R8` coverage tile cleanly.
-    pub fun release(move self) {
+    pub consuming fun release() {
         self.scratch.release()
         if self.tileBuf != 0 { unsafe { UnsafeRawBuffer.free(self.tileBuf) } }
     }
 
     /// Returns `true` when the internal coverage tile allocated cleanly.
-    pub fun isValid(self) -> bool { self.tileBuf != 0 }
+    pub fun isValid() -> bool { self.tileBuf != 0 }
 
-    private fun resolveLayerColor(_ layer: VectorLayer, fallbackRGBA: u32, opacityScale: f32) -> u32 {
+    private static fun resolveLayerColor(_ layer: VectorLayer, fallbackRGBA: u32, opacityScale: f32) -> u32 {
         let base: u32 = (layer.tintRole == VectorTintRole.customRGBA && (layer.colorRGBA & 255) > 0)
             ? layer.colorRGBA : fallbackRGBA
         let op: f32 = FloatMath.clamp(FloatMath.sanitize(opacityScale, fallback: 1.0), lower: 0.0, upper: 1.0)
@@ -68,7 +68,7 @@ pub linear struct SymbolRenderer {
         (base & 0xFFFF_FF00) | (alpha & 255)
     }
 
-    private fun blendOver(_ dst: u32, src: u32, cov: u32) -> u32 {
+    private static fun blendOver(_ dst: u32, src: u32, cov: u32) -> u32 {
         let c: u32 = cov & 255
         let srcA: u32 = ((src & 255) * c + 127) / 255
         if srcA == 0 { return dst }
@@ -80,13 +80,13 @@ pub linear struct SymbolRenderer {
         Color8.pack(red: outRed, green: outGreen, blue: outBlue, alpha: outAlpha > 255 ? 255 : outAlpha)
     }
 
-    private fun clearTile(self, width: u32, height: u32) spec { effects unsafe } {
+    private fun clearTile(width: u32, height: u32) spec { effects unsafe } {
         let total: u64 = (width as u64) * (height as u64)
         for i in 0..(total as usize) { UnsafeRawBuffer.store<u8>(self.tileBuf, at: i as u64, 0) }
     }
 
     private fun compositeTile(
-        self, tileW: u32, tileH: u32, dstX: i32, dstY: i32, colorRGBA: u32, into fb: Framebuffer
+        tileW: u32, tileH: u32, dstX: i32, dstY: i32, colorRGBA: u32, into fb: Framebuffer
     ) -> u64 spec { effects unsafe } {
         if (colorRGBA & 255) == 0 { return 0 }
         var shaded: u64 = 0
@@ -110,7 +110,7 @@ pub linear struct SymbolRenderer {
         shaded
     }
 
-    private fun computeOutlineScale(_ outline: VectorOutline, _ destRect: Rect) -> f32 {
+    private static fun computeOutlineScale(_ outline: VectorOutline, _ destRect: Rect) -> f32 {
         let m: VectorMetrics = outline.metrics()
         let srcW: f32 = FloatMath.max(m.maxX - m.minX, m.unitsPerEm)
         let srcH: f32 = FloatMath.max(m.maxY - m.minY, m.unitsPerEm)
@@ -118,7 +118,7 @@ pub linear struct SymbolRenderer {
     }
 
     private fun rasterAndCompositeTrimmed(
-        self, _ outline: VectorOutline, _ layer: VectorLayer, pose: LayerTransitionPose,
+        _ outline: VectorOutline, _ layer: VectorLayer, pose: LayerTransitionPose,
         tx: TileTransform, into fb: Framebuffer
     ) -> u64 spec { effects unsafe } {
         let first: u32 = layer.centerlineCount > 0 ? layer.centerlineFirst : layer.firstContour
@@ -149,7 +149,7 @@ pub linear struct SymbolRenderer {
     /// Rasterizes one `VectorOutline` layer with an animated `LayerTransitionPose` into `fb`.
     /// Returns the number of pixels shaded.
     pub fun drawLayer(
-        self, _ outline: VectorOutline, layerIdx: u32, pose: LayerTransitionPose,
+        _ outline: VectorOutline, layerIdx: u32, pose: LayerTransitionPose,
         destRect: Rect, colorRGBA: u32, into fb: Framebuffer
     ) -> u64 {
         if self.tileBuf == 0 || layerIdx >= outline.layerCount() { return 0 }
@@ -189,7 +189,7 @@ pub linear struct SymbolRenderer {
 
     /// Rasterizes every layer of a static or morphed `VectorOutline` into `fb`.
     pub fun drawOutline(
-        self, _ outline: VectorOutline, destRect: Rect, colorRGBA: u32, opacity: f32 = 1.0, into fb: Framebuffer
+        _ outline: VectorOutline, destRect: Rect, colorRGBA: u32, opacity: f32 = 1.0, into fb: Framebuffer
     ) -> u64 {
         let restPose: LayerTransitionPose = LayerTransitionPose(
             offsetX: 0.0, offsetY: 0.0, scale: 1.0,
@@ -221,7 +221,7 @@ pub linear struct SymbolRenderer {
     /// ok1 && ok2 && px > 50
     /// ```
     pub fun drawTransition(
-        self, transition: SymbolTransition, from fromOutline: VectorOutline, to toOutline: VectorOutline,
+        transition: SymbolTransition, from fromOutline: VectorOutline, to toOutline: VectorOutline,
         destRect: Rect, colorRGBA: u32, into fb: Framebuffer
     ) -> u64 {
         var shaded: u64 = 0
@@ -254,13 +254,13 @@ pub linear struct SymbolRenderer {
         shaded
     }
 
-    private fun clampCoord(_ val: f32, upper: u32) -> u32 {
+    private static fun clampCoord(_ val: f32, upper: u32) -> u32 {
         FloatMath.clamp(FloatMath.sanitize(val, fallback: 0.0), lower: 0.0, upper: upper as f32) as u32
     }
 
     /// Rasterizes a live `ShapeMorph` (same-family SDF morph, cross-family field blend, or `smoothMin`
     /// liquid merge/split) directly onto `fb` with analytical `1 px` antialiasing and optional border.
-    pub fun drawShapeMorph(
+    pub static fun drawShapeMorph(
         _ morph: ShapeMorph, fillRGBA: u32, borderRGBA: u32 = 0, borderWidth: f32 = 0.0,
         pad: f32 = 24.0, into fb: Framebuffer
     ) -> u64 {

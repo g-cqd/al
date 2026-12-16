@@ -31,7 +31,7 @@ private fun opSymbol(_ op: u32) -> Str {
     ""
 }
 
-private fun digitButton(_ label: Str, action: i32, flex: f32, mut engine: CalcEngine) {
+private fun digitButton(_ label: Str, action: i32, flex: f32, engine: inout CalcEngine) {
     let btn: View = Button(label) { engine.press(action) }
         .font(size: 26.0)
         .frame(width: 0.0)
@@ -40,7 +40,7 @@ private fun digitButton(_ label: Str, action: i32, flex: f32, mut engine: CalcEn
     let _b: View = btn.border(btn.isHovered() ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
 }
 
-private fun utilButton(_ label: Str, size: f32, action: i32, mut engine: CalcEngine) {
+private fun utilButton(_ label: Str, size: f32, action: i32, engine: inout CalcEngine) {
     let btn: View = Button(label) { engine.press(action) }
         .font(size: size)
         .frame(width: 0.0)
@@ -49,7 +49,7 @@ private fun utilButton(_ label: Str, size: f32, action: i32, mut engine: CalcEng
     let _b: View = btn.border(btn.isHovered() ? 0xFFFF_FF44 : 0xFFFF_FF18, width: 1.0)
 }
 
-private fun opButton(_ label: Str, opCode: u32, action: i32, mut engine: CalcEngine, mut pulse: Spring) {
+private fun opButton(_ label: Str, opCode: u32, action: i32, engine: inout CalcEngine, pulse: inout Spring) {
     let active: bool = opCode != 0 && engine.pendingOp == opCode && !engine.entering
     let btn: View = Button(label) {
         engine.press(action)
@@ -66,15 +66,15 @@ private fun opButton(_ label: Str, opCode: u32, action: i32, mut engine: CalcEng
 
 private fun displayBezel(engine: CalcEngine, glow: f32) {
     var subBuf = Span<u8>(capacity: 24)
-    let subN: usize = CalcFormat.format(engine.accumulator, forceDot: false, minFrac: 0, mut subBuf)
+    let subN: usize = CalcFormat.format(engine.accumulator, forceDot: false, minFrac: 0, inout subBuf)
     var valBuf = Span<u8>(capacity: 24)
     let valN: usize = engine.hasError
-    ? CalcFormat.format(0.0 / 0.0, forceDot: false, minFrac: 0, mut valBuf)
+    ? CalcFormat.format(0.0 / 0.0, forceDot: false, minFrac: 0, inout valBuf)
     : CalcFormat.format(
         engine.value,
         forceDot: engine.entering && engine.hasDot,
         minFrac: engine.entering ? engine.fracDigits : 0,
-        mut valBuf
+        inout valBuf
     )
     let valPt: f32 = valN <= 8 ? 50.0 : (valN <= 11 ? 38.0 : 28.0)
 
@@ -103,42 +103,42 @@ private fun displayBezel(engine: CalcEngine, glow: f32) {
         .shadow(radius: 16.0)
 }
 
-private fun calculatorBody(mut engine: CalcEngine, mut pulse: Spring, glow: f32) {
+private fun calculatorBody(engine: inout CalcEngine, pulse: inout Spring, glow: f32) {
     VStack(spacing: 10.0) {
         displayBezel(engine: engine, glow: glow)
 
         HStack(spacing: 10.0) {
-            utilButton(engine.entering ? "C" : "AC", size: 22.0, action: 16, mut engine)
-            utilButton("±", size: 24.0, action: 17, mut engine)
-            utilButton("%", size: 22.0, action: 18, mut engine)
-            opButton("÷", opCode: 4, action: 14, mut engine, mut pulse)
+            utilButton(engine.entering ? "C" : "AC", size: 22.0, action: 16, inout engine)
+            utilButton("±", size: 24.0, action: 17, inout engine)
+            utilButton("%", size: 22.0, action: 18, inout engine)
+            opButton("÷", opCode: 4, action: 14, inout engine, inout pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("7", action: 7, flex: 1.0, mut engine)
-            digitButton("8", action: 8, flex: 1.0, mut engine)
-            digitButton("9", action: 9, flex: 1.0, mut engine)
-            opButton("×", opCode: 3, action: 13, mut engine, mut pulse)
+            digitButton("7", action: 7, flex: 1.0, inout engine)
+            digitButton("8", action: 8, flex: 1.0, inout engine)
+            digitButton("9", action: 9, flex: 1.0, inout engine)
+            opButton("×", opCode: 3, action: 13, inout engine, inout pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("4", action: 4, flex: 1.0, mut engine)
-            digitButton("5", action: 5, flex: 1.0, mut engine)
-            digitButton("6", action: 6, flex: 1.0, mut engine)
-            opButton("−", opCode: 2, action: 12, mut engine, mut pulse)
+            digitButton("4", action: 4, flex: 1.0, inout engine)
+            digitButton("5", action: 5, flex: 1.0, inout engine)
+            digitButton("6", action: 6, flex: 1.0, inout engine)
+            opButton("−", opCode: 2, action: 12, inout engine, inout pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("1", action: 1, flex: 1.0, mut engine)
-            digitButton("2", action: 2, flex: 1.0, mut engine)
-            digitButton("3", action: 3, flex: 1.0, mut engine)
-            opButton("+", opCode: 1, action: 11, mut engine, mut pulse)
+            digitButton("1", action: 1, flex: 1.0, inout engine)
+            digitButton("2", action: 2, flex: 1.0, inout engine)
+            digitButton("3", action: 3, flex: 1.0, inout engine)
+            opButton("+", opCode: 1, action: 11, inout engine, inout pulse)
         }.flex(1.0)
 
         HStack(spacing: 10.0) {
-            digitButton("0", action: 0, flex: 2.14, mut engine)
-            digitButton(".", action: 10, flex: 1.0, mut engine)
-            opButton("=", opCode: 0, action: 15, mut engine, mut pulse)
+            digitButton("0", action: 0, flex: 2.14, inout engine)
+            digitButton(".", action: 10, flex: 1.0, inout engine)
+            opButton("=", opCode: 0, action: 15, inout engine, inout pulse)
         }.flex(1.0)
     }
         .padding(16.0)
@@ -166,11 +166,11 @@ pub fun mapKeyToAction(_ code: u32, modifiers: u32) -> i32 {
 private fun handleEvent(
     event: UIEvent,
     scene: UIScene,
-    mut engine: CalcEngine,
-    mut pulse: Spring,
-    mut hoveredID: u32,
-    mut pressedID: u32,
-    mut triggeredID: u32
+    engine: inout CalcEngine,
+    pulse: inout Spring,
+    hoveredID: inout u32,
+    pressedID: inout u32,
+    triggeredID: inout u32
 ) -> bool {
     if event.kind == EventKind.windowClosed { return false }
     if event.kind == EventKind.pointerMoved {
@@ -199,21 +199,21 @@ private fun drawFrame(
     _ scene: UIScene,
     _ displayList: DisplayList,
     _ fontAtlas: FontAtlas,
-    mut engine: CalcEngine,
-    mut pulse: Spring,
+    engine: inout CalcEngine,
+    pulse: inout Spring,
     hoveredID: u32,
     pressedID: u32,
-    mut triggeredID: u32,
+    triggeredID: inout u32,
     glow: f32
 ) {
     let size: Size = window.contentSize()
     scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
     scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: triggeredID)
-    let _n1: u32 = renderScene(scene) { calculatorBody(mut engine, mut pulse, glow: glow) }
+    let _n1: u32 = renderScene(scene) { calculatorBody(inout engine, inout pulse, glow: glow) }
     if triggeredID != 0 {
         triggeredID = 0
         scene.setInteraction(hoveredID: hoveredID, pressedID: pressedID, triggeredID: 0)
-        let _n2: u32 = renderScene(scene) { calculatorBody(mut engine, mut pulse, glow: glow) }
+        let _n2: u32 = renderScene(scene) { calculatorBody(inout engine, inout pulse, glow: glow) }
     }
     let _laid: u32 = UISceneEngine.layout(scene, size: size)
     let _drawn: u32 = UISceneEngine.paint(scene, displayList, size: size)
@@ -234,8 +234,8 @@ spec { effects io<window> } {
     if !window.isValid() { return 1 }
 
     let fontData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
-    let fontFace: FontFace = do { try FontFace.parse(move fontData) } catch _ { return 1 }
-    let fontAtlas: FontAtlas = FontAtlas(move fontFace, width: 1024, height: 1024)
+    let fontFace: FontFace = do { try FontFace.parse(consume fontData) } catch _ { return 1 }
+    let fontAtlas: FontAtlas = FontAtlas(consume fontFace, width: 1024, height: 1024)
     defer { fontAtlas.release() }
     let _fontReady: bool = window.setFontAtlas(fontAtlas)
     scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
@@ -253,14 +253,14 @@ spec { effects io<window> } {
         var event: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
             drawFrame(
                 window, scene, displayList, fontAtlas,
-                mut engine, mut pulse, hoveredID: hoveredID, pressedID: pressedID, mut triggeredID, glow: 0.0
+                inout engine, inout pulse, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID, glow: 0.0
             )
         }
         for _ in 0..32 {
             if event.kind == EventKind.none { break }
             needsDraw = true
             running = handleEvent(
-                event: event, scene: scene, mut engine, mut pulse, mut hoveredID, mut pressedID, mut triggeredID
+                event: event, scene: scene, inout engine, inout pulse, inout hoveredID, inout pressedID, inout triggeredID
             )
             if !running { break }
             event = window.pollEvent()
@@ -269,7 +269,7 @@ spec { effects io<window> } {
             let glow: f32 = pulse.step(deltaTime: 0.016)
             drawFrame(
                 window, scene, displayList, fontAtlas,
-                mut engine, mut pulse, hoveredID: hoveredID, pressedID: pressedID, mut triggeredID, glow: glow
+                inout engine, inout pulse, hoveredID: hoveredID, pressedID: pressedID, inout triggeredID, glow: glow
             )
             needsDraw = false
         }
