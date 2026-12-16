@@ -246,11 +246,16 @@ pub struct C {
     pub var v: i64
     pub mutating fun bump() { self.v = self.v +% 1 }
     pub fun read() -> i64 { self.v }
+    pub mutating fun run(_ f: () -> void) { self.v = 1 }
 }
 pub fun addInto(_ t: inout i64, _ d: i64) { t = t +% d }
 pub fun sw(_ a: inout i64, _ b: inout i64) { a = b }
 pub fun eat(_ c: consuming C) -> i64 { c.v }
 pub fun put(mut s: Span<u32>, _ x: u32) { s[0] = x }
+pub linear struct L {
+    pub var v: i64
+    pub consuming fun close() -> i64 { self.v }
+}
 pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
 while IFS= read -r bad; do
   printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$bad" > "$TMP/f1own.al"
@@ -275,6 +280,12 @@ done <<'OWNBAD'
     var s: Span<u32> = Span<u32>(stack: 4)\n    put2(mut s, mut s)
     undefinedThing = 3
     let y: i64 = undefinedThing
+    let y: i64 = notDefinedFn(3)
+    let k: i32 = 3\n    let z: i32 = k.nope
+    let x: i64 = if p > 0 { 1 } else { 2 }
+    var c: C = C(v: 1)\n    c.run({ c.v = 100 })
+    let l: L = L(v: 1)\n    let a: i64 = l.close()\n    let b: i64 = l.close()
+    let l: L = L(v: 1)\n    let a: i64 = l.close()\n    let b: i64 = l.v
 OWNBAD
 while IFS= read -r good; do
   printf '%s\n%b\n    0\n}\npub fun put2(mut a: Span<u32>, mut b: Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
@@ -288,6 +299,7 @@ done <<'OWNGOOD'
     var c: C = C(v: 1)\n    if p > 0 { let a: i64 = eat(consume c) } else { let b: i64 = eat(consume c) }
     var a: i64 = 1\n    var b: i64 = 2\n    sw(inout a, inout b)
     var s: Span<u32> = Span<u32>(stack: 4)\n    put(mut s, s[1])
+    var c: C = C(v: 1)\n    addInto(inout c.v, 2)\n    let l: L = L(v: c.v)\n    let a: i64 = l.close()
 OWNGOOD
 echo "PASS: ownership violations rejected, valid ownership accepted"
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al

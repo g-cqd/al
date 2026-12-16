@@ -80,6 +80,30 @@ pub struct OwnershipStmts {
         }
     }
 
+    /// Returns `true` iff block (or statement) `blk` leaves the enclosing scope (`return`, `throw`, `break`, `continue`
+    /// at its top level): its consumes never reach the code after the branch.
+    private fun blockExits(_ ast: Span<u32>, _ extra: Span<u32>, _ blk: u32) -> bool {
+        if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() { return false }
+        let off: usize = AstArena.nodeA(ast, blk) as usize
+        for i in 0..(AstArena.nodeB(ast, blk) as usize) {
+            if off +% i >= extra.count { return false }
+            let k: u32 = AstArena.nodeKind(ast, extra[off +% i])
+            if k == AstKind.returnStatement() || k == AstKind.throwStatement() || k == AstKind.breakStatement() || k == AstKind.continueStatement() { return true }
+        }
+        false
+    }
+
+    /// Walks branch `blk` from `base`: a branch that leaves the scope contributes nothing after it.
+    private fun walkBranch(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ blk: u32, _ base: Span<u32>,
+        mut names: Span<u64>, mut flags: Span<u32>, mut owners: Span<u32>, mut state: Span<u32>, depth: u32
+    ) {
+        let n: usize = state[0] as usize
+        OwnershipEnv.restore(mut flags, count: n, base)
+        OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, blk, mut names, mut flags, mut owners, mut state, depth: depth +% 1)
+        if OwnershipStmts.blockExits(ast, extra, blk) { OwnershipEnv.restore(mut flags, count: n, base) }
+    }
+
     /// Walks `if` / `else`: the branches see the same incoming state; a consume on either one holds after the `if`.
     private fun walkIf(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
@@ -92,10 +116,9 @@ pub struct OwnershipStmts {
         var base: Span<u32> = Span<u32>(stack: 256)
         var thenFlags: Span<u32> = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, mut base)
-        OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, extra[pair], mut names, mut flags, mut owners, mut state, depth: depth +% 1)
+        OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, extra[pair], base, mut names, mut flags, mut owners, mut state, depth: depth)
         OwnershipEnv.snapshot(flags, count: n, mut thenFlags)
-        OwnershipEnv.restore(mut flags, count: n, base)
-        OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, extra[pair +% 1], mut names, mut flags, mut owners, mut state, depth: depth +% 1)
+        OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, extra[pair +% 1], base, mut names, mut flags, mut owners, mut state, depth: depth)
         OwnershipEnv.mergeConsumed(mut flags, count: n, thenFlags)
     }
 
@@ -113,8 +136,7 @@ pub struct OwnershipStmts {
         let off: usize = AstArena.nodeB(ast, s) as usize
         for i in 0..(AstArena.nodeAux(ast, s) as usize) {
             if off +% i >= extra.count { break }
-            OwnershipEnv.restore(mut flags, count: n, base)
-            OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, AstArena.nodeB(ast, extra[off +% i]), mut names, mut flags, mut owners, mut state, depth: depth +% 1)
+            OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, AstArena.nodeB(ast, extra[off +% i]), base, mut names, mut flags, mut owners, mut state, depth: depth)
             OwnershipEnv.mergeConsumed(mut merged, count: n, flags)
         }
         OwnershipEnv.restore(mut flags, count: n, merged)
@@ -131,7 +153,7 @@ pub struct OwnershipStmts {
         if ivar != 0xFFFF_FFFF { OwnershipEnv.push(src, tokens, tok: ivar, flags: 0, owner: 0xFFFF_FFFF, mut names, mut flags, mut owners, mut state) }
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, body, mut names, mut flags, mut owners, mut state, depth: depth +% 1)
         state[0] = n as u32
-        if OwnershipEnv.consumedSince(flags, count: n, before) { OwnershipEnv.fail(mut state) }
+        if OwnershipEnv.consumedSince(flags, count: n, before) { OwnershipEnv.failAt(src, tokens, tok: ivar != 0xFFFF_FFFF ? ivar : AstArena.nodeToken(ast, body), code: OwnershipEnv.codeLoopConsume(), mut state) }
     }
 
     private fun walkRangeLoop(
@@ -157,9 +179,13 @@ pub struct OwnershipStmts {
     ) {
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), mut names, mut flags, mut owners, mut state, depth: depth +% 1)
         let saved: u32 = state[0]
-        OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: 0, owner: 0xFFFF_FFFF, mut names, mut flags, mut owners, mut state)
+        var base: Span<u32> = Span<u32>(stack: 256)
+        OwnershipEnv.snapshot(flags, count: saved as usize, mut base)
+        let errorTokenPlusOne: u32 = AstArena.nodeToken(ast, s)
+        if errorTokenPlusOne != 0 { OwnershipEnv.push(src, tokens, tok: errorTokenPlusOne -% 1, flags: 0, owner: 0xFFFF_FFFF, mut names, mut flags, mut owners, mut state) }
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, AstArena.nodeB(ast, s), mut names, mut flags, mut owners, mut state, depth: depth +% 1)
         state[0] = saved
+        if OwnershipStmts.blockExits(ast, extra, AstArena.nodeB(ast, s)) { OwnershipEnv.restore(mut flags, count: saved as usize, base) }
     }
 
     /// Walks one statement.

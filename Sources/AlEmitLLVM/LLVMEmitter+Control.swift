@@ -61,16 +61,7 @@ extension LLVMEmitter {
         if case .ident(let varName) = target, let slot = ir.locals[varName], slot.isPointer {
             return slot.irName
         }
-        if case .member(.ident(let baseName), let fieldName) = target,
-            let slot = ir.locals[baseName], slot.isPointer,
-            let sName = structTypeName(slot.type),
-            let layout = ir.structLayouts[sName],
-            let fIdx = layout.fieldIndex(fieldName)
-        {
-            let fPtr = ir.fresh("mut_fp")
-            ir.emit("\(fPtr) = getelementptr inbounds %struct.\(sName), ptr \(slot.irName), i32 0, i32 \(fIdx)")
-            return fPtr
-        }
+        if let place = emitFieldPlacePointer(target, into: &ir) { return place.pointer }
         let rawVal = emitExpr(target, hint: expectedType, into: &ir)
         let coerced = coerceValue(
             rawVal,
@@ -83,6 +74,28 @@ extension LLVMEmitter {
         ir.emit("\(tmp) = alloca \(tyIR)")
         ir.emit("store \(tyIR) \(coerced), ptr \(tmp)")
         return tmp
+    }
+
+    /// The address of a stored-field place `root.f.g...` whose root is a pointer local: every step is a GEP into the
+    /// same storage, so a callee writing through it writes the caller's field (`inout s.r.w`), never a copy.
+    static func emitFieldPlacePointer(_ expr: Expr, into ir: inout IRBuilder) -> (pointer: String, type: AlType)? {
+        switch expr {
+            case .ident(let name):
+                guard let slot = ir.locals[name], slot.isPointer else { return nil }
+                return (slot.irName, slot.type)
+            case .member(let base, let fieldName):
+                guard let parent = emitFieldPlacePointer(base, into: &ir),
+                    let sName = structTypeName(parent.type),
+                    let layout = ir.structLayouts[sName],
+                    isConcreteStruct(sName, layouts: ir.structLayouts),
+                    let fIdx = layout.fieldIndex(fieldName)
+                else { return nil }
+                let fPtr = ir.fresh("mut_fp")
+                ir.emit("\(fPtr) = getelementptr inbounds %struct.\(sName), ptr \(parent.pointer), i32 0, i32 \(fIdx)")
+                return (fPtr, layout.fields[fIdx].type)
+            default:
+                return nil
+        }
     }
 
     static func emitAllActiveDefers(retType: AlType, into ir: inout IRBuilder) {

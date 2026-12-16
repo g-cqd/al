@@ -8,6 +8,8 @@ mod bootstrap.verify.ownership_env
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 
+native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
+
 /// Flat, stack-allocated binding environment with scope truncation and branch merging.
 pub struct OwnershipEnv {
     pub fun mutableFlag() -> u32 { 1 }
@@ -32,6 +34,77 @@ pub struct OwnershipEnv {
     /// Records one ownership error.
     pub fun fail(mut state: Span<u32>) {
         if state.count >= 2 { state[1] = state[1] +% 1 }
+    }
+
+    pub fun codeImmutable() -> u32 { 1 }
+
+    pub fun codeConsumed() -> u32 { 2 }
+
+    pub fun codeExclusive() -> u32 { 3 }
+
+    pub fun codeUnbound() -> u32 { 4 }
+
+    pub fun codeUnsupported() -> u32 { 5 }
+
+    pub fun codeLoopConsume() -> u32 { 6 }
+
+    private fun writeMessage(code: u32) {
+        if code == 1 {
+            OwnershipEnv.writeStr(": cannot write to a 'let', a by-value parameter, a borrowing 'self', or an unknown name: '", count: 90)
+            return
+        }
+        if code == 2 {
+            OwnershipEnv.writeStr(": use of a value after 'consume' / 'move' (or after a consuming call): '", count: 72)
+            return
+        }
+        if code == 3 {
+            OwnershipEnv.writeStr(": exclusivity violation: overlapping access in one call to '", count: 60)
+            return
+        }
+        if code == 4 {
+            OwnershipEnv.writeStr(": unbound identifier '", count: 22)
+            return
+        }
+        if code == 5 {
+            OwnershipEnv.writeStr(": closure, 'if', 'switch' and 'do' expressions are not supported by the self-hosted compiler: '", count: 95)
+            return
+        }
+        OwnershipEnv.writeStr(": a value of the enclosing scope cannot be consumed inside a loop: '", count: 68)
+    }
+
+    private fun writeBytes(_ src: Span<u8>, offset: usize, count: usize) {
+        if count == 0 || offset > src.count || count > src.count - offset { return }
+        let piece: Span<u8> = src[offset..(offset + count)]
+        let _w: i64 = write(2, piece.ptr, count)
+    }
+
+    private fun writeStr(_ text: Str, count: usize) { let _w: i64 = write(2, text, count) }
+
+    private fun writeU32(_ value: u32) {
+        var digits: Span<u8> = Span<u8>(stack: 12)
+        var v: u32 = value
+        var n: usize = 0
+        for n < 10 limit 10 {
+            digits[9 -% n] = (48 +% (v % 10)) as u8
+            v = v / 10
+            n = n +% 1
+            if v == 0 { break }
+        }
+        if n <= 10 { OwnershipEnv.writeBytes(digits, offset: 10 - n, count: n) }
+    }
+
+    /// Records one ownership error at token `tok` and prints `al-pure-check: line N: message 'name'` to stderr.
+    pub fun failAt(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, code: u32, mut state: Span<u32>) {
+        OwnershipEnv.fail(mut state)
+        if (tok as usize) >= tokens.count { return }
+        let off: usize = tokenOffset(tokens[tok as usize])
+        var line: u32 = 1
+        for i in 0..(off <= src.count ? off : src.count) { if src[i] == 10 { line = line +% 1 } }
+        OwnershipEnv.writeStr("al-pure-check: line ", count: 20)
+        OwnershipEnv.writeU32(line)
+        OwnershipEnv.writeMessage(code: code)
+        OwnershipEnv.writeBytes(src, offset: off, count: tokenLength(tokens[tok as usize]))
+        OwnershipEnv.writeStr("'\n", count: 2)
     }
 
     /// Returns the identifier hash of token `tok`, or `0` when out of range.

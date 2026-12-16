@@ -22,11 +22,25 @@ pub struct OwnershipCheck {
         AstArena.tokenIsWord(src, t, 0x65766F6D, len: 4) || AstArena.tokenIsWord(src, t, 0x656D75736E6F63, len: 7)
     }
 
-    /// Reads identifier `node`: a consumed binding can't be used.
-    private fun readIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ names: Span<u64>, _ flags: Span<u32>, mut state: Span<u32>) {
+    /// Reads identifier `node`: a consumed binding can't be used, and a lowercase name must be a local, a constant or a
+    /// function (uppercase names are types and namespaces, resolved by their member).
+    private fun readIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, node: u32, _ names: Span<u64>, _ flags: Span<u32>, mut state: Span<u32>) {
         if AstArena.nodeAux(ast, node) == 1 { return }
-        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, node), names, state)
-        if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0 { OwnershipEnv.fail(mut state) }
+        let tok: u32 = AstArena.nodeToken(ast, node)
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
+        if b != OwnershipEnv.notFound() {
+            if (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0 { OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeConsumed(), mut state) }
+            return
+        }
+        if !OwnershipCheck.isGlobalName(src, tokens, syms, tok: tok, state) { OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeUnbound(), mut state) }
+    }
+
+    private fun isGlobalName(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, tok: u32, _ state: Span<u32>) -> bool {
+        if (tok as usize) >= tokens.count { return false }
+        let off: usize = tokenOffset(tokens[tok as usize])
+        if off < src.count && src[off] >= 65 && src[off] <= 90 { return true }
+        if SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)) != 0xFFFF_FFFF { return true }
+        state[3] != 0xFFFF_FFFF && SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: state[3], nameToken: tok)) != 0xFFFF_FFFF
     }
 
     /// `consume x` / `move x`: reads `x`, then ends its lifetime.
@@ -81,13 +95,15 @@ pub struct OwnershipCheck {
         if node == 0 || depth > 48 { return }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k == AstKind.ident() {
-            OwnershipCheck.readIdent(src, tokens, ast, node: node, names, flags, mut state)
+            OwnershipCheck.readIdent(src, tokens, ast, syms, node: node, names, flags, mut state)
         } else if k == AstKind.call() {
             OwnershipCheck.walkCall(src, tokens, ast, extra, syms, node, names, mut flags, owners, mut state, depth: depth)
         } else if k == AstKind.tryExpression() {
             OwnershipCheck.consumeOperand(src, tokens, ast, extra, syms, node: node, names, mut flags, owners, mut state, depth: depth)
         } else if k == AstKind.ternary() {
             OwnershipCheck.walkTernary(src, tokens, ast, extra, syms, node: node, names, mut flags, owners, mut state, depth: depth)
+        } else if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 3 {
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, node), code: OwnershipEnv.codeUnsupported(), mut state)
         } else if k == AstKind.structLiteral() {
             OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, mut flags, owners, mut state, depth: depth)
         } else {
@@ -125,15 +141,16 @@ pub struct OwnershipCheck {
         let root: u32 = OwnershipEnv.placeRoot(ast, lhs)
         if root != lhs { OwnershipCheck.walkPlaceIndices(src, tokens, ast, extra, syms, lhs: lhs, names, mut flags, owners, mut state) }
         let b: u32 = root != 0 ? OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state) : OwnershipEnv.notFound()
+        let rootTok: u32 = root != 0 ? AstArena.nodeToken(ast, root) : AstArena.nodeToken(ast, lhs)
         if b == OwnershipEnv.notFound() || (flags[b as usize] & OwnershipEnv.mutableFlag()) == 0 {
-            OwnershipEnv.fail(mut state)
+            OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeImmutable(), mut state)
             return
         }
         let consumed: bool = (flags[b as usize] & OwnershipEnv.consumedFlag()) != 0
         if reinit && root == lhs {
             flags[b as usize] = flags[b as usize] & ~OwnershipEnv.consumedFlag()
         } else if consumed {
-            OwnershipEnv.fail(mut state)
+            OwnershipEnv.failAt(src, tokens, tok: rootTok, code: OwnershipEnv.codeConsumed(), mut state)
         }
     }
 
@@ -150,20 +167,34 @@ pub struct OwnershipCheck {
         }
     }
 
-    /// Returns `true` iff `x.method(...)` calls a method whose receiver is exclusive (`mutating` / `mut self`).
-    private fun isMutatingCall(
+    /// Returns the method symbol of `x.method(...)` when `x` is a binding of a known type, else `notFound()`.
+    private fun receiverMethod(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, callee: u32, root: u32,
         _ names: Span<u64>, _ owners: Span<u32>, _ state: Span<u32>
-    ) -> bool {
-        if root == 0 || AstArena.nodeA(ast, callee) != root { return false }
+    ) -> u32 {
+        if root == 0 || AstArena.nodeA(ast, callee) != root { return OwnershipEnv.notFound() }
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
-        if b == OwnershipEnv.notFound() || owners[b as usize] == 0xFFFF_FFFF { return false }
-        let s: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: owners[b as usize], nameToken: AstArena.nodeToken(ast, callee)))
-        s != 0xFFFF_FFFF && SemaTable.symbolParameterCount(syms, s) > 0 && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6
+        if b == OwnershipEnv.notFound() || owners[b as usize] == 0xFFFF_FFFF { return OwnershipEnv.notFound() }
+        SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: owners[b as usize], nameToken: AstArena.nodeToken(ast, callee)))
     }
 
-    /// Records an exclusive access rooted at `root`: the binding must be mutable and live, and no other exclusive
-    /// access of the same call may share it.
+    private fun isMutatingMethod(_ syms: Span<u64>, _ s: u32) -> bool {
+        s != OwnershipEnv.notFound() && SemaTable.symbolParameterCount(syms, s) > 0 && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6
+    }
+
+    /// A `consuming` method called on a binding of a `linear` type ends the binding's lifetime (copyable receivers are
+    /// copied, as in Swift).
+    private fun consumeReceiverIfLinear(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, method: u32, root: u32,
+        _ names: Span<u64>, mut flags: Span<u32>, _ owners: Span<u32>, _ state: Span<u32>
+    ) {
+        if method == OwnershipEnv.notFound() || !SemaTable.symbolConsumesReceiver(syms, method) { return }
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
+        if b == OwnershipEnv.notFound() { return }
+        let ts: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: owners[b as usize]))
+        if SemaTable.symbolIsLinearType(syms, ts) { flags[b as usize] = flags[b as usize] | OwnershipEnv.consumedFlag() }
+    }
+
     /// `roots[0 ..< rootCount[0]]` are all exclusive roots of the call; `rootCount[1]` counts how many leading entries of
     /// `readRoots` are non-span roots that no other operand may read. A `mutating` receiver is exclusive of other exclusive
     /// accesses only: its by-value arguments are evaluated before the call (`self.absorb(self.pending)`, as in Stage-0).
@@ -173,11 +204,11 @@ pub struct OwnershipCheck {
     ) {
         let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state)
         if b == OwnershipEnv.notFound() || !OwnershipEnv.isWritable(flags[b as usize]) {
-            OwnershipEnv.fail(mut state)
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeImmutable(), mut state)
             return
         }
         let h: u64 = names[b as usize]
-        if OwnershipCheck.isRoot(h, roots, count: rootCount[0] as usize) { OwnershipEnv.fail(mut state) }
+        if OwnershipCheck.isRoot(h, roots, count: rootCount[0] as usize) { OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, root), code: OwnershipEnv.codeExclusive(), mut state) }
         OwnershipCheck.appendRoot(h, mut roots, mut rootCount, slot: 0)
         if exclusiveOfReads && (flags[b as usize] & OwnershipEnv.spanFlag()) == 0 { OwnershipCheck.appendRoot(h, mut readRoots, mut rootCount, slot: 1) }
     }
@@ -232,11 +263,16 @@ pub struct OwnershipCheck {
         rootCount[0] = 0
         rootCount[1] = 0
         let callee: u32 = AstArena.nodeA(ast, node)
+        if AstArena.nodeKind(ast, callee) == AstKind.ident() { OwnershipCheck.readIdent(src, tokens, ast, syms, node: callee, names, flags, mut state) }
         var readsReceiver: bool = false
+        var method: u32 = OwnershipEnv.notFound()
+        var receiverRoot: u32 = 0
         if AstArena.nodeKind(ast, callee) == AstKind.member() {
             let root: u32 = OwnershipEnv.placeRoot(ast, AstArena.nodeA(ast, callee))
             OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, callee), names, mut flags, owners, mut state, depth: depth +% 1)
-            if OwnershipCheck.isMutatingCall(src, tokens, ast, syms, callee: callee, root: root, names, owners, state) {
+            method = OwnershipCheck.receiverMethod(src, tokens, ast, syms, callee: callee, root: root, names, owners, state)
+            receiverRoot = root
+            if OwnershipCheck.isMutatingMethod(syms, method) {
                 OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, mut roots, mut readRoots, mut rootCount, mut state, exclusiveOfReads: false)
             } else {
                 readsReceiver = true
@@ -252,6 +288,7 @@ pub struct OwnershipCheck {
             if OwnershipCheck.isMutArgument(ast, arg) && root != 0 { OwnershipCheck.exclusiveAccess(src, tokens, ast, root: root, names, flags, mut roots, mut readRoots, mut rootCount, mut state, exclusiveOfReads: true) }
         }
         OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, mut state)
+        OwnershipCheck.consumeReceiverIfLinear(src, tokens, ast, syms, method: method, root: receiverRoot, names, mut flags, owners, state)
     }
 
     /// Rejects a borrowed receiver or a by-value argument that reads a binding under exclusive access in the same call.
@@ -261,12 +298,12 @@ pub struct OwnershipCheck {
     ) {
         if count == 0 { return }
         let callee: u32 = AstArena.nodeA(ast, node)
-        if readsReceiver && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, callee), roots, count: count, depth: 0) { OwnershipEnv.fail(mut state) }
+        if readsReceiver && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, callee), roots, count: count, depth: 0) { OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), mut state) }
         let off: usize = AstArena.nodeB(ast, node) as usize
         for i in 0..(AstArena.nodeAux(ast, node) as usize) {
             if off +% i >= extra.count { return }
             let arg: u32 = extra[off +% i]
-            if !OwnershipCheck.isMutArgument(ast, arg) && OwnershipCheck.mentions(src, tokens, ast, extra, arg, roots, count: count, depth: 0) { OwnershipEnv.fail(mut state) }
+            if !OwnershipCheck.isMutArgument(ast, arg) && OwnershipCheck.mentions(src, tokens, ast, extra, arg, roots, count: count, depth: 0) { OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), mut state) }
         }
     }
 }

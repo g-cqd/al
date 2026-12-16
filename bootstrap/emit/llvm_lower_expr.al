@@ -348,10 +348,13 @@ pub struct LlvmExprLower {
         LlvmObjOps.objectGetRange(mut ir, mut bst, base, fieldIndex: fidx, width: fwid, fieldType: fty)
     }
 
+    /// Lowers `span.ptr` / `span.count`; any other member, or a member of a scalar, is rejected (never the base value).
     private fun lowerSpanMember(_ src: Span<u8>, _ tokens: Span<u64>, _ base: LlvmVal, mtok: u32, mut ir: Span<u64>, mut bst: Span<u32>) -> LlvmVal {
-        if !LlvmExprLower.isSpanType(base.ty.id) { return base }
-        if (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x727470, len: 3) { return LlvmBuilder.spanPointer(mut ir, mut bst, base) }
-        LlvmBuilder.spanLength(mut ir, mut bst, base)
+        let inRange: bool = (mtok as usize) < tokens.count
+        if LlvmExprLower.isSpanType(base.ty.id) && inRange && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x727470, len: 3) { return LlvmBuilder.spanPointer(mut ir, mut bst, base) }
+        if LlvmExprLower.isSpanType(base.ty.id) && inRange && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x746E756F63, len: 5) { return LlvmBuilder.spanLength(mut ir, mut bst, base) }
+        if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        base
     }
 
     private fun lowerConstCall(
@@ -675,7 +678,7 @@ pub struct LlvmExprLower {
 
     private fun lowerCallArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argWrap: u32,
+        _ syms: Span<u64>, _ lvars: Span<u64>, mut callMeta: Span<u32>, argWrap: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
         let argNode: u32 = AstArena.nodeA(ast, argWrap)
@@ -687,6 +690,9 @@ pub struct LlvmExprLower {
         let scopedEnum: LlvmVal = LlvmExprLower.tryLowerScopedEnumArg(src, tokens, ast, syms, symIdx: symIdx, argIdx: argIdx, argNode: argNode, mut ir, mut bst)
         if scopedEnum.ty.id != 0 { return scopedEnum }
         let exp: LlvmTy = LlvmExprLower.expectedArgumentType(src, tokens, syms, symbolIndex: symIdx, rtKind: rtk, mtok: mtok, argumentIndex: argIdx, fallbackIdentifier: 5)
+        if exp.id == 6 && isMutArg && AstArena.nodeKind(ast, argNode) == AstKind.member() {
+            return LlvmExprLower.lowerMutFieldArg(src, tokens, ast, syms, lvars, argNode: argNode, mut callMeta, mut ir, mut bst)
+        }
         if exp.id == 6 {
             let mp: LlvmVal = LlvmExprLower.tryLowerMutPtrArg(src, tokens, ast, lvars, argNode: argNode, isMutArg: isMutArg, mut bst)
             if mp.ty.id == 6 { return mp }
@@ -842,6 +848,63 @@ pub struct LlvmExprLower {
         LlvmComputedOps.emitSetter(mut ir, mut bst, mut cpool, syms, setSym: setSym, setKey: setKey, ptr: ptr, v: nv)
         LlvmExprLower.writeBackMutFieldReceiver(src, tokens, ast, syms, lvars, recvN: recvN, tmpReg: callMeta[8], mut ir, mut bst)
         true
+    }
+
+    /// Passes a stored-field place (`inout s.r.w`) by copy-in / copy-out: the field is copied into a temporary whose address
+    /// the callee receives, and written back into the root after the call (`writeBackMutFieldArgs`). The ownership check
+    /// guarantees no other operand of the call aliases the place, so this is indistinguishable from passing its address.
+    /// Pending write-backs live in `callMeta[9]` (count) and `callMeta[10 + k]` (argument node, temporary register).
+    private fun lowerMutFieldArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        argNode: u32, mut callMeta: Span<u32>, mut ir: Span<u64>, mut bst: Span<u32>
+    ) -> LlvmVal {
+        var info: Span<u32> = Span<u32>(stack: 4)
+        let pending: usize = callMeta.count >= 18 ? (callMeta[9] as usize) : 4
+        let rootPtr: LlvmVal = LlvmExprLower.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: argNode, bst, mut info)
+        if pending >= 4 || rootPtr.ty.id != 6 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
+        }
+        let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+        let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
+        let obj: LlvmVal = LlvmBuilder.load(mut ir, mut bst, rootPtr, LlvmTy.userObject())
+        let cur: LlvmVal = LlvmObjOps.objectGetRange(mut ir, mut bst, obj, fieldIndex: info[1], width: info[2], fieldType: fty)
+        let tmp: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, valTy)
+        LlvmBuilder.store(mut ir, mut bst, LlvmBuilder.coerce(mut ir, mut bst, cur, to: valTy), into: tmp, ty: valTy)
+        callMeta[10 +% pending *% 2] = argNode
+        callMeta[11 +% pending *% 2] = tmp.reg
+        callMeta[9] = (pending +% 1) as u32
+        tmp
+    }
+
+    /// Resolves a stored-field place rooted at a mutable local; returns the root's address (or a void value) and fills
+    /// `info` like `resolveNestedFieldChain`.
+    private fun fieldPlaceRoot(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, place: u32,
+        _ bst: Span<u32>, mut info: Span<u32>
+    ) -> LlvmVal {
+        if !LlvmExprLower.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: place, bst, mut info) { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let slot: LlvmVal = LlvmExprLower.lvarFind(src, tokens, info[0], lvars, bst)
+        if slot.ty.id != 6 && slot.reg >= 0x10000 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        LlvmVal(reg: slot.reg & 0xFFFF, ty: LlvmTy.pointerType())
+    }
+
+    /// Copies every pending `inout` field temporary back into its place after the call (see `lowerMutFieldArg`).
+    private fun writeBackMutFieldArgs(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>,
+        mut ir: Span<u64>, mut bst: Span<u32>
+    ) {
+        if callMeta.count < 18 { return }
+        for k in 0..(callMeta[9] as usize) {
+            var info: Span<u32> = Span<u32>(stack: 4)
+            let rootPtr: LlvmVal = LlvmExprLower.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: callMeta[10 +% k *% 2], bst, mut info)
+            if rootPtr.ty.id != 6 { continue }
+            let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+            let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
+            let updated: LlvmVal = LlvmBuilder.load(mut ir, mut bst, LlvmVal(reg: callMeta[11 +% k *% 2], ty: LlvmTy.pointerType()), valTy)
+            let obj: LlvmVal = LlvmBuilder.load(mut ir, mut bst, rootPtr, LlvmTy.userObject())
+            LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectSetRange(mut ir, mut bst, obj, fieldIndex: info[1], width: info[2], updated), into: rootPtr, ty: LlvmTy.userObject())
+        }
     }
 
     private fun writeBackMutFieldReceiver(
@@ -1629,7 +1692,8 @@ pub struct LlvmExprLower {
         let returnIdentifier: u32 = LlvmExprLower.resolveReturnId(src, tokens, syms, symbolIndex: symbolIndex, rtk: rtk, nameToken: nameToken)
         var argumentRegisters: Span<u32> = Span<u32>(stack: 16)
         var argumentTypes: Span<u32> = Span<u32>(stack: 16)
-        var callMeta: Span<u32> = Span<u32>(stack: 9)
+        var callMeta: Span<u32> = Span<u32>(stack: 18)
+        callMeta[9] = 0
         callMeta[0] = symbolIndex
         callMeta[1] = rtk
         callMeta[2] = nameToken
@@ -1648,6 +1712,7 @@ pub struct LlvmExprLower {
         let nArguments: usize = LlvmExprLower.collectCallArgs(src, tokens, ast, extra, syms, lvars, mut callMeta, mut argumentRegisters, mut argumentTypes, mut ir, mut bst, mut cpool)
         let callRes: LlvmVal = LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: tgt[2], nameToken: tgt[3], argumentRegisters, argumentTypes, argc: nArguments, returnType: LlvmTy.fromIdentifier(returnIdentifier))
         LlvmExprLower.writeBackMutFieldReceiver(src, tokens, ast, syms, lvars, recvN: AstArena.nodeA(ast, callee), tmpReg: callMeta[8], mut ir, mut bst)
+        LlvmExprLower.writeBackMutFieldArgs(src, tokens, ast, syms, lvars, callMeta, mut ir, mut bst)
         callRes
     }
 
@@ -1788,7 +1853,7 @@ pub struct LlvmExprLower {
                 argumentTypes[pi] = dv.ty.id
             } else if hasArg {
                 callMeta[3] = pi as u32
-                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, callMeta, argWrap: extra[argOff +% ai], mut ir, mut bst, mut cpool)
+                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, mut callMeta, argWrap: extra[argOff +% ai], mut ir, mut bst, mut cpool)
                 argumentRegisters[pi] = coerced.reg
                 argumentTypes[pi] = coerced.ty.id
                 ai = ai +% 1
@@ -1842,7 +1907,7 @@ pub struct LlvmExprLower {
         for i in 0..argc {
             if argumentOffset +% i < extra.count && nArguments < 16 {
                 callMeta[3] = nArguments as u32
-                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, callMeta, argWrap: extra[argumentOffset +% i], mut ir, mut bst, mut cpool)
+                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, mut callMeta, argWrap: extra[argumentOffset +% i], mut ir, mut bst, mut cpool)
                 argumentRegisters[nArguments] = coerced.reg
                 argumentTypes[nArguments] = coerced.ty.id
                 nArguments = nArguments +% 1
@@ -2331,6 +2396,7 @@ pub struct LlvmExprLower {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, mut ir: Span<u64>, mut bst: Span<u32>
     ) -> LlvmVal {
         let laux: u32 = AstArena.nodeAux(ast, node)
+        if laux == 3 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
         if laux == 2 { return LlvmBuilder.fnRef(mut ir, mut bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40) }
         if laux == 1 { return LlvmBuilder.fconst(mut ir, mut bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node)) }
         LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i64(), LlvmExprLower.parseInt(src, tokens, AstArena.nodeToken(ast, node)))

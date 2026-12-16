@@ -841,6 +841,9 @@ pub struct SemaTable {
         }
         SemaTable.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, mut syms, mut symbolState)
         SemaTable.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, mut syms)
+        if meta[7] > 0 && (meta[6] as usize) < extra.count {
+            SemaTable.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, mut syms)
+        }
         if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
             let rt: u32 = AstArena.nodeToken(ast, meta[5])
             let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
@@ -1071,6 +1074,7 @@ pub struct SemaTable {
                 syms[sb +% 6] = packedOffs
                 syms[sb +% 7] = packedWids
             }
+            if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & 16) != 0 { syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << 45) }
         }
     }
 
@@ -1458,6 +1462,29 @@ pub struct SemaTable {
         if stride < 10 || sbase +% 9 >= syms.count { return }
         if (fAux & 0x4000) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 42) }
         if (fAux & 0x2000) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 43) }
+    }
+
+    /// Marks a method whose receiver is owned (`consuming fun` / `move self`: param aux mode `2` with bit `0x8000`) in
+    /// `syms[sbase+9]` bit 44, so callers can end the receiver's lifetime.
+    private fun markOwnedReceiver(receiverAux: u32, sbase: usize, stride: usize, mut syms: Span<u64>) {
+        if stride < 10 || sbase +% 9 >= syms.count || (receiverAux & 3) != 2 || (receiverAux & 0x8000) == 0 { return }
+        syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 44)
+    }
+
+    /// Returns `true` iff method symbol `symbolIndex` consumes its receiver.
+    pub fun symbolConsumesReceiver(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> 44) & 1) != 0
+    }
+
+    /// Returns `true` iff struct symbol `symbolIndex` was declared `linear` (bit 45).
+    pub fun symbolIsLinearType(_ syms: Span<u64>, _ symbolIndex: u32) -> bool {
+        let stride: usize = SemaTable.symStride(syms)
+        if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
+        let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
+        wordIdx < syms.count && ((syms[wordIdx] >> 45) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).

@@ -153,5 +153,10 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
         expect(h.room.celsius == 100)
         h.reset()
         expect(h.room.celsius == 0 && h.mode == 1)
+        var total: i64 = 0
+        addInto(inout h.room.celsius, 7)
+        addInto(inout h.mode, 1)
+        addInto(inout total, h.mode)
+        expect(h.room.celsius == 7 && h.mode == 2 && total == 2)
     }
 }

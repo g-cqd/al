@@ -231,16 +231,20 @@ pub struct AstExprParser {
         if k == 33 {
             let lb: u32 = st[0]
             AstParseExt.skipBraced(tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: lb, a: 0, b: 0)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: lb, a: 0, b: 0)
         }
         if k == 14 || k == 9 {
             let kt: u32 = AstParseExt.skipControlExpr(tokens, mut st, k)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: kt, a: 0, b: 0)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: kt, a: 0, b: 0)
         }
         AstArena.fail(mut st)
         let _skip: u32 = AstArena.bump(tokens, mut st)
         0
     }
+
+    /// `intLiteral` aux marking an expression form the self-hosted compiler skips (closure literal, `if` / `switch` /
+    /// `do` expression): the checker reports it and the emitter rejects it, so it is never lowered as a constant.
+    pub fun unsupportedExpressionAux() -> u32 { 3 }
 
     private fun parsePrimary(
         _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>
@@ -249,7 +253,7 @@ pub struct AstExprParser {
         let k: u8 = tokenKind(cur)
         if k == 25 && AstArena.tokenIsWord(src, cur, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
             let dt: u32 = AstParseExt.skipDoCatchExpr(src, tokens, mut st)
-            return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: dt, a: 0, b: 0)
+            return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: dt, a: 0, b: 0)
         }
         switch k {
             case 26 { return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }

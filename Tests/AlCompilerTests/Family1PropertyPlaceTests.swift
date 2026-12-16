@@ -161,4 +161,34 @@ struct Family1PropertyPlaceTests {
         let outcomes = try AlTestRunner.runTests(checked)
         #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
     }
+
+    @Test("an 'inout' argument naming a nested stored field writes that field (it used to write a temporary copy)")
+    func nestedFieldInoutArgumentWritesBack() throws {
+        let checked = Checker.check(
+            try Parser.parse(
+                """
+                mod p_nested_inout_field
+                pub struct R {
+                    pub var w: i64
+                }
+                pub struct O {
+                    pub var k: i64
+                    pub var r: R
+                    pub mutating fun grow() { addInto(inout self.r.w, 2) }
+                }
+                pub fun addInto(_ t: inout i64, _ d: i64) { t = t +% d }
+                test "nested inout fields" {
+                    var o: O = O(k: 3, r: R(w: 10))
+                    addInto(inout o.r.w, 5)
+                    addInto(inout o.k, 1)
+                    o.grow()
+                    o.r.w == 17 && o.k == 4
+                }
+                """
+            )
+        )
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1 && outcomes[0].passed, "outcomes: \(outcomes)")
+    }
 }
