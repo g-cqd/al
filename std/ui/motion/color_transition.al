@@ -14,8 +14,39 @@ use al.std.ui.motion.animation
 
 /// WCAG 2.1 contrast adaptation helpers powered by perceptual OKLCH lightness stepping.
 pub struct ContrastAdaptiveColor {
+    /// Exact WCAG 2.1 relative-luminance crossover where pure black (`0.0`) and pure white (`1.0`)
+    /// yield identical contrast (`sqrt(1.05 * 0.05) - 0.05 ≈ 0.17912878`, contrast `~4.58:1`).
+    private static let wcagEqualCrossover: f32 = 0.17912878
+
+    private fun searchDirection(
+        baseLCH: OKLCH, alpha: f32, bg: ColorRGB, target: f32, goLighter: bool, fallbackRGBA: u32
+    ) -> u32 {
+        var bestRGBA: u32 = fallbackRGBA
+        var bestRatio: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(fallbackRGBA), bg)
+        for step in 1..17 {
+            let frac: f32 = (step as f32) / 16.0
+            let nextL: f32 = goLighter
+                ? (baseLCH.l + (1.0 - baseLCH.l) * frac)
+                : (baseLCH.l * (1.0 - frac))
+            let nextC: f32 = (step == 16) ? (0.0 as f32) : (baseLCH.c * (1.0 - frac * 0.35))
+            let candRGBA: u32 = OKLCH(l: nextL, c: nextC, h: baseLCH.h)
+                .gamutMappedRGB(alpha: alpha)
+                .toRGBA8()
+            let ratio: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(candRGBA), bg)
+            if ratio > bestRatio {
+                bestRGBA = candRGBA
+                bestRatio = ratio
+            }
+            if ratio >= target { return candRGBA }
+        }
+        bestRGBA
+    }
+
     /// Adjusts `foregroundRGBA` in OKLCH lightness (preserving perceptual hue & alpha) until its
     /// WCAG 2.1 contrast ratio against `backgroundRGBA` reaches at least `minRatio` (`4.5` AA, `7.0` AAA).
+    ///
+    /// Guarantees WCAG AA (`>= 4.5:1`) for every opaque sRGB background by selecting the exact
+    /// WCAG luminance crossover (`0.17912878`) and falling back to the opposite direction if needed.
     ///
     /// ```al
     /// let lowContrast: u32 = 0x5555_66FF
@@ -31,28 +62,21 @@ pub struct ContrastAdaptiveColor {
         let target: f32 = FloatMath.clamp(FloatMath.sanitize(minRatio, fallback: 4.5), lower: 1.0, upper: 21.0)
         if ColorContrast.wcagRatio(fg, bg) >= target { return foregroundRGBA }
 
-        let bgLum: f32 = bg.relativeLuminance()
-        let goLighter: bool = bgLum < 0.35
+        let goLighter: bool = bg.relativeLuminance() < ContrastAdaptiveColor.wcagEqualCrossover
         let baseLCH: OKLCH = OKLab.fromRGB(fg).toOKLCH()
-        var bestRGBA: u32 = foregroundRGBA
-        var bestRatio: f32 = ColorContrast.wcagRatio(fg, bg)
+        let primaryRGBA: u32 = ContrastAdaptiveColor.searchDirection(
+            baseLCH: baseLCH, alpha: fg.a, bg: bg, target: target,
+            goLighter: goLighter, fallbackRGBA: foregroundRGBA
+        )
+        let primaryRatio: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(primaryRGBA), bg)
+        if primaryRatio >= target { return primaryRGBA }
 
-        for step in 1..17 {
-            let frac: f32 = (step as f32) / 16.0
-            let nextL: f32 = goLighter
-                ? (baseLCH.l + (1.0 - baseLCH.l) * frac)
-                : (baseLCH.l * (1.0 - frac))
-            let candRGBA: u32 = OKLCH(l: nextL, c: baseLCH.c * (1.0 - frac * 0.35), h: baseLCH.h)
-                .gamutMappedRGB(alpha: fg.a)
-                .toRGBA8()
-            let ratio: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(candRGBA), bg)
-            if ratio > bestRatio {
-                bestRGBA = candRGBA
-                bestRatio = ratio
-            }
-            if ratio >= target { return candRGBA }
-        }
-        bestRGBA
+        let altRGBA: u32 = ContrastAdaptiveColor.searchDirection(
+            baseLCH: baseLCH, alpha: fg.a, bg: bg, target: target,
+            goLighter: !goLighter, fallbackRGBA: primaryRGBA
+        )
+        let altRatio: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(altRGBA), bg)
+        altRatio > primaryRatio ? altRGBA : primaryRGBA
     }
 
     /// Resolves `foregroundRGBA`, automatically boosting to WCAG AA (`4.5:1`) or AAA (`7.0:1`)
@@ -157,13 +181,26 @@ suite "al.std.ui.motion.color_transition perceptual OKLab/OKLCH morphs & WCAG co
         let boostedLight: u32 = ContrastAdaptiveColor.resolveForEnvironment(
             foregroundRGBA: 0xB8BE_CCFF, backgroundRGBA: 0xF5F7_FAFF, increaseContrast: true
         )
+        let boostedMidGray: u32 = ContrastAdaptiveColor.ensureWCAG(
+            foregroundRGBA: 0x8080_80FF, backgroundRGBA: 0x8080_80FF, minRatio: 4.5
+        )
+        let boostedCrossoverLo: u32 = ContrastAdaptiveColor.ensureWCAG(
+            foregroundRGBA: 0x7575_75FF, backgroundRGBA: 0x7575_75FF, minRatio: 4.5
+        )
+        let boostedCrossoverHi: u32 = ContrastAdaptiveColor.ensureWCAG(
+            foregroundRGBA: 0x7676_76FF, backgroundRGBA: 0x7676_76FF, minRatio: 4.5
+        )
         let ratioDark: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedDark), ColorRGB.fromRGBA8(0x1013_1CFF))
         let ratioLight: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedLight), ColorRGB.fromRGBA8(0xF5F7_FAFF))
+        let ratioMid: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedMidGray), ColorRGB.fromRGBA8(0x8080_80FF))
+        let ratioLo: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedCrossoverLo), ColorRGB.fromRGBA8(0x7575_75FF))
+        let ratioHi: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedCrossoverHi), ColorRGB.fromRGBA8(0x7676_76FF))
 
         startRGBA == 0x0A84_FFFF
             && midRGBA != startRGBA && midRGBA != 0xFF45_3AFF
             && FloatMath.isApproximatelyEqual(vBefore, vAfter, tolerance: 0.01)
             && !morph.active && endRGBA == 0x0A84_FFFF
             && ratioDark >= 4.5 && ratioLight >= 4.5
+            && ratioMid >= 4.5 && ratioLo >= 4.5 && ratioHi >= 4.5
     }
 }
