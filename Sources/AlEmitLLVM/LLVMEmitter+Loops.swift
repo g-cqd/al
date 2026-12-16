@@ -6,8 +6,19 @@ extension LLVMEmitter {
     static func emitForRange(_ loop: ForRangeStmt, retType: AlType, into ir: inout IRBuilder) {
         let iSlot = ir.fresh("i_slot")
         ir.emit("\(iSlot) = alloca i64")
-        let startVal = emitExpr(loop.start, hint: .usize, into: &ir)
-        let endVal = emitExpr(loop.end, hint: .usize, into: &ir)
+        // Bounds narrower than 64 bits (`0..p.n` with `n: u32`) are widened to the `i64` induction variable.
+        let startVal = coerceValue(
+            emitExpr(loop.start, hint: .usize, into: &ir),
+            from: inferExprType(loop.start, ir: ir, hint: .usize),
+            to: .usize,
+            into: &ir
+        )
+        let endVal = coerceValue(
+            emitExpr(loop.end, hint: .usize, into: &ir),
+            from: inferExprType(loop.end, ir: ir, hint: .usize),
+            to: .usize,
+            into: &ir
+        )
         ir.emit("store i64 \(startVal), ptr \(iSlot)")
         ir.locals[loop.binding] = LocalSlot(irName: iSlot, type: .usize, isPointer: true, lenName: nil)
 
