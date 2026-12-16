@@ -28,6 +28,8 @@ pub struct HTMLSanitizer {
             if !HTMLRules.isAllowedAttribute(doc, aName, onTag: nameSlot) { continue }
             if HTMLRules.isURLAttribute(doc, aName)
                 && !HTMLRules.isSafeURL(doc, aVal, allowDataImages: allowDataImages) { continue }
+            if HTMLRules.isSrcsetAttribute(doc, aName)
+                && !HTMLRules.isSafeSrcset(doc, aVal, allowDataImages: allowDataImages) { continue }
             out.pushByte(32)
             out.pushLowerRange(doc, aName)
             out.pushStr("=\"")
@@ -35,6 +37,37 @@ pub struct HTMLSanitizer {
             out.pushByte(34)
         }
         out.pushByte(62)
+    }
+
+    private fun findDirectBody(_ doc: MarkupDocument, _ tree: MarkupTree, parent: u32) -> u32 {
+        var sub: u32 = tree.firstChild(parent)
+        for _ in 0..4096 {
+            if sub == MarkupNodeID.none { break }
+            if tree.kind(sub) == MarkupNodeKind.element
+                && tree.namespace(sub) == MarkupNamespace.html
+                && doc.rangeEqualsLower(doc.elementNameSlot(tree.tokenSlot(sub)), "body") {
+                return sub
+            }
+            sub = tree.nextSibling(sub)
+        }
+        MarkupNodeID.none
+    }
+
+    private fun findTopLevelBody(_ doc: MarkupDocument, _ tree: MarkupTree) -> u32 {
+        let direct: u32 = HTMLSanitizer.findDirectBody(doc, tree, parent: 0)
+        if direct != MarkupNodeID.none { return direct }
+        var child: u32 = tree.firstChild(0)
+        for _ in 0..4096 {
+            if child == MarkupNodeID.none { break }
+            if tree.kind(child) == MarkupNodeKind.element
+                && tree.namespace(child) == MarkupNamespace.html
+                && doc.rangeEqualsLower(doc.elementNameSlot(tree.tokenSlot(child)), "html") {
+                let b: u32 = HTMLSanitizer.findDirectBody(doc, tree, parent: child)
+                if b != MarkupNodeID.none { return b }
+            }
+            child = tree.nextSibling(child)
+        }
+        MarkupNodeID.none
     }
 
     private fun closeUnwound(
@@ -79,10 +112,11 @@ pub struct HTMLSanitizer {
     }
 
     /// Sanitizes an already-parsed `MarkupDocument` into an mXSS-safe, deterministic `MarkupBuffer`.
+    /// Fails closed (returns empty buffer) if output capacity overflows or depth is corrupted.
     pub fun sanitizeDocument(_ doc: MarkupDocument, allowDataImages: bool = false) -> MarkupBuffer {
-        let tree: MarkupTree = MarkupTree.build(from: doc)
+        let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
         defer { tree.release() }
-        let body: u32 = tree.findFirstElement(doc, tagLower: "body")
+        let body: u32 = HTMLSanitizer.findTopLevelBody(doc, tree)
         let root: u32 = body != MarkupNodeID.none ? body : 0
         let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
         let out: MarkupBuffer = MarkupBuffer.create(capacity: estCap)
@@ -99,6 +133,7 @@ pub struct HTMLSanitizer {
             )
         }
         HTMLSanitizer.closeUnwound(doc, tree, closeStack, mut closeTop, untilDepth: 0, into: out)
+        if out.didOverflow() { out.clear() }
         out
     }
 

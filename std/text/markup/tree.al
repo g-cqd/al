@@ -71,7 +71,8 @@ pub linear struct MarkupTree {
     let meta: u64
     let cap: u64
 
-    /// Builds a flat Arena DOM tree from `doc` (HTML, SVG, or XML tape) with zero recursion.
+    /// Builds a flat Arena DOM tree from `doc` (`isHTML: true` enforces WHATWG HTML5 §13.2.6.1 where
+    /// trailing `/` only self-closes foreign SVG/MathML elements, never non-void HTML elements).
     ///
     /// ```al
     /// do {
@@ -86,7 +87,7 @@ pub linear struct MarkupTree {
     ///     tree.nodeCount() >= 4 && tree.namespace(svgNode) == MarkupNamespace.svg
     /// } catch _ { false }
     /// ```
-    pub fun build(from doc: MarkupDocument) -> MarkupTree {
+    pub fun build(from doc: MarkupDocument, isHTML: bool = true) -> MarkupTree {
         let req: u64 = (doc.slotCount() as u64) +% 16
         let cap: u64 = req < 32 ? 32 : (req > 1_048_576 ? 1_048_576 : req)
         let nodes: u64 = UnsafeRawBuffer.alloc(bytes: cap *% 32)
@@ -101,7 +102,7 @@ pub linear struct MarkupTree {
         let _root: u32 = tree.allocNode(
             kind: MarkupNodeKind.document, ns: MarkupNamespace.html, depth: 0, tokenSlot: 0
         )
-        tree.populate(from: doc)
+        tree.populate(from: doc, isHTML: isHTML)
         tree
     }
 
@@ -255,22 +256,25 @@ pub linear struct MarkupTree {
         curParent
     }
 
-    private fun stepStartElement(self, _ doc: MarkupDocument, tok: u32, curParent: u32, pDepth: u32, pNS: u8) -> u32 {
+    private fun stepStartElement(
+        self, _ doc: MarkupDocument, tok: u32, curParent: u32, pDepth: u32, pNS: u8, isHTML: bool
+    ) -> u32 {
         let nameSlot: u64 = doc.elementNameSlot(tok)
         let ns: u8 = MarkupTreeOps.resolveNamespace(doc, nameSlot: nameSlot, parentNS: pNS)
         let nd: u32 = self.allocNode(kind: MarkupNodeKind.element, ns: ns, depth: pDepth +% 1, tokenSlot: tok)
         self.appendChild(parent: curParent, child: nd)
-        let isVoid: bool = doc.isSelfClosing(tok)
-            || (ns == MarkupNamespace.html && HTMLRules.isVoidTag(doc, nameSlot))
-        (!isVoid && nd != MarkupNodeID.none && pDepth < 256) ? nd : curParent
+        let allowSelfClose: bool = !isHTML || ns != MarkupNamespace.html
+        let isVoid: bool = (allowSelfClose && doc.isSelfClosing(tok))
+            || (isHTML && ns == MarkupNamespace.html && HTMLRules.isVoidTag(doc, nameSlot))
+        (!isVoid && nd != MarkupNodeID.none && pDepth < 255) ? nd : curParent
     }
 
-    private fun stepToken(self, _ doc: MarkupDocument, tok: u32, curParent: u32) -> u32 {
+    private fun stepToken(self, _ doc: MarkupDocument, tok: u32, curParent: u32, isHTML: bool) -> u32 {
         let tag: u8 = TapeSlot.tag(doc.slot(tok))
         let pDepth: u32 = self.depth(curParent)
         let pNS: u8 = self.namespace(curParent)
         if tag == MarkupTag.startElement() {
-            return self.stepStartElement(doc, tok: tok, curParent: curParent, pDepth: pDepth, pNS: pNS)
+            return self.stepStartElement(doc, tok: tok, curParent: curParent, pDepth: pDepth, pNS: pNS, isHTML: isHTML)
         }
         if tag == MarkupTag.endElement() {
             return self.unwindToMatch(doc, curParent: curParent, closeSlot: doc.elementNameSlot(tok))
@@ -288,12 +292,12 @@ pub linear struct MarkupTree {
         curParent
     }
 
-    private fun populate(self, from doc: MarkupDocument) {
+    private fun populate(self, from doc: MarkupDocument, isHTML: bool) {
         let total: u32 = doc.slotCount()
         var tok: u32 = 0
         var curParent: u32 = 0
         for tok < total limit 1_048_576 {
-            curParent = self.stepToken(doc, tok: tok, curParent: curParent)
+            curParent = self.stepToken(doc, tok: tok, curParent: curParent, isHTML: isHTML)
             let nxt: u32 = doc.nextToken(tok)
             if nxt <= tok { break }
             tok = nxt

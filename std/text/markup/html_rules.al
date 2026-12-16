@@ -4,6 +4,7 @@ mod al.std.text.markup.html_rules
 
 use al.std.text.markup.document
 use al.std.text.markup.tape
+use al.std.text.markup.url_rules
 use al.std.text.scan
 
 /// Compact space-delimited ASCII word-list matcher (zero allocation, `O(n)` branch-free loop).
@@ -76,6 +77,11 @@ pub struct HTMLRules {
         WordSet.containsLower(doc, attrSlot, words: "href src cite action formaction")
     }
 
+    /// Returns `true` for `srcset` attributes requiring per-candidate URL validation.
+    pub fun isSrcsetAttribute(_ doc: MarkupDocument, _ attrSlot: u64) -> bool {
+        doc.rangeEqualsLower(attrSlot, "srcset")
+    }
+
     private fun isLinkOrMediaAttr(_ doc: MarkupDocument, _ a: u64, onTag tag: u64) -> bool {
         if doc.rangeEqualsLower(tag, "a") {
             return WordSet.containsLower(doc, a, words: "href rel target hreflang download")
@@ -121,84 +127,46 @@ pub struct HTMLRules {
             || HTMLRules.isMetaAttr(doc, attrSlot, onTag: tagSlot)
     }
 
-    private fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
-        let cap: usize = count <= 256 ? count : 256
-        for i in 0..16 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
-            if b == 0 { return true }
-            if off > cap || i >= cap -% off { return false }
-            let idx: usize = off +% i
-            if idx >= 256 || buf[idx] != b { return false }
+    /// Validates byte slice `[start..end)` of `valSlot` as a safe URL (strips ASCII controls `<= 0x20`
+    /// and `0x7F`, rejects protocol-relative `//`, `/\`, and leading `\`, and allows only `#fragment`,
+    /// `/path`, scheme-less relative paths, `http`/`https`/`mailto`/`tel`, and optional `data:image/*;`).
+    pub fun isSafeURLSlice(
+        _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32, allowDataImages: bool = false
+    ) -> bool {
+        URLRules.isSafeURLSlice(doc, valSlot, from: start, to: end, allowDataImages: allowDataImages)
+    }
+
+    /// Strict mXSS-safe URL validator ported from `AemiHTML.HTMLSanitizer.isSafeURL`.
+    pub fun isSafeURL(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
+        let len: u32 = doc.rangeSafeLength(valSlot)
+        URLRules.isSafeURLSlice(doc, valSlot, from: 0, to: len, allowDataImages: allowDataImages)
+    }
+
+    /// Validates every comma-separated URL candidate in an HTML `srcset` attribute against `isSafeURLSlice`.
+    pub fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
+        URLRules.isSafeSrcset(doc, valSlot, allowDataImages: allowDataImages)
+    }
+
+    /// Returns `true` when any open element on `openStack[0..depth)` is a foreign HTML5 root (`svg` or `math`).
+    pub fun inForeignStack(ptr: u64, openStack: u64, depth: u32) -> bool
+    spec { effects unsafe } {
+        let lim: usize = depth <= 256 ? (depth as usize) : 256
+        for i in 0..lim {
+            let slot: u64 = UnsafeRawBuffer.load<u64>(openStack, at: i as u64)
+            let off: u64 = TapeSlot.low(slot) as u64
+            let end: u64 = off +% (TapeSlot.rangeLength(slot) as u64)
+            if MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "svg")
+                || MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "math") {
+                return true
+            }
         }
         false
     }
 
-    private fun isStdScheme(_ buf: Span<u8>, schemeLen: usize) -> bool {
-        if schemeLen == 3 { return HTMLRules.eqSpanPrefix(buf, from: 0, count: 3, "tel") }
-        if schemeLen == 4 { return HTMLRules.eqSpanPrefix(buf, from: 0, count: 4, "http") }
-        if schemeLen == 5 { return HTMLRules.eqSpanPrefix(buf, from: 0, count: 5, "https") }
-        schemeLen == 6 && HTMLRules.eqSpanPrefix(buf, from: 0, count: 6, "mailto")
-    }
-
-    private fun isAllowedScheme(_ buf: Span<u8>, schemeLen: usize, totalLen: usize, allowData: bool) -> bool {
-        if HTMLRules.isStdScheme(buf, schemeLen: schemeLen) { return true }
-        if !allowData || schemeLen != 4 || !HTMLRules.eqSpanPrefix(buf, from: 0, count: 4, "data") { return false }
-        HTMLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/png;")
-            || HTMLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/jpeg;")
-            || HTMLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/webp;")
-            || HTMLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/gif;")
-    }
-
-    private fun normalizeURL(
-        _ doc: MarkupDocument, _ valSlot: u64, mut clean: Span<u8>, mut sawLongColon: bool
-    ) -> usize {
-        let len: u32 = doc.rangeSafeLength(valSlot)
-        var n: usize = 0
-        sawLongColon = false
-        for i in 0..(len as usize) {
-            let b: u8 = doc.rangeByte(valSlot, at: i as u32)
-            if b <= 0x20 || b == 0x7F { continue }
-            let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
-            if n < 256 {
-                clean[n] = low
-                n = n +% 1
-            } else {
-                if low == 47 || low == 63 || low == 35 { break }
-                if low == 58 {
-                    sawLongColon = true
-                    break
-                }
-            }
-        }
-        n
-    }
-
-    /// Strict mXSS-safe URL validator ported from `AemiHTML.HTMLSanitizer.isSafeURL`:
-    /// strips all ASCII controls (`<= 0x20`, `0x7F`), rejects protocol-relative `//`, and permits only
-    /// `#fragment`, `/path`, scheme-less relative paths, `http`/`https`/`mailto`/`tel`, and optional
-    /// raster `data:image/*;` URLs. Never truncates before checking for `:` scheme smuggling.
-    pub fun isSafeURL(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
-        var clean: Span<u8> = Span<u8>(stack: 256)
-        var sawLongColon: bool = false
-        let rawN: usize = HTMLRules.normalizeURL(doc, valSlot, mut clean, mut sawLongColon)
-        if sawLongColon { return false }
-        let n: usize = rawN <= 256 ? rawN : 256
-        if n == 0 || clean[0] == 35 { return true }
-        if clean[0] == 47 { return !(n >= 2 && clean[1] == 47) }
-        for k in 0..n {
-            let c: u8 = clean[k]
-            if c == 47 || c == 63 || c == 35 { return k > 0 }
-            if c == 58 {
-                return HTMLRules.isAllowedScheme(clean, schemeLen: k, totalLen: n, allowData: allowDataImages)
-            }
-        }
-        true
-    }
-
-    /// Returns `true` for HTML5 raw-text elements (`script`, `style`, `xmp`) whose body must be
-    /// scanned verbatim up to the matching closing tag without interpreting `<` or `<!--`.
+    /// Returns `true` for all 9 WHATWG HTML5 RAWTEXT/RCDATA elements (`script`, `style`, `xmp`, `iframe`,
+    /// `noembed`, `noframes`, `noscript`, `textarea`, `title`) whose bodies must not parse nested tags/comments.
     pub fun isHTMLRawTextTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
-        WordSet.containsLower(doc, nameSlot, words: "script style xmp")
+        WordSet.containsLower(doc, nameSlot, words: "script style xmp iframe noembed noframes noscript textarea title")
     }
 
     private fun isTagTerm(_ b: u8) -> bool { b == 62 || b == 47 || MarkupCodec.isSpace(b) }
@@ -230,7 +198,7 @@ pub struct HTMLRules {
         len
     }
 
-    /// Emits an HTML raw-text element's body (`<script>`, `<style>`, `<xmp>`) as a zero-copy text slot.
+    /// Emits an HTML raw-text element's body (`<script>`, `<style>`, `<xmp>`, etc.) as a zero-copy text slot.
     pub fun emitHTMLRawText(
         _ doc: MarkupDocument, ptr: u64, len: u64, nameSlot: u64, mut pos: u64
     ) throws(MarkupError)

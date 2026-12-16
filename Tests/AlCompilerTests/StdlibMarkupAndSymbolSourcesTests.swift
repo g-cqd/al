@@ -17,6 +17,7 @@ struct StdlibMarkupAndSymbolSourcesTests {
         "std/text/scan.al",
         "std/text/markup/tape.al",
         "std/text/markup/document.al",
+        "std/text/markup/url_rules.al",
         "std/text/markup/html_rules.al",
         "std/text/markup/lexer.al",
         "std/text/markup/parser.al",

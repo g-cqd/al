@@ -1,0 +1,144 @@
+/// Strict mXSS-safe URL and `srcset` candidate validation (`al.std.text.markup.url_rules`)
+/// ported & hardened from `AemiHTML.HTMLSanitizer.isSafeURL` (RT-10-5 hardened).
+mod al.std.text.markup.url_rules
+
+use al.std.text.markup.document
+
+/// Strict URL and `srcset` candidate validator blocking control/whitespace smuggling, backslash and
+/// slash protocol-relative URLs (`//`, `/\`, `\\`), >256-byte scheme smuggling, and unsafe schemes.
+pub struct URLRules {
+    private fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
+        let cap: usize = count <= 256 ? count : 256
+        for i in 0..16 {
+            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            if b == 0 { return true }
+            if off > cap || i >= cap -% off { return false }
+            let idx: usize = off +% i
+            if idx >= 256 || buf[idx] != b { return false }
+        }
+        false
+    }
+
+    private fun isStdScheme(_ buf: Span<u8>, schemeLen: usize) -> bool {
+        if schemeLen == 3 { return URLRules.eqSpanPrefix(buf, from: 0, count: 3, "tel") }
+        if schemeLen == 4 { return URLRules.eqSpanPrefix(buf, from: 0, count: 4, "http") }
+        if schemeLen == 5 { return URLRules.eqSpanPrefix(buf, from: 0, count: 5, "https") }
+        schemeLen == 6 && URLRules.eqSpanPrefix(buf, from: 0, count: 6, "mailto")
+    }
+
+    private fun isAllowedScheme(_ buf: Span<u8>, schemeLen: usize, totalLen: usize, allowData: bool) -> bool {
+        if URLRules.isStdScheme(buf, schemeLen: schemeLen) { return true }
+        if !allowData || schemeLen != 4 || !URLRules.eqSpanPrefix(buf, from: 0, count: 4, "data") { return false }
+        URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/png;")
+            || URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/jpeg;")
+            || URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/webp;")
+            || URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/gif;")
+    }
+
+    private fun normalizeURLSlice(
+        _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32,
+        mut clean: Span<u8>, mut sawLongColon: bool
+    ) -> usize {
+        var n: usize = 0
+        sawLongColon = false
+        var idx: u32 = start
+        for idx < end limit 65_536 {
+            let b: u8 = doc.rangeByte(valSlot, at: idx)
+            idx = idx +% 1
+            if b <= 0x20 || b == 0x7F { continue }
+            let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
+            if n < 256 {
+                clean[n] = low
+                n = n +% 1
+            } else {
+                if low == 47 || low == 63 || low == 35 { break }
+                if low == 58 {
+                    sawLongColon = true
+                    break
+                }
+            }
+        }
+        n
+    }
+
+    private fun isSlash(_ b: u8) -> bool { b == 47 || b == 92 }
+    private fun isPathDelim(_ c: u8) -> bool { c == 47 || c == 63 || c == 35 }
+
+    /// Validates byte slice `[start..end)` of `valSlot` as a safe URL (strips ASCII controls `<= 0x20`
+    /// and `0x7F`, rejects protocol-relative `//`, `/\`, and leading `\`, and allows only `#fragment`,
+    /// `/path`, scheme-less relative paths, `http`/`https`/`mailto`/`tel`, and optional `data:image/*;`).
+    pub fun isSafeURLSlice(
+        _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32, allowDataImages: bool = false
+    ) -> bool {
+        var clean: Span<u8> = Span<u8>(stack: 256)
+        var sawLongColon: bool = false
+        let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, mut clean, mut sawLongColon)
+        if sawLongColon { return false }
+        let n: usize = rawN <= 256 ? rawN : 256
+        if n == 0 || clean[0] == 35 { return true }
+        if clean[0] == 92 { return false }
+        if clean[0] == 47 { return !(n >= 2 && URLRules.isSlash(clean[1])) }
+        for k in 0..n {
+            let c: u8 = clean[k]
+            if URLRules.isPathDelim(c) { return k > 0 }
+            if c == 58 {
+                return URLRules.isAllowedScheme(clean, schemeLen: k, totalLen: n, allowData: allowDataImages)
+            }
+        }
+        true
+    }
+
+    private fun hasDataPrefix(_ doc: MarkupDocument, _ valSlot: u64, at uStart: u32, len: u32) -> bool {
+        uStart +% 5 <= len
+            && (doc.rangeByte(valSlot, at: uStart) | 32) == 100
+            && (doc.rangeByte(valSlot, at: uStart +% 1) | 32) == 97
+            && (doc.rangeByte(valSlot, at: uStart +% 2) | 32) == 116
+            && (doc.rangeByte(valSlot, at: uStart +% 3) | 32) == 97
+            && doc.rangeByte(valSlot, at: uStart +% 4) == 58
+    }
+
+    private fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, mut pos: u32, len: u32) -> u32 {
+        var dataCommas: u32 = URLRules.hasDataPrefix(doc, valSlot, at: pos, len: len) ? 1 : 0
+        for pos < len limit 4096 {
+            let b: u8 = doc.rangeByte(valSlot, at: pos)
+            if b <= 0x20 || b == 0x7F { break }
+            if b == 44 {
+                if dataCommas == 0 { break }
+                dataCommas = dataCommas - 1
+            }
+            pos = pos +% 1
+        }
+        pos
+    }
+
+    private fun nextSrcsetCandidate(
+        _ doc: MarkupDocument, _ valSlot: u64, mut pos: u32, len: u32, allowDataImages: bool
+    ) -> bool {
+        for pos < len limit 4096 {
+            let b: u8 = doc.rangeByte(valSlot, at: pos)
+            if b > 0x20 && b != 0x7F && b != 44 { break }
+            pos = pos +% 1
+        }
+        if pos >= len { return true }
+        let uStart: u32 = pos
+        let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, mut pos, len: len)
+        for pos < len limit 4096 {
+            let hit: bool = doc.rangeByte(valSlot, at: pos) == 44
+            pos = pos +% 1
+            if hit { break }
+        }
+        uEnd > uStart && URLRules.isSafeURLSlice(doc, valSlot, from: uStart, to: uEnd, allowDataImages: allowDataImages)
+    }
+
+    /// Validates every comma-separated URL candidate in an HTML `srcset` attribute against `isSafeURLSlice`.
+    pub fun isSafeSrcset(_ doc: MarkupDocument, _ valSlot: u64, allowDataImages: bool = false) -> bool {
+        let len: u32 = doc.rangeSafeLength(valSlot)
+        var pos: u32 = 0
+        for pos < len limit 256 {
+            if !URLRules.nextSrcsetCandidate(doc, valSlot, mut pos, len: len, allowDataImages: allowDataImages) {
+                return false
+            }
+        }
+        pos >= len
+    }
+}

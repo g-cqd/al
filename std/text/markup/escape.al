@@ -22,6 +22,7 @@ pub linear struct MarkupBuffer {
             return MarkupBuffer(data: 0, meta: 0, cap: 0)
         }
         UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
+        UnsafeRawBuffer.store<u64>(meta, at: 1, 0)
         MarkupBuffer(data: data, meta: meta, cap: c)
     }
 
@@ -33,8 +34,12 @@ pub linear struct MarkupBuffer {
 
     /// Returns `true` when the underlying allocation succeeded.
     pub fun isValid(self) -> bool { self.data != 0 && self.meta != 0 }
+    /// Returns `true` when any write attempted to exceed buffer capacity (enables fail-closed callers).
+    pub fun didOverflow(self) -> bool { self.meta == 0 || UnsafeRawBuffer.load<u64>(self.meta, at: 1) != 0 }
     /// Number of UTF-8 bytes currently written into this buffer.
     pub fun byteCount(self) -> u64 { self.meta == 0 ? 0 : UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
+    /// Resets written length to `0` (used to fail closed on truncation).
+    pub fun clear(self) { if self.meta != 0 { UnsafeRawBuffer.store<u64>(self.meta, at: 0, 0) } }
     /// Raw backing byte address (`effects unsafe`).
     pub fun rawBytes(self) -> u64 spec { effects unsafe } { self.data }
 
@@ -44,11 +49,14 @@ pub linear struct MarkupBuffer {
         UnsafeRawBuffer.load<u8>(self.data, at: index)
     }
 
-    /// Appends a single byte if capacity permits.
+    /// Appends a single byte if capacity permits; sets `didOverflow()` on capacity exhaustion.
     pub fun pushByte(self, _ b: u8) {
         if self.data == 0 || self.meta == 0 { return }
         let n: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
-        if n >= self.cap { return }
+        if n >= self.cap {
+            UnsafeRawBuffer.store<u64>(self.meta, at: 1, 1)
+            return
+        }
         UnsafeRawBuffer.store<u8>(self.data, at: n, b)
         UnsafeRawBuffer.store<u64>(self.meta, at: 0, n +% 1)
     }
@@ -170,10 +178,11 @@ pub struct HTMLScriptEscape {
     private fun copyStr(_ source: Str, mut len: u64) -> u64
     spec { effects unsafe } {
         len = 0
-        for i in 0..65_536 {
+        for i in 0..4_194_304 {
             if UnsafeRawBuffer.stringByte(source, at: i as u64) == 0 { break }
             len = len +% 1
         }
+        if UnsafeRawBuffer.stringByte(source, at: len) != 0 { return 0 }
         let raw: u64 = UnsafeRawBuffer.alloc(bytes: len +% 1)
         if raw == 0 { return 0 }
         for i in 0..(len as usize) {
@@ -206,6 +215,7 @@ pub struct HTMLScriptEscape {
         for pos < length limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: 60)
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
+            pos = lt
             if lt >= length { break }
             if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "</script", litLen: 8) {
                 out.pushStr("\\u003C\\/")
@@ -223,6 +233,7 @@ pub struct HTMLScriptEscape {
                 pos = lt +% 1
             }
         }
+        if pos < length || out.didOverflow() { out.clear() }
         out
     }
 
@@ -250,6 +261,7 @@ pub struct HTMLScriptEscape {
         for pos < length limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: 60)
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
+            pos = lt
             if lt >= length { break }
             if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "</style", litLen: 7) {
                 out.pushStr("<\\/")
@@ -260,6 +272,7 @@ pub struct HTMLScriptEscape {
                 pos = lt +% 1
             }
         }
+        if pos < length || out.didOverflow() { out.clear() }
         out
     }
 }

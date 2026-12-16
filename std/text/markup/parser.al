@@ -182,7 +182,10 @@ pub struct MarkupParser {
         let attrCnt: u32 = try MarkupParser.readStartAttrs(
             st, doc, headerIdx: headerIdx, start: start, mut pos, mut selfClosing
         )
-        if !selfClosing && !st.opts.strictXML && HTMLRules.isVoidTag(doc, nameSlot) { selfClosing = true }
+        if !st.opts.strictXML {
+            let inForeign: bool = HTMLRules.inForeignStack(ptr: st.ptr, openStack: st.openStack, depth: st.depth())
+            if !inForeign { selfClosing = HTMLRules.isVoidTag(doc, nameSlot) }
+        }
         let aux: u32 = (attrCnt & 0x0FFF) | (selfClosing ? 0x1000 : 0)
         doc.setSlot(at: headerIdx, TapeSlot.pack(tag: MarkupTag.startElement(), aux: aux, low: doc.slotCount()))
         st.markRoot()
