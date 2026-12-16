@@ -68,7 +68,7 @@ extension Checker {
         }
         let outsideIsolation: String? =
             switch ctx.isolation {
-                case .nonisolated where ctx.inClosureBody: "a closure"
+                case .nonisolated where ctx.detachedCode != nil: ctx.detachedCode?.description
                 case .nonisolated: "a 'nonisolated' method"
                 case .concurrent: "a 'concurrent' method"
                 case .actor(let other) where ActorIsolation.actor(other).canonicalActorName != typeName:
@@ -97,22 +97,69 @@ extension Checker {
     /// A closure is a value: whoever receives it decides where and on which task it runs, and a function type
     /// records no isolation. So its body is checked as code that holds none, whatever function it is written in.
     static func checkClosureBody(_ body: BlockExpr, ctx: inout FunctionContext) -> AlType {
-        let saved = (ctx.isolation, ctx.inClosureBody)
+        checkDetached(isAsyncLet: false, ctx: &ctx) { checkBlock(body, ctx: &$0) }
+    }
+
+    /// Runs `check` as code that holds no isolation, and restores the function's own afterwards.
+    static func checkDetached(
+        isAsyncLet: Bool,
+        ctx: inout FunctionContext,
+        _ check: (inout FunctionContext) -> AlType
+    ) -> AlType {
+        let saved = (ctx.isolation, ctx.detachedCode)
+        // Nested detached code keeps the outermost parent: that is the isolation still held by the running task.
+        let parent = ctx.detachedCode?.parentIsolation ?? ctx.isolation
+        ctx.detachedCode = DetachedCode(isAsyncLet: isAsyncLet, parentIsolation: parent)
         ctx.isolation = .nonisolated
-        ctx.inClosureBody = true
-        defer { (ctx.isolation, ctx.inClosureBody) = saved }
-        return checkBlock(body, ctx: &ctx)
+        defer { (ctx.isolation, ctx.detachedCode) = saved }
+        return check(&ctx)
+    }
+
+    /// A call to an isolated function must be marked `await` unless the caller already holds that isolation.
+    /// Holding it means the same actor and, for an actor with instances, the same instance: `self`.
+    static func checkIsolatedCall(name: String, callee: Expr, ctx: inout FunctionContext) {
+        guard case .actor(let target)? = ctx.fnIsolation[name] else { return }
+        let targetIsolation = ActorIsolation.actor(target)
+        // For an actor with instances the starting task holds one instance only: `self`.
+        let onHeldInstance: Bool =
+            if ctx.actorTypes.contains(target), case .member(let receiver, _) = callee {
+                receiver == .ident("self")
+            } else {
+                true
+            }
+        if let detached = ctx.detachedCode, detached.isAsyncLet, onHeldInstance,
+            detached.parentIsolation.matchesDomain(targetIsolation)
+        {
+            ctx.error(
+                "calling '\(name)' in an 'async let' started from 'isolated(\(target))' code would wait forever: the starting task holds '\(target)' until it has joined this one"
+            )
+            return
+        }
+        guard !ctx.inAwait, ctx.fnName != testFunctionName else { return }
+        guard ctx.isolation.matchesDomain(targetIsolation) else {
+            let why = ctx.detachedCode.map {
+                " (\($0.description) does not hold the isolation of the function it is written in)"
+            }
+            ctx.error(
+                "calling '\(name)' isolated to 'isolated(\(target))' from a different isolation domain requires 'await'\(why ?? "")"
+            )
+            return
+        }
+        guard ctx.actorTypes.contains(target), case .member(let receiver, _) = callee, receiver != .ident("self") else {
+            return
+        }
+        // `Counter.make()` names the type, not an instance: no instance's isolation is involved.
+        if case .ident(let owner) = receiver, owner == target, ctx.env[owner] == nil { return }
+        ctx.error(
+            "calling '\(name)' on another instance of actor '\(target)' requires 'await': a method is isolated to 'self' only"
+        )
     }
 
     /// A brace block in argument position is a closure when the parameter is a function, which is only known
     /// once the callee is resolved from its argument types. It is checked as one in every case: the stricter
     /// reading, and the only sound one before the callee is known.
     private static func checkBlockArgument(_ block: Expr, ctx: inout FunctionContext) -> AlType {
-        let saved = (ctx.isolation, ctx.inClosureBody)
-        ctx.isolation = .nonisolated
-        ctx.inClosureBody = true
-        defer { (ctx.isolation, ctx.inClosureBody) = saved }
-        return checkExpr(block, ctx: &ctx)
+        checkDetached(isAsyncLet: false, ctx: &ctx) { checkExpr(block, ctx: &$0) }
     }
 
     static func checkConcurrentCapture(_ name: String, ctx: inout FunctionContext) {

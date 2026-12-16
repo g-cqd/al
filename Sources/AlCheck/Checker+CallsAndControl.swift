@@ -352,15 +352,7 @@ extension Checker {
         if ctx.consumingMethods.contains(name), case .member(.ident(let receiver), _) = callee {
             consumeLinear(receiver, ctx: &ctx)
         }
-        if let targetIso = ctx.fnIsolation[name], case .actor(let targetActor) = targetIso,
-            !ctx.isolation.matchesDomain(targetIso), !ctx.inAwait, ctx.fnName != testFunctionName
-        {
-            let inClosure =
-                ctx.inClosureBody ? " (a closure does not inherit the isolation of the function it is written in)" : ""
-            ctx.error(
-                "calling '\(name)' isolated to 'isolated(\(targetActor))' from a different isolation domain requires 'await'\(inClosure)"
-            )
-        }
+        checkIsolatedCall(name: name, callee: callee, ctx: &ctx)
         return ctx.fnSigs[name]?.returnType ?? .void
     }
 

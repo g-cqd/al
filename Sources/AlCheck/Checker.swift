@@ -3,6 +3,16 @@ public import AlParse
 /// Static semantic, linearity (`Free`/`Linear`), secrecy (`secret` + `constant_time`),
 /// safety-policy (`draft`/`safe`/`proven`/`sealed`), and loop-bound checker for `al`.
 public enum Checker {
+    /// Code written inside a function but run outside its isolation.
+    struct DetachedCode {
+        /// An `async let` initializer; otherwise a closure.
+        let isAsyncLet: Bool
+        /// How diagnostics name it.
+        var description: String { isAsyncLet ? "an 'async let' initializer" : "a closure" }
+        /// The isolation of the function it is written in, which the parent task still holds while it runs.
+        let parentIsolation: ActorIsolation
+    }
+
     struct FunctionContext {
         let policy: SafetyPolicy
         let isCT: Bool
@@ -11,8 +21,9 @@ public enum Checker {
         let isAsync: Bool
         let thrownType: AlType?
         var isolation: ActorIsolation
-        /// Checking a closure body: it runs wherever its receiver calls it, so it holds no isolation.
-        var inClosureBody: Bool = false
+        /// Set while checking code that holds no isolation whatever function it is written in: a closure body
+        /// (it runs wherever its receiver calls it) or an `async let` initializer (it runs on another task).
+        var detachedCode: DetachedCode?
         let fnName: String
         let enclosingType: String?
         let linearTypes: Set<String>

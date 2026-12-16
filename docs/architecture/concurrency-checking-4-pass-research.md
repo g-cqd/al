@@ -284,6 +284,20 @@ Found by the review of C1 (round 30), fixed in code:
    caller's isolation. That needs either isolation in function types or the `Sendable` check on function
    values (C2), and is lifted then.
 
+Found by the review of the round-30 fixes (round 31), fixed in code:
+
+9. **The per-instance rule covers calls.** Calling a method on another instance of the same actor requires
+   `await`, as a field access is rejected. Only calls on `self` are direct.
+10. **An `async let` initializer holds no isolation.** It runs on another task while its function goes on, so
+    it is checked like a closure body: no actor state, and isolated calls are the awaited kind.
+11. **Actor isolation is a lock taken by the callee** (`emitFunctionPrologueGuards`), recursive per thread and
+    held until the function returns, including across `await`. Two consequences. `await` is a marker for the
+    reader and the checker; the mutual exclusion comes from the lock. And an `async let` started from actor
+    code that calls back into the same actor never finishes: the parent holds the lock until it has joined the
+    child (OBSERVED: the test hangs). The direct case is now a compile error. The indirect case (the child
+    calls a plain function that calls into the actor) is not caught, and is one more reason the lock must be
+    released at `await` (H4), which is code generation.
+
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
 constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`

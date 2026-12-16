@@ -170,4 +170,95 @@ struct ConcurrencyIsolationSoundnessTests {
             "\(result.diagnostics)"
         )
     }
+
+    /// Round 31: a method call needs the same per-instance rule as a field access.
+    @Test("Calling a method on another instance of the same actor requires await")
+    func methodsOnAnotherInstanceNeedAwait() throws {
+        let source = """
+            mod probe.instance_calls
+            pub actor Counter {
+                pub var count: u64
+                pub fun inc(mut self) {
+                    self.count = self.count +% 1
+                }
+                pub fun twice(mut self) {
+                    self.inc()
+                    self.inc()
+                }
+                pub fun stealMethod(self, mut other: Counter) {
+                    other.inc()
+                }
+                pub fun viaCopy(mut self) {
+                    var me = self
+                    me.inc()
+                }
+                pub async fun polite(self, mut other: Counter) {
+                    await other.inc()
+                }
+            }
+            """
+        let result = Checker.check(try Parser.parse(source))
+        let rejected = Set(
+            result.diagnostics.filter { $0.message.contains("on another instance of actor 'Counter' requires 'await'") }
+                .compactMap(\.functionName)
+        )
+        #expect(rejected == ["Counter.stealMethod", "Counter.viaCopy"], "\(result.diagnostics)")
+        let clean: Set<String> = ["Counter.inc", "Counter.twice", "Counter.polite"]
+        #expect(result.diagnostics.allSatisfy { !clean.contains($0.functionName ?? "") }, "\(result.diagnostics)")
+    }
+
+    /// Round 31: an 'async let' initializer runs on another task while the function that started it goes on.
+    @Test("An async let initializer holds no isolation and cannot call back into the actor that started it")
+    func asyncLetInitializersHoldNoIsolation() throws {
+        let source = """
+            mod probe.async_let
+            pub global actor Db { }
+            pub global actor Cache { }
+            isolated(Db) pub fun query(_ x: u64) -> u64 { x +% 1 }
+            isolated(Cache) pub fun cached(_ x: u64) -> u64 { x }
+            isolated(Db) pub async fun intoItself() -> u64 {
+                async let r: u64 = query(1)
+                await r
+            }
+            isolated(Db) pub async fun intoAnother() -> u64 {
+                async let r: u64 = cached(1)
+                await r
+            }
+            pub async fun fromOutside() -> u64 {
+                async let r: u64 = query(1)
+                await r
+            }
+            pub actor Counter {
+                pub let id: u32
+                pub var count: u64
+                pub fun idPlus(self) -> u64 { self.id as u64 }
+                pub async fun readsState(self) -> u64 {
+                    async let r: u64 = self.count
+                    await r
+                }
+                pub async fun readsLet(self) -> u64 {
+                    async let r: u64 = self.id as u64
+                    await r
+                }
+                pub async fun callsItself(self) -> u64 {
+                    async let r: u64 = self.idPlus()
+                    await r
+                }
+            }
+            """
+        let result = Checker.check(try Parser.parse(source))
+        let deadlocks = Set(
+            result.diagnostics.filter { $0.message.contains("would wait forever") }.compactMap(\.functionName)
+        )
+        #expect(deadlocks == ["intoItself", "Counter.callsItself"], "\(result.diagnostics)")
+        #expect(
+            result.diagnostics.contains {
+                $0.functionName == "Counter.readsState"
+                    && $0.message.contains("cannot be read from an 'async let' initializer")
+            },
+            "\(result.diagnostics)"
+        )
+        let clean: Set<String> = ["intoAnother", "fromOutside", "Counter.readsLet", "Counter.idPlus", "query", "cached"]
+        #expect(result.diagnostics.allSatisfy { !clean.contains($0.functionName ?? "") }, "\(result.diagnostics)")
+    }
 }

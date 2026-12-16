@@ -194,6 +194,9 @@ extension Checker {
             let decl = declaredOpt, case .fnType(let expParams, _) = decl.unwrappedSecret
         {
             inferred = checkClosureWithExpected(params: cParams, body: cBody, expectedParams: expParams, ctx: &ctx)
+        } else if isAsyncLet {
+            // The initializer runs on another task, concurrently with the rest of this function.
+            inferred = checkDetached(isAsyncLet: true, ctx: &ctx) { checkExpr(val, ctx: &$0) }
         } else {
             inferred = checkExpr(val, ctx: &ctx)
         }
