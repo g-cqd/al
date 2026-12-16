@@ -268,6 +268,7 @@ pub struct LlvmObjOps {
 
     /// Allocates and binds a zero-initialized mutable `self` (`%al_obj`) for imperative `init` bodies (RT-42 HIGH-3).
     pub fun bindInitSelf(mut ir: Span<u64>, mut bst: Span<u32>, ownerToken: u32, mut lvars: Span<u64>) -> LlvmVal {
+        if bst.count >= 23 { bst[22] = 1 }
         let slot: LlvmVal = LlvmBuilder.alloca(mut ir, mut bst, LlvmTy.userObject())
         LlvmBuilder.store(mut ir, mut bst, LlvmObjOps.objectZero(mut ir, mut bst), into: slot, ty: LlvmTy.userObject())
         var h: u64 = 14_695_981_039_346_656_037

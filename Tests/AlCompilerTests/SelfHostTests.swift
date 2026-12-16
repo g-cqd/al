@@ -268,7 +268,7 @@ struct SelfHostTests {
 
         // SH-5: Non-constant stack Span count rejected cleanly (rc == 22).
         let dynFile = tmpDir.appendingPathComponent("dyn_span.al").path
-        try "mod test.dyn\npub fun f(_ n: usize) -> usize { var s = Span<u8>(capacity: n)\ns.count }\n"
+        try "mod test.dyn\npub fun f(_ n: usize) -> usize { var s = Span<u8>(stack: n)\ns.count }\n"
             .write(toFile: dynFile, atomically: true, encoding: .utf8)
         let dynRes = runInDir(
             exe1,

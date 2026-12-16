@@ -132,13 +132,22 @@ pub struct LlvmExprLower {
         LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: ownerToken, nameToken: initTok, ar, at, argc: nArgs, returnType: LlvmTy.userObject())
     }
 
+    private fun isInsideOwnInit(_ src: Span<u8>, _ tokens: Span<u64>, _ bst: Span<u32>, ownerToken: u32) -> bool {
+        if bst.count < 29 || bst[22] == 0 { return false }
+        let curO: u32 = bst[28]
+        if curO == 0xFFFF_FFFF || (curO as usize) >= tokens.count || (ownerToken as usize) >= tokens.count { return false }
+        AstArena.tokenHash(src, tokens[curO as usize]) == AstArena.tokenHash(src, tokens[ownerToken as usize])
+    }
+
     private fun shouldDispatchInit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, argOff: usize, argc: usize
+        _ syms: Span<u64>, _ bst: Span<u32>, ownerToken: u32, argOff: usize, argc: usize
     ) -> u32 {
-        let initSym: u32 = LlvmExprLower.hasStructInit(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, argOff: argOff, argc: argc)
+        let initSym: u32 = LlvmExprLower.hasStructInit(src, tokens, ast, extra, syms, symbolCount: bst[25], ownerToken: ownerToken, argOff: argOff, argc: argc)
         if initSym == 0xFFFF_FFFF { return 0xFFFF_FFFF }
-        LlvmExprLower.isMemberwiseCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: ownerToken, argOff: argOff, argc: argc) ? 0xFFFF_FFFF : initSym
+        let selfRec: bool = LlvmExprLower.isInsideOwnInit(src, tokens, bst, ownerToken: ownerToken)
+            && LlvmExprLower.isMemberwiseCall(src, tokens, ast, extra, syms, symbolCount: bst[25], ownerToken: ownerToken, argOff: argOff, argc: argc)
+        selfRec ? 0xFFFF_FFFF : initSym
     }
 
     private fun memberwiseFieldType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerToken: u32, structSym: u32, argWrap: u32, idx: usize, rawTy: LlvmTy) -> LlvmTy {
@@ -217,7 +226,7 @@ pub struct LlvmExprLower {
             let a0: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0, mut ir, mut bst, mut cpool)
             return LlvmBuilder.makeStruct1(mut ir, mut bst, structType: LlvmTy.fromIdentifier(AstArena.tokenIsWord(src, tok, 0x704F6D766C4C, len: 6) ? 11 : 10), a0)
         }
-        let initSym: u32 = LlvmExprLower.shouldDispatchInit(src, tokens, ast, extra, syms, symbolCount: symbolCount, ownerToken: nameToken, argOff: argumentOffset, argc: argc)
+        let initSym: u32 = LlvmExprLower.shouldDispatchInit(src, tokens, ast, extra, syms, bst, ownerToken: nameToken, argOff: argumentOffset, argc: argc)
         if initSym != 0xFFFF_FFFF {
             return LlvmExprLower.lowerInitCall(src, tokens, ast, extra, syms, lvars, initSym: initSym, ownerToken: nameToken, node: node, mut ir, mut bst, mut cpool)
         }
@@ -456,6 +465,34 @@ pub struct LlvmExprLower {
         si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) && si.reg < 0x10000
     }
 
+    private fun tryLowerMutPtrArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        argNode: u32, isMutArg: bool, mut bst: Span<u32>
+    ) -> LlvmVal {
+        if AstArena.nodeKind(ast, argNode) != AstKind.ident() { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, argNode), lvars, bst)
+        if si.ty.id == 13 || (isMutArg && LlvmExprLower.isMutablePtrLocal(si)) {
+            return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        }
+        if isMutArg && si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private fun coerceCallArgVal(
+        exp: LlvmTy, target: LlvmTy, rawV: LlvmVal, isMutArg: bool, mut ir: Span<u64>, mut bst: Span<u32>
+    ) -> LlvmVal {
+        if exp.id == 6 && isMutArg && rawV.ty.id != 6 && !LlvmExprLower.isSpanType(rawV.ty.id) {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
+        }
+        if target.id == 13 && rawV.ty.id == 6 { return LlvmBuilder.load(mut ir, mut bst, rawV, LlvmTy.userObject()) }
+        if target.id == 6 && LlvmExprLower.isSpanType(rawV.ty.id) { return LlvmBuilder.spanPointer(mut ir, mut bst, rawV) }
+        LlvmBuilder.coerce(mut ir, mut bst, rawV, to: target)
+    }
+
     private fun lowerCallArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argWrap: u32,
@@ -468,20 +505,16 @@ pub struct LlvmExprLower {
         let mtok: u32 = callMeta[2]
         let argIdx: usize = callMeta[3] as usize
         let exp: LlvmTy = LlvmExprLower.expectedArgumentType(src, tokens, syms, symbolIndex: symIdx, rtKind: rtk, mtok: mtok, argumentIndex: argIdx, fallbackIdentifier: 5)
-        if exp.id == 6 && AstArena.nodeKind(ast, argNode) == AstKind.ident() {
-            let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, argNode), lvars, bst)
-            if si.ty.id == 13 || (isMutArg && LlvmExprLower.isMutablePtrLocal(si)) {
-                return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
-            }
+        if exp.id == 6 {
+            let mp: LlvmVal = LlvmExprLower.tryLowerMutPtrArg(src, tokens, ast, lvars, argNode: argNode, isMutArg: isMutArg, mut bst)
+            if mp.ty.id == 6 { return mp }
         }
         if AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral() && exp.id == 7 {
             return LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: exp, mut ir, mut bst, mut cpool)
         }
         let rawV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argNode, mut ir, mut bst, mut cpool)
         let target: LlvmTy = LlvmExprLower.expectedArgumentType(src, tokens, syms, symbolIndex: symIdx, rtKind: rtk, mtok: mtok, argumentIndex: argIdx, fallbackIdentifier: rawV.ty.id)
-        if target.id == 13 && rawV.ty.id == 6 { return LlvmBuilder.load(mut ir, mut bst, rawV, LlvmTy.userObject()) }
-        if target.id == 6 && LlvmExprLower.isSpanType(rawV.ty.id) { return LlvmBuilder.spanPointer(mut ir, mut bst, rawV) }
-        LlvmBuilder.coerce(mut ir, mut bst, rawV, to: target)
+        LlvmExprLower.coerceCallArgVal(exp: exp, target: target, rawV: rawV, isMutArg: isMutArg, mut ir, mut bst)
     }
 
     private fun isConstantTimeSelect(_ src: Span<u8>, _ tokens: Span<u64>, rtk: u32, nameToken: u32) -> bool {
@@ -1228,13 +1261,14 @@ pub struct LlvmExprLower {
     }
     private fun spanElemType(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> LlvmTy {
         if (etok as usize) >= tokens.count { return LlvmTy.spanU8() }
-        if AstArena.tokenIsWord(src, tokens[etok as usize], 0x343675, len: 3)
-            || AstArena.tokenIsWord(src, tokens[etok as usize], 0x343669, len: 3)
-            || AstArena.tokenIsWord(src, tokens[etok as usize], 0x657A697375, len: 5)
-            || AstArena.tokenIsWord(src, tokens[etok as usize], 0x343666, len: 3) { return LlvmTy.spanU64() }
-        if AstArena.tokenIsWord(src, tokens[etok as usize], 0x323375, len: 3)
-            || AstArena.tokenIsWord(src, tokens[etok as usize], 0x323369, len: 3)
-            || AstArena.tokenIsWord(src, tokens[etok as usize], 0x323366, len: 3) { return LlvmTy.spanU32() }
+        let t: u64 = tokens[etok as usize]
+        if AstArena.tokenIsWord(src, t, 0x343666, len: 3) { return LlvmTy.spanF64() }
+        if AstArena.tokenIsWord(src, t, 0x323366, len: 3) { return LlvmTy.spanF32() }
+        if AstArena.tokenIsWord(src, t, 0x343675, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x343669, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return LlvmTy.spanU64() }
+        if AstArena.tokenIsWord(src, t, 0x323375, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return LlvmTy.spanU32() }
         LlvmTy.spanU8()
     }
 
