@@ -33,21 +33,11 @@ pub struct SpecVerifier {
         h
     }
 
-    private fun bindVar(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
+    private fun pushVar(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
         let n: usize = env[0] as usize
-        let ku: u64 = k as u64
-        for i in 0..n {
-            let b: usize = 4 +% (i *% 4)
-            if b +% 3 < env.count && env[b] == ku {
-                env[b +% 1] = lo as u64
-                env[b +% 2] = hi as u64
-                env[b +% 3] = ub as u64
-                return
-            }
-        }
         let b: usize = 4 +% (n *% 4)
         if n < 32 && b +% 3 < env.count {
-            env[b] = ku
+            env[b] = k as u64
             env[b +% 1] = lo as u64
             env[b +% 2] = hi as u64
             env[b +% 3] = ub as u64
@@ -55,10 +45,22 @@ pub struct SpecVerifier {
         }
     }
 
+    private fun bindVar(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
+        let b: usize = SpecVerifier.findVar(env, k: k)
+        if b != 0xFFFF_FFFF && b +% 3 < env.count {
+            env[b +% 1] = lo as u64
+            env[b +% 2] = hi as u64
+            env[b +% 3] = ub as u64
+            return
+        }
+        SpecVerifier.pushVar(mut env, k: k, lo: lo, hi: hi, ub: ub)
+    }
+
     private fun findVar(_ env: Span<u64>, k: u32) -> usize {
-        let n: usize = env[0] as usize
+        var i: usize = env[0] as usize
         let ku: u64 = k as u64
-        for i in 0..n {
+        for i > 0 limit 32 {
+            i = i -% 1
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && env[b] == ku { return b }
         }
@@ -105,25 +107,33 @@ pub struct SpecVerifier {
 
     private fun inSafeRange(_ lo: i64, _ hi: i64, _ lim: i64) -> bool { lo >= -lim && hi <= lim }
 
+    private fun isSafeWrapResult(lo: i64, hi: i64) -> bool { lo >= 0 && hi <= 127 }
+
     private fun combineAddSub(op: u32, aLo: i64, aHi: i64, bLo: i64, bHi: i64, mut out: Span<u64>) -> bool {
         let lim: i64 = 1_000_000_000_000_000_000
         if !SpecVerifier.inSafeRange(aLo, aHi, lim) || !SpecVerifier.inSafeRange(bLo, bHi, lim) { return false }
-        if op == 52 || op == 56 {
-            out[0] = (aLo +% bLo) as u64
-            out[1] = (aHi +% bHi) as u64
+        if op == 52 || op == 57 {
+            let rLo: i64 = aLo +% bLo
+            let rHi: i64 = aHi +% bHi
+            if op == 57 && !SpecVerifier.isSafeWrapResult(lo: rLo, hi: rHi) { return false }
+            out[0] = rLo as u64
+            out[1] = rHi as u64
             out[2] = 0
             return true
         }
-        if op == 53 || op == 57 {
-            out[0] = (aLo -% bHi) as u64
-            out[1] = (aHi -% bLo) as u64
+        if op == 53 || op == 58 {
+            let rLo: i64 = aLo -% bHi
+            let rHi: i64 = aHi -% bLo
+            if op == 58 && !SpecVerifier.isSafeWrapResult(lo: rLo, hi: rHi) { return false }
+            out[0] = rLo as u64
+            out[1] = rHi as u64
             out[2] = 0
             return true
         }
         false
     }
 
-    private fun combineMul(aLo: i64, aHi: i64, bLo: i64, bHi: i64, mut out: Span<u64>) -> bool {
+    private fun combineMul(isWrap: bool, aLo: i64, aHi: i64, bLo: i64, bHi: i64, mut out: Span<u64>) -> bool {
         let lim: i64 = 1_000_000_000
         if !SpecVerifier.inSafeRange(aLo, aHi, lim) || !SpecVerifier.inSafeRange(bLo, bHi, lim) { return false }
         let p0: i64 = aLo *% bLo
@@ -134,16 +144,19 @@ pub struct SpecVerifier {
         let m1: i64 = p2 < p3 ? p2 : p3
         let x0: i64 = p0 > p1 ? p0 : p1
         let x1: i64 = p2 > p3 ? p2 : p3
-        out[0] = (m0 < m1 ? m0 : m1) as u64
-        out[1] = (x0 > x1 ? x0 : x1) as u64
+        let rLo: i64 = m0 < m1 ? m0 : m1
+        let rHi: i64 = x0 > x1 ? x0 : x1
+        if isWrap && !SpecVerifier.isSafeWrapResult(lo: rLo, hi: rHi) { return false }
+        out[0] = rLo as u64
+        out[1] = rHi as u64
         out[2] = 0
         true
     }
 
     private fun combineMulDiv(op: u32, aLo: i64, aHi: i64, bLo: i64, bHi: i64, mut out: Span<u64>) -> bool {
-        if op == 54 || op == 58 { return SpecVerifier.combineMul(aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, mut out) }
+        if op == 54 || op == 59 { return SpecVerifier.combineMul(isWrap: op == 59, aLo: aLo, aHi: aHi, bLo: bLo, bHi: bHi, mut out) }
         if aLo < 0 || bLo != bHi || bLo <= 0 { return false }
-        if op == 60 {
+        if op == 56 {
             out[0] = 0
             out[1] = (bLo -% 1) as u64
             out[2] = 0
@@ -170,10 +183,10 @@ pub struct SpecVerifier {
         let op: u32 = AstArena.nodeAux(ast, node)
         let lOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, mut lv)
         let rOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, mut rv)
-        if op == 62 && rOk && SpecVerifier.isMaskConst(rv) {
+        if op == 65 && rOk && SpecVerifier.isMaskConst(rv) {
             out[0] = 0
             out[1] = rv[0]
-            out[2] = 0
+            out[2] = 4
             return true
         }
         if !lOk || !rOk || lv[2] != 0 || rv[2] != 0 { return false }
@@ -283,7 +296,8 @@ pub struct SpecVerifier {
     private fun evalLetStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, mut env: Span<u64>) -> u32 {
         var tmp: Span<u64> = StackBuf.alloc_u64(4)
         let ok: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, mut tmp)
-        SpecVerifier.bindVar(mut env, k: SpecVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: ok ? (tmp[0] as i64) : 0, hi: ok ? (tmp[1] as i64) : 0, ub: ok ? (tmp[2] as u32) : 7)
+        // Push a fresh lexical binding so inner-block `let x` shadows outer `x` without mutating it!
+        SpecVerifier.pushVar(mut env, k: SpecVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: ok ? (tmp[0] as i64) : 0, hi: ok ? (tmp[1] as i64) : 0, ub: ok ? (tmp[2] as u32) : 7)
         0
     }
 
@@ -301,7 +315,7 @@ pub struct SpecVerifier {
         }
         var resV: Span<u64> = StackBuf.alloc_u64(4)
         let cOk: bool = binOp == 54
-            ? SpecVerifier.combineMul(aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, mut resV)
+            ? SpecVerifier.combineMul(isWrap: false, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, mut resV)
             : SpecVerifier.combineAddSub(op: binOp, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, mut resV)
         if cOk { SpecVerifier.bindVar(mut env, k: k, lo: resV[0] as i64, hi: resV[1] as i64, ub: ((env[curB +% 3] | rhsV[2]) & 4) as u32) }
         else { SpecVerifier.bindVar(mut env, k: k, lo: 0, hi: 0, ub: 7) }
@@ -454,6 +468,7 @@ pub struct SpecVerifier {
         blk: u32, depth: u32, mut env: Span<u64>, mut out: Span<u64>
     ) -> u32 {
         if blk == 0 { return 0 }
+        let savedN: u64 = env[0]
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let n: usize = AstArena.nodeB(ast, blk) as usize
         var hasRet: bool = false
@@ -463,9 +478,13 @@ pub struct SpecVerifier {
         for i in 0..n {
             if off +% i >= extra.count { break }
             let rc: u32 = SpecVerifier.evalStmtReturn(src, tokens, ast, extra, st: extra[off +% i], isLast: i +% 1 == n, depth: depth, mut env, mut out, hasIn: hasRet)
-            if rc == 2 { return 2 }
+            if rc == 2 {
+                env[0] = savedN
+                return 2
+            }
             if rc == 1 { hasRet = true }
         }
+        env[0] = savedN
         hasRet ? 1 : 0
     }
 
