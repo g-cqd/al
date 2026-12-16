@@ -6,19 +6,10 @@ extension LLVMEmitter {
     static func emitForRange(_ loop: ForRangeStmt, retType: AlType, into ir: inout IRBuilder) {
         let iSlot = ir.fresh("i_slot")
         ir.emit("\(iSlot) = alloca i64")
-        // Bounds narrower than 64 bits (`0..p.n` with `n: u32`) are widened to the `i64` induction variable.
-        let startVal = coerceValue(
-            emitExpr(loop.start, hint: .usize, into: &ir),
-            from: inferExprType(loop.start, ir: ir, hint: .usize),
-            to: .usize,
-            into: &ir
-        )
-        let endVal = coerceValue(
-            emitExpr(loop.end, hint: .usize, into: &ir),
-            from: inferExprType(loop.end, ir: ir, hint: .usize),
-            to: .usize,
-            into: &ir
-        )
+        // Bounds are `usize`: narrower ones (`0..p.n` with `n: u32`) are widened to the `i64` induction variable,
+        // and a signed bound is a checked conversion that traps when negative (never a silently empty loop).
+        let startVal = emitRangeBound(loop.start, into: &ir)
+        let endVal = emitRangeBound(loop.end, into: &ir)
         ir.emit("store i64 \(startVal), ptr \(iSlot)")
         ir.locals[loop.binding] = LocalSlot(irName: iSlot, type: .usize, isPointer: true, lenName: nil)
 
@@ -58,6 +49,24 @@ extension LLVMEmitter {
         ir.emitTerminator("br label %\(headLbl)")
 
         ir.label(exitLbl)
+    }
+
+    private static func emitRangeBound(_ bound: Expr, into ir: inout IRBuilder) -> String {
+        let ty = inferExprType(bound, ir: ir, hint: .usize)
+        let val = emitExpr(bound, hint: .usize, into: &ir)
+        if ty.unwrappedSecret.isSignedInt {
+            let negative = ir.fresh("bound_neg")
+            let okLbl = ir.freshLabel("bound_ok")
+            let failLbl = ir.freshLabel("bound_trap")
+            ir.emit("\(negative) = icmp slt i\(bitWidth(ty)) \(val), 0")
+            ir.runtime.needsTrap = true
+            ir.emitTerminator("br i1 \(negative), label %\(failLbl), label %\(okLbl)")
+            ir.label(failLbl)
+            ir.emit("call void @llvm.trap()")
+            ir.emitTerminator("unreachable")
+            ir.label(okLbl)
+        }
+        return coerceValue(val, from: ty, to: .usize, into: &ir)
     }
 
     static func emitForCond(_ loop: ForCondStmt, retType: AlType, into ir: inout IRBuilder) {

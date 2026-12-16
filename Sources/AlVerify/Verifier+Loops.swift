@@ -12,6 +12,16 @@ extension Verifier {
     ) {
         let startSMT = lowerExpr(loop.start, env: env, ctx: &ctx, hint: .usize)
         let endSMT = lowerExpr(loop.end, env: env, ctx: &ctx, hint: .usize)
+        // A signed bound converts to `usize` checked: it must not be negative (codegen traps when it is).
+        for bound in [loop.start, loop.end] {
+            let ty = inferExprType(bound, env: env, hint: .usize, functions: ctx.functions)
+            guard ty.unwrappedSecret.isSignedInt, let width = ty.unwrappedSecret.portableBitWidth else { continue }
+            let value = lowerExpr(bound, env: env, ctx: &ctx, hint: ty)
+            ctx.addSafety(
+                name: "for_range_bound_nonnegative",
+                condition: "(bvsge \(value) \(bvConst(0, width: width)))"
+            )
+        }
         let resolver = WriteSetResolver(env: env, ctx: ctx)
         let modified = collectModifiedVars(in: loop.body, resolver: resolver)
         let modifiedArrs = collectModifiedArrays(in: loop.body, resolver: resolver)
