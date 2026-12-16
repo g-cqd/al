@@ -2,7 +2,7 @@
 /// primary type `TrueTypeOutline`.
 mod al.std.ui.font_outline
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font
 use al.std.ui.font_contour
 use al.std.ui.font_io

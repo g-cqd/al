@@ -1,9 +1,9 @@
 /// Analytical non-zero winding scanline area-coverage rasterizer (`al.std.ui.font_scanline`).
 mod al.std.ui.font_scanline
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_scratch
-use al.std.ui.geometry
+use al.std.math.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
 pub struct TrueTypeRasterizer {

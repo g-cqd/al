@@ -2,7 +2,7 @@
 /// and AppKit (bottom-left) -> top-left coordinate normalization.
 mod al.std.ui.input
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// Normalized platform-neutral UI event kinds.
 pub struct EventKind {

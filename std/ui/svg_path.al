@@ -2,7 +2,7 @@
 /// W3C F.6.5/F.6.6 endpoint-to-center elliptical arc -> cubic Bézier conversion (`al.std.ui.svg_path`).
 mod al.std.ui.svg_path
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.svg_math
 use al.std.ui.vector_outline
 use al.std.ui.vector_types

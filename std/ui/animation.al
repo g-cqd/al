@@ -4,8 +4,8 @@
 /// under-, critically, and over-damped regimes with velocity-preserving `retarget` and NaN-safe stepping.
 mod al.std.ui.animation
 
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 
 /// Physical spring parameters with SwiftUI-compatible `response` / `dampingFraction` construction.
 pub struct SpringParameters {

@@ -16,8 +16,8 @@ struct StdlibUITests {
         .deletingLastPathComponent()
 
     private static let headlessModules: [String] = [
-        "std/ui/float_math.al",
-        "std/ui/geometry.al",
+        "std/math/float_math.al",
+        "std/math/geometry.al",
         "std/ui/animation.al",
         "std/ui/protocols.al",
         "std/ui/render.al",
@@ -227,7 +227,7 @@ struct StdlibUITests {
     func testRT13OverflowSafetyAndHardwareSqrtBackends() throws {
         let src = """
             mod probe.rt13_overflow
-            use al.std.ui.geometry
+            use al.std.math.geometry
             use al.std.ui.render
             use al.std.ui.raster
 

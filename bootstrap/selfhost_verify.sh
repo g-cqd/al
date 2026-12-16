@@ -90,7 +90,7 @@ for tf in \
   std/crypto/chacha20.al \
   std/crypto/hkdf.al \
   std/crypto/hmac.al \
-  std/crypto/keccak_test.al \
+  std/crypto/keccak.al \
   std/crypto/obfuscation.al \
   std/crypto/poly1305.al \
   std/crypto/sha256.al \
@@ -98,7 +98,7 @@ for tf in \
   std/crypto/x25519.al \
   std/encoding/base64.al \
   std/encoding/leb128.al \
-  std/finance/decimal.al \
+  std/math/decimal.al \
   std/http/h09.al \
   std/http/h1/parser.al \
   std/http/h2_exchange.al \
@@ -132,10 +132,10 @@ for tf in \
   std/time/rfc3339.al \
   std/ui/animation.al \
   std/ui/concentric.al \
-  std/ui/float_math.al \
+  std/math/float_math.al \
   std/ui/font_gpos.al \
   std/ui/font_var_glyph.al \
-  std/ui/geometry.al \
+  std/math/geometry.al \
   std/ui/glyph.al \
   std/ui/input.al \
   std/ui/interaction.al \

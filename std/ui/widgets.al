@@ -9,8 +9,8 @@ use al.std.ui.arena
 use al.std.ui.components
 use al.std.ui.controls
 use al.std.ui.dsl
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.paint
 use al.std.ui.render
 use al.std.ui.text_field

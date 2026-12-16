@@ -184,7 +184,7 @@ struct AlIntrinsicDocParityTests {
             """
         let resolved = ModuleLoader.resolve(
             try Parser.parse(useIntr),
-            filePath: TestSupport.repoRoot.appendingPathComponent("std/core/wide_int.al").path
+            filePath: TestSupport.repoRoot.appendingPathComponent("std/math/wide_int.al").path
         )
         let chkIntr = Checker.check(resolved)
         #expect(chkIntr.isValid, "unexpected diagnostics: \(chkIntr.diagnostics)")

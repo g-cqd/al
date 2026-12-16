@@ -2,8 +2,8 @@
 /// zero exponential multi-pass layout thrash, NaN-safe, and bounded stack placement.
 mod al.std.ui.layout
 
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.protocols
 
 /// Parent size proposal passed down during SwiftUI-style `sizeThatFits` measurement.

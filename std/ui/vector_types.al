@@ -1,7 +1,7 @@
 /// Shared value types, role tags, and FNV-1a layer hashing for `al.std.ui.vector_outline`.
 mod al.std.ui.vector_types
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// Symbol source provenance tags stored on `VectorOutline`.
 pub struct VectorSourceKind {

@@ -124,7 +124,7 @@ struct AlDocExampleTests {
         let prepImportedUnsafe = AlDocExampleExtractor.prepare(
             importedUnsafe,
             moduleName: "",
-            filePath: TestSupport.repoRoot.appendingPathComponent("std/core/wide_int.al").path
+            filePath: TestSupport.repoRoot.appendingPathComponent("std/math/wide_int.al").path
         )
         #expect(!prepImportedUnsafe.isValid, "imported effects unsafe call must be rejected in doc examples")
 
@@ -150,7 +150,7 @@ struct AlDocExampleTests {
         // RT-23 MEDIUM-4a & 4b: leading `//` before `use` & standalone `sealed mod` both succeed!
         let cmtUse = AlDocExample(
             line: 1,
-            code: "// leading comment\nuse al.std.core.wide_int\nmulWide(2, 3) == 6",
+            code: "// leading comment\nuse al.std.math.wide_int\nmulWide(2, 3) == 6",
             noRun: false,
             ignore: false,
             ownerHint: "f"
@@ -158,7 +158,7 @@ struct AlDocExampleTests {
         let prepCmtUse = AlDocExampleExtractor.prepare(
             cmtUse,
             moduleName: "",
-            filePath: TestSupport.repoRoot.appendingPathComponent("std/core/wide_int.al").path
+            filePath: TestSupport.repoRoot.appendingPathComponent("std/math/wide_int.al").path
         )
         #expect(prepCmtUse.isValid && prepCmtUse.shouldRun, "unexpected error: \(prepCmtUse.error ?? "")")
 

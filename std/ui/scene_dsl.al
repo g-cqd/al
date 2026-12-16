@@ -10,7 +10,7 @@ use al.std.ui.app
 use al.std.ui.arena
 use al.std.ui.dsl
 use al.std.ui.environment
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_io
 use al.std.ui.kit_bridge
 use al.std.ui.platform

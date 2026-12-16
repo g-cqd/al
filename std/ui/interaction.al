@@ -6,7 +6,7 @@
 mod al.std.ui.interaction
 
 use al.std.ui.arena
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// Per-frame focus, keyboard, and scroll-wheel routing stored inside `UIScene`.
 pub struct UISceneInput {

@@ -15,7 +15,7 @@ use al.std.ui.dsl
 use al.std.ui.font
 use al.std.ui.font_io
 use al.std.ui.font_raster
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.input
 use al.std.ui.paint
 use al.std.ui.render

@@ -7,9 +7,9 @@ mod al.std.ui.app_loop
 
 use al.std.ui.arena
 use al.std.ui.dsl
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_raster
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.input
 use al.std.ui.interaction
 use al.std.ui.metal_renderer

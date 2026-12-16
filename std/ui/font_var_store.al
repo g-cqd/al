@@ -1,7 +1,7 @@
 /// Bounds-checked OpenType `ItemVariationStore` (`HVAR` / `MVAR`) evaluator (`al.std.ui.font_var_store`).
 mod al.std.ui.font_var_store
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.sfnt_tables
 
 /// Low-level OpenType `ItemVariationStore` (`IVS`) and `DeltaSetIndexMap` binary evaluator.

@@ -1,7 +1,7 @@
 /// Hardened zero-allocation SVG numeric, 2D affine transform, and color parser (`al.std.ui.svg_math`).
 mod al.std.ui.svg_math
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// 2D SVG affine transformation matrix (`x' = a*x + c*y + e`, `y' = b*x + d*y + f`).
 pub struct SVGMatrix {

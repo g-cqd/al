@@ -17,7 +17,7 @@ use al.std.ui.components
 use al.std.ui.controls
 use al.std.ui.dsl
 use al.std.ui.reactive
-use al.std.ui.undo_history
+use al.std.reactive.undo_history
 use al.std.ui.text_field
 use al.std.ui.theme
 use al.std.ui.view

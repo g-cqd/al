@@ -3,7 +3,7 @@
 /// Integer literals and literal-only expressions are exact (up to 256 bits) and must fit the type of their use:
 /// `(1 << 64) - 1` is `u64.max`, `1 << 100` needs a `u128`, and `let x: u8 = 256` is a compile error.
 /// `FormalSAT` reasons about `u128`/`i128` exactly, as 128-bit bit-vectors.
-proven mod al.std.core.wide_int
+proven mod al.std.math.wide_int
 
 /// A pair carrying an 8-bit tag alongside a 128-bit payload to verify 16-byte alignment in struct layout.
 pub struct TaggedU128 {

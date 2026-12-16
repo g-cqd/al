@@ -2,8 +2,8 @@
 /// primary type `Framebuffer` with FNV-1a snapshot hashing and fast circle/interior paths.
 mod al.std.ui.raster
 
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.glyph
 use al.std.ui.render
 use al.std.ui.sdf

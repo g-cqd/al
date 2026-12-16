@@ -69,7 +69,7 @@ struct InstitutionalAssuranceTests {
         try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmpDir) }
 
-        let financePath = TestSupport.repoRoot.appendingPathComponent("std/finance/decimal.al").path
+        let financePath = TestSupport.repoRoot.appendingPathComponent("std/math/decimal.al").path
         let filePath = TestSupport.repoRoot.appendingPathComponent("std/io/file.al").path
         let report = TrustBoundaryAuditor.audit(
             paths: [financePath, filePath],
@@ -115,7 +115,7 @@ struct InstitutionalAssuranceTests {
     @Test("CoverageAnalyzer RTM & MC/DC tracks @req annotations across finance, units, crypto & DST modules")
     func generatesRTMAndMCDC() {
         let paths = [
-            TestSupport.repoRoot.appendingPathComponent("std/finance/decimal.al").path,
+            TestSupport.repoRoot.appendingPathComponent("std/math/decimal.al").path,
             TestSupport.repoRoot.appendingPathComponent("std/core/units.al").path,
             TestSupport.repoRoot.appendingPathComponent("std/crypto/sha256.al").path,
             TestSupport.repoRoot.appendingPathComponent("std/crypto/hmac.al").path,

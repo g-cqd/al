@@ -2,7 +2,7 @@
 /// primary type `ClearGlassStyle` plus support type `BlurRecipe`.
 mod al.std.ui.glass_style
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// Backdrop blur & color-filter recipe with adaptive capture scaling.
 pub struct BlurRecipe {

@@ -2,7 +2,7 @@
 /// primary type `WindowStyle` plus its support constants `MaterialThickness` and `WindowMaterialKind`.
 mod al.std.ui.window_style
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// System material thickness constants matching Sunset `Configuration.MaterialThickness`
 /// and macOS `NSVisualEffectView.Material` raw values.

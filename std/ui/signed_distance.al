@@ -2,8 +2,8 @@
 /// primary type `SignedDistance`.
 mod al.std.ui.signed_distance
 
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.sdf
 
 /// Analytic signed distance fields and integer source-over blending matching `UIShader`.

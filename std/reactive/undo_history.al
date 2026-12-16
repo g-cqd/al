@@ -1,6 +1,6 @@
-/// Linear 64-step zero-allocation undo/redo history stack (`al.std.ui.undo_history`) —
+/// Linear 64-step zero-allocation undo/redo history stack (`al.std.reactive.undo_history`) —
 /// primary type `UndoHistory`.
-mod al.std.ui.undo_history
+mod al.std.reactive.undo_history
 
 use al.std.ui.render
 

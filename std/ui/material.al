@@ -2,7 +2,7 @@
 /// primary type `SurfaceMaterial` usable across CPU (`CPUMaterialRenderer`) and GPU (`View.material`) views.
 mod al.std.ui.material
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.glass_style
 use al.std.ui.window_style
 

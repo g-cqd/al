@@ -35,7 +35,7 @@ struct StdlibUIDeclarativeAppTests {
     ]
 
     private static let headlessSuites: [String] = [
-        "std/ui/float_math.al",
+        "std/math/float_math.al",
         "std/ui/sdf.al",
         "std/ui/render.al",
         "std/ui/raster.al",
@@ -121,7 +121,7 @@ struct StdlibUIDeclarativeAppTests {
         use al.std.ui.components
         use al.std.ui.controls
         use al.std.ui.dsl
-        use al.std.ui.geometry
+        use al.std.math.geometry
         use al.std.ui.interaction
         use al.std.ui.paint
         use al.std.ui.render

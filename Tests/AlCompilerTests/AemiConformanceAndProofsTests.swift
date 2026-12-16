@@ -319,7 +319,7 @@ private enum RT10SecurityProbes {
         use al.std.markup.parser
         use al.std.markup.tape
         use al.std.text.scan
-        use al.std.ui.float_math
+        use al.std.math.float_math
         use al.std.ui.font
         use al.std.ui.font_io
         use al.std.ui.font_var

@@ -4,7 +4,7 @@
 /// half-open content-bounds filtering so out-of-window hover/clicks/scrolls never leak into UI.
 mod al.std.ui.appkit_events
 
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.input
 use al.std.ui.objc_object
 

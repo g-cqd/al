@@ -2,7 +2,7 @@
 /// and greedy word-wrapping engine (`al.std.ui.text_layout`) — primary type `TextLayout` + support `TextLine`.
 mod al.std.ui.text_layout
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font
 use al.std.ui.font_io
 use al.std.ui.font_raster

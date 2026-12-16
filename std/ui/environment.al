@@ -6,7 +6,7 @@
 /// cleanly through declarative scenes and transitions.
 mod al.std.ui.environment
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.platform_kit
 use al.std.ui.theme
 

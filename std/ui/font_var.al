@@ -2,7 +2,7 @@
 /// deltas, and `MVAR` global metric deltas (`al.std.ui.font_var`, zero CoreText / FreeType).
 mod al.std.ui.font_var
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font
 use al.std.ui.font_io
 use al.std.ui.font_var_store

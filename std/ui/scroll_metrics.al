@@ -10,7 +10,7 @@
 ///   `ScrollTargetBehavior` (`.free`, `.paging`, `.viewAligned`), `ScrollConfig`.
 mod al.std.ui.scroll_metrics
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// SwiftUI-equivalent `ScrollBounceBehavior` (`0 = automatic`, `1 = always`, `2 = basedOnSize`, `3 = never`).
 pub struct ScrollBounceBehavior {

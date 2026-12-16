@@ -2,11 +2,11 @@
 /// `VectorOutline` scanline bridge (`al.std.ui.vector_raster`) into `GlyphRasterScratch`.
 mod al.std.ui.vector_raster
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_contour
 use al.std.ui.font_scanline
 use al.std.ui.font_scratch
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.render
 use al.std.ui.vector_outline
 use al.std.ui.vector_types

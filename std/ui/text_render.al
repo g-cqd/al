@@ -3,9 +3,9 @@
 mod al.std.ui.text_render
 
 use al.std.ui.arena
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_raster
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.interaction
 use al.std.ui.render
 use al.std.ui.text_layout

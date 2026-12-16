@@ -12,7 +12,7 @@ mod al.std.ui.svg
 use al.std.markup.document
 use al.std.markup.parser
 use al.std.markup.tape
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.svg_math
 use al.std.ui.svg_path
 use al.std.ui.svg_shapes

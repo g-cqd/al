@@ -5,8 +5,8 @@
 /// making the stream independently cullable and directly uploadable to Metal shared buffers.
 mod al.std.ui.render
 
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.protocols
 
 /// Draw operation opcodes shared by the CPU rasterizer and Metal `UIShader`.

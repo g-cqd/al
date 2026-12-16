@@ -1,4 +1,4 @@
-proven mod al.std.finance.decimal
+proven mod al.std.math.decimal
 
 use al.std.core.ops
 use al.std.core.literals

@@ -1,7 +1,7 @@
 /// Fast separable downsampled CPU box blur & material pre-shader (`al.std.ui.cpu_blur`).
 mod al.std.ui.cpu_blur
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.material
 
 /// Separable O(W*H) horizontal/vertical box blur & pre-shading helpers for `CPUMaterialRenderer`.

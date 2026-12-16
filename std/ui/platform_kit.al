@@ -6,7 +6,7 @@
 /// usable directly through the SwiftUI-like DSL.
 mod al.std.ui.platform_kit
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.render_backend
 use al.std.ui.window_style
 

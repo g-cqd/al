@@ -27,7 +27,7 @@ struct StdlibUICoreFontTests {
         "std/ui/font_draw.al",
         "std/ui/utf8_decoder.al",
         "std/ui/signed_distance.al",
-        "std/ui/undo_history.al",
+        "std/reactive/undo_history.al",
         "std/ui/transition_identity.al",
         "std/ui/transition_shape.al",
         "std/ui/symbol_transition.al",

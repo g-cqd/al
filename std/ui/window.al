@@ -6,9 +6,9 @@
 mod al.std.ui.window
 
 use al.std.ui.appkit_events
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_raster
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.input
 use al.std.ui.metal_renderer
 use al.std.ui.objc_object

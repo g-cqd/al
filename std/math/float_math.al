@@ -1,6 +1,6 @@
 /// Deterministic pure-`al` `f32` math kernel (`sqrt`, `exp`, `sin`, `cos`, `floor`, `sanitize`)
 /// for `al.std.ui`: zero `libm` drift across macOS, iOS, Linux, and headless CI, plus NaN/Inf guards.
-mod al.std.ui.float_math
+mod al.std.math.float_math
 
 /// Deterministic `f32` math utilities for UI layout, analytical springs, SDF rendering, and physics.
 pub struct FloatMath {
@@ -159,7 +159,7 @@ pub struct FloatMath {
     }
 }
 
-suite "al.std.ui.float_math deterministic f32 math and NaN safety" {
+suite "al.std.math.float_math deterministic f32 math and NaN safety" {
     test "floor, ceil, roundToInt32, sqrt, exp, sin, cos, and sanitize" {
         let nan: f32 = 0.0 / 0.0
         FloatMath.floor(-1.5) == -2.0

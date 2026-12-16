@@ -7,7 +7,7 @@
 ///   `p` in `[1.0, 32.0]` (`1.0` = 45° chamfer/bevel, `2.0` = circle, `4.0` = Piet Hein squircle, `5.0+` = tight).
 mod al.std.ui.sdf
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// Declarative corner curve configuration shared by `View`, `DisplayList`, `Framebuffer`, and Metal `UIShader`.
 pub struct CornerCurve {

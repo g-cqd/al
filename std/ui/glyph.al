@@ -5,7 +5,7 @@
 /// directly into a [[DisplayList]] via `GlyphAtlas.drawText` / `GlyphAtlas.drawInt`.
 mod al.std.ui.glyph
 
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.render
 
 /// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`32..126`).

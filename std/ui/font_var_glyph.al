@@ -2,7 +2,7 @@
 /// into `VectorOutline` (`al.std.ui.font_var_glyph`).
 mod al.std.ui.font_var_glyph
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font
 use al.std.ui.font_gvar_kernel
 use al.std.ui.font_io

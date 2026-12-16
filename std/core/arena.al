@@ -1,5 +1,5 @@
 /// Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown.
-mod al.std.memory.arena
+mod al.std.core.arena
 
 use al.std.core.ops
 use al.std.core.literals

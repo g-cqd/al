@@ -2,8 +2,8 @@
 /// geometry snapshots (`al.std.ui.transition_identity`) — primary type `TransitionStore`.
 mod al.std.ui.transition_identity
 
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.render
 use al.std.ui.sdf
 

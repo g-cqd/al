@@ -1,7 +1,7 @@
 /// Internal OpenType `gvar` packed point/delta decoder and full per-contour IUP solver (`al.std.ui.font_gvar_kernel`).
 mod al.std.ui.font_gvar_kernel
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.sfnt_tables
 
 /// Simple `glyf` flags and delta coordinate decoder.

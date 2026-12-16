@@ -11,8 +11,8 @@
 mod examples.ui_window
 
 use al.std.ui.animation
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.glyph
 use al.std.ui.input
 use al.std.ui.protocols

@@ -1,14 +1,14 @@
 /// Dynamic on-demand Retina `R8` `FontAtlas` & persistent scratch glyph cache (`al.std.ui.font_raster`).
 mod al.std.ui.font_raster
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font
 use al.std.ui.font_gpos
 use al.std.ui.font_io
 use al.std.ui.font_outline
 use al.std.ui.font_scanline
 use al.std.ui.font_scratch
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.render
 use al.std.ui.sfnt_tables
 

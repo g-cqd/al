@@ -2,7 +2,7 @@
 /// primary type `ContourFlattener`.
 mod al.std.ui.font_contour
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_scratch
 
 /// Adaptive quadratic Bézier contour flattener writing pixel-space edges into `GlyphRasterScratch`.

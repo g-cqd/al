@@ -4,8 +4,8 @@
 mod al.std.ui.symbol_transition
 
 use al.std.ui.animation
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.transition_shape
 
 /// Symbol transition effect kinds matching Apple SF Symbols 5/6/7 semantics.

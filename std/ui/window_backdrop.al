@@ -3,7 +3,7 @@
 /// macOS 26 `NSGlassEffectView` setters, and linear `AutoreleaseScope`).
 mod al.std.ui.window_backdrop
 
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.objc_object
 use al.std.ui.objc_runtime
 use al.std.ui.render

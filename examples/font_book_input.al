@@ -3,12 +3,12 @@
 mod examples.font_book_input
 
 use al.std.ui.animation
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font
 use al.std.ui.font_discovery
 use al.std.ui.font_io
 use al.std.ui.font_raster
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.input
 use al.std.ui.scroll_metrics
 use al.std.ui.scroll_physics

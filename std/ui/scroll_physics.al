@@ -3,8 +3,8 @@
 mod al.std.ui.scroll_physics
 
 use al.std.ui.animation
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.scroll_metrics
 
 /// ProMotion-aware smooth scroll axis honoring native display refresh rate, SwiftUI `ScrollConfig`,

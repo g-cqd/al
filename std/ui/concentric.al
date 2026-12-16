@@ -4,8 +4,8 @@
 mod al.std.ui.concentric
 
 use al.std.ui.arena
-use al.std.ui.float_math
-use al.std.ui.geometry
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.ui.render
 
 /// Exact 4-corner concentric radii (`topLeft`, `topRight`, `bottomRight`, `bottomLeft`).

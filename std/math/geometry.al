@@ -1,18 +1,20 @@
 /// Formally verified UI geometry and RGBA8 color kernel: 26.6 fixed point (`FixedPoint`), proven 1-D
 /// interval math (`Extent`), integer `IntegerRect`, floating-point `Point2D`/`Size`/`Rect`, and
 /// `FormalSAT`-proven 8-bit source-over channel arithmetic (`Color8`).
-safe mod al.std.ui.geometry
+safe mod al.std.math.geometry
 
-use al.std.ui.float_math
+use al.std.math.float_math
 
 /// 26.6 fixed-point layout units (`64` units = 1 point). Max extent is `2^26` units (1,048,576 pt).
 pub struct FixedPoint {
+    /// One whole point in 26.6 fixed-point units (`64`).
     pub fun one() -> i32
     spec {
         effects no_alloc, no_recursion
         ensures result == 64
     } { 64 }
 
+    /// Maximum representable 26.6 magnitude (`67_108_864` = `1_048_576` pt).
     pub fun maxExtent() -> i32
     spec {
         effects no_alloc, no_recursion
@@ -114,10 +116,12 @@ pub struct IntegerRect {
     pub let width: i32
     pub let height: i32
 
+    /// Constructs an integer rectangle with `width` and `height` floored to `>= 0`.
     pub init(x: i32, y: i32, width: i32, height: i32) {
         Self(x: x, y: y, width: FixedPoint.nonNegative(width), height: FixedPoint.nonNegative(height))
     }
 
+    /// Returns `true` when either extent is zero or negative.
     pub fun isEmpty(self) -> bool { self.width <= 0 || self.height <= 0 }
 
     /// Overflow-safe union of two damage rectangles (for incremental dirty-rect tracking).
@@ -149,6 +153,7 @@ pub struct Size {
     pub let width: f32
     pub let height: f32
 
+    /// Constructs a sanitized non-negative 2-D size.
     pub init(width: f32, height: f32) {
         Self(
             width: FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0),
@@ -164,6 +169,7 @@ pub struct Rect {
     pub let width: f32
     pub let height: f32
 
+    /// Constructs a sanitized top-left rectangle with non-negative `width` and `height`.
     pub init(x: f32, y: f32, width: f32, height: f32) {
         Self(
             x: FloatMath.sanitize(x, fallback: 0.0),
@@ -173,13 +179,17 @@ pub struct Rect {
         )
     }
 
+    /// Right-edge X coordinate (`x + width`).
     pub fun maxX(self) -> f32 { self.x + self.width }
+    /// Bottom-edge Y coordinate (`y + height`).
     pub fun maxY(self) -> f32 { self.y + self.height }
 
+    /// Half-open point containment check (`[x, maxX) x [y, maxY)`).
     pub fun contains(self, x: f32, y: f32) -> bool {
         x >= self.x && x < self.x + self.width && y >= self.y && y < self.y + self.height
     }
 
+    /// Returns a rectangle inset symmetrically by `dx` horizontally and `dy` vertically.
     pub fun inset(self, dx: f32, dy: f32) -> Rect {
         Rect(x: self.x + dx, y: self.y + dy, width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
     }
@@ -187,11 +197,13 @@ pub struct Rect {
 
 /// Proven integer RGBA8 channel arithmetic (packed `0xRRGGBBAA`).
 pub struct Color8 {
+    /// Packs four 8-bit channels into `0xRRGGBBAA`.
     pub fun pack(red: u32, green: u32, blue: u32, alpha: u32) -> u32
     spec { effects no_alloc, no_recursion } {
         ((red & 255) << 24) | ((green & 255) << 16) | ((blue & 255) << 8) | (alpha & 255)
     }
 
+    /// Extracts one 8-bit channel from packed `0xRRGGBBAA` at bit offset `shift`.
     pub fun channel(_ color: u32, shift: u32) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -211,7 +223,7 @@ pub struct Color8 {
     }
 }
 
-suite "al.std.ui.geometry proven geometry and RGBA8 color" {
+suite "al.std.math.geometry proven geometry and RGBA8 color" {
     test "FixedPoint, Extent, Rect, and Color8 invariants" {
         let rect: Rect = Rect(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
         FixedPoint.fromPoints(16) == 1024

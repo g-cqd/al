@@ -6,7 +6,7 @@
 mod al.std.ui.view
 
 use al.std.ui.arena
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.material
 use al.std.ui.sdf
 

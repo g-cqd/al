@@ -7,9 +7,9 @@ mod al.std.ui.render_backend
 
 use al.std.ui.cpu_backdrop
 use al.std.ui.cpu_window
-use al.std.ui.float_math
+use al.std.math.float_math
 use al.std.ui.font_raster
-use al.std.ui.geometry
+use al.std.math.geometry
 use al.std.ui.input
 use al.std.ui.raster
 use al.std.ui.render
