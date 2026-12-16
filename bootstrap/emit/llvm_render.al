@@ -6,6 +6,7 @@
 /// cleanly to standard LLVM IR text (`.ll`) — swappable 1:1 with `libLLVM-C` / binary bitcode!
 mod bootstrap.emit.llvm_render
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.emit.c11_buf
 use bootstrap.emit.llvm_ir_ty
@@ -502,7 +503,7 @@ pub struct LlvmRender {
             LlvmRender.putS(" @", inout out, inout cur)
             if ownerToken == 0xFFFF_FFDF {
                 LlvmRender.putS(LlvmRender.synthBuiltinName(nameToken), inout out, inout cur)
-            } else if (ownerToken & 0xFFFF_0000) == 0xFFFE_0000 {
+            } else if (ownerToken & Wire.calleeTagMask()) == Wire.calleeTag() {
                 LlvmRender.putHashedCalleeName(ownerToken: ownerToken, nameToken: nameToken, inout out, inout cur)
             } else {
                 if ownerToken != 0xFFFF_FFFF {

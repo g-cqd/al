@@ -6,6 +6,7 @@
 /// - `44` (`err_op`): typed `throws`/`try`/`throw`/`do-catch` global error channel ops
 mod bootstrap.emit.llvm_obj
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.ast.parse_family1
@@ -92,14 +93,14 @@ pub struct LlvmObjOps {
         true
     }
 
-    /// An owned (`consuming` / `move`, aux bit `0x8000`) receiver or parameter is the callee's own copy: bind it to a
+    /// An owned (`consuming` / `move`, aux bit `Wire.paramOwnedFlag`) receiver or parameter is the callee's own copy: bind it to a
     /// writable slot (SE-0377).
     private static fun bindOwnedReceiver(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, pn: u32, pVal: LlvmVal, ownerToken: u32,
         lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
         let aux: u32 = AstArena.nodeAux(ast, pn)
-        if (aux & 1) != 0 || (aux & AstFamily1.ownedReceiverFlag()) == 0 { return false }
+        if (aux & 1) != 0 || (aux & Wire.paramOwnedFlag()) == 0 { return false }
         let slot: LlvmVal = LlvmBuilder.alloca(inout ir, inout bst, pVal.ty)
         LlvmBuilder.store(inout ir, inout bst, pVal, into: slot, ty: pVal.ty)
         LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), slot, valueType: pVal.ty, ownerToken: ownerToken, inout lvars, inout bst)

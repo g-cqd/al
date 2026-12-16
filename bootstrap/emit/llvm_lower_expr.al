@@ -6,6 +6,7 @@
 /// strictly into nominal `LlvmVal`/`LlvmTy`/`LlvmOp` records via `LlvmBuilder`.
 mod bootstrap.emit.llvm_lower_expr
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.sema.symbols
@@ -1571,7 +1572,7 @@ pub struct LlvmExprLower {
         let useH: bool = effH != 0 && symIdx != 0xFFFF_FFFF
         out[0] = ownerToken
         out[1] = symIdx
-        out[2] = useH ? (0xFFFE_0000 | ((effH & 0xFFFF) as u32)) : ownerToken
+        out[2] = useH ? (Wire.calleeTag() | ((effH & Wire.calleeKeyMask()) as u32)) : ownerToken
         out[3] = useH ? (((effH >> 16) & 0xFFFF_FFFF) as u32) : nameToken
     }
 
@@ -1759,7 +1760,7 @@ pub struct LlvmExprLower {
         let emptyA: Span<u32> = Span<u32>(stack: 1)
         let callV: LlvmVal = LlvmBuilder.callDirect(
             inout ir, inout bst, inout cpool,
-            ownerToken: 0xFFFE_0000 | ((ch & 0xFFFF) as u32),
+            ownerToken: Wire.calleeTag() | ((ch & Wire.calleeKeyMask()) as u32),
             nameToken: ((ch >> 16) & 0xFFFF_FFFF) as u32,
             emptyA, emptyA, argc: 0, returnType: rTy
         )
@@ -2396,7 +2397,7 @@ pub struct LlvmExprLower {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let laux: u32 = AstArena.nodeAux(ast, node)
-        if laux == 3 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        if laux == Wire.unsupportedExpressionAux() && bst.count >= 32 { bst[31] = bst[31] +% 1 }
         if laux == 2 { return LlvmBuilder.fnRef(inout ir, inout bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40) }
         if laux == 1 { return LlvmBuilder.fconst(inout ir, inout bst, LlvmTy.f64(), tok: AstArena.nodeToken(ast, node)) }
         LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), LlvmExprLower.parseInt(src, tokens, AstArena.nodeToken(ast, node)))

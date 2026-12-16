@@ -6,6 +6,7 @@
 /// Swift). Calls go through the hashed-callee encoding so the binary and text IR paths resolve them like overloads.
 mod bootstrap.emit.llvm_computed
 
+use bootstrap.abi.wire
 use bootstrap.sema.symbols
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_builder
@@ -33,7 +34,7 @@ pub struct LlvmComputedOps {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, key: u64,
         _ args: Span<u32>, _ types: Span<u32>, argc: usize, returnType: LlvmTy
     ) -> LlvmVal {
-        let ot: u32 = 0xFFFE_0000 | ((key & 0xFFFF) as u32)
+        let ot: u32 = Wire.calleeTag() | ((key & Wire.calleeKeyMask()) as u32)
         let nt: u32 = ((key >> 16) & 0xFFFF_FFFF) as u32
         LlvmBuilder.callDirect(inout ir, inout bst, inout cpool, ownerToken: ot, nameToken: nt, args, types, argc: argc, returnType: returnType)
     }

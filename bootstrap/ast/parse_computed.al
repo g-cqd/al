@@ -2,12 +2,13 @@
 ///
 /// Lowers computed properties to ordinary `funDeclaration` members so sema and both emitters reuse
 /// the method pipeline:
-/// - getter `var name: T { ... }` / `get { ... }` -> `fun name(self) -> T` (aux `0x4000`)
-/// - setter `set { ... }` / `set(v) { ... }` -> `fun name(mut self, _ newValue: T)` (aux `0x2000`), registered as the
+/// - getter `var name: T { ... }` / `get { ... }` -> `fun name(self) -> T` (aux `Wire.funGetterFlag`)
+/// - setter `set { ... }` / `set(v) { ... }` -> `fun name(mut self, _ newValue: T)` (aux `Wire.funSetterFlag`), registered as the
 ///   2-parameter overload of `name`
-/// - `static var name: T { ... }` -> `static fun name() -> T` (aux `0x4000`, no receiver, no setter)
+/// - `static var name: T { ... }` -> `static fun name() -> T` (aux `Wire.funGetterFlag`, no receiver, no setter)
 mod bootstrap.ast.parse_computed
 
+use bootstrap.abi.wire
 use bootstrap.lexer.token
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
@@ -17,10 +18,6 @@ use bootstrap.ast.parse_stmt
 
 /// Parser for computed `var` members in structs and enums.
 pub struct AstComputedParser {
-    pub static fun getterFlag() -> u32 { 0x4000 }
-
-    pub static fun setterFlag() -> u32 { 0x2000 }
-
     private static fun isGetWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x746567, len: 3) }
 
     private static fun isSetWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x746573, len: 3) }
@@ -78,7 +75,7 @@ pub struct AstComputedParser {
             pCount = 1
         }
         let body: u32 = AstStmtParser.parseBlock(src, tokens, inout ast, inout extra, inout st)
-        AstComputedParser.allocFun(inout ast, inout extra, inout st, params, pCount: pCount, returnType: typeNode, nameToken: nameToken, aux: flags | 0x4000, body: body)
+        AstComputedParser.allocFun(inout ast, inout extra, inout st, params, pCount: pCount, returnType: typeNode, nameToken: nameToken, aux: flags | Wire.funGetterFlag(), body: body)
     }
 
     /// Parses `set { ... }` / `set(name) { ... }` (cursor after `set`) into `fun name(mut self, _ newValue: T)`.
@@ -101,7 +98,7 @@ pub struct AstComputedParser {
         let vTok: u32 = valueTok != 0xFFFF_FFFF ? valueTok : setToken
         params[1] = AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)
         let body: u32 = AstStmtParser.parseBlock(src, tokens, inout ast, inout extra, inout st)
-        AstComputedParser.allocFun(inout ast, inout extra, inout st, params, pCount: 2, returnType: 0, nameToken: nameToken, aux: flags | 0x2000, body: body)
+        AstComputedParser.allocFun(inout ast, inout extra, inout st, params, pCount: 2, returnType: 0, nameToken: nameToken, aux: flags | Wire.funSetterFlag(), body: body)
     }
 
     /// Parses `{ get { ... } set(v) { ... } }` (either order, `set` optional, `get` required); the getter is
@@ -145,7 +142,7 @@ pub struct AstComputedParser {
 
     private static fun accessorKind(_ ast: Span<u32>, _ node: u32) -> u32 {
         if AstArena.nodeKind(ast, node) != AstKind.funDeclaration() { return 0 }
-        (AstArena.nodeAux(ast, node) & 0x6000) != 0 ? (AstArena.nodeAux(ast, node) & 0x6000) : 1
+        (AstArena.nodeAux(ast, node) & Wire.funAccessorMask()) != 0 ? (AstArena.nodeAux(ast, node) & Wire.funAccessorMask()) : 1
     }
 
     /// Returns `true` iff members `i` and `j` clash: an accessor sharing its name with a method (as Stage-0 rejects), or

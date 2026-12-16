@@ -8,6 +8,7 @@
 /// - Unary: `-`, `!`, `~`; Binary: full precedence + adjacent `<<`/`>>`; Ternary `c ? t : e`
 mod bootstrap.ast.parse_expr
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.ast.parse_ext
@@ -231,11 +232,11 @@ pub struct AstExprParser {
         if k == 33 {
             let lb: u32 = st[0]
             AstParseExt.skipBraced(tokens, inout st)
-            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: lb, a: 0, b: 0)
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: lb, a: 0, b: 0)
         }
         if k == 14 || k == 9 {
             let kt: u32 = AstParseExt.skipControlExpr(tokens, inout st, k)
-            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: kt, a: 0, b: 0)
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: kt, a: 0, b: 0)
         }
         AstArena.fail(inout st)
         let _skip: u32 = AstArena.bump(tokens, inout st)
@@ -244,8 +245,6 @@ pub struct AstExprParser {
 
     /// `intLiteral` aux marking an expression form the self-hosted compiler skips (closure literal, `if` / `switch` /
     /// `do` expression): the checker reports it and the emitter rejects it, so it is never lowered as a constant.
-    pub static fun unsupportedExpressionAux() -> u32 { 3 }
-
     private static fun parsePrimary(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
     ) -> u32 {
@@ -253,7 +252,7 @@ pub struct AstExprParser {
         let k: u8 = tokenKind(cur)
         if k == 25 && AstArena.tokenIsWord(src, cur, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
             let dt: u32 = AstParseExt.skipDoCatchExpr(src, tokens, inout st)
-            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: dt, a: 0, b: 0)
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: dt, a: 0, b: 0)
         }
         // `unsafe { <expression> }` marks a trusted raw access for the Stage-0 gate; the self-hosted compiler treats it
         // as the wrapped expression (it has no effect checker). A multi-statement `unsafe` block is not supported here.

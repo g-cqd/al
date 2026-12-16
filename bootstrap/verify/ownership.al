@@ -8,6 +8,7 @@
 /// `[1]` errors, `[2]` symbol count, `[3]` enclosing type token.
 mod bootstrap.verify.ownership
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.sema.symbols
@@ -103,7 +104,7 @@ pub struct OwnershipCheck {
             OwnershipCheck.consumeOperand(src, tokens, ast, extra, syms, node: node, names, inout flags, owners, inout state, depth: depth)
         } else if k == AstKind.ternary() {
             OwnershipCheck.walkTernary(src, tokens, ast, extra, syms, node: node, names, inout flags, owners, inout state, depth: depth)
-        } else if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == 3 {
+        } else if k == AstKind.intLiteral() && AstArena.nodeAux(ast, node) == Wire.unsupportedExpressionAux() {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, node), code: OwnershipEnv.codeUnsupported(), inout state)
         } else if k == AstKind.structLiteral() {
             OwnershipCheck.walkList(src, tokens, ast, extra, syms, offset: AstArena.nodeA(ast, node) as usize, count: AstArena.nodeAux(ast, node) as usize, names, inout flags, owners, inout state, depth: depth)

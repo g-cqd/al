@@ -6,6 +6,7 @@
 /// text serialization, ZERO `LLVMParseIRInContext`, ZERO C code, ZERO Swift!
 mod bootstrap.driver.al_pure_capi_ops
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_capi_rt
@@ -605,7 +606,7 @@ pub struct PureCapiOps {
     }
 
     private static fun lookupOrDefineCallee(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>) -> u64 {
-        if (ot & 0xFFFF_0000) == 0xFFFE_0000 { return PureCapiOps.fnMapGet(ct, ot: ot, nt: nt) }
+        if (ot & Wire.calleeTagMask()) == Wire.calleeTag() { return PureCapiOps.fnMapGet(ct, ot: ot, nt: nt) }
         let ex: u64 = PureCapiOps.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(cname.ptr) })
         (ex == 0 && PureCapiOps.isObjCPrefix(cname)) ? PureCapiObjC.defineHelper(api, ct, cname.ptr) : ex
     }
@@ -638,7 +639,7 @@ pub struct PureCapiOps {
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, off: usize, ot: u32, nt: u32, argc: usize, retTyId: u32
     ) -> u64 {
         var cname: Span<u8> = Span<u8>(stack: 192)
-        if (ot & 0xFFFF_0000) != 0xFFFE_0000 {
+        if (ot & Wire.calleeTagMask()) != Wire.calleeTag() {
             PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, inout cname)
         }
         let callee: u64 = PureCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)

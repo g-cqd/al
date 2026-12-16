@@ -6,6 +6,7 @@
 /// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
 mod bootstrap.sema.symbols
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 
@@ -672,7 +673,7 @@ pub struct SemaTable {
         if opCode != 0 { return SemaTable.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode) }
         if (fAux & 16) != 0 { return SemaTable.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: pCount, firstLabelTok: firstLabelTok) }
         let baseH: u64 = SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
-        if ownerToken != 0xFFFF_FFFF && (fAux & 0x6000) != 0 {
+        if ownerToken != 0xFFFF_FFFF && (fAux & Wire.funAccessorMask()) != 0 {
             // Computed-property accessors always take their overload key, leaving `Owner.name` to a same-named method.
             let accPref: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
             return SemaTable.overloadQualHash(src, tokens, ownerPrefix: accPref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
@@ -1074,7 +1075,7 @@ pub struct SemaTable {
                 syms[sb +% 6] = packedOffs
                 syms[sb +% 7] = packedWids
             }
-            if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & 16) != 0 { syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << 45) }
+            if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & Wire.structLinearFlag()) != 0 { syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit()) }
         }
     }
 
@@ -1456,19 +1457,19 @@ pub struct SemaTable {
         wordIdx < syms.count && ((syms[wordIdx] >> 38) & 1) != 0
     }
 
-    /// Marks computed-property accessors in `syms[sbase+9]`: bit 42 getter (`aux 0x4000`), bit 43 setter (`aux 0x2000`).
+    /// Marks computed-property accessors in `syms[sbase+9]`: bit `Wire.symGetterBit` getter (`Wire.funGetterFlag`), bit 43 setter (`aux 0x2000`).
     /// Accessors take no defaults, so bits 32..47 carry no default-validity data for them.
     private static fun markComputedAccessor(fAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
         if stride < 10 || sbase +% 9 >= syms.count { return }
-        if (fAux & 0x4000) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 42) }
-        if (fAux & 0x2000) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 43) }
+        if (fAux & Wire.funGetterFlag()) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symGetterBit()) }
+        if (fAux & Wire.funSetterFlag()) != 0 { syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSetterBit()) }
     }
 
     /// Marks a method whose receiver is owned (`consuming fun` / `move self`: param aux mode `2` with bit `0x8000`) in
     /// `syms[sbase+9]` bit 44, so callers can end the receiver's lifetime.
     private static fun markOwnedReceiver(receiverAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
-        if stride < 10 || sbase +% 9 >= syms.count || (receiverAux & 3) != 2 || (receiverAux & 0x8000) == 0 { return }
-        syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << 44)
+        if stride < 10 || sbase +% 9 >= syms.count || (receiverAux & Wire.paramModeMask()) != Wire.paramModeBorrow() || (receiverAux & Wire.paramOwnedFlag()) == 0 { return }
+        syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOwnedReceiverBit())
     }
 
     /// Returns `true` iff method symbol `symbolIndex` consumes its receiver.
@@ -1476,7 +1477,7 @@ pub struct SemaTable {
         let stride: usize = SemaTable.symStride(syms)
         if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> 44) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symOwnedReceiverBit()) & 1) != 0
     }
 
     /// Returns `true` iff struct symbol `symbolIndex` was declared `linear` (bit 45).
@@ -1484,7 +1485,7 @@ pub struct SemaTable {
         let stride: usize = SemaTable.symStride(syms)
         if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> 45) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symLinearTypeBit()) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter (`var name: T { ... }`).
@@ -1492,7 +1493,7 @@ pub struct SemaTable {
         let stride: usize = SemaTable.symStride(syms)
         if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> 42) & 1) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit()) & 1) != 0
     }
 
     /// Returns `true` iff symbol `symbolIndex` is a computed-property getter or setter (never callable as a method).
@@ -1500,7 +1501,7 @@ pub struct SemaTable {
         let stride: usize = SemaTable.symStride(syms)
         if stride < 10 || symbolIndex == 0xFFFF_FFFF { return false }
         let wordIdx: usize = ((symbolIndex as usize) *% stride) +% 9
-        wordIdx < syms.count && ((syms[wordIdx] >> 42) & 3) != 0
+        wordIdx < syms.count && ((syms[wordIdx] >> Wire.symGetterBit()) & 3) != 0
     }
 
     /// Returns `true` iff a `.name` dot-alias slot had colliding constant declarations from multiple types.

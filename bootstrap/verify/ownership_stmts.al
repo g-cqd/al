@@ -1,6 +1,7 @@
 /// Statement walker of the pure-`al` ownership checker (Family 1 Slice P2c): bindings, assignments, branches, loops.
 mod bootstrap.verify.ownership_stmts
 
+use bootstrap.abi.wire
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.verify.ownership_env
@@ -10,7 +11,7 @@ use bootstrap.verify.ownership
 /// Binds parameters and walks statements for `OwnershipCheck`.
 pub struct OwnershipStmts {
     /// Binds the parameters of `functionNode`: `mut` / `inout`, `mutating` `self` and owned (`consuming`, aux bit
-    /// `0x8000`) parameters are mutable; by-value parameters and a borrowing `self` are not.
+    /// `Wire.paramOwnedFlag`) parameters are mutable; by-value parameters and a borrowing `self` are not.
     pub static fun bindParams(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, functionNode: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
@@ -23,7 +24,7 @@ pub struct OwnershipStmts {
             let pn: u32 = extra[pOff +% i]
             let aux: u32 = AstArena.nodeAux(ast, pn)
             let mode: u32 = aux & 3
-            let isMutable: bool = mode == 1 || mode == 3 || (aux & 0x8000) != 0
+            let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0
             let owner: u32 = mode >= 2 ? state[3] : OwnershipEnv.ownerToken(ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)
             let f: u32 = (isMutable ? OwnershipEnv.mutableFlag() : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, pn), flags: f | OwnershipStmts.linearParamFlags(src, tokens, syms, aux: aux, owner: owner, state), owner: owner, inout names, inout flags, inout owners, inout state)
@@ -36,7 +37,7 @@ pub struct OwnershipStmts {
         if (aux & 3) >= 2 { return 0 }
         let lin: u32 = OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
         if lin == 0 { return 0 }
-        (aux & 0x8000) != 0 ? lin : (lin | OwnershipLinear.borrowedFlag())
+        (aux & Wire.paramOwnedFlag()) != 0 ? lin : (lin | OwnershipLinear.borrowedFlag())
     }
 
     /// The function body's final expression is its return value: a linear binding named there is moved out.

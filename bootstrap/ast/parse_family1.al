@@ -8,6 +8,7 @@
 /// - `3`: `mutating fun` (exclusive `inout self`, parameter aux `3`)
 mod bootstrap.ast.parse_family1
 
+use bootstrap.abi.wire
 use bootstrap.lexer.token
 use bootstrap.parser.cursor
 use bootstrap.ast.arena
@@ -161,16 +162,12 @@ pub struct AstFamily1 {
         false
     }
 
-    /// Parameter-aux bit marking an owned (`consuming` / `move`) receiver or parameter: the callee may write its own copy
-    /// (SE-0377). Bit 15 of the 16-bit node aux, above the default-value offset bits (`4..14`).
-    pub static fun ownedReceiverFlag() -> u32 { 0x8000 }
-
     /// Allocates the synthesized receiver parameter (`aux` `2` borrowing, `2 | 0x8000` consuming, `3` mutating).
     /// Its name token is the first `self` reference, or the modifier keyword when the body never names `self`
     /// (a keyword can never collide with a user binding).
     pub static fun allocReceiver(ast: inout Span<u32>, st: inout Span<u32>, mode: u32, owned: bool, selfToken: u32, keywordToken: u32) -> u32 {
         let tok: u32 = selfToken != 0xFFFF_FFFF ? selfToken : keywordToken
-        AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? AstFamily1.ownedReceiverFlag() : 0), tok: tok, a: 0, b: tok)
+        AstArena.alloc(inout ast, inout st, kind: AstKind.parameterDeclaration(), aux: mode | (owned ? Wire.paramOwnedFlag() : 0), tok: tok, a: 0, b: tok)
     }
 
     /// Resolves the receiver to synthesize for `fun` at cursor (`(`), failing on invalid Family 1 combinations.

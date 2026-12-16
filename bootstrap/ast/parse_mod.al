@@ -5,6 +5,7 @@
 /// `throws(E)`, `spec { ... }`, `suite`/`test`) into the flat SoA `AstArena`.
 mod bootstrap.ast.parse_mod
 
+use bootstrap.abi.wire
 use bootstrap.lexer.token
 use bootstrap.lexer.scanners
 use bootstrap.lexer.lexer
@@ -109,7 +110,7 @@ pub struct AstModParser {
         let typeMode: u32 = AstFamily1.typePositionMode(src, AstArena.cur(tokens, st), next: AstArena.peek(tokens, st, 1))
         if typeMode != 0 {
             if typeMode == 1 { isMut = 1 }
-            if typeMode == 3 { owned = AstFamily1.ownedReceiverFlag() }
+            if typeMode == 3 { owned = Wire.paramOwnedFlag() }
             let _pm: u32 = AstArena.bump(tokens, inout st)
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, inout ast, inout st)
