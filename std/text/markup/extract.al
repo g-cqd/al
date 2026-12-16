@@ -1,0 +1,135 @@
+/// Iterative, zero-recursion readable plain-text extractor over `MarkupDocument` + `MarkupTree`
+/// (`al.std.text.markup.extract`) ported from `AemiHTML/Extract/HTMLExtractor`.
+///
+/// Walks an HTML5 Arena DOM iteratively, skips non-content subtrees (`head`, `script`, `style`,
+/// `noscript`, `template`, `iframe`, `svg`, `math`), collapses whitespace runs into single spaces,
+/// emits clean `\n` block boundaries around semantic blocks (`p`, `div`, `li`, `h1..h6`, `br`, `tr`,
+/// `blockquote`, `pre`, `article`, `section`), and fails closed on `MarkupBuffer.didOverflow()`.
+mod al.std.text.markup.extract
+
+use al.std.text.markup.document
+use al.std.text.markup.escape
+use al.std.text.markup.html_rules
+use al.std.text.markup.parser
+use al.std.text.markup.tree
+
+/// Extracts clean, whitespace-normalized readable plain text from untrusted HTML5 documents.
+pub struct HTMLExtractor {
+    private fun isHeadingTag(_ doc: MarkupDocument, _ s: u64) -> bool {
+        doc.rangeEqualsLower(s, "h1") || doc.rangeEqualsLower(s, "h2")
+            || doc.rangeEqualsLower(s, "h3") || doc.rangeEqualsLower(s, "h4")
+            || doc.rangeEqualsLower(s, "h5") || doc.rangeEqualsLower(s, "h6")
+    }
+
+    private fun isBlockTag(_ doc: MarkupDocument, _ s: u64) -> bool {
+        doc.rangeEqualsLower(s, "p") || doc.rangeEqualsLower(s, "div")
+            || doc.rangeEqualsLower(s, "li") || doc.rangeEqualsLower(s, "br")
+            || doc.rangeEqualsLower(s, "tr") || doc.rangeEqualsLower(s, "blockquote")
+            || doc.rangeEqualsLower(s, "pre") || doc.rangeEqualsLower(s, "article")
+            || doc.rangeEqualsLower(s, "section") || doc.rangeEqualsLower(s, "hr")
+            || HTMLExtractor.isHeadingTag(doc, s)
+    }
+
+    private fun isSkippedTag(_ doc: MarkupDocument, _ nameSlot: u64) -> bool {
+        HTMLRules.isDropSubtreeTag(doc, nameSlot) || doc.rangeEqualsLower(nameSlot, "head")
+    }
+
+    private fun isASCIIWhitespace(_ b: u8) -> bool {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D
+    }
+
+    private fun appendCollapsedText(
+        _ doc: MarkupDocument, _ slot: u64, mut needSpace: bool, mut hasContent: bool, into out: MarkupBuffer
+    ) {
+        let len: u32 = doc.rangeSafeLength(slot)
+        for i in 0..(len as usize) {
+            let b: u8 = doc.rangeByte(slot, at: i as u32)
+            if HTMLExtractor.isASCIIWhitespace(b) {
+                if hasContent { needSpace = true }
+            } else {
+                if needSpace && hasContent { out.pushByte(0x20) }
+                out.pushByte(b)
+                needSpace = false
+                hasContent = true
+            }
+        }
+    }
+
+    private fun emitNewlineIfNeeded(mut needSpace: bool, hasContent: bool, into out: MarkupBuffer) {
+        let n: u64 = out.byteCount()
+        if hasContent && n > 0 && out.byte(at: n -% 1) != 0x0A { out.pushByte(0x0A) }
+        needSpace = false
+    }
+
+    /// Extracts readable plain text from an already-parsed `MarkupDocument` into a linear `MarkupBuffer`.
+    /// Fails closed (returns empty buffer) if output capacity overflows.
+    pub fun extractDocument(_ doc: MarkupDocument) -> MarkupBuffer {
+        let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
+        defer { tree.release() }
+        let cap: u64 = doc.sourceLength() +% (doc.scratchCount() as u64) +% 256
+        let out: MarkupBuffer = MarkupBuffer.create(capacity: cap)
+        if !tree.isValid() || !out.isValid() { return out }
+        var needSpace: bool = false
+        var hasContent: bool = false
+        var cur: u32 = tree.firstChild(0)
+        for _ in 0..1_048_576 {
+            if cur == MarkupNodeID.none { break }
+            let k: u8 = tree.kind(cur)
+            if k == MarkupNodeKind.text {
+                HTMLExtractor.appendCollapsedText(
+                    doc, doc.slot(tree.tokenSlot(cur)), mut needSpace, mut hasContent, into: out
+                )
+                cur = tree.nextPreorder(after: cur, within: 0)
+            } else if k == MarkupNodeKind.element {
+                let name: u64 = doc.elementNameSlot(tree.tokenSlot(cur))
+                if tree.namespace(cur) != MarkupNamespace.html || HTMLExtractor.isSkippedTag(doc, name) {
+                    cur = tree.nextAfterSubtree(skipping: cur, within: 0)
+                } else {
+                    if HTMLExtractor.isBlockTag(doc, name) {
+                        HTMLExtractor.emitNewlineIfNeeded(mut needSpace, hasContent: hasContent, into: out)
+                    }
+                    cur = tree.nextPreorder(after: cur, within: 0)
+                }
+            } else {
+                cur = tree.nextAfterSubtree(skipping: cur, within: 0)
+            }
+        }
+        if out.didOverflow() { out.clear() }
+        out
+    }
+
+    /// Parses untrusted HTML `source` and extracts clean readable plain text into a linear `MarkupBuffer`.
+    ///
+    /// ```al
+    /// let raw: Str = "<head><title>Skip</title></head><body><h1>Hi</h1><script>x()</script><p>A  &amp;  B</p></body>"
+    /// let txt: MarkupBuffer = HTMLExtractor.extractText(raw)
+    /// defer { txt.release() }
+    /// txt.containsLower("hi\na & b") && !txt.containsLower("skip") && !txt.containsLower("x()")
+    /// ```
+    pub fun extractText(_ source: Str) -> MarkupBuffer {
+        do {
+            let doc: MarkupDocument = try MarkupParser.parseString(source, options: MarkupOptions.html())
+            defer { doc.release() }
+            HTMLExtractor.extractDocument(doc)
+        } catch _ {
+            MarkupBuffer.create(capacity: 64)
+        }
+    }
+}
+
+suite "al.std.text.markup.extract AemiHTML readable plain-text extractor" {
+    test "strips head/script/style/svg/math, collapses whitespace, and preserves block newlines" {
+        let html: Str = "<html><head><title>Hidden</title><style>p{color:red}</style></head>"
+        let body: Str = "<body><h1>Hi  There</h1><script>x()</script><svg><text>q</text></svg><p>A &amp; B</p></body>"
+        let b1: MarkupBuffer = HTMLExtractor.extractText(html)
+        let b2: MarkupBuffer = HTMLExtractor.extractText(body)
+        defer {
+            b2.release()
+            b1.release()
+        }
+        b1.byteCount() == 0
+            && b2.containsLower("hi there\na & b")
+            && !b2.containsLower("x()")
+            && !b2.containsLower("q")
+    }
+}
