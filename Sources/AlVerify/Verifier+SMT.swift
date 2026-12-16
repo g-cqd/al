@@ -93,17 +93,23 @@ extension Verifier {
         for (idx, arg) in args.enumerated() {
             let fieldName = arg.label ?? (idx < layout.fields.count ? layout.fields[idx].name : nil)
             guard let fieldName, let fTy = fieldTypes[fieldName] else { continue }
-            if let innerLayout = scalarStructLayout(for: fTy, layouts: ctx.structLayouts) {
-                _ = bindStructConstruction(
+            if let innerLayout =
+                scalarStructLayout(for: fTy, layouts: ctx.structLayouts)
+                ?? structLayoutForNested(fTy, layouts: ctx.structLayouts)
+            {
+                if !bindStructConstruction(
                     arg.value,
                     layout: innerLayout,
                     prefix: "\(prefix).\(fieldName)",
                     env: &env,
                     ctx: &ctx
-                )
+                ) {
+                    _ = lowerExpr(arg.value, env: env, ctx: &ctx, hint: fTy)
+                }
                 continue
             }
             let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: fTy)
+            guard fTy.portableBitWidth != nil || fTy.unwrappedSecret == .bool else { continue }
             if prefix == "result" {
                 env["result.\(fieldName)"] = SMTBinding(smt: lowered, type: fTy)
             } else {

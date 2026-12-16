@@ -106,6 +106,7 @@ public enum Checker {
         var fnIsolation: [String: ActorIsolation] = [:]
         var structLayouts: [String: StructLayout] = [:]
         var enumLayouts: [String: EnumLayout] = [:]
+        var protocolAxioms: [CheckedProtocolAxiom] = []
         var enumNames: Set<String> = []
         var protocols: [String: ProtocolDecl] = [:]
         var typeConformances: [String: [TypeExpr]] = [:]
@@ -266,7 +267,7 @@ public enum Checker {
         )
         let (typeInvariants, invariantFields) = collectTypeInvariants(module: module, specialized: specializedStructs)
         let tables = buildModuleTables(from: meta, invariants: typeInvariants, invariantFields: invariantFields)
-        checkTypeInvariants(module: module, specialized: specializedStructs, tables: tables, into: &meta.diagnostics)
+        checkTypeInvariantsAndAxioms(module: module, specialized: specializedStructs, tables: tables, meta: &meta)
         meta.diagnostics += checkDeclaredSendable(module, tables: tables, conformances: meta.typeConformances)
         let desugaredModule = desugarAndSynthesizeAutoRelease(
             module: module,

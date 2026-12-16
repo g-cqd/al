@@ -62,6 +62,26 @@ public struct WhereConstraint: Sendable, Equatable {
 }
 
 /// Protocol (behavioral interface) declaration (`pub protocol Instant { ... }`).
+/// A relational algebraic law declared inside a `protocol` (`axiom name(a: Self, b: Self) [where guard] { pred ... }`).
+public struct ProtocolAxiomDecl: Sendable, Equatable {
+    public let name: String
+    public let params: [ParamDecl]
+    public let precondition: Expr?
+    public let predicates: [Expr]
+
+    public init(
+        name: String,
+        params: [ParamDecl],
+        precondition: Expr? = nil,
+        predicates: [Expr]
+    ) {
+        self.name = name
+        self.params = params
+        self.precondition = precondition
+        self.predicates = predicates
+    }
+}
+
 public struct ProtocolDecl: Sendable, Equatable {
     public let isPublic: Bool
     public let name: String
@@ -69,6 +89,7 @@ public struct ProtocolDecl: Sendable, Equatable {
     public let inheritedProtocols: [TypeExpr]
     public let associatedTypes: [AssociatedTypeDecl]
     public let requirements: [FunctionDecl]
+    public let axioms: [ProtocolAxiomDecl]
 
     public init(
         isPublic: Bool,
@@ -76,7 +97,8 @@ public struct ProtocolDecl: Sendable, Equatable {
         genericParams: [GenericParam],
         inheritedProtocols: [TypeExpr] = [],
         associatedTypes: [AssociatedTypeDecl] = [],
-        requirements: [FunctionDecl]
+        requirements: [FunctionDecl],
+        axioms: [ProtocolAxiomDecl] = []
     ) {
         self.isPublic = isPublic
         self.name = name
@@ -84,6 +106,7 @@ public struct ProtocolDecl: Sendable, Equatable {
         self.inheritedProtocols = inheritedProtocols
         self.associatedTypes = associatedTypes
         self.requirements = requirements
+        self.axioms = axioms
     }
 }
 

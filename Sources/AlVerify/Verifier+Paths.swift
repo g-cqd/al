@@ -78,7 +78,9 @@ extension Verifier {
             let callsWaiter = inActor && callsWaitingMethod(trailing, ctx: ctx)
             if inActor, callsWaiter || containsAwait(trailing) { forgetActorState(env: &env, ctx: &ctx) }
             defer { if callsWaiter { forgetActorState(env: &env, ctx: &ctx) } }
-            if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+            if let layout =
+                scalarStructLayout(for: targetType, layouts: ctx.structLayouts)
+                ?? invariantStructLayout(for: targetType, ctx: ctx),
                 bindStructConstruction(trailing, layout: layout, prefix: "result", env: &env, ctx: &ctx)
             {
                 value = bvConst(0, width: 32)
@@ -132,7 +134,9 @@ extension Verifier {
             case .returnStmt(let expr):
                 var value: String?
                 if let expr {
-                    if let layout = scalarStructLayout(for: targetType, layouts: ctx.structLayouts),
+                    if let layout =
+                        scalarStructLayout(for: targetType, layouts: ctx.structLayouts)
+                        ?? invariantStructLayout(for: targetType, ctx: ctx),
                         bindStructConstruction(expr, layout: layout, prefix: "result", env: &env, ctx: &ctx)
                     {
                         value = nil

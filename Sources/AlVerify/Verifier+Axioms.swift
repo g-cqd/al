@@ -1,0 +1,239 @@
+internal import AlCheck
+internal import AlParse
+internal import FormalSAT
+internal import FormalSupport
+
+/// Formal 2-safety / k-safety `QF_BV` + RUP verification of relational protocol `axiom`s (AX-3).
+extension Verifier {
+    private struct AxiomVerifyEnv {
+        let checked: CheckedModule
+        let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+        let verifiedFunctions: Set<String>
+        let contradictoryContracts: Set<String>
+        let certifyRUP: Bool
+    }
+
+    static func verifyProtocolAxioms(
+        _ checked: CheckedModule,
+        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)],
+        verifiedFunctions: Set<String>,
+        contradictoryContracts: Set<String>,
+        certifyRUP: Bool
+    ) -> [FunctionProofReceipt] {
+        guard !checked.protocolAxioms.isEmpty else { return [] }
+        let vEnv = AxiomVerifyEnv(
+            checked: checked,
+            fnTable: fnTable,
+            verifiedFunctions: verifiedFunctions,
+            contradictoryContracts: contradictoryContracts,
+            certifyRUP: certifyRUP
+        )
+        var receipts: [FunctionProofReceipt] = []
+        for ax in checked.protocolAxioms where ax.isLocal {
+            let qualName = "\(ax.conformingType).axiom.\(ax.protocolName).\(ax.axiomName)"
+            guard checked.module.policy >= .safe else {
+                receipts.append(deferredReceipt(qualName, "draft-skipped"))
+                continue
+            }
+            guard
+                isAxiomQFVerifiable(
+                    ax,
+                    layouts: checked.structLayouts,
+                    enumLayouts: checked.enumLayouts,
+                    fnTable: fnTable
+                )
+            else {
+                receipts.append(deferredReceipt(qualName, "axiom-property-tested"))
+                continue
+            }
+            receipts.append(verifyOneProtocolAxiom(ax, qualName: qualName, vEnv: vEnv))
+        }
+        return receipts
+    }
+
+    private static func isAxiomQFVerifiable(
+        _ ax: CheckedProtocolAxiom,
+        layouts: [String: StructLayout],
+        enumLayouts: [String: EnumLayout],
+        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+    ) -> Bool {
+        func isQFBVType(_ ty: AlType, depth: Int) -> Bool {
+            guard depth <= 4 else { return false }
+            let u = ty.unwrappedSecret
+            if u.portableBitWidth != nil || u == .bool || isUnitEnum(u, enumLayouts: enumLayouts) { return true }
+            let sName: String? =
+                switch u {
+                    case .structType(let n), .linear(let n): n
+                    default: nil
+                }
+            if let sName, let layout = layouts[sName] {
+                return layout.fields.allSatisfy { isQFBVType($0.type, depth: depth + 1) }
+            }
+            return false
+        }
+        guard ax.params.allSatisfy({ isQFBVType($0.type, depth: 0) }) else { return false }
+
+        func exprHasNonBV(_ e: Expr) -> Bool {
+            switch e {
+                case .floatLit, .stringLit: return true
+                case .binary(_, let l, let r): return exprHasNonBV(l) || exprHasNonBV(r)
+                case .unary(_, let i), .cast(let i, _), .member(let i, _): return exprHasNonBV(i)
+                case .ifExpr(let c, let t, let el):
+                    return exprHasNonBV(c) || (t.trailingExpr.map(exprHasNonBV) ?? false)
+                        || (el?.trailingExpr.map(exprHasNonBV) ?? false)
+                case .call(let callee, _, let args):
+                    if case .member(.ident(let base), let method) = callee,
+                        let param = ax.params.first(where: { $0.name == base }),
+                        case .structType(let tn) = param.type.unwrappedSecret,
+                        let entry = fnTable["\(tn).\(method)"],
+                        !isQFBVType(entry.sig.returnType, depth: 0)
+                    {
+                        return true
+                    }
+                    if case .ident(let fnName) = callee, let entry = fnTable[fnName],
+                        !isQFBVType(entry.sig.returnType, depth: 0)
+                    {
+                        return true
+                    }
+                    return exprHasNonBV(callee) || args.contains { exprHasNonBV($0.value) }
+                default: return false
+            }
+        }
+        if let pre = ax.precondition, exprHasNonBV(pre) { return false }
+        return !ax.predicates.contains(where: exprHasNonBV)
+    }
+
+    private static func bindAxiomParam(
+        prefix: String,
+        type: AlType,
+        depth: Int,
+        env: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
+        guard depth <= 4 else { return }
+        let u = type.unwrappedSecret
+        let safePrefix = String(prefix.map { $0 == "." ? "_" : $0 })
+        if u.portableBitWidth != nil || u == .bool || isUnitEnum(u, enumLayouts: ctx.enumLayouts) {
+            let sym = ctx.fresh("ax_\(safePrefix)")
+            ctx.decls.append("(declare-const \(sym) \(smtSort(for: u)))")
+            env[prefix] = SMTBinding(smt: sym, type: type)
+            return
+        }
+        let structName: String? =
+            switch u {
+                case .structType(let n), .linear(let n): n
+                default: nil
+            }
+        guard let structName, let layout = ctx.structLayouts[structName] else { return }
+        env[prefix] = SMTBinding(smt: "ax_\(safePrefix)", type: type)
+        for field in layout.fields {
+            bindAxiomParam(prefix: "\(prefix).\(field.name)", type: field.type, depth: depth + 1, env: &env, ctx: &ctx)
+        }
+    }
+
+    private static func checkAxiomPreconditionSat(
+        pre: Expr,
+        ax: CheckedProtocolAxiom,
+        qualName: String,
+        targetCacheKey: String,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> FunctionProofReceipt? {
+        let preSMT = lowerExpr(pre, env: env, ctx: &ctx, hint: .bool)
+        ctx.assumptions.append("(assert \(preSMT))")
+        var satScript = ctx.usesArrays ? "(set-logic QF_ABV)\n" : "(set-logic QF_BV)\n"
+        if !ctx.decls.isEmpty { satScript += ctx.decls.joined(separator: "\n") + "\n" }
+        if !ctx.assumptions.isEmpty { satScript += ctx.assumptions.joined(separator: "\n") + "\n" }
+        satScript += "(check-sat)\n"
+        var budget = Budget()
+        let preSat = (try? SMTSolver.run(source: satScript, budget: &budget).first) == .sat
+        guard !preSat else { return nil }
+        return FunctionProofReceipt(
+            functionName: qualName,
+            obligationsChecked: 1,
+            status: .counterexampleFound(obligation: "vacuous_axiom_precondition_\(ax.protocolName)_\(ax.axiomName)"),
+            smtHash: ProofCache.sha256Hex("\(targetCacheKey)::\(satScript)")
+        )
+    }
+
+    private static func verifyOneProtocolAxiom(
+        _ ax: CheckedProtocolAxiom,
+        qualName: String,
+        vEnv: AxiomVerifyEnv
+    ) -> FunctionProofReceipt {
+        var ctx = SMTContext()
+        ctx.structLayouts = vEnv.checked.structLayouts
+        ctx.enumLayouts = vEnv.checked.enumLayouts
+        ctx.structInvariants = vEnv.checked.structInvariants
+        ctx.functions = vEnv.fnTable
+        ctx.verifiedFunctions = vEnv.verifiedFunctions
+        ctx.contradictoryContracts = vEnv.contradictoryContracts
+        ctx.enclosingType = ax.conformingType
+
+        var env: [String: SMTBinding] = [:]
+        for param in ax.params {
+            bindAxiomParam(prefix: param.name, type: param.type, depth: 0, env: &env, ctx: &ctx)
+            if let tn = nominalInvariantType(param.type.unwrappedSecret, in: vEnv.checked.structInvariants),
+                let invPreds = vEnv.checked.structInvariants[tn]
+            {
+                let sub = invariantEnv(forPrefix: param.name, typeName: tn, from: env, ctx: &ctx)
+                for cond in lowerInvariantPredicates(typeName: tn, preds: invPreds, env: sub, ctx: &ctx) {
+                    ctx.assumptions.append("(assert \(cond))")
+                }
+            }
+        }
+
+        if let pre = ax.precondition,
+            let vacuous = checkAxiomPreconditionSat(
+                pre: pre,
+                ax: ax,
+                qualName: qualName,
+                targetCacheKey: vEnv.checked.target.cacheKey,
+                env: env,
+                ctx: &ctx
+            )
+        {
+            return vacuous
+        }
+
+        var obligations: [SMTObligation] = []
+        for (idx, pred) in ax.predicates.enumerated() {
+            let predSMT = lowerExpr(pred, env: env, ctx: &ctx, hint: .bool)
+            obligations.append(
+                SMTObligation(
+                    name: "axiom_\(ax.protocolName)_\(ax.axiomName)[\(idx)]",
+                    formula: predSMT,
+                    assumptionPrefix: ctx.assumptions.count
+                )
+            )
+        }
+        obligations.insert(contentsOf: ctx.safetyObligations, at: 0)
+
+        let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
+        let (failure, rupCerts) = solveSMTObligationsParallel(
+            smtPending: obligations.enumerated().map { (index: $0.offset, ob: $0.element) },
+            sliceIndex: sliceIndex,
+            targetCacheKey: vEnv.checked.target.cacheKey,
+            certifyRUP: vEnv.certifyRUP
+        )
+        let digest = computeReceiptDigest(ctx: ctx, obligations: obligations)
+        if let failure {
+            return FunctionProofReceipt(
+                functionName: qualName,
+                obligationsChecked: obligations.count,
+                status: failure,
+                smtHash: digest,
+                rupCertified: false,
+                rupCertificatesVerified: rupCerts
+            )
+        }
+        return FunctionProofReceipt(
+            functionName: qualName,
+            obligationsChecked: obligations.count,
+            status: .proven,
+            smtHash: digest,
+            rupCertified: vEnv.certifyRUP && (obligations.isEmpty || rupCerts == obligations.count),
+            rupCertificatesVerified: rupCerts
+        )
+    }
+}

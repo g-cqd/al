@@ -67,7 +67,7 @@ extension Verifier {
                 env: &env,
                 ctx: &ctx
             )
-            let predSMTs = preds.map { lowerExpr($0, env: env, ctx: &ctx, hint: .bool) }
+            let predSMTs = lowerInvariantPredicates(typeName: typeName, preds: preds, env: env, ctx: &ctx)
             let conj = predSMTs.count == 1 ? predSMTs[0] : "(and \(predSMTs.joined(separator: " ")))"
             var script = ctx.usesArrays ? "(set-logic QF_ABV)\n" : "(set-logic QF_BV)\n"
             if !ctx.decls.isEmpty { script += ctx.decls.joined(separator: "\n") + "\n" }
@@ -109,7 +109,7 @@ extension Verifier {
             sub["self.\(k.dropFirst(dotPrefix.count))"] = v
         }
         if let layout = ctx.structLayouts[typeName] {
-            for field in layout.fields where sub["self.\(field.name)"] == nil && prefix != "self" {
+            for field in layout.fields where sub["self.\(field.name)"] == nil {
                 if field.type.portableBitWidth != nil || field.type.unwrappedSecret == .bool {
                     sub["self.\(field.name)"] = SMTBinding(
                         smt: ctx.havoc(field.type, prefix: "\(prefix)_\(field.name)"),
@@ -121,8 +121,17 @@ extension Verifier {
         return sub
     }
 
-    private static func isInitializerName(_ name: String) -> Bool {
-        name == "init" || name.hasPrefix("init__ov")
+    /// Lowers `typeName`'s invariant predicates with a re-entrancy guard (`ctx.activeInvariantTypes`) so calling
+    /// a `self.method()` inside `invariant { ... }` never infinitely recurses via `assertCallArgInvariants` (SIGBUS fix)!
+    static func lowerInvariantPredicates(
+        typeName: String,
+        preds: [Expr],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> [String] {
+        guard ctx.activeInvariantTypes.insert(typeName).inserted else { return [] }
+        defer { ctx.activeInvariantTypes.remove(typeName) }
+        return preds.map { lowerExpr($0, env: env, ctx: &ctx, hint: .bool) }
     }
 
     /// Assumes type representation invariants on non-`extern` parameters (excluding `self` inside `init`).
@@ -145,8 +154,7 @@ extension Verifier {
                 }
             guard let typeName, let preds = ctx.structInvariants[typeName], !preds.isEmpty else { continue }
             let sub = invariantEnv(forPrefix: param.name, typeName: typeName, from: env, ctx: &ctx)
-            for pred in preds {
-                let cond = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+            for cond in lowerInvariantPredicates(typeName: typeName, preds: preds, env: sub, ctx: &ctx) {
                 ctx.assumptions.append("(assert \(cond))")
             }
         }
@@ -161,14 +169,14 @@ extension Verifier {
     ) {
         guard let preds = ctx.structInvariants[typeName], !preds.isEmpty else { return }
         let sub = invariantEnv(forPrefix: prefix, typeName: typeName, from: env, ctx: &ctx)
-        for (idx, pred) in preds.enumerated() {
-            let cond = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+        for (idx, cond) in lowerInvariantPredicates(typeName: typeName, preds: preds, env: sub, ctx: &ctx).enumerated()
+        {
             ctx.addSafety(name: "invariant_\(typeName)[\(idx)]", condition: cond)
         }
     }
 
     /// Checks a standalone memberwise construction expression `S(f1: e1, ...)` passed directly as an expression/arg.
-    /// ALWAYS lowers every argument so nested invariant constructors (e.g. `Outer(inner: Inner(v: 99))`) are verified!
+    /// ALWAYS lowers every argument (recursively populating nested struct fields like `Outer(inner: Inner(x: 1))`)!
     static func checkStandaloneStructLitInvariants(
         typeName: String,
         args: [CallArg],
@@ -178,16 +186,56 @@ extension Verifier {
         guard let layout = ctx.structLayouts[typeName] else { return }
         var tempEnv = env
         let scratch = ctx.fresh("lit_\(typeName)")
+        populateStandaloneStructFields(
+            layout: layout,
+            prefix: scratch,
+            args: args,
+            callerEnv: env,
+            tempEnv: &tempEnv,
+            ctx: &ctx
+        )
+        if let preds = ctx.structInvariants[typeName], !preds.isEmpty {
+            checkStructConstructionInvariants(typeName: typeName, prefix: scratch, env: tempEnv, ctx: &ctx)
+        }
+    }
+
+    private static func populateStandaloneStructFields(
+        layout: StructLayout,
+        prefix: String,
+        args: [CallArg],
+        callerEnv: [String: SMTBinding],
+        tempEnv: inout [String: SMTBinding],
+        ctx: inout SMTContext
+    ) {
         let fieldTypes = Dictionary(uniqueKeysWithValues: layout.fields.map { ($0.name, $0.type) })
         for (idx, arg) in args.enumerated() {
             let fname = arg.label ?? (idx < layout.fields.count ? layout.fields[idx].name : nil)
             let fTy = fname.flatMap { fieldTypes[$0] } ?? .u64
-            let lowered = lowerExpr(arg.value, env: env, ctx: &ctx, hint: fTy)
-            if let fname { tempEnv["\(scratch).\(fname)"] = SMTBinding(smt: lowered, type: fTy) }
+            if let fname,
+                case .structType(let nestedName) = fTy.unwrappedSecret,
+                let nestedLayout = ctx.structLayouts[nestedName],
+                case .call(.ident(let cName), _, let nestedArgs) = arg.value,
+                cName == nestedName
+            {
+                let nestedPrefix = "\(prefix).\(fname)"
+                populateStandaloneStructFields(
+                    layout: nestedLayout,
+                    prefix: nestedPrefix,
+                    args: nestedArgs,
+                    callerEnv: callerEnv,
+                    tempEnv: &tempEnv,
+                    ctx: &ctx
+                )
+                checkStructConstructionInvariants(typeName: nestedName, prefix: nestedPrefix, env: tempEnv, ctx: &ctx)
+                continue
+            }
+            let lowered = lowerExpr(arg.value, env: callerEnv, ctx: &ctx, hint: fTy)
+            if let fname { tempEnv["\(prefix).\(fname)"] = SMTBinding(smt: lowered, type: fTy) }
         }
-        if let preds = ctx.structInvariants[typeName], !preds.isEmpty {
-            checkStructConstructionInvariants(typeName: typeName, prefix: scratch, env: tempEnv, ctx: &ctx)
-        }
+    }
+
+    private static func isInitializerName(_ name: String) -> Bool {
+        name == "init" || name.hasPrefix("init__ov")
     }
 
     /// RT-AX-2P2 CRITICAL-2: proves `invariant(arg)` BEFORE calling a method or function taking an invariant-bearing
@@ -203,17 +251,18 @@ extension Verifier {
         if !isInit, !selfBindings.isEmpty,
             let selfTy = selfBindings["self"]?.type.unwrappedSecret,
             let tn = nominalInvariantType(selfTy, in: ctx.structInvariants),
+            !ctx.activeInvariantTypes.contains(tn),
             let preds = ctx.structInvariants[tn]
         {
             let sub = invariantEnv(forPrefix: "self", typeName: tn, from: selfBindings, ctx: &ctx)
-            for (idx, pred) in preds.enumerated() {
-                let cond = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+            for (idx, cond) in lowerInvariantPredicates(typeName: tn, preds: preds, env: sub, ctx: &ctx).enumerated() {
                 ctx.addSafety(name: "call_arg_invariant_\(tn)[\(idx)]", condition: cond)
             }
         }
         let nonSelfParams = zip(entry.decl.params, entry.sig.params).filter { $0.0.name != "self" }
         for ((_, pTy), arg) in zip(nonSelfParams, args) {
             guard let tn = nominalInvariantType(pTy.unwrappedSecret, in: ctx.structInvariants),
+                !ctx.activeInvariantTypes.contains(tn),
                 let preds = ctx.structInvariants[tn]
             else { continue }
             let argIdent: String? =
@@ -224,8 +273,7 @@ extension Verifier {
                 }
             guard let argIdent else { continue }
             let sub = invariantEnv(forPrefix: argIdent, typeName: tn, from: callerEnv, ctx: &ctx)
-            for (idx, pred) in preds.enumerated() {
-                let cond = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+            for (idx, cond) in lowerInvariantPredicates(typeName: tn, preds: preds, env: sub, ctx: &ctx).enumerated() {
                 ctx.addSafety(name: "call_arg_invariant_\(tn)[\(idx)]", condition: cond)
             }
         }
@@ -269,8 +317,13 @@ extension Verifier {
                     target.isInit && exit.env.keys.contains(where: { $0.hasPrefix("result.") })
                     ? "result" : target.prefix
                 let sub = invariantEnv(forPrefix: prefix, typeName: target.typeName, from: exit.env, ctx: &ctx)
-                for (idx, pred) in preds.enumerated() {
-                    let formula = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+                for (idx, formula) in lowerInvariantPredicates(
+                    typeName: target.typeName,
+                    preds: preds,
+                    env: sub,
+                    ctx: &ctx
+                )
+                .enumerated() {
                     let guarded = exit.guardFormula == "true" ? formula : "(=> \(exit.guardFormula) \(formula))"
                     obligations.append(
                         SMTObligation(
@@ -291,6 +344,18 @@ extension Verifier {
                 return (invariants[n]?.isEmpty == false) ? n : nil
             default:
                 return nil
+        }
+    }
+
+    static func invariantStructLayout(for ty: AlType, ctx: SMTContext) -> StructLayout? {
+        guard let tn = nominalInvariantType(ty.unwrappedSecret, in: ctx.structInvariants) else { return nil }
+        return ctx.structLayouts[tn]
+    }
+
+    static func structLayoutForNested(_ ty: AlType, layouts: [String: StructLayout]) -> StructLayout? {
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n): return layouts[n]
+            default: return nil
         }
     }
 
@@ -351,8 +416,7 @@ extension Verifier {
             let preds = ctx.structInvariants[owner], !preds.isEmpty
         else { return }
         let sub = invariantEnv(forPrefix: "self", typeName: owner, from: env, ctx: &ctx)
-        for (idx, pred) in preds.enumerated() {
-            let cond = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+        for (idx, cond) in lowerInvariantPredicates(typeName: owner, preds: preds, env: sub, ctx: &ctx).enumerated() {
             ctx.addSafety(name: "actor_await_invariant_\(owner)[\(idx)]", condition: cond)
         }
     }
@@ -373,8 +437,7 @@ extension Verifier {
             }
         }
         let sub = invariantEnv(forPrefix: "self", typeName: owner, from: env, ctx: &ctx)
-        for pred in preds {
-            let cond = lowerExpr(pred, env: sub, ctx: &ctx, hint: .bool)
+        for cond in lowerInvariantPredicates(typeName: owner, preds: preds, env: sub, ctx: &ctx) {
             ctx.assume(cond)
         }
     }

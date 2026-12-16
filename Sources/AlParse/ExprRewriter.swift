@@ -49,7 +49,15 @@ public struct ExprRewriter {
                         genericParams: p.genericParams,
                         inheritedProtocols: p.inheritedProtocols,
                         associatedTypes: p.associatedTypes,
-                        requirements: p.requirements.map(function)
+                        requirements: p.requirements.map(function),
+                        axioms: p.axioms.map { ax in
+                            ProtocolAxiomDecl(
+                                name: ax.name,
+                                params: ax.params,
+                                precondition: ax.precondition.map(expr),
+                                predicates: ax.predicates.map(expr)
+                            )
+                        }
                     )
                 )
             case .typeAlias(let t):

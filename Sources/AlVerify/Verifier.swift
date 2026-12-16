@@ -38,6 +38,8 @@ public enum Verifier {
         var structLayouts: [String: StructLayout] = [:]
         var enumLayouts: [String: EnumLayout] = [:]
         var structInvariants: [String: [Expr]] = [:]
+        /// Re-entrancy guard preventing infinite recursion when a struct's `invariant { ... }` calls a `self` method.
+        var activeInvariantTypes: Set<String> = []
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         /// Functions already proven by FormalSAT in this verification run (never deferred/unverified).
         var verifiedFunctions: Set<String> = []
@@ -111,6 +113,19 @@ public enum Verifier {
                 receipts.append(verifySession(session, targetCacheKey: checked.target.cacheKey))
             }
         }
+        let verifiedSet = Set(
+            receipts.filter { $0.status == .proven && $0.smtHash != "native-abi" }.map(\.functionName)
+        )
+        let contradictionSet = Set(specContradictions(of: items, in: checked).keys)
+        receipts.append(
+            contentsOf: verifyProtocolAxioms(
+                checked,
+                fnTable: fnTable,
+                verifiedFunctions: verifiedSet,
+                contradictoryContracts: contradictionSet,
+                certifyRUP: shouldCertify
+            )
+        )
         return ModuleVerificationReport(
             moduleName: checked.module.name.joined(separator: "."),
             policy: checked.module.policy,
@@ -380,7 +395,7 @@ extension Verifier {
         return out
     }
 
-    private static func deferredReceipt(_ name: String, _ reason: String) -> FunctionProofReceipt {
+    static func deferredReceipt(_ name: String, _ reason: String) -> FunctionProofReceipt {
         FunctionProofReceipt(
             functionName: name,
             obligationsChecked: 0,
@@ -461,6 +476,17 @@ extension Verifier {
                 let sym = "p_\(param.name)"
                 ctx.decls.append("(declare-const \(sym) \(smtSort(for: ty)))")
                 env[param.name] = SMTBinding(smt: sym, type: ty)
+                // Bind scalar fields of mixed/linear-nested structs (e.g. `SymbolRenderer`) with exact bit-width sorts!
+                if let tn = nominalInvariantType(ty.unwrappedSecret, in: req.structInvariants),
+                    let layout = req.structLayouts[tn]
+                {
+                    for field in layout.fields
+                    where field.type.portableBitWidth != nil || field.type.unwrappedSecret == .bool {
+                        let fSym = "p_\(param.name)__\(field.name)"
+                        ctx.decls.append("(declare-const \(fSym) \(smtSort(for: field.type)))")
+                        env["\(param.name).\(field.name)"] = SMTBinding(smt: fSym, type: field.type)
+                    }
+                }
             }
         }
         return env

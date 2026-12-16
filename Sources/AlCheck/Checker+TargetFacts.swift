@@ -321,8 +321,28 @@ extension Checker {
         on target: (facts: TargetFacts, isRead: Bool),
         testInfo: (paramTypes: [Int: AlType], voidOrdinals: Set<Int>) = ([:], [])
     ) -> CheckedModule {
-        CheckedModule(
-            module: selected.module,
+        let invariants = collectTypeInvariants(module: selected.module, specialized: selected.structs).invariants
+        var outModule = selected.module
+        if meta.diagnostics.isEmpty && !meta.protocolAxioms.isEmpty {
+            let propTests = synthesizeAxiomPropertyTests(
+                axioms: meta.protocolAxioms,
+                structLayouts: meta.structLayouts,
+                structInvariants: invariants
+            )
+            if !propTests.isEmpty {
+                outModule = ModuleFile(
+                    policy: outModule.policy,
+                    isSeam: outModule.isSeam,
+                    name: outModule.name,
+                    imports: outModule.imports,
+                    declarations: outModule.declarations + propTests,
+                    syntax: outModule.syntax,
+                    localDeclStartIndex: outModule.localDeclStartIndex
+                )
+            }
+        }
+        return CheckedModule(
+            module: outModule,
             diagnostics: presentConstantDiagnostics(meta.diagnostics),
             functionTypes: meta.fnSigs,
             structLayouts: meta.structLayouts,
@@ -334,7 +354,8 @@ extension Checker {
             readsTarget: target.isRead,
             testParamTypes: testInfo.paramTypes,
             voidTestOrdinals: testInfo.voidOrdinals,
-            structInvariants: collectTypeInvariants(module: selected.module, specialized: selected.structs).invariants
+            structInvariants: invariants,
+            protocolAxioms: meta.protocolAxioms
         )
     }
 

@@ -109,6 +109,43 @@ public struct CheckDiagnostic: Sendable, Equatable {
     }
 }
 
+/// A resolved protocol `axiom` instantiated for a concrete conforming type (`struct` or `actor`) (AX-3).
+public struct CheckedProtocolAxiom: Sendable, Equatable {
+    public let protocolName: String
+    public let conformingType: String
+    public let axiomName: String
+    public let params: [(name: String, type: AlType)]
+    public let precondition: Expr?
+    public let predicates: [Expr]
+    public let isLocal: Bool
+
+    public init(
+        protocolName: String,
+        conformingType: String,
+        axiomName: String,
+        params: [(name: String, type: AlType)],
+        precondition: Expr?,
+        predicates: [Expr],
+        isLocal: Bool
+    ) {
+        self.protocolName = protocolName
+        self.conformingType = conformingType
+        self.axiomName = axiomName
+        self.params = params
+        self.precondition = precondition
+        self.predicates = predicates
+        self.isLocal = isLocal
+    }
+
+    public static func == (lhs: CheckedProtocolAxiom, rhs: CheckedProtocolAxiom) -> Bool {
+        lhs.protocolName == rhs.protocolName && lhs.conformingType == rhs.conformingType
+            && lhs.axiomName == rhs.axiomName && lhs.precondition == rhs.precondition
+            && lhs.predicates == rhs.predicates && lhs.isLocal == rhs.isLocal
+            && lhs.params.count == rhs.params.count
+            && zip(lhs.params, rhs.params).allSatisfy { $0.name == $1.name && $0.type == $1.type }
+    }
+}
+
 public struct CheckedModule: Sendable {
     public let module: ModuleFile
     public let diagnostics: [CheckDiagnostic]
@@ -131,6 +168,8 @@ public struct CheckedModule: Sendable {
     public let voidTestOrdinals: Set<Int>
     /// Type representation `invariant { ... }` predicates keyed by nominal `struct`/`actor` name (AX-2).
     public let structInvariants: [String: [Expr]]
+    /// Instantiated protocol `axiom` laws for every concrete conformance in this module (AX-3).
+    public let protocolAxioms: [CheckedProtocolAxiom]
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -161,13 +200,15 @@ public struct CheckedModule: Sendable {
         readsTarget: Bool = false,
         testParamTypes: [Int: AlType] = [:],
         voidTestOrdinals: Set<Int> = [],
-        structInvariants: [String: [Expr]] = [:]
+        structInvariants: [String: [Expr]] = [:],
+        protocolAxioms: [CheckedProtocolAxiom] = []
     ) {
         self.target = target
         self.readsTarget = readsTarget
         self.testParamTypes = testParamTypes
         self.voidTestOrdinals = voidTestOrdinals
         self.structInvariants = structInvariants
+        self.protocolAxioms = protocolAxioms
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes

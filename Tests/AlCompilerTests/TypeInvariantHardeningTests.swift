@@ -171,4 +171,52 @@ struct TypeInvariantHardeningTests {
         let draftIr = LLVMEmitter.emit(draftChk)
         #expect(draftIr.contains("call void @llvm.trap()"), "draft mut self method MUST emit epilogue trap guard")
     }
+
+    @Test("AX-2 regressions: self-method in invariant (no SIGBUS) & mixed linear-nested struct (SymbolRenderer)")
+    func testSelfMethodInvariantAndMixedLinearStruct() throws {
+        // RT-AX-2P2 SIGBUS catch (thread-6 & thread-11): calling `self.limit()` inside `invariant` must not recurse!
+        let selfMethodSrc = """
+            mod test.ax2_self_method_inv
+            pub struct Box {
+                private let v: u32
+                invariant { self.v < self.limit() }
+                pub fun limit(self) -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
+                pub fun get(self) -> u32 spec { ensures result < 10 } { self.v }
+            }
+            """
+        let boxChk = Checker.check(try Parser.parse(selfMethodSrc))
+        #expect(boxChk.isValid, "check failed: \(boxChk.diagnostics)")
+        let boxRep = Verifier.verify(boxChk)
+        #expect(boxRep.allProven, "Box with self.limit() invariant must prove without SIGBUS: \(boxRep.receipts)")
+
+        // thread-8 SymbolRenderer catch: struct with nested linear struct + u32 invariant field!
+        let mixedLinearSrc = """
+            mod test.ax2_mixed_linear
+            pub linear struct Scratch {
+                private let ptr: u64
+                pub fun release(move self) {}
+            }
+            pub linear struct Renderer {
+                private let scratch: Scratch
+                private let maxTileSize: u32
+                invariant { self.maxTileSize >= 32 && self.maxTileSize <= 512 }
+                pub init() {
+                    let s: Scratch = Scratch(ptr: 0)
+                    Self(scratch: move s, maxTileSize: 64)
+                }
+                pub fun tileSize(self) -> u32 spec { ensures result >= 32 && result <= 512 } { self.maxTileSize }
+                pub fun release(move self) {
+                    let s: Scratch = move self.scratch
+                    s.release()
+                }
+            }
+            """
+        let renChk = Checker.check(try Parser.parse(mixedLinearSrc))
+        #expect(renChk.isValid, "Renderer check failed: \(renChk.diagnostics)")
+        let renRep = Verifier.verify(renChk)
+        #expect(
+            renRep.allProven,
+            "Renderer with nested linear Scratch must prove without bvuge mismatch: \(renRep.receipts)"
+        )
+    }
 }

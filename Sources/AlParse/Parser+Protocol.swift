@@ -13,6 +13,7 @@ extension Parser {
         try expect(.lBrace, "'{'")
         var assocTypes: [AssociatedTypeDecl] = []
         var reqs: [FunctionDecl] = []
+        var axioms: [ProtocolAxiomDecl] = []
         while current.kind != .rBrace && current.kind != .eof {
             if current.kind == .kwType || isIdent("associatedtype") || isIdent("type") {
                 advance()
@@ -23,6 +24,11 @@ extension Parser {
                     constraint = try parseType()
                 }
                 assocTypes.append(AssociatedTypeDecl(name: aName, constraint: constraint))
+                consumeOptionalSemicolons()
+                continue
+            }
+            if isIdent("axiom") {
+                axioms.append(try parseProtocolAxiomDecl())
                 consumeOptionalSemicolons()
                 continue
             }
@@ -41,8 +47,43 @@ extension Parser {
             genericParams: generics,
             inheritedProtocols: inherited,
             associatedTypes: assocTypes,
-            requirements: reqs
+            requirements: reqs,
+            axioms: axioms
         )
+    }
+
+    /// Parses `axiom name(a: Self, b: Self) [where precondition] { pred1; pred2 ... }` inside a `protocol`.
+    private mutating func parseProtocolAxiomDecl() throws(ParseError) -> ProtocolAxiomDecl {
+        advance()  // consume 'axiom'
+        let name = try expectIdent("axiom name")
+        try expect(.lParen, "'('")
+        var params: [ParamDecl] = []
+        while current.kind != .rParen && current.kind != .eof {
+            params.append(try parseParam())
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rParen, "')'")
+        var precondition: Expr?
+        if current.kind == .ident && text(current) == "where" {
+            advance()
+            let savedNoBlock = disallowTrailingBlock
+            disallowTrailingBlock = true
+            defer { disallowTrailingBlock = savedNoBlock }
+            precondition = try parseExpr()
+        }
+        try expect(.lBrace, "'{'")
+        var preds: [Expr] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            if current.kind == .semicolon {
+                advance()
+                continue
+            }
+            preds.append(try parseExpr())
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return ProtocolAxiomDecl(name: name, params: params, precondition: precondition, predicates: preds)
     }
 
     private mutating func parseProtocolPropertyRequirement(
