@@ -435,6 +435,7 @@ extension Checker {
             structLayouts: meta.structLayouts,
             enumLayouts: meta.enumLayouts,
             unsafeSendable: typesAssertedSendable(meta.typeConformances),
+            sendableParameters: meta.sendableParameters,
             structInvariants: invariants,
             invariantFields: invariantFields
         )

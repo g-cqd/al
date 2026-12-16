@@ -168,7 +168,18 @@ extension Parser {
         if postMode != .borrow { mode = postMode }
         if current.kind == .hash { mode = .comptime }
 
+        // `sendable` in front of a function type: a word of the parameter, not of the type.
+        var isSendable = false
+        if isIdent("sendable"), peek().kind == .lParen || peek().kind == .ident {
+            isSendable = true
+            advance()
+        }
         var type = try parseType()
+        if isSendable {
+            guard case .fnType = type else {
+                throw ParseError(message: "'sendable' applies to a function type", offset: current.offset)
+            }
+        }
         var isVariadic = false
         if current.kind == .dotDot, peek().kind == .dot {
             advance()
@@ -188,7 +199,8 @@ extension Parser {
             type: type,
             defaultValue: defVal,
             isGhost: isGhost,
-            isVariadic: isVariadic
+            isVariadic: isVariadic,
+            isSendable: isSendable
         )
     }
 

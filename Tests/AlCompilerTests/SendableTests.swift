@@ -194,10 +194,10 @@ struct SendableTests {
     func functionValuesCarryTheirCaptures() throws {
         let found = try messages(
             """
-            pub fun runs(_ f: () -> void) {
+            pub fun runs(_ f: sendable () -> void) {
                 TaskGroup<u64>.run(workers: 4) { wid in f() }
             }
-            pub fun forwards(_ g: () -> void) { runs(g) }
+            pub fun forwards(_ g: sendable () -> void) { runs(g) }
             pub fun apply(_ f: () -> void) { f() }
             pub fun localClosureInGroup(_ c: Cell) {
                 let f: () -> void = { c.add(1) }
@@ -291,7 +291,7 @@ struct SendableTests {
     func capturesAreDecidedAtCreation() throws {
         let found = try messages(
             """
-            pub fun runs(_ f: () -> void) {
+            pub fun runs(_ f: sendable () -> void) {
                 TaskGroup<u64>.run(workers: 4) { wid in f() }
             }
             pub fun shadowedByASendableValue(_ c: Cell) {
@@ -343,7 +343,7 @@ struct SendableTests {
     func chosenFunctionValues() throws {
         let found = try messages(
             """
-            pub fun runs(_ f: () -> void) {
+            pub fun runs(_ f: sendable () -> void) {
                 TaskGroup<u64>.run(workers: 4) { wid in f() }
             }
             pub fun nothing() { }
@@ -498,6 +498,50 @@ struct SendableTests {
         #expect(found["movedIntoAChild"]?.contains { $0.contains("its type is not Sendable") } == true, "\(found)")
         for name in ["plainProperty", "spanOfBytes", "linearAlone", "Keeper.onItself"] {
             #expect(found[name] == nil, "\(name): \(found)")
+        }
+    }
+
+    /// A function type says nothing about what the closure behind it captured: the parameter does.
+    @Test("Only a 'sendable' function parameter may reach other tasks")
+    func sendableParameters() throws {
+        let found = try messages(
+            """
+            pub fun nothing() { }
+            pub fun runsPlain(_ f: () -> void) {
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun runsSendable(_ f: sendable () -> void) {
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun forwardsPlain(_ g: () -> void) { runsSendable(g) }
+            pub fun forwardsSendable(_ g: sendable () -> void) { runsSendable(g) }
+            pub fun apply(_ f: () -> void) { f() }
+            pub fun handsOn(_ f: () -> void) {
+                apply(f)
+                f()
+            }
+            pub async fun childUsesPlain(_ f: () -> u64) -> u64 {
+                async let r: u64 = f()
+                await r
+            }
+            pub fun givesACell(_ c: Cell) { runsSendable({ c.add(1) }) }
+            pub fun givesNothingShared() { runsSendable({ nothing() }) }
+            """
+        )
+        let unknown = "is not declared 'sendable', so what it captured is unknown"
+        #expect(found["runsPlain"]?.contains { $0.contains("the parameter 'f' \(unknown)") } == true, "\(found)")
+        #expect(found["forwardsPlain"]?.contains { $0.contains("the parameter 'g' \(unknown)") } == true, "\(found)")
+        #expect(found["childUsesPlain"]?.contains { $0.contains("the parameter 'f' \(unknown)") } == true, "\(found)")
+        #expect(found["givesACell"]?.contains { $0.contains("captured 'c', whose type is not Sendable") } == true)
+        for name in ["runsSendable", "forwardsSendable", "apply", "handsOn", "givesNothingShared"] {
+            #expect(found[name] == nil, "\(name): \(found)")
+        }
+    }
+
+    @Test("'sendable' applies to a function-typed parameter only")
+    func sendableNeedsAFunctionType() {
+        #expect(throws: ParseError.self) {
+            try Parser.parse("mod probe.bad\npub fun f(_ x: sendable u64) -> u64 { x }\n")
         }
     }
 }

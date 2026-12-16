@@ -92,7 +92,7 @@ struct ConcurrencyIsolationSoundnessTests {
             isolated(Db) pub fun query(_ x: u64) -> u64 { x +% 1 }
             isolated(Db) pub fun zero() -> u64 { 0 }
             pub fun plain(_ x: u64) -> u64 { x }
-            pub fun runParallel(_ f: (u64) -> u64) {
+            pub fun runParallel(_ f: sendable (u64) -> u64) {
                 TaskGroup<u64>.run(workers: 4) { wid in
                     let _r: u64 = f(wid as u64)
                 }

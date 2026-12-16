@@ -306,6 +306,9 @@ public struct ParamDecl: Sendable, Equatable {
     public let defaultValue: Expr?
     public let isGhost: Bool
     public let isVariadic: Bool
+    /// Written `name: sendable (A) -> B`: the function may run the value on other tasks, so a closure given
+    /// for it may only capture what tasks can share.
+    public let isSendable: Bool
 
     public init(
         externalLabel: String?,
@@ -314,8 +317,10 @@ public struct ParamDecl: Sendable, Equatable {
         type: TypeExpr,
         defaultValue: Expr?,
         isGhost: Bool = false,
-        isVariadic: Bool = false
+        isVariadic: Bool = false,
+        isSendable: Bool = false
     ) {
+        self.isSendable = isSendable
         self.externalLabel = externalLabel
         self.name = name
         self.mode = mode

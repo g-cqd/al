@@ -101,6 +101,7 @@ public enum Checker {
             "Lock", "ReadLock", "WriteLock", "Permit"
         ]
         var actorTypes: Set<String> = []
+        var sendableParameters: [String: Set<Int>] = [:]
         var consumingMethods: Set<String> = []
         var ctFunctions: Set<String> = []
         var fnSigs: [String: FunctionSignature] = [:]
@@ -239,6 +240,7 @@ public enum Checker {
     /// facts are decided for that target; the checked module records it, and must be emitted for it.
     public static func check(_ parsedModule: ModuleFile, target: TargetFacts = .host) -> CheckedModule {
         var meta = ModuleMetadata()
+        meta.sendableParameters = sendableFunctionParameters(parsedModule)
         let (folded, readsTarget) = desugarSourceForms(
             synthesizeConformanceReceivers(parsedModule),
             target: target,
@@ -336,7 +338,6 @@ extension Checker {
         var unguardedCallEdges: [String: Set<String>] = [:]
         var conditions: [String: ConditionValues] = [:]
         let booleans = constantBooleans(checkableFns)
-        let concurrentParameters = concurrentFunctionParameters(checkableFns)
         for item in checkableFns where !item.fn.isNative {
             var ctx = makeContext(
                 fn: item.fn,
@@ -346,7 +347,6 @@ extension Checker {
                 tables: tables
             )
             ctx.constantBooleans = booleans
-            ctx.concurrentParameters = concurrentParameters
             if isLocalFunction(item.qualified, localNames: visibility.localNames) {
                 ctx.foreignHiddenFields = visibility.hiddenFields
                 ctx.foreignPrivateFunctions = visibility.privateFunctions
@@ -443,6 +443,7 @@ extension Checker {
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
         let unsafeSendable: Set<String>
+        let sendableParameters: [String: Set<Int>]
         let structInvariants: [String: [Expr]]
         let invariantFields: [String: Set<String>]
     }
@@ -482,6 +483,7 @@ extension Checker {
             enumLayouts: tables.enumLayouts
         )
         ctx.unsafeSendable = tables.unsafeSendable
+        ctx.concurrentParameters = tables.sendableParameters
         ctx.structInvariants = tables.structInvariants
         ctx.invariantFields = tables.invariantFields
         for param in fn.params {
@@ -514,6 +516,7 @@ extension Checker {
             }
             registerLinearParameter(param, type: ty, ctx: &ctx)
         }
+        markPlainFunctionParameters(fn, ctx: &ctx)
         return ctx
     }
 }

@@ -97,9 +97,8 @@ extension Checker {
     /// other tasks: what they captured must be shareable.
     static func checkFunctionValueArguments(name: String, args: [CallArg], ctx: inout FunctionContext) {
         let base = name.firstRange(of: "__ov").map { String(name[..<$0.lowerBound]) } ?? name
-        guard let concurrent = ctx.concurrentParameters[name] ?? ctx.concurrentParameters[base],
-            let declared = ctx.fnSigs[name]?.params.count
-        else { return }
+        let concurrent = sendableParameters(of: name, ctx: ctx)
+        guard !concurrent.isEmpty, let declared = ctx.fnSigs[name]?.params.count else { return }
         // A method's signature starts with its receiver.
         let offset = declared == args.count + 1 ? 1 : 0
         for (index, arg) in args.enumerated() where concurrent.contains(index + offset) {
@@ -113,73 +112,53 @@ extension Checker {
         }
     }
 
-    /// For every function, the positions of the function-typed parameters it runs on other tasks: used in the
-    /// body of a `TaskGroup` task or of an `async let`, or handed on to a parameter of another function that is.
-    static func concurrentFunctionParameters(
-        _ functions: [(qualified: String, enclosing: String?, fn: FunctionDecl)]
-    ) -> [String: Set<Int>] {
+    /// For every function, the positions of the parameters it declares `sendable`: the ones it may run on other
+    /// tasks. Taken from the declarations as written, by the name of the function without what later passes add
+    /// to it (overloads and specializations share their marks, which errs on the strict side).
+    static func sendableFunctionParameters(_ module: ModuleFile) -> [String: Set<Int>] {
         var marked: [String: Set<Int>] = [:]
-        var bySuffix: [String: [String]] = [:]
-        for item in functions {
-            bySuffix[item.fn.name, default: []].append(item.qualified)
+        func record(_ function: FunctionDecl, owner: String?) {
+            let positions = Set(function.params.indices.filter { function.params[$0].isSendable })
+            guard !positions.isEmpty else { return }
+            marked[owner.map { "\($0).\(function.name)" } ?? function.name, default: []].formUnion(positions)
         }
-        let candidates = functions.filter { item in
-            item.fn.params.contains { if case .fnType = $0.type { true } else { false } }
-        }
-        func names(in expr: Expr) -> Set<String> {
-            var found: Set<String> = []
-            ExprWalker.visit(expr) { if case .ident(let name) = $0 { found.insert(name) } }
-            return found
-        }
-        func callees(_ callee: Expr, from enclosing: String?) -> [String] {
-            switch callee {
-                case .ident(let name):
-                    return [name] + (enclosing.map { ["\($0).\(name)"] } ?? [])
-                case .member(.ident(let type), let method) where marked["\(type).\(method)"] != nil:
-                    return ["\(type).\(method)"]
-                case .member(_, let method):
-                    // The receiver's type is not known here: every method of that name counts.
-                    return bySuffix[method] ?? []
-                default:
-                    return []
-            }
-        }
-        var changed = true
-        while changed {
-            changed = false
-            for item in candidates {
-                var positions: [String: Int] = [:]
-                for (index, param) in item.fn.params.enumerated() {
-                    if case .fnType = param.type { positions[param.name] = index }
-                }
-                var found = marked[item.qualified] ?? []
-                func mark(_ used: Set<String>) {
-                    for name in used { if let index = positions[name] { found.insert(index) } }
-                }
-                ExprWalker.visitAll(
-                    item.fn.body,
-                    onStmt: { if case .asyncLetBind(_, _, let value) = $0 { mark(names(in: value)) } },
-                    onExpr: { expr in
-                        guard case .call(let callee, _, let args) = expr else { return }
-                        if isTaskGroupRunCallee(callee) {
-                            for arg in args { mark(names(in: arg.value)) }
-                            return
-                        }
-                        for target in callees(callee, from: item.enclosing) {
-                            guard let concurrent = marked[target] else { continue }
-                            for (index, arg) in args.enumerated()
-                            where concurrent.contains(index) || concurrent.contains(index + 1) {
-                                mark(names(in: arg.value))
-                            }
-                        }
-                    }
-                )
-                if found != marked[item.qualified] ?? [] {
-                    marked[item.qualified] = found
-                    changed = true
-                }
+        for decl in module.declarations {
+            switch decl {
+                case .function(let d): record(d, owner: nil)
+                case .structDecl(let d): d.methods.forEach { record($0, owner: d.name) }
+                case .enumDecl(let d): d.methods.forEach { record($0, owner: d.name) }
+                case .actorDecl(let d): d.methods.forEach { record($0, owner: d.name) }
+                case .extendDecl(let d): d.methods.forEach { record($0, owner: d.targetTypeName) }
+                default: break
             }
         }
         return marked
+    }
+
+    /// `Box__u64.map__ov2_a_b` as written: `Box.map`.
+    static func declaredFunctionName(_ name: String) -> String {
+        name.split(separator: ".", omittingEmptySubsequences: false)
+            .map { part in part.firstRange(of: "__").map { String(part[..<$0.lowerBound]) } ?? String(part) }
+            .joined(separator: ".")
+    }
+
+    /// The `sendable` parameters of the function called `name`.
+    static func sendableParameters(of name: String, ctx: FunctionContext) -> Set<Int> {
+        ctx.concurrentParameters[name] ?? ctx.concurrentParameters[declaredFunctionName(name)] ?? []
+    }
+
+    /// A function-typed parameter that is not `sendable` may be called, and handed on to another plain
+    /// parameter. What it captured is unknown here, so it cannot reach another task: it is given the standing
+    /// of a closure with a capture that tasks cannot share.
+    static func markPlainFunctionParameters(_ function: FunctionDecl, ctx: inout FunctionContext) {
+        let sendable = sendableParameters(of: ctx.fnName, ctx: ctx)
+        for (index, param) in function.params.enumerated() where !sendable.contains(index) {
+            guard case .fnType? = ctx.env[param.name]?.unwrappedSecret else { continue }
+            ctx.closureCaptures[param.name] = []
+            ctx.closureHazards[param.name] = [
+                param.name:
+                    "the parameter '\(param.name)' is not declared 'sendable', so what it captured is unknown"
+            ]
+        }
     }
 }
