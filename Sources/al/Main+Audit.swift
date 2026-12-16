@@ -9,8 +9,12 @@ internal import Foundation
 extension AlCLI {
     static func runAuditCommand(_ args: [String]) {
         guard let targetPath = args.first else {
-            writeStderr("usage: al audit <file_or_dir> [--export-smt <dir>] [--strict-ct] [--json]\n")
+            writeStderr("usage: al audit <file_or_dir> [--export-smt <dir>] [--strict-ct] [--json] [--sendable]\n")
             exit(1)
+        }
+        if args.contains("--sendable") {
+            runSendableAudit(targetPath)
+            return
         }
         let asJSON = args.contains("--json")
         let strictCT = args.contains("--strict-ct")
@@ -151,6 +155,30 @@ extension AlCLI {
             if let rep = try? ANEToolchain.auditANE(checked, arch: arch) {
                 print(rep.formatText())
             }
+        }
+    }
+
+    /// `al audit <dir> --sendable`: the public types that do not state `Sendable`, and whether they could.
+    private static func runSendableAudit(_ targetPath: String) {
+        var isDir: ObjCBool = false
+        let exists = FileManager.default.fileExists(atPath: targetPath, isDirectory: &isDir)
+        let paths = exists && isDir.boolValue ? collectAuditAlFiles(in: targetPath) : [targetPath]
+        for path in paths.sorted() {
+            guard let src = try? String(contentsOfFile: path, encoding: .utf8),
+                let parsed = try? Parser.parse(src)
+            else { continue }
+            let audit = Checker.auditSendable(Checker.check(ModuleLoader.resolve(parsed, filePath: path)))
+            for name in audit.candidates {
+                if let held = audit.addressHolders[name] {
+                    print("address   \(path): \(name) — holds an address as u64: \(held.joined(separator: ", "))")
+                } else {
+                    print("candidate \(path): \(name)")
+                }
+            }
+            for (name, why) in audit.blocked.sorted(by: { $0.key < $1.key }) {
+                print("blocked   \(path): \(name) — \(why)")
+            }
+            for name in audit.generic { print("generic   \(path): \(name)") }
         }
     }
 

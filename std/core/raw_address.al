@@ -5,6 +5,9 @@ safe mod al.std.core.raw_address
 /// Unlike a bare `u64`, a `RawAddress` is not `Sendable` (it reaches memory that may be shared), and making
 /// one from an integer is `effects unsafe`. Reading its `bits` is safe. It is one `u64` field, so it is
 /// passed and stored exactly like a `u64`.
+///
+/// Sendable protection ends at `bits`: the plain `u64` it returns can be sent to another task. A
+/// `RawAddress` is copyable, so nothing stops freeing the same address twice.
 pub struct RawAddress {
     private let raw: u64
 
