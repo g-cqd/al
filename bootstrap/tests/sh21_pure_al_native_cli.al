@@ -17,7 +17,7 @@ pub fun main() -> i32 {
 
     let fd: i32 = open("bootstrap/tests/sh21_pure_al_native_cli.al", 0, 0)
     if fd < 0 { return 2 }
-    var buf: Span<u8> = StackBuf.alloc(64)
+    var buf: Span<u8> = Span<u8>(stack: 64)
     let n: i64 = read(fd, buf.ptr, buf.count)
     let _c: i32 = close(fd)
     if n < 3 || buf[0] != 47 || buf[1] != 47 || buf[2] != 47 { return 3 }

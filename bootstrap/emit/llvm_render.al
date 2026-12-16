@@ -20,7 +20,7 @@ pub struct LlvmRender {
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
-            let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
+            let b: u8 = UnsafeRawBuffer.stringByte(s, at: i)
             if b == 0 { break }
             if pos < cap {
                 out[pos] = b
@@ -36,7 +36,7 @@ pub struct LlvmRender {
             C11Buf.putU32(mut out, mut cur, v as u32)
             return
         }
-        var buf: Span<u8> = StackBuf.alloc(24)
+        var buf: Span<u8> = Span<u8>(stack: 24)
         var n: usize = 0
         var x: u64 = v
         for x > 0 limit 24 {
@@ -371,7 +371,23 @@ pub struct LlvmRender {
         }
     }
 
+    private fun synthModernSpellingName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FF60 { "HeapBuf__free" }
+            case 0xFFFF_FF61 { "UnsafeRawBuffer__load_u8" }
+            case 0xFFFF_FF62 { "UnsafeRawBuffer__load_u32" }
+            case 0xFFFF_FF63 { "UnsafeRawBuffer__load_u64" }
+            case 0xFFFF_FF64 { "UnsafeRawBuffer__store_u8" }
+            case 0xFFFF_FF65 { "UnsafeRawBuffer__store_u32" }
+            case 0xFFFF_FF66 { "UnsafeRawBuffer__store_u64" }
+            case 0xFFFF_FF67 { "UnsafeRawBuffer__makeSpan" }
+            case 0xFFFF_FF68 { "UnsafeRawBuffer__makeSpanU32" }
+            default { "UnsafeRawBuffer__makeSpanU64" }
+        }
+    }
+
     private fun synthBuiltinName(_ nameToken: u32) -> Str {
+        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF69 { return LlvmRender.synthModernSpellingName(nameToken) }
         if nameToken == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
         if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
         if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }

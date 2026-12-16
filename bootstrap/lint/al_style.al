@@ -28,15 +28,15 @@ native fun getpid() -> i32
 pub struct AlStyleCLI {
     private fun strLen(_ s: Str) -> usize {
         var n: usize = 0
-        for UnsafeRawBuffer.str_byte(s, at: n as u64) != 0 limit 4096 { n = n +% 1 }
+        for UnsafeRawBuffer.stringByte(s, at: n as u64) != 0 limit 4096 { n = n +% 1 }
         n
     }
 
     private fun strEq(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
         for i < 4096 limit 4096 {
-            let ba: u8 = UnsafeRawBuffer.str_byte(a, at: i as u64)
-            let bb: u8 = UnsafeRawBuffer.str_byte(b, at: i as u64)
+            let ba: u8 = UnsafeRawBuffer.stringByte(a, at: i as u64)
+            let bb: u8 = UnsafeRawBuffer.stringByte(b, at: i as u64)
             if ba != bb { return false }
             if ba == 0 { return true }
             i = i +% 1
@@ -47,13 +47,13 @@ pub struct AlStyleCLI {
     private fun print(_ s: Str) { let _w: i64 = write(1, s, AlStyleCLI.strLen(s)) }
 
     private fun printU32(_ v: u32) {
-        var buf: Span<u8> = StackBuf.alloc(16)
+        var buf: Span<u8> = Span<u8>(stack: 16)
         if v == 0 {
             buf[0] = 48
             let _w: i64 = write(1, buf.ptr, 1)
             return
         }
-        var rev: Span<u8> = StackBuf.alloc(16)
+        var rev: Span<u8> = Span<u8>(stack: 16)
         var x: u32 = v
         var n: usize = 0
         for x > 0 && n < 12 limit 12 {
@@ -87,7 +87,7 @@ pub struct AlStyleCLI {
         }
         // Probe 1 extra byte when buffer is full: if more data remains, refuse to truncate!
         if total == buf.count {
-            var probe: Span<u8> = StackBuf.alloc(1)
+            var probe: Span<u8> = Span<u8>(stack: 1)
             let extra: i64 = read(fd, probe.ptr, 1)
             if extra != 0 {
                 let _c1: i32 = close(fd)
@@ -116,7 +116,7 @@ pub struct AlStyleCLI {
         if pLen +% suffix.count +% 16 >= dst.count { return false }
         var p: usize = 0
         for i in 0..pLen {
-            dst[p] = UnsafeRawBuffer.str_byte(path, at: i as u64)
+            dst[p] = UnsafeRawBuffer.stringByte(path, at: i as u64)
             p = p +% 1
         }
         for j in 0..suffix.count {
@@ -124,7 +124,7 @@ pub struct AlStyleCLI {
             p = p +% 1
         }
         var pid: u32 = getpid() as u32
-        var rev: Span<u8> = StackBuf.alloc(12)
+        var rev: Span<u8> = Span<u8>(stack: 12)
         var n: usize = 0
         if pid == 0 {
             rev[0] = 48
@@ -150,7 +150,7 @@ pub struct AlStyleCLI {
         let chkFd: i32 = open(path, 256, 0)
         if (chkFd as u32) >= 0x8000_0000 { return false }
         let _cc: i32 = close(chkFd)
-        var tmpBuf: Span<u8> = StackBuf.alloc(4096)
+        var tmpBuf: Span<u8> = Span<u8>(stack: 4096)
         if !AlStyleCLI.buildTempPath(path, mut tmpBuf) { return false }
         let fd: i32 = open(tmpBuf.ptr, 2817, 420)
         if (fd as u32) >= 0x8000_0000 { return false }
@@ -350,7 +350,7 @@ pub struct AlStyleCLI {
         let name: Span<u8> = ".al-style.toml"
         let prefixLen: usize = slashPos +% 1
         if prefixLen +% name.count +% 1 >= dst.count { return false }
-        for i in 0..prefixLen { dst[i] = UnsafeRawBuffer.str_byte(filePath, at: i as u64) }
+        for i in 0..prefixLen { dst[i] = UnsafeRawBuffer.stringByte(filePath, at: i as u64) }
         for j in 0..name.count { dst[prefixLen +% j] = name[j] }
         dst[prefixLen +% name.count] = 0
         true
@@ -358,7 +358,7 @@ pub struct AlStyleCLI {
 
     private fun matchPathLit(_ s: Str, len: usize, _ pat: Str) -> bool {
         for i in 0..len {
-            if UnsafeRawBuffer.str_byte(s, at: i as u64) != UnsafeRawBuffer.str_byte(pat, at: i as u64) { return false }
+            if UnsafeRawBuffer.stringByte(s, at: i as u64) != UnsafeRawBuffer.stringByte(pat, at: i as u64) { return false }
         }
         true
     }
@@ -373,15 +373,15 @@ pub struct AlStyleCLI {
     /// (outermost to innermost so the closest directory config wins, preserving `--strict` from CLI).
     private fun overlayDirConfigs(_ filePath: Str, mut cfg: Span<u32>, mut tmpBuf: Span<u8>) {
         let n: usize = AlStyleCLI.strLen(filePath)
-        var slashes: Span<usize> = StackBuf.alloc_u64(32)
+        var slashes: Span<usize> = Span<u64>(stack: 32)
         var sCnt: usize = 0
         for i in 0..n {
-            if UnsafeRawBuffer.str_byte(filePath, at: i as u64) == 47 && sCnt < 32 {
+            if UnsafeRawBuffer.stringByte(filePath, at: i as u64) == 47 && sCnt < 32 {
                 slashes[sCnt] = i
                 sCnt = sCnt +% 1
             }
         }
-        var pathBuf: Span<u8> = StackBuf.alloc(4096)
+        var pathBuf: Span<u8> = Span<u8>(stack: 4096)
         let savedStrict: u32 = cfg[10]
         let startK: usize = sCnt > 3 ? sCnt -% 3 : 0
         for k in startK..sCnt {
@@ -435,15 +435,15 @@ pub struct AlStyleCLI {
             AlStyleCLI.printUsage()
             return 2
         }
-        var cfg: Span<u32> = StackBuf.alloc_u32(16)
-        var fileCfg: Span<u32> = StackBuf.alloc_u32(16)
+        var cfg: Span<u32> = Span<u32>(stack: 16)
+        var fileCfg: Span<u32> = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(mut cfg)
-        var inBuf: Span<u8> = HeapBuf.alloc(2_097_152)
-        defer { HeapBuf.free(inBuf) }
-        var outBuf: Span<u8> = HeapBuf.alloc(4_194_304)
-        defer { HeapBuf.free(outBuf) }
-        var dLines: Span<u32> = StackBuf.alloc_u32(512)
-        var dCodes: Span<u32> = StackBuf.alloc_u32(512)
+        var inBuf: Span<u8> = Span<u8>.allocate(count: 2_097_152)
+        defer { inBuf.deallocate() }
+        var outBuf: Span<u8> = Span<u8>.allocate(count: 4_194_304)
+        defer { outBuf.deallocate() }
+        var dLines: Span<u32> = Span<u32>(stack: 512)
+        var dCodes: Span<u32> = Span<u32>(stack: 512)
         AlStyleCLI.loadConfigIfPresent(".al-style.toml", mut cfg, mut inBuf)
         var inPlace: bool = false
         var checkFmt: bool = false

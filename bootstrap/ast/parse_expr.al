@@ -130,7 +130,7 @@ pub struct AstExprParser {
         mut extra: Span<u32>,
         mut st: Span<u32>
     ) -> u32 {
-        var args: Span<u32> = StackBuf.alloc_u32(32)
+        var args: Span<u32> = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             var isMut: u32 = 0
@@ -172,7 +172,7 @@ pub struct AstExprParser {
             if tokenKind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, mut st) }
             return AstArena.alloc(mut ast, mut st, kind: AstKind.structLiteral(), aux: 0, tok: lb, a: 0, b: 0)
         }
-        var elems: Span<u32> = StackBuf.alloc_u32(512)
+        var elems: Span<u32> = Span<u32>(stack: 512)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             for tokenKind(AstArena.cur(tokens, st)) == 42 || tokenKind(AstArena.cur(tokens, st)) == 76 limit 4 { let _sp: u32 = AstArena.bump(tokens, mut st) }
@@ -285,6 +285,17 @@ pub struct AstExprParser {
             let argumentS2: u32 = AstExprParser.parseCallArguments(src, tokens, mut ast, mut extra, mut st)
             return AstArena.alloc(mut ast, mut st, kind: AstKind.call(), aux: st[7], tok: etok, a: base, b: argumentS2)
         }
+        if tokenKind(AstArena.cur(tokens, st)) == 42 {
+            let _dot: u32 = AstArena.bump(tokens, mut st)
+            let mtok: u32 = AstArena.bump(tokens, mut st)
+            let mem: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.member(), aux: 0, tok: mtok, a: base, b: 0)
+            if tokenKind(AstArena.cur(tokens, st)) == 35 {
+                let _lp3: u32 = AstArena.bump(tokens, mut st)
+                let args3: u32 = AstExprParser.parseCallArguments(src, tokens, mut ast, mut extra, mut st)
+                return AstArena.alloc(mut ast, mut st, kind: AstKind.call(), aux: st[7], tok: etok, a: mem, b: args3)
+            }
+            return mem
+        }
         base
     }
 
@@ -351,11 +362,11 @@ pub struct AstExprParser {
     private fun parseBinaryRight(
         _ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, minimumPrec: u32
     ) -> u32 {
-        var valStack: Span<u32> = StackBuf.alloc_u32(64)
-        var opStack: Span<u32> = StackBuf.alloc_u32(64)
-        var tokStack: Span<u32> = StackBuf.alloc_u32(64)
-        var precStack: Span<u32> = StackBuf.alloc_u32(64)
-        var spBox: Span<u64> = StackBuf.alloc_u64(1)
+        var valStack: Span<u32> = Span<u32>(stack: 64)
+        var opStack: Span<u32> = Span<u32>(stack: 64)
+        var tokStack: Span<u32> = Span<u32>(stack: 64)
+        var precStack: Span<u32> = Span<u32>(stack: 64)
+        var spBox: Span<u64> = Span<u64>(stack: 1)
         spBox[0] = 0
         var lhs: u32 = AstExprParser.parseUnary(src, tokens, mut ast, mut extra, mut st)
         for true limit 256 {

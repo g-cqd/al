@@ -109,7 +109,23 @@ pub struct PureCapiOps {
         }
     }
 
+    private fun synthModernSpellingName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FF60 { "HeapBuf__free" }
+            case 0xFFFF_FF61 { "UnsafeRawBuffer__load_u8" }
+            case 0xFFFF_FF62 { "UnsafeRawBuffer__load_u32" }
+            case 0xFFFF_FF63 { "UnsafeRawBuffer__load_u64" }
+            case 0xFFFF_FF64 { "UnsafeRawBuffer__store_u8" }
+            case 0xFFFF_FF65 { "UnsafeRawBuffer__store_u32" }
+            case 0xFFFF_FF66 { "UnsafeRawBuffer__store_u64" }
+            case 0xFFFF_FF67 { "UnsafeRawBuffer__makeSpan" }
+            case 0xFFFF_FF68 { "UnsafeRawBuffer__makeSpanU32" }
+            default { "UnsafeRawBuffer__makeSpanU64" }
+        }
+    }
+
     private fun synthHeapName(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF69 { return PureCapiOps.synthModernSpellingName(nameTok) }
         if nameTok == 0xFFFF_FF9A { return "ConstantTime__wipe_bytes" }
         if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
         if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
@@ -235,7 +251,7 @@ pub struct PureCapiOps {
         out[2] = 116
         out[3] = 114
         out[4] = 46
-        var rev: Span<u8> = StackBuf.alloc(16)
+        var rev: Span<u8> = Span<u8>(stack: 16)
         var v: u32 = sid
         var n: usize = 0
         if v == 0 {
@@ -257,7 +273,7 @@ pub struct PureCapiOps {
         let tok: u64 = toks[ti as usize]
         let off: usize = tokenOffset(tok) +% 1
         let rawLen: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
-        var unesc: Span<u8> = StackBuf.alloc(1024)
+        var unesc: Span<u8> = Span<u8>(stack: 1024)
         var n: usize = 0
         var j: usize = 0
         for j < rawLen && n +% 1 < unesc.count limit 1024 {
@@ -272,7 +288,7 @@ pub struct PureCapiOps {
             n = n +% 1
             j = j +% 1 }
         }
-        var gname: Span<u8> = StackBuf.alloc(32)
+        var gname: Span<u8> = Span<u8>(stack: 32)
         PureCapiOps.formatStrGlobalName(sid: sid, mut gname)
         let g: u64 = PureCapiOps.c3(api[27], ct[18], PureCapiOps.c2(api[23], ct[2], (n +% 1) as u64), UnsafeRawBuffer.pointerToU64(gname.ptr))
         let _l: u64 = PureCapiOps.c2(api[6], g, 9)
@@ -303,8 +319,8 @@ pub struct PureCapiOps {
         isShard: bool, renameMain: bool
     ) {
         var pos: usize = 0
-        var fname: Span<u8> = StackBuf.alloc(192)
-        var ptys: Span<u64> = StackBuf.alloc_u64(16)
+        var fname: Span<u8> = Span<u8>(stack: 192)
+        var ptys: Span<u64> = Span<u64>(stack: 16)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]
@@ -412,7 +428,7 @@ pub struct PureCapiOps {
             let inBounds: u64 = PureCapiOps.c5(api[45], b, 36, idxV, lenV, em)
             PureCapiOps.emitTrapGuard(api, mut ct, fnVal: fnVal, mut bbs, condOk: inBounds)
         }
-        var iv: Span<u64> = StackBuf.alloc_u64(2)
+        var iv: Span<u64> = Span<u64>(stack: 2)
         iv[0] = idxV
         PureCapiOps.c6(api[50], b, ty, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 6), UnsafeRawBuffer.pointerToU64(iv.ptr), 1, em)
     }
@@ -481,7 +497,7 @@ pub struct PureCapiOps {
         let ot: u32 = cpool[off]
         let nt: u32 = cpool[off +% 1]
         let argc: usize = cpool[off +% 2] as usize
-        var cname: Span<u8> = StackBuf.alloc(192)
+        var cname: Span<u8> = Span<u8>(stack: 192)
         PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, mut cname)
         let callee: u64 = PureCapiOps.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(cname.ptr))
         if callee == 0 {
@@ -491,7 +507,7 @@ pub struct PureCapiOps {
             ct[22] = ct[22] +% 1
             return 0
         }
-        var args: Span<u64> = StackBuf.alloc_u64(16)
+        var args: Span<u64> = Span<u64>(stack: 16)
         let lim: usize = argc < 16 ? argc : 16
         for ai in 0..lim {
             args[ai] = PureCapiOps.resolveOp(api, ct, fnVal, vregs, cpool[off +% 3 +% ai *% 2], cpool[off +% 4 +% ai *% 2])
@@ -541,7 +557,7 @@ pub struct PureCapiOps {
             let remV: u64 = PureCapiOps.c4(api[36], b, baseLenV, loV, em)
             let lenOk: u64 = PureCapiOps.c5(api[45], b, 37, newLenV, remV, em)
             PureCapiOps.emitTrapGuard(api, mut ct, fnVal: fnVal, mut bbs, condOk: PureCapiOps.c4(api[40], b, loOk, lenOk, em))
-            var loA: Span<u64> = StackBuf.alloc_u64(2)
+            var loA: Span<u64> = Span<u64>(stack: 2)
             loA[0] = loV
             let ety: u64 = PureCapiOps.tyOf(ct, PureCapiOps.spanElemId(tyId))
             let np: u64 = PureCapiOps.c6(api[50], b, ety, PureCapiOps.c4(api[51], b, sp, 0, em), UnsafeRawBuffer.pointerToU64(loA.ptr), 1, em)
@@ -625,8 +641,8 @@ pub struct PureCapiOps {
         _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, entryBb: u64,
         _ vregs: Span<u64>, _ bbs: Span<u64>, _ phis: Span<u64>, phiCnt: usize
     ) {
-        var vals: Span<u64> = StackBuf.alloc_u64(2)
-        var incBbs: Span<u64> = StackBuf.alloc_u64(2)
+        var vals: Span<u64> = Span<u64>(stack: 2)
+        var incBbs: Span<u64> = Span<u64>(stack: 2)
         for pi in 0..phiCnt {
             let pb: usize = pi *% 6
             let tyId: u32 = phis[pb +% 1] as u32
@@ -683,7 +699,7 @@ pub struct PureCapiOps {
     }
 
     private fun lowerFloatConst(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, tyId: u32, tokIdx: u32) -> u64 {
-        var fbuf: Span<u8> = StackBuf.alloc(64)
+        var fbuf: Span<u8> = Span<u8>(stack: 64)
         var p: usize = 0
         if (tokIdx as usize) < toks.count {
             let tok: u64 = toks[tokIdx as usize]
@@ -784,7 +800,7 @@ pub struct PureCapiOps {
         renameMain: bool, mut vregs: Span<u64>, mut bbs: Span<u64>, mut cpool: Span<u32>, mut phis: Span<u64>
     ) {
         var pos: usize = 0
-        var fname: Span<u8> = StackBuf.alloc(192)
+        var fname: Span<u8> = Span<u8>(stack: 192)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]

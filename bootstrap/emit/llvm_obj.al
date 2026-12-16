@@ -235,7 +235,7 @@ pub struct LlvmObjOps {
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
-            let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
+            let b: u8 = UnsafeRawBuffer.stringByte(s, at: i)
             if b == 0 { break }
             if pos < cap {
                 out[pos] = b

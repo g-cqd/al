@@ -229,10 +229,10 @@ pub struct LlvmBinEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, mut binaryOutput: Span<u64>, mut cur: Span<u32>
     ) -> usize {
-        var ir: Span<u64> = StackBuf.alloc_u64(4096)
-        var bst: Span<u32> = StackBuf.alloc_u32(32)
-        var lvars: Span<u64> = StackBuf.alloc_u64(256)
-        var cpool: Span<u32> = StackBuf.alloc_u32(1024)
+        var ir: Span<u64> = Span<u64>(stack: 4096)
+        var bst: Span<u32> = Span<u32>(stack: 32)
+        var lvars: Span<u64> = Span<u64>(stack: 256)
+        var cpool: Span<u32> = Span<u32>(stack: 1024)
         bst[25] = symbolCount
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize

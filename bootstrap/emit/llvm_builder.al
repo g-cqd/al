@@ -401,8 +401,8 @@ pub struct LlvmBuilder {
 }
 
 test "LlvmBuilder validates types, auto-coerces i8->i32->i64 & builds Span GEP/Load with 0 type errors" {
-    var ir: Span<u64> = StackBuf.alloc_u64(128)
-    var bst: Span<u32> = StackBuf.alloc_u32(8)
+    var ir: Span<u64> = Span<u64>(stack: 128)
+    var bst: Span<u32> = Span<u32>(stack: 8)
     LlvmBuilder.initialize(mut bst)
     let sp: LlvmVal = LlvmBuilder.stackSpan(mut ir, mut bst, spanType: LlvmTy.spanU8(), count: 16)
     let idx: LlvmVal = LlvmBuilder.iconst(mut ir, mut bst, LlvmTy.i32(), 3)

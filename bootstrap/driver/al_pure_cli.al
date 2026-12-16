@@ -68,8 +68,8 @@ pub struct PureCli {
         mut tokPool: Span<u64>, mut astPool: Span<u32>, mut extPool: Span<u32>,
         mut fileMeta: Span<u32>, mut syms: Span<u64>, mut symSt: Span<u32>
     ) -> bool {
-        var scratch: Span<u8> = HeapBuf.alloc(32)
-        var st: Span<u32> = StackBuf.alloc_u32(8)
+        var scratch: Span<u8> = Span<u8>.allocate(count: 32)
+        var st: Span<u32> = Span<u32>(stack: 8)
         var tUsed: usize = 0
         var aUsed: usize = 0
         var eUsed: usize = 0
@@ -98,14 +98,14 @@ pub struct PureCli {
                 PureFS.printStr("al-pure: parse error in file #")
                 PureFS.printU32(idx as u32)
                 PureFS.printStr("\n")
-                HeapBuf.free(scratch)
+                scratch.deallocate()
                 return false
             }
             tUsed = tUsed +% tCap
             aUsed = aUsed +% aCap
             eUsed = eUsed +% eCap
         }
-        HeapBuf.free(scratch)
+        scratch.deallocate()
         true
     }
 
@@ -148,7 +148,7 @@ pub struct PureCli {
         t0: u64, isDoc: bool, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var counts: Span<u32> = StackBuf.alloc_u32(4)
+        var counts: Span<u32> = Span<u32>(stack: 4)
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -183,7 +183,7 @@ pub struct PureCli {
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
         _ syms: Span<u64>, symCnt: u32
     ) -> i32 {
-        var rep: Span<u32> = StackBuf.alloc_u32(8)
+        var rep: Span<u32> = Span<u32>(stack: 8)
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -246,11 +246,11 @@ pub struct PureCli {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
         _ extPool: Span<u32>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var binPool: Span<u64> = HeapBuf.alloc_u64(4_194_304)
-        var binMeta: Span<u32> = StackBuf.alloc_u32(1024)
-        var bcur: Span<u32> = StackBuf.alloc_u32(32)
+        var binPool: Span<u64> = Span<u64>.allocate(count: 4_194_304)
+        var binMeta: Span<u32> = Span<u32>(stack: 1024)
+        var bcur: Span<u32> = Span<u32>(stack: 32)
         bcur[7] = modeCode == 8 ? 1 : 0
-        let syms: Span<u64> = UnsafeRawBuffer.makeSpanU64(UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)), 32_768)
+        let syms: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)), 32_768)
         let cacheDir: Str = UnsafeRawBuffer.u64ToPointer((fileMeta[4098] as u64) | ((fileMeta[4099] as u64) << 32))
         let symCnt: u32 = fileMeta[4103]
         var bUsed: usize = 0
@@ -275,13 +275,13 @@ pub struct PureCli {
         }
         if bcur[8] != 0 {
             PureFS.printStr("al-pure-emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
-            HeapBuf.free(binPool)
+            binPool.deallocate()
             return 22
         }
         let optLevel: u32 = optFlags & 7
         let targetBits: u32 = optFlags & 96
         let singleThread: bool = (optFlags & 8) != 0
-        var cacheStats: Span<u32> = StackBuf.alloc_u32(4)
+        var cacheStats: Span<u32> = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
         if modeCode == 7 && fileCount >= 6 && !singleThread {
@@ -290,7 +290,7 @@ pub struct PureCli {
             rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 { PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0) }
-        HeapBuf.free(binPool)
+        binPool.deallocate()
         rc
     }
 
@@ -298,8 +298,8 @@ pub struct PureCli {
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
-        var binPool: Span<u64> = HeapBuf.alloc_u64(4_194_304)
-        var bcur: Span<u32> = StackBuf.alloc_u32(32)
+        var binPool: Span<u64> = Span<u64>.allocate(count: 4_194_304)
+        var bcur: Span<u32> = Span<u32>(stack: 32)
         let symCnt: u32 = fileMeta[4103]
         var totalBytes: u64 = 0
         for idx in 0..fileCount { totalBytes = totalBytes +% (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64) }
@@ -334,7 +334,7 @@ pub struct PureCli {
         PureFS.printStr("/pass [sink=")
         PureFS.printU32(wordsSink as u32)
         PureFS.printStr("]\n")
-        HeapBuf.free(binPool)
+        binPool.deallocate()
         0
     }
 
@@ -343,10 +343,10 @@ pub struct PureCli {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
         _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
-        var pout: Span<u8> = HeapBuf.alloc(isC11 ? 2_097_152 : 16)
-        var bout: Span<u8> = HeapBuf.alloc(16_777_216)
-        var pcur: Span<u32> = StackBuf.alloc_u32(32)
-        var bcur: Span<u32> = StackBuf.alloc_u32(32)
+        var pout: Span<u8> = Span<u8>.allocate(count: isC11 ? 2_097_152 : 16)
+        var bout: Span<u8> = Span<u8>.allocate(count: 16_777_216)
+        var pcur: Span<u32> = Span<u32>(stack: 32)
+        var bcur: Span<u32> = Span<u32>(stack: 32)
         let symCnt: u32 = fileMeta[4103]
         if isC11 { al_emit_c11_prelude(mut pout, mut pcur) }
         for idx in 0..fileCount {
@@ -365,8 +365,8 @@ pub struct PureCli {
         }
         if !isC11 && bcur[8] != 0 {
             PureFS.printStr("al-pure-emit: unsupported construct rejected (non-constant stack Span or >32 struct fields)\n")
-            HeapBuf.free(pout)
-            HeapBuf.free(bout)
+            pout.deallocate()
+            bout.deallocate()
             return 22
         }
         let ok: bool = isC11 ? PureFS.writeFilePair(outPath, pout, countA: pcur[0] as usize, bout, countB: bcur[0] as usize) : PureFS.writeFile(outPath, bout, byteCount: bcur[0] as usize)
@@ -379,8 +379,8 @@ pub struct PureCli {
         PureFS.printStr(isC11 ? " B C11, " : " B LLVM-IR, ")
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
-        HeapBuf.free(pout)
-        HeapBuf.free(bout)
+        pout.deallocate()
+        bout.deallocate()
         ok ? 0 : 4
     }
 
@@ -388,12 +388,12 @@ pub struct PureCli {
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, cacheDir: Str, fileCount: usize, _ order: Span<u32>,
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
     ) -> i32 {
-        var tokPool: Span<u64> = HeapBuf.alloc_u64(2_097_152)
-        var astPool: Span<u32> = HeapBuf.alloc_u32(8_388_608)
-        var extPool: Span<u32> = HeapBuf.alloc_u32(4_194_304)
-        var fileMeta: Span<u32> = HeapBuf.alloc_u32(4128)
-        var syms: Span<u64> = HeapBuf.alloc_u64(32_768)
-        var symSt: Span<u32> = StackBuf.alloc_u32(4)
+        var tokPool: Span<u64> = Span<u64>.allocate(count: 2_097_152)
+        var astPool: Span<u32> = Span<u32>.allocate(count: 8_388_608)
+        var extPool: Span<u32> = Span<u32>.allocate(count: 4_194_304)
+        var fileMeta: Span<u32> = Span<u32>.allocate(count: 4128)
+        var syms: Span<u64> = Span<u64>.allocate(count: 32_768)
+        var symSt: Span<u32> = Span<u32>(stack: 4)
         let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, mut tokPool, mut astPool, mut extPool, mut fileMeta, mut syms, mut symSt)
         let cAddr: u64 = UnsafeRawBuffer.pointerToU64(cacheDir)
         let symsAddr: u64 = UnsafeRawBuffer.pointerToU64(syms.ptr)
@@ -411,11 +411,11 @@ pub struct PureCli {
             else if modeCode == 12 || modeCode == 13 { rc = PureCli.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
             else { rc = PureCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta) }
         }
-        HeapBuf.free(tokPool)
-        HeapBuf.free(astPool)
-        HeapBuf.free(extPool)
-        HeapBuf.free(fileMeta)
-        HeapBuf.free(syms)
+        tokPool.deallocate()
+        astPool.deallocate()
+        extPool.deallocate()
+        fileMeta.deallocate()
+        syms.deallocate()
         rc
     }
 
@@ -509,19 +509,19 @@ pub struct PureCli {
             PureFS.printStr("al-pure: unknown mode\n")
             return 1
         }
-        var parsed: Span<u64> = StackBuf.alloc_u64(8)
+        var parsed: Span<u64> = Span<u64>(stack: 8)
         PureCli.parseCliArgs(argc: argc, argv, modeCode: modeCode, mut parsed)
-        var pathPool: Span<u8> = HeapBuf.alloc(65_536)
-        var pathOffs: Span<u32> = StackBuf.alloc_u32(512)
-        var srcPool: Span<u8> = HeapBuf.alloc(8_388_608)
-        var srcMeta: Span<u32> = StackBuf.alloc_u32(1024)
-        var order: Span<u32> = StackBuf.alloc_u32(512)
+        var pathPool: Span<u8> = Span<u8>.allocate(count: 65_536)
+        var pathOffs: Span<u32> = Span<u32>(stack: 512)
+        var srcPool: Span<u8> = Span<u8>.allocate(count: 8_388_608)
+        var srcMeta: Span<u32> = Span<u32>(stack: 1024)
+        var order: Span<u32> = Span<u32>(stack: 512)
         let nFiles: usize = parsed[0] != 0
             ? PureFS.discoverGraph(UnsafeRawBuffer.u64ToPointer(parsed[4]), mut pathPool, mut pathOffs, mut srcPool, mut srcMeta, mut order)
             : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, mut pathPool, mut pathOffs, mut srcPool, mut srcMeta, mut order)
         if nFiles == 0 {
-            HeapBuf.free(pathPool)
-            HeapBuf.free(srcPool)
+            pathPool.deallocate()
+            srcPool.deallocate()
             return 5
         }
         var rc: i32 = 0
@@ -535,8 +535,8 @@ pub struct PureCli {
         } else {
             rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: parsed[1] as u32, outPath: UnsafeRawBuffer.u64ToPointer(parsed[2]), cacheDir: UnsafeRawBuffer.u64ToPointer(parsed[3]), fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta)
         }
-        HeapBuf.free(pathPool)
-        HeapBuf.free(srcPool)
+        pathPool.deallocate()
+        srcPool.deallocate()
         rc
     }
 }

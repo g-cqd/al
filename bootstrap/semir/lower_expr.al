@@ -401,11 +401,11 @@ pub struct SemExprLower {
         requires ast.count <= 2_000_000 && locals.count <= 2_000_000
         requires words.count <= 2_000_000 && instCount.count >= 1 && localCount <= 256
     } {
-        var nodeStack: Span<u32> = StackBuf.alloc_u32(64)
-        var stateStack: Span<u32> = StackBuf.alloc_u32(64)
-        var valStack: Span<u32> = StackBuf.alloc_u32(64)
-        var spBox: Span<u64> = StackBuf.alloc_u64(1)
-        var vspBox: Span<u64> = StackBuf.alloc_u64(1)
+        var nodeStack: Span<u32> = Span<u32>(stack: 64)
+        var stateStack: Span<u32> = Span<u32>(stack: 64)
+        var valStack: Span<u32> = Span<u32>(stack: 64)
+        var spBox: Span<u64> = Span<u64>(stack: 1)
+        var vspBox: Span<u64> = Span<u64>(stack: 1)
         spBox[0] = 1
         vspBox[0] = 0
         nodeStack[0] = rootNode

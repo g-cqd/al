@@ -13,7 +13,7 @@ pub fun testTnumDomain() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var slots: Span<u64> = StackBuf.alloc_u64(32)
+    var slots: Span<u64> = Span<u64>(stack: 32)
     // Slot 0: 16-byte aligned unknown in [16, 256] -> value = 0, mask = 0x1F0 (low 4 bits known 0!)
     SemTnum.store(mut slots, at: 0, lo: 16, hi: 256, value: 0, mask: 0x1F0)
     // Slot 1: constant 16
@@ -41,8 +41,8 @@ pub fun testPentagonGraph() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var ltRows: Span<u64> = StackBuf.alloc_u64(64)
-    var leRows: Span<u64> = StackBuf.alloc_u64(64)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
     SemPentagon.clear(mut ltRows, mut leRows)
 
     // Chain: 0 <= 1, 1 < 2, 2 <= 3
@@ -65,8 +65,8 @@ spec {
     effects no_alloc, no_recursion
 } {
     // UNSAT CNF: C1 = (x1) [2, 0], C2 = (~x1) [3, 0]
-    var cnf: Span<u32> = StackBuf.alloc_u32(32)
-    var offsets: Span<u32> = StackBuf.alloc_u32(16)
+    var cnf: Span<u32> = Span<u32>(stack: 32)
+    var offsets: Span<u32> = Span<u32>(stack: 16)
     for k in 0..16 { offsets[k] = 0xFFFF_FFFF }
     cnf[0] = 2
     cnf[1] = 0
@@ -76,7 +76,7 @@ spec {
     offsets[2] = 2
 
     // Valid LRAT proof: step cid=3, empty clause [], hints [1, 2, 0] -> [3, 0, 1, 2, 0]
-    var validProof: Span<u32> = StackBuf.alloc_u32(8)
+    var validProof: Span<u32> = Span<u32>(stack: 8)
     validProof[0] = 3
     validProof[1] = 0
     validProof[2] = 1
@@ -87,7 +87,7 @@ spec {
     )
 
     // Forged proof with only hint [1] (does NOT conflict!) -> MUST be rejected!
-    var badProof: Span<u32> = StackBuf.alloc_u32(8)
+    var badProof: Span<u32> = Span<u32>(stack: 8)
     badProof[0] = 3
     badProof[1] = 0
     badProof[2] = 1
@@ -103,11 +103,11 @@ pub fun testVerifyPassPromotion() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var words: Span<u64> = StackBuf.alloc_u64(32)
-    var cnt: Span<u32> = StackBuf.alloc_u32(2)
-    var slots: Span<u64> = StackBuf.alloc_u64(64)
-    var ltRows: Span<u64> = StackBuf.alloc_u64(64)
-    var leRows: Span<u64> = StackBuf.alloc_u64(64)
+    var words: Span<u64> = Span<u64>(stack: 32)
+    var cnt: Span<u32> = Span<u32>(stack: 2)
+    var slots: Span<u64> = Span<u64>(stack: 64)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
     SemPentagon.clear(mut ltRows, mut leRows)
     cnt[0] = 0
 
@@ -155,14 +155,14 @@ test "SH-4 Verifier Pass: promotes flagOverflowProven, flagBoundsProven & flagDm
 }
 
 test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained opParam + opParam" {
-    var words: Span<u64> = StackBuf.alloc_u64(32)
-    var cnt: Span<u32> = StackBuf.alloc_u32(1)
+    var words: Span<u64> = Span<u64>(stack: 32)
+    var cnt: Span<u32> = Span<u32>(stack: 1)
     let p0: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
     let p1: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0)
     let addP: u32 = SemInstBuf.append(mut words, mut cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: p0, arg1: p1)
-    var slots: Span<u64> = StackBuf.alloc_u64(32)
-    var ltRows: Span<u64> = StackBuf.alloc_u64(64)
-    var leRows: Span<u64> = StackBuf.alloc_u64(64)
+    var slots: Span<u64> = Span<u64>(stack: 32)
+    var ltRows: Span<u64> = Span<u64>(stack: 64)
+    var leRows: Span<u64> = Span<u64>(stack: 64)
     SemPentagon.clear(mut ltRows, mut leRows)
     let promoted: u32 = SemVerifyPass.runPass(mut words, instCount: cnt[0] as usize, mut slots, ltRows, leRows)
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addP))

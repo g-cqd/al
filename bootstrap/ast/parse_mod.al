@@ -68,7 +68,7 @@ pub struct AstModParser {
     }
 
     private fun parseParameters(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
-        var params: Span<u32> = StackBuf.alloc_u32(32)
+        var params: Span<u32> = Span<u32>(stack: 32)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 { let _lp: u32 = AstArena.bump(tokens, mut st) }
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
@@ -140,8 +140,8 @@ pub struct AstModParser {
         st[6] = 0
         if tokenKind(AstArena.cur(tokens, st)) != 33 { return 0 }
         let _o: u32 = AstArena.bump(tokens, mut st)
-        var clauses: Span<u32> = StackBuf.alloc_u32(32)
-        var cntBox: Span<u32> = StackBuf.alloc_u32(2)
+        var clauses: Span<u32> = Span<u32>(stack: 32)
+        var cntBox: Span<u32> = Span<u32>(stack: 2)
         cntBox[0] = 0
         var flags: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
@@ -347,7 +347,7 @@ pub struct AstModParser {
         let nameToken: u32 = AstArena.bump(tokens, mut st)
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 { let _skc: u32 = AstArena.bump(tokens, mut st) }
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
-        var members: Span<u32> = StackBuf.alloc_u32(128)
+        var members: Span<u32> = Span<u32>(stack: 128)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let m: u32 = AstModParser.parseStructMember(src, tokens, mut ast, mut extra, mut st)
@@ -386,7 +386,7 @@ pub struct AstModParser {
             let _bt: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
-        var cases: Span<u32> = StackBuf.alloc_u32(64)
+        var cases: Span<u32> = Span<u32>(stack: 64)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
             let before: u32 = st[0]
@@ -546,7 +546,7 @@ pub struct AstModParser {
     pub fun parseModule(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         AstArena.initializeState(mut st)
         var moduleToken: u32 = 0
-        var decls: Span<u32> = StackBuf.alloc_u32(128)
+        var decls: Span<u32> = Span<u32>(stack: 128)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let before: u32 = st[0]
@@ -580,7 +580,7 @@ pub fun al_parse_module_ast(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<
 }
 
 test "AstModParser parses mod, use, pub fun with params, let & binary expr into flat SoA AST" {
-    var src: Span<u8> = StackBuf.alloc(80)
+    var src: Span<u8> = Span<u8>(stack: 80)
     var p: usize = 0
     p = AstModParser.putWord(mut src, at: p, 0x0A6420646F6D, len: 6)
     p = AstModParser.putWord(mut src, at: p, 0x0A6120657375, len: 6)
@@ -592,12 +592,12 @@ test "AstModParser parses mod, use, pub fun with params, let & binary expr into 
     p = AstModParser.putWord(mut src, at: p, 0x78203D20, len: 4)
     p = AstModParser.putWord(mut src, at: p, 0x3B203120252B, len: 6)
     p = AstModParser.putWord(mut src, at: p, 0x0A7D207920, len: 5)
-    var toks: Span<u64> = StackBuf.alloc_u64(128)
-    var scratch: Span<u8> = StackBuf.alloc(8)
+    var toks: Span<u64> = Span<u64>(stack: 128)
+    var scratch: Span<u8> = Span<u8>(stack: 8)
     let tn: usize = al_lex_tokenize(src, mut toks, mut scratch)
-    var ast: Span<u32> = StackBuf.alloc_u32(512)
-    var extra: Span<u32> = StackBuf.alloc_u32(256)
-    var st: Span<u32> = StackBuf.alloc_u32(8)
+    var ast: Span<u32> = Span<u32>(stack: 512)
+    var extra: Span<u32> = Span<u32>(stack: 256)
+    var st: Span<u32> = Span<u32>(stack: 8)
     let root: u32 = AstModParser.parseModule(src, toks, mut ast, mut extra, mut st)
     p == 60 && tn > 15 && st[3] == 0 && AstArena.nodeKind(ast, root) == AstKind.moduleNode() && AstArena.nodeB(ast, root) == 2
 }

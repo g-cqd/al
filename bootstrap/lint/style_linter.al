@@ -470,7 +470,7 @@ pub struct AlStyleLinter {
         st[14] = effMask as usize
         let indentWidth: usize = (cfg[0] >= 1 && cfg[0] <= 8) ? (cfg[0] as usize) : 4
         AlStyleLinter.checkTabsAndIndent(src, from: lo, to: tLo, lineNo: lineNo, indentWidth: indentWidth, flags: cfg[9], suppressMask: effMask, mut diagLines, mut diagCodes, mut dCount)
-        var bounds: Span<usize> = StackBuf.alloc_u64(6)
+        var bounds: Span<usize> = Span<u64>(stack: 6)
         bounds[0] = lo
         bounds[1] = cleanHi
         bounds[2] = tLo

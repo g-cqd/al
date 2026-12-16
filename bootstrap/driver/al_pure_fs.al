@@ -18,7 +18,7 @@ pub struct PureFS {
     /// Returns byte count of NUL-terminated `Str` (`UnsafeRawBuffer.str_byte`).
     pub fun strLength(_ text: Str) -> usize {
         var n: usize = 0
-        for UnsafeRawBuffer.str_byte(text, at: n as u64) != 0 limit 4096 { n = n +% 1 }
+        for UnsafeRawBuffer.stringByte(text, at: n as u64) != 0 limit 4096 { n = n +% 1 }
         n
     }
 
@@ -26,8 +26,8 @@ pub struct PureFS {
     pub fun strEquals(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
         for i < 4096 limit 4096 {
-            let ba: u8 = UnsafeRawBuffer.str_byte(a, at: i as u64)
-            let bb: u8 = UnsafeRawBuffer.str_byte(b, at: i as u64)
+            let ba: u8 = UnsafeRawBuffer.stringByte(a, at: i as u64)
+            let bb: u8 = UnsafeRawBuffer.stringByte(b, at: i as u64)
             if ba != bb { return false }
             if ba == 0 { return true }
             i = i +% 1
@@ -55,13 +55,13 @@ pub struct PureFS {
 
     /// Prints an unsigned 32-bit decimal integer to stdout (fd 1).
     pub fun printU32(_ value: u32) {
-        var digits: Span<u8> = StackBuf.alloc(16)
+        var digits: Span<u8> = Span<u8>(stack: 16)
         if value == 0 {
             digits[0] = 48
             let _w0: i64 = write(1, digits.ptr, 1)
             return
         }
-        var rev: Span<u8> = StackBuf.alloc(16)
+        var rev: Span<u8> = Span<u8>(stack: 16)
         var v: u32 = value
         var n: usize = 0
         for v > 0 && n < 12 limit 12 invariant n <= 12 {
@@ -98,7 +98,7 @@ pub struct PureFS {
         let n: usize = PureFS.strLength(text)
         for i in 0..n {
             if p < dst.count {
-                dst[p] = UnsafeRawBuffer.str_byte(text, at: i as u64)
+                dst[p] = UnsafeRawBuffer.stringByte(text, at: i as u64)
                 p = p +% 1
             }
         }
@@ -183,12 +183,12 @@ pub struct PureFS {
         mut impBuf: Span<u8>, mut pathPool: Span<u8>, mut pathOffs: Span<u32>,
         mut counts: Span<u32>, mut edgeFrom: Span<u32>, mut edgeTo: Span<u32>
     ) {
-        var icur: Span<u32> = StackBuf.alloc_u32(4)
+        var icur: Span<u32> = Span<u32>(stack: 4)
         icur[0] = 0
         let _ic: u32 = al1_extract_imports(src, mut toks, mut scratch, mut impBuf, mut icur)
         let ilen: usize = icur[0] as usize
         var p: usize = 0
-        var cand: Span<u8> = StackBuf.alloc(256)
+        var cand: Span<u8> = Span<u8>(stack: 256)
         for p < ilen limit 128 {
             var e: usize = p
             for e < ilen && impBuf[e] != 10 limit 256 { e = e +% 1 }
@@ -209,16 +209,16 @@ pub struct PureFS {
     private fun topoSortEdges(
         nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, mut order: Span<u32>
     ) -> usize {
-        var rowPtr: Span<u32> = StackBuf.alloc_u32(514)
-        var colIdx: Span<u32> = StackBuf.alloc_u32(4096)
-        var indeg: Span<u32> = StackBuf.alloc_u32(512)
-        var visited: Span<u8> = StackBuf.alloc(512)
+        var rowPtr: Span<u32> = Span<u32>(stack: 514)
+        var colIdx: Span<u32> = Span<u32>(stack: 4096)
+        var indeg: Span<u32> = Span<u32>(stack: 512)
+        var visited: Span<u8> = Span<u8>(stack: 512)
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
             if u +% 1 < rowPtr.count { rowPtr[u +% 1] = rowPtr[u +% 1] +% 1 }
         }
         for i in 0..nodeCount { rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i] }
-        var cur: Span<u32> = StackBuf.alloc_u32(512)
+        var cur: Span<u32> = Span<u32>(stack: 512)
         for i in 0..nodeCount { cur[i] = rowPtr[i] }
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
@@ -237,13 +237,13 @@ pub struct PureFS {
         _ entryPath: Str, mut pathPool: Span<u8>, mut pathOffs: Span<u32>,
         mut srcPool: Span<u8>, mut srcMeta: Span<u32>, mut order: Span<u32>
     ) -> usize {
-        var counts: Span<u32> = StackBuf.alloc_u32(4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
+        var counts: Span<u32> = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
         let _root: usize = PureFS.findOrAddPath(entryPath, mut pathPool, mut pathOffs, mut counts)
-        var toks: Span<u64> = HeapBuf.alloc_u64(65536)
-        var scratch: Span<u8> = HeapBuf.alloc(32)
-        var impBuf: Span<u8> = HeapBuf.alloc(4096)
-        var edgeFrom: Span<u32> = HeapBuf.alloc_u32(4096)
-        var edgeTo: Span<u32> = HeapBuf.alloc_u32(4096)
+        var toks: Span<u64> = Span<u64>.allocate(count: 65536)
+        var scratch: Span<u8> = Span<u8>.allocate(count: 32)
+        var impBuf: Span<u8> = Span<u8>.allocate(count: 4096)
+        var edgeFrom: Span<u32> = Span<u32>.allocate(count: 4096)
+        var edgeTo: Span<u32> = Span<u32>.allocate(count: 4096)
         var i: usize = 0
         for i < (counts[0] as usize) limit 512 {
             let pOff: usize = pathOffs[i] as usize
@@ -254,11 +254,11 @@ pub struct PureFS {
                 PureFS.printStr("al-pure: cannot read: ")
                 PureFS.printStr(pSlice.ptr)
                 PureFS.printStr("\n")
-                HeapBuf.free(toks)
-                HeapBuf.free(scratch)
-                HeapBuf.free(impBuf)
-                HeapBuf.free(edgeFrom)
-                HeapBuf.free(edgeTo)
+                toks.deallocate()
+                scratch.deallocate()
+                impBuf.deallocate()
+                edgeFrom.deallocate()
+                edgeTo.deallocate()
                 return 0
             }
             srcMeta[i *% 2] = sOff as u32
@@ -270,11 +270,11 @@ pub struct PureFS {
         }
         let n: usize = counts[0] as usize
         let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, mut order)
-        HeapBuf.free(toks)
-        HeapBuf.free(scratch)
-        HeapBuf.free(impBuf)
-        HeapBuf.free(edgeFrom)
-        HeapBuf.free(edgeTo)
+        toks.deallocate()
+        scratch.deallocate()
+        impBuf.deallocate()
+        edgeFrom.deallocate()
+        edgeTo.deallocate()
         sorted == n ? n : 0
     }
 }

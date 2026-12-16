@@ -12,7 +12,7 @@ pub struct C11RtEmit {
     private fun putString(_ s: Str, mut out: Span<u8>, mut cur: Span<u32>) {
         var i: usize = 0
         for i < 512 limit 512 {
-            let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
+            let b: u8 = UnsafeRawBuffer.stringByte(s, at: i)
             if b == 0 { break }
             C11Buf.putB(mut out, mut cur, b)
             i = i +% 1
@@ -26,6 +26,7 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_TLS int64_t _al_err_flag = 0;\n", mut out, mut cur)
         C11RtEmit.putString("AL_TLS int64_t _al_err_code = 0;\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN uint8_t UnsafeRawBuffer__str_byte(const char *s, size_t i) { return (uint8_t)s[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint8_t UnsafeRawBuffer__stringByte(const char *s, size_t i) { return (uint8_t)s[i]; }\n", mut out, mut cur)
         // Branchless constant-time select & compiler barrier
         C11RtEmit.putString("AL_FN uint32_t ConstantTime__select_u32(bool c, uint32_t a, uint32_t b) { uint32_t m = -(uint32_t)(c != 0); return (a & m) | (b & ~m); }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN uint64_t ConstantTime__select_u64(bool c, uint64_t a, uint64_t b) { uint64_t m = -(uint64_t)(c != 0); return (a & m) | (b & ~m); }\n", mut out, mut cur)
@@ -57,7 +58,11 @@ pub struct C11RtEmit {
         C11RtEmit.putString("AL_FN const char *UnsafeRawBuffer__argvAt(const char *a, uint64_t i) { return ((const char *const *)a)[i]; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__pointerToU64(const char *p) { return (uint64_t)(uintptr_t)p; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN const char *UnsafeRawBuffer__u64ToPointer(uint64_t v) { return (const char *)(uintptr_t)v; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint8_t UnsafeRawBuffer__load_u8(const char *p, uint64_t i) { return ((const uint8_t *)p)[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN uint32_t UnsafeRawBuffer__load_u32(const char *p, uint64_t i) { return ((const uint32_t *)p)[i]; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN uint64_t UnsafeRawBuffer__load_u64(const char *p, uint64_t i) { return ((const uint64_t *)p)[i]; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN void UnsafeRawBuffer__store_u8(const char *p, uint64_t i, uint8_t v) { ((uint8_t *)(uintptr_t)p)[i] = v; }\n", mut out, mut cur)
+        C11RtEmit.putString("AL_FN void UnsafeRawBuffer__store_u32(const char *p, uint64_t i, uint32_t v) { ((uint32_t *)(uintptr_t)p)[i] = v; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN void UnsafeRawBuffer__store_u64(const char *p, uint64_t i, uint64_t v) { ((uint64_t *)(uintptr_t)p)[i] = v; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN al_span_u8 UnsafeRawBuffer__makeSpan(const char *p, size_t n) { return (al_span_u8){ (uint8_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)
         C11RtEmit.putString("AL_FN al_span_u32 UnsafeRawBuffer__makeSpanU32(const char *p, size_t n) { return (al_span_u32){ (uint32_t *)(uintptr_t)p, n }; }\n", mut out, mut cur)

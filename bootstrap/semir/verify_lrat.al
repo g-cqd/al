@@ -224,11 +224,11 @@ pub struct SemLratChecker {
         requires cnf.count <= 1_000_000 && origCnfLength <= 1_000_000 && proofLength <= 1_000_000
     } {
         if numVariables >= 512 { return false }
-        var assign: Span<u8> = StackBuf.alloc(512)
-        var trail: Span<u32> = StackBuf.alloc_u32(512)
-        var trailLength: Span<u32> = StackBuf.alloc_u32(2)
-        var litInfo: Span<u32> = StackBuf.alloc_u32(2)
-        var conflictOut: Span<u32> = StackBuf.alloc_u32(2)
+        var assign: Span<u8> = Span<u8>(stack: 512)
+        var trail: Span<u32> = Span<u32>(stack: 512)
+        var trailLength: Span<u32> = Span<u32>(stack: 2)
+        var litInfo: Span<u32> = Span<u32>(stack: 2)
+        var conflictOut: Span<u32> = Span<u32>(stack: 2)
         trailLength[0] = 0
         var cnfCur: usize = origCnfLength
         var pi: usize = 0

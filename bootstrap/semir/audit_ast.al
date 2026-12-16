@@ -200,7 +200,7 @@ pub struct SemAstAudit {
             else if k == 34 {
                 if depth <= 1 { break }
                 depth = depth -% 1
-            } else if sawOpen && AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) {
+            } else if sawOpen && (AstArena.tokenIsWord(src, t, 0x66754270616548, len: 7) || AstArena.tokenIsWord(src, t, 0x657461636F6C6C61, len: 8)) {
                 return SemEffectCheck.effAlloc()
             }
         }

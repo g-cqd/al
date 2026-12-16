@@ -297,7 +297,7 @@ pub struct SemaTable {
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
         let stride: usize = SemaTable.symStride(syms)
-        var packed: Span<u64> = StackBuf.alloc_u64(2)
+        var packed: Span<u64> = Span<u64>(stack: 2)
         SemaTable.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], stride: stride, isNative: (fAux & 2) != 0, mut packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)

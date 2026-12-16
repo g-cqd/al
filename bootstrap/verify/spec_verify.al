@@ -33,7 +33,7 @@ pub struct SpecVerifier {
         h
     }
 
-    private fun pushVar(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
+    private fun pushVar(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) -> bool {
         let n: usize = env[0] as usize
         let b: usize = 4 +% (n *% 4)
         if n < 32 && b +% 3 < env.count {
@@ -42,7 +42,9 @@ pub struct SpecVerifier {
             env[b +% 2] = hi as u64
             env[b +% 3] = ub as u64
             env[0] = (n +% 1) as u64
+            return true
         }
+        false
     }
 
     private fun bindVar(mut env: Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) {
@@ -53,7 +55,7 @@ pub struct SpecVerifier {
             env[b +% 3] = ub as u64
             return
         }
-        SpecVerifier.pushVar(mut env, k: k, lo: lo, hi: hi, ub: ub)
+        let _ok: bool = SpecVerifier.pushVar(mut env, k: k, lo: lo, hi: hi, ub: ub)
     }
 
     private fun findVar(_ env: Span<u64>, k: u32) -> usize {
@@ -178,8 +180,8 @@ pub struct SpecVerifier {
     private fun evalBinaryInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, mut out: Span<u64>
     ) -> bool {
-        var lv: Span<u64> = StackBuf.alloc_u64(4)
-        var rv: Span<u64> = StackBuf.alloc_u64(4)
+        var lv: Span<u64> = Span<u64>(stack: 4)
+        var rv: Span<u64> = Span<u64>(stack: 4)
         let op: u32 = AstArena.nodeAux(ast, node)
         let lOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, mut lv)
         let rOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, mut rv)
@@ -199,8 +201,8 @@ pub struct SpecVerifier {
     ) -> bool {
         let pair: usize = AstArena.nodeB(ast, node) as usize
         if pair +% 1 >= extra.count { return false }
-        var tv: Span<u64> = StackBuf.alloc_u64(4)
-        var ev: Span<u64> = StackBuf.alloc_u64(4)
+        var tv: Span<u64> = Span<u64>(stack: 4)
+        var ev: Span<u64> = Span<u64>(stack: 4)
         if !SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, mut tv) { return false }
         if !SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: depth +% 1, mut ev) { return false }
         if (tv[2] & 3) != 0 || (ev[2] & 3) != 0 { return false }
@@ -245,7 +247,7 @@ pub struct SpecVerifier {
     }
 
     private fun applyOneRequireCmp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, mut env: Span<u64>) {
-        var cval: Span<u64> = StackBuf.alloc_u64(4)
+        var cval: Span<u64> = Span<u64>(stack: 4)
         var varN: u32 = 0
         var effOp: u32 = op
         if AstArena.nodeKind(ast, lhs) == AstKind.ident() && SpecVerifier.evalIntLit(src, tokens, ast, node: rhs, mut cval) { varN = lhs }
@@ -294,11 +296,11 @@ pub struct SpecVerifier {
     }
 
     private fun evalLetStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, mut env: Span<u64>) -> u32 {
-        var tmp: Span<u64> = StackBuf.alloc_u64(4)
+        var tmp: Span<u64> = Span<u64>(stack: 4)
         let ok: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, mut tmp)
-        // Push a fresh lexical binding so inner-block `let x` shadows outer `x` without mutating it!
-        SpecVerifier.pushVar(mut env, k: SpecVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: ok ? (tmp[0] as i64) : 0, hi: ok ? (tmp[1] as i64) : 0, ub: ok ? (tmp[2] as u32) : 7)
-        0
+        // Push a fresh lexical binding; bail out soundly (`2`) if the 32-slot env overflows (RT-37 MEDIUM-1)!
+        let pushed: bool = SpecVerifier.pushVar(mut env, k: SpecVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: ok ? (tmp[0] as i64) : 0, hi: ok ? (tmp[1] as i64) : 0, ub: ok ? (tmp[2] as u32) : 7)
+        pushed ? 0 : 2
     }
 
     private fun compoundBinOp(_ aop: u32) -> u32 {
@@ -313,7 +315,7 @@ pub struct SpecVerifier {
             SpecVerifier.bindVar(mut env, k: k, lo: 0, hi: 0, ub: 7)
             return
         }
-        var resV: Span<u64> = StackBuf.alloc_u64(4)
+        var resV: Span<u64> = Span<u64>(stack: 4)
         let cOk: bool = binOp == 54
             ? SpecVerifier.combineMul(isWrap: false, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, mut resV)
             : SpecVerifier.combineAddSub(op: binOp, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, mut resV)
@@ -324,7 +326,7 @@ pub struct SpecVerifier {
     private fun evalAssignStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, mut env: Span<u64>) -> u32 {
         let lhs: u32 = AstArena.nodeA(ast, st)
         if AstArena.nodeKind(ast, lhs) != AstKind.ident() { return 2 }
-        var rhsV: Span<u64> = StackBuf.alloc_u64(4)
+        var rhsV: Span<u64> = Span<u64>(stack: 4)
         let k: u32 = SpecVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
         let aop: u32 = AstArena.nodeAux(ast, st)
         let rOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, mut rhsV)
@@ -376,11 +378,11 @@ pub struct SpecVerifier {
     ) -> u32 {
         let pair: usize = AstArena.nodeB(ast, st) as usize
         if pair +% 1 >= extra.count { return 2 }
-        var envT: Span<u64> = StackBuf.alloc_u64(132)
-        var envE: Span<u64> = StackBuf.alloc_u64(132)
+        var envT: Span<u64> = Span<u64>(stack: 132)
+        var envE: Span<u64> = Span<u64>(stack: 132)
         SpecVerifier.copyEnv(env, mut envT)
         SpecVerifier.copyEnv(env, mut envE)
-        var tmp: Span<u64> = StackBuf.alloc_u64(4)
+        var tmp: Span<u64> = Span<u64>(stack: 4)
         var hasR: bool = hasIn
         var got: u32 = 0
         let rcT: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, mut envT, mut tmp)
@@ -406,8 +408,8 @@ pub struct SpecVerifier {
     ) -> bool {
         let pair: usize = AstArena.nodeA(ast, st) as usize
         if pair +% 1 >= extra.count { return false }
-        var loV: Span<u64> = StackBuf.alloc_u64(4)
-        var hiV: Span<u64> = StackBuf.alloc_u64(4)
+        var loV: Span<u64> = Span<u64>(stack: 4)
+        var hiV: Span<u64> = Span<u64>(stack: 4)
         if !SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: 0, mut loV) { return false }
         if !SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: extra[pair +% 1], depth: 0, mut hiV) { return false }
         if loV[2] != 0 || hiV[2] != 0 || loV[0] != loV[1] || hiV[0] != hiV[1] { return false }
@@ -423,14 +425,14 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, depth: u32, mut env: Span<u64>, mut out: Span<u64>, hasIn: bool
     ) -> u32 {
-        var rInfo: Span<u64> = StackBuf.alloc_u64(2)
+        var rInfo: Span<u64> = Span<u64>(stack: 2)
         if !SpecVerifier.extractSmallRange(src, tokens, ast, extra, env, st: st, mut rInfo) { return 2 }
         let loI: i64 = rInfo[0] as i64
         let trips: usize = rInfo[1] as usize
         let varK: u32 = SpecVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, st))
         var hasR: bool = hasIn
         var got: u32 = 0
-        var tmp: Span<u64> = StackBuf.alloc_u64(4)
+        var tmp: Span<u64> = Span<u64>(stack: 4)
         for t in 0..trips {
             let curV: i64 = loI +% (t as i64)
             SpecVerifier.bindVar(mut env, k: varK, lo: curV, hi: curV, ub: 0)
@@ -455,7 +457,7 @@ pub struct SpecVerifier {
         if sk == AstKind.ifStatement() && depth < 6 { return SpecVerifier.evalIfStmtReturn(src, tokens, ast, extra, st: st, depth: depth, mut env, mut out, hasIn: hasIn) }
         if sk == AstKind.forRange() && depth < 4 { return SpecVerifier.evalForRangeStmt(src, tokens, ast, extra, st: st, depth: depth, mut env, mut out, hasIn: hasIn) }
         if sk == AstKind.returnStatement() || (sk == AstKind.expressionStatement() && isLast) {
-            var tmp: Span<u64> = StackBuf.alloc_u64(4)
+            var tmp: Span<u64> = Span<u64>(stack: 4)
             if !SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, st), depth: 0, mut tmp) { return 2 }
             let _m: bool = SpecVerifier.mergeRet(mut out, hasIn: hasIn, tmp)
             return 1
@@ -545,13 +547,13 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
         op: u32, lhsN: u32, rhsN: u32, mut rep: Span<u32>
     ) -> u32 {
-        var norm: Span<u32> = StackBuf.alloc_u32(4)
+        var norm: Span<u32> = Span<u32>(stack: 4)
         if !SpecVerifier.normalizeConstBound(ast, op: op, lhsN: lhsN, rhsN: rhsN, mut norm) { return 0 }
         let effLhs: u32 = norm[0]
         let effRhs: u32 = norm[1]
         let effOp: u32 = norm[2]
-        var lv: Span<u64> = StackBuf.alloc_u64(4)
-        var rv: Span<u64> = StackBuf.alloc_u64(4)
+        var lv: Span<u64> = Span<u64>(stack: 4)
+        var rv: Span<u64> = Span<u64>(stack: 4)
         let lOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: effLhs, depth: 0, mut lv)
         let rOk: bool = SpecVerifier.evalInterval(src, tokens, ast, extra, env, node: effRhs, depth: 0, mut rv)
         if !lOk || !rOk || (rv[2] & 3) != 0 { return 0 }
@@ -612,10 +614,10 @@ pub struct SpecVerifier {
         let metaOff: usize = AstArena.nodeA(ast, functionNode) as usize
         if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 || AstArena.nodeB(ast, functionNode) == 0 { return 0 }
         let specNode: u32 = extra[metaOff +% 3]
-        var env: Span<u64> = StackBuf.alloc_u64(132)
+        var env: Span<u64> = Span<u64>(stack: 132)
         env[0] = 0
         SpecVerifier.seedParamsAndRequires(src, tokens, ast, extra, metaOff: metaOff, specNode: specNode, mut env)
-        var retInt: Span<u64> = StackBuf.alloc_u64(4)
+        var retInt: Span<u64> = Span<u64>(stack: 4)
         let rrc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: AstArena.nodeB(ast, functionNode), depth: 0, mut env, mut retInt)
         if rrc == 1 {
             SpecVerifier.bindVar(mut env, k: 0x0A37_7624, lo: retInt[0] as i64, hi: retInt[1] as i64, ub: retInt[2] as u32)

@@ -103,7 +103,7 @@ pub struct PureLlvm {
     }
 
     private fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
-        if UnsafeRawBuffer.str_byte(passes, at: 0) == 0 { return true }
+        if UnsafeRawBuffer.stringByte(passes, at: 0) == 0 { return true }
         let pbo: u64 = UnsafeRawBuffer.call0(dlsym(lib, "LLVMCreatePassBuilderOptions"))
         PureLlvm.configurePassBuilder(lib, pbo: pbo, optLevel: optLevel)
         let err: u64 = UnsafeRawBuffer.call4(
@@ -124,7 +124,7 @@ pub struct PureLlvm {
     }
 
     private fun verifyModule(_ api: Span<u64>, modVal: u64) -> bool {
-        var vMsg: Span<u64> = StackBuf.alloc_u64(2)
+        var vMsg: Span<u64> = Span<u64>(stack: 2)
         let vrc: u64 = UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(api[62]), modVal, 2, UnsafeRawBuffer.pointerToU64(vMsg.ptr))
         if (vrc & 0xFFFF_FFFF) == 0 { return true }
         PureFS.printStr("al-pure-llvm: LLVMVerifyModule failed:\n")
@@ -143,13 +143,13 @@ pub struct PureLlvm {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api: Span<u64> = StackBuf.alloc_u64(96)
+        var api: Span<u64> = Span<u64>(stack: 96)
         if !PureCapiRt.loadApi(lib, mut api) {
             PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
             return 0
         }
         let modVal: u64 = UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), UnsafeRawBuffer.pointerToU64("al_pure_bin"), ctx)
-        var ct: Span<u64> = StackBuf.alloc_u64(32)
+        var ct: Span<u64> = Span<u64>(stack: 32)
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2), mut ct)
         let fileCount: usize = cfg[0] as usize
         let fStart: usize = cfg[1] as usize
@@ -167,10 +167,10 @@ pub struct PureLlvm {
             let bW: usize = binMeta[idx *% 2 +% 1] as usize
             PureCapiOps.declareFileFns(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], isShard: isShard, renameMain: renameMain)
         }
-        var vregs: Span<u64> = HeapBuf.alloc_u64(8192)
-        var bbs: Span<u64> = HeapBuf.alloc_u64(2048)
-        var cpool: Span<u32> = HeapBuf.alloc_u32(2048)
-        var phis: Span<u64> = HeapBuf.alloc_u64(1024)
+        var vregs: Span<u64> = Span<u64>.allocate(count: 8192)
+        var bbs: Span<u64> = Span<u64>.allocate(count: 2048)
+        var cpool: Span<u32> = Span<u32>.allocate(count: 2048)
+        var phis: Span<u64> = Span<u64>.allocate(count: 1024)
         for idx in fStart..fEnd {
             let fi: usize = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -182,10 +182,10 @@ pub struct PureLlvm {
             let bW: usize = binMeta[idx *% 2 +% 1] as usize
             PureCapiOps.emitFileBodies(api, mut ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, mut vregs, mut bbs, mut cpool, mut phis)
         }
-        HeapBuf.free(vregs)
-        HeapBuf.free(bbs)
-        HeapBuf.free(cpool)
-        HeapBuf.free(phis)
+        vregs.deallocate()
+        bbs.deallocate()
+        cpool.deallocate()
+        phis.deallocate()
         if cfg[4] > 0 && cfg[3] != 2 { PureCapiRt.emitTestMain(api, ct, totalTests: cfg[4], (cfg[5] & 1) != 0 ? "__al_jit_entry" : "main") }
         let _db: u64 = UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(api[2]), ct[19])
         if ct[22] != 0 { return 0 }
@@ -206,7 +206,7 @@ pub struct PureLlvm {
         let hfFn: Str = dlsym(lib, "LLVMGetHostCPUFeatures")
         let hostCpu: u64 = UnsafeRawBuffer.pointerToU64(hcFn) != 0 ? UnsafeRawBuffer.call0(hcFn) : 0
         let hostFeat: u64 = UnsafeRawBuffer.pointerToU64(hfFn) != 0 ? UnsafeRawBuffer.call0(hfFn) : 0
-        let cpuPtr: u64 = (hostCpu != 0 && UnsafeRawBuffer.str_byte(UnsafeRawBuffer.u64ToPointer(hostCpu), at: 0) != 0) ? hostCpu : UnsafeRawBuffer.pointerToU64("apple-m1")
+        let cpuPtr: u64 = (hostCpu != 0 && UnsafeRawBuffer.stringByte(UnsafeRawBuffer.u64ToPointer(hostCpu), at: 0) != 0) ? hostCpu : UnsafeRawBuffer.pointerToU64("apple-m1")
         let featPtr: u64 = hostFeat != 0 ? hostFeat : UnsafeRawBuffer.pointerToU64("")
         let tm: u64 = UnsafeRawBuffer.call7(dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple, cpuPtr, featPtr, cgOpt, reloc, 0)
         let disp: Str = dlsym(lib, "LLVMDisposeMessage")
@@ -220,8 +220,8 @@ pub struct PureLlvm {
         let tgtCode: u32 = (optLevel >> 5) & 3
         let level: u32 = optLevel & 7
         let triple: u64 = UnsafeRawBuffer.pointerToU64(PureLlvm.tripleForTarget(tgtCode))
-        var tgtSlot: Span<u64> = StackBuf.alloc_u64(2)
-        var errSlot: Span<u64> = StackBuf.alloc_u64(2)
+        var tgtSlot: Span<u64> = Span<u64>(stack: 2)
+        var errSlot: Span<u64> = Span<u64>(stack: 2)
         let trc: u64 = UnsafeRawBuffer.call3(
             dlsym(lib, "LLVMGetTargetFromTriple"), triple, UnsafeRawBuffer.pointerToU64(tgtSlot.ptr), UnsafeRawBuffer.pointerToU64(errSlot.ptr)
         )
@@ -251,7 +251,7 @@ pub struct PureLlvm {
     }
 
     private fun runModOrcJit(_ lib: Str, ctx: u64, modVal: u64, _ entryName: Str) -> i32 {
-        var jitSlot: Span<u64> = StackBuf.alloc_u64(2)
+        var jitSlot: Span<u64> = Span<u64>(stack: 2)
         if UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), UnsafeRawBuffer.pointerToU64(jitSlot.ptr), 0) != 0 {
             PureFS.printStr("al-pure-jit: LLVMOrcCreateLLJIT failed\n")
             return 25
@@ -266,11 +266,11 @@ pub struct PureLlvm {
             return 26
         }
         let gp: u64 = UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcLLJITGetGlobalPrefix"), jit) & 0xFF
-        var genSlot: Span<u64> = StackBuf.alloc_u64(2)
+        var genSlot: Span<u64> = Span<u64>(stack: 2)
         if UnsafeRawBuffer.call4(dlsym(lib, "LLVMOrcCreateDynamicLibrarySearchGeneratorForProcess"), UnsafeRawBuffer.pointerToU64(genSlot.ptr), gp, 0, 0) == 0 {
             let _ag: u64 = UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcJITDylibAddGenerator"), jd, genSlot[0])
         }
-        var mainAddr: Span<u64> = StackBuf.alloc_u64(2)
+        var mainAddr: Span<u64> = Span<u64>(stack: 2)
         if UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITLookup"), jit, UnsafeRawBuffer.pointerToU64(mainAddr.ptr), UnsafeRawBuffer.pointerToU64(entryName)) != 0 {
             PureFS.printStr("al-pure-jit: Lookup failed for ")
             PureFS.printStr(entryName)
@@ -296,7 +296,7 @@ pub struct PureLlvm {
     /// Links `objCount` native ARM64 Mach-O `.o` paths (`objPtrs[0..objCount]`) into `outExe` via raw `/usr/bin/ld`.
     pub fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
         let sdk: Str = PureLlvm.findMacOSSdk()
-        var args: Span<u64> = StackBuf.alloc_u64(32)
+        var args: Span<u64> = Span<u64>(stack: 32)
         args[0] = UnsafeRawBuffer.pointerToU64("/usr/bin/ld")
         args[1] = UnsafeRawBuffer.pointerToU64("-arch")
         args[2] = UnsafeRawBuffer.pointerToU64("arm64")
@@ -312,10 +312,10 @@ pub struct PureLlvm {
         let lim: usize = objCount < 16 ? objCount : 16
         for i in 0..lim { args[12 +% i] = objPtrs[i] }
         args[12 +% lim] = 0
-        var emptyEnv: Span<u64> = StackBuf.alloc_u64(2)
+        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
         emptyEnv[0] = 0
-        var pidBuf: Span<u32> = StackBuf.alloc_u32(2)
-        var statusBuf: Span<u32> = StackBuf.alloc_u32(2)
+        var pidBuf: Span<u32> = Span<u32>(stack: 2)
+        var statusBuf: Span<u32> = Span<u32>(stack: 2)
         let nullPtr: Str = UnsafeRawBuffer.u64ToPointer(0)
         if posix_spawn(pidBuf.ptr, "/usr/bin/ld", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
             PureFS.printStr("al-pure-ld: posix_spawn failed\n")
@@ -330,7 +330,7 @@ pub struct PureLlvm {
         var p: usize = 0
         for i in 0..n {
             if p +% 4 < objBuf.count {
-                objBuf[p] = UnsafeRawBuffer.str_byte(outPath, at: i as u64)
+                objBuf[p] = UnsafeRawBuffer.stringByte(outPath, at: i as u64)
                 p = p +% 1
             }
         }
@@ -354,7 +354,7 @@ pub struct PureLlvm {
         }
         PureLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)
         let ctx: u64 = UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate"))
-        var cfg: Span<u32> = StackBuf.alloc_u32(8)
+        var cfg: Span<u32> = Span<u32>(stack: 8)
         cfg[0] = fileCount as u32
         cfg[1] = 0
         cfg[2] = fileCount as u32
@@ -371,7 +371,7 @@ pub struct PureLlvm {
         if kind == 2 || kind == 3 {
             return PureLlvm.runModOrcJit(lib, ctx: ctx, modVal: modVal, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
         }
-        var objBuf: Span<u8> = StackBuf.alloc(512)
+        var objBuf: Span<u8> = Span<u8>(stack: 512)
         var targetObj: Str = outPath
         if kind == 1 {
             PureLlvm.writeTempObjPath(outPath, mut objBuf)
@@ -381,7 +381,7 @@ pub struct PureLlvm {
         let _dmd: u64 = UnsafeRawBuffer.call1(dlsym(lib, "LLVMDisposeModule"), modVal)
         let _dctx: u64 = UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx)
         if orc != 0 || kind == 0 { return orc }
-        var objPtrs: Span<u64> = StackBuf.alloc_u64(2)
+        var objPtrs: Span<u64> = Span<u64>(stack: 2)
         objPtrs[0] = UnsafeRawBuffer.pointerToU64(targetObj)
         let lrc: i32 = PureLlvm.linkMachOMulti(objPtrs, objCount: 1, outPath)
         let _u: i32 = unlink(targetObj)

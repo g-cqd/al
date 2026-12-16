@@ -91,7 +91,7 @@ pub struct RupChecker {
         requires tLength.count >= 1 && cnfLength <= 1_000_000_000
         ensures  result <= 1
     } {
-        var nextPosition: Span<u32> = StackBuf.alloc_u32(2)
+        var nextPosition: Span<u32> = Span<u32>(stack: 2)
         var changed: bool = true
         for _pass in 0..4096 {
             if !changed { break }
@@ -211,10 +211,10 @@ pub struct RupChecker {
         effects no_alloc, no_recursion
         requires origLength <= 1_000_000_000 && proofLength <= 1_000_000_000 && cnf.count <= 1_000_000_000
     } {
-        var assign: Span<u8> = StackBuf.alloc(512)
-        var trail: Span<u32> = StackBuf.alloc_u32(512)
-        var tLength: Span<u32> = StackBuf.alloc_u32(2)
-        var stepResult: Span<u32> = StackBuf.alloc_u32(2)
+        var assign: Span<u8> = Span<u8>(stack: 512)
+        var trail: Span<u32> = Span<u32>(stack: 512)
+        var tLength: Span<u32> = Span<u32>(stack: 2)
+        var stepResult: Span<u32> = Span<u32>(stack: 2)
         tLength[0] = 0
         if numberVariables >= 512 { return false }
         var currentCNFLength: usize = origLength

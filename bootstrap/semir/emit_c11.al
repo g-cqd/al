@@ -40,7 +40,7 @@ pub struct SemC11Emit {
             SemC11Emit.putWord(mut out, mut cur, 48, len: 1)
             return
         }
-        var digits: Span<u8> = StackBuf.alloc(12)
+        var digits: Span<u8> = Span<u8>(stack: 12)
         var n: u32 = val
         var cnt: usize = 0
         for n > 0 && cnt < 10 limit 10 invariant cnt <= 10 {

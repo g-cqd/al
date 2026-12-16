@@ -285,15 +285,15 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var predecessorColumns: Span<u32> = [0, 0, 1, 2]
     var rpoOrder: Span<u32> = [0, 1, 2, 3]
     var rpoPositions: Span<u32> = [0, 1, 2, 3]
-    var idom: Span<u32> = StackBuf.alloc_u32(4)
+    var idom: Span<u32> = Span<u32>(stack: 4)
     let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, mut idom)
     let dominatorsValid: bool = idom[0] == 0 && idom[1] == 0 && idom[2] == 0 && idom[3] == 0
 
     // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead!
     var useMasks: Span<u64> = [0, 1, 0, 0]
     var definitionMasks: Span<u64> = [3, 0, 0, 0]
-    var lin: Span<u64> = StackBuf.alloc_u64(4)
-    var lout: Span<u64> = StackBuf.alloc_u64(4)
+    var lin: Span<u64> = Span<u64>(stack: 4)
+    var lout: Span<u64> = Span<u64>(stack: 4)
     let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, mut lin, mut lout)
     let livenessValid: bool = lout[0] == 1 && lin[1] == 1 && lout[1] == 0
 
@@ -302,8 +302,8 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var generateMasks: Span<u64> = [3, 0, 0, 0]
     var killMasks: Span<u64> = [0, 3, 1, 0]
     var exits: Span<u8> = [0, 0, 0, 1]
-    var hin: Span<u64> = StackBuf.alloc_u64(4)
-    var hout: Span<u64> = StackBuf.alloc_u64(4)
+    var hin: Span<u64> = Span<u64>(stack: 4)
+    var hout: Span<u64> = Span<u64>(stack: 4)
     let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, mut hin, mut hout)
     dominatorsValid && livenessValid && leaked == 2
 }

@@ -140,12 +140,12 @@ pub struct RupIntervalCert {
     /// that EVERY integer `x` in `[xLo, xHi]` satisfies `x op c` (`op`: 45 `<`, 50 `<=`, 46 `>`, 51 `>=`, 48 `==`, 49 `!=`).
     pub fun certifyBound(op: u32, xLo: i64, xHi: i64, c: i64) -> bool {
         if xLo > xHi { return false }
-        var ranks: Span<u32> = StackBuf.alloc_u32(4)
+        var ranks: Span<u32> = Span<u32>(stack: 4)
         RupIntervalCert.mapRanks(xLo: xLo, xHi: xHi, c: c, mut ranks)
-        var cnf: Span<u32> = StackBuf.alloc_u32(192)
-        var n: Span<u32> = StackBuf.alloc_u32(2)
-        var proof: Span<u32> = StackBuf.alloc_u32(192)
-        var pLen: Span<u32> = StackBuf.alloc_u32(2)
+        var cnf: Span<u32> = Span<u32>(stack: 192)
+        var n: Span<u32> = Span<u32>(stack: 2)
+        var proof: Span<u32> = Span<u32>(stack: 192)
+        var pLen: Span<u32> = Span<u32>(stack: 2)
         RupIntervalCert.buildAndSolve(op: op, rLo: ranks[0], rHi: ranks[1], rC: ranks[2], mut cnf, mut n, mut proof, mut pLen)
     }
 }

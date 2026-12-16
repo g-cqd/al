@@ -314,9 +314,9 @@ pub struct FormatSemi {
         requires state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
         ensures  result <= 500_000_000
     } {
-        var stLo: Span<usize> = StackBuf.alloc_u64(32)
-        var stHi: Span<usize> = StackBuf.alloc_u64(32)
-        var stFl: Span<usize> = StackBuf.alloc_u64(32)
+        var stLo: Span<usize> = Span<u64>(stack: 32)
+        var stHi: Span<usize> = Span<u64>(stack: 32)
+        var stFl: Span<usize> = Span<u64>(stack: 32)
         var pair: Span<usize> = [0, 0]
         var sp: usize = FormatSemi.pushItem(mut stLo, mut stHi, mut stFl, at: 0, lo: tLo, hi: rawCodeHi, fl: cmtAt < tHi ? 4 : 0)
         var pos: usize = startPos

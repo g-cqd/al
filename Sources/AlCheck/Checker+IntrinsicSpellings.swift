@@ -98,14 +98,12 @@ extension Checker {
         return "'span.deallocate()'"
     }
 
-    /// Maps source spellings to internal intrinsic names and reports obsolete spellings. The pure-al bootstrap
-    /// compiler (modules `bootstrap.*`) is exempt from the report until its own front end accepts the current
-    /// spellings: it must be able to compile itself.
+    /// Maps source spellings to internal intrinsic names and reports obsolete spellings across all modules
+    /// (including `bootstrap.*`, which now uses modern spellings end-to-end).
     static func canonicalizeIntrinsicSpellings(_ module: ModuleFile, diagnostics: inout [CheckDiagnostic]) -> ModuleFile
     {
         let found = SpellingDiagnostics()
         // Only the module being compiled is reported (imported modules are reported when they are compiled).
-        let isBootstrap = module.name.first == "bootstrap" || module.name.prefix(2) == ["al", "bootstrap"]
         let localStart = min(module.localDeclStartIndex, module.declarations.count)
         func obsolete(_ written: String, _ replacement: String) {
             guard found.reports else { return }
@@ -145,7 +143,7 @@ extension Checker {
         // Declaration by declaration, so each report names the function it is in.
         let declarations = module.declarations.enumerated()
             .map { index, decl -> Decl in
-                found.reports = !isBootstrap && index >= localStart
+                found.reports = index >= localStart
                 return rewriteDeclaration(decl, with: rewriter, found: found)
             }
         diagnostics += found.messages.map {

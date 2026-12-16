@@ -226,8 +226,8 @@ pub struct AstArena {
 }
 
 test "AstArena packs headers, allocates stride-4 nodes & matches ASCII words" {
-    var ast: Span<u32> = StackBuf.alloc_u32(64)
-    var st: Span<u32> = StackBuf.alloc_u32(8)
+    var ast: Span<u32> = Span<u32>(stack: 64)
+    var st: Span<u32> = Span<u32>(stack: 8)
     AstArena.initializeState(mut st)
     let id1: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 7, tok: 3, a: 10, b: 20)
     let id2: u32 = AstArena.alloc(mut ast, mut st, kind: AstKind.binary(), aux: 52, tok: 4, a: id1, b: 99)

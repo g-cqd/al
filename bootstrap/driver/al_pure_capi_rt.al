@@ -161,7 +161,7 @@ pub struct PureCapiRt {
         ct[4] = PureCapiRt.c1(api[18], ctx)
         ct[5] = PureCapiRt.c1(api[19], ctx)
         ct[6] = PureCapiRt.c2(api[20], ctx, 0)
-        var f2: Span<u64> = StackBuf.alloc_u64(2)
+        var f2: Span<u64> = Span<u64>(stack: 2)
         let sp: u64 = PureCapiRt.c2(api[21], ctx, UnsafeRawBuffer.pointerToU64("al_span"))
         f2[0] = ct[6]
         f2[1] = ct[5]
@@ -212,21 +212,26 @@ pub struct PureCapiRt {
 
     private fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
-        var idxA: Span<u64> = StackBuf.alloc_u64(2)
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var idxA: Span<u64> = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[5]
-        let lu: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__load_u64", fty: PureCapiRt.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
-        idxA[0] = PureCapiRt.c2(api[5], lu, 1)
-        let lep: u64 = PureCapiRt.c6(api[50], ct[19], ct[5], PureCapiRt.c2(api[5], lu, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
-        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[5], lep, empty))
+        for k in 0..3 {
+            let elemTy: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
+            let lNm: Str = k == 0 ? "UnsafeRawBuffer__load_u8" : (k == 1 ? "UnsafeRawBuffer__load_u32" : "UnsafeRawBuffer__load_u64")
+            let sNm: Str = k == 0 ? "UnsafeRawBuffer__store_u8" : (k == 1 ? "UnsafeRawBuffer__store_u32" : "UnsafeRawBuffer__store_u64")
+            let lf: u64 = PureCapiRt.defineInternalFn(api, ct, lNm, fty: PureCapiRt.c4(api[13], elemTy, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+            idxA[0] = PureCapiRt.c2(api[5], lf, 1)
+            let lep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], lf, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
+            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], elemTy, lep, empty))
 
-        ps[2] = ct[5]
-        let su: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__store_u64", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
-        idxA[0] = PureCapiRt.c2(api[5], su, 1)
-        let sep: u64 = PureCapiRt.c6(api[50], ct[19], ct[5], PureCapiRt.c2(api[5], su, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
-        let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], su, 2), sep)
-        let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+            ps[2] = elemTy
+            let sf: u64 = PureCapiRt.defineInternalFn(api, ct, sNm, fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+            idxA[0] = PureCapiRt.c2(api[5], sf, 1)
+            let sep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], sf, 0), UnsafeRawBuffer.pointerToU64(idxA.ptr), 1, empty)
+            let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], sf, 2), sep)
+            let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+        }
 
         let msTy: u64 = PureCapiRt.c4(api[13], ct[7], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
         for k in 0..3 {
@@ -239,8 +244,8 @@ pub struct PureCapiRt {
 
     private fun initRawBufCore(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
-        var idxA: Span<u64> = StackBuf.alloc_u64(2)
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var idxA: Span<u64> = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[5]
         for k in 0..2 {
@@ -276,8 +281,8 @@ pub struct PureCapiRt {
 
     private fun initHeapMmap(_ api: Span<u64>, _ ct: Span<u64>, haTy: u64, trapTy: u64, trapFn: u64) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(8)
-        var ca: Span<u64> = StackBuf.alloc_u64(8)
+        var ps: Span<u64> = Span<u64>(stack: 8)
+        var ca: Span<u64> = Span<u64>(stack: 8)
         ps[0] = ct[6]
         ps[1] = ct[5]
         ps[2] = ct[4]
@@ -326,8 +331,8 @@ pub struct PureCapiRt {
 
     private fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
-        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
         let trapTy: u64 = PureCapiRt.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.trap"), trapTy)
         let rbTrap: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__trap", fty: trapTy)
@@ -367,10 +372,10 @@ pub struct PureCapiRt {
 
     private fun initCallTrampolines(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
-        var wps: Span<u64> = StackBuf.alloc_u64(10)
-        var tps: Span<u64> = StackBuf.alloc_u64(10)
-        var cargs: Span<u64> = StackBuf.alloc_u64(10)
-        var nm: Span<u8> = StackBuf.alloc(24)
+        var wps: Span<u64> = Span<u64>(stack: 10)
+        var tps: Span<u64> = Span<u64>(stack: 10)
+        var cargs: Span<u64> = Span<u64>(stack: 10)
+        var nm: Span<u8> = Span<u8>(stack: 24)
         let _cp: usize = PureFS.copyStr("UnsafeRawBuffer__call0", mut nm, at: 0)
         for ar in 0..8 {
             nm[21] = (48 +% ar) as u8
@@ -390,8 +395,8 @@ pub struct PureCapiRt {
 
     private fun initConstantTimeSelects(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
-        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
         for k in 0..3 {
             let ty: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
             let wty: u64 = k == 2 ? ct[5] : ct[4]
@@ -424,8 +429,8 @@ pub struct PureCapiRt {
 
     private fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
-        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
         // ConstantTime__barrier(i32) -> i32 via opaque inline asm ("", "=r,0") on native targets
         ps[0] = ct[4]
         let bTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
@@ -494,8 +499,8 @@ pub struct PureCapiRt {
 
     private fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
-        var ca: Span<u64> = StackBuf.alloc_u64(4)
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
         let v16: u64 = ct[26]
         let trapTy: u64 = PureCapiRt.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = PureCapiRt.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64("llvm.trap"))
@@ -588,7 +593,7 @@ pub struct PureCapiRt {
         out[7] = 115
         out[8] = 116
         out[9] = 95
-        var rev: Span<u8> = StackBuf.alloc(16)
+        var rev: Span<u8> = Span<u8>(stack: 16)
         var v: u32 = testId
         var n: usize = 0
         if v == 0 {
@@ -609,7 +614,7 @@ pub struct PureCapiRt {
     pub fun emitTestMain(_ api: Span<u64>, _ ct: Span<u64>, totalTests: u32, _ entryName: Str) {
         if PureCapiRt.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(entryName)) != 0 { return }
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
-        var ps: Span<u64> = StackBuf.alloc_u64(4)
+        var ps: Span<u64> = Span<u64>(stack: 4)
         ps[0] = ct[6]
         let pfTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 1)
         let pfFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("printf"), pfTy)
@@ -619,7 +624,7 @@ pub struct PureCapiRt {
         let gf: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d\n", length: 16)
         let gs: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_ts", "al-pure-tests: %d/%d\n", length: 21)
         var pass: u64 = PureCapiRt.c3(api[24], ct[4], 0, 0)
-        var tname: Span<u8> = StackBuf.alloc(32)
+        var tname: Span<u8> = Span<u8>(stack: 32)
         for t in 0..(totalTests as usize) {
             PureCapiRt.formatTestName(testId: t as u32, mut tname)
             let tfn: u64 = PureCapiRt.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64(tname.ptr))

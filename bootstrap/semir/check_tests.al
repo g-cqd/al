@@ -12,9 +12,9 @@ pub fun testIfcChecker() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var words: Span<u64> = StackBuf.alloc_u64(32)
-    var cnt: Span<u32> = StackBuf.alloc_u32(2)
-    var diag: Span<u32> = StackBuf.alloc_u32(2)
+    var words: Span<u64> = Span<u64>(stack: 32)
+    var cnt: Span<u32> = Span<u32>(stack: 2)
+    var diag: Span<u32> = Span<u32>(stack: 2)
 
     // 1. Secret laundering via opRet into public return (retQual = 0) -> diagRetFlow (5)
     cnt[0] = 0
@@ -66,10 +66,10 @@ pub fun testLinearOwnership() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var words: Span<u64> = StackBuf.alloc_u64(32)
-    var cnt: Span<u32> = StackBuf.alloc_u32(2)
-    var st: Span<u8> = StackBuf.alloc(16)
-    var diag: Span<u32> = StackBuf.alloc_u32(2)
+    var words: Span<u64> = Span<u64>(stack: 32)
+    var cnt: Span<u32> = Span<u32>(stack: 2)
+    var st: Span<u8> = Span<u8>(stack: 16)
+    var diag: Span<u32> = Span<u32>(stack: 2)
 
     // 1. Use-after-move -> diagUseAfterMove (1)
     cnt[0] = 0
@@ -133,10 +133,10 @@ pub fun testLocalAndConcurrent() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var words: Span<u64> = StackBuf.alloc_u64(32)
-    var cnt: Span<u32> = StackBuf.alloc_u32(2)
-    var st: Span<u8> = StackBuf.alloc(16)
-    var diag: Span<u32> = StackBuf.alloc_u32(2)
+    var words: Span<u64> = Span<u64>(stack: 32)
+    var cnt: Span<u32> = Span<u32>(stack: 2)
+    var st: Span<u8> = Span<u8>(stack: 16)
+    var diag: Span<u32> = Span<u32>(stack: 2)
 
     // 1. Returning a `local` value -> diagLocalEscape (4)
     cnt[0] = 0
@@ -169,15 +169,15 @@ spec {
     effects no_alloc, no_recursion
 } {
     // 3-node call graph: 0 -> 1 -> 2
-    var rowPtr: Span<u32> = StackBuf.alloc_u32(4)
-    var colIdx: Span<u32> = StackBuf.alloc_u32(4)
-    var decl: Span<u64> = StackBuf.alloc_u64(4)
-    var direct: Span<u64> = StackBuf.alloc_u64(4)
-    var actual: Span<u64> = StackBuf.alloc_u64(4)
-    var indeg: Span<u32> = StackBuf.alloc_u32(4)
-    var visited: Span<u8> = StackBuf.alloc(4)
-    var topo: Span<u32> = StackBuf.alloc_u32(4)
-    var diag: Span<u32> = StackBuf.alloc_u32(2)
+    var rowPtr: Span<u32> = Span<u32>(stack: 4)
+    var colIdx: Span<u32> = Span<u32>(stack: 4)
+    var decl: Span<u64> = Span<u64>(stack: 4)
+    var direct: Span<u64> = Span<u64>(stack: 4)
+    var actual: Span<u64> = Span<u64>(stack: 4)
+    var indeg: Span<u32> = Span<u32>(stack: 4)
+    var visited: Span<u8> = Span<u8>(stack: 4)
+    var topo: Span<u32> = Span<u32>(stack: 4)
+    var diag: Span<u32> = Span<u32>(stack: 2)
 
     rowPtr[0] = 0
     rowPtr[1] = 1

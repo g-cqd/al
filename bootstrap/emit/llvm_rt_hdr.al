@@ -16,7 +16,7 @@ pub struct LlvmRtHeader {
         if cur.count == 0 { return }
         var p: usize = cur[0] as usize
         for i in 0..1024 {
-            let b: u8 = UnsafeRawBuffer.str_byte(s, at: i)
+            let b: u8 = UnsafeRawBuffer.stringByte(s, at: i)
             if b == 0 { break }
             if p < out.count {
                 out[p] = b
@@ -28,8 +28,8 @@ pub struct LlvmRtHeader {
 
     private fun emitCallTrampolines(mut out: Span<u8>, mut cur: Span<u32>) {
         LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__pointerToU64(ptr %p) {\nentry:\n  %v = ptrtoint ptr %p to i64\n  ret i64 %v\n}\ndefine internal ptr @UnsafeRawBuffer__u64ToPointer(i64 %v) {\nentry:\n  %p = inttoptr i64 %v to ptr\n  ret ptr %p\n}\n", mut out, mut cur)
-        LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__load_u64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load i64, ptr %e\n  ret i64 %v\n}\n", mut out, mut cur)
-        LlvmRtHeader.putS("define internal void @UnsafeRawBuffer__store_u64(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i8 @UnsafeRawBuffer__load_u8(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i8, ptr %p, i64 %i\n  %v = load i8, ptr %e\n  ret i8 %v\n}\ndefine internal i32 @UnsafeRawBuffer__load_u32(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i32, ptr %p, i64 %i\n  %v = load i32, ptr %e\n  ret i32 %v\n}\ndefine internal i64 @UnsafeRawBuffer__load_u64(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load i64, ptr %e\n  ret i64 %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal void @UnsafeRawBuffer__store_u8(ptr %p, i64 %i, i8 %v) {\nentry:\n  %e = getelementptr inbounds i8, ptr %p, i64 %i\n  store i8 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_u32(ptr %p, i64 %i, i32 %v) {\nentry:\n  %e = getelementptr inbounds i32, ptr %p, i64 %i\n  store i32 %v, ptr %e\n  ret void\n}\ndefine internal void @UnsafeRawBuffer__store_u64(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store i64 %v, ptr %e\n  ret void\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpan(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpanU32(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal %al_span @UnsafeRawBuffer__makeSpanU64(ptr %p, i64 %n) {\nentry:\n  %s0 = insertvalue %al_span undef, ptr %p, 0\n  %s1 = insertvalue %al_span %s0, i64 %n, 1\n  ret %al_span %s1\n}\n", mut out, mut cur)
