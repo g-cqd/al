@@ -340,7 +340,7 @@ pub struct PurePar {
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
         var bounds: Span<u32> = Span<u32>(stack: 16)
         PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, mut bounds)
-        let syms: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)), 32_768)
+        let syms: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)), 40_960)
         var apiH: Span<u64> = Span<u64>(stack: 2)
         var hcfg: Span<u32> = Span<u32>(stack: 8)
         if hasCache { PurePar.hashApiTable(syms, mut apiH) }

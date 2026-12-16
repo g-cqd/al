@@ -61,7 +61,7 @@ pub struct LlvmObjOps {
 
     /// Resolves the struct `owner_tok` for a parameter (`self`/`mut self` or user-struct / `mut` user-struct param).
     pub fun parameterOwnerToken(_ ast: Span<u32>, _ pn: u32, pty: LlvmTy, ownerToken: u32) -> u32 {
-        let paux: u32 = AstArena.nodeAux(ast, pn)
+        let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux >= 2 { return ownerToken }
         if pty.id == 13 || (paux == 1 && pty.id == 6) { return AstArena.nodeToken(ast, AstArena.nodeA(ast, pn)) }
         0xFFFF_FFFF

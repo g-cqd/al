@@ -23,7 +23,7 @@ pub struct C11AstEmit {
             if i > 0 { C11Buf.putW(mut out, mut cur, 0x202C, len: 2) }
             if pOffset +% i >= extra.count { continue }
             let pn: u32 = extra[pOffset +% i]
-            let paux: u32 = AstArena.nodeAux(ast, pn)
+            let paux: u32 = AstArena.nodeAux(ast, pn) & 3
             if paux >= 2 && ownerToken != 0xFFFF_FFFF {
                 C11Buf.putToken(src, tokens, ownerToken, mut out, mut cur)
                 C11Buf.putW(mut out, mut cur, 0x666C65732A20, len: 6) // " *self"

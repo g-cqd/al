@@ -80,7 +80,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (56/56 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (64/64 PASS!)] ==="
 for tf in \
   stdlib/core/ops.al \
   stdlib/core/units.al \
@@ -126,14 +126,22 @@ for tf in \
   stdlib/time/civil.al \
   stdlib/time/clock.al \
   stdlib/time/rfc3339.al \
+  stdlib/ui/animation.al \
+  stdlib/ui/concentric.al \
   stdlib/ui/float_math.al \
   stdlib/ui/font_gpos.al \
   stdlib/ui/geometry.al \
   stdlib/ui/glyph.al \
   stdlib/ui/input.al \
+  stdlib/ui/interaction.al \
   stdlib/ui/layout.al \
+  stdlib/ui/material.al \
   stdlib/ui/raster.al \
+  stdlib/ui/reactive.al \
   stdlib/ui/render.al \
+  stdlib/ui/sdf.al \
+  stdlib/ui/theme.al \
+  stdlib/ui/unicode_map.al \
   bootstrap/driver/al_pure_cache.al \
   bootstrap/verify/sat_rup.al \
   bootstrap/tests/sh17_structs_enums_throws.al \

@@ -30,9 +30,22 @@ pub struct AstModParser {
     private fun isOpenDelim(_ k: u8) -> bool { k == 35 || k == 37 || k == 33 }
     private fun isCloseDelim(_ k: u8) -> bool { k == 36 || k == 38 || k == 34 }
 
-    private fun skipDefaultValue(_ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
+    private fun recordDefaultLiteral(_ tokens: Span<u64>, firstIdx: u32, count: u32) -> u32 {
+        if count == 1 { return firstIdx +% 1 }
+        if count == 2 && (firstIdx as usize) < tokens.count && tokenKind(tokens[firstIdx as usize]) == 53 {
+            return (firstIdx +% 2) | 0x8000_0000
+        }
+        0
+    }
+
+    /// Captures a simple scalar (or negated scalar) default literal token index into `st[6]` (`0` if complex/non-literal)
+    /// while advancing past `= <defaultExpr>`. Returns `4` when a default value was present.
+    private fun parseDefaultValue(_ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
+        st[6] = 0
         if tokenKind(AstArena.cur(tokens, st)) != 47 { return 0 }
         let _eq: u32 = AstArena.bump(tokens, mut st)
+        let firstIdx: u32 = st[0]
+        var count: u32 = 0
         var depth: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
@@ -40,8 +53,17 @@ pub struct AstModParser {
             if AstModParser.isOpenDelim(k) { depth = depth +% 1 }
             else if AstModParser.isCloseDelim(k) && depth > 0 { depth = depth -% 1 }
             let _sk: u32 = AstArena.bump(tokens, mut st)
+            count = count +% 1
         }
+        st[6] = AstModParser.recordDefaultLiteral(tokens, firstIdx: firstIdx, count: count)
         4
+    }
+
+    private fun encodeDefaultAux(isMut: u32, defFlag: u32, rawEnc: u32, nameToken: u32) -> u32 {
+        let defNeg: u32 = (rawEnc & 0x8000_0000) != 0 ? 8 : 0
+        let tokP1: u32 = rawEnc & 0x7FFF_FFFF
+        let rel: u32 = (tokP1 > 0 && (tokP1 -% 1) > nameToken) ? ((tokP1 -% 1) -% nameToken) : 0
+        isMut | defFlag | defNeg | (rel < 4096 ? (rel << 4) : 0)
     }
 
     private fun parseOneParameter(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>) -> u32 {
@@ -63,8 +85,9 @@ pub struct AstModParser {
             let _pm: u32 = AstArena.bump(tokens, mut st)
         }
         let ty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
-        let defFlag: u32 = AstModParser.skipDefaultValue(tokens, mut st)
-        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: isMut | defFlag, tok: nameToken, a: ty, b: firstToken)
+        let defFlag: u32 = AstModParser.parseDefaultValue(tokens, mut st)
+        let packedAux: u32 = AstModParser.encodeDefaultAux(isMut: isMut, defFlag: defFlag, rawEnc: st[6], nameToken: nameToken)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: packedAux, tok: nameToken, a: ty, b: firstToken)
     }
 
     private fun parseParameters(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {

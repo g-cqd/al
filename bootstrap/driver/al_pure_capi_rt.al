@@ -112,14 +112,15 @@ pub struct PureCapiRt {
         api[88] = PureCapiRt.sym(lib, "LLVMBuildSIToFP")
         api[89] = PureCapiRt.sym(lib, "LLVMBuildUIToFP")
         api[90] = PureCapiRt.sym(lib, "LLVMConstInlineAsm")
-        api[91] = PureCapiRt.sym(lib, "LLVMSetThreadLocal")
+        api[91] = PureCapiRt.sym(lib, "LLVMBuildAtomicRMW")
+        api[92] = PureCapiRt.sym(lib, "LLVMSetOrdering")
     }
 
-    /// Loads all 92 LLVM C-API symbols from `lib` into `api[0..92]`. Returns `false` if any is missing.
+    /// Loads all 93 LLVM C-API symbols from `lib` into `api[0..93]`. Returns `false` if any is missing.
     pub fun loadApi(_ lib: Str, mut api: Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, mut api)
         PureCapiRt.loadPart2(lib, mut api)
-        for i in 0..92 { if api[i] == 0 { return false } }
+        for i in 0..93 { if api[i] == 0 { return false } }
         true
     }
 
@@ -330,22 +331,83 @@ pub struct PureCapiRt {
         }
     }
 
-    private fun initRawBufTls(_ api: Span<u64>, _ ct: Span<u64>) {
+    private fun makeInternalZeroGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ ty: u64, _ name: Str, align: u64) -> u64 {
+        let g: u64 = PureCapiRt.c3(api[27], ct[18], ty, UnsafeRawBuffer.pointerToU64(name))
+        let _gi: u64 = PureCapiRt.c2(api[28], g, PureCapiRt.c3(api[24], ty, 0, 0))
+        let _gl: u64 = PureCapiRt.c2(api[6], g, 8)
+        let _ga: u64 = PureCapiRt.c2(api[68], g, align)
+        g
+    }
+
+    private fun initTlsEnsureKey(_ api: Span<u64>, _ ct: Span<u64>, gKey: u64, gLock: u64, gReady: u64) -> u64 {
         let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        let b: u64 = ct[19]
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
-        // Real per-thread TLS (`thread_local` global via LLVMSetThreadLocal(gSlot, 1), RT-39 HIGH-3!)
-        let gSlot: u64 = PureCapiRt.c3(api[27], ct[18], ct[5], UnsafeRawBuffer.pointerToU64("__al_tls_slot"))
-        let _gi: u64 = PureCapiRt.c2(api[28], gSlot, PureCapiRt.c3(api[24], ct[5], 0, 0))
-        let _gl: u64 = PureCapiRt.c2(api[6], gSlot, 8)
-        let _gtl: u64 = PureCapiRt.c2(api[91], gSlot, 1)
-        let tgF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsGet", fty: PureCapiRt.c4(api[13], ct[5], 0, 0, 0))
-        let _rg: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], ct[5], gSlot, empty))
+        ps[0] = ct[6]
+        ps[1] = ct[6]
+        let pkcTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let pkcFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("pthread_key_create"), pkcTy)
+        let ekTy: u64 = PureCapiRt.c4(api[13], ct[5], 0, 0, 0)
+        let ekF: u64 = PureCapiRt.defineInternalFn(api, ct, "__al_tls_ensure_key", fty: ekTy)
+        let bbInit: u64 = PureCapiRt.c3(api[4], ct[17], ekF, UnsafeRawBuffer.pointerToU64("init"))
+        let bbCreate: u64 = PureCapiRt.c3(api[4], ct[17], ekF, UnsafeRawBuffer.pointerToU64("create"))
+        let bbSpin: u64 = PureCapiRt.c3(api[4], ct[17], ekF, UnsafeRawBuffer.pointerToU64("spin"))
+        let bbDone: u64 = PureCapiRt.c3(api[4], ct[17], ekF, UnsafeRawBuffer.pointerToU64("done"))
+        let c0: u64 = PureCapiRt.c3(api[24], ct[4], 0, 0)
+        let c1: u64 = PureCapiRt.c3(api[24], ct[4], 1, 0)
+        let ld0: u64 = PureCapiRt.c4(api[33], b, ct[4], gReady, empty)
+        let _a0: u64 = PureCapiRt.c2(api[68], ld0, 4)
+        let _o0: u64 = PureCapiRt.c2(api[92], ld0, 4)
+        let _br0: u64 = PureCapiRt.c4(api[54], b, PureCapiRt.c5(api[45], b, 33, ld0, c0, empty), bbDone, bbInit)
+        let _pi: u64 = PureCapiRt.c2(api[3], b, bbInit)
+        let prev: u64 = PureCapiRt.c6(api[91], b, 0, gLock, c1, 6, 0)
+        let _bri: u64 = PureCapiRt.c4(api[54], b, PureCapiRt.c5(api[45], b, 32, prev, c0, empty), bbCreate, bbSpin)
+        let _pc: u64 = PureCapiRt.c2(api[3], b, bbCreate)
+        ca[0] = gKey
+        ca[1] = PureCapiRt.c1(api[25], ct[6])
+        let _kc: u64 = PureCapiRt.c6(api[57], b, pkcTy, pkcFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, empty)
+        let st1: u64 = PureCapiRt.c3(api[34], b, c1, gReady)
+        let _as: u64 = PureCapiRt.c2(api[68], st1, 4)
+        let _os: u64 = PureCapiRt.c2(api[92], st1, 5)
+        let _brc: u64 = PureCapiRt.c2(api[53], b, bbDone)
+        let _ps: u64 = PureCapiRt.c2(api[3], b, bbSpin)
+        let ld1: u64 = PureCapiRt.c4(api[33], b, ct[4], gReady, empty)
+        let _a1: u64 = PureCapiRt.c2(api[68], ld1, 4)
+        let _o1: u64 = PureCapiRt.c2(api[92], ld1, 4)
+        let _brs: u64 = PureCapiRt.c4(api[54], b, PureCapiRt.c5(api[45], b, 33, ld1, c0, empty), bbDone, bbSpin)
+        let _pd: u64 = PureCapiRt.c2(api[3], b, bbDone)
+        let _rk: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[33], b, ct[5], gKey, empty))
+        ekF
+    }
+
+    private fun initRawBufTls(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = UnsafeRawBuffer.pointerToU64("")
+        let b: u64 = ct[19]
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
+        // Lock-free atomic-once pthread_key TLS (works in BOTH multi-threaded AOT AND macOS ORC LLJIT, RT-40!).
+        let gKey: u64 = PureCapiRt.makeInternalZeroGlobal(api, ct, ct[5], "__al_tls_key", align: 8)
+        let gLock: u64 = PureCapiRt.makeInternalZeroGlobal(api, ct, ct[4], "__al_tls_lock", align: 4)
+        let gReady: u64 = PureCapiRt.makeInternalZeroGlobal(api, ct, ct[4], "__al_tls_ready", align: 4)
+        let ekF: u64 = PureCapiRt.initTlsEnsureKey(api, ct, gKey: gKey, gLock: gLock, gReady: gReady)
+        let ekTy: u64 = PureCapiRt.c4(api[13], ct[5], 0, 0, 0)
         ps[0] = ct[5]
+        let pgsTy: u64 = PureCapiRt.c4(api[13], ct[6], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
+        let pgsFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("pthread_getspecific"), pgsTy)
+        ps[1] = ct[6]
+        let pssTy: u64 = PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let pssFn: u64 = PureCapiRt.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("pthread_setspecific"), pssTy)
+        let tgF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsGet", fty: ekTy)
+        ca[0] = PureCapiRt.c6(api[57], b, ekTy, ekF, 0, 0, empty)
+        let pv: u64 = PureCapiRt.c6(api[57], b, pgsTy, pgsFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, empty)
+        let _rg: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[48], b, pv, ct[5], empty))
         let tsF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__tlsSet", fty: PureCapiRt.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
-        let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], tsF, 0), gSlot)
-        let _rs: u64 = PureCapiRt.c1(api[56], ct[19])
-        let _keep: u64 = tgF ^ ca[0]
+        ca[0] = PureCapiRt.c6(api[57], b, ekTy, ekF, 0, 0, empty)
+        ca[1] = PureCapiRt.c4(api[49], b, PureCapiRt.c2(api[5], tsF, 0), ct[6], empty)
+        let _ss: u64 = PureCapiRt.c6(api[57], b, pssTy, pssFn, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, empty)
+        let _rs: u64 = PureCapiRt.c1(api[56], b)
+        let _keep: u64 = tgF
     }
 
     private fun initRawBufAllocAndStride(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
