@@ -15,7 +15,7 @@ struct RedTeamRemediationTests {
             mod probe.p21
             pub local struct View { pub var buf: Span<u8> }
             pub fun poison(mut out: View) {
-                var dead: Span<u8> = StackBuf.alloc(4)
+                var dead: Span<u8> = Span<u8>(stack: 4)
                 dead[0] = 77
                 out.buf = dead
             }
@@ -28,7 +28,7 @@ struct RedTeamRemediationTests {
             mod probe.p14b
             pub local struct View { pub var buf: Span<u64> }
             pub fun main() -> i32 {
-                var bytes: Span<u8> = StackBuf.alloc(4)
+                var bytes: Span<u8> = Span<u8>(stack: 4)
                 var v: View = View(buf: bytes)
                 v.buf[0] as i32
             }
@@ -125,7 +125,7 @@ struct RedTeamRemediationTests {
             mod probe.p30
             pub local struct View { pub var buf: Span<u8> }
             pub async fun race() -> u64 {
-                var arr: Span<u8> = StackBuf.alloc(4)
+                var arr: Span<u8> = Span<u8>(stack: 4)
                 let v: View = View(buf: arr)
                 async let a: u64 = v.buf[0] as u64
                 arr[0] = 99
@@ -143,7 +143,7 @@ struct RedTeamRemediationTests {
             pub fun apply(_ f: (u64) -> u64, _ x: u64) -> u64 { f(x) }
             pub fun badRet() -> u64 { return { x in x +% 1 } }
             pub fun badAll() -> u64 {
-                var buf: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = Span<u8>(stack: 4)
                 var o: Outer = Outer(inner: Inner(x: 1))
                 o.inner.x = buf
                 let f1: (u64) -> u64 = { x, y in x +% y }
@@ -290,7 +290,7 @@ struct RedTeamSecondOrderTests {
             pub local struct View { pub var buf: Span<u8> }
             pub fun growIt(mut s: String) { s.append(33) }
             pub fun poisonWhole(mut out: View) {
-                var dead: Span<u8> = StackBuf.alloc(4)
+                var dead: Span<u8> = Span<u8>(stack: 4)
                 out = View(buf: dead)
             }
             pub fun revalidateBypass() -> u8 {
@@ -375,8 +375,8 @@ struct RedTeamSecondOrderTests {
             use al.std.text.string
             pub local struct View { pub var buf: Span<u8> }
             pub fun main() -> i32 {
-                var big: Span<u8> = StackBuf.alloc(64)
-                var tiny: Span<u8> = StackBuf.alloc(4)
+                var big: Span<u8> = Span<u8>(stack: 64)
+                var tiny: Span<u8> = Span<u8>(stack: 4)
                 tiny[0] = 77
                 var v: View = View(buf: big)
                 v.buf = tiny
@@ -412,7 +412,7 @@ struct RedTeamSecondOrderTests {
             pub local struct TwoViews { pub let a: Span<u8>; pub let b: Span<u8> }
 
             pub fun poisonNested(mut out: OuterView) {
-                var dead: Span<u8> = StackBuf.alloc(4)
+                var dead: Span<u8> = Span<u8>(stack: 4)
                 out.inner = InnerView(buf: dead)
             }
             pub fun multiBorrowDrop() -> u8 {
@@ -430,7 +430,7 @@ struct RedTeamSecondOrderTests {
                 v[0]
             }
             pub fun memberAssignBorrowLeak() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
                 var v: InnerView = InnerView(buf: dummy)
                 var s: String = "0123456789ABCDEF"
                 let u: Span<u8> = s.utf8

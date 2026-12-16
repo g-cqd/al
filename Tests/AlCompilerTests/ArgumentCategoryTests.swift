@@ -72,7 +72,7 @@ struct ArgumentCategoryTests {
             pub fun b() -> u64 { takeSpan(Pair(a: 1, b: 2)) }
             pub fun c() -> u64 { takePair(5) }
             pub fun d() -> u64 {
-                var buf: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = Span<u8>(stack: 4)
                 let f: (u64) -> u64 = { x in x +% 1 }
                 f(buf)
             }

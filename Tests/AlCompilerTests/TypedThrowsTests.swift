@@ -25,12 +25,12 @@ struct TypedThrowsTests {
                 v +% 1
             }
             throws test "happy path skips defer(on_error) and returns unwrapped u32" {
-                var log: Span<u64> = StackBuf.alloc_u64(1); log[0] = 0
+                var log: Span<u64> = Span<u64>(stack: 1); log[0] = 0
                 let v: u32 = try wrapper(10, mut log)
                 v == 31 && log[0] == 2
             }
             test "do/catch catches typed ParseErr payload and fires both defer(on_error) and defer (12)" {
-                var log: Span<u64> = StackBuf.alloc_u64(1); log[0] = 0
+                var log: Span<u64> = Span<u64>(stack: 1); log[0] = 0
                 let caught: u32 = do {
                     let _v: u32 = try wrapper(250, mut log)
                     0

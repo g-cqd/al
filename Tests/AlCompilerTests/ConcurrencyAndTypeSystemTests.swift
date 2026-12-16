@@ -267,13 +267,13 @@ struct ConcurrencyAndTypeSystemTests {
 
             pub fun hammer_atomic(mut counter: Atomic<u64>, _ iters: u64) {
                 for _ in 0..iters {
-                    let _ = counter.fetch_add(1)
+                    let _ = counter.fetchAdd(1)
                 }
             }
 
             pub fun hammer_mutex(mut m: Mutex<u64>, _ iters: u64) {
                 for _ in 0..iters {
-                    let _ = m.with_lock { v in
+                    let _ = m.withLock { v in
                         v += 1
                         v
                     }
@@ -373,7 +373,7 @@ struct ConcurrencyAndTypeSystemTests {
                 var done: Atomic<u64> = Atomic<u64>(0)
                 TaskGroup<u64>.run(workers: 8) { wid in
                     let _ = CounterActor.step(wid as u32)
-                    let _ = done.fetch_add(1)
+                    let _ = done.fetchAdd(1)
                     let _ = sem.signal()
                 }
                 for _ in 0..8 {

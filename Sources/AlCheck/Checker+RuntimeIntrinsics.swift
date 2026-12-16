@@ -17,11 +17,34 @@ extension Checker {
         "TaskGroup": ["run"]
     ]
 
+    /// Prefix of the placeholder method name that stands for an obsolete spelling (`old:new` follows).
+    static let obsoleteMethodMarker = "__obsolete:"
+
+    /// Internal method names of the runtime types, with their source spellings.
+    private static let obsoleteRuntimeMethods: [String: [String: String]] = [
+        "Atomic": [
+            "fetch_add": "fetchAdd", "fetch_sub": "fetchSubtract", "compare_exchange": "compareExchange",
+            "load_seq_cst": "load(ordering: .sequentiallyConsistent)",
+            "store_seq_cst": "store(_:ordering: .sequentiallyConsistent)", "fence_seq_cst": "fence()"
+        ],
+        "Mutex": ["with_lock": "withLock"],
+        "Semaphore": ["try_wait": "tryWait"]
+    ]
+
+    /// Reports a call whose method name is the placeholder for an obsolete spelling. Returns whether it was one.
+    static func reportObsoleteMethod(_ method: String, ctx: inout FunctionContext) -> Bool {
+        guard method.hasPrefix(obsoleteMethodMarker) else { return false }
+        let parts = method.dropFirst(obsoleteMethodMarker.count).split(separator: ":", maxSplits: 1).map(String.init)
+        if parts.count == 2 { ctx.error("'\(parts[0])' is not a source spelling: write '\(parts[1])'") }
+        return true
+    }
+
     /// Returns the call's type when it is an atomic operation or an error was reported; `nil` to let the regular
     /// resolution continue (other runtime intrinsics, function-typed fields, synthesized members).
     static func checkUndeclaredMethodCall(owner: String, method: String, args: [CallArg], ctx: inout FunctionContext)
         -> AlType?
     {
+        if reportObsoleteMethod(method, ctx: &ctx) { return .void }
         guard let layout = ctx.structLayouts[owner], !method.hasPrefix("__al_") else { return nil }
         if layout.field(method) != nil || ctx.fnSigs["\(owner).__get_\(method)"] != nil { return nil }
         let base = unspecializedName(owner)
@@ -52,11 +75,20 @@ extension Checker {
         env: [String: AlType],
         ctx: SugarRewriteContext
     ) -> (Expr, [CallArg])? {
-        guard case .member(let receiver, let method) = callee,
-            case .structType(let owner)? = inferSugarType(receiver, env: env, ctx: ctx)?.unwrappedSecret
-        else { return nil }
+        guard case .member(let receiver, let method) = callee else { return nil }
+        let receiverType = inferSugarType(receiver, env: env, ctx: ctx)?.unwrappedSecret
+        // `span.deallocate()` releases a span obtained from `Span<T>.allocate(count:)`.
+        if case .span? = receiverType, method == "deallocate", args.isEmpty {
+            return (
+                .member(base: .ident("HeapBuf"), name: "free"), [CallArg(label: nil, mode: .borrow, value: receiver)]
+            )
+        }
+        guard case .structType(let owner)? = receiverType else { return nil }
         func renamed(_ name: String, _ newArgs: [CallArg]) -> (Expr, [CallArg]) {
             (.member(base: receiver, name: name), newArgs)
+        }
+        if let replacement = obsoleteRuntimeMethods[unspecializedName(owner)]?[method] {
+            return renamed("\(obsoleteMethodMarker)\(method):\(replacement)", args)
         }
         switch unspecializedName(owner) {
             case "Semaphore":

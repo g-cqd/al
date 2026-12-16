@@ -118,7 +118,7 @@ struct DiagnosticsAndDeadCodeTests {
 
     @Test("Checker diagnostics become findings with rule ids and positions")
     func checkerFindings() throws {
-        let src = "safe mod t\n\npub fun leaky() -> u8 {\n    var h: Span<u8> = HeapBuf.alloc(4)\n    0\n}\n"
+        let src = "safe mod t\n\npub fun leaky() -> u8 {\n    var h: Span<u8> = Span<u8>.allocate(count: 4)\n    0\n}\n"
         let checked = Checker.check(try Parser.parse(src))
         let findings = checked.findings(file: "t.al")
         #expect(findings.contains { $0.ruleID == "heap-ownership" && $0.line == 3 && $0.severity == .error })

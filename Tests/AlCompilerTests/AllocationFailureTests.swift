@@ -11,12 +11,12 @@ struct AllocationFailureTests {
     private static let heap = """
         mod probe.alloc
         pub fun heapWrite(_ n: usize, _ at: usize) -> u8 {
-            var buf: Span<u8> = HeapBuf.alloc(n)
+            var buf: Span<u8> = Span<u8>.allocate(count: n)
             if at < n {
                 buf[at] = 7
             }
             let r: u8 = at < n ? buf[at] : 0
-            HeapBuf.free(buf)
+            buf.deallocate()
             r
         }
         """
@@ -24,12 +24,11 @@ struct AllocationFailureTests {
     private static let mapped = """
         draft mod probe.mapped
         pub fun mapped(_ n: usize, _ at: usize) -> u64 {
-            var m: Span<u64> = HeapBuf.mmap_u64(n)
+            var m: Span<u64> = Span<u64>(mapped: n)
             if at < n {
                 m[at] = 9
             }
             let r: u64 = at < n ? m[at] : 0
-            HeapBuf.munmap_u64(m)
             r
         }
         """
@@ -85,7 +84,7 @@ struct AllocationFailureTests {
             spec {
                 ensures result == RESULT
             } {
-                var b: Span<i64> = StackBuf.alloc_i64(4)
+                var b: Span<i64> = Span<i64>(stack: 4)
                 b[1] = -5
                 b[1]
             }
@@ -98,13 +97,12 @@ struct AllocationFailureTests {
         let mappedIndex = """
             mod probe.mm
             pub fun mapped(_ at: usize) -> u64 {
-                var m: Span<u64> = HeapBuf.mmap_u64(64)
+                var m: Span<u64> = Span<u64>(mapped: 64)
                 if at < 64 {
                     m[at] = 9
                 }
                 let r: u64 = at < 64 ? m[at] : 0
-                HeapBuf.munmap_u64(m)
-                r
+                    r
             }
             """
         #expect(Verifier.verify(Checker.check(try Parser.parse(mappedIndex))).allProven)

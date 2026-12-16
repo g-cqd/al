@@ -15,8 +15,8 @@ extension AlMutationPlanner {
                 }
             case .switchExpr(let subject, let arms):
                 descendSwitch(subject, arms, path: path, into: &ctx)
-            case .call(.member(.ident(let owner), _), _, _) where owner == "StackBuf" || owner == "HeapBuf":
-                return  // buffer sizes: a larger one is almost always an equivalent mutant
+            case .call(.ident("Span"), _, _), .call(.member(.genericType("Span", _), "allocate"), _, _):
+                return  // span sizes: a larger one is almost always an equivalent mutant
             case .call(let callee, let generics, let args):
                 descendArgs(args, path: path, into: &ctx) { .call(callee: callee, genericArgs: generics, args: $0) }
             case .contextualInit(let args):

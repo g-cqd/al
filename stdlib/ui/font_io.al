@@ -84,15 +84,15 @@ pub struct BigEndian {
     /// Reads an unsigned byte at `offset` (returns `0` if out of range).
     pub fun readU8(_ buffer: u64, _ length: u64, _ offset: u64) -> u32
     spec { effects unsafe } {
-        offset >= length ? 0 : (UnsafeRawBuffer.load_u8(buffer, at: offset) as u32)
+        offset >= length ? 0 : (UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32)
     }
 
     /// Reads a big-endian `u16` at `offset` (returns `0` if out of range).
     pub fun readU16(_ buffer: u64, _ length: u64, _ offset: u64) -> u32
     spec { effects unsafe } {
         if !BigEndian.fits(offset, 2, length) { return 0 }
-        let hi: u32 = UnsafeRawBuffer.load_u8(buffer, at: offset) as u32
-        let lo: u32 = UnsafeRawBuffer.load_u8(buffer, at: offset + 1) as u32
+        let hi: u32 = UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32
+        let lo: u32 = UnsafeRawBuffer.load<u8>(buffer, at: offset + 1) as u32
         (hi << 8) | lo
     }
 

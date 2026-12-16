@@ -23,15 +23,14 @@ struct LinuxTargetTests {
             }
             pub fun exercise() -> u64 {
                 var m: Mutex<u64> = Mutex<u64>(10)
-                let v: u64 = m.with_lock { x in x +% 5 }
+                let v: u64 = m.withLock { x in x +% 5 }
                 var s: Semaphore = Semaphore.create(1)
-                let _ok: bool = s.try_wait()
+                let _ok: bool = s.tryWait()
                 let _sig: i64 = s.signal()
                 s.destroy()
-                var page: Span<u64> = HeapBuf.mmap_u64(8)
+                var page: Span<u64> = Span<u64>(mapped: 8)
                 page[0] = v
                 let out: u64 = page[0]
-                HeapBuf.munmap_u64(page)
                 out
             }
             """

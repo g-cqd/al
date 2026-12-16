@@ -41,22 +41,22 @@ struct RedTeamRound4Tests {
             mod probe.block_borrows
             pub local struct View { pub let s: Span<u8> }
             pub fun viaBlock() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = { let tmp: View = View(s: buf[0..4]); tmp }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun viaBranch() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
-                var d: Span<u8> = StackBuf.alloc(4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
+                var d: Span<u8> = Span<u8>(stack: 4)
                 let v: View = if true { let tmp: View = View(s: buf[0..4]); tmp } else { View(s: d) }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun readsBeforeFree() -> u64 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let n: u64 = { let tmp: Span<u8> = buf[0..4]; tmp[0] as u64 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 n
             }
             """
@@ -65,26 +65,26 @@ struct RedTeamRound4Tests {
         #expect(flagged == ["viaBlock", "viaBranch"], "got \(found)")
     }
 
-    @Test("Only the buffer methods the code generators lower are accepted")
+    @Test("The internal buffer namespaces are not source spellings, whatever the method")
     func bufferMethods() throws {
         let found = try checkErrors(
             """
             mod probe.buffer_methods
             pub fun grows() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 var b2: Span<u8> = HeapBuf.realloc(buf, 64)
-                HeapBuf.free(b2)
+                b2.deallocate()
                 0
             }
             pub fun typo() -> u8 {
-                var m: Span<u64> = HeapBuf.mmap_u64(8)
+                var m: Span<u64> = Span<u64>(mapped: 8)
                 HeapBuf.munmapU64(m)
                 0
             }
             """
         )
-        #expect(found.contains { $0.contains("'HeapBuf' has no method 'realloc'") }, "got \(found)")
-        #expect(found.contains { $0.contains("'HeapBuf' has no method 'munmapU64'") }, "got \(found)")
+        #expect(found.contains { $0.contains("'HeapBuf.realloc' is not a source spelling") }, "got \(found)")
+        #expect(found.contains { $0.contains("'HeapBuf.munmapU64' is not a source spelling") }, "got \(found)")
     }
 
     @Test("Named functions, structs and SIMD values must match the parameter's exact type")

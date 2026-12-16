@@ -85,13 +85,13 @@ extension AlBuiltinDocs {
             name: "Atomic",
             signature: "struct Atomic<T>",
             summary:
-                "Hardware atomic primitive (`load`, `store`, `fetch_add`, `fetch_sub`, `cmpxchg`) lowering to LLVM atomics → ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`)."
+                "Hardware atomic primitive (`load`, `store`, `fetchAdd`, `fetchSubtract`, `compareExchange`) lowering to LLVM atomics → ARM64 LSE (`LDAR`/`STLR`/`LDADDAL`/`CASAL`)."
         ),
         Entry(
             name: "Mutex",
             signature: "struct Mutex<T>",
             summary:
-                "Hardware mutual exclusion lock backed by Darwin `os_unfair_lock` with scoped `with_lock { val in ... }` closure access."
+                "Hardware mutual exclusion lock backed by Darwin `os_unfair_lock` with scoped `withLock { val in ... }` closure access."
         ),
         Entry(
             name: "Semaphore",
@@ -117,7 +117,7 @@ extension AlBuiltinDocs {
             name: "ConstantTime",
             signature: "struct ConstantTime",
             summary:
-                "Hardware timing-safety primitives: ARMv8.4 `PSTATE.DIT` (`begin_timing_safe` / `end_timing_safe`), non-eliminable volatile `wipe`, inline asm `barrier`, and `equal_bytes`."
+                "Hardware timing-safety primitives: ARMv8.4 `PSTATE.DIT` (`beginTimingSafe` / `endTimingSafe`), non-eliminable volatile `wipe`, inline asm `barrier`, and `equal_bytes`."
         ),
         Entry(
             name: "wipe",
@@ -223,13 +223,13 @@ extension AlBuiltinDocs {
             name: "ObjC",
             signature: "intrinsic struct ObjC",
             summary:
-                "Low-level Objective-C runtime C-ABI intrinsics (`metal_device`, `nsstring`, `msg0..3`, `void0/1/3`, `set_bytes_u32`, `dispatch_1d`, `dispatch_2d`, `load_u32`, `store_u32`). Prefer `al.std.gpu.device` wrappers in application code."
+                "Low-level Objective-C runtime C-ABI intrinsics (`metalDevice`, `nsstring`, `msg0..3`, `void0/1/3`, `setBytes`, `dispatch1D`, `dispatch2D`, `load<u32>`, `store<u32>`). Prefer `al.std.gpu.device` wrappers in application code."
         ),
         Entry(
             name: "BumpArena",
             signature: "struct BumpArena (use al.std.memory.arena)",
             summary:
-                "Cache-line-aligned region bump allocator paired with `defer { HeapBuf.munmap_u64(...) }` for `O(1)` bulk teardown."
+                "Cache-line-aligned region bump allocator over a `Span<u64>(mapped:)` region for `O(1)` bulk teardown."
         ),
         Entry(
             name: "VecU64",

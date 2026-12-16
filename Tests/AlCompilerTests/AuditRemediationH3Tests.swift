@@ -212,7 +212,7 @@ struct AuditRemediationH3Tests {
             try Parser.parse(
                 """
                 proven mod user.rawcheck
-                pub fun leak(_ n: u64) -> u64 spec { ensures result == result } { RawBuf.alloc(bytes: n) }
+                pub fun leak(_ n: u64) -> u64 spec { ensures result == result } { UnsafeRawBuffer.alloc(bytes: n) }
                 """
             )
         )

@@ -315,7 +315,7 @@ pub struct UISceneStore {
         let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
         var written: u32 = 0
         for pos in 0..256 {
-            let byte: u8 = UnsafeRawBuffer.str_byte(text, at: pos as u64)
+            let byte: u8 = UnsafeRawBuffer.stringByte(text, at: pos as u64)
             if byte == 0 { break }
             if tUsed + written < tCap {
                 UnsafeRawBuffer.store<u8>(tBuf, at: (tUsed + written) as u64, byte)

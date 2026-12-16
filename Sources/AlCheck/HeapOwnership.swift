@@ -108,7 +108,7 @@ struct HeapOwnership {
     }
 
     static func describe(_ family: Family) -> String {
-        family == .heap ? "HeapBuf.alloc / HeapBuf.free" : "HeapBuf.mmap_u64 / HeapBuf.munmap_u64"
+        family == .heap ? "Span<T>.allocate(count:) / deallocate()" : "Span<T>(mapped:), unmapped with its scope"
     }
 }
 
@@ -223,7 +223,9 @@ extension HeapOwnership {
             return true
         }
         if let alloc = Self.allocationFamily(expr) {
-            report("the buffer returned by HeapBuf allocation must be bound to a local variable so it can be freed")
+            report(
+                "a heap span from 'Span<T>.allocate(count:)' must be bound to a local variable so it can be deallocated"
+            )
             return alloc.args.allSatisfy { walkExpr($0.value) }
         }
         switch expr {
@@ -296,11 +298,11 @@ extension HeapOwnership {
 
     private mutating func releaseCall(_ family: Family, args: [CallArg]) {
         guard let first = args.first, let name = Self.rootName(first.value) else {
-            report("HeapBuf release expects the name of a buffer allocated in this function")
+            report("'deallocate()' expects the name of a span allocated in this function")
             return
         }
         guard isTracked(name), let info = owned[name] else {
-            report("'\(name)' was not allocated with HeapBuf in this function, so it cannot be released here")
+            report("'\(name)' was not allocated on the heap in this function, so it cannot be released here")
             return
         }
         if info.family != family {

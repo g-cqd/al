@@ -115,7 +115,7 @@ struct IntrinsicSpellingTests {
         let bad = """
             mod probe.narrow
             pub fun explicitNarrow(_ c: bool, _ b: u64) -> u32 {
-                ConstantTime.select_u32(c, 1, b)
+                ConstantTime.select<u32>(c, 1, b)
             }
             pub fun narrowSigned(_ c: bool, _ a: i32, _ b: u64) -> u64 {
                 ConstantTime.select(c, a, b)

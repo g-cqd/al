@@ -140,7 +140,7 @@ struct AuditRemediationTests {
         #expect(checked.diagnostics.contains { $0.message.contains("exclusivity violation") })
     }
 
-    @Test("H1 [M4]: RawBuf.elem_size<Big> uses exact ABI sizeof(Big) via LLVM GEP (no under-allocation)")
+    @Test("H1 [M4]: UnsafeRawBuffer.stride<Big> uses exact ABI sizeof(Big) via LLVM GEP (no under-allocation)")
     func rawBufElemSizeMatchesStructLayout() throws {
         guard InProcessLLVM.isAvailable else { return }
         let src = """
@@ -152,7 +152,7 @@ struct AuditRemediationTests {
                 var d: u64
             }
             pub fun main() -> i32 spec { effects unsafe } {
-                let sz: u64 = RawBuf.elem_size<Big>()
+                let sz: u64 = UnsafeRawBuffer.stride<Big>()
                 sz == 32 ? 0 : (sz as i32)
             }
             """

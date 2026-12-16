@@ -4,9 +4,8 @@ import AlParse
 import AlVerify
 import Testing
 
-/// `Span<T>(stack:)`, `(heap:)` and `(mapped:)` choose the storage explicitly, replacing the type-suffixed
-/// `StackBuf.alloc_u64` / `HeapBuf.alloc` / `HeapBuf.mmap_u64` calls; heap and mapped storage is released when the
-/// binding's scope ends, and every form keeps an exact length for the verifier.
+/// `Span<T>(stack:)`, `(heap:)` and `(mapped:)` choose the storage explicitly; heap and mapped storage is released
+/// when the binding's scope ends, and every form keeps an exact length for the verifier.
 @Suite("Span storage initializers", .serialized)
 struct SpanStorageInitializerTests {
     private static let source = """

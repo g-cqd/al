@@ -86,7 +86,7 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
 
     /// Exercises LIFO `defer` execution on both normal exit and early `return` with `Span<u64>(mmap:)`.
     pub fun runScopedBump(earlyExit: bool, mut trace: Span<u64>) -> u64 {
-        var backing = Span<u64>(mmap: 256)
+        var backing = Span<u64>(mapped: 256)
         defer {
             trace[0] = trace[0] *% 10 +% 2
         }

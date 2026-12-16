@@ -24,27 +24,27 @@ struct MemorySafetyTests {
     func heapOwnershipRejections() throws {
         let prelude =
             "fun apply(_ g: (u8) -> u8) -> u8 { g(1) }\n"
-            + "pub fun f(_ c: bool, _ n: usize, mut p: Span<u8>) -> u8 {\n var h: Span<u8> = HeapBuf.alloc(16)\n"
+            + "pub fun f(_ c: bool, _ n: usize, mut p: Span<u8>) -> u8 {\n var h: Span<u8> = Span<u8>.allocate(count: 16)\n"
         let cases: [(String, String)] = [
-            ("HeapBuf.free(h)\n h[0] }", "used after it is freed"),
-            ("HeapBuf.free(h)\n HeapBuf.free(h)\n 0 }", "freed twice"),
+            ("h.deallocate()\n h[0] }", "used after it is freed"),
+            ("h.deallocate()\n h.deallocate()\n 0 }", "freed twice"),
             ("0 }", "not freed when the function returns"),
-            ("if c { HeapBuf.free(h) }\n 0 }", "may not be freed when the function returns"),
-            ("if c { return 1 }\n HeapBuf.free(h)\n 0 }", "not freed when the function returns"),
-            ("HeapBuf.free(h)\n HeapBuf.free(p)\n 0 }", "'p' was not allocated with HeapBuf"),
-            ("let g: Span<u8> = h\n HeapBuf.free(h)\n g[0] }", "cannot be copied"),
-            ("for i in 0..n { HeapBuf.free(h) }\n 0 }", "cannot be freed inside a loop"),
-            ("defer { HeapBuf.free(h) }\n HeapBuf.free(h)\n 0 }", "freed twice"),
-            ("let k: u8 = apply({ x in h[0] })\n HeapBuf.free(h)\n k }", "cannot be captured by a closure")
+            ("if c { h.deallocate() }\n 0 }", "may not be freed when the function returns"),
+            ("if c { return 1 }\n h.deallocate()\n 0 }", "not freed when the function returns"),
+            ("h.deallocate()\n p.deallocate()\n 0 }", "'p' was not allocated on the heap"),
+            ("let g: Span<u8> = h\n h.deallocate()\n g[0] }", "cannot be copied"),
+            ("for i in 0..n { h.deallocate() }\n 0 }", "cannot be freed inside a loop"),
+            ("defer { h.deallocate() }\n h.deallocate()\n 0 }", "freed twice"),
+            ("let k: u8 = apply({ x in h[0] })\n h.deallocate()\n k }", "cannot be captured by a closure")
         ]
         for (tail, fragment) in cases {
             try expectRejected(prelude + " " + tail, containing: fragment)
         }
         try expectRejected(
-            "pub fun g() { var m: Span<u64> = HeapBuf.mmap_u64(8)\n HeapBuf.free(m) }",
+            "pub fun g() { var m: Span<u64> = Span<u64>(mapped: 8)\n m.deallocate() }",
             containing: "matching call"
         )
-        try expectRejected("pub fun g() -> usize { HeapBuf.alloc(16).count }", containing: "must be bound")
+        try expectRejected("pub fun g() -> usize { Span<u8>.allocate(count: 16).count }", containing: "must be bound")
     }
 
     @Test("Heap buffers: direct frees, defers, early-exit frees, loop-local buffers and mmap are accepted")
@@ -52,37 +52,36 @@ struct MemorySafetyTests {
         try expectAccepted(
             """
             pub fun direct() -> u8 {
-                var h: Span<u8> = HeapBuf.alloc(16)
+                var h: Span<u8> = Span<u8>.allocate(count: 16)
                 h[0] = 7
                 let v: u8 = h[0]
-                HeapBuf.free(h)
+                h.deallocate()
                 v
             }
             pub fun deferred(_ c: bool) -> u8 {
-                var h: Span<u8> = HeapBuf.alloc(16)
-                defer { HeapBuf.free(h) }
+                var h: Span<u8> = Span<u8>.allocate(count: 16)
+                defer { h.deallocate() }
                 if c { return 1 }
                 h[0]
             }
             pub fun early(_ c: bool) -> u8 {
-                var h: Span<u8> = HeapBuf.alloc(16)
+                var h: Span<u8> = Span<u8>.allocate(count: 16)
                 if c {
-                    HeapBuf.free(h)
+                    h.deallocate()
                     return 1
                 }
-                HeapBuf.free(h)
+                h.deallocate()
                 0
             }
             pub fun per_iteration(_ n: usize) {
                 for i in 0..n {
-                    var t: Span<u8> = HeapBuf.alloc(4)
-                    defer { HeapBuf.free(t) }
+                    var t: Span<u8> = Span<u8>.allocate(count: 4)
+                    defer { t.deallocate() }
                     t[0] = 1
                 }
             }
             pub fun mapped() {
-                var m: Span<u64> = HeapBuf.mmap_u64(8)
-                defer { HeapBuf.munmap_u64(m) }
+                var m: Span<u64> = Span<u64>(mapped: 8)
                 m[0] = 1
             }
             """
@@ -92,7 +91,7 @@ struct MemorySafetyTests {
     @Test("Spans cannot be returned or stored, including through generics and enum payloads")
     func spansDoNotEscape() throws {
         try expectRejected(
-            "pub fun dangling() -> Span<u8> { var b: Span<u8> = StackBuf.alloc(16)\n b }",
+            "pub fun dangling() -> Span<u8> { var b: Span<u8> = Span<u8>(stack: 16)\n b }",
             containing: "cannot return Span<u8>"
         )
         try expectRejected("struct Holder { let s: Span<u8> }", containing: "field 'Holder.s'")
@@ -161,13 +160,13 @@ struct MemorySafetyTests {
 
             fun area(w: u32) -> u32 { w }
             fun area(w: u32, h: u32) -> u32 {
-                var tmp: Span<u8> = HeapBuf.alloc(4)
+                var tmp: Span<u8> = Span<u8>.allocate(count: 4)
                 w * h
             }
 
             pub fun leaky(_ c: bool) -> u8 {
-                var h: Span<u8> = HeapBuf.alloc(16)
-                if c { HeapBuf.free(h) }
+                var h: Span<u8> = Span<u8>.allocate(count: 16)
+                if c { h.deallocate() }
                 0
             }
             """
@@ -183,28 +182,28 @@ struct MemorySafetyTests {
         let src = """
             mod probe.loop_free
             pub fun leave(_ n: usize) -> usize {
-                var b: Span<u8> = HeapBuf.alloc(8)
+                var b: Span<u8> = Span<u8>.allocate(count: 8)
                 for i in 0..n {
                     if i == 3 {
-                        HeapBuf.free(b)
+                        b.deallocate()
                         return i
                     }
                 }
-                HeapBuf.free(b)
+                b.deallocate()
                 0
             }
             pub fun again(_ n: usize) -> usize {
-                var b: Span<u8> = HeapBuf.alloc(8)
+                var b: Span<u8> = Span<u8>.allocate(count: 8)
                 for i in 0..n {
-                    if i == 3 { HeapBuf.free(b) }
+                    if i == 3 { b.deallocate() }
                 }
                 0
             }
             pub fun escape(_ n: usize) -> usize {
-                var b: Span<u8> = HeapBuf.alloc(8)
+                var b: Span<u8> = Span<u8>.allocate(count: 8)
                 for i in 0..n {
                     if i == 3 {
-                        HeapBuf.free(b)
+                        b.deallocate()
                         break
                     }
                 }
@@ -221,23 +220,23 @@ struct MemorySafetyTests {
         let src = """
             mod probe.slice_uaf
             pub fun bad() -> u64 {
-                var buf: Span<u64> = HeapBuf.alloc_u64(4)
+                var buf: Span<u64> = Span<u64>.allocate(count: 4)
                 let win = buf[0..2]
-                HeapBuf.free(buf)
+                buf.deallocate()
                 win[0]
             }
             pub fun fine() -> u64 {
-                var buf: Span<u64> = HeapBuf.alloc_u64(4)
+                var buf: Span<u64> = Span<u64>.allocate(count: 4)
                 buf[0] = 7
                 let win = buf[0..2]
                 let v: u64 = win[0]
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v
             }
             test "uaf in a test" {
-                var buf: Span<u64> = HeapBuf.alloc_u64(4)
+                var buf: Span<u64> = Span<u64>.allocate(count: 4)
                 let win = buf[1..4]
-                HeapBuf.free(buf)
+                buf.deallocate()
                 win[0] == 0
             }
             """
@@ -252,45 +251,45 @@ struct MemorySafetyTests {
             mod probe.borrows
             pub local struct View { pub let s: Span<u8> }
             pub fun viaStruct() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = View(s: buf[0..4])
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun viaTernary() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let alias: Span<u8> = true ? buf : buf
-                HeapBuf.free(buf)
+                buf.deallocate()
                 alias[0]
             }
             pub fun viaBlock() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let win: Span<u8> = { buf[0..4] }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 win[0]
             }
             pub fun viaBranchAssignment(_ c: bool) -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
                 var win: Span<u8> = dummy
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 if c { win = buf[0..4] } else { win = dummy }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 win[0]
             }
             pub fun shadowEnds() -> u64 {
                 var win: u64 = 42
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 if true {
                     let win: Span<u8> = buf[0..4]
                     let _x: u8 = win[0]
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 win
             }
             pub fun metadataIsNotABorrow() -> u64 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let n: usize = buf.count
-                HeapBuf.free(buf)
+                buf.deallocate()
                 n as u64
             }
             """
@@ -309,8 +308,8 @@ struct MemorySafetyTests {
             pub local struct View { pub var s: Span<u8> }
             fun run(_ f: (u64) -> u64) -> u64 { f(0) }
             pub fun viaClosureBorrow() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let w: Span<u8> = buf[0..4]
                 let v: View = {
                     var tmp: View = View(s: dummy)
@@ -320,7 +319,7 @@ struct MemorySafetyTests {
                     })
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             """
@@ -332,11 +331,11 @@ struct MemorySafetyTests {
         let shadowedSrc = """
             mod probe.closure_shadow
             pub fun shadowParam() -> u64 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let w: Span<u8> = buf[0..4]
                 let f: (u64) -> u64 = { w in w +% 1 }
                 let r: u64 = f(w[0] as u64)
-                HeapBuf.free(buf)
+                buf.deallocate()
                 r
             }
             """

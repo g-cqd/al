@@ -61,8 +61,8 @@ struct AlMutateFailClosedTests {
         let src = """
             safe mod p
             pub fun sum4() -> u32 {
-                var h: Span<u8> = HeapBuf.alloc(4)
-                defer { HeapBuf.free(h) }
+                var h: Span<u8> = Span<u8>.allocate(count: 4)
+                defer { h.deallocate() }
                 h[0] = 1
                 h[0] as u32
             }

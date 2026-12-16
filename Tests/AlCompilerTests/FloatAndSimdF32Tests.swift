@@ -42,8 +42,8 @@ struct FloatAndSimdF32Tests {
                 va.fma(vb, zero).reduce_add()
             }
             test "Simd4<f32> dot4 computes exact 1*2 + 2*3 + 3*4 + 4*5 = 40.0" {
-                var a: Span<f32> = StackBuf.alloc_f32(4)
-                var b: Span<f32> = StackBuf.alloc_f32(4)
+                var a: Span<f32> = Span<f32>(stack: 4)
+                var b: Span<f32> = Span<f32>(stack: 4)
                 a[0] = 1.0; a[1] = 2.0; a[2] = 3.0; a[3] = 4.0
                 b[0] = 2.0; b[1] = 3.0; b[2] = 4.0; b[3] = 5.0
                 dot4(a, b) == 40.0

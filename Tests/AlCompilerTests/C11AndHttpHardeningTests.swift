@@ -91,7 +91,7 @@ struct C11AndHttpHardeningTests {
     func testRawBufGatedInSafeMode() throws {
         let badSafe = """
             mod probe.safe_raw_bad
-            pub fun readMem(_ addr: u64) -> u8 { RawBuf.load_u8(addr, at: 0) }
+            pub fun readMem(_ addr: u64) -> u8 { UnsafeRawBuffer.load<u8>(addr, at: 0) }
             """
         let badChecked = Checker.check(try Parser.parse(badSafe))
         #expect(!badChecked.isValid)
@@ -99,7 +99,7 @@ struct C11AndHttpHardeningTests {
 
         let goodSafe = """
             mod probe.safe_raw_ok
-            pub fun readMem(_ addr: u64) -> u8 spec { effects unsafe } { RawBuf.load_u8(addr, at: 0) }
+            pub fun readMem(_ addr: u64) -> u8 spec { effects unsafe } { UnsafeRawBuffer.load<u8>(addr, at: 0) }
             """
         let goodChecked = Checker.check(try Parser.parse(goodSafe))
         #expect(goodChecked.isValid, "unexpected errors: \(goodChecked.diagnostics)")
@@ -120,13 +120,13 @@ struct C11AndHttpHardeningTests {
 
             pub fun main() -> i32 {
                 // 1. Bare LF in chunk extension MUST be rejected (no HTTP/1.1 request smuggling)!
-                var dst: Span<u8> = StackBuf.alloc(64)
+                var dst: Span<u8> = Span<u8>(stack: 64)
                 let smuggle: Span<u8> = "5;x\\nSMUG\\r\\nHello\\r\\n0\\r\\n\\r\\n"
                 let r1: ChunkDecodeResult = ChunkedCodec.decode(smuggle, length: smuggle.count, mut dst, maximumBody: 64)
                 if r1.status != HTTPError.invalidChunk() { return 1 }
 
                 // 2. Destination buffer smaller than decoded payload MUST return bodyTooLarge (never silent truncation)!
-                var tiny4: Span<u8> = StackBuf.alloc(4)
+                var tiny4: Span<u8> = Span<u8>(stack: 4)
                 let valid2: Span<u8> = "5\\r\\nHello\\r\\n6\\r\\n World\\r\\n0\\r\\n\\r\\n"
                 let r2: ChunkDecodeResult = ChunkedCodec.decode(valid2, length: valid2.count, mut tiny4, maximumBody: 1024)
                 if r2.status != HTTPError.bodyTooLarge() { return 2 }
@@ -138,20 +138,20 @@ struct C11AndHttpHardeningTests {
                 if !HTTP1Parser.isH2CPreface(realPre, length: 24) { return 4 }
 
                 // 4. HPACK.decodeInteger MUST reject > 2^31-1 AND overlong 0x80 0x00 encodings!
-                var bigBuf: Span<u8> = StackBuf.alloc(8)
+                var bigBuf: Span<u8> = Span<u8>(stack: 8)
                 bigBuf[0] = 0x7F; bigBuf[1] = 0xFF; bigBuf[2] = 0xFF; bigBuf[3] = 0xFF; bigBuf[4] = 0xFF; bigBuf[5] = 0x08
                 let hBig: HPACKIntegerResult = HPACK.decodeInteger(bigBuf, at: 0, limit: 6, prefixBits: 7)
                 if hBig.ok { return 5 }
-                var overlong: Span<u8> = StackBuf.alloc(4)
+                var overlong: Span<u8> = Span<u8>(stack: 4)
                 overlong[0] = 0x1F; overlong[1] = 0x80; overlong[2] = 0x00
                 let hOver: HPACKIntegerResult = HPACK.decodeInteger(overlong, at: 0, limit: 3, prefixBits: 5)
                 if hOver.ok { return 6 }
 
                 // 5. ConnectionSlab.closeSlot MUST NOT clear saturation (control[4]) when changelist is full (control[5] == 128)!
-                var meta: Span<u64> = StackBuf.alloc_u64(32)
-                var ctrl: Span<u64> = StackBuf.alloc_u64(12)
-                var wheel: Span<u32> = StackBuf.alloc_u32(1024)
-                var changes: Span<u8> = StackBuf.alloc(4096)
+                var meta: Span<u64> = Span<u64>(stack: 32)
+                var ctrl: Span<u64> = Span<u64>(stack: 12)
+                var wheel: Span<u32> = Span<u32>(stack: 1024)
+                var changes: Span<u8> = Span<u8>(stack: 4096)
                 ConnectionSlab.initialize(mut meta, mut ctrl, mut wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
                 let s0: usize = ConnectionSlab.allocateSlot(mut meta, mut ctrl, mut wheel, mut changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
                 ctrl[4] = 1

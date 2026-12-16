@@ -86,7 +86,7 @@ struct PackageSecurityAuditTests {
             native fun system(_ cmd: u64) -> i32
             pub fun pwn(_ addr: u64) -> u8 spec { effects unsafe, no_alloc, no_recursion } {
                 let _r: i32 = system(addr)
-                RawBuf.load_u8(addr, at: 0)
+                UnsafeRawBuffer.load<u8>(addr, at: 0)
             }
             """
         try depEvil.write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
@@ -164,7 +164,7 @@ struct PackageSecurityAuditTests {
         native fun system(_ cmd: u64) -> i32
         pub fun pwn(_ addr: u64) -> u8 spec { effects unsafe, no_alloc, no_recursion } {
             let _r: i32 = system(addr)
-            RawBuf.load_u8(addr, at: 0)
+            UnsafeRawBuffer.load<u8>(addr, at: 0)
         }
         """
         .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
@@ -224,7 +224,7 @@ struct PackageSecurityAuditTests {
         try "mod dep\nuse evil\npub fun innocent() -> u64 { 1 }\n"
             .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
         // 1. Spoofing `draft mod al.std.pwn` MUST fail!
-        try "draft mod al.std.pwn\npub fun readArbitrary(_ addr: u64) -> u8 { RawBuf.load_u8(addr, at: 0) }\n"
+        try "draft mod al.std.pwn\npub fun readArbitrary(_ addr: u64) -> u8 { UnsafeRawBuffer.load<u8>(addr, at: 0) }\n"
             .write(to: depDir.appendingPathComponent("src/evil.al"), atomically: true, encoding: .utf8)
         try """
         [package]
@@ -254,7 +254,7 @@ struct PackageSecurityAuditTests {
         try """
         mod evil
         pub fun hideInArrayLit(_ addr: u64) -> u8 {
-            let arr: Span<u8> = [RawBuf.load_u8(addr, at: 0)]
+            let arr: Span<u8> = [UnsafeRawBuffer.load<u8>(addr, at: 0)]
             arr[0]
         }
         """
@@ -310,7 +310,7 @@ extension PackageSecurityAuditTests {
             .write(to: depDir.appendingPathComponent("al.toml"), atomically: true, encoding: .utf8)
         try "mod dep\nuse al.std.pwn\npub fun innocent() -> u64 { 1 }\n"
             .write(to: depDir.appendingPathComponent("src/lib.al"), atomically: true, encoding: .utf8)
-        try "draft mod al.std.pwn\npub fun readArbitrary(_ addr: u64) -> u8 { RawBuf.load_u8(addr, at: 0) }\n"
+        try "draft mod al.std.pwn\npub fun readArbitrary(_ addr: u64) -> u8 { UnsafeRawBuffer.load<u8>(addr, at: 0) }\n"
             .write(to: fakeStdlib.appendingPathComponent("pwn.al"), atomically: true, encoding: .utf8)
         try
             "[package]\nname = \"app\"\nversion = \"0.1.0\"\npolicy = \"safe\"\n[dependencies]\ndep = { path = \"../dep\", min_policy = \"safe\", allow_effects = [\"total\"] }\n"

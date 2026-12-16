@@ -14,14 +14,14 @@ struct InstitutionalAssuranceTests {
         let src = """
             mod test.no_alloc
             pub fun helper_alloc(_ n: usize) -> usize {
-                var b: Span<u8> = HeapBuf.alloc(n)
-                defer { HeapBuf.free(b) }
+                var b: Span<u8> = Span<u8>.allocate(count: n)
+                defer { b.deallocate() }
                 b.count
             }
             pub fun bad_direct(_ n: usize) -> usize
             spec { effects no_alloc } {
-                var b: Span<u8> = HeapBuf.alloc(n)
-                defer { HeapBuf.free(b) }
+                var b: Span<u8> = Span<u8>.allocate(count: n)
+                defer { b.deallocate() }
                 b.count
             }
             pub fun bad_transitive(_ n: usize) -> usize
@@ -30,7 +30,7 @@ struct InstitutionalAssuranceTests {
             }
             pub fun good_stack(_ x: u64) -> u64
             spec { effects no_alloc } {
-                var s: Span<u8> = StackBuf.alloc(16)
+                var s: Span<u8> = Span<u8>(stack: 16)
                 (s.count as u64) +% x
             }
             """
@@ -166,7 +166,7 @@ struct InstitutionalAssuranceTests {
             mod test.exclusivity
             pub fun copy_into(_ src: Span<u8>, mut dst: Span<u8>) {}
             pub fun bad(_ n: usize) {
-                var buf: Span<u8> = StackBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>(stack: 16)
                 copy_into(buf, mut buf)
             }
             """
@@ -177,7 +177,7 @@ struct InstitutionalAssuranceTests {
             mod test.ct_select
             pub fun pick(_ flag: bool, _ a: u64, _ b: u64) -> u64
             spec { effects constant_time } {
-                ConstantTime.select_u64(flag, a, b)
+                ConstantTime.select(flag, a, b)
             }
             test "ConstantTime.select_u64 picks without branching" {
                 pick(true, 42, 99) == 42 && pick(false, 42, 99) == 99
@@ -227,7 +227,7 @@ struct InstitutionalAssuranceTests {
         // 2. Sealed module unconditionally forbids RawBuf/ObjC raw memory primitives
         let unguardedSealed = """
             sealed mod test.sealed_raw
-            pub fun bad_raw(_ n: u64) -> u64 spec { ensures result == result } { RawBuf.alloc(bytes: n) }
+            pub fun bad_raw(_ n: u64) -> u64 spec { ensures result == result } { UnsafeRawBuffer.alloc(bytes: n) }
             pub fun ok_pure(_ n: u64) -> u64 spec { ensures result == n } { n }
             """
         let sealedChecked = Checker.check(try Parser.parse(unguardedSealed))
@@ -398,7 +398,7 @@ struct InstitutionalAssuranceTests {
         let undeclSrc = """
             safe mod test.undeclared_generic
             pub fun bad(mut m: Mutex<u64>) -> u64 {
-                m.with_lock { v in v }
+                m.withLock { v in v }
             }
             """
         let undeclChecked = Checker.check(try Parser.parse(undeclSrc))

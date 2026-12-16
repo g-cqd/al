@@ -46,74 +46,42 @@ extension AlBuiltinDocs {
             summary: "UTF-8 NUL-terminated string literal view lowered to LLVM `private unnamed_addr constant`."
         ),
         Entry(
-            name: "StackBuf",
-            signature: "intrinsic struct StackBuf",
-            summary: "Fast stack-allocated scratch `Span` (`alloca`), zero heap overhead.",
-            example: "var tmp: Span<u8> = StackBuf.alloc(64)"
-        ),
-        Entry(
-            name: "alloc",
-            owner: "StackBuf",
-            signature: "StackBuf.alloc(_ count: usize) -> Span<u8>",
-            summary: "Allocates `count` stack bytes as `Span<u8>`.",
-            params: ["count: usize"]
-        ),
-        Entry(
-            name: "alloc_u64",
-            owner: "StackBuf",
-            signature: "StackBuf.alloc_u64(_ count: usize) -> Span<u64>",
-            summary: "Allocates `count` 64-bit words on the stack as `Span<u64>`.",
-            params: ["count: usize"]
-        ),
-        Entry(
-            name: "HeapBuf",
-            signature: "intrinsic struct HeapBuf",
+            name: "init(stack:)",
+            owner: "Span",
+            signature: "Span<T>(stack: count) -> Span<T>",
             summary:
-                "Direct heap (`calloc`/`free`) and page-aligned anonymous VM (`mmap`/`munmap` with volatile wipe) buffer allocator."
+                "A zeroed span of `count` elements in the stack frame. `count` is a constant; the frame limit is 64 KiB.",
+            example: "var tmp = Span<u8>(stack: 64)",
+            params: ["stack count: usize"]
         ),
         Entry(
-            name: "alloc",
-            owner: "HeapBuf",
-            signature: "HeapBuf.alloc(_ count: usize) -> Span<u8>",
-            summary: "Allocates zeroed heap bytes (`calloc`). Release with `HeapBuf.free(buf)`.",
+            name: "init(heap:)",
+            owner: "Span",
+            signature: "Span<T>(heap: count) -> Span<T>",
+            summary: "A zeroed heap span of `count` elements, released when its scope ends.",
+            params: ["heap count: usize"]
+        ),
+        Entry(
+            name: "init(mapped:)",
+            owner: "Span",
+            signature: "Span<T>(mapped: count) -> Span<T>",
+            summary:
+                "Page-aligned anonymous memory (`MAP_PRIVATE | MAP_ANON`) for arenas or cryptographic working sets. Wiped and unmapped when its scope ends.",
+            params: ["mapped count: usize"]
+        ),
+        Entry(
+            name: "allocate",
+            owner: "Span",
+            signature: "Span<T>.allocate(count: usize) -> Span<T>",
+            summary:
+                "A zeroed heap span the function releases itself with `deallocate()`; the checker rejects leaks, double frees and uses after the release.",
             params: ["count: usize"]
         ),
         Entry(
-            name: "alloc_u64",
-            owner: "HeapBuf",
-            signature: "HeapBuf.alloc_u64(_ count: usize) -> Span<u64>",
-            summary: "Allocates zeroed `u64` words on the heap. Release with `HeapBuf.free_u64(buf)`.",
-            params: ["count: usize"]
-        ),
-        Entry(
-            name: "free",
-            owner: "HeapBuf",
-            signature: "HeapBuf.free(_ buf: Span<u8>)",
-            summary: "Releases a `Span<u8>` allocated by `HeapBuf.alloc`.",
-            params: ["buf: Span<u8>"]
-        ),
-        Entry(
-            name: "free_u64",
-            owner: "HeapBuf",
-            signature: "HeapBuf.free_u64(_ buf: Span<u64>)",
-            summary: "Releases a `Span<u64>` allocated by `HeapBuf.alloc_u64`.",
-            params: ["buf: Span<u64>"]
-        ),
-        Entry(
-            name: "mmap_u64",
-            owner: "HeapBuf",
-            signature: "HeapBuf.mmap_u64(_ words: usize) -> Span<u64>",
-            summary:
-                "Maps page-aligned anonymous memory (`MAP_PRIVATE | MAP_ANON`) for arenas or cryptographic working sets.",
-            params: ["words: usize"]
-        ),
-        Entry(
-            name: "munmap_u64",
-            owner: "HeapBuf",
-            signature: "HeapBuf.munmap_u64(_ buf: Span<u64>)",
-            summary:
-                "Zeroes mapped pages with non-eliminable volatile `memset` and immediately returns pages to the OS via `munmap`.",
-            params: ["buf: Span<u64>"]
+            name: "deallocate",
+            owner: "Span",
+            signature: "span.deallocate()",
+            summary: "Releases a span obtained from `Span<T>.allocate(count:)` in the same function."
         )
     ]
 }

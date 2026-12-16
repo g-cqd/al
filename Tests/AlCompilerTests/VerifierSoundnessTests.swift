@@ -236,7 +236,7 @@ struct VerifierSoundnessTests {
                 effects no_alloc, no_recursion
                 ensures result == 99
             } {
-                var buf: Span<u32> = StackBuf.alloc_u32(8)
+                var buf: Span<u32> = Span<u32>(stack: 8)
                 let z0: u32 = buf[0]
                 buf[3] = 99
                 z0 + buf[3] + buf[7]

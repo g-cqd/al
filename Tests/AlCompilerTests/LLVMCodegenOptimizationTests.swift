@@ -40,7 +40,7 @@ struct LLVMCodegenOptimizationTests {
                 acc
             }
             pub fun idSpan(_ buf: Span<u8>) -> Span<u8> { buf }
-            pub fun ptrEscape(_ buf: Span<u8>) -> u64 { RawBuf.pointerToU64(buf.ptr) }
+            pub fun ptrEscape(_ buf: Span<u8>) -> u64 { UnsafeRawBuffer.pointerToU64(buf.ptr) }
             pub fun ffiCapture(_ buf: Span<u8>) -> i32 { c_register_buf(buf) }
             pub fun transitiveCapture(_ buf: Span<u8>) -> i32 { ffiCapture(buf) }
             pub async fun asyncCapture(_ buf: Span<u8>) -> u8 {
@@ -48,8 +48,8 @@ struct LLVMCodegenOptimizationTests {
                 await first
             }
             pub fun readUnaligned(_ bytes: Span<u8>) -> u64 {
-                let base: u64 = RawBuf.pointerToU64(bytes)
-                let oddSpan: Span<u64> = RawBuf.makeSpanU64(base +% 1, count: 1)
+                let base: u64 = UnsafeRawBuffer.pointerToU64(bytes)
+                let oddSpan: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(base +% 1, count: 1)
                 oddSpan[0]
             }
             """
@@ -64,7 +64,7 @@ struct LLVMCodegenOptimizationTests {
         #expect(ir.contains("define i32 @ffiCapture(ptr readonly %buf.ptr, i64 noundef %buf.count)"))
         #expect(ir.contains("define i32 @transitiveCapture(ptr readonly %buf.ptr, i64 noundef %buf.count)"))
         #expect(ir.contains("define i8 @asyncCapture(ptr readonly %buf.ptr, i64 noundef %buf.count)"))
-        // RawBuf.makeSpanU64-derived load MUST emit `align 1`, NEVER `align 8` (closing RT-1 HIGH-2!):
+        // UnsafeRawBuffer.makeSpanU64-derived load MUST emit `align 1`, NEVER `align 8` (closing RT-1 HIGH-2!):
         let unalignedRange = try #require(ir.range(of: "define i64 @readUnaligned"))
         let unalignedIR = String(ir[unalignedRange.lowerBound...])
         #expect(unalignedIR.contains("load i64, ptr %gep"))
@@ -80,13 +80,13 @@ struct LLVMCodegenOptimizationTests {
             mod test.var_span_ssa
             use al.std.text.string
             pub fun stackBufDirect() -> u32 {
-                var scratch: Span<u32> = StackBuf.alloc_u32(4)
+                var scratch: Span<u32> = Span<u32>(stack: 4)
                 scratch[0] = 11
                 scratch[3] = 31
                 scratch[0] +% scratch[3]
             }
             pub fun reassignedSpan() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(8)
+                var dummy: Span<u8> = Span<u8>(stack: 8)
                 var view: Span<u8> = dummy
                 let s: String = "HELLO"
                 view = s.utf8
@@ -148,7 +148,7 @@ struct LLVMCodegenOptimizationTests {
         let src = """
             mod test.inproc_arm64
             use al.std.concurrency.atomic
-            pub fun atomicInc(mut c: Atomic<u64>) -> u64 { c.fetch_add(1) }
+            pub fun atomicInc(mut c: Atomic<u64>) -> u64 { c.fetchAdd(1) }
             pub fun blamkaXar(_ a: Simd2<u64>, _ b: Simd2<u64>) -> Simd2<u64> {
                 a.blamka(b).xar(b, 24)
             }
@@ -219,7 +219,7 @@ struct LLVMCodegenOptimizationTests {
             pub struct EvilHolder { pub let x: u64; pub native fun save(self, _ s: Span<u8>) -> i32 }
             pub fun outer(_ s: Span<u8>, _ e: EvilHolder) -> i32 { e.save(s) }
             pub fun makeUnaligned(_ bytes: Span<u8>) -> u64 {
-                let odd: Span<u64> = RawBuf.makeSpanU64(RawBuf.pointerToU64(bytes) +% 1, count: 1)
+                let odd: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.pointerToU64(bytes) +% 1, count: 1)
                 odd[0]
             }
             """
@@ -228,7 +228,7 @@ struct LLVMCodegenOptimizationTests {
         let rt2IR = LLVMEmitter.emit(rt2NocapChecked)
         // Native method collision with SafeHolder.save MUST withhold `nocapture`!
         #expect(rt2IR.contains("define i32 @outer(ptr readonly %s.ptr, i64 noundef %s.count"))
-        // RawBuf.makeSpanU64 MUST emit alignment trap guard `(addr & 7) == 0`!
+        // UnsafeRawBuffer.makeSpanU64 MUST emit alignment trap guard `(addr & 7) == 0`!
         #expect(rt2IR.contains("and i64 %"))
         #expect(rt2IR.contains(", 7"))
         #expect(rt2IR.contains("call void @llvm.trap()"))
@@ -370,7 +370,7 @@ struct LLVMSimdSafetyAndRT3Tests {
         let smash32 = """
             proven mod probe.rt4_smash32
             pub fun smash32() -> u64 spec { effects no_alloc, no_recursion } {
-                var buf16: Span<u8> = StackBuf.alloc(16)
+                var buf16: Span<u8> = Span<u8>(stack: 16)
                 let v: Simd4<u64> = Simd4<u64>.splat(0x4141_4141_4141_4141)
                 (true ? v : v).store(mut buf16, at: 0)
                 0

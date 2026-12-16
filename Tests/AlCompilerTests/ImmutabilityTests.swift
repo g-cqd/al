@@ -25,7 +25,7 @@ struct ImmutabilityTests {
                 x
             }
             pub fun b() -> u8 {
-                let s: Span<u8> = StackBuf.alloc(2)
+                let s: Span<u8> = Span<u8>(stack: 2)
                 s[0] = 3
                 s[0]
             }

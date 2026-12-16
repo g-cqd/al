@@ -23,7 +23,7 @@ struct AlMutateLocationTests {
             }
             pub fun g(_ a: u64, _ b: u64) -> bool
             spec { ensures result == (a < b) } {
-                let s: Span<u8> = StackBuf.alloc(2)
+                let s: Span<u8> = Span<u8>(stack: 2)
                 a < b && s.count < 0x3
             }
             pub fun h(_ a: u64) -> u64 { a << 2 }

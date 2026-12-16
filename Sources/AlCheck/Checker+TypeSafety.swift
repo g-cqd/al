@@ -18,15 +18,15 @@ extension Checker {
         // `alloca` (stack exhaustion in a loop, and no code generator supports it).
         guard let count = evalConstInt(first) else {
             ctx.error(
-                "a stack buffer needs a constant element count ('Span<T>(stack: 64)', 'StackBuf.\(methodName)(64)'); use 'Span<T>(heap: n)' for a run-time count"
+                "a stack span needs a constant element count ('Span<T>(stack: 64)'); use 'Span<T>(heap: n)' for a run-time count"
             )
             return
         }
         if count < 0 {
-            ctx.error("StackBuf.\(methodName) count cannot be negative (\(count))")
+            ctx.error("a stack span's element count cannot be negative (\(count))")
         } else if count > maxStackBufBytes / stride {
             ctx.error(
-                "StackBuf.\(methodName)(\(count)) exceeds \(maxStackBufBytes)-byte stack frame limit (use HeapBuf or Span(heap: ...))"
+                "a stack span of \(count) elements exceeds the \(maxStackBufBytes)-byte stack frame limit (use 'Span<T>(heap: count)')"
             )
         }
     }

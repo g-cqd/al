@@ -19,7 +19,7 @@ struct WindowEvents {
     fun translate(event: u64, nsType: u64, scratch: u64, size: Size) -> UIEvent
     spec { effects unsafe } {
         if nsType == 1 || nsType == 2 || nsType == 5 || nsType == 6 {
-            ObjC.msg_point0(event, "locationInWindow", scratch)
+            ObjC.msgPoint0(event, "locationInWindow", scratch)
             let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
             let y: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
             let mapped: u32 = nsType == 1
@@ -33,10 +33,10 @@ struct WindowEvents {
             return UIEvent.keyDown(code, modifiers: mods)
         }
         if nsType == 22 {
-            ObjC.msg_point0(event, "locationInWindow", scratch)
+            ObjC.msgPoint0(event, "locationInWindow", scratch)
             let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
             let y: f32 = size.height - (UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32)
-            let rawY: f32 = ObjC.msg_f64_0(event, "scrollingDeltaY") as f32
+            let rawY: f32 = ObjC.msgFloat0(event, "scrollingDeltaY") as f32
             let precise: u32 = (ObjC.msg0(event, "hasPreciseScrollingDeltas") & 255) != 0 ? 1 : 0
             let phase: u32 = (ObjC.msg0(event, "phase") & 63) as u32
             let mPhase: u32 = (ObjC.msg0(event, "momentumPhase") & 63) as u32
@@ -60,8 +60,8 @@ struct WindowEvents {
         let lastHeight: f64 = UnsafeRawBuffer.load<f64>(scratch, at: 8)
         let lastScale: f64 = UnsafeRawBuffer.load<f64>(scratch, at: 9)
         if pixelWidth != lastWidth || pixelHeight != lastHeight || scale != lastScale {
-            ObjC.void_f64_1(metalLayer, "setContentsScale:", scale)
-            ObjC.void_f64_2(metalLayer, "setDrawableSize:", pixelWidth, pixelHeight)
+            ObjC.voidFloat1(metalLayer, "setContentsScale:", scale)
+            ObjC.voidFloat2(metalLayer, "setDrawableSize:", pixelWidth, pixelHeight)
             UnsafeRawBuffer.store<f64>(scratch, at: 7, pixelWidth)
             UnsafeRawBuffer.store<f64>(scratch, at: 8, pixelHeight)
             UnsafeRawBuffer.store<f64>(scratch, at: 9, scale)
@@ -71,7 +71,7 @@ struct WindowEvents {
     fun allocScratch(nsWindow: u64, width: f32, height: f32, scale: f64) -> u64
     spec { effects unsafe } {
         let scratch: u64 = allocateZeroed(128, stride: 1)
-        let resizeDel: u64 = ObjC.attach_resize_delegate(nsWindow)
+        let resizeDel: u64 = ObjC.attachResizeDelegate(nsWindow)
         UnsafeRawBuffer.store<f64>(scratch, at: 7, (width as f64) * scale)
         UnsafeRawBuffer.store<f64>(scratch, at: 8, (height as f64) * scale)
         UnsafeRawBuffer.store<f64>(scratch, at: 9, scale)
@@ -82,7 +82,7 @@ struct WindowEvents {
     spec { effects unsafe } {
         let bytes: u64 = (atlas.width as u64) * (atlas.height as u64)
         if bytes == 0 || bytes > 16_777_216 { return false }
-        let pool: u64 = ObjC.autorelease_push()
+        let pool: u64 = ObjC.autoreleasePush()
         let gpuBuf: u64 = ObjC.msg2(device, "newBufferWithLength:options:", bytes, 0)
         let tex: u64 = MetalUIRenderer.buildR8AtlasTexture(
             gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), width: atlas.width, height: atlas.height
@@ -90,7 +90,7 @@ struct WindowEvents {
         if gpuBuf == 0 || tex == 0 {
             if tex != 0 { ObjC.void0(tex, "release") }
             if gpuBuf != 0 { ObjC.void0(gpuBuf, "release") }
-            ObjC.autorelease_pop(pool)
+            ObjC.autoreleasePop(pool)
             return false
         }
         WindowEvents.releaseCustomAtlas(scratch)
@@ -98,7 +98,7 @@ struct WindowEvents {
         UnsafeRawBuffer.store<u64>(scratch, at: 13, tex)
         UnsafeRawBuffer.store<u64>(scratch, at: 14, atlas.headerAddress())
         UnsafeRawBuffer.store<u64>(scratch, at: 15, atlas.version())
-        ObjC.autorelease_pop(pool)
+        ObjC.autoreleasePop(pool)
         true
     }
 
@@ -129,10 +129,10 @@ pub linear struct NativeWindow {
         let clampedW: f32 = FloatMath.clamp(width, lower: 160.0, upper: 8192.0)
         let clampedH: f32 = FloatMath.clamp(height, lower: 120.0, upper: 8192.0)
         let cap: u32 = ((maxCommands > 0 && maxCommands <= 65_532 ? maxCommands : 2048) + 3) & 0xFFFF_FFFC
-        let pool: u64 = ObjC.autorelease_push()
-        let device: u64 = ObjC.metal_device()
+        let pool: u64 = ObjC.autoreleasePush()
+        let device: u64 = ObjC.metalDevice()
         if device == 0 {
-            ObjC.autorelease_pop(pool)
+            ObjC.autoreleasePop(pool)
             return NativeWindow.invalid()
         }
         let queue: u64 = ObjC.msg0(device, "newCommandQueue")
@@ -154,7 +154,7 @@ pub linear struct NativeWindow {
                 device: device, queue: queue, pipeline: pipeline,
                 atlasBuffer: atlasBuffer, atlasTexture: atlasTexture, commandBuffer: cmdGpu
             )
-            ObjC.autorelease_pop(pool)
+            ObjC.autoreleasePop(pool)
             return NativeWindow.invalid()
         }
         let _retainedLayer: u64 = ObjC.msg0(layer, "retain")
@@ -164,7 +164,7 @@ pub linear struct NativeWindow {
         )
         let mode: u64 = ObjC.msg0(ObjC.nsstring("kCFRunLoopDefaultMode"), "retain")
         let scratch: u64 = WindowEvents.allocScratch(nsWindow: nsWin, width: clampedW, height: clampedH, scale: scale)
-        ObjC.autorelease_pop(pool)
+        ObjC.autoreleasePop(pool)
         NativeWindow(
             app: app, nsWindow: nsWin, contentView: view, metalLayer: layer, device: device, queue: queue,
             pipeline: pipeline, atlasBuffer: atlasBuffer, atlasTexture: atlasTexture, commandGpuBuffer: cmdGpu,
@@ -214,15 +214,15 @@ pub linear struct NativeWindow {
     /// Updates the native window title bar text.
     pub fun setTitle(self, _ title: Str) {
         if !self.isValid() { return }
-        let pool: u64 = ObjC.autorelease_push()
+        let pool: u64 = ObjC.autoreleasePush()
         ObjC.void1(self.nsWindow, "setTitle:", ObjC.nsstring(title))
-        ObjC.autorelease_pop(pool)
+        ObjC.autoreleasePop(pool)
     }
 
     /// Current logical content size in points (tracks live window resize).
     pub fun contentSize(self) -> Size {
         if !self.isValid() || self.scratch == 0 { return Size(width: 0.0, height: 0.0) }
-        ObjC.msg_rect0(self.contentView, "bounds", self.scratch)
+        ObjC.msgRect0(self.contentView, "bounds", self.scratch)
         let width: f64 = UnsafeRawBuffer.load<f64>(self.scratch, at: 2)
         let height: f64 = UnsafeRawBuffer.load<f64>(self.scratch, at: 3)
         Size(width: width as f32, height: height as f32)
@@ -241,13 +241,13 @@ pub linear struct NativeWindow {
     /// pixel of live window resize drag (instantaneous 60–120 Hz Metal redraw with zero resize lag!).
     pub fun waitEventLive(self, timeoutSeconds: f64, _ onResize: () -> void) -> UIEvent {
         if !self.isValid() { return UIEvent.none() }
-        let pool: u64 = ObjC.autorelease_push()
+        let pool: u64 = ObjC.autoreleasePush()
         let finitePos: bool = (timeoutSeconds - timeoutSeconds) == 0.0 && timeoutSeconds > 0.0
         let safeTimeout: f64 = finitePos ? (timeoutSeconds > 60.0 ? 60.0 : timeoutSeconds) : 0.0
-        let untilDate: u64 = safeTimeout > 0.0 ? ObjC.msg_f64_1(ObjC.cls("NSDate"), "dateWithTimeIntervalSinceNow:", safeTimeout) : 0
+        let untilDate: u64 = safeTimeout > 0.0 ? ObjC.msgWithFloat1(ObjC.cls("NSDate"), "dateWithTimeIntervalSinceNow:", safeTimeout) : 0
         let event: u64 = ObjC.msg4(self.app, "nextEventMatchingMask:untilDate:inMode:dequeue:", 0xFFFF_FFFF_FFFF_FFFF, untilDate, self.runLoopMode, 1)
         if event == 0 {
-            ObjC.autorelease_pop(pool)
+            ObjC.autoreleasePop(pool)
             return self.isOpen()
             ? UIEvent.none()
             : UIEvent(kind: EventKind.windowClosed(), x: 0.0, y: 0.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
@@ -256,9 +256,9 @@ pub linear struct NativeWindow {
         let translated: UIEvent = WindowEvents.translate(
             event: event, nsType: nsType, scratch: self.scratch, size: self.contentSize()
         )
-        ObjC.send_event_with_resize(self.app, event, onResize)
+        ObjC.sendEventWithResize(self.app, event, onResize)
         ObjC.void0(self.app, "updateWindows")
-        ObjC.autorelease_pop(pool)
+        ObjC.autoreleasePop(pool)
         translated
     }
 
@@ -280,7 +280,7 @@ pub linear struct NativeWindow {
         synchronous: bool = false
     ) -> bool {
         if !self.isValid() || self.scratch == 0 { return false }
-        let pool: u64 = ObjC.autorelease_push()
+        let pool: u64 = ObjC.autoreleasePush()
         let size: Size = self.contentSize()
         let scale: f64 = MetalUIRenderer.clampedScale(nsWindow: self.nsWindow)
         let pixelWidth: f64 = (FloatMath.max(size.width, 1.0) as f64) * scale
@@ -298,7 +298,7 @@ pub linear struct NativeWindow {
         let enc: u64 = cmdBuf != 0 ? ObjC.msg1(cmdBuf, "renderCommandEncoderWithDescriptor:", pass) : 0
         if enc == 0 {
             if synchronous { ObjC.void1(self.metalLayer, "setPresentsWithTransaction:", 0) }
-            ObjC.autorelease_pop(pool)
+            ObjC.autoreleasePop(pool)
             return false
         }
         UnsafeRawBuffer.store<f32>(self.scratch, at: 8, pixelWidth as f32)
@@ -316,13 +316,13 @@ pub linear struct NativeWindow {
         MetalUIRenderer.commitDrawable(
             metalLayer: self.metalLayer, commandBuffer: cmdBuf, drawable: drawable, synchronous: synchronous
         )
-        ObjC.autorelease_pop(pool)
+        ObjC.autoreleasePop(pool)
         true
     }
 
     /// Consumes and releases the native window, Metal pipeline, textures, and scratch memory.
     pub fun close(move self) {
-        let pool: u64 = ObjC.autorelease_push()
+        let pool: u64 = ObjC.autoreleasePush()
         if self.nsWindow != 0 {
             ObjC.void1(self.nsWindow, "setDelegate:", 0)
             ObjC.void0(self.nsWindow, "close")
@@ -340,6 +340,6 @@ pub linear struct NativeWindow {
             WindowEvents.releaseCustomAtlas(self.scratch)
             UnsafeRawBuffer.free(self.scratch)
         }
-        ObjC.autorelease_pop(pool)
+        ObjC.autoreleasePop(pool)
     }
 }

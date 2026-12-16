@@ -27,8 +27,8 @@ struct RedTeamRound5Tests {
             pub fun id(_ s: Span<u8>) -> Span<u8> { s }
             pub fun sum(_ s: Span<u8>) -> u64 { s.count as u64 }
             pub fun elseClobber() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = if true {
                     let t: View = View(s: buf[0..4])
                     t
@@ -36,27 +36,27 @@ struct RedTeamRound5Tests {
                     let clobber: u64 = 1
                     View(s: dummy)
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun argClobber() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let tv: TwoViews = TwoViews(a: { let t: Span<u8> = buf[0..4]; t }, b: { let c: u64 = 1; dummy })
-                HeapBuf.free(buf)
+                buf.deallocate()
                 tv.a[0]
             }
             pub fun viaCall() -> u8 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let win: Span<u8> = id(buf)
-                HeapBuf.free(buf)
+                buf.deallocate()
                 win[0]
             }
             pub fun countOnly() -> u64 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let n: usize = { let t: Span<u8> = buf[0..4]; t }.count
                 let total: u64 = sum(buf)
-                HeapBuf.free(buf)
+                buf.deallocate()
                 (n as u64) +% total
             }
             """
@@ -107,17 +107,17 @@ struct RedTeamRound5Tests {
         #expect(!messages.contains { $0.contains("Derived.put") }, "inherited associated type flagged: \(messages)")
     }
 
-    @Test("Every typed HeapBuf allocation has a matching release, and functions only fit function parameters")
+    @Test("Every typed heap span has a matching release, and functions only fit function parameters")
     func buffersAndFunctionArguments() throws {
         let draft = """
             draft mod probe.release5
             pub fun roundTrip() -> i64 {
-                var b: Span<i64> = HeapBuf.alloc_i64(4)
-                var f: Span<f64> = HeapBuf.alloc_f64(4)
+                var b: Span<i64> = Span<i64>.allocate(count: 4)
+                var f: Span<f64> = Span<f64>.allocate(count: 4)
                 b[0] = 7
                 let x: i64 = b[0]
-                HeapBuf.free_i64(b)
-                HeapBuf.free_f64(f)
+                b.deallocate()
+                f.deallocate()
                 x
             }
             test "released" { roundTrip() == 7 }
@@ -138,41 +138,41 @@ struct RedTeamRound5Tests {
             mod probe.round6
             pub local struct View { pub var s: Span<u8> }
             pub fun viaField() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
                     tmp.s = buf[0..4]
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun viaBranch() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
                     if true { tmp = View(s: buf[0..4]) }
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun viaLoop() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
                     for i in 0..1 { tmp.s = buf[0..4] }
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun innerOnly() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
                     if true {
@@ -181,7 +181,7 @@ struct RedTeamRound5Tests {
                     }
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             """
@@ -211,8 +211,8 @@ struct RedTeamRound5Tests {
             mod probe.round7
             pub local struct View { pub var s: Span<u8> }
             pub fun nestedIf() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
                     if true {
@@ -220,18 +220,18 @@ struct RedTeamRound5Tests {
                     }
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             pub fun inOperand() -> u8 {
-                var dummy: Span<u8> = StackBuf.alloc(4)
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 4)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
                     let _x: u64 = 1 +% { tmp = View(s: buf[0..4]); 0 }
                     tmp
                 }
-                HeapBuf.free(buf)
+                buf.deallocate()
                 v.s[0]
             }
             """

@@ -155,10 +155,10 @@ struct PerfAndHardwareAuditTests {
             mod probe.rt6_a2
             pub fun id(_ s: Span<u8>) -> Span<u8> { s }
             pub fun main() -> i32 {
-                var buf: Span<u8> = HeapBuf.alloc(16)
+                var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 buf[0] = 77
                 let win: Span<u8> = id(buf)
-                HeapBuf.free(buf)
+                buf.deallocate()
                 if win.count > 0 { return win[0] as i32 }
                 0
             }

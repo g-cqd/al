@@ -136,7 +136,7 @@ pub struct MetalUIRenderer {
         ObjC.void1(color0, "setTexture:", texture)
         ObjC.void1(color0, "setLoadAction:", 2)
         ObjC.void1(color0, "setStoreAction:", 1)
-        ObjC.void_f64_4(color0, "setClearColor:", red, green, blue, 1.0)
+        ObjC.voidFloat4(color0, "setClearColor:", red, green, blue, 1.0)
         pass
     }
 
@@ -159,10 +159,10 @@ pub struct MetalUIRenderer {
         ObjC.void1(metalLayer, "setPixelFormat:", 80)
         ObjC.void1(metalLayer, "setFramebufferOnly:", 1)
         ObjC.void1(metalLayer, "setMaximumDrawableCount:", 2)
-        let raw: f64 = ObjC.msg_f64_0(nsWindow, "backingScaleFactor")
+        let raw: f64 = ObjC.msgFloat0(nsWindow, "backingScaleFactor")
         let scale: f64 = raw >= 1.0 && raw <= 4.0 ? raw : 1.0
-        ObjC.void_f64_1(metalLayer, "setContentsScale:", scale)
-        ObjC.void_f64_2(metalLayer, "setDrawableSize:", (width as f64) * scale, (height as f64) * scale)
+        ObjC.voidFloat1(metalLayer, "setContentsScale:", scale)
+        ObjC.voidFloat2(metalLayer, "setDrawableSize:", (width as f64) * scale, (height as f64) * scale)
         ObjC.void1(contentView, "setLayer:", metalLayer)
         ObjC.void1(contentView, "setWantsLayer:", 1)
         ObjC.void0(nsWindow, "center")
@@ -248,7 +248,7 @@ pub struct MetalUIRenderer {
     spec { effects unsafe } {
         let _policy: u64 = ObjC.msg1(app, "setActivationPolicy:", 0)
         let allocated: u64 = ObjC.msg0(ObjC.cls("NSWindow"), "alloc")
-        ObjC.msg_rect3(
+        ObjC.msgRect3(
             allocated,
             "initWithContentRect:styleMask:backing:defer:",
             120.0,
@@ -264,7 +264,7 @@ pub struct MetalUIRenderer {
     /// Returns clamped `[1.0, 4.0]` backing scale factor for `nsWindow`.
     pub fun clampedScale(nsWindow: u64) -> f64
     spec { effects unsafe } {
-        let raw: f64 = ObjC.msg_f64_0(nsWindow, "backingScaleFactor")
+        let raw: f64 = ObjC.msgFloat0(nsWindow, "backingScaleFactor")
         raw >= 1.0 && raw <= 4.0 ? raw : 1.0
     }
 

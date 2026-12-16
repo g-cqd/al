@@ -28,23 +28,23 @@ struct PerfRuntimeAndCollectionsTests {
                 var hits: Atomic<u64> = Atomic<u64>(0)
                 // Phase 1: 2 workers
                 for _i in 0..10 {
-                    TaskGroup<u64>.run(workers: 2) { _w in let _ = hits.fetch_add(1) }
+                    TaskGroup<u64>.run(workers: 2) { _w in let _ = hits.fetchAdd(1) }
                 }
                 // Phase 2: grow pool to 4 workers (tests @__al_tg_pool_ready barrier against stale gen!)
                 for _i in 0..10 {
-                    TaskGroup<u64>.run(workers: 4) { _w in let _ = hits.fetch_add(1) }
+                    TaskGroup<u64>.run(workers: 4) { _w in let _ = hits.fetchAdd(1) }
                 }
                 // Phase 3: grow pool to 8 workers, then shrink back to 2 workers
                 for _i in 0..10 {
-                    TaskGroup<u64>.run(workers: 8) { _w in let _ = hits.fetch_add(1) }
+                    TaskGroup<u64>.run(workers: 8) { _w in let _ = hits.fetchAdd(1) }
                 }
                 for _i in 0..10 {
-                    TaskGroup<u64>.run(workers: 2) { _w in let _ = hits.fetch_add(1) }
+                    TaskGroup<u64>.run(workers: 2) { _w in let _ = hits.fetchAdd(1) }
                 }
                 // Phase 4: nested TaskGroup exercises fallback pthread path cleanly without deadlock
                 TaskGroup<u64>.run(workers: 2) { _outer in
                     TaskGroup<u64>.run(workers: 2) { _inner in
-                        let _ = hits.fetch_add(1)
+                        let _ = hits.fetchAdd(1)
                     }
                 }
                 // Expected: 20 + 40 + 80 + 20 + 4 = 164
@@ -102,10 +102,10 @@ struct PerfRuntimeAndCollectionsTests {
                 var mismatches: u64 = 0
                 for _round in 0..200 {
                     let bA: u64 = total.load()
-                    TaskGroup<u64>.run(workers: 8) { _wid in let _p = total.fetch_add(1) }
+                    TaskGroup<u64>.run(workers: 8) { _wid in let _p = total.fetchAdd(1) }
                     if total.load() != bA +% 8 { mismatches = mismatches +% 1 }
                     let bB: u64 = total.load()
-                    TaskGroup<u64>.run(workers: 2) { _wid in let _p = total.fetch_add(1) }
+                    TaskGroup<u64>.run(workers: 2) { _wid in let _p = total.fetchAdd(1) }
                     if total.load() != bB +% 2 { mismatches = mismatches +% 1 }
                 }
                 mismatches == 0 && total.load() == 2000 ? 0 : 1
@@ -139,7 +139,7 @@ struct PerfRuntimeAndCollectionsTests {
     }
 
     @Test(
-        "RT-4 Regressions: imported instance method reachability (guaranteed + lyingMethod) & RawBuf.atomic_* Span<u64> + OOB checks"
+        "RT-4 Regressions: imported instance method reachability (guaranteed + lyingMethod) & UnsafeRawBuffer.atomic_* Span<u64> + OOB checks"
     )
     func testRt4ReachabilityAndAtomicRawBufBounds() throws {
         // 1. CRITICAL-1: Imported struct instance methods must be verified (both valid and lying!).
@@ -182,11 +182,11 @@ struct PerfRuntimeAndCollectionsTests {
         let badRep = Verifier.verify(badChecked)
         #expect(!badRep.allProven, "lyingMethod MUST be verified and rejected!")
 
-        // 2. HIGH-2: RawBuf.atomic_load_u64 on Span<u8> rejected by Checker, and OOB on Span<u64> rejected by Verifier!
+        // 2. HIGH-2: UnsafeRawBuffer.atomic_load_u64 on Span<u8> rejected by Checker, and OOB on Span<u64> rejected by Verifier!
         let badAlign = """
             proven mod probe.rt4_atomic_align
             pub fun bad(_ b: Span<u8>) -> u64 spec { effects no_alloc, no_recursion, unsafe } {
-                RawBuf.atomic_load_u64(b, at: 0)
+                UnsafeRawBuffer.atomicLoad(b, at: 0)
             }
             """
         let alignChecked = Checker.check(try Parser.parse(badAlign))
@@ -197,14 +197,14 @@ struct PerfRuntimeAndCollectionsTests {
             proven mod probe.rt4_atomic_oob
             pub fun oob(_ ring: Span<u64>) -> u64
             spec { effects no_alloc, no_recursion, unsafe; requires ring.count == 2 } {
-                RawBuf.atomic_store_u64(ring, at: 9999, 0x4141)
+                UnsafeRawBuffer.atomicStore(ring, at: 9999, 0x4141)
                 0
             }
             """
         let oobChecked = Checker.check(try Parser.parse(badOob))
         #expect(oobChecked.isValid)
         let oobRep = Verifier.verify(oobChecked)
-        #expect(!oobRep.allProven, "OOB RawBuf.atomic_store_u64 MUST fail span_index_in_bounds!")
+        #expect(!oobRep.allProven, "OOB UnsafeRawBuffer.atomic_store_u64 MUST fail span_index_in_bounds!")
     }
 
     @Test("Lexer zero-copy decode preserves 20-bit string overflow guard and lazy braceJump")

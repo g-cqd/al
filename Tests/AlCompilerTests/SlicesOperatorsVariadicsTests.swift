@@ -18,7 +18,7 @@ struct SlicesOperatorsVariadicsTests {
                 acc
             }
             test "all slice forms and chained slicing work zero-copy" {
-                var buf: Span<u64> = StackBuf.alloc_u64(6)
+                var buf: Span<u64> = Span<u64>(stack: 6)
                 buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 40; buf[4] = 50; buf[5] = 60
                 let mid = buf[1..4]
                 let inc = buf[1..=4]
@@ -228,7 +228,7 @@ struct SlicesOperatorsVariadicsTests {
                 let s4 = sum_all(1, 2, 3, 4)
                 let st = scaled_tail(10, 5, 2, 3)
 
-                var arr: Span<u64> = StackBuf.alloc_u64(5)
+                var arr: Span<u64> = Span<u64>(stack: 5)
                 arr[0] = 10; arr[1] = 20; arr[2] = 30; arr[3] = 40; arr[4] = 50
                 let [first, ...remaining] = arr
                 let [head, ...middle, last] = arr
@@ -285,7 +285,7 @@ struct ComptimeSliceRangeAndQFABVTests {
                 """
                 mod test.comptime_slice_oob
                 pub fun bad() -> usize {
-                    var buf: Span<u64> = StackBuf.alloc_u64(4)
+                    var buf: Span<u64> = Span<u64>(stack: 4)
                     let win = buf[0..=4]
                     win.count
                 }
@@ -367,7 +367,7 @@ struct ComptimeSliceRangeAndQFABVTests {
                 let b0: u8
                 let b1: u8
                 pub fun fromStringLiteral(_ value: Str) -> TwoCharTag spec { effects unsafe } {
-                    TwoCharTag(b0: RawBuf.str_byte(value, at: 0), b1: RawBuf.str_byte(value, at: 1))
+                    TwoCharTag(b0: UnsafeRawBuffer.stringByte(value, at: 0), b1: UnsafeRawBuffer.stringByte(value, at: 1))
                 }
             }
             pub struct SumBag: ExpressibleByArrayLiteral {

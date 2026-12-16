@@ -341,7 +341,7 @@ struct LLVMLtoAndRT6Tests {
             pub fun okCaller() -> u64 spec { effects no_alloc, no_recursion } { mustBePos(5) }
             test "bypass_private_assume" {
                 let r: u64 = mustBePos(0)
-                if r != 42 { RawBuf.trap() }
+                if r != 42 { UnsafeRawBuffer.trap() }
                 true
             }
             """
@@ -444,7 +444,7 @@ struct LLVMLtoAndRT6Tests {
             proven mod probe.rt8_loop
             pub fun smuggleLoopBackedge(_ out: Span<u8>) -> u64
             spec { effects no_alloc, no_recursion; requires out.count == 16 } {
-                var alias: Span<u8> = StackBuf.alloc(16)
+                var alias: Span<u8> = Span<u8>(stack: 16)
                 for i in 0..2 {
                     if alias.count >= 16 { alias[0] = 77 }
                     alias = out
@@ -459,8 +459,8 @@ struct LLVMLtoAndRT6Tests {
             proven mod probe.rt8_chain_loop
             pub fun smuggleChain(_ out: Span<u8>) -> u64
             spec { effects no_alloc, no_recursion; requires out.count == 16 } {
-                var a: Span<u8> = StackBuf.alloc(16)
-                var b: Span<u8> = StackBuf.alloc(16)
+                var a: Span<u8> = Span<u8>(stack: 16)
+                var b: Span<u8> = Span<u8>(stack: 16)
                 for i in 0..3 {
                     if a.count >= 16 { a[0] = 77 }
                     a = b
@@ -476,7 +476,7 @@ struct LLVMLtoAndRT6Tests {
             mod probe.rt8_fld
             pub local struct Box { pub var s: Span<u8> }
             pub fun smuggleField(_ out: Span<u8>) -> u64 {
-                var fresh: Span<u8> = StackBuf.alloc(16)
+                var fresh: Span<u8> = Span<u8>(stack: 16)
                 var b: Box = Box(s: fresh)
                 b.s = out
                 if b.s.count >= 16 { b.s[0] = 77 }

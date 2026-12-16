@@ -90,7 +90,7 @@ struct AuditRemediationH4Tests {
             pub enum Wrap { case val(u8); case none }
 
             pub fun hugeStack() -> u8 {
-                var buf = StackBuf.alloc(200000)
+                var buf = Span<u8>(stack: 200000)
                 buf[0]
             }
             pub fun leakStruct(_ s: secret u8) -> Box { Box(x: s) }
@@ -104,7 +104,7 @@ struct AuditRemediationH4Tests {
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(!checked.isValid)
-        #expect(checked.diagnostics.contains { $0.message.contains("exceeds 65536-byte stack frame limit") })
+        #expect(checked.diagnostics.contains { $0.message.contains("exceeds the 65536-byte stack frame limit") })
         #expect(checked.diagnostics.contains { $0.message.contains("cannot initialize public field 'Box.x'") })
         #expect(checked.diagnostics.contains { $0.message.contains("cannot construct public enum payload 'Wrap.val'") })
         #expect(checked.diagnostics.contains { $0.message.contains("cannot return 'secret' value") })

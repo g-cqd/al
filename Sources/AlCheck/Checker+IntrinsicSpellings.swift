@@ -1,9 +1,11 @@
 internal import AlParse
 
-/// Swift-style spellings of compiler intrinsics. Source code writes `ConstantTime.beginTimingSafe()`,
-/// `UnsafeRawBuffer.stride<T>()` or `ConstantTime.select(c, a, b)`; the code generators and the verifier know the
-/// intrinsics by their internal names (`begin_timing_safe`, `elem_size`, `select_u32`), which old code may still
-/// use. The mapping runs before type checking, so every later stage sees exactly one name per intrinsic.
+/// The spellings of compiler intrinsics. Source code writes `ConstantTime.beginTimingSafe()`,
+/// `UnsafeRawBuffer.load<u8>(p, i)`, `Span<u64>.allocate(count: n)` or `ConstantTime.select(c, a, b)`; the code
+/// generators and the verifier know the intrinsics by internal names (`begin_timing_safe`, `load_u8`,
+/// `HeapBuf.alloc_u64`, `select_u32`). The mapping runs before type checking, so every later stage sees exactly
+/// one name per intrinsic. The internal names are not source spellings: writing one is an error that names its
+/// replacement.
 extension Checker {
     /// `Namespace.spelling` -> internal intrinsic name.
     static let intrinsicSpellings: [String: [String: String]] = [
@@ -24,31 +26,176 @@ extension Checker {
             "dispatch2D": "dispatch_2d",
             "compileLibrary": "compile_library",
             "setBytes": "set_bytes_u32",
-            "metalDevice": "metal_device"
+            "metalDevice": "metal_device",
+            "autoreleasePush": "autorelease_push",
+            "autoreleasePop": "autorelease_pop",
+            "attachResizeDelegate": "attach_resize_delegate",
+            "sendEventWithResize": "send_event_with_resize",
+            "msgFloat0": "msg_f64_0",
+            "msgWithFloat1": "msg_f64_1",
+            "msgPoint0": "msg_point0",
+            "msgRect0": "msg_rect0",
+            "msgRect3": "msg_rect3",
+            "voidFloat1": "void_f64_1",
+            "voidFloat2": "void_f64_2",
+            "voidFloat4": "void_f64_4"
         ]
     ]
 
-    /// `ObjC.load<T>` / `ObjC.store<T>` -> the typed internal accessor.
-    private static let objcTypedAccessors: [String: [String: String]] = [
-        "load": ["u32": "load_u32", "f32": "load_f32"],
-        "store": ["u32": "store_u32", "f32": "store_f32"]
+    /// Generic spellings selected by their type argument: `ObjC.load<u32>`, `UnsafeRawBuffer.makeSpan<u64>`.
+    private static let typedSpellings: [String: [String: [String: String]]] = [
+        "ObjC": [
+            "load": ["u32": "load_u32", "f32": "load_f32"],
+            "store": ["u32": "store_u32", "f32": "store_f32"]
+        ],
+        "UnsafeRawBuffer": [
+            "makeSpan": ["u8": "makeSpan", "u32": "makeSpanU32", "u64": "makeSpanU64"]
+        ],
+        "ConstantTime": [
+            "select": ["u32": "select_u32", "u64": "select_u64"]
+        ]
     ]
 
-    static func canonicalizeIntrinsicSpellings(_ module: ModuleFile) -> ModuleFile {
-        ExprRewriter { expr in
-            guard case .call(.member(.ident(let ns), let name), let gArgs, let args) = expr else { return expr }
+    /// Internal names that have no place in source, with what to write instead.
+    private static let obsoleteSpellings: [String: [String: String]] = {
+        var table: [String: [String: String]] = [
+            "UnsafeRawBuffer": [
+                "load_u8": "UnsafeRawBuffer.load<u8>", "load_u64": "UnsafeRawBuffer.load<u64>",
+                "store_u8": "UnsafeRawBuffer.store<u8>", "store_u64": "UnsafeRawBuffer.store<u64>",
+                "makeSpanU32": "UnsafeRawBuffer.makeSpan<u32>", "makeSpanU64": "UnsafeRawBuffer.makeSpan<u64>"
+            ],
+            "ConstantTime": ["select_u32": "ConstantTime.select", "select_u64": "ConstantTime.select"],
+            "ObjC": [
+                "load_u32": "ObjC.load<u32>", "load_f32": "ObjC.load<f32>", "store_u32": "ObjC.store<u32>",
+                "store_f32": "ObjC.store<f32>"
+            ]
+        ]
+        for (namespace, spellings) in intrinsicSpellings {
+            for (current, internalName) in spellings {
+                table[namespace, default: [:]][internalName] = "\(namespace).\(current)"
+            }
+        }
+        return table
+    }()
+
+    /// The heap allocation intrinsic for an element type (`Span<u64>.allocate(count:)` -> `HeapBuf.alloc_u64`).
+    private static func heapAllocationIntrinsic(_ element: TypeExpr) -> String? {
+        guard case .named(let name, []) = element else { return nil }
+        return [
+            "u8": "alloc", "u32": "alloc_u32", "u64": "alloc_u64", "usize": "alloc_u64", "i64": "alloc_i64",
+            "f32": "alloc_f32", "f64": "alloc_f64"
+        ][name]
+    }
+
+    /// What to write instead of an obsolete buffer-namespace call.
+    private static func bufferReplacement(namespace: String, method: String) -> String {
+        if namespace == "StackBuf" { return "'Span<T>(stack: count)'" }
+        if method.hasPrefix("alloc") {
+            return "'Span<T>(heap: count)' (released with its scope) or 'Span<T>.allocate(count:)'"
+        }
+        if method.hasPrefix("mmap") { return "'Span<T>(mapped: count)' (unmapped with its scope)" }
+        if method.hasPrefix("munmap") { return "'Span<T>(mapped: count)', which is unmapped with its scope" }
+        return "'span.deallocate()'"
+    }
+
+    /// Maps source spellings to internal intrinsic names and reports obsolete spellings. The pure-al bootstrap
+    /// compiler (modules `bootstrap.*`) is exempt from the report until its own front end accepts the current
+    /// spellings: it must be able to compile itself.
+    static func canonicalizeIntrinsicSpellings(_ module: ModuleFile, diagnostics: inout [CheckDiagnostic]) -> ModuleFile
+    {
+        let found = SpellingDiagnostics()
+        // Only the module being compiled is reported (imported modules are reported when they are compiled).
+        let isBootstrap = module.name.first == "bootstrap" || module.name.prefix(2) == ["al", "bootstrap"]
+        let localStart = min(module.localDeclStartIndex, module.declarations.count)
+        func obsolete(_ written: String, _ replacement: String) {
+            guard found.reports else { return }
+            let text = "'\(written)' is not a source spelling: write \(replacement)"
+            if found.seen.insert("\(found.owner ?? "")|\(text)").inserted { found.messages.append((found.owner, text)) }
+        }
+        let rewriter = ExprRewriter { expr in
+            guard case .call(let callee, let gArgs, let args) = expr else { return expr }
+            // `Span<T>.allocate(count: n)`: a heap span released with `deallocate()`.
+            if case .member(.genericType("Span", let typeArgs), "allocate") = callee, typeArgs.count == 1,
+                args.count == 1, args[0].label == "count", let intrinsic = heapAllocationIntrinsic(typeArgs[0])
+            {
+                let count = CallArg(label: nil, mode: .borrow, value: args[0].value)
+                return .call(callee: .member(base: .ident("HeapBuf"), name: intrinsic), genericArgs: [], args: [count])
+            }
+            if case .ident("Span") = callee, args.first?.label == "mmap" {
+                obsolete("Span<T>(mmap:)", "'Span<T>(mapped: count)'")
+            }
+            guard case .member(.ident(let ns), let name) = callee else { return expr }
+            if ns == "RawBuf" { obsolete("RawBuf", "'UnsafeRawBuffer'") }
+            if ns == "StackBuf" || ns == "HeapBuf" {
+                obsolete("\(ns).\(name)", bufferReplacement(namespace: ns, method: name))
+                return expr
+            }
+            if let replacement = obsoleteSpellings[ns]?[name] {
+                obsolete("\(ns).\(name)", "'\(replacement)'")
+                return expr
+            }
             if let internalName = intrinsicSpellings[ns]?[name] {
                 return .call(callee: .member(base: .ident(ns), name: internalName), genericArgs: gArgs, args: args)
             }
-            if ns == "ObjC", case .named(let t, [])? = gArgs.first, let internalName = objcTypedAccessors[name]?[t] {
+            if case .named(let t, [])? = gArgs.first, let internalName = typedSpellings[ns]?[name]?[t] {
                 return .call(callee: .member(base: .ident(ns), name: internalName), genericArgs: [], args: args)
-            }
-            if ns == "ConstantTime", name == "select", case .named(let t, [])? = gArgs.first, t == "u32" || t == "u64" {
-                return .call(callee: .member(base: .ident(ns), name: "select_\(t)"), genericArgs: [], args: args)
             }
             return expr
         }
-        .module(module)
+        // Declaration by declaration, so each report names the function it is in.
+        let declarations = module.declarations.enumerated()
+            .map { index, decl -> Decl in
+                found.reports = !isBootstrap && index >= localStart
+                return rewriteDeclaration(decl, with: rewriter, found: found)
+            }
+        diagnostics += found.messages.map {
+            CheckDiagnostic(message: $0.text, functionName: $0.owner, code: "obsolete-spelling")
+        }
+        return ModuleFile(
+            policy: module.policy,
+            isSeam: module.isSeam,
+            name: module.name,
+            imports: module.imports,
+            declarations: declarations,
+            syntax: module.syntax,
+            localDeclStartIndex: module.localDeclStartIndex
+        )
+    }
+
+    private static func rewriteDeclaration(_ decl: Decl, with rewriter: ExprRewriter, found: SpellingDiagnostics)
+        -> Decl
+    {
+        func methods(_ owner: String, _ list: [FunctionDecl]) -> [FunctionDecl] {
+            list.map {
+                found.owner = "\(owner).\($0.name)"
+                return rewriter.function($0)
+            }
+        }
+        switch decl {
+            case .function(let f):
+                found.owner = f.name
+                return .function(rewriter.function(f))
+            case .structDecl(let d):
+                found.owner = d.name
+                let fields = d.fields.map {
+                    FieldDecl(
+                        visibility: $0.visibility,
+                        isMutable: $0.isMutable,
+                        name: $0.name,
+                        type: $0.type,
+                        defaultValue: $0.defaultValue.map(rewriter.expr)
+                    )
+                }
+                return .structDecl(d.withMembers(fields: fields, methods: methods(d.name, d.methods)))
+            case .extendDecl(let d): return .extendDecl(d.withMethods(methods(d.targetTypeName, d.methods)))
+            case .enumDecl(let d): return .enumDecl(d.withMethods(methods(d.name, d.methods)))
+            case .testDecl(let d):
+                found.owner = "test \(d.name)"
+                return rewriter.decl(decl)
+            default:
+                found.owner = nil
+                return rewriter.decl(decl)
+        }
     }
 
     /// Spec clauses are not desugared, so a select there must name its width (`select<u32>`).
@@ -171,4 +318,11 @@ extension Checker {
 private final class SpecSelectCollector {
     var owner = ""
     var owners: [String] = []
+}
+
+private final class SpellingDiagnostics {
+    var reports = true
+    var owner: String?
+    var seen: Set<String> = []
+    var messages: [(owner: String?, text: String)] = []
 }

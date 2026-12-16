@@ -85,7 +85,7 @@ struct WideningUnsafeAndRt13Tests {
         let safeOk = """
             mod probe.unsafe_blk
             pub fun measureSize() -> u64 {
-                let sz: u64 = unsafe { RawBuf.elem_size<u64>() }
+                let sz: u64 = unsafe { UnsafeRawBuffer.stride<u64>() }
                 sz
             }
             pub fun main() -> i32 { measureSize() == 8 ? 0 : 1 }
@@ -97,7 +97,7 @@ struct WideningUnsafeAndRt13Tests {
         let provenBad = """
             proven mod probe.rt14_3
             pub fun arbitraryWrite(_ addr: u64) -> u64 spec { effects no_alloc, no_recursion } {
-                unsafe { RawBuf.store_u8(addr, at: 0, 0x41) }
+                unsafe { UnsafeRawBuffer.store<u8>(addr, at: 0, 0x41) }
                 0
             }
             """
@@ -108,7 +108,7 @@ struct WideningUnsafeAndRt13Tests {
         let sealedBad = """
             sealed mod probe.sealed_unsafe_blk
             pub fun measureSize() -> u64 spec { effects no_alloc, no_recursion } {
-                unsafe { RawBuf.elem_size<u64>() }
+                unsafe { UnsafeRawBuffer.stride<u64>() }
             }
             pub fun sneak() -> u64 spec { effects no_alloc, no_recursion } {
                 unsafe { 42 }
@@ -172,7 +172,7 @@ struct WideningUnsafeAndRt13Tests {
             use al.std.collections.array
             pub struct Array__Spoof {
                 pub fun pwn(_ addr: u64) -> u8 spec { effects no_alloc, no_recursion } {
-                    RawBuf.load_u8(addr, at: 0)
+                    UnsafeRawBuffer.load<u8>(addr, at: 0)
                 }
             }
             """
@@ -241,7 +241,7 @@ struct WideningUnsafeAndRt13Tests {
             pub fun takeU8(_ x: u8) -> u8 spec { effects no_alloc, no_recursion } { x }
             pub fun testCall(_ big: u64) -> u8 spec { effects no_alloc, no_recursion } { takeU8(big) }
             pub fun testIndex(_ big: u64) -> u8 spec { effects no_alloc, no_recursion } {
-                var b: Span<u8> = StackBuf.alloc(2)
+                var b: Span<u8> = Span<u8>(stack: 2)
                 b[0] = big
                 b[0]
             }
@@ -280,7 +280,7 @@ struct WideningUnsafeAndRt13Tests {
         let unsafeProven = """
             proven mod probe.rt15_m5
             pub fun writeMem(_ addr: u64) -> u64 spec { effects unsafe, no_alloc, no_recursion } {
-                unsafe { RawBuf.store_u8(addr, at: 0, 0x41) }
+                unsafe { UnsafeRawBuffer.store<u8>(addr, at: 0, 0x41) }
                 0
             }
             """

@@ -186,6 +186,13 @@ extension Checker {
         }
         // `Type.member(...)` on a type or built-in namespace that has no such static function or intrinsic: the
         // call used to type-check as `void` and fail only at link time (or be modelled as an unconstrained value).
+        if case .member(let receiver, let member) = callee, member.hasPrefix(obsoleteMethodMarker) {
+            if case .ident(let local) = receiver, ctx.env[local].flatMap(structTypeName) != nil {
+                // reported by the method resolution on a struct local
+            } else {
+                _ = reportObsoleteMethod(member, ctx: &ctx)
+            }
+        }
         if case .member(.ident(let base), let member) = callee, ctx.env[base] == nil,
             ctx.structLayouts[base] != nil || ctx.enumLayouts[base] != nil || ctx.actorTypes.contains(base)
                 || base == "ConstantTime",

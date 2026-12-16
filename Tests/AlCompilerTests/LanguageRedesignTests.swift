@@ -111,7 +111,7 @@ struct LanguageRedesignTests {
             mod probe.t208_span_bad
             use al.std.text.string
             pub fun escapeLocal(_ buf: Span<u8>) -> Span<u8> {
-                var local: Span<u8> = StackBuf.alloc(8)
+                var local: Span<u8> = Span<u8>(stack: 8)
                 local
             }
             pub fun idSpan(_ buf: Span<u8>) -> Span<u8> { buf }
@@ -167,7 +167,7 @@ struct LanguageRedesignTests {
             use al.std.text.string
             pub local struct View { pub var buf: Span<u8> }
             pub fun main() -> i32 {
-                var dummy: Span<u8> = StackBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 16)
                 var v: View = View(buf: dummy)
                 var s: String = "0123456789ABCDEF"
                 var leaked: u8 = 0
@@ -200,7 +200,7 @@ struct LanguageRedesignTests {
                 v[0]
             }
             pub fun main() -> i32 {
-                var dummy: Span<u8> = StackBuf.alloc(16)
+                var dummy: Span<u8> = Span<u8>(stack: 16)
                 var v: Span<u8> = dummy
                 let s: String = "0123456789ABCDEF"
                 v = s.utf8

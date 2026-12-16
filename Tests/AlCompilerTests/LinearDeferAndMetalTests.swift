@@ -102,8 +102,8 @@ struct LinearDeferAndMetalTests {
                 20
             }
             test "three nested defers fire 1 -> 2 -> 3 on normal and early return" {
-                var a: Span<u64> = StackBuf.alloc_u64(1); a[0] = 0
-                var b: Span<u64> = StackBuf.alloc_u64(1); b[0] = 0
+                var a: Span<u64> = Span<u64>(stack: 1); a[0] = 0
+                var b: Span<u64> = Span<u64>(stack: 1); b[0] = 0
                 let r1: u64 = trace(early: false, mut a)
                 let r2: u64 = trace(early: true, mut b)
                 r1 == 20 && a[0] == 123 && r2 == 10 && b[0] == 123

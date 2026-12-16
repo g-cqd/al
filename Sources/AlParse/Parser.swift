@@ -183,14 +183,8 @@ public struct Parser: Sendable {
         if token.kind == .ident, raw.count >= 2, raw.first == "`", raw.last == "`" {
             return String(raw.dropFirst().dropLast())
         }
-        if token.kind == .ident, let renamed = Self.renamedBuiltins[raw] { return renamed }
         return raw
     }
-
-    /// Built-in names that were renamed, mapped to their current spelling. The old spelling is accepted during the
-    /// migration and canonicalized here, so every later stage (checker, verifier, capability and trust-boundary
-    /// audits, code generators) sees exactly one name and cannot be bypassed by writing the old one.
-    static let renamedBuiltins: [String: String] = ["RawBuf": "UnsafeRawBuffer"]
 
     /// Matches unescaped contextual keywords only (backtick-escaped `` `async` `` is ALWAYS an identifier!).
     func isIdent(_ word: String, at offset: Int = 0) -> Bool {

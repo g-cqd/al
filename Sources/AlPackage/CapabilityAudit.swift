@@ -64,7 +64,7 @@ public enum CapabilityAudit {
             }
             if !isStdlib && !allowsUnsafe && bodyUsesRawPrimitive(fn.body) {
                 violations.append(
-                    "dependency '\(spec.name)'\(scope) function '\(fn.name)' uses unsafe raw primitive 'UnsafeRawBuffer'/'HeapBuf.mmap' without 'unsafe' in allow_effects (allowed: \(spec.allowedEffects.sorted()))"
+                    "dependency '\(spec.name)'\(scope) function '\(fn.name)' uses unsafe raw primitive 'UnsafeRawBuffer' or mapped memory without 'unsafe' in allow_effects (allowed: \(spec.allowedEffects.sorted()))"
                 )
             }
             guard let effects = fn.spec?.effects else { continue }

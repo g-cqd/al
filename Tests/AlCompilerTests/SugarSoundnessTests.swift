@@ -50,7 +50,7 @@ struct SugarSoundnessTests {
             mod probe.let_buf
             pub fun lenof(_ xs: Span<u8>) -> usize { xs.count }
             test "let buffer" {
-                let a: Span<u8> = StackBuf.alloc(3)
+                let a: Span<u8> = Span<u8>(stack: 3)
                 lenof(a) == 3
             }
             """

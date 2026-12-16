@@ -40,7 +40,7 @@ struct LspDocsAndCompletionTests {
         #expect(extracted["VecHelper.twice"] == "Computes doubled input.")
     }
 
-    @Test("AlBuiltinDocs covers language keywords, SIMD, ConstantTime, HeapBuf & MetalDevice wrappers")
+    @Test("AlBuiltinDocs covers language keywords, SIMD, ConstantTime, span storage & MetalDevice wrappers")
     func builtinDocsCoverage() {
         #expect(AlBuiltinDocs.lookup("constant_time")?.summary.contains("PSTATE.DIT") == true)
         #expect(AlBuiltinDocs.lookup("defer")?.summary.contains("LIFO") == true)
@@ -51,7 +51,7 @@ struct LspDocsAndCompletionTests {
         #expect(AlBuiltinDocs.lookup("compile_pipeline", qualified: "MetalDevice.compile_pipeline")?.params.count == 2)
         #expect(AlBuiltinDocs.lookup("xar", qualified: "Simd2.xar")?.summary.contains("XAR") == true)
         #expect(AlBuiltinDocs.members(of: "MetalDevice").count >= 4)
-        #expect(AlBuiltinDocs.members(of: "HeapBuf").count >= 6)
+        #expect(AlBuiltinDocs.members(of: "Span").count >= 5)
     }
 
     @Test("AlLanguageService serves /// hover, built-in hover, dot completion & signatureHelp over JSON-RPC")

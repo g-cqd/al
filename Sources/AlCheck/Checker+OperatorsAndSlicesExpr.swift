@@ -209,7 +209,12 @@ extension Checker {
         ctx: inout SugarRewriteContext
     ) -> Expr {
         if let (runtimeCallee, runtimeArgs) = runtimeMethodSpelling(callee: callee, args: args, env: env, ctx: ctx) {
-            return rewriteCallSugar(callee: runtimeCallee, genArgs: genArgs, args: runtimeArgs, env: env, ctx: &ctx)
+            // Already an internal name: only its arguments still need rewriting.
+            return .call(
+                callee: runtimeCallee,
+                genericArgs: genArgs,
+                args: rewriteCallArgs(runtimeArgs, env: env, ctx: &ctx)
+            )
         }
         if case .member(.ident("ConstantTime"), "select") = callee {
             let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)

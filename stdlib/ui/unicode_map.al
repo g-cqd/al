@@ -215,7 +215,7 @@ pub struct FontDraw {
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0
         for i in 0..256 {
-            let b: u8 = UnsafeRawBuffer.str_byte(text, at: i as u64)
+            let b: u8 = UnsafeRawBuffer.stringByte(text, at: i as u64)
             if b == 0 { break }
             buf[i] = b
             n = i + 1

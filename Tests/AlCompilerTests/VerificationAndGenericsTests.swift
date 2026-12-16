@@ -190,10 +190,10 @@ struct VerificationAndGenericsTests {
             use al.std.crypto.blake2b
 
             pub fun hashes_equal() -> bool {
-                var msg: Span<u8> = StackBuf.alloc(3)
+                var msg: Span<u8> = Span<u8>(stack: 3)
                 msg[0] = 97; msg[1] = 98; msg[2] = 99
-                var d1: Span<u8> = StackBuf.alloc(32)
-                var d2: Span<u8> = StackBuf.alloc(32)
+                var d1: Span<u8> = Span<u8>(stack: 32)
+                var d2: Span<u8> = Span<u8>(stack: 32)
                 Blake2b.hash(msg, count: 3, mut d1, digestLength: 32)
                 Blake2b.hash(msg, count: 3, mut d2, digestLength: 32)
                 ConstantTime.equalBytes(d1, d2)

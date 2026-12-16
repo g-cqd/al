@@ -23,8 +23,8 @@ struct AutoReleaseAndSpanInitTests {
 
             pub fun release(move self) {
                 unsafe {
-                    let prev: u64 = RawBuf.load_u64(self.log_ptr, at: 0)
-                    RawBuf.store_u64(self.log_ptr, at: 0, prev *% 10 +% self.id)
+                    let prev: u64 = UnsafeRawBuffer.load<u64>(self.log_ptr, at: 0)
+                    UnsafeRawBuffer.store<u64>(self.log_ptr, at: 0, prev *% 10 +% self.id)
                 }
             }
         }
@@ -58,38 +58,38 @@ struct AutoReleaseAndSpanInitTests {
         }
 
         test "auto-release runs LIFO on normal exit, early return, throw, and ownership transfer" {
-            let log: u64 = RawBuf.alloc(bytes: 8)
-            defer { RawBuf.free(log) }
+            let log: u64 = UnsafeRawBuffer.alloc(bytes: 8)
+            defer { UnsafeRawBuffer.free(log) }
 
-            RawBuf.store_u64(log, at: 0, 0)
+            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
             normal_scope(log_ptr: log)
-            let order_normal: u64 = RawBuf.load_u64(log, at: 0)
+            let order_normal: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            RawBuf.store_u64(log, at: 0, 0)
+            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
             let rv: u64 = early_return_scope(flag: true, log_ptr: log)
-            let order_early: u64 = RawBuf.load_u64(log, at: 0)
+            let order_early: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            RawBuf.store_u64(log, at: 0, 0)
+            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
             let threw: bool = do {
                 let _x: u64 = try throwing_scope(log_ptr: log)
                 false
             } catch _ { true }
-            let order_throw: u64 = RawBuf.load_u64(log, at: 0)
+            let order_throw: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            RawBuf.store_u64(log, at: 0, 0)
+            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
             let transferred_ok: bool = {
                 let minted: Tracked = mint_and_return(id: 8, log_ptr: log)
-                RawBuf.load_u64(log, at: 0) == 0 && minted.id == 8
+                UnsafeRawBuffer.load<u64>(log, at: 0) == 0 && minted.id == 8
             }
-            let order_transfer: u64 = RawBuf.load_u64(log, at: 0)
+            let order_transfer: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
-            RawBuf.store_u64(log, at: 0, 0)
+            UnsafeRawBuffer.store<u64>(log, at: 0, 0)
             let manual_ok: bool = {
                 let m: Tracked = Tracked(id: 9, log_ptr: log)
                 m.release()
-                RawBuf.load_u64(log, at: 0) == 9
+                UnsafeRawBuffer.load<u64>(log, at: 0) == 9
             }
-            let order_manual: u64 = RawBuf.load_u64(log, at: 0)
+            let order_manual: u64 = UnsafeRawBuffer.load<u64>(log, at: 0)
 
             order_normal == 321 && rv == 9 && order_early == 54
                 && threw && order_throw == 76
@@ -158,7 +158,7 @@ struct AutoReleaseAndSpanInitTests {
                 var filled = Span<u8>(repeating: 0xA3, count: 16)
                 var filled_ctx: Span<u64> = .(repeating: 5, count: 4)
 
-                var mapped = Span<u64>(mmap: 64)
+                var mapped = Span<u64>(mapped: 64)
                 mapped[0] = 1234
                 mapped[63] = 5678
 

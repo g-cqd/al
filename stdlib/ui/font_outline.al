@@ -125,10 +125,10 @@ pub struct ContourFlattener {
         let pyBuf: u64 = scratch.rawPtY()
         let flBuf: u64 = scratch.rawFlags()
         let n: u32 = last - first + 1
-        let f0: u32 = UnsafeRawBuffer.load_u8(flBuf, at: first as u64) as u32
+        let f0: u32 = UnsafeRawBuffer.load<u8>(flBuf, at: first as u64) as u32
         let x0: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: first as u64) * scale + ox
         let y0: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: first as u64) * scale
-        let fL: u32 = UnsafeRawBuffer.load_u8(flBuf, at: last as u64) as u32
+        let fL: u32 = UnsafeRawBuffer.load<u8>(flBuf, at: last as u64) as u32
         let xL: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: last as u64) * scale + ox
         let yL: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: last as u64) * scale
         var curX: f32 = (f0 & 1) != 0 ? x0 : ((fL & 1) != 0 ? xL : (x0 + xL) * 0.5)
@@ -142,7 +142,7 @@ pub struct ContourFlattener {
         var step: u32 = (f0 & 1) != 0 ? 1 : 0
         for step < n limit 4096 {
             let i: u32 = first + step
-            let onCurve: bool = ((UnsafeRawBuffer.load_u8(flBuf, at: i as u64) as u32) & 1) != 0
+            let onCurve: bool = ((UnsafeRawBuffer.load<u8>(flBuf, at: i as u64) as u32) & 1) != 0
             let x: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: i as u64) * scale + ox
             let y: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: i as u64) * scale
             if onCurve {
@@ -194,7 +194,7 @@ pub struct TrueTypeOutline {
         var off: u64 = startOffset
         var acc: i32 = 0
         for idx in 0..(nPts as usize) {
-            let f: u32 = UnsafeRawBuffer.load_u8(flagsBuf, at: idx as u64) as u32
+            let f: u32 = UnsafeRawBuffer.load<u8>(flagsBuf, at: idx as u64) as u32
             if (f & shortMask) != 0 {
                 let d: i32 = BigEndian.readU8(buf, len, off) as i32
                 off = off +% 1
