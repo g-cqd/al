@@ -161,6 +161,14 @@ pub struct Spring {
     }
 
     /// Retargets mid-flight while preserving instantaneous `(value, velocity)`.
+    ///
+    /// ```al
+    /// var spring: Spring = Spring(SpringParameters.response(0.3, dampingFraction: 0.85), from: 0.0, to: 100.0)
+    /// let mid: f32 = spring.step(deltaTime: 0.1)
+    /// spring.retarget(to: 20.0)
+    /// let after: f32 = spring.step(deltaTime: 0.2)
+    /// mid > 10.0 && after < mid
+    /// ```
     pub fun retarget(mut self, to newTarget: f32) {
         let current: Point2D = SpringSolver.evaluate(
             self.parameters(),

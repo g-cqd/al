@@ -59,6 +59,19 @@ pub struct RenderPolicy {
     /// - Strict low-memory budget without active high-FPS animation -> CPU (avoids Metal/IOAccelerator RSS).
     /// - Active 120 Hz animations, large Retina surfaces (`>= 1.2M px`), or dense draw lists (`>= 96 cmds`) -> Metal GPU.
     /// - Static / lightweight frames -> CPU software rasterizer.
+    ///
+    /// ```al
+    /// let anim: RenderWorkload = RenderWorkload.describe(
+    ///     isAnimating: true, commandCount: 16, pixelArea: 500_000,
+    ///     needsPixelReadback: false, lowMemoryMode: false
+    /// )
+    /// let snap: RenderWorkload = RenderWorkload.describe(
+    ///     isAnimating: false, commandCount: 16, pixelArea: 2_000_000,
+    ///     needsPixelReadback: true, lowMemoryMode: false
+    /// )
+    /// RenderPolicy.select(RenderBackend.hybridAdaptive, workload: anim) == RenderBackend.metalGPU
+    ///     && RenderPolicy.select(RenderBackend.hybridAdaptive, workload: snap) == RenderBackend.cpuSoftware
+    /// ```
     pub fun select(_ requested: u32, workload: RenderWorkload) -> u32 {
         if requested == RenderBackend.metalGPU { return RenderBackend.metalGPU }
         if requested == RenderBackend.cpuSoftware { return RenderBackend.cpuSoftware }

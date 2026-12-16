@@ -48,6 +48,12 @@ pub struct SWAR {
     }
 
     /// `0x80` in every lane equal to `c`, exact across all 8 lanes.
+    ///
+    /// ```al
+    /// let diff: u64 = ((0x41 ^ 0x3C) as u64) << 16
+    /// let word: u64 = SWAR.splat(0x41) ^ diff
+    /// SWAR.firstLane(SWAR.equalLanes(word, 0x3C)) == 2
+    /// ```
     pub fun equalLanes(_ v: u64, _ c: u8) -> u64
     spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         (~SWAR.nonZeroLanes(v ^ SWAR.splat(c))) & 0x8080_8080_8080_8080

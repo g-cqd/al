@@ -118,6 +118,15 @@ pub struct ShapeDescriptor: Interpolatable {
     }
 
     /// Overshoot-safe parameter interpolation for `Animatable` conformance.
+    ///
+    /// ```al
+    /// let rA: Rect = Rect(x: 0.0, y: 0.0, width: 40.0, height: 40.0)
+    /// let rB: Rect = Rect(x: 20.0, y: 0.0, width: 80.0, height: 40.0)
+    /// let a: ShapeDescriptor = ShapeDescriptor.roundedRect(rA, radius: 8.0)
+    /// let b: ShapeDescriptor = ShapeDescriptor.roundedRect(rB, radius: 20.0)
+    /// let mid: ShapeDescriptor = a.interpolated(to: b, progress: 0.5)
+    /// mid.frame.width == 60.0 && mid.cornerRadius == 14.0
+    /// ```
     pub fun interpolated(self, to target: ShapeDescriptor, progress: f32) -> ShapeDescriptor {
         let x: f32 = MorphMath.lerpUnclamped(self.frame.x, target.frame.x, progress)
         let y: f32 = MorphMath.lerpUnclamped(self.frame.y, target.frame.y, progress)

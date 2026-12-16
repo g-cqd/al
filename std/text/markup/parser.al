@@ -275,6 +275,14 @@ pub struct MarkupParser {
     }
 
     /// Parses a static UTF-8 string `source` (XML, SVG, or HTML) into an owning linear `MarkupDocument`.
+    ///
+    /// ```al
+    /// do {
+    ///     let doc: MarkupDocument = try MarkupParser.parseString("<badge id=\"ok\">Hi</badge>")
+    ///     defer { doc.release() }
+    ///     doc.slotCount() > 0 && doc.rangeEquals(doc.elementNameSlot(0), "badge")
+    /// } catch _ { false }
+    /// ```
     pub fun parseString(
         _ source: Str, options: MarkupOptions = MarkupOptions.xmlStrict()
     ) throws(MarkupError) -> MarkupDocument {

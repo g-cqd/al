@@ -116,6 +116,16 @@ pub struct SFSymbols {
 
     /// Imports an Apple-documented SF Symbols SVG template string into `dest` (`VectorOutline`),
     /// preserving named layers (`idHash`), motion groups (`data-motion-group`), and `DrawOn` centerlines.
+    ///
+    /// ```al
+    /// let dst: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+    /// defer { dst.release() }
+    /// let ok: bool = SFSymbols.importTemplate(
+    ///     "<svg viewBox=\"0 0 24 24\"><circle id=\"dot\" cx=\"12\" cy=\"12\" r=\"6\"/></svg>",
+    ///     into: dst
+    /// )
+    /// ok && dst.findLayerByHash(VectorHash.str64("dot")) == 0
+    /// ```
     pub fun importTemplate(_ svgTemplate: Str, into dest: VectorOutline) -> bool {
         SVGImporter.parseString(svgTemplate, into: dest)
     }

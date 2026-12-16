@@ -149,6 +149,12 @@ pub struct CornerSDF {
     }
 
     /// Exact Apple `CALayerCornerCurveContinuous` / `SwiftUI.RoundedRectangle(style: .continuous)` SDF.
+    ///
+    /// ```al
+    /// let inside: f32 = CornerSDF.appleContinuous(0.0, 0.0, 40.0, 20.0, 12.0)
+    /// let outside: f32 = CornerSDF.appleContinuous(45.0, 0.0, 40.0, 20.0, 12.0)
+    /// inside < 0.0 && outside > 4.0
+    /// ```
     pub fun appleContinuous(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
         let r: f32 = FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(halfWidth, halfHeight))
         if r <= 0.0001 { return CornerSDF.circular(px, py, halfWidth, halfHeight, 0.0) }

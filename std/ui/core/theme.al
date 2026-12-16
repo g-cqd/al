@@ -92,6 +92,12 @@ pub struct UITheme {
     }
 
     /// macOS light appearance semantic palette.
+    ///
+    /// ```al
+    /// let dark: UITheme = UITheme.dark()
+    /// let light: UITheme = UITheme.light()
+    /// dark.isDark && !light.isDark && dark.surface != light.surface
+    /// ```
     pub fun light() -> UITheme {
         UITheme(
             isDark: false,

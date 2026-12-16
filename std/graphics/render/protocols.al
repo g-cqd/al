@@ -135,6 +135,12 @@ pub struct RoundedRectangle: InsettableShape {
     }
 
     /// SwiftUI-style `.fill(style)` using `some ShapeStyle` (no explicit generic brackets required!).
+    ///
+    /// ```al
+    /// let pill: RoundedRectangle = RoundedRectangle(radius: 16.0).insetTwice(2.0)
+    /// let filled: FilledShape = pill.fill(ColorStyle(rgba: 0x0A84_FFFF))
+    /// filled.radius == 12.0 && filled.paint.color0 == 0x0A84_FFFF
+    /// ```
     pub fun fill(self, _ style: some ShapeStyle, darkMode: bool = false) -> FilledShape {
         FilledShape(
             sdfKind: self.sdfKind(),

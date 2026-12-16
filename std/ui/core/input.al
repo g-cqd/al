@@ -71,6 +71,11 @@ pub struct UIEvent {
     }
 
     /// Converts AppKit `NSEvent.locationInWindow` (bottom-left origin) to top-left logical points.
+    ///
+    /// ```al
+    /// let ev: UIEvent = UIEvent.fromAppKit(EventKind.pointerDown, x: 42.0, y: 100.0, windowHeight: 600.0)
+    /// ev.kind == EventKind.pointerDown && ev.x == 42.0 && ev.y == 500.0
+    /// ```
     pub fun fromAppKit(_ kind: u32, x: f32, y: f32, windowHeight: f32) -> UIEvent {
         let safeX: f32 = FloatMath.sanitize(x, fallback: 0.0)
         let safeY: f32 = FloatMath.sanitize(y, fallback: 0.0)
