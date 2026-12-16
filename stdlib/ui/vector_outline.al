@@ -12,17 +12,30 @@ use al.std.ui.vector_types
 pub linear struct VectorOutline {
     let header: u64
 
-    /// Allocates a new empty `VectorOutline` with bounded capacities (`points <= 32768`, `contours <= 1024`).
+    /// Allocates a new empty `VectorOutline` with bounded capacities (`points <= 65536`, `layers <= 4096`).
     pub init(maxPoints: u32 = 2048, maxContours: u32 = 128, maxLayers: u32 = 32, sourceKind: u32 = 0) {
-        let mp: u32 = maxPoints < 32 ? 32 : (maxPoints > 32_768 ? 32_768 : maxPoints)
-        let mc: u32 = maxContours < 8 ? 8 : (maxContours > 1024 ? 1024 : maxContours)
-        let ml: u32 = maxLayers < 4 ? 4 : (maxLayers > 256 ? 256 : maxLayers)
+        let mp: u32 = maxPoints < 32 ? 32 : (maxPoints > 65_536 ? 65_536 : maxPoints)
+        let mc: u32 = maxContours < 8 ? 8 : (maxContours > 4096 ? 4096 : maxContours)
+        let ml: u32 = maxLayers < 4 ? 4 : (maxLayers > 4096 ? 4096 : maxLayers)
         let hdr: u64 = allocateZeroed(16, stride: 8)
+        if hdr == 0 { return Self(header: 0) }
         UnsafeRawBuffer.store<u64>(hdr, at: 0, allocateZeroed(mp as u64, stride: 4))
         UnsafeRawBuffer.store<u64>(hdr, at: 1, allocateZeroed(mp as u64, stride: 4))
         UnsafeRawBuffer.store<u64>(hdr, at: 2, allocateZeroed(mp as u64, stride: 1))
         UnsafeRawBuffer.store<u64>(hdr, at: 3, allocateZeroed((mc as u64) * 4, stride: 4))
         UnsafeRawBuffer.store<u64>(hdr, at: 4, allocateZeroed((ml as u64) * 12, stride: 4))
+        var ok: bool = true
+        for s in 0..5 {
+            if UnsafeRawBuffer.load<u64>(hdr, at: s as u64) == 0 { ok = false }
+        }
+        if !ok {
+            for s in 0..5 {
+                let p: u64 = UnsafeRawBuffer.load<u64>(hdr, at: s as u64)
+                if p != 0 { UnsafeRawBuffer.free(p) }
+            }
+            UnsafeRawBuffer.free(hdr)
+            return Self(header: 0)
+        }
         UnsafeRawBuffer.store<u64>(hdr, at: 5, mp as u64)
         UnsafeRawBuffer.store<u64>(hdr, at: 6, mc as u64)
         UnsafeRawBuffer.store<u64>(hdr, at: 7, ml as u64)
@@ -124,7 +137,7 @@ pub linear struct VectorOutline {
         let n: u64 = UnsafeRawBuffer.load<u64>(self.header, at: 9)
         if n >= UnsafeRawBuffer.load<u64>(self.header, at: 6) { return 0xFFFF_FFFF }
         let totalPts: u32 = self.pointCount()
-        if firstPoint >= totalPts || firstPoint +% pointCount > totalPts { return 0xFFFF_FFFF }
+        if firstPoint >= totalPts || pointCount > totalPts -% firstPoint { return 0xFFFF_FFFF }
         var arcLen: f32 = 0.0
         for i in 1..(pointCount as usize) {
             let p0: u32 = firstPoint +% ((i - 1) as u32)

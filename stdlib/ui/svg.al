@@ -31,13 +31,14 @@ struct SVGGroupState {
     let motionGroup: u16
 }
 
-/// Flat 16-level stack of `SVGGroupState` stored in `16 * 16` `u32` slots (`1 KiB`).
+/// Flat 128-level stack of `SVGGroupState` stored in `128 * 16` `u32` slots (`8 KiB`), matching
+/// `MarkupOptions.svg().maxDepth`.
 struct SVGStateStack {
     let buf: u64
 
     fun storeAt(self, depth: usize, _ st: SVGGroupState)
     spec { effects unsafe } {
-        if self.buf == 0 || depth >= 16 { return }
+        if self.buf == 0 || depth >= 128 { return }
         let b: u64 = (depth as u64) *% 16
         UnsafeRawBuffer.store<f32>(self.buf, at: b, st.transform.a)
         UnsafeRawBuffer.store<f32>(self.buf, at: b +% 1, st.transform.b)
@@ -56,7 +57,7 @@ struct SVGStateStack {
 
     fun loadAt(self, depth: usize) -> SVGGroupState
     spec { effects unsafe } {
-        let d: usize = depth < 16 ? depth : 0
+        let d: usize = depth < 128 ? depth : 127
         let b: u64 = (d as u64) *% 16
         let lo: u64 = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 6) as u64
         let hi: u64 = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 7) as u64
@@ -247,36 +248,36 @@ pub struct SVGImporter {
     /// Compiles an already-parsed `MarkupDocument` (XML/SVG/HTML flat tape) into `dest` (`VectorOutline`).
     pub fun importDocument(_ doc: MarkupDocument, into dest: VectorOutline) -> bool {
         dest.clear()
-        let stackBuf: u64 = UnsafeRawBuffer.alloc(bytes: 16 * 16 * 4)
+        let stackBuf: u64 = UnsafeRawBuffer.alloc(bytes: 128 * 16 * 4)
+        if stackBuf == 0 { return false }
         defer { UnsafeRawBuffer.free(stackBuf) }
         let stack: SVGStateStack = SVGStateStack(buf: stackBuf)
         stack.storeAt(0, SVGGroupState(
                 transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
                 strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero(), motionGroup: 0
         ))
-        var depth: usize = 0
+        var trueDepth: usize = 0
         let totalSlots: u32 = doc.slotCount()
         var tok: u32 = 0
         for tok < totalSlots limit 65_536 {
             let tag: u8 = TapeSlot.tag(doc.slot(tok))
+            let curIdx: usize = trueDepth < 128 ? trueDepth : 127
             if tag == MarkupTag.startElement() {
                 let nameSlot: u64 = doc.elementNameSlot(tok)
                 if doc.rangeEquals(nameSlot, "svg") {
                     SVGImporter.parseViewBox(doc, tok: tok, into: dest)
                 } else if doc.rangeEquals(nameSlot, "g") {
-                    let nextSt: SVGGroupState = SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(depth))
-                    if depth < 15 {
-                        depth = depth +% 1
-                        stack.storeAt(depth, nextSt)
-                    }
+                    let nextSt: SVGGroupState = SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx))
+                    trueDepth = trueDepth +% 1
+                    if trueDepth < 128 { stack.storeAt(trueDepth, nextSt) }
                 } else {
-                    let local: SVGGroupState = SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(depth))
+                    let local: SVGGroupState = SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx))
                     let firstC: u32 = dest.contourCount()
                     SVGImporter.emitPrimitive(doc, tok: tok, nameSlot: nameSlot, xf: local.transform, into: dest)
                     SVGImporter.pushLayerForShape(firstC: firstC, st: local, into: dest)
                 }
             } else if tag == MarkupTag.endElement() {
-                if doc.rangeEquals(doc.elementNameSlot(tok), "g") && depth > 0 { depth = depth - 1 }
+                if doc.rangeEquals(doc.elementNameSlot(tok), "g") && trueDepth > 0 { trueDepth = trueDepth - 1 }
             }
             let nextTok: u32 = doc.nextToken(tok)
             if nextTok <= tok { break }

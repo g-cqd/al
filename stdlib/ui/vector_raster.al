@@ -261,30 +261,17 @@ pub struct VectorRasterizer {
         }
     }
 
-    /// Rasterizes `edgeCount` flattened edges in `scratch` into an `R8` buffer respecting `fillRule`.
-    pub fun rasterizeR8(
-        _ scratch: GlyphRasterScratch,
-        edgeCount: u32,
-        dstPtr: u64,
-        width: u32,
-        height: u32,
-        fillRule: u8 = 0
+    private fun rasterizeEvenOdd(
+        _ scratch: GlyphRasterScratch, safeEdges: u32, dstPtr: u64, width: u32, height: u32
     )
     spec { effects unsafe } {
-        if fillRule == VectorFillRule.nonZero() {
-            TrueTypeRasterizer.rasterizeR8(
-                scratch, edgeCount: edgeCount, atlasPtr: dstPtr, atlasWidth: width,
-                dstX: 0, dstY: 0, width: width, height: height, atlasHeight: height
-            )
-            return
-        }
-        if dstPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth { return }
         let eb: u64 = scratch.rawEdges()
         let sb: u64 = scratch.rawScan()
+        if eb == 0 || sb == 0 { return }
         for row in 0..(height as usize) {
             for c in 0..((width as usize) * 2) { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
             let rowY: f32 = row as f32
-            for e in 0..(edgeCount as usize) {
+            for e in 0..(safeEdges as usize) {
                 VectorRasterizer.accumulateEvenOddEdge(sb: sb, eb: eb, edgeIdx: e, rowY: rowY, width: width)
             }
             var winding: f32 = 0.0
@@ -296,6 +283,23 @@ pub struct VectorRasterizer {
                 UnsafeRawBuffer.store<u8>(dstPtr, at: rowBase + (col as u64), pxCov)
             }
         }
+    }
+
+    /// Rasterizes `edgeCount` flattened edges in `scratch` into an `R8` buffer respecting `fillRule`.
+    pub fun rasterizeR8(
+        _ scratch: GlyphRasterScratch, edgeCount: u32, dstPtr: u64, width: u32, height: u32, fillRule: u8 = 0
+    )
+    spec { effects unsafe } {
+        if fillRule == VectorFillRule.nonZero() {
+            TrueTypeRasterizer.rasterizeR8(
+                scratch, edgeCount: edgeCount, atlasPtr: dstPtr, atlasWidth: width,
+                dstX: 0, dstY: 0, width: width, height: height, atlasHeight: height
+            )
+            return
+        }
+        if dstPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth { return }
+        let safeEdges: u32 = edgeCount <= scratch.maxEdges ? edgeCount : scratch.maxEdges
+        VectorRasterizer.rasterizeEvenOdd(scratch, safeEdges: safeEdges, dstPtr: dstPtr, width: width, height: height)
     }
 }
 

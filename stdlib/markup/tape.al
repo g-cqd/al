@@ -45,30 +45,44 @@ pub enum MarkupError {
     case capacityExceeded(u32)
 }
 
-/// 64-bit packed tape slot encoder/decoder (ported from `AemiHTML.TapeRange` / `AemiKernel.TapeSlot`).
+/// 64-bit packed tape slot encoder/decoder (ported from `AemiHTML.TapeRange` / `AemiKernel.TapeSlot`)
+/// with FormalSAT bit-isolation proof contracts.
 ///
 /// Layout: `[63..60] tag (4 bits) | [59..32] aux (28 bits) | [31..0] low (32 bits)`.
 /// For range-shaped slots: `aux = (byteLength << 1) | inScratch`, `low = byteOffset`.
 pub struct TapeSlot {
     /// Packs `tag` (`0..15`), `aux` (`28` bits), and `low` (`32` bits) into one `u64`.
-    pub fun pack(tag: u8, aux: u32, low: u32) -> u64 {
+    pub fun pack(tag: u8, aux: u32, low: u32) -> u64
+    spec {
+        ensures ((result >> 60) & 0xF) == ((tag as u64) & 0xF)
+        ensures ((result >> 32) & 0x0FFF_FFFF) == ((aux as u64) & 0x0FFF_FFFF)
+        ensures (result & 0xFFFF_FFFF) == (low as u64)
+    } {
         (((tag as u64) & 0xF) << 60) | (((aux as u64) & 0x0FFF_FFFF) << 32) | (low as u64)
     }
 
     /// Packs a source or scratch byte-range slot (`length <= 134_217_727`).
-    pub fun packRange(tag: u8, offset: u32, length: u32, inScratch: bool) -> u64 {
+    pub fun packRange(tag: u8, offset: u32, length: u32, inScratch: bool) -> u64
+    spec {
+        ensures ((result >> 60) & 0xF) == ((tag as u64) & 0xF)
+        ensures (result & 0xFFFF_FFFF) == (offset as u64)
+        ensures (((result >> 32) & 0x0FFF_FFFF) >> 1) <= 0x07FF_FFFF
+    } {
         let clamped: u32 = length <= 0x07FF_FFFF ? length : 0x07FF_FFFF
         TapeSlot.pack(tag: tag, aux: (clamped << 1) | (inScratch ? 1 : 0), low: offset)
     }
 
     /// Extracts the 4-bit `MarkupTag`.
-    pub fun tag(_ slot: u64) -> u8 { ((slot >> 60) & 0xF) as u8 }
+    pub fun tag(_ slot: u64) -> u8
+    spec { ensures result <= 15 } { ((slot >> 60) & 0xF) as u8 }
     /// Extracts the 28-bit `aux` payload.
-    pub fun aux(_ slot: u64) -> u32 { ((slot >> 32) & 0x0FFF_FFFF) as u32 }
+    pub fun aux(_ slot: u64) -> u32
+    spec { ensures result <= 0x0FFF_FFFF } { ((slot >> 32) & 0x0FFF_FFFF) as u32 }
     /// Extracts the 32-bit `low` payload (byte offset or next token slot index).
     pub fun low(_ slot: u64) -> u32 { (slot & 0xFFFF_FFFF) as u32 }
     /// Extracts byte length from a range-shaped slot.
-    pub fun rangeLength(_ slot: u64) -> u32 { TapeSlot.aux(slot) >> 1 }
+    pub fun rangeLength(_ slot: u64) -> u32
+    spec { ensures result <= 0x07FF_FFFF } { TapeSlot.aux(slot) >> 1 }
     /// Returns `true` when a range-shaped slot points into `scratch` rather than raw `source`.
     pub fun inScratch(_ slot: u64) -> bool { (TapeSlot.aux(slot) & 1) != 0 }
 }
@@ -76,16 +90,21 @@ pub struct TapeSlot {
 /// XML 1.0 (5th ed.) §2.2 character validation, UTF-8 decoding, and entity reference expansion.
 pub struct MarkupCodec {
     /// Returns `true` for XML 1.0 / HTML ASCII white space (`SP`, `HT`, `LF`, `CR`).
-    pub fun isSpace(_ b: u8) -> bool { b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D }
+    pub fun isSpace(_ b: u8) -> bool
+    spec { ensures result == (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D) } {
+        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0D
+    }
 
     /// Returns `true` for a legal XML/HTML name start byte (ASCII letter, `_`, `:`, or non-ASCII UTF-8).
-    pub fun isNameStart(_ b: u8) -> bool {
+    pub fun isNameStart(_ b: u8) -> bool
+    spec { ensures !result || b >= 58 } {
         let low: u8 = b | 0x20
         (low >= 97 && low <= 122) || b == 95 || b == 58 || b >= 0x80
     }
 
     /// Returns `true` for a legal XML/HTML name continuation byte.
-    pub fun isNameByte(_ b: u8) -> bool {
+    pub fun isNameByte(_ b: u8) -> bool
+    spec { ensures !result || b >= 45 } {
         MarkupCodec.isNameStart(b) || (b >= 48 && b <= 57) || b == 45 || b == 46
     }
 
@@ -123,23 +142,24 @@ pub struct MarkupCodec {
 
     /// Validates an entire raw source buffer for UTF-8 and XML 1.0 §2.2 `Char` legality using
     /// hardware 16-byte `Simd16<u8>` fast-path (`ByteScan.findControlOrNonASCII`), rejecting C0 controls,
-    /// overlong UTF-8, surrogates, `U+FFFE`, and `U+FFFF`.
+    /// overlong UTF-8, surrogates, `U+FFFE`, and `U+FFFF`. Never silently skips un-scanned tails.
     pub fun validateXML10(_ ptr: u64, start: u64, len: u64) throws(MarkupError)
     spec { effects unsafe } {
         var j: u64 = start
         for j < len limit 16_777_216 {
-            j = ByteScan.findControlOrNonASCII(ptr, from: j, to: len)
-            if j >= len { return }
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: j)
+            let next: u64 = ByteScan.findControlOrNonASCII(ptr, from: j, to: len)
+            if next >= len { return }
+            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: next)
             if b < 0x80 {
-                if b != 0x09 && b != 0x0A && b != 0x0D { throw .illegalCharacter(j as u32) }
-                j = j +% 1
+                if b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D { throw .illegalCharacter(next as u32) }
+                j = next +% 1
             } else {
-                let seq: u64 = MarkupCodec.utf8SeqLen(ptr, pos: j, len: len)
-                if seq == 0 { throw .illegalCharacter(j as u32) }
-                j = j +% seq
+                let seq: u64 = MarkupCodec.utf8SeqLen(ptr, pos: next, len: len)
+                if seq == 0 { throw .illegalCharacter(next as u32) }
+                j = next +% seq
             }
         }
+        if j < len { throw .capacityExceeded(j as u32) }
     }
 
     /// Checks whether raw slice `ptr[start..end]` equals static string `lit` (case-sensitive).
@@ -177,17 +197,31 @@ pub struct MarkupCodec {
         99
     }
 
-    private fun isAllowedXMLChar(_ cp: u32) -> bool {
+    private fun isAllowedXMLChar(_ cp: u32) -> bool
+    spec {
+        ensures !result || (cp != 0 && cp <= 0x10_FFFF && cp != 0xFFFE && cp != 0xFFFF)
+        ensures !result || (cp < 0xD800 || cp > 0xDFFF)
+    } {
         cp == 0x09 || cp == 0x0A || cp == 0x0D || (cp >= 0x20 && cp <= 0xD7FF)
             || (cp >= 0xE000 && cp <= 0xFFFD) || (cp >= 0x1_0000 && cp <= 0x10_FFFF)
     }
 
-    private fun parseCharRefCode(_ ptr: u64, start: u64, end: u64) -> u32
+    private fun skipZeros(_ ptr: u64, from start: u64, end: u64) -> u64
+    spec { effects unsafe } {
+        var pos: u64 = start
+        for pos < end limit 64 {
+            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != 48 { break }
+            pos = pos +% 1
+        }
+        pos
+    }
+
+    private fun parseCharRefCode(_ ptr: u64, start: u64, end: u64, strict: bool) -> u32
     spec { effects unsafe } {
         if start >= end { return 0 }
         let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start)
-        let hex: bool = b0 == 120 || b0 == 88
-        var pos: u64 = hex ? (start +% 1) : start
+        let hex: bool = strict ? (b0 == 120) : (b0 == 120 || b0 == 88)
+        var pos: u64 = MarkupCodec.skipZeros(ptr, from: hex ? (start +% 1) : start, end: end)
         if pos >= end || (end -% pos) > 8 { return 0 }
         let base: u32 = hex ? 16 : 10
         var acc: u32 = 0
@@ -250,7 +284,7 @@ pub struct MarkupCodec {
         } else if MarkupCodec.eqBytes(src, start: start, end: end, "quot") {
             cp = 34
         } else if start < end && UnsafeRawBuffer.load<u8>(src, at: start) == 35 {
-            cp = MarkupCodec.parseCharRefCode(src, start: start +% 1, end: end)
+            cp = MarkupCodec.parseCharRefCode(src, start: start +% 1, end: end, strict: strict)
         }
         if cp == 0 {
             if strict { throw .undefinedEntity(start as u32) }

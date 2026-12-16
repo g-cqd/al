@@ -11,46 +11,61 @@
 mod al.std.text.scan
 
 /// Portable 8-byte SIMD-Within-A-Register (SWAR) predicates over little-endian `u64` words
-/// (ported from `AemiKernel.SWAR`).
+/// (ported from `AemiKernel.SWAR` with FormalSAT `spec` contracts).
 pub struct SWAR {
     /// Broadcasts `byte` across all 8 lanes of a `u64`.
-    pub fun splat(_ byte: u8) -> u64 { 0x0101_0101_0101_0101 *% (byte as u64) }
+    pub fun splat(_ byte: u8) -> u64
+    spec {
+        ensures (result & 0xFF) == (byte as u64)
+        ensures ((result >> 56) & 0xFF) == (byte as u64)
+    } { 0x0101_0101_0101_0101 *% (byte as u64) }
 
     /// `0x80` in the lowest byte lane `< n` (`n <= 0x80`); zero iff no lane `< n`.
-    pub fun lessThan(_ v: u64, _ n: u8) -> u64 {
+    pub fun lessThan(_ v: u64, _ n: u8) -> u64
+    spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         (v -% SWAR.splat(n)) & (~v) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in the lowest byte lane equal to `c`; zero iff no lane equals `c`.
-    pub fun equals(_ v: u64, _ c: u8) -> u64 {
+    pub fun equals(_ v: u64, _ c: u8) -> u64
+    spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         let x: u64 = v ^ SWAR.splat(c)
         (x -% 0x0101_0101_0101_0101) & (~x) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in every non-ASCII lane (`>= 0x80`), exact across all 8 lanes.
-    pub fun nonASCII(_ v: u64) -> u64 { v & 0x8080_8080_8080_8080 }
+    pub fun nonASCII(_ v: u64) -> u64
+    spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } { v & 0x8080_8080_8080_8080 }
 
     /// `0x80` in every non-zero byte lane, exact across all 8 lanes (zero cross-lane borrow!).
-    pub fun nonZeroLanes(_ v: u64) -> u64 {
+    pub fun nonZeroLanes(_ v: u64) -> u64
+    spec {
+        ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0
+        ensures (v == 0) == (result == 0)
+    } {
         let low: u64 = 0x7F7F_7F7F_7F7F_7F7F
         (((v & low) +% low) | v) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in every lane equal to `c`, exact across all 8 lanes.
-    pub fun equalLanes(_ v: u64, _ c: u8) -> u64 {
+    pub fun equalLanes(_ v: u64, _ c: u8) -> u64
+    spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         (~SWAR.nonZeroLanes(v ^ SWAR.splat(c))) & 0x8080_8080_8080_8080
     }
 
     /// `0x80` in every lane equal to neither `a` nor `b`, exact across all 8 lanes.
-    pub fun neitherLanes(_ v: u64, _ a: u8, _ b: u8) -> u64 {
+    pub fun neitherLanes(_ v: u64, _ a: u8, _ b: u8) -> u64
+    spec { ensures (result & 0x7F7F_7F7F_7F7F_7F7F) == 0 } {
         SWAR.nonZeroLanes(v ^ SWAR.splat(a)) & SWAR.nonZeroLanes(v ^ SWAR.splat(b))
     }
 
-    /// Returns byte index (`0..7`) of the lowest set lane in a non-zero SWAR mask.
+    /// Returns byte index (`0..7`) of the lowest set lane in a non-zero SWAR mask (`8` if zero).
     pub fun firstLane(_ mask: u64) -> u64 {
         let lo: u32 = (mask & 0xFFFF_FFFF) as u32
         if lo != 0 { return (Bits.trailingZeros32(lo) >> 3) as u64 }
-        (4 +% (Bits.trailingZeros32((mask >> 32) as u32) >> 3)) as u64
+        let hi: u32 = (mask >> 32) as u32
+        if hi != 0 { return (4 +% (Bits.trailingZeros32(hi) >> 3)) as u64 }
+        8
     }
 }
 
@@ -58,18 +73,19 @@ pub struct SWAR {
 /// (ported from `AemiKernel.ByteScan` + `AemiKernels+Find`).
 pub struct ByteScan {
     /// Finds the first offset `>= start` in `ptr[start..end)` equal to `needle`, or `end` if absent.
-    /// Uses 16-byte `Simd16<u8>.eq_mask` + `movemask` + `Bits.trailingZeros32`!
+    /// Uses overflow-free `end -% p >= 16` and never silently skips past loop cap (returns `p` on cap).
     pub fun findByte(_ ptr: u64, from start: u64, to end: u64, needle: u8) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return end }
         var p: u64 = start
         let vn: Simd16<u8> = Simd16<u8>.splat(needle)
-        for p +% 16 <= end limit 1_048_576 {
+        for end -% p >= 16 limit 16_777_216 {
             let chunk: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let m: u32 = chunk.eq_mask(vn).movemask()
             if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
             p = p +% 16
         }
+        if end -% p >= 16 { return p }
         for p < end limit 16 {
             if UnsafeRawBuffer.load<u8>(ptr, at: p) == needle { return p }
             p = p +% 1
@@ -84,12 +100,13 @@ pub struct ByteScan {
         var p: u64 = start
         let v0: Simd16<u8> = Simd16<u8>.splat(n0)
         let v1: Simd16<u8> = Simd16<u8>.splat(n1)
-        for p +% 16 <= end limit 1_048_576 {
+        for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let m: u32 = (c.eq_mask(v0) | c.eq_mask(v1)).movemask()
             if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
             p = p +% 16
         }
+        if end -% p >= 16 { return p }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
             if b == n0 || b == n1 { return p }
@@ -108,13 +125,14 @@ pub struct ByteScan {
         let v1: Simd16<u8> = Simd16<u8>.splat(n1)
         let v2: Simd16<u8> = Simd16<u8>.splat(n2)
         let v3: Simd16<u8> = Simd16<u8>.splat(n3)
-        for p +% 16 <= end limit 1_048_576 {
+        for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let hit: Simd16<u8> = c.eq_mask(v0) | c.eq_mask(v1) | c.eq_mask(v2) | c.eq_mask(v3)
             let m: u32 = hit.movemask()
             if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
             p = p +% 16
         }
+        if end -% p >= 16 { return p }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
             if b == n0 || b == n1 || b == n2 || b == n3 { return p }
@@ -124,6 +142,7 @@ pub struct ByteScan {
     }
 
     /// Skips a contiguous run of ASCII whitespace (`SP`, `HT`, `LF`, `CR`) 16 bytes at a time via `Simd16<u8>`.
+    /// Never silently skips past an un-scanned tail (returns exact scan cursor `p` on cap).
     pub fun skipSpaces(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
         if ptr == 0 || start >= end { return start }
@@ -132,13 +151,14 @@ pub struct ByteScan {
         let vHT: Simd16<u8> = Simd16<u8>.splat(0x09)
         let vLF: Simd16<u8> = Simd16<u8>.splat(0x0A)
         let vCR: Simd16<u8> = Simd16<u8>.splat(0x0D)
-        for p +% 16 <= end limit 65_536 {
+        for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let wsMask: u32 = (c.eq_mask(vSP) | c.eq_mask(vHT) | c.eq_mask(vLF) | c.eq_mask(vCR)).movemask()
             let nonWs: u32 = (wsMask ^ 0xFFFF) & 0xFFFF
             if nonWs != 0 { return p +% (Bits.trailingZeros32(nonWs) as u64) }
             p = p +% 16
         }
+        if end -% p >= 16 { return p }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
             if b != 0x20 && b != 0x09 && b != 0x0A && b != 0x0D { return p }
@@ -155,7 +175,7 @@ pub struct ByteScan {
         var p: u64 = start
         let vHi: Simd16<u8> = Simd16<u8>.splat(0x80)
         let v20: Simd16<u8> = Simd16<u8>.splat(0x20)
-        for p +% 16 <= end limit 1_048_576 {
+        for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let hiMask: u32 = (c & vHi).movemask()
             if hiMask != 0 { return p +% (Bits.trailingZeros32(hiMask) as u64) }
@@ -164,6 +184,7 @@ pub struct ByteScan {
             if ctrlMask != 0 { return p +% (Bits.trailingZeros32(ctrlMask) as u64) }
             p = p +% 16
         }
+        if end -% p >= 16 { return p }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
             if b < 0x20 || b >= 0x80 { return p }

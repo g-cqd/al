@@ -7,7 +7,8 @@ use al.std.ui.sfnt_tables
 /// Low-level OpenType `ItemVariationStore` (`IVS`) and `DeltaSetIndexMap` binary evaluator.
 pub struct ItemVarStore {
     /// Overflow-free range check (`[offset, offset + count) <= length`).
-    pub fun inRange(_ offset: u64, _ count: u64, _ length: u64) -> bool {
+    pub fun inRange(_ offset: u64, _ count: u64, _ length: u64) -> bool
+    spec { ensures result == (offset <= length && count <= length -% offset) } {
         offset <= length && count <= length -% offset
     }
 
@@ -25,11 +26,12 @@ pub struct ItemVarStore {
     }
 
     private fun axisWeight(startC: f32, peakC: f32, endC: f32, v: f32) -> f32 {
-        if peakC == 0.0 || v == peakC { return 1.0 }
+        let sv: f32 = FloatMath.sanitize(v, fallback: 0.0)
+        if peakC == 0.0 || sv == peakC { return 1.0 }
         if startC > peakC || peakC > endC { return 1.0 }
         if startC < 0.0 && endC > 0.0 { return 1.0 }
-        if v <= startC || v >= endC { return 0.0 }
-        v < peakC ? ((v - startC) / (peakC - startC)) : ((endC - v) / (endC - peakC))
+        if sv <= startC || sv >= endC { return 0.0 }
+        sv < peakC ? ((sv - startC) / (peakC - startC)) : ((endC - sv) / (endC - peakC))
     }
 
     /// Computes the scalar weight of variation region `regIdx` at normalized `coords`.

@@ -26,6 +26,7 @@ struct MarkupTagReader {
             if !atStart || !MarkupCodec.eqBytes(st.ptr, start: tOff, end: tOff +% tLen, "xml") {
                 throw .misplacedDeclaration(start as u32)
             }
+            try MarkupLexer.validateXMLDecl(st, start: start, dataStart: dataStart, endIdx: endIdx)
         }
         let headerIdx: u32 = try doc.pushSlot(0)
         let _t: u32 = try doc.pushSlot(targetSlot)
@@ -222,28 +223,39 @@ pub struct MarkupParser {
         try MarkupParser.readStartTag(st, doc, mut pos)
     }
 
-    private fun parseInto(_ doc: MarkupDocument, ptr: u64, len: u64, options: MarkupOptions) throws(MarkupError)
+    private fun runLoop(_ st: MarkupParseState, _ doc: MarkupDocument, startPos: u64) throws(MarkupError) -> u64
     spec { effects unsafe } {
-        var pos: u64 = MarkupTagReader.bomSkip(ptr: ptr, len: len)
-        if options.strictXML { try MarkupCodec.validateXML10(ptr, start: pos, len: len) }
-        let openBuf: u64 = UnsafeRawBuffer.alloc(bytes: 256 * 8)
-        let varsBuf: u64 = UnsafeRawBuffer.alloc(bytes: 16)
-        defer {
-            UnsafeRawBuffer.free(varsBuf)
-            UnsafeRawBuffer.free(openBuf)
-        }
-        let st: MarkupParseState = MarkupParseState(
-            ptr: ptr, len: len, opts: options, openStack: openBuf, stateVars: varsBuf
-        )
-        for pos < len limit 1_048_576 {
-            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != 60 {
+        var pos: u64 = startPos
+        for pos < st.len limit 1_048_576 {
+            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 60 {
                 try MarkupTagReader.readTextRun(st, doc, mut pos)
             } else {
                 try MarkupParser.stepMarkup(st, doc, mut pos)
             }
         }
-        if options.strictXML && !st.sawRoot() { throw .noRoot(pos as u32) }
-        if options.strictXML && st.depth() > 0 { throw .unclosedElement(pos as u32) }
+        if pos < st.len { throw .capacityExceeded(pos as u32) }
+        pos
+    }
+
+    private fun parseInto(_ doc: MarkupDocument, ptr: u64, len: u64, options: MarkupOptions) throws(MarkupError)
+    spec { effects unsafe } {
+        if !doc.isValid() { throw .capacityExceeded(0) }
+        let startPos: u64 = MarkupTagReader.bomSkip(ptr: ptr, len: len)
+        if options.strictXML { try MarkupCodec.validateXML10(ptr, start: startPos, len: len) }
+        let openBuf: u64 = UnsafeRawBuffer.alloc(bytes: 256 * 8)
+        let varsBuf: u64 = UnsafeRawBuffer.alloc(bytes: 16)
+        defer {
+            if varsBuf != 0 { UnsafeRawBuffer.free(varsBuf) }
+            if openBuf != 0 { UnsafeRawBuffer.free(openBuf) }
+        }
+        if openBuf == 0 || varsBuf == 0 { throw .capacityExceeded(0) }
+        UnsafeRawBuffer.store<u64>(varsBuf, at: 0, 0)
+        let st: MarkupParseState = MarkupParseState(
+            ptr: ptr, len: len, opts: options, openStack: openBuf, stateVars: varsBuf
+        )
+        let endPos: u64 = try MarkupParser.runLoop(st, doc, startPos: startPos)
+        if options.strictXML && !st.sawRoot() { throw .noRoot(endPos as u32) }
+        if options.strictXML && st.depth() > 0 { throw .unclosedElement(endPos as u32) }
     }
 
     /// Parses borrowed UTF-8 bytes `ptr[0..length]` into a linear `MarkupDocument`.
@@ -267,11 +279,13 @@ pub struct MarkupParser {
         _ source: Str, options: MarkupOptions = MarkupOptions.xmlStrict()
     ) throws(MarkupError) -> MarkupDocument {
         var len: u64 = 0
-        for i in 0..65_536 {
+        for i in 0..16_777_216 {
             if UnsafeRawBuffer.stringByte(source, at: i as u64) == 0 { break }
             len = len +% 1
         }
+        if UnsafeRawBuffer.stringByte(source, at: len) != 0 { throw .capacityExceeded(len as u32) }
         let copyBuf: u64 = UnsafeRawBuffer.alloc(bytes: len +% 1)
+        if copyBuf == 0 { throw .capacityExceeded(0) }
         for i in 0..(len as usize) {
             UnsafeRawBuffer.store<u8>(copyBuf, at: i as u64, UnsafeRawBuffer.stringByte(source, at: i as u64))
         }

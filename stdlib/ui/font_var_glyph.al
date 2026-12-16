@@ -23,6 +23,20 @@ struct GlyphPointWork {
     let ends: u64
     let nPts: u32
     let numC: u32
+
+    fun isAllocated(self) -> bool {
+        self.origX != 0 && self.origY != 0 && self.accX != 0
+            && self.accY != 0 && self.flags != 0 && self.ends != 0
+    }
+
+    fun freeAll(self) {
+        if self.ends != 0 { UnsafeRawBuffer.free(self.ends) }
+        if self.flags != 0 { UnsafeRawBuffer.free(self.flags) }
+        if self.accY != 0 { UnsafeRawBuffer.free(self.accY) }
+        if self.accX != 0 { UnsafeRawBuffer.free(self.accX) }
+        if self.origY != 0 { UnsafeRawBuffer.free(self.origY) }
+        if self.origX != 0 { UnsafeRawBuffer.free(self.origX) }
+    }
 }
 
 /// Internal `gvar` table slice metadata passed into tuple evaluation.
@@ -47,15 +61,20 @@ struct GvarExecutor {
     let touched: u64
     let totalPts: u32
 
+    fun isAllocated(self) -> bool {
+        self.sharedPts != 0 && self.privPts != 0 && self.rawDX != 0 && self.rawDY != 0
+            && self.tmpDX != 0 && self.tmpDY != 0 && self.touched != 0
+    }
+
     fun freeAll(self)
     spec { effects unsafe } {
-        UnsafeRawBuffer.free(self.touched)
-        UnsafeRawBuffer.free(self.tmpDY)
-        UnsafeRawBuffer.free(self.tmpDX)
-        UnsafeRawBuffer.free(self.rawDY)
-        UnsafeRawBuffer.free(self.rawDX)
-        UnsafeRawBuffer.free(self.privPts)
-        UnsafeRawBuffer.free(self.sharedPts)
+        if self.touched != 0 { UnsafeRawBuffer.free(self.touched) }
+        if self.tmpDY != 0 { UnsafeRawBuffer.free(self.tmpDY) }
+        if self.tmpDX != 0 { UnsafeRawBuffer.free(self.tmpDX) }
+        if self.rawDY != 0 { UnsafeRawBuffer.free(self.rawDY) }
+        if self.rawDX != 0 { UnsafeRawBuffer.free(self.rawDX) }
+        if self.privPts != 0 { UnsafeRawBuffer.free(self.privPts) }
+        if self.sharedPts != 0 { UnsafeRawBuffer.free(self.sharedPts) }
     }
 
     fun decodeSimpleGlyf(_ buf: u64, _ len: u64, gOff: u64, numC: u32, work: GlyphPointWork) -> u32
@@ -173,6 +192,7 @@ pub struct VariableGlyphOutline {
             touched: allocateZeroed(tp as u64, stride: 1), totalPts: tp
         )
         defer { ws.freeAll() }
+        if !ws.isAllocated() { return }
         let shCnt: u32 = (tvRaw & 0x8000) != 0
         ? GvarKernel.decodePackedPoints(
             sl.buf, sl.len, mut serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
@@ -270,14 +290,8 @@ pub struct VariableGlyphOutline {
             accX: allocateZeroed(2048, stride: 4), accY: allocateZeroed(2048, stride: 4),
             flags: allocateZeroed(2048, stride: 1), ends: allocateZeroed(256, stride: 2), nPts: 0, numC: numC as u32
         )
-        defer {
-            UnsafeRawBuffer.free(work0.ends)
-            UnsafeRawBuffer.free(work0.flags)
-            UnsafeRawBuffer.free(work0.accY)
-            UnsafeRawBuffer.free(work0.accX)
-            UnsafeRawBuffer.free(work0.origY)
-            UnsafeRawBuffer.free(work0.origX)
-        }
+        defer { work0.freeAll() }
+        if !work0.isAllocated() { return false }
         let nPts: u32 = GvarExecutor.decodeSimpleGlyf(buf, len, gOff: gOff, numC: numC as u32, work: work0)
         if nPts == 0 { return false }
         let work: GlyphPointWork = GlyphPointWork(

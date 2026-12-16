@@ -212,21 +212,27 @@ pub struct GvarKernel {
         }
     }
 
+    private fun evalWeight(startC: f32, peak: f32, endC: f32, sv: f32) -> f32 {
+        if peak == 0.0 || sv == peak { return 1.0 }
+        if startC > peak || peak > endC || (startC < 0.0 && endC > 0.0) { return 1.0 }
+        if sv <= startC || sv >= endC { return 0.0 }
+        sv < peak ? ((sv - startC) / (peak - startC)) : ((endC - sv) / (endC - peak))
+    }
+
     private fun axisScalar(
         _ buf: u64, _ len: u64, peakOff: u64, interOff: u64, hasInter: bool,
         axisCount: u32, a: usize, v: f32
     ) -> f32
     spec { effects unsafe } {
+        let sv: f32 = FloatMath.sanitize(v, fallback: 0.0)
         let peak: f32 = GvarKernel.readF2Dot14(buf, len, peakOff +% (a as u64) *% 2)
-        if peak == 0.0 || v == peak { return 1.0 }
-        var startC: f32 = peak < 0.0 ? peak : (0.0 as f32)
-        var endC: f32 = peak < 0.0 ? (0.0 as f32) : peak
-        if hasInter {
-            startC = GvarKernel.readF2Dot14(buf, len, interOff +% (a as u64) *% 2)
-            endC = GvarKernel.readF2Dot14(buf, len, interOff +% ((axisCount as u64) +% (a as u64)) *% 2)
-        }
-        if v <= startC || v >= endC { return 0.0 }
-        v < peak ? ((v - startC) / (peak - startC)) : ((endC - v) / (endC - peak))
+        let startC: f32 = hasInter
+        ? GvarKernel.readF2Dot14(buf, len, interOff +% (a as u64) *% 2)
+        : (peak < 0.0 ? peak : (0.0 as f32))
+        let endC: f32 = hasInter
+        ? GvarKernel.readF2Dot14(buf, len, interOff +% ((axisCount as u64) +% (a as u64)) *% 2)
+        : (peak < 0.0 ? (0.0 as f32) : peak)
+        GvarKernel.evalWeight(startC: startC, peak: peak, endC: endC, sv: sv)
     }
 
     /// Applies OpenType IUP across every contour using `touched` flags.

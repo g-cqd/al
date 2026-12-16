@@ -59,17 +59,27 @@ pub linear struct MarkupDocument {
     let meta: u64
 
     /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with flat tape & scratch capacities.
+    /// Passing `0` auto-sizes proportionally to `sourceLen` (bounded to `4M` slots / `16 MiB` scratch).
     pub fun create(
-        source: u64, sourceLen: u64, ownsSource: bool, tapeCap: u32 = 16_384, scratchCap: u32 = 65_536
+        source: u64, sourceLen: u64, ownsSource: bool, tapeCap: u32 = 0, scratchCap: u32 = 0
     ) -> MarkupDocument
     spec { effects unsafe } {
-        let tc: u64 = (tapeCap < 64 ? 64 : (tapeCap > 262_144 ? 262_144 : tapeCap)) as u64
-        let sc: u64 = (scratchCap < 256 ? 256 : (scratchCap > 4_194_304 ? 4_194_304 : scratchCap)) as u64
+        let autoTape: u64 = (sourceLen >> 1) +% 512
+        let reqTape: u64 = tapeCap == 0 ? autoTape : (tapeCap as u64)
+        let tc: u64 = reqTape < 64 ? 64 : (reqTape > 4_194_304 ? 4_194_304 : reqTape)
+        let autoScratch: u64 = sourceLen +% 512
+        let reqScratch: u64 = scratchCap == 0 ? autoScratch : (scratchCap as u64)
+        let sc: u64 = reqScratch < 256 ? 256 : (reqScratch > 16_777_216 ? 16_777_216 : reqScratch)
+        let meta: u64 = UnsafeRawBuffer.alloc(bytes: 32)
+        if meta != 0 {
+            UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
+            UnsafeRawBuffer.store<u64>(meta, at: 1, 0)
+        }
         MarkupDocument(
             source: source, sourceLen: sourceLen, ownsSource: ownsSource,
             tape: UnsafeRawBuffer.alloc(bytes: tc *% 8), tapeCap: tc,
             scratch: UnsafeRawBuffer.alloc(bytes: sc), scratchCap: sc,
-            meta: UnsafeRawBuffer.alloc(bytes: 32)
+            meta: meta
         )
     }
 
@@ -81,20 +91,24 @@ pub linear struct MarkupDocument {
         if self.ownsSource && self.source != 0 { UnsafeRawBuffer.free(self.source) }
     }
 
+    /// Returns `true` when tape, scratch, and metadata allocations succeeded.
+    pub fun isValid(self) -> bool { self.tape != 0 && self.scratch != 0 && self.meta != 0 }
+
     /// Number of 64-bit slots recorded on the tape.
     pub fun slotCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 0) as u32) }
     /// Number of decoded bytes written into `scratch`.
     pub fun scratchCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 1) as u32) }
     /// Raw source buffer address (`effects unsafe`).
-    pub fun rawSource(self) -> u64 { self.source }
+    pub fun rawSource(self) -> u64 spec { effects unsafe } { self.source }
     /// Raw scratch buffer address (`effects unsafe`).
-    pub fun rawScratch(self) -> u64 { self.scratch }
+    pub fun rawScratch(self) -> u64 spec { effects unsafe } { self.scratch }
     /// Scratch buffer capacity in bytes.
     pub fun scratchCapacity(self) -> u64 { self.scratchCap }
 
     /// Appends one 64-bit `slot` to the tape and returns its slot index.
     pub fun pushSlot(self, _ slot: u64) throws(MarkupError) -> u32
     spec { effects unsafe } {
+        if self.tape == 0 || self.meta == 0 { throw .capacityExceeded(0) }
         let n: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
         if n >= self.tapeCap { throw .capacityExceeded(n as u32) }
         UnsafeRawBuffer.store<u64>(self.tape, at: n, slot)
@@ -105,7 +119,7 @@ pub linear struct MarkupDocument {
     /// Overwrites an existing tape slot (used to backpatch `nextTokenIndex` and `attrCount`).
     pub fun setSlot(self, at idx: u32, _ slot: u64)
     spec { effects unsafe } {
-        if (idx as u64) < self.tapeCap { UnsafeRawBuffer.store<u64>(self.tape, at: idx as u64, slot) }
+        if self.tape != 0 && (idx as u64) < self.tapeCap { UnsafeRawBuffer.store<u64>(self.tape, at: idx as u64, slot) }
     }
 
     /// Reads 64-bit tape slot `idx` (`0` if out of bounds).
@@ -131,24 +145,30 @@ pub linear struct MarkupDocument {
         idx +% 1
     }
 
-    /// Resolves the backing byte pointer (`source` or `scratch`) for range-shaped `slot`.
-    pub fun rangeBuffer(self, _ rangeSlot: u64) -> u64 {
+    /// Resolves the backing byte pointer (`source` or `scratch`) for range-shaped `slot` (`effects unsafe`).
+    pub fun rangeBuffer(self, _ rangeSlot: u64) -> u64 spec { effects unsafe } {
         TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
     }
 
-    /// Compares a range-shaped `slot` against static string `lit` (case-sensitive).
+    /// Compares a range-shaped `slot` against static string `lit` (case-sensitive, bounds-checked!).
     pub fun rangeEquals(self, _ rangeSlot: u64, _ lit: Str) -> bool {
-        let buf: u64 = self.rangeBuffer(rangeSlot)
+        let inSc: bool = TapeSlot.inScratch(rangeSlot)
+        let buf: u64 = inSc ? self.scratch : self.source
+        let cap: u64 = inSc ? self.scratchCap : self.sourceLen
         let off: u64 = TapeSlot.low(rangeSlot) as u64
         let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        if buf == 0 || off > cap || len > cap -% off { return false }
         MarkupCodec.eqBytes(buf, start: off, end: off +% len, lit)
     }
 
-    /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, ideal for HTML).
+    /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, bounds-checked!).
     pub fun rangeEqualsLower(self, _ rangeSlot: u64, _ lit: Str) -> bool {
-        let buf: u64 = self.rangeBuffer(rangeSlot)
+        let inSc: bool = TapeSlot.inScratch(rangeSlot)
+        let buf: u64 = inSc ? self.scratch : self.source
+        let cap: u64 = inSc ? self.scratchCap : self.sourceLen
         let off: u64 = TapeSlot.low(rangeSlot) as u64
         let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        if buf == 0 || off > cap || len > cap -% off { return false }
         MarkupCodec.eqLowerASCII(buf, start: off, end: off +% len, lit)
     }
 
