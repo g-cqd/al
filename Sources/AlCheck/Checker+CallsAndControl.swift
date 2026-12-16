@@ -253,7 +253,7 @@ extension Checker {
         }
     }
 
-    private static func rootBindingName(of expr: Expr) -> String? {
+    static func rootBindingName(of expr: Expr) -> String? {
         switch expr {
             case .ident(let n): return n
             case .mutExpr(let inner), .moveExpr(let inner), .tryExpr(let inner), .awaitExpr(let inner):
@@ -361,6 +361,7 @@ extension Checker {
         checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)
         consumeOrRejectLinearReceiver(name: name, callee: callee, args: args, ctx: &ctx)
         checkFunctionValueArguments(name: name, args: args, ctx: &ctx)
+        checkReceiverExclusivity(name: name, callee: callee, args: args, ctx: &ctx)
         checkIsolatedCall(name: name, callee: callee, ctx: &ctx)
         return ctx.fnSigs[name]?.returnType ?? .void
     }

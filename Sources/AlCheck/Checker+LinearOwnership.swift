@@ -255,4 +255,39 @@ extension Checker {
             ctx.error("linear value '\(leaked)' is not consumed on '\(keyword)'")
         }
     }
+
+    /// The receiver of a method call is an argument like the others: while a method mutates it, nothing rooted
+    /// at it may be passed alongside, and while a method reads it, nothing rooted at it may be passed as `mut`.
+    /// (A scalar read from it is a copy taken before the call, and is fine.)
+    static func checkReceiverExclusivity(name: String, callee: Expr, args: [CallArg], ctx: inout FunctionContext) {
+        guard case .member(let receiver, let method) = callee, let root = rootBindingName(of: receiver),
+            ctx.env[root] != nil, let sig = ctx.fnSigs[name], sig.params.count == args.count + 1
+        else { return }
+        let mutatesReceiver = sig.paramModes.first == .mut
+        for (index, arg) in args.enumerated() {
+            var value = arg.value
+            var isMut = arg.mode == .mut
+            if case .mutExpr(let inner) = value {
+                value = inner
+                isMut = true
+            }
+            guard rootBindingName(of: value) == root else { continue }
+            if isMut {
+                ctx.error(
+                    "exclusivity violation: argument \(index + 1) of '\(method)' is 'mut' and reaches '\(root)', which the call already uses as its receiver"
+                )
+            } else if mutatesReceiver, index + 1 < sig.params.count, !isCopiedScalar(sig.params[index + 1]) {
+                ctx.error(
+                    "exclusivity violation: argument \(index + 1) of '\(method)' borrows from '\(root)' while '\(method)' mutates it"
+                )
+            }
+        }
+    }
+
+    private static func isCopiedScalar(_ type: AlType) -> Bool {
+        switch type.unwrappedSecret {
+            case .span, .structType, .linear, .fnType: false
+            default: true
+        }
+    }
 }
