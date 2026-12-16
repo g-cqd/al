@@ -392,6 +392,48 @@ struct TestAssertionFrameworkTests {
         #expect(trapChecked.isValid, "diagnostics: \(trapChecked.diagnostics)")
         let trapOutcomes = try AlTestRunner.runTests(trapChecked)
         #expect(trapOutcomes.count == 1 && trapOutcomes[0].passed, "outcomes: \(trapOutcomes)")
+
+        // RT-55 HIGH-1: require(...) inside TaskGroup, async let, or expectTrap closure is rejected at check time
+        let reqInTaskGroup = try checkSource(
+            """
+            mod rt55_req_tg
+            test "require in taskgroup" {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    if wid == 1 { require(1 == 2, "nope") }
+                }
+            }
+            """
+        )
+        #expect(!reqInTaskGroup.isValid)
+        #expect(reqInTaskGroup.diagnostics.contains { $0.code == "require-in-detached-code" })
+
+        let reqInAsyncLet = try checkSource(
+            """
+            mod rt55_req_al
+            async test "require in async let" {
+                async let w: i32 = {
+                    require(1 == 2, "nope")
+                    1
+                }
+                let _v: i32 = await w
+            }
+            """
+        )
+        #expect(!reqInAsyncLet.isValid)
+        #expect(reqInAsyncLet.diagnostics.contains { $0.code == "require-in-detached-code" })
+
+        let reqInTrap = try checkSource(
+            """
+            mod rt55_req_trap
+            test "require in expectTrap" {
+                expectTrap {
+                    require(false)
+                }
+            }
+            """
+        )
+        #expect(!reqInTrap.isValid)
+        #expect(reqInTrap.diagnostics.contains { $0.code == "require-in-detached-code" })
     }
 
     @Test("std/testing/expect.al passes check, verify, and all native tests")

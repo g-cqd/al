@@ -87,7 +87,7 @@ extension LLVMEmitter {
             ir.label(failLbl)
             emitComparisonFailureCall(headSym: headSym, notePtr: notePtr, info: cmpInfo, into: &ir)
             if isRequire {
-                emitRequireAbort(into: &ir)
+                emitRequireAbort(fallbackLabel: okLbl, into: &ir)
             } else {
                 ir.emitTerminator("br label %\(okLbl)")
             }
@@ -103,14 +103,14 @@ extension LLVMEmitter {
         ir.label(failLbl)
         ir.emit("call void @__al_test_record_note(ptr \(headSym), ptr \(notePtr))")
         if isRequire {
-            emitRequireAbort(into: &ir)
+            emitRequireAbort(fallbackLabel: okLbl, into: &ir)
         } else {
             ir.emitTerminator("br label %\(okLbl)")
         }
         ir.label(okLbl)
     }
 
-    private static func emitRequireAbort(into ir: inout IRBuilder) {
+    private static func emitRequireAbort(fallbackLabel: String, into ir: inout IRBuilder) {
         if let deferTarget = ir.deferReturnTargets.last {
             emitActiveDefers(fromDepth: deferTarget.deferDepth, isErrorPath: false, retType: .void, into: &ir)
             ir.emitTerminator("br label %\(deferTarget.label)")
@@ -118,10 +118,9 @@ extension LLVMEmitter {
         }
         if ir.isTestFunction {
             emitReturnSuccess(value: "false", into: &ir)
-        } else if ir.currentReturnType == .void {
-            emitReturnSuccess(value: nil, into: &ir)
         } else {
-            emitReturnSuccess(value: "zeroinitializer", into: &ir)
+            // Defense-in-depth: never emit a mismatched `ret` inside a detached worker/closure thunk.
+            ir.emitTerminator("br label %\(fallbackLabel)")
         }
     }
 

@@ -136,6 +136,16 @@ extension Checker {
             )
             return .void
         }
+        if name == "require", let detached = ctx.detachedCode {
+            ctx.diagnostics.append(
+                CheckDiagnostic(
+                    message: "'require' cannot abort from inside \(detached.description); use 'expect' instead",
+                    functionName: ctx.fnName,
+                    code: "require-in-detached-code"
+                )
+            )
+            return .void
+        }
         if name == "expectTrap" {
             checkExpectTrapCall(args: args, ctx: &ctx)
             return .void
@@ -222,7 +232,10 @@ extension Checker {
         }
         let savedEnv = ctx.env
         let savedImmutable = ctx.immutableBindings
+        let savedDetached = ctx.detachedCode
+        ctx.detachedCode = DetachedCode(kind: .closure)
         _ = checkBlock(body, ctx: &ctx)
+        ctx.detachedCode = savedDetached
         ctx.env = savedEnv
         ctx.immutableBindings = savedImmutable
     }
