@@ -9,6 +9,7 @@ extension AlDocIndexer {
         let relFile: String
         let lines: [String]
         let receipts: [String: FunctionProofReceipt]
+        let inferredConstantTypes: [String: TypeExpr]
     }
 
     static func extractSymbols(
@@ -16,9 +17,16 @@ extension AlDocIndexer {
         moduleName: String,
         relFile: String,
         lines: [String],
-        receipts: [String: FunctionProofReceipt]
+        receipts: [String: FunctionProofReceipt],
+        inferredConstantTypes: [String: TypeExpr] = [:]
     ) -> [RawSymbol] {
-        let ctx = ExtractCtx(moduleName: moduleName, relFile: relFile, lines: lines, receipts: receipts)
+        let ctx = ExtractCtx(
+            moduleName: moduleName,
+            relFile: relFile,
+            lines: lines,
+            receipts: receipts,
+            inferredConstantTypes: inferredConstantTypes
+        )
         var out: [RawSymbol] = []
         for decl in mod.declarations {
             extractDecl(decl, ctx: ctx, into: &out)

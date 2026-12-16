@@ -8,6 +8,7 @@ extension AlDocumentIndex {
         let docs: [String: String]
         let imported: [String: (uri: DocumentURI, lines: [String])]
         let receipts: [String: FunctionProofReceipt]
+        let inferredConstantTypes: [String: TypeExpr]
     }
 
     static func collectSymbols(from module: ModuleFile, ctx: SymbolBuildContext, into out: inout [AlSymbolInfo]) {
@@ -128,7 +129,7 @@ extension AlDocumentIndex {
         if fn.name.hasPrefix(Parser.constantPrefix), fn.params.isEmpty {
             let sourceName = String(fn.name.dropFirst(Parser.constantPrefix.count))
             let qualified = owner.map { "\($0).\(sourceName)" } ?? sourceName
-            let tyStr = fn.returnType.map { ": \($0)" } ?? ""
+            let tyStr = (fn.returnType ?? ctx.inferredConstantTypes[qualified]).map { ": \($0)" } ?? ""
             let kw = owner == nil ? "let" : "static let"
             let targetLines = ctx.imported[qualified]?.lines ?? ctx.lines
             return AlSymbolInfo(

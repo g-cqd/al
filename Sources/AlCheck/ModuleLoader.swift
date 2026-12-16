@@ -39,7 +39,25 @@ public enum ModuleLoader {
         filePath: String? = nil,
         searchRoots: [String] = []
     ) -> (module: ModuleFile, importedModules: [ImportedModule], diagnostics: [ModuleLoadDiagnostic]) {
-        guard !module.imports.isEmpty else { return (module, [], []) }
+        let rootIsStdlib =
+            module.name.count >= 2 && module.name[0] == "al" && module.name[1] == "std"
+            && filePath.map { isPathInTrustedStdlib(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) } ?? false
+        if module.imports.isEmpty {
+            let tagged =
+                rootIsStdlib == module.isTrustedStdlib
+                ? module
+                : ModuleFile(
+                    policy: module.policy,
+                    isSeam: module.isSeam,
+                    name: module.name,
+                    imports: module.imports,
+                    declarations: module.declarations,
+                    syntax: module.syntax,
+                    localDeclStartIndex: module.localDeclStartIndex,
+                    isTrustedStdlib: rootIsStdlib
+                )
+            return (tagged, [], [])
+        }
         let roots = discoverSearchRoots(filePath: filePath, extra: searchRoots)
         let rootName = module.name.joined(separator: ".")
 
@@ -99,9 +117,6 @@ public enum ModuleLoader {
         }
 
         // 3. Merge imported non-test, non-private declarations in reverse topological order.
-        let rootIsStdlib =
-            module.name.count >= 2 && module.name[0] == "al" && module.name[1] == "std"
-            && filePath.map { isPathInTrustedStdlib(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path) } ?? false
         let (merged, importedModules) = mergeResolvedModules(
             root: module,
             rootName: rootName,

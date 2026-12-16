@@ -138,7 +138,15 @@ public enum AlDocIndexer {
         let rel = relativeFile ?? URL(fileURLWithPath: filePath).lastPathComponent
         let srcSlug = makeSourceSlug(rel)
         let lines = src.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let rawSyms = extractSymbols(from: parsed, moduleName: modName, relFile: rel, lines: lines, receipts: [:])
+        let inferredConstantTypes = Checker.constantTypes(parsed)
+        let rawSyms = extractSymbols(
+            from: parsed,
+            moduleName: modName,
+            relFile: rel,
+            lines: lines,
+            receipts: [:],
+            inferredConstantTypes: inferredConstantTypes
+        )
         return rawSyms.map { s in
             AlDocSymbol(
                 id: "\(modName).\(s.qualifiedName)",
@@ -191,12 +199,14 @@ public enum AlDocIndexer {
                 for r in Verifier.verify(checked).receipts { receipts[r.functionName] = r }
             }
 
+            let inferredConstantTypes = Checker.constantTypes(parsed)
             let rawSyms = extractSymbols(
                 from: parsed,
                 moduleName: modName,
                 relFile: rel,
                 lines: lines,
-                receipts: receipts
+                receipts: receipts,
+                inferredConstantTypes: inferredConstantTypes
             )
             let modSummary = extractModuleSummary(lines: lines, symbols: rawSyms)
             for sym in rawSyms {

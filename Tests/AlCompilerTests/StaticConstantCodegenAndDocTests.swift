@@ -156,14 +156,16 @@ struct StaticConstantCodegenAndDocTests {
                 /// Blue channel.
                 pub let b: u8
 
-                /// Pure red constant.
+                /// Pure red constant (explicit type).
                 pub static let red: Color = Color(r: 255, g: 0, b: 0)
+                /// Pure green constant (evident inferred type via Checker.constantTypes).
+                pub static let green = Color(r: 0, g: 255, b: 0)
             }
             """
         let fileURL = tmp.appendingPathComponent("const_docs.al")
         try src.write(to: fileURL, atomically: true, encoding: .utf8)
 
-        // 1. AlDocIndexer renders `constant` kind, clean names (NO `__const_`), values, and `///` summaries!
+        // 1. AlDocIndexer renders `constant` kind, clean names (NO `__const_`), values, inferred types, and `///` docs!
         let graph = AlDocIndexer.index(rootPath: tmp.path, title: "Const Docs")
         let mod = try #require(graph.modules.first)
         #expect(!mod.symbols.contains { $0.name.contains("__const_") || $0.signature.contains("__const_") })
@@ -176,9 +178,14 @@ struct StaticConstantCodegenAndDocTests {
         let red = try #require(mod.symbols.first { $0.qualifiedName == "Color.red" })
         #expect(red.kind == "constant")
         #expect(red.signature == "pub static let red: Color = Color(r: 255, g: 0, b: 0)")
-        #expect(red.doc.summary == "Pure red constant.")
+        #expect(red.doc.summary == "Pure red constant (explicit type).")
 
-        // 2. AlDocumentIndex (LSP) renders `SymbolKind.constant`, clean names/signatures & `///` hover docs!
+        let green = try #require(mod.symbols.first { $0.qualifiedName == "Color.green" })
+        #expect(green.kind == "constant")
+        #expect(green.signature == "pub static let green: Color = Color(r: 0, g: 255, b: 0)")
+        #expect(green.doc.summary == "Pure green constant (evident inferred type via Checker.constantTypes).")
+
+        // 2. AlDocumentIndex (LSP) renders `SymbolKind.constant`, clean names/inferred signatures & `///` hover docs!
         let doc = TextDocument(
             uri: DocumentURI(fileURL.absoluteString),
             languageID: "al",
@@ -197,6 +204,11 @@ struct StaticConstantCodegenAndDocTests {
         let lspRed = try #require(snapshot.symbols.first { $0.qualifiedName == "Color.red" })
         #expect(lspRed.kind == .constant)
         #expect(lspRed.signature == "static let Color.red: Color")
-        #expect(lspRed.documentation == "Pure red constant.")
+        #expect(lspRed.documentation == "Pure red constant (explicit type).")
+
+        let lspGreen = try #require(snapshot.symbols.first { $0.qualifiedName == "Color.green" })
+        #expect(lspGreen.kind == .constant)
+        #expect(lspGreen.signature == "static let Color.green: Color")
+        #expect(lspGreen.documentation == "Pure green constant (evident inferred type via Checker.constantTypes).")
     }
 }

@@ -70,7 +70,8 @@ public enum AlDocumentIndex {
                 lines: lines,
                 docs: mergedDocs,
                 imported: importedLocations,
-                receipts: receiptsByName
+                receipts: receiptsByName,
+                inferredConstantTypes: Checker.constantTypes(module)
             )
             collectSymbols(from: module, ctx: ctx, into: &symbols)
         } catch {

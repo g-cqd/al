@@ -253,7 +253,9 @@ extension AlDocIndexer {
         )
         let vis = fn.visibility == .public ? "pub " : ""
         let kw = owner == nil ? "let" : "static let"
-        let tyStr = fn.returnType.map { ": \($0)" } ?? ""
+        let sourceQualified = owner.map { "\($0).\(sourceName)" } ?? sourceName
+        let resolvedType = fn.returnType ?? ctx.inferredConstantTypes[sourceQualified]
+        let tyStr = resolvedType.map { ": \($0)" } ?? ""
         let valStr = fn.body.trailingExpr.map { " = \(formatConstantExpr($0))" } ?? ""
         let proof: String? =
             if let rec = ctx.receipts[carrierQualified], rec.status == .proven {
