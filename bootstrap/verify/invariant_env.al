@@ -1,4 +1,4 @@
-/// Self-hosted field-interval environment & bound predicates for AX-2 `invariant { ... }` verification.
+/// Self-hosted field-interval environment and constant/relational bound predicates for AX-2 (RT-AX-2P1).
 mod bootstrap.verify.invariant_env
 
 use bootstrap.lexer.token
@@ -17,12 +17,15 @@ pub struct InvariantEnv {
         h
     }
 
+    pub fun isSelfIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.ident() { return false }
+        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x666C6573, len: 4)
+    }
+
     pub fun selfFieldHash(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> u32 {
         if AstArena.nodeKind(ast, node) != AstKind.member() { return 0 }
-        let base: u32 = AstArena.nodeA(ast, node)
-        if AstArena.nodeKind(ast, base) != AstKind.ident() { return 0 }
-        let ti: usize = AstArena.nodeToken(ast, base) as usize
-        if ti >= tokens.count || !AstArena.tokenIsWord(src, tokens[ti], 0x666C6573, len: 4) { return 0 }
+        if !InvariantEnv.isSelfIdent(src, tokens, ast, node: AstArena.nodeA(ast, node)) { return 0 }
         InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, node))
     }
 
@@ -82,6 +85,15 @@ pub struct InvariantEnv {
         }
     }
 
+    /// Havocs every field currently present in `env` (used for whole `self = ...` or `mut self` escape).
+    pub fun havocAllFields(mut env: Span<u64>) {
+        let n: usize = env[0] as usize
+        for i in 0..n {
+            let b: usize = 4 +% (i *% 4)
+            if b +% 3 < env.count { env[b +% 3] = 3 }
+        }
+    }
+
     pub fun narrowField(mut env: Span<u64>, k: u32, nLo: i64, nHi: i64, nUb: u32) {
         let b: usize = InvariantEnv.findField(env, k: k)
         if b == 0xFFFF_FFFF {
@@ -98,7 +110,11 @@ pub struct InvariantEnv {
         }
     }
 
-    pub fun narrowByOp(mut env: Span<u64>, fh: u32, op: u32, c: i64) {
+    /// Narrows `fh` by `self.fh op c`; returns `1` on impossible `> i64.max` or `< i64.min` (RT-AX-2P1 CRITICAL-5).
+    pub fun narrowByOp(mut env: Span<u64>, fh: u32, op: u32, c: i64) -> u32 {
+        let i64Max: i64 = 0x7FFF_FFFF_FFFF_FFFF as i64
+        let i64Min: i64 = (0x8000_0000_0000_0000 as u64) as i64
+        if (op == 46 && c == i64Max) || (op == 45 && c == i64Min) { return 1 }
         switch op {
             case 48 { InvariantEnv.narrowField(mut env, k: fh, nLo: c, nHi: c, nUb: 0) }
             case 51 { InvariantEnv.narrowField(mut env, k: fh, nLo: c, nHi: 0, nUb: 2) }
@@ -107,6 +123,7 @@ pub struct InvariantEnv {
             case 45 { InvariantEnv.narrowField(mut env, k: fh, nLo: 0, nHi: c -% 1, nUb: 1) }
             default {}
         }
+        0
     }
 
     pub fun extractFieldConstCmp(
@@ -125,9 +142,56 @@ pub struct InvariantEnv {
         0
     }
 
-    pub fun isBoundProven(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
-        if op == 48 { return (ub & 3) == 0 && lo == c && hi == c }
+    private fun checkLoOrHi(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
         if (ub & 1) == 0 && (op == 51 ? lo >= c : (op == 46 && lo > c)) { return true }
         (ub & 2) == 0 && (op == 50 ? hi <= c : (op == 45 && hi < c))
+    }
+
+    pub fun isBoundProven(lo: i64, hi: i64, ub: u64, op: u32, c: i64) -> bool {
+        if op == 48 { return (ub & 3) == 0 && lo == c && hi == c }
+        if op == 49 { return InvariantEnv.checkLoOrHi(lo: lo, hi: hi, ub: ub, op: 45, c: c) || InvariantEnv.checkLoOrHi(lo: lo, hi: hi, ub: ub, op: 46, c: c) }
+        InvariantEnv.checkLoOrHi(lo: lo, hi: hi, ub: ub, op: op, c: c)
+    }
+
+    private fun relLtOrGt(lo1: i64, hi1: i64, u1: u64, lo2: i64, hi2: i64, u2: u64, op: u32) -> bool {
+        if (u1 & 2) == 0 && (u2 & 1) == 0 && (op == 45 ? hi1 < lo2 : (op == 50 && hi1 <= lo2)) { return true }
+        (u1 & 1) == 0 && (u2 & 2) == 0 && (op == 46 ? lo1 > hi2 : (op == 51 && lo1 >= hi2))
+    }
+
+    /// Sound interval check for field-vs-field comparisons `self.f1 op self.f2` (RT-AX-2P1 CRITICAL-2).
+    pub fun isRelBoundProven(_ env: Span<u64>, b1: usize, b2: usize, op: u32) -> bool {
+        if b1 +% 3 >= env.count || b2 +% 3 >= env.count { return false }
+        let lo1: i64 = env[b1 +% 1] as i64
+        let hi1: i64 = env[b1 +% 2] as i64
+        let u1: u64 = env[b1 +% 3]
+        let lo2: i64 = env[b2 +% 1] as i64
+        let hi2: i64 = env[b2 +% 2] as i64
+        let u2: u64 = env[b2 +% 3]
+        if op == 48 { return (u1 & 3) == 0 && (u2 & 3) == 0 && lo1 == hi1 && lo2 == hi2 && lo1 == lo2 }
+        if op == 49 { return InvariantEnv.relLtOrGt(lo1: lo1, hi1: hi1, u1: u1, lo2: lo2, hi2: hi2, u2: u2, op: 45) || InvariantEnv.relLtOrGt(lo1: lo1, hi1: hi1, u1: u1, lo2: lo2, hi2: hi2, u2: u2, op: 46) }
+        InvariantEnv.relLtOrGt(lo1: lo1, hi1: hi1, u1: u1, lo2: lo2, hi2: hi2, u2: u2, op: op)
+    }
+
+    pub fun isLoopOrCase(_ k: u32) -> bool {
+        k == AstKind.caseArm() || k == AstKind.forRange() || k == AstKind.forCondition() || k == AstKind.forIn()
+    }
+
+    pub fun isMutSelfOrInit(_ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32) -> bool {
+        if (AstArena.nodeAux(ast, fnNode) & 16) != 0 { return true }
+        let meta: usize = AstArena.nodeA(ast, fnNode) as usize
+        if meta +% 1 >= extra.count || extra[meta +% 1] == 0 { return false }
+        let pOff: usize = extra[meta] as usize
+        pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) == 3
+    }
+
+    pub fun checkEncapAndSat(_ fAux: Span<u32>, _ refFlags: Span<u32>, fCnt: usize, _ env: Span<u64>) -> u32 {
+        var errs: u32 = 0
+        for i in 0..fCnt { if refFlags[i] != 0 && (fAux[i] & 3) == 3 { errs = errs +% 1 } }
+        let nEnv: usize = env[0] as usize
+        for i in 0..nEnv {
+            let b: usize = 4 +% (i *% 4)
+            if b +% 3 < env.count && (env[b +% 3] & 3) == 0 && (env[b +% 1] as i64) > (env[b +% 2] as i64) { errs = errs +% 1 }
+        }
+        errs
     }
 }

@@ -89,3 +89,56 @@ test "AX-2 self-host R4: mut self method violating or unprovably mutating invari
     )
     eViol > 0 && eBranch > 0 && eUnk > 0 && eEarlyRet > 0 && eBadInit > 0 && okInit == 0
 }
+
+test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, mut arg, self=, i64.max, false, ctor)" {
+    var rep: Span<u32> = Span<u32>(stack: 8)
+    for i in 0..8 { rep[i] = 0 }
+    // 1. defer ordering bypass: defer { self.x = 999 } runs AFTER self.x = 0!
+    let eDefer: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x >= 0 && self.x < 10 }\n  pub fun breakViaDefer(mut self) {\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
+        mut rep
+    )
+    // 2. field-vs-field relational invariant: bad fails, valid passes!
+    let eRelBad: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub fun breakRing(mut self) {\n    self.head = 999\n    self.cap = 1\n  }\n}\n",
+        mut rep
+    )
+    let okRel: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub fun reset(mut self) {\n    self.head = 0\n    self.cap = 64\n  }\n}\n",
+        mut rep
+    )
+    // 3. extend S method bypass
+    let eExt: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\nextend S {\n  pub fun breakExt(mut self) { self.x = 999 }\n}\n",
+        mut rep
+    )
+    // 4. mut self.x call arg & whole self = S(x: 999) bypass
+    let eMutArg: u32 = InvariantTestHarness.run(
+        b"mod t\nfun bump(mut v: i64) { v = 999 }\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub fun breakArg(mut self) { bump(mut self.x) }\n}\n",
+        mut rep
+    )
+    let eSelfAssign: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub fun breakSelf(mut self) { self = S(x: 999) }\n}\n",
+        mut rep
+    )
+    // 5. R1 i64.max overflow & invariant { false }
+    let eMax: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x > 9223372036854775807 && self.x < 0 }\n}\n",
+        mut rep
+    )
+    let eFalse: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { false }\n}\n",
+        mut rep
+    )
+    // 6. Memberwise S(x: 999) construction bypass (and valid S(x: 5) passes!)
+    let eCtorBad: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\npub fun main() -> i32 {\n  let s: S = S(x: 999)\n  0\n}\n",
+        mut rep
+    )
+    let okCtor: u32 = InvariantTestHarness.run(
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\npub fun main() -> i32 {\n  let s: S = S(x: 5)\n  0\n}\n",
+        mut rep
+    )
+    eDefer > 0 && eRelBad > 0 && okRel == 0 && eExt > 0 && eMutArg > 0
+        && eSelfAssign > 0 && eMax > 0 && eFalse > 0 && eCtorBad > 0 && okCtor == 0
+}
