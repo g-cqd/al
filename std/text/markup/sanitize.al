@@ -115,7 +115,6 @@ pub struct HTMLSanitizer {
     /// Fails closed (returns empty buffer) if output capacity overflows or depth is corrupted.
     pub fun sanitizeDocument(_ doc: MarkupDocument, allowDataImages: bool = false) -> MarkupBuffer {
         let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
-        defer { tree.release() }
         let body: u32 = HTMLSanitizer.findTopLevelBody(doc, tree)
         let root: u32 = body != MarkupNodeID.none ? body : 0
         let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
@@ -142,14 +141,12 @@ pub struct HTMLSanitizer {
     /// ```al
     /// let raw: Str = "<p onclick=\"x\"><a href=\"javascript:x\">bad</a><a href=\"https://ex.io\">ok</a></p>"
     /// let clean: MarkupBuffer = HTMLSanitizer.sanitize(raw)
-    /// defer { clean.release() }
     /// !clean.containsLower("onclick") && !clean.containsLower("javascript:")
     ///     && clean.containsLower("https://ex.io")
     /// ```
     pub fun sanitize(_ html: Str, allowDataImages: bool = false) -> MarkupBuffer {
         do {
             let doc: MarkupDocument = try MarkupParser.parseString(html, options: MarkupOptions.html())
-            defer { doc.release() }
             HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
         } catch _ {
             MarkupBuffer.create(capacity: 64)
@@ -161,7 +158,6 @@ pub struct HTMLSanitizer {
     spec { effects unsafe } {
         do {
             let doc: MarkupDocument = try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.html())
-            defer { doc.release() }
             HTMLSanitizer.sanitizeDocument(doc, allowDataImages: allowDataImages)
         } catch _ {
             MarkupBuffer.create(capacity: 64)
@@ -172,30 +168,20 @@ pub struct HTMLSanitizer {
 suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSanitizer" {
     test "neutralizes script/style tags, blocks mXSS/javascript:/on* handlers, and is idempotent" {
         let js: MarkupBuffer = HTMLScriptEscape.escapeScript("const s = \"<!-- <SCRIPT>alert(1)</ScRiPt>\";")
-        defer { js.release() }
         let css: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
-        defer { css.release() }
         let escOK: bool = !js.containsLower("<!--") && !js.containsLower("<script")
             && !js.containsLower("</script") && !css.containsLower("</style")
 
-        let p1: Str = "<p onclick=\"alert(1)\">Hi <a href=\"  JaVa\tScRiPt:alert(1)\">bad</a></p>"
+        let p1: Str = "<p onclick=\"alert(1)\">Hi <a href=\"  JaVa\tScRiPt:alert(1)\">bad</a></p>Tail"
         let p2: Str = "<svg><desc><img src=x onerror=alert(1)></desc></svg><script>evil()</script><strong>ok</strong>"
         let p3: Str = "<math><mtext><table><mglyph><style><!--</style><img title=\"--&gt;&lt;img src=1 onerror=x&gt;\">"
         let c1: MarkupBuffer = HTMLSanitizer.sanitize(p1)
         let c2: MarkupBuffer = HTMLSanitizer.sanitize(p2)
         let c3: MarkupBuffer = HTMLSanitizer.sanitize(p3)
-        defer {
-            c3.release()
-            c2.release()
-            c1.release()
-        }
         let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes(), length: c1.byteCount()) }
         let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes(), length: c3.byteCount()) }
-        defer {
-            idem3.release()
-            idem1.release()
-        }
         escOK && !c1.containsLower("onclick") && !c1.containsLower("javascript:")
+            && c1.containsLower("</p>tail")
             && !c2.containsLower("<svg") && !c2.containsLower("<script") && !c2.containsLower("onerror")
             && c2.containsLower("<strong>ok</strong>")
             && !c3.containsLower("<math") && !c3.containsLower("onerror")

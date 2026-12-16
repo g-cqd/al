@@ -321,7 +321,6 @@ suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
     test "SF Pro 'A' at wght=100 vs wght=900 shares topology and widens via gvar + IUP" {
         let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
         let face: FontFace = do { try FontFace.parse(move data) } catch _ { return false }
-        defer { face.release() }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wi: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
         if nAxes == 0 || wi < 0 { return false }

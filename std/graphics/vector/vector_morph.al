@@ -70,11 +70,6 @@ pub struct VectorMorph {
     /// let a: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4)
     /// let b: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4)
     /// let dst: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4)
-    /// defer {
-    ///     dst.release()
-    ///     b.release()
-    ///     a.release()
-    /// }
     /// let _p0: u32 = a.pushPoint(x: 0.0, y: 0.0, tag: VectorPointTag.onCurve)
     /// let _p1: u32 = b.pushPoint(x: 10.0, y: 20.0, tag: VectorPointTag.onCurve)
     /// VectorMorph.interpolate(from: a, to: b, progress: 0.5, into: dst) && dst.pointX(0) == 5.0

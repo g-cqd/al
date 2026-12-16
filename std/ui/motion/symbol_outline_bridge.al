@@ -71,10 +71,6 @@ pub struct SymbolOutlineBridge {
     /// ```al
     /// let fromO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
     /// let toO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-    /// defer {
-    ///     toO.release()
-    ///     fromO.release()
-    /// }
     /// let ok1: bool = SVGImporter.parseString(
     ///     "<svg viewBox=\"0 0 24 24\"><circle id=\"dot\" cx=\"6\" cy=\"12\" r=\"4\"/></svg>",
     ///     into: fromO
@@ -125,11 +121,6 @@ suite "al.std.ui.motion.symbol_outline_bridge VectorOutline -> SymbolTransition 
         let fromO: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
         let toO: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
         let morphed: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-        defer {
-            morphed.release()
-            toO.release()
-            fromO.release()
-        }
         let sA: Str = "<svg><circle id='b' cx='8' cy='12' r='4'/></svg>"
         let sB: Str = "<svg><circle id='b' cx='16' cy='12' r='6'/><line fill='none' stroke='red' x2='9' y2='9'/></svg>"
         let okA: bool = SVGImporter.parseString(sA, into: fromO)

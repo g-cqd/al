@@ -1,4 +1,4 @@
-/// Darwin-only Apple SF Symbols runtime loader & SF Symbols SVG template importer (`al.std.graphics.vector.sf_symbols`).
+/// Darwin-only Apple SF Symbols runtime loader & SVG template importer (`al.std.graphics.vector.sf_symbols`).
 ///
 /// ## License & Public-API Guarantee (See `docs/architecture/sf-symbols-research.md`)
 /// - **Apple Platform Exclusivity:** Under the Apple Xcode & Apple SDKs Agreement, SF Symbols are
@@ -15,12 +15,12 @@ mod al.std.graphics.vector.sf_symbols
 use al.std.graphics.vector.svg
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
-use al.std.text.markup.document
-use al.std.text.markup.parser
-use al.std.text.markup.tape
 use al.std.math.float_math
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
+use al.std.text.markup.document
+use al.std.text.markup.parser
+use al.std.text.markup.tape
 
 /// Apple SF Symbol scale preset constants matching `NSImage.SymbolScale`.
 pub struct SFSymbolScale {
@@ -119,7 +119,6 @@ pub struct SFSymbols {
     ///
     /// ```al
     /// let dst: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-    /// defer { dst.release() }
     /// let ok: bool = SFSymbols.importTemplate(
     ///     "<svg viewBox=\"0 0 24 24\"><circle id=\"dot\" cx=\"12\" cy=\"12\" r=\"6\"/></svg>",
     ///     into: dst

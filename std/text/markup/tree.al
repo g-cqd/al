@@ -80,9 +80,7 @@ pub linear struct MarkupTree {
     ///         "<div><p>Hello</p><svg><g/></svg></div>",
     ///         options: MarkupOptions.html()
     ///     )
-    ///     defer { doc.release() }
     ///     let tree: MarkupTree = MarkupTree.build(from: doc)
-    ///     defer { tree.release() }
     ///     let svgNode: u32 = tree.findFirstElement(doc, tagLower: "svg")
     ///     tree.nodeCount() >= 4 && tree.namespace(svgNode) == MarkupNamespace.svg
     /// } catch _ { false }
@@ -310,9 +308,7 @@ suite "al.std.text.markup.tree flat Arena DOM and namespace tracking" {
         let html: Str = "<html><body><p>hi<br>there</p><svg><g/></svg><math><mtext>x</mtext></math></body></html>"
         do {
             let doc: MarkupDocument = try MarkupParser.parseString(html, options: MarkupOptions.html())
-            defer { doc.release() }
             let tree: MarkupTree = MarkupTree.build(from: doc)
-            defer { tree.release() }
             let body: u32 = tree.findFirstElement(doc, tagLower: "body")
             let svg: u32 = tree.findFirstElement(doc, tagLower: "svg")
             let gNode: u32 = tree.findFirstElement(doc, tagLower: "g")

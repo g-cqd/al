@@ -264,7 +264,6 @@ suite "al.std.graphics.vector.vector_outline flat SoA storage and layer lookup" 
     test "stores points, contours, layers, and finds layers by FNV-1a idHash" {
         let sk: u32 = VectorSourceKind.svg
         let outline: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4, sourceKind: sk)
-        defer { outline.release() }
         let h: u64 = VectorHash.str64("badge-dot")
         let _p0: u32 = outline.pushPoint(x: 2.0, y: 4.0, tag: VectorPointTag.onCurve)
         let _p1: u32 = outline.pushPoint(x: 12.0, y: 4.0, tag: VectorPointTag.onCurve)

@@ -30,6 +30,7 @@ private enum AemiHTMLSecurityProbeSource {
 
         use al.std.text.markup.document
         use al.std.text.markup.escape
+        use al.std.text.markup.extract
         use al.std.text.markup.html_rules
         use al.std.text.markup.parser
         use al.std.text.markup.sanitize
@@ -130,11 +131,20 @@ private enum AemiHTMLSecurityProbeSource {
 
                 // 9. RT-10-5 HIGH-2: MarkupBuffer sets didOverflow() & fails closed on truncation
                 let tiny: MarkupBuffer = MarkupBuffer.create(capacity: 64)
-                defer { tiny.release() }
                 for _ in 0..80 { tiny.pushByte(65) }
                 let rtH2: bool = tiny.didOverflow()
 
-                urlOK && safeOK && rawOK && escOK && rtC1 && rtC2 && rtC3 && rtH1 && rtH2
+                // 10. RT-10-8 HIGH-1 & MEDIUM-1: root-level HTML fragment text + block-exit newlines
+                let f1: MarkupBuffer = HTMLExtractor.extractText("<p>Hello</p>World")
+                let f2: MarkupBuffer = HTMLExtractor.extractText("<body><p>Hello</p>World</body>")
+                let f3: MarkupBuffer = HTMLSanitizer.sanitize("Hello <b>world</b>!")
+                let f4: MarkupBuffer = HTMLSanitizer.sanitize("<p>Hello</p>World")
+                let rt108: bool = f1.containsLower("hello\nworld")
+                    && f2.containsLower("hello\nworld") && !f2.containsLower("helloworld")
+                    && f3.containsLower("hello <b>world</b>!")
+                    && f4.containsLower("<p>hello</p>world")
+
+                urlOK && safeOK && rawOK && escOK && rtC1 && rtC2 && rtC3 && rtH1 && rtH2 && rt108
             }
         }
         """#

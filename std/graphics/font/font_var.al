@@ -198,7 +198,6 @@ suite "al.std.graphics.font.font_var OpenType fvar/avar/HVAR/MVAR on SFNS.ttf" {
     test "discovers SF Pro axes, maps avar non-linearly, and computes HVAR advance delta across wght" {
         let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
         let face: FontFace = do { try FontFace.parse(move data) } catch _ { return false }
-        defer { face.release() }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wghtIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
         let opszIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.opsz)

@@ -14,10 +14,10 @@ use al.std.graphics.vector.svg_path
 use al.std.graphics.vector.svg_shapes
 use al.std.graphics.vector.vector_outline
 use al.std.graphics.vector.vector_types
+use al.std.math.float_math
 use al.std.text.markup.document
 use al.std.text.markup.parser
 use al.std.text.markup.tape
-use al.std.math.float_math
 
 /// Inherited SVG group graphics state pushed/popped on `<g>` / `</g>` tape tokens.
 struct SVGGroupState {
@@ -292,7 +292,6 @@ pub struct SVGImporter {
         let doc: MarkupDocument = do {
             try MarkupParser.parseBytes(ptr, length: length, options: MarkupOptions.svg())
         } catch _ { return false }
-        defer { doc.release() }
         SVGImporter.importDocument(doc, into: dest)
     }
 
@@ -301,7 +300,6 @@ pub struct SVGImporter {
         let doc: MarkupDocument = do {
             try MarkupParser.parseString(svg, options: MarkupOptions.svg())
         } catch _ { return false }
-        defer { doc.release() }
         SVGImporter.importDocument(doc, into: dest)
     }
 }

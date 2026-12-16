@@ -70,12 +70,13 @@ struct MarkupTagReader {
     spec { effects unsafe } {
         let tStart: u64 = pos
         pos = ByteScan.findByte(st.ptr, from: pos, to: st.len, needle: 60)
-        if st.depth() == 0 {
-            if st.opts.strictXML && ByteScan.skipSpaces(st.ptr, from: tStart, to: pos) < pos {
+        if st.depth() == 0 && st.opts.strictXML {
+            if ByteScan.skipSpaces(st.ptr, from: tStart, to: pos) < pos {
                 throw .textOutsideRoot(tStart as u32)
             }
             return
         }
+        if pos <= tStart { return }
         let tSlot: u64 = try MarkupLexer.decodeRange(
             st, doc, tag: MarkupTag.text(), start: tStart, end: pos, isAttr: false
         )
@@ -283,7 +284,6 @@ pub struct MarkupParser {
     /// ```al
     /// do {
     ///     let doc: MarkupDocument = try MarkupParser.parseString("<badge id=\"ok\">Hi</badge>")
-    ///     defer { doc.release() }
     ///     doc.slotCount() > 0 && doc.rangeEquals(doc.elementNameSlot(0), "badge")
     /// } catch _ { false }
     /// ```
@@ -317,7 +317,6 @@ suite "al.std.text.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance &
         let xml: Str = "<?xml version=\"1.0\"?><r a=\"x&amp;y\" b='&lt;1&#x32;&gt;'><!-- c --><c/>hi<![CDATA[<&>]]></r>"
         let opts: MarkupOptions = MarkupOptions.xmlStrict()
         let doc: MarkupDocument = do { try MarkupParser.parseString(xml, options: opts) } catch _ { return false }
-        defer { doc.release() }
         let rootIdx: u32 = doc.nextToken(0)
         let aVal: u64 = doc.findAttributeValue(tokenIdx: rootIdx, "a")
         let bVal: u64 = doc.findAttributeValue(tokenIdx: rootIdx, "b")

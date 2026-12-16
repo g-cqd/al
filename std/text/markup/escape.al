@@ -195,7 +195,6 @@ pub struct HTMLScriptEscape {
     ///
     /// ```al
     /// let out: MarkupBuffer = HTMLScriptEscape.escapeScript("const s = \"<!-- <SCRIPT>x</ScRiPt>\";")
-    /// defer { out.release() }
     /// !out.containsLower("<!--") && !out.containsLower("<script") && !out.containsLower("</script")
     /// ```
     pub fun escapeScript(_ source: Str) -> MarkupBuffer {
@@ -241,7 +240,6 @@ pub struct HTMLScriptEscape {
     ///
     /// ```al
     /// let out: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
-    /// defer { out.release() }
     /// !out.containsLower("</style") && out.containsLower("<\\/style")
     /// ```
     pub fun escapeStyle(_ css: Str) -> MarkupBuffer {

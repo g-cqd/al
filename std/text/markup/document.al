@@ -83,7 +83,7 @@ pub linear struct MarkupDocument {
         )
     }
 
-    /// Deterministically frees tape, scratch, and owned source copy (`defer { doc.release() }`).
+    /// Deterministically frees tape, scratch, and owned source copy (auto-synthesized on scope exit).
     pub fun release(move self) {
         if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
         if self.scratch != 0 { UnsafeRawBuffer.free(self.scratch) }
