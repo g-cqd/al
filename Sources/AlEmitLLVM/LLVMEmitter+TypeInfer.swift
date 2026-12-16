@@ -86,10 +86,10 @@ extension LLVMEmitter {
         if name == "ptr", case .ident(let sName) = base, ir.locals[sName]?.lenName != nil {
             return .structType("Str")
         }
-        if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
+        if case .ident(let enumName) = base, ir.locals[enumName] == nil, ir.enumLayouts[enumName]?.case(name) != nil {
             return .enumType(enumName)
         }
-        if case .ident(let owner) = base, let sig = ir.fnSigs["\(owner).__const_\(name)"] {
+        if case .ident(let owner) = base, ir.locals[owner] == nil, let sig = ir.fnSigs["\(owner).__const_\(name)"] {
             return sig.returnType
         }
         let baseTy = inferExprType(base, ir: ir, hint: .void)

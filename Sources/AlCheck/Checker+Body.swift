@@ -75,6 +75,7 @@ extension Checker {
 
             case .assign(let target, let op, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
+                rejectWriteToConstant(targetExpr(target), what: "assign to", ctx: &ctx)
                 checkMutable(target, what: "assign to", ctx: &ctx)
                 invalidateBorrows(of: target, ctx: &ctx)
                 let rhsTy = checkExpr(val, ctx: &ctx)
@@ -109,11 +110,13 @@ extension Checker {
 
             case .memberAssign(let target, let field, let op, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
+                rejectWriteToConstant(targetExpr(target, path: field), what: "assign to a field of", ctx: &ctx)
                 checkMutable(target, what: "mutate a field of", ctx: &ctx)
                 checkMemberAssign(target: target, field: field, op: op, val: val, ctx: &ctx)
 
             case .indexAssign(let target, let idx, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
+                rejectWriteToConstant(targetExpr(target), what: "assign to an element of", ctx: &ctx)
                 checkIndexAssign(target: target, idx: idx, val: val, ctx: &ctx)
 
             case .returnStmt(let expr):
@@ -411,10 +414,13 @@ extension Checker {
         if case .ident("reflect") = base, name == "declassify", ctx.fnName != testFunctionName {
             ctx.error("'reflect.declassify' is only allowed inside 'spec' or 'proof' blocks, never in runtime code")
         }
-        if case .ident(let enumName) = base, ctx.enumLayouts[enumName]?.case(name) != nil {
+        // A local or parameter hides a type of the same name: `Color.red` is then a field of the value.
+        if case .ident(let enumName) = base, ctx.env[enumName] == nil, ctx.enumLayouts[enumName]?.case(name) != nil {
             return .enumType(enumName)
         }
-        if case .ident(let owner) = base, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
+        if case .ident(let owner) = base, ctx.env[owner] == nil,
+            let constSig = ctx.fnSigs["\(owner).__const_\(name)"]
+        {
             reportForeignPrivateConstant("\(owner).\(constantPrefix)\(name)", shown: "\(owner).\(name)", ctx: &ctx)
             return constSig.returnType
         }

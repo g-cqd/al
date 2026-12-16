@@ -129,6 +129,7 @@ extension Verifier {
             ctx.pathGuard.removeLast()
             return "(=> \(lSMT) \(rSMT))"
         }
+        let (lhs, rhs) = resolvingContextualOperand(lhs, rhs, env: env, ctx: ctx)
         let opTy = binaryOperandType(op, lhs: lhs, rhs: rhs, env: env, ctx: ctx, hint: hint)
         let width = opTy.portableBitWidth ?? (hint.portableBitWidth ?? 32)
         let signed = opTy.isSignedInt

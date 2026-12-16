@@ -140,30 +140,71 @@ extension Verifier {
         return lowerConstantField(of: inner, path: "\(segment).\(path)", env: env, ctx: &ctx)
     }
 
-    /// Whether `function` carries a constant whose initializer is only values: literals, other constants, enum
-    /// cases and the construction of structs from such values. Nothing in it can overflow, trap or fail a contract.
+    /// Whether `function` carries a constant whose initializer is only values: literals, enum cases, the
+    /// construction of structs from such values, and other constants that are themselves only values. Nothing in
+    /// it can overflow, trap or fail a contract.
     static func isValueOnlyConstant(
         _ function: FunctionDecl,
+        owner: String?,
         structLayouts: [String: StructLayout],
-        enumLayouts: [String: EnumLayout]
+        enumLayouts: [String: EnumLayout],
+        functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
     ) -> Bool {
-        guard function.name.hasPrefix("__const_"), function.params.isEmpty, function.body.statements.isEmpty,
-            let value = function.body.trailingExpr
-        else { return false }
-        func isValue(_ expr: Expr) -> Bool {
+        var open: Set<String> = []
+        func isValueOnly(_ function: FunctionDecl, owner: String?) -> Bool {
+            guard function.name.hasPrefix("__const_"), function.params.isEmpty, function.body.statements.isEmpty,
+                let value = function.body.trailingExpr
+            else { return false }
+            return isValue(value, owner: owner)
+        }
+        func isConstant(_ key: String, owner: String?) -> Bool {
+            guard let entry = functions[key], open.insert(key).inserted else { return false }
+            defer { open.remove(key) }
+            return isValueOnly(entry.decl, owner: owner)
+        }
+        func isValue(_ expr: Expr, owner: String?) -> Bool {
             switch expr {
-                case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .ident, .member(.ident, _),
-                    .contextualMember(_, nil):
-                    return true
+                case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit: return true
                 case .unary(.neg, .intLit), .unary(.neg, .bigIntLit), .unary(.neg, .floatLit): return true
-                case .arrayLit(let elements): return elements.allSatisfy(isValue)
+                case .ident(let name):
+                    if let owner, functions["\(owner).__const_\(name)"] != nil {
+                        return isConstant("\(owner).__const_\(name)", owner: owner)
+                    }
+                    return isConstant("__const_\(name)", owner: nil)
+                case .member(.ident(let type), let name):
+                    if enumLayouts[type]?.case(name) != nil { return true }
+                    return isConstant("\(type).__const_\(name)", owner: type)
+                case .arrayLit(let elements): return elements.allSatisfy { isValue($0, owner: owner) }
                 case .call(.ident(let name), _, let args) where structLayouts[name] != nil:
-                    return args.allSatisfy { isValue($0.value) }
-                case .call(.member(.ident(let owner), _), _, let args) where enumLayouts[owner] != nil:
-                    return args.allSatisfy { isValue($0.value) }
+                    return args.allSatisfy { isValue($0.value, owner: owner) }
+                case .call(.member(.ident(let type), let name), _, let args)
+                where enumLayouts[type]?.case(name) != nil:
+                    return args.allSatisfy { isValue($0.value, owner: owner) }
                 default: return false
             }
         }
-        return isValue(value)
+        return isValueOnly(function, owner: owner)
+    }
+
+    /// `m == .on`, `.fallback == m`: the member is a case or a constant of the other operand's type. Spec clauses
+    /// reach the verifier as written, so this is resolved here.
+    static func resolvingContextualOperand(
+        _ lhs: Expr,
+        _ rhs: Expr,
+        env: [String: SMTBinding],
+        ctx: SMTContext
+    ) -> (Expr, Expr) {
+        func resolve(_ member: Expr, against other: Expr) -> Expr {
+            guard case .contextualMember(let name, nil) = member else { return member }
+            let type = inferExprType(other, env: env, hint: .void, functions: ctx.functions).unwrappedSecret
+            switch type {
+                case .enumType(let owner), .structType(let owner):
+                    let known =
+                        ctx.enumLayouts[owner]?.case(name) != nil || ctx.functions["\(owner).__const_\(name)"] != nil
+                    return known ? .member(base: .ident(owner), name: name) : member
+                default: return member
+            }
+        }
+        return (resolve(lhs, against: rhs), resolve(rhs, against: lhs))
     }
 }

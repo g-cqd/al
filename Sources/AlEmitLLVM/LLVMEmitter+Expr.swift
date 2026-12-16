@@ -91,10 +91,12 @@ extension LLVMEmitter {
         if name == "count" || name == "ptr", let pair = emitSpanPair(base, into: &ir) {
             return name == "count" ? pair.len : pair.ptr
         }
-        if case .ident(let enumName) = base, ir.enumLayouts[enumName]?.case(name) != nil {
+        if case .ident(let enumName) = base, ir.locals[enumName] == nil, ir.enumLayouts[enumName]?.case(name) != nil {
             return emitEnumConstruct(enumName: enumName, caseName: name, payloadExpr: nil, into: &ir)
         }
-        if case .ident(let owner) = base, let sig = ir.fnSigs["\(owner).__const_\(name)"] {
+        if case .ident(let owner) = base, ir.locals[owner] == nil,
+            let sig = ir.fnSigs["\(owner).__const_\(name)"]
+        {
             let retIR = llvmType(sig.returnType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
             let sym = mangleSymbol("\(owner).__const_\(name)")
             let dst = ir.fresh("c_\(name)")

@@ -131,7 +131,9 @@ extension Checker {
         }
         if let ownerType = structTypeName(bTy), let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
             if let firstMode = mSig.paramModes.first, firstMode == .mut, !ctx.actorTypes.contains(ownerType) {
-                if let root = rootBindingName(of: baseExpr) {
+                if rejectWriteToConstant(baseExpr, what: "call mutating method '\(methodName)' on", ctx: &ctx) {
+                    // reported
+                } else if let root = rootBindingName(of: baseExpr) {
                     invalidateBorrows(of: root, ctx: &ctx)
                     checkWritableBacking(root, what: "call mutating method '\(methodName)' on", ctx: &ctx)
                 } else {
@@ -216,6 +218,7 @@ extension Checker {
                 isMutArg = false
             }
             if isMutArg {
+                if rejectWriteToConstant(arg.value, what: "pass", as: " as a 'mut' argument", ctx: &ctx) { continue }
                 guard let rootName else {
                     ctx.error("cannot pass non-lvalue expression as 'mut' argument")
                     continue

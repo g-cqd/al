@@ -505,7 +505,13 @@ extension Verifier {
             || scalarStructLayout(for: req.sig.returnType, layouts: req.structLayouts) != nil
         if retOK { return nil }
         // A constant made only of values (a float, a string, a nested struct) has nothing to prove or to check.
-        if isValueOnlyConstant(req.fn, structLayouts: req.structLayouts, enumLayouts: req.enumLayouts) {
+        if isValueOnlyConstant(
+            req.fn,
+            owner: req.enclosingType,
+            structLayouts: req.structLayouts,
+            enumLayouts: req.enumLayouts,
+            functions: req.fnTable
+        ) {
             return FunctionProofReceipt(
                 functionName: req.qualifiedName,
                 obligationsChecked: 0,

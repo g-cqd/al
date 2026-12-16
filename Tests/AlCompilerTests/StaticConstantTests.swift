@@ -293,6 +293,148 @@ struct StaticConstantTests {
         #expect(found.filter { $0.contains("'twice'") }.count == 1, "\(found)")
     }
 
+    @Test("Red team round 27: shadowed type names, extension clashes, writes to constants, aliases, spec members")
+    func redTeamRound27() throws {
+        // A parameter named like its type hides the type in every stage: the proof and the program agree.
+        let shadow = """
+            mod probe.shadow
+            pub struct Color {
+                pub let red: u64
+                pub static let red: u64 = 99
+            }
+            pub fun read(_ Color: Color) -> u64
+            spec {
+                requires Color.red == 7
+                ensures result == 7
+            } {
+                Color.red
+            }
+            test "the field, not the constant" { read(Color(red: 7)) == 7 && Color.red == 99 }
+            """
+        let shadowed = Checker.check(try Parser.parse(shadow))
+        #expect(shadowed.isValid, "\(shadowed.diagnostics)")
+        #expect(Verifier.verify(shadowed).allProven)
+        #expect(try AlTestRunner.runTests(shadowed).map(\.passed) == [true])
+
+        // A type and its extensions share one set of names.
+        let clashes = try messages(
+            """
+            mod probe.extensions
+            pub struct S {
+                pub let v: u64
+                pub static let x: u64 = 1
+                pub static let y: u64 = 1
+            }
+            extend S {
+                pub static let x: u64 = 2
+                pub fun y() -> u64 { 2 }
+            }
+            """
+        )
+        #expect(clashes.contains { $0.contains("constant 'S.x' is declared more than once") }, "\(clashes)")
+        #expect(
+            clashes.contains { $0.contains("constant 'S.y' has the name of a static function of 'S'") },
+            "\(clashes)"
+        )
+
+        // Nothing is written through a constant.
+        let writes = try messages(
+            """
+            mod probe.writes
+            pub struct Size {
+                pub var w: u64
+                pub static let unit: Size = Size(w: 1)
+                pub fun grow(mut self) -> u64 {
+                    self.w = self.w +% 1
+                    self.w
+                }
+            }
+            let limit: u64 = 3
+            pub fun bump(mut s: Size) { s.w = 9 }
+            pub fun main() -> u64 {
+                Size.unit.w = 5
+                let a: u64 = Size.unit.grow()
+                bump(mut Size.unit)
+                limit = 4
+                var copy: Size = Size.unit
+                copy.w = 7
+                a +% copy.grow()
+            }
+            """
+        )
+        let expected = [
+            "cannot assign to a field of 'Size.unit': a constant cannot be changed",
+            "cannot call mutating method 'grow' on 'Size.unit': a constant cannot be changed",
+            "cannot pass 'Size.unit' as a 'mut' argument: a constant cannot be changed",
+            "cannot assign to 'limit': a constant cannot be changed"
+        ]
+        for fragment in expected {
+            #expect(writes.contains { $0.contains(fragment) }, "missing '\(fragment)' in \(writes)")
+        }
+        #expect(writes.count == expected.count, "a copy in a 'var' is writable: \(writes)")
+
+        // An alias is only "nothing to prove" when what it names is; `.name` in a spec clause is resolved.
+        let aliasAndSpec = """
+            mod probe.alias
+            pub struct Mixed {
+                pub let w: f32
+                pub let v: u64
+                pub init(_ v: u64)
+                spec {
+                    requires v > 0
+                } {
+                    Mixed(w: 1.0, v: v)
+                }
+                pub static let built: Mixed = Mixed(1)
+            }
+            let alias: Mixed = Mixed.built
+            pub enum Mode {
+                case on
+                case off
+                pub static let fallback: Mode = .off
+            }
+            pub fun isFallback(_ m: Mode) -> bool
+            spec {
+                ensures result == (m == .fallback)
+            } {
+                m == .fallback
+            }
+            pub fun wrong(_ m: Mode) -> bool
+            spec {
+                ensures result == (m == .on)
+            } {
+                m == .fallback
+            }
+            """
+        let report = Verifier.verify(Checker.check(try Parser.parse(aliasAndSpec)))
+        func status(_ name: String) -> VerificationStatus? { report.receipts.first { $0.functionName == name }?.status }
+        #expect(report.receipts.first { $0.functionName == "__const_alias" }?.smtHash != "constant-value")
+        #expect(status("isFallback") == .proven)
+        #expect(status("wrong") != .proven)
+
+        // The carrier prefix is not a user name, and a field of a constant is a constant.
+        #expect(parseError("mod p\npub fun __const_evil() -> u64 { 1 }\n").contains("are reserved"))
+        let projection = """
+            mod probe.projection
+            pub struct Color {
+                pub let r: u8
+                pub static let red: Color = Color(r: 255)
+                pub static let redChannel: u8 = Color.red.r
+            }
+            let origin: Color = Color(r: 3)
+            let originChannel: u8 = origin.r
+            pub fun difference() -> u8
+            spec {
+                ensures result == 252
+            } {
+                Color.redChannel - originChannel
+            }
+            """
+        let projected = Checker.check(try Parser.parse(projection))
+        #expect(projected.isValid, "\(projected.diagnostics)")
+        #expect(Verifier.verify(projected).allProven)
+    }
+
     @Test("A chain of constants that doubles at each step is rejected instead of being expanded")
     func expansionIsBounded() throws {
         var lines = ["mod probe.doubling", "let c0: u64 = 1"]

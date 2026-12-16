@@ -388,7 +388,7 @@ extension Verifier {
         hint: AlType
     ) -> String {
         if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
-        if let tag = ctx.enumLayouts[base]?.case(field)?.tag {
+        if env[base] == nil, let tag = ctx.enumLayouts[base]?.case(field)?.tag {
             return bvConst(tag, width: 8)
         }
         if let constant = constantInitializer(.member(base: .ident(base), name: field), env: env, ctx: ctx) {

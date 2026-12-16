@@ -287,7 +287,9 @@ extension Verifier {
                 return hint
             case .member(.ident(let base), let field):
                 if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.type }
-                if let constEntry = functions["\(base).__const_\(field)"] { return constEntry.sig.returnType }
+                if env[base] == nil, let constEntry = functions["\(base).__const_\(field)"] {
+                    return constEntry.sig.returnType
+                }
                 if field == "count", env[base] != nil { return .usize }
                 if let baseTy = env[base]?.type {
                     let owner: String?

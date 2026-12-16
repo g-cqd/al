@@ -43,6 +43,43 @@ extension Checker {
         }
     }
 
+    /// The constant a path starts at (`Size.unit.w`, `origin.x`, `limit`), when no local hides it.
+    static func constantRootName(of expr: Expr, ctx: FunctionContext) -> String? {
+        switch expr {
+            case .ident(let name):
+                guard ctx.env[name] == nil else { return nil }
+                if let owner = ctx.enclosingType, ctx.fnSigs["\(owner).\(constantPrefix)\(name)"] != nil {
+                    return "\(owner).\(name)"
+                }
+                return ctx.fnSigs[constantPrefix + name] != nil ? name : nil
+            case .member(.ident(let owner), let name)
+            where ctx.env[owner] == nil && ctx.fnSigs["\(owner).\(constantPrefix)\(name)"] != nil:
+                return "\(owner).\(name)"
+            case .member(let base, _), .index(let base, _), .slice(let base, _, _, _), .mutExpr(let base),
+                .moveExpr(let base):
+                return constantRootName(of: base, ctx: ctx)
+            default: return nil
+        }
+    }
+
+    /// A constant has no storage: nothing can be written through it. Returns whether `expr` starts at one.
+    @discardableResult
+    static func rejectWriteToConstant(
+        _ expr: Expr,
+        what: String,
+        as role: String = "",
+        ctx: inout FunctionContext
+    ) -> Bool {
+        guard let constant = constantRootName(of: expr, ctx: ctx) else { return false }
+        ctx.error("cannot \(what) '\(constant)'\(role): a constant cannot be changed (copy it into a 'var' first)")
+        return true
+    }
+
+    /// The expression a statement's target names: `target`, then each segment of a dotted `path`.
+    static func targetExpr(_ target: String, path: String = "") -> Expr {
+        path.split(separator: ".").reduce(Expr.ident(target)) { .member(base: $0, name: String($1)) }
+    }
+
     static func checkAndQualifyConstants(_ module: ModuleFile, diagnostics: inout [CheckDiagnostic]) -> ModuleFile {
         let index = ConstantIndex(module)
         guard !index.isEmpty else { return module }
@@ -91,6 +128,10 @@ struct ConstantIndex {
 
     /// Names declared more than once among this module's own functions and constants.
     private var clashingModuleNames: Set<String> = []
+    /// Per type, across its declaration and all its extensions: how often each constant is declared, and the
+    /// names of its static functions.
+    private var constantCounts: [String: [String: Int]] = [:]
+    private var staticFunctions: [String: Set<String>] = [:]
 
     var isEmpty: Bool { moduleConstants.isEmpty && typeConstants.isEmpty }
 
@@ -123,8 +164,14 @@ struct ConstantIndex {
     }
 
     private mutating func record(_ function: FunctionDecl, owner: String?, position: Int) {
-        guard let name = Checker.constantName(function), let value = function.body.trailingExpr else { return }
+        guard let name = Checker.constantName(function), let value = function.body.trailingExpr else {
+            if let owner, !function.params.contains(where: { $0.name == "self" }) {
+                staticFunctions[owner, default: []].insert(function.name)
+            }
+            return
+        }
         if let owner {
+            constantCounts[owner, default: [:]][name, default: 0] += 1
             typeConstants[owner, default: []].insert(name)
             initializers["\(owner).\(name)"] = (value, position)
         } else {
@@ -160,10 +207,7 @@ struct ConstantIndex {
 
     private func qualify(_ methods: [FunctionDecl], owner: String, problems: inout [CheckDiagnostic]) -> [FunctionDecl]
     {
-        var seen: Set<String> = []
-        let staticFunctions = Set(
-            methods.filter { Checker.constantName($0) == nil && !$0.params.contains { $0.name == "self" } }.map(\.name)
-        )
+        let staticFunctions = staticFunctions[owner] ?? []
         return methods.map { method in
             guard let name = Checker.constantName(method) else { return method }
             let label = "\(owner).\(name)"
@@ -171,10 +215,9 @@ struct ConstantIndex {
                 let text =
                     "constant '\(label)' cannot be declared in a generic type: declare it in the module or in a type without parameters"
                 problems.append(.init(message: text, functionName: label, code: constantCode))
-            } else if !seen.insert(name).inserted {
-                problems.append(
-                    .init(message: "constant '\(label)' is declared twice", functionName: label, code: constantCode)
-                )
+            } else if (constantCounts[owner]?[name] ?? 0) > 1 {
+                let text = "constant '\(label)' is declared more than once: a type and its extensions share their names"
+                problems.append(.init(message: text, functionName: label, code: constantCode))
             } else if enumCases[owner]?.contains(name) == true {
                 let text = "constant '\(label)' has the name of a case of '\(owner)': '.\(name)' must have one meaning"
                 problems.append(.init(message: text, functionName: label, code: constantCode))
@@ -235,7 +278,9 @@ struct ConstantIndex {
                 if typeConstants[owner]?.contains(name) == true || enumCases[owner]?.contains(name) == true {
                     return nil
                 }
-                return "'\(owner).\(name)' is not a constant"
+                // A field of a module constant (`origin.x`).
+                return moduleConstants.contains(owner) ? nil : "'\(owner).\(name)' is not a constant"
+            case .member(let base, _): return nonConstantReason(base)  // a field of a constant (`Color.red.r`)
             case .contextualMember(_, let args): return args.flatMap(firstReason)
             case .contextualInit(let args): return firstReason(args)
             case .unary(_, let inner), .cast(let inner, _): return nonConstantReason(inner)

@@ -35,7 +35,12 @@ extension Parser {
         if current.kind != .ident {
             return try parseOperatorMethodName()
         }
-        return try expectIdent("function name")
+        let offset = current.offset
+        let name = try expectIdent("function name")
+        if name.hasPrefix(Self.constantPrefix) {
+            throw ParseError(message: "names beginning with '\(Self.constantPrefix)' are reserved", offset: offset)
+        }
+        return name
     }
 
     mutating func parseFunctionDecl(mods: DeclModifiers) throws(ParseError) -> FunctionDecl {
