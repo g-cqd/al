@@ -417,7 +417,9 @@ extension AlDocIndexer {
                     } else {
                         ""
                     }
-                return "\(labelPrefix)\(mode)\(p.name): \(p.type)"
+                // A function value the callee may run on other tasks is written `sendable () -> T`.
+                let marker = p.isSendable ? "sendable " : ""
+                return "\(labelPrefix)\(mode)\(p.name): \(marker)\(p.type)"
             }
             .joined(separator: ", ")
         let throwsPart: String =

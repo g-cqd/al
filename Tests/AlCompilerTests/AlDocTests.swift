@@ -391,4 +391,27 @@ struct AlDocMemberTests {
         #expect(broken.contains { $0.message.contains("MissingType.nope") })
         #expect(broken.contains { $0.message.contains("DoesNotExist") })
     }
+
+    @Test("AlDocIndexer renders the 'sendable' marker on function-typed parameters")
+    func docIndexerRendersSendableParameters() throws {
+        let tmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("al-doc-sendable-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try """
+        mod demo.runner
+
+        /// Runs `work` on other tasks.
+        pub fun runs(_ work: sendable () -> void) { }
+
+        /// Runs `work` here.
+        pub fun runsHere(_ work: () -> void) { }
+        """
+        .write(to: tmpDir.appendingPathComponent("runner.al"), atomically: true, encoding: .utf8)
+
+        let graph = AlDocIndexer.index(rootPath: tmpDir.path, title: "Runner Docs")
+        let symbols = try #require(graph.modules.first).symbols
+        #expect(symbols.first { $0.name == "runs" }?.signature.contains("work: sendable ") == true, "\(symbols)")
+        #expect(symbols.first { $0.name == "runsHere" }?.signature.contains("sendable") == false, "\(symbols)")
+    }
 }
