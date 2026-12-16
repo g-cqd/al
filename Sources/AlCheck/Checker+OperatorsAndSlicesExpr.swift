@@ -208,6 +208,9 @@ extension Checker {
         env: [String: AlType],
         ctx: inout SugarRewriteContext
     ) -> Expr {
+        if let (runtimeCallee, runtimeArgs) = runtimeMethodSpelling(callee: callee, args: args, env: env, ctx: ctx) {
+            return rewriteCallSugar(callee: runtimeCallee, genArgs: genArgs, args: runtimeArgs, env: env, ctx: &ctx)
+        }
         if case .member(.ident("ConstantTime"), "select") = callee {
             let rArgs = rewriteCallArgs(args, env: env, ctx: &ctx)
             if let typed = rewriteConstantTimeSelect(genArgs: genArgs, args: rArgs, env: env, ctx: ctx) { return typed }

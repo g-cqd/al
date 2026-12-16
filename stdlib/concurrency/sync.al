@@ -44,7 +44,7 @@ pub struct Mutex<T>: Lockable {
     var value: T
 
     /// Creates an unlocked `Mutex<T>` owning `initial`.
-    pub fun create(_ initial: T) -> Mutex<T>
+    pub init(_ initial: T)
     spec {
         ensures result.lockWord == 0
         ensures result.value == initial
@@ -168,7 +168,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     }
 
     test "Hardware Mutex<u64> acquires Darwin os_unfair_lock and runs inline with_lock closure" {
-        var m: Mutex<u64> = Mutex<u64>.create(40)
+        var m: Mutex<u64> = Mutex<u64>(40)
         let after: u64 = m.withLock { val in
             val += 2
             val
@@ -185,9 +185,9 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
 
     test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
         var sem: Semaphore = Semaphore.create(initial: 2, capacity: 2)
-        let p1: bool = sem.try_wait()
-        let p2: bool = sem.try_wait()
-        let empty: bool = !sem.try_wait()
+        let p1: bool = sem.tryWait()
+        let p2: bool = sem.tryWait()
+        let empty: bool = !sem.tryWait()
         let _ = sem.signal()
         let w: i64 = sem.wait()
         // Restore count back to initial value (2) before dispatch_release!

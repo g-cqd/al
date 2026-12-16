@@ -370,7 +370,7 @@ struct ConcurrencyAndTypeSystemTests {
 
             test "8 pure-al TaskGroup threads synchronize via Semaphore, Atomic<u64>, and serialized CounterActor" {
                 var sem: Semaphore = Semaphore.create(initial: 0, capacity: 8)
-                var done: Atomic<u64> = Atomic<u64>.create(0)
+                var done: Atomic<u64> = Atomic<u64>(0)
                 TaskGroup<u64>.run(workers: 8) { wid in
                     let _ = CounterActor.step(wid as u32)
                     let _ = done.fetch_add(1)

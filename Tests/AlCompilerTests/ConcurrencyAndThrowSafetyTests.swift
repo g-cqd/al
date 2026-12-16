@@ -29,7 +29,7 @@ struct ConcurrencyAndThrowSafetyTests {
                 }
             }
             pub fun main() -> i32 {
-                var m: Mutex<u64> = Mutex<u64>.create(41)
+                var m: Mutex<u64> = Mutex<u64>(41)
                 let r1: u64 = earlyReturn(mut m, true)
                 let caught: u64 = do { try earlyThrow(mut m) } catch _ { 7 }
                 // If either earlyReturn or earlyThrow failed to unlock, this next withLock would deadlock!

@@ -22,7 +22,7 @@ struct LinuxTargetTests {
                 pub fun create(_ initial: u32) -> Semaphore { Semaphore(handle: 0, capacity: initial) }
             }
             pub fun exercise() -> u64 {
-                var m: Mutex<u64> = Mutex<u64>.create(10)
+                var m: Mutex<u64> = Mutex<u64>(10)
                 let v: u64 = m.with_lock { x in x +% 5 }
                 var s: Semaphore = Semaphore.create(1)
                 let _ok: bool = s.try_wait()

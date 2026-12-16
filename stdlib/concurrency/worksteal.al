@@ -6,10 +6,10 @@
 ///   the owner wraps around and overwrites the slot!
 /// - **Owner-thread `pushLocal`:** atomic store of `ring[bot & mask]` followed by release `bottom.store(bot +% 1)`
 ///   (`STLR` on ARM64 LSE).
-/// - **Owner-thread `popLocal`:** `seq_cst` `bottom.fetch_sub(1)` followed by `seq_cst` `top.load_seq_cst()`
+/// - **Owner-thread `popLocal`:** `seq_cst` `bottom.fetchSubtract(1)` followed by `seq_cst` `top.load(ordering: .sequentiallyConsistent)`
 ///   establishes the strict C11/LLVM total order between `popLocal` and `stealFifo`; last-element races
-///   (`top == nextBot`) arbitrate via `seq_cst` `top.compare_exchange(expected: top, desired: top +% 1)` (`CASAL`).
-/// - **Thief-thread `stealFifo`:** `seq_cst` `top.load_seq_cst()` -> `acquire` `bottom.load()` ->
+///   (`top == nextBot`) arbitrate via `seq_cst` `top.compareExchange(expected: top, desired: top +% 1)` (`CASAL`).
+/// - **Thief-thread `stealFifo`:** `seq_cst` `top.load(ordering: .sequentiallyConsistent)` -> `acquire` `bottom.load()` ->
 ///   atomic speculative load of `ring[top & mask]` -> `seq_cst` `top.compare_exchange` (`CASAL`).
 proven mod al.std.concurrency.worksteal
 
@@ -90,8 +90,8 @@ pub struct ChaseLevDeque {
         if bot == 0 { return false }
         let nextBot: u64 = bot - 1
         // `seq_cst` decrement + `seq_cst` load of `top` prevents store-load reordering on ARM64 & x86-64!
-        let _prevBot: u64 = bottomAtom.fetch_sub(1)
-        let top: u64 = topAtom.load_seq_cst()
+        let _prevBot: u64 = bottomAtom.fetchSubtract(1)
+        let top: u64 = topAtom.load(ordering: .sequentiallyConsistent)
         if top < nextBot {
             let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
             outTask[0] = UnsafeRawBuffer.atomicLoad(ring, at: idx)
@@ -100,7 +100,7 @@ pub struct ChaseLevDeque {
         if top == nextBot {
             let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
             let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
-            let won: bool = topAtom.compare_exchange(expected: top, desired: top +% 1)
+            let won: bool = topAtom.compareExchange(expected: top, desired: top +% 1)
             bottomAtom.store(top +% 1)
             if won {
                 outTask[0] = task
@@ -113,7 +113,7 @@ pub struct ChaseLevDeque {
     }
 
     /// Thief-thread lock-free FIFO steal (`outTask[0]` receives the stolen task ID).
-    /// Uses `seq_cst` `top.load_seq_cst()`, `acquire` `bottom.load()`, atomic speculative ring load,
+    /// Uses `seq_cst` `top.load(ordering: .sequentiallyConsistent)`, `acquire` `bottom.load()`, atomic speculative ring load,
     /// and `seq_cst` `top.compare_exchange`.
     pub fun stealFifo(
         _ ring: Span<u64>,
@@ -127,12 +127,12 @@ pub struct ChaseLevDeque {
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
     } {
-        let top: u64 = topAtom.load_seq_cst()
+        let top: u64 = topAtom.load(ordering: .sequentiallyConsistent)
         let bot: u64 = bottomAtom.load()
         if top >= bot { return false }
         let idx: u64 = ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64)
         let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
-        if topAtom.compare_exchange(expected: top, desired: top +% 1) {
+        if topAtom.compareExchange(expected: top, desired: top +% 1) {
             outTask[0] = task
             return true
         }
@@ -156,8 +156,8 @@ pub struct ChaseLevDeque {
 
 test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + last-element arbitration" {
     var ring = Span<u64>(stack: 4)
-    var topAtom: Atomic<u64> = Atomic<u64>.create(0)
-    var botAtom: Atomic<u64> = Atomic<u64>.create(0)
+    var topAtom: Atomic<u64> = Atomic<u64>(0)
+    var botAtom: Atomic<u64> = Atomic<u64>(0)
     var out = Span<u64>(stack: 1)
     let p1: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 101)
     let p2: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 202)

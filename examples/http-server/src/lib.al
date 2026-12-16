@@ -58,7 +58,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
             }
         }
 
-        var okResponses: Atomic<u64> = Atomic<u64>.create(0)
+        var okResponses: Atomic<u64> = Atomic<u64>(0)
         var receiveBuffer = Span<u8>(capacity: 512)
         for _ in 0..3 {
             let client: TCPStream = try TCPStream.connectLoopback(port: port)
@@ -67,7 +67,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
             let ready: bool = try client.waitReadable()
             let received: i64 = ready ? (try client.receiveInto(mut receiveBuffer, length: 512)) : 0
             if received > 80 && receiveBuffer[9] == 50 && receiveBuffer[10] == 48 && receiveBuffer[11] == 48 {
-                let _previous: u64 = okResponses.fetch_add(1)
+                let _previous: u64 = okResponses.fetchAdd(1)
             }
         }
         let badClient: TCPStream = try TCPStream.connectLoopback(port: port)

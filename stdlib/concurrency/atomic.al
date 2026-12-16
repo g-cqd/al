@@ -31,14 +31,14 @@ pub enum MemoryOrder: u8 {
 /// Hardware lock-free atomic value (`Atomic<T>`) lowering directly to ARM64 LSE instructions:
 ///   - `load()`             -> `load atomic acquire` (`LDAR`)
 ///   - `store(v)`           -> `store atomic release` (`STLR`)
-///   - `fetch_add(d)`       -> `atomicrmw add acq_rel` (`LDADDAL`)
-///   - `fetch_sub(d)`       -> `atomicrmw sub acq_rel` (`LDADDAL`)
-///   - `compare_exchange()` -> `cmpxchg acq_rel acquire` (`CASAL`)
+///   - `fetchAdd(d)`        -> `atomicrmw add acq_rel` (`LDADDAL`)
+///   - `fetchSubtract(d)`   -> `atomicrmw sub acq_rel` (`LDADDAL`)
+///   - `compareExchange()`  -> `cmpxchg acq_rel acquire` (`CASAL`)
 pub struct Atomic<T> {
     var value: T
 
     /// Creates a new hardware atomic initialized to `initial`.
-    pub fun create(_ initial: T) -> Atomic<T>
+    pub init(_ initial: T)
     spec { ensures result.value == initial } {
         Atomic<T>(value: initial)
     }
@@ -89,11 +89,11 @@ suite "MemoryOrder & Hardware Atomic<T>" {
     }
 
     test "Hardware Atomic<u64> executes real LLVM load/store/fetch_add/fetch_sub/cmpxchg" {
-        var counter: Atomic<u64> = Atomic<u64>.create(10)
-        let prev1: u64 = counter.fetch_add(5)
-        let prev2: u64 = counter.fetch_sub(3)
-        let swapped: bool = counter.compare_exchange(expected: 12, desired: 99)
-        let failed: bool = counter.compare_exchange(expected: 12, desired: 0)
+        var counter: Atomic<u64> = Atomic<u64>(10)
+        let prev1: u64 = counter.fetchAdd(5)
+        let prev2: u64 = counter.fetchSubtract(3)
+        let swapped: bool = counter.compareExchange(expected: 12, desired: 99)
+        let failed: bool = counter.compareExchange(expected: 12, desired: 0)
         counter.store(123)
         prev1 == 10 && prev2 == 15 && swapped && !failed && counter.load() == 123
     }

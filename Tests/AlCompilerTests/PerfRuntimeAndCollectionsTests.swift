@@ -25,7 +25,7 @@ struct PerfRuntimeAndCollectionsTests {
             use al.std.concurrency.atomic
             pub struct TaskGroup<T> { pub let dummy: u64 }
             pub fun main() -> i32 {
-                var hits: Atomic<u64> = Atomic<u64>.create(0)
+                var hits: Atomic<u64> = Atomic<u64>(0)
                 // Phase 1: 2 workers
                 for _i in 0..10 {
                     TaskGroup<u64>.run(workers: 2) { _w in let _ = hits.fetch_add(1) }
@@ -98,7 +98,7 @@ struct PerfRuntimeAndCollectionsTests {
             use al.std.concurrency.atomic
             pub struct TaskGroup<T> { pub let dummy: u64 }
             pub fun main() -> i32 {
-                var total: Atomic<u64> = Atomic<u64>.create(0)
+                var total: Atomic<u64> = Atomic<u64>(0)
                 var mismatches: u64 = 0
                 for _round in 0..200 {
                     let bA: u64 = total.load()

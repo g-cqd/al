@@ -86,25 +86,16 @@ extension Checker {
                     )
                     return (.enumType(baseName), nil)
                 }
-                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy) {
-                    if let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
-                        if let firstMode = mSig.paramModes.first, firstMode == .mut || firstMode == .move {
-                            invalidateBorrows(of: baseName, ctx: &ctx)
-                            if firstMode == .mut, !ctx.actorTypes.contains(ownerType) {
-                                checkWritableBacking(
-                                    baseName,
-                                    what: "call mutating method '\(methodName)' on",
-                                    ctx: &ctx
-                                )
-                            }
-                        }
-                        return (nil, "\(ownerType).\(methodName)")
-                    }
-                    if ctx.structLayouts[ownerType] == nil, ownerType.contains("__") {
-                        ctx.error(
-                            "cannot call '\(methodName)' on undeclared generic type '\(ownerType)': declare or import its struct definition"
-                        )
-                    }
+                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
+                    let resolved = resolveMethodOnLocal(
+                        baseName,
+                        owner: ownerType,
+                        method: methodName,
+                        args: args,
+                        ctx: &ctx
+                    )
+                {
+                    return resolved
                 }
                 return (nil, "\(baseName).\(methodName)")
             case .member(let baseExpr, let methodName):
