@@ -21,6 +21,15 @@ struct PrivateModuleScopeTests {
             pub fun fromOther() -> i32 {
                 if flag { 10 } else { helper(19) }
             }
+            pub struct Holder {
+                pub let v: i32
+                pub fun usesPrivate(self) -> i32 {
+                    if flag { 10 } else { helper(19) }
+                }
+                pub fun hidesIt(self, flag: bool) -> i32 {
+                    if flag { 1 } else { 2 }
+                }
+            }
             """
         let main = """
             mod xmod_priv.main
@@ -49,5 +58,17 @@ struct PrivateModuleScopeTests {
         #expect(mainCallee == "helper")
         #expect(otherCallee != "helper" && otherCallee.hasSuffix("helper"))
         #expect(bodies[otherCallee] != nil, "the imported module's private helper is kept under its scoped name")
+        // A sibling method with a parameter of the same name changes nothing for the method that means the
+        // private constant, and keeps its own parameter, with the label callers write.
+        for case .structDecl(let holder) in checked.module.declarations where holder.name == "Holder" {
+            let usesPrivate = holder.methods.first { $0.name == "usesPrivate" }
+            let hidesIt = holder.methods.first { $0.name == "hidesIt" }
+            #expect(usesPrivate?.body.trailingExpr == bodies["fromOther"]?.trailingExpr)
+            guard case .ifExpr(.ident(let condition), _, _)? = hidesIt?.body.trailingExpr else {
+                Issue.record("a parameter is a run-time value: its branch stays")
+                continue
+            }
+            #expect(hidesIt?.params.contains { $0.name == condition && $0.externalLabel == "flag" } == true)
+        }
     }
 }
