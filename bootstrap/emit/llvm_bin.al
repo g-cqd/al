@@ -13,6 +13,7 @@ use bootstrap.emit.llvm_builder
 use bootstrap.emit.llvm_obj
 use bootstrap.emit.llvm_lower_expr
 use bootstrap.emit.llvm_ast
+use bootstrap.verify.const_check
 
 /// Pure-`al` zero-text binary typed-IR module emitter.
 pub struct LlvmBinEmit {
@@ -100,6 +101,15 @@ pub struct LlvmBinEmit {
         (ownerToken != 0xFFFF_FFFF ? 1 : 0) | ((AstArena.nodeAux(ast, functionNode) & 128) != 0 ? 8 : 0)
     }
 
+    private fun checkConstDecl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, ownerToken: u32, functionNode: u32, mut bst: Span<u32>
+    ) {
+        if !ConstCheck.isValidConstant(src, tokens, ast, extra, syms, symCount: bst[25], moduleRoot: bst[23], ownerToken: ownerToken, functionNode: functionNode) && bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+    }
+
     private fun packOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, functionNode: u32,
@@ -120,6 +130,7 @@ pub struct LlvmBinEmit {
         LlvmBuilder.initialize(mut bst)
         bst[24] = returnType.id
         bst[26] = cur.count >= 10 ? cur[9] : 0
+        LlvmBinEmit.checkConstDecl(src, tokens, ast, extra, syms, ownerToken: ownerToken, functionNode: functionNode, mut bst)
         var packedLo: u64 = 0
         var packedHi: u64 = 0
         for i in 0..pCount {
@@ -234,6 +245,7 @@ pub struct LlvmBinEmit {
         var lvars: Span<u64> = Span<u64>(stack: 256)
         var cpool: Span<u32> = Span<u32>(stack: 1024)
         bst[25] = symbolCount
+        bst[23] = moduleRoot
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {

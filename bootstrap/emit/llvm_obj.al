@@ -203,6 +203,44 @@ pub struct LlvmObjOps {
         LlvmObjOps.unpackFieldWord(mut ir, mut bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
     }
 
+    /// Inserts scalar or nested user-struct (`width >= 1`) field `val` into flattened slot range `[fieldIndex ..< fieldIndex + width)` of `%al_obj`.
+    pub fun objectSetRange(mut ir: Span<u64>, mut bst: Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, _ val: LlvmVal) -> LlvmVal {
+        if val.ty.id != 13 { return LlvmObjOps.objectSet(mut ir, mut bst, obj, fieldIndex: fieldIndex, val) }
+        let w: u32 = width > 0 ? width : 1
+        if fieldIndex +% w > 32 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return obj
+        }
+        var curReg: u32 = obj.reg
+        for k in 0..(w as usize) {
+            let wr: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: val.reg, rhs: k as u32, aux: 0)
+            let nr: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: (fieldIndex +% (k as u32)) as u64)
+            curReg = nr
+        }
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+    }
+
+    /// Extracts scalar or nested user-struct (`width >= 1`) field from flattened slot range `[fieldIndex ..< fieldIndex + width)` of `%al_obj`.
+    pub fun objectGetRange(mut ir: Span<u64>, mut bst: Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, fieldType: LlvmTy) -> LlvmVal {
+        if fieldType.id != 13 { return LlvmObjOps.objectGet(mut ir, mut bst, obj, fieldIndex: fieldIndex, fieldType: fieldType) }
+        let w: u32 = width > 0 ? width : 1
+        if fieldIndex +% w > 32 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmObjOps.objectZero(mut ir, mut bst)
+        }
+        var curReg: u32 = LlvmObjOps.objectZero(mut ir, mut bst).reg
+        for k in 0..(w as usize) {
+            let wr: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectGet(), LlvmTy.i64(), dst: wr, lhs: obj.reg, rhs: fieldIndex +% (k as u32), aux: 0)
+            let nr: u32 = LlvmBuilder.nextVirtualRegister(mut bst)
+            LlvmBuilder.push(mut ir, mut bst, LlvmOp.objectSet(), LlvmTy.userObject(), dst: nr, lhs: curReg, rhs: wr, aux: k as u64)
+            curReg = nr
+        }
+        LlvmVal(reg: curReg, ty: LlvmTy.userObject())
+    }
+
     /// Emits typed `throw err_val`: records error code & flag, then returns default value.
     pub fun emitThrow(mut ir: Span<u64>, mut bst: Span<u32>, _ errorValue: LlvmVal, returnType: LlvmTy) {
         let e64: LlvmVal = LlvmBuilder.coerce(mut ir, mut bst, errorValue, to: LlvmTy.i64())

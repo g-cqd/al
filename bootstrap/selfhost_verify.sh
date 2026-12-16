@@ -58,6 +58,7 @@ if [ "$H_L1" != "$H_L2" ]; then
   echo "FAIL: direct LLVM IR fixed point diverged!" >&2
   exit 1
 fi
+clang -c -O0 -x ir -Wno-override-module "$TMP/al_pure_1.ll" -o "$TMP/al_pure_1_ll.o" || { echo "FAIL: emitted .ll failed clang parse/codegen!" >&2; exit 1; }
 echo "PASS: ZERO-Swift, ZERO-C, ZERO-text, ZERO-clang native ARM64 .o & LLVM IR fixed point verified!"
 
 echo ""
