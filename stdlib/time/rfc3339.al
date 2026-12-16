@@ -10,11 +10,13 @@ pub enum TimestampError {
     case outOfRange
 }
 
+/// RFC 3339 timestamp formatter and parser (`YYYY-MM-DDTHH:MM:SSZ` / offset forms) over Unix seconds.
 pub struct RFC3339 {
-    /// Seconds of 0000-01-01T00:00:00Z and of 9999-12-31T23:59:59Z.
+    /// Minimum representable Unix timestamp in seconds (`0000-01-01T00:00:00Z`).
     pub fun minimumSeconds() -> i64
     spec { ensures result == -62167219200 } { -62167219200 }
 
+    /// Maximum representable Unix timestamp in seconds (`9999-12-31T23:59:59Z`).
     pub fun maximumSeconds() -> i64
     spec { ensures result == 253402300799 } { 253402300799 }
 

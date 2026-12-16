@@ -61,8 +61,11 @@ pub struct RingMath {
 
 /// Zero-allocation byte ring-buffer state (`head`, `tail`, `capacity` = power of 2) operating over a caller `Span<u8>`.
 pub struct ByteRing: ExpressibleByIntegerLiteral {
+    /// Monotonic read cursor (index in buffer is `head & (capacity - 1)`).
     pub var head: usize
+    /// Monotonic write cursor (`tail -% head` equals buffered byte count).
     pub var tail: usize
+    /// Power-of-two ring capacity in bytes.
     pub let capacity: usize
 
     /// Initializes a [[ByteRing]] directly from a power-of-two capacity (`var ring = ByteRing(capacity: 8)`).
@@ -91,6 +94,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
         self.tail = 0
     }
 
+    /// Returns the number of readable bytes currently buffered (`tail -% head`).
     pub fun count(self) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -100,6 +104,7 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
         self.tail -% self.head
     }
 
+    /// Returns the number of free byte slots remaining before the ring is full.
     pub fun available(self) -> usize
     spec {
         effects no_alloc, no_recursion

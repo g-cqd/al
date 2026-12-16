@@ -1,18 +1,20 @@
 /// Hardware timing-safety primitives (`ConstantTime`): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality.
 mod al.std.crypto.constant_time
 
+/// Common protocol for fixed-block cryptographic hash & MAC algorithms (`SHA256`, `Blake2b`, `Keccak`, `HMACSHA256`).
+pub protocol CryptographicDigest {
+    /// Digest output length in bytes.
+    fun digestByteCount() -> usize
+    /// Compression block size in bytes.
+    fun blockByteCount() -> usize
+}
+
 /// Hardware timing-safety & constant-time primitives for Apple Silicon (ARMv8.4 `PSTATE.DIT` + `CSDB`)
 /// and LLVM non-eliminable secret zeroization.
 ///
 /// Functions marked `effects constant_time` automatically enable Apple's `timingsafe_enable_if_supported()`
 /// (`PSTATE.DIT` bit 24) on entry, emit an ARM64 `csdb` speculative barrier, and restore `PSTATE.DIT`
 /// before every return.
-/// Common protocol for fixed-block cryptographic hash & MAC algorithms (`SHA256`, `Blake2b`, `Keccak`, `HMACSHA256`).
-pub protocol CryptographicDigest {
-    fun digestByteCount() -> usize
-    fun blockByteCount() -> usize
-}
-
 pub struct ConstantTime {
     /// Constant-time byte-slice comparison whose runtime depends ONLY on `a.count` (never on content).
     /// Runs under hardware `PSTATE.DIT` with a compiler optimization barrier on every byte and ARM64 `CSDB`.

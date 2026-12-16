@@ -329,6 +329,9 @@ extension AlDocIndexer {
         }
         if trimmed.hasPrefix("target("), trimmed.hasSuffix(")") { return true }
         if trimmed.hasPrefix("isolated("), trimmed.hasSuffix(")") { return true }
+        // Style directives (`// style:disable:next ...`) between `///` doc comments and a declaration
+        // do not break doc-comment attachment.
+        if trimmed.hasPrefix("// style:") { return true }
         return false
     }
 }

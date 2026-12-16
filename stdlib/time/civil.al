@@ -7,8 +7,11 @@ use al.std.core.ops
 /// A calendar date (`Comparable`, `Hashable`, array-literal constructible as `[year, month, day]`).
 /// Any combination of fields is representable; `isValid()` tells whether the date exists.
 pub struct CivilDate: Comparable, Hashable {
+    /// Proleptic Gregorian year (`-1_000_000 ..= 1_000_000`).
     pub let year: i64
+    /// Calendar month (`1 ..= 12` for valid dates).
     pub let month: u32
+    /// Day of month (`1 ..= 31` for valid dates).
     pub let day: u32
 
     /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.

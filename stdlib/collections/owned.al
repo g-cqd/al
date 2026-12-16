@@ -55,11 +55,18 @@ pub linear struct OwnedVector<T>: MutableCollection, Releasable, ExpressibleByAr
         OwnedVector<T>(dataPointer: ptr, elementCount: 0, cap: cap)
     }
 
+    /// Returns the number of elements currently stored in this [[OwnedVector]].
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
+
+    /// Returns the allocated element capacity of this [[OwnedVector]].
     pub fun capacity(self) -> usize spec { ensures result == self.cap } { self.cap }
+
+    /// `Collection` subscript getter (`v[idx]`), returning zero when `idx` is out of range.
     pub subscript(self, _ idx: usize) -> T {
         idx < self.elementCount && self.dataPointer != 0 ? UnsafeRawBuffer.load<T>(self.dataPointer, at: idx as u64) : (0 as T)
     }
+
+    /// `MutableCollection` subscript setter (`v[idx] = val`).
     pub subscript(mut self, _ idx: usize, _ val: T) {
         if idx < self.elementCount && self.dataPointer != 0 { UnsafeRawBuffer.store<T>(self.dataPointer, at: idx as u64, val) }
     }
@@ -146,7 +153,10 @@ pub linear struct OwnedVectorU64: MutableCollection, Releasable, ExpressibleByAr
         OwnedVectorU64(dataPointer: ptr, elementCount: 0, cap: cap)
     }
 
+    /// Returns the number of `u64` elements currently stored in this [[OwnedVectorU64]].
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
+
+    /// Returns the allocated `u64` capacity of this [[OwnedVectorU64]].
     pub fun capacity(self) -> usize spec { ensures result == self.cap } { self.cap }
 
     /// `Collection` subscript getter (`v[idx]`), returning `0` if out of range.
@@ -217,7 +227,10 @@ pub linear struct OwnedMapU64: Releasable {
         OwnedMapU64(keysPointer: kp, valuesPointer: vp, statesPointer: sp, mask: 7, elementCount: 0)
     }
 
+    /// Returns the number of live key-value entries in this [[OwnedMapU64]].
     pub fun count(self) -> usize spec { ensures result == self.elementCount } { self.elementCount }
+
+    /// Returns the total power-of-two slot capacity of this [[OwnedMapU64]].
     pub fun capacity(self) -> usize
     spec {
         requires self.mask < 1_000_000_000

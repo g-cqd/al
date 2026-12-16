@@ -66,6 +66,7 @@ pub struct CountIterator: IteratorProtocol {
 pub struct CountSequence: Sequence {
     type Element = u64
     type Iterator = CountIterator
+    /// Exclusive upper bound of the generated sequence (`0 ..< limitValue`).
     pub let limitValue: u64
 
     /// Creates a fresh zero-allocation [[CountIterator]] starting at `0`.
