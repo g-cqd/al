@@ -122,6 +122,7 @@ public struct ActorDecl: Sendable, Equatable {
     public let conformances: [TypeExpr]
     public let fields: [FieldDecl]
     public let methods: [FunctionDecl]
+    public let invariants: [Expr]
 
     public init(
         isPublic: Bool,
@@ -130,7 +131,8 @@ public struct ActorDecl: Sendable, Equatable {
         genericParams: [GenericParam],
         conformances: [TypeExpr] = [],
         fields: [FieldDecl],
-        methods: [FunctionDecl]
+        methods: [FunctionDecl],
+        invariants: [Expr] = []
     ) {
         self.isPublic = isPublic
         self.isGlobal = isGlobal
@@ -139,6 +141,7 @@ public struct ActorDecl: Sendable, Equatable {
         self.conformances = conformances
         self.fields = fields
         self.methods = methods
+        self.invariants = invariants
     }
 }
 
@@ -390,6 +393,7 @@ public struct StructDecl: Sendable, Equatable {
     public let typeAliases: [String: TypeExpr]
     public let fields: [FieldDecl]
     public let methods: [FunctionDecl]
+    public let invariants: [Expr]
 
     public init(
         visibility: Visibility? = nil,
@@ -405,7 +409,8 @@ public struct StructDecl: Sendable, Equatable {
         conformances: [TypeExpr] = [],
         typeAliases: [String: TypeExpr] = [:],
         fields: [FieldDecl],
-        methods: [FunctionDecl]
+        methods: [FunctionDecl],
+        invariants: [Expr] = []
     ) {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isLinear = isLinear
@@ -420,6 +425,7 @@ public struct StructDecl: Sendable, Equatable {
         self.typeAliases = typeAliases
         self.fields = fields
         self.methods = methods
+        self.invariants = invariants
     }
 }
 

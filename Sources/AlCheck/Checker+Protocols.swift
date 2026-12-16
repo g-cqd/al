@@ -140,7 +140,8 @@ extension Checker {
                     conformances: spec.conformances + ext.conformances,
                     typeAliases: spec.typeAliases,
                     fields: spec.fields,
-                    methods: mergedMethods
+                    methods: mergedMethods,
+                    invariants: spec.invariants
                 )
             }
         }
@@ -234,7 +235,8 @@ extension Checker {
             conformances: sd.conformances,
             typeAliases: sd.typeAliases,
             fields: sd.fields,
-            methods: methods
+            methods: methods,
+            invariants: sd.invariants
         )
     }
 

@@ -348,7 +348,8 @@ extension StructDecl {
             genericParams: genericParams,
             conformances: conformances,
             fields: fields,
-            methods: newMethods
+            methods: newMethods,
+            invariants: invariants
         )
     }
 }

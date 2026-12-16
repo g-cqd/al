@@ -47,6 +47,8 @@ public enum LLVMEmitter {
         let impureFunctions: Set<String>
         let allowVerifiedAssumes: Bool
         let ctFunctions: Set<String>
+        let provenFieldRanges: [String: ProvenFieldRange]
+        let rangeMetadataDefs: [String]
         let platform: TargetPlatform
         let targetFacts: TargetFacts
         var sanitizeThread: Bool = false
@@ -65,6 +67,10 @@ public enum LLVMEmitter {
         var platform: TargetPlatform = .host
         var sanitizeThread: Bool = false
         var isConstantTime: Bool = false
+        var isExternABI: Bool = false
+        var isDraftModule: Bool = false
+        var provenFieldRanges: [String: ProvenFieldRange] = [:]
+        var structInvariants: [String: [Expr]] = [:]
         /// Set when emitting an `internal` `.__al_ct_inner` clone of a `constant_time` function:
         /// skips redundant per-call `timingsafe_enable_if_supported()`/`restore()` because the caller
         /// is already inside an active hardware DIT + `speculative_load_hardening` region!
@@ -177,28 +183,19 @@ public enum LLVMEmitter {
         }
         if !externalSignatures.isEmpty { header += "\n" }
 
-        let dbg = debugSourcePath.map(DebugMetadataBuilder.init(sourcePath:))
-        let ctFunctions = collectConstantTimeFunctions(in: checked)
-        let mayCapture = computeMayCapturePointerFunctions(in: checked, nativeFns: nativeFns)
-        let impureFns = computeImpureOrDivergingFunctions(in: checked, nativeFns: nativeFns)
-        let allowAssumes = moduleAllowsVerifiedAssumes(in: checked, layouts: checked.structLayouts)
-        let constantValues = collectConstantInitializers(in: checked)
-        var ctx = EmitContext(
-            checked: checked,
-            allSigs: allSigs,
-            constantValues: constantValues,
-            nativeFns: nativeFns,
-            weakNativeFns: weakNativeFunctions,
-            mayCapturePointerParams: mayCapture,
-            impureFunctions: impureFns,
-            allowVerifiedAssumes: allowAssumes,
-            ctFunctions: ctFunctions,
-            platform: platform,
-            targetFacts: facts,
-            sanitizeThread: sanitizeThread,
-            forTestRunner: forTestRunner,
-            checkLeaks: checkLeaks,
-            debugInfo: dbg
+        var ctx = makeEmitContext(
+            EmitContextBuildParams(
+                checked: checked,
+                allSigs: allSigs,
+                nativeFns: nativeFns,
+                weakNativeFunctions: weakNativeFunctions,
+                platform: platform,
+                facts: facts,
+                debugSourcePath: debugSourcePath,
+                sanitizeThread: sanitizeThread,
+                forTestRunner: forTestRunner,
+                checkLeaks: checkLeaks
+            )
         )
         var body = ""
         for (declIdx, decl) in checked.module.declarations.enumerated() {
@@ -232,6 +229,9 @@ public enum LLVMEmitter {
         }
         if ctx.runtime.needsUnlikelyBranchWeights {
             body += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
+        }
+        if !ctx.rangeMetadataDefs.isEmpty {
+            body += "\n" + ctx.rangeMetadataDefs.joined(separator: "\n") + "\n"
         }
         return header + body
     }

@@ -37,6 +37,7 @@ public enum Verifier {
         var usesArrays: Bool = false
         var structLayouts: [String: StructLayout] = [:]
         var enumLayouts: [String: EnumLayout] = [:]
+        var structInvariants: [String: [Expr]] = [:]
         var functions: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
         /// Functions already proven by FormalSAT in this verification run (never deferred/unverified).
         var verifiedFunctions: Set<String> = []
@@ -90,16 +91,13 @@ public enum Verifier {
 
     public static func verify(_ checked: CheckedModule, certifyRUP: Bool = false) -> ModuleVerificationReport {
         let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
-        var receipts: [FunctionProofReceipt] = []
-        let modName = checked.module.name.joined(separator: ".")
+        var receipts = verifyInvariantSatisfiability(checked, targetCacheKey: checked.target.cacheKey)
         let (rawItems, fnTable, localNames) = collectVerifiableFunctions(checked)
-        let orderedAll = orderByCallDependencies(rawItems)
-        let items = filterReachableFromLocal(orderedAll, localNames: localNames)
+        let items = filterReachableFromLocal(orderByCallDependencies(rawItems), localNames: localNames)
         let protoLaws = collectProtocolLaws(checked.module)
         var verifiedFunctions: Set<String> = []
         let contradictions = specContradictions(of: items, in: checked)
         let contradictionSet = Set(contradictions.keys)
-        let waves = groupIntoDependencyWaves(items)
 
         @Sendable
         func verifyOne(
@@ -133,6 +131,7 @@ public enum Verifier {
                     sig: sig,
                     structLayouts: checked.structLayouts,
                     enumLayouts: checked.enumLayouts,
+                    structInvariants: checked.structInvariants,
                     fnTable: fnTable,
                     verifiedFunctions: snapshotVerified,
                     contradictoryContracts: contradictionSet,
@@ -143,7 +142,7 @@ public enum Verifier {
             )
         }
 
-        for wave in waves {
+        for wave in groupIntoDependencyWaves(items) {
             let snapshotVerified = verifiedFunctions
             let waveReceipts: [FunctionProofReceipt?]
             if wave.count == 1 {
@@ -169,7 +168,11 @@ public enum Verifier {
                 receipts.append(verifySession(session, targetCacheKey: checked.target.cacheKey))
             }
         }
-        return ModuleVerificationReport(moduleName: modName, policy: checked.module.policy, receipts: receipts)
+        return ModuleVerificationReport(
+            moduleName: checked.module.name.joined(separator: "."),
+            policy: checked.module.policy,
+            receipts: receipts
+        )
     }
 
     /// Runs full formal verification with independent `RUPChecker` UNSAT proof certificate checking on every obligation.
@@ -205,56 +208,6 @@ public enum Verifier {
         )
     }
 
-    private static func collectVerifiableFunctions(
-        _ checked: CheckedModule
-    ) -> (
-        items: [(qualified: String, enclosing: String?, fn: FunctionDecl)],
-        table: [String: (decl: FunctionDecl, sig: FunctionSignature)],
-        localNames: Set<String>
-    ) {
-        var table: [String: (decl: FunctionDecl, sig: FunctionSignature)] = [:]
-        var items: [(qualified: String, enclosing: String?, fn: FunctionDecl)] = []
-        var localNames: Set<String> = []
-        let localStart = min(checked.module.localDeclStartIndex, checked.module.declarations.count)
-        func append(_ qualified: String, enclosing: String?, fn: FunctionDecl, isLocal: Bool) {
-            guard let sig = checked.functionTypes[qualified] else { return }
-            table[qualified] = (fn, sig)
-            items.append((qualified, enclosing, fn))
-            if isLocal { localNames.insert(qualified) }
-        }
-        for (declIdx, decl) in checked.module.declarations.enumerated() {
-            let isLocal = declIdx >= localStart
-            switch decl {
-                case .function(let fn): append(fn.name, enclosing: nil, fn: fn, isLocal: isLocal)
-                case .structDecl(let s):
-                    guard !Checker.requiresSpecialization(s) else { continue }
-                    for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: isLocal) }
-                case .enumDecl(let e):
-                    for m in e.methods { append("\(e.name).\(m.name)", enclosing: e.name, fn: m, isLocal: isLocal) }
-                case .actorDecl(let a):
-                    for m in a.methods { append("\(a.name).\(m.name)", enclosing: a.name, fn: m, isLocal: isLocal) }
-                case .extendDecl(let ext):
-                    for m in ext.methods {
-                        append(
-                            "\(ext.targetTypeName).\(m.name)",
-                            enclosing: ext.targetTypeName,
-                            fn: m,
-                            isLocal: isLocal
-                        )
-                    }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
-                    break
-            }
-        }
-        for fn in checked.specializedFunctions {
-            append(fn.name, enclosing: nil, fn: fn, isLocal: true)
-        }
-        for s in checked.specializedStructs {
-            for m in s.methods { append("\(s.name).\(m.name)", enclosing: s.name, fn: m, isLocal: true) }
-        }
-        return (items, table, localNames)
-    }
-
     private struct VerifyRequest {
         let fn: FunctionDecl
         let qualifiedName: String
@@ -263,6 +216,7 @@ public enum Verifier {
         let sig: FunctionSignature
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
+        var structInvariants: [String: [Expr]] = [:]
         let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
         let verifiedFunctions: Set<String>
         var contradictoryContracts: Set<String> = []
@@ -277,11 +231,19 @@ public enum Verifier {
         var ctx = SMTContext()
         ctx.structLayouts = req.structLayouts
         ctx.enumLayouts = req.enumLayouts
+        ctx.structInvariants = req.structInvariants
         ctx.functions = req.fnTable
         ctx.verifiedFunctions = req.verifiedFunctions
         ctx.contradictoryContracts = req.contradictoryContracts
         ctx.enclosingType = req.enclosingType
         var env = bindParameters(req: req, ctx: &ctx)
+        assumeParameterInvariants(
+            fn: req.fn,
+            enclosingType: req.enclosingType,
+            params: req.fn.params,
+            env: env,
+            ctx: &ctx
+        )
 
         let requiresEnd = lowerRequiresClauses(req.fn.spec?.requires, env: env, ctx: &ctx)
 

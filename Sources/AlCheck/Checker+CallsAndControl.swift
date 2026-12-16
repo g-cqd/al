@@ -228,6 +228,8 @@ extension Checker {
             }
             if isMutArg {
                 if rejectWriteToConstant(arg.value, what: "pass", as: " as a 'mut' argument", ctx: &ctx) { continue }
+                let targetExpr = if case .mutExpr(let inner) = arg.value { inner } else { arg.value }
+                checkInvariantMutBorrowEscape(targetExpr, ctx: &ctx)
                 guard let rootName else {
                     ctx.error("cannot pass non-lvalue expression as 'mut' argument")
                     continue

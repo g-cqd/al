@@ -79,15 +79,24 @@ extension Checker {
         if baseName == "UnsafeRawBuffer" {
             switch methodName {
                 case "load":
-                    return genericArgs.first.map {
-                        resolveType(
-                            $0,
-                            linearTypes: ctx.linearTypes,
-                            enumNames: Set(ctx.enumLayouts.keys),
-                            fn: ctx.fnName,
-                            into: &ctx.diagnostics
+                    let loadedTy =
+                        genericArgs.first.map {
+                            resolveType(
+                                $0,
+                                linearTypes: ctx.linearTypes,
+                                enumNames: Set(ctx.enumLayouts.keys),
+                                fn: ctx.fnName,
+                                into: &ctx.diagnostics
+                            )
+                        } ?? .u64
+                    if ctx.policy >= .safe, let tn = structTypeName(loadedTy),
+                        let invs = ctx.structInvariants[tn], !invs.isEmpty
+                    {
+                        ctx.error(
+                            "cannot 'UnsafeRawBuffer.load<\(tn)>' in '\(ctx.policy)' module because '\(tn)' has a representation 'invariant' block"
                         )
-                    } ?? .u64
+                    }
+                    return loadedTy
                 case "load_u8", "str_byte": return .u8
                 case "load_simd16": return .simd(lanes: 16, elem: .u8)
                 case "argvAt", "u64ToPointer": return .structType("Str")

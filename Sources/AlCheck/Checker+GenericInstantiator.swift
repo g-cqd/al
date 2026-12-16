@@ -59,7 +59,8 @@ struct GenericInstantiator {
             conformances: template.conformances,
             typeAliases: template.typeAliases.mapValues(substType),
             fields: newFields,
-            methods: template.methods.map(substMethod)
+            methods: template.methods.map(substMethod),
+            invariants: template.invariants
         )
     }
 

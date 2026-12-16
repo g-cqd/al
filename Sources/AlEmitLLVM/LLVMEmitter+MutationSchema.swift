@@ -62,6 +62,8 @@ extension LLVMEmitter {
             impureFunctions: Set(allSigs.keys),
             allowVerifiedAssumes: false,
             ctFunctions: [],
+            provenFieldRanges: [:],
+            rangeMetadataDefs: [],
             platform: platform,
             targetFacts: platform.toTargetFacts(),
             debugInfo: nil,

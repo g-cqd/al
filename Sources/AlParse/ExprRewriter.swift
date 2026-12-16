@@ -225,7 +225,7 @@ public struct ExprRewriter {
     }
 
     private func structDecl(_ s: StructDecl) -> StructDecl {
-        s.withMembers(fields: s.fields.map(field), methods: s.methods.map(function))
+        s.withMembers(fields: s.fields.map(field), methods: s.methods.map(function), invariants: s.invariants.map(expr))
     }
 
     private func enumDecl(_ e: EnumDecl) -> EnumDecl {
@@ -242,7 +242,7 @@ public struct ExprRewriter {
     }
 
     private func actorDecl(_ a: ActorDecl) -> ActorDecl {
-        a.withMembers(fields: a.fields.map(field), methods: a.methods.map(function))
+        a.withMembers(fields: a.fields.map(field), methods: a.methods.map(function), invariants: a.invariants.map(expr))
     }
 
     private func extendDecl(_ x: ExtendDecl) -> ExtendDecl {
@@ -286,26 +286,28 @@ extension TestDecl {
 }
 
 extension StructDecl {
-    public func withMembers(fields: [FieldDecl], methods: [FunctionDecl]) -> StructDecl {
+    public func withMembers(fields: [FieldDecl], methods: [FunctionDecl], invariants: [Expr]? = nil) -> StructDecl {
         StructDecl(
             visibility: visibility,
             isLinear: isLinear,
             isPacked: isPacked,
             isObservable: isObservable,
             isLocal: isLocal,
+            isImportedSpecialization: isImportedSpecialization,
             isolation: isolation,
             name: name,
             genericParams: genericParams,
             conformances: conformances,
             typeAliases: typeAliases,
             fields: fields,
-            methods: methods
+            methods: methods,
+            invariants: invariants ?? self.invariants
         )
     }
 }
 
 extension ActorDecl {
-    public func withMembers(fields: [FieldDecl], methods: [FunctionDecl]) -> ActorDecl {
+    public func withMembers(fields: [FieldDecl], methods: [FunctionDecl], invariants: [Expr]? = nil) -> ActorDecl {
         ActorDecl(
             isPublic: isPublic,
             isGlobal: isGlobal,
@@ -313,7 +315,8 @@ extension ActorDecl {
             genericParams: genericParams,
             conformances: conformances,
             fields: fields,
-            methods: methods
+            methods: methods,
+            invariants: invariants ?? self.invariants
         )
     }
 }

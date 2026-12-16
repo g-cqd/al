@@ -242,7 +242,8 @@ extension Checker {
                     knownFnThrown: knownFnThrown,
                     into: &synthesized
                 )
-            }
+            },
+            invariants: a.invariants
         )
     }
 
@@ -254,7 +255,8 @@ extension Checker {
             genericParams: a.genericParams,
             conformances: a.conformances,
             fields: a.fields,
-            methods: a.methods.map { rewriteFnOptionalBody($0, enclosing: a.name, tables: &tables) }
+            methods: a.methods.map { rewriteFnOptionalBody($0, enclosing: a.name, tables: &tables) },
+            invariants: a.invariants
         )
     }
 

@@ -49,6 +49,10 @@ extension LLVMEmitter {
         ir.currentReturnType = spec.sig.returnType
         ir.currentThrownType = spec.sig.thrownType
         ir.isConstantTime = fn.spec?.effects.contains(.constantTime) == true
+        ir.isExternABI = fn.nativeABI != nil
+        ir.isDraftModule = ctx.checked.module.policy == .draft
+        ir.provenFieldRanges = ctx.provenFieldRanges
+        ir.structInvariants = ctx.checked.structInvariants
         ir.omitDitGuards = spec.omitDitGuards
         let verifiableSig = isFormallyVerifiableSignature(spec.sig, layouts: ir.structLayouts)
         ir.emitRuntimeChecks =

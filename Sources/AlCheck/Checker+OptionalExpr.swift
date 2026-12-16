@@ -75,7 +75,8 @@ extension Checker {
             conformances: s.conformances,
             typeAliases: s.typeAliases,
             fields: s.fields,
-            methods: s.methods.map { rewriteFnOptionalBody($0, enclosing: s.name, tables: &tables) }
+            methods: s.methods.map { rewriteFnOptionalBody($0, enclosing: s.name, tables: &tables) },
+            invariants: s.invariants
         )
     }
 

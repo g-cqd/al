@@ -257,6 +257,27 @@ extension Parser {
         )
     }
 
+    func isInvariantBlockStart() -> Bool {
+        current.kind == .ident && text(current) == "invariant" && peek(1).kind == .lBrace
+    }
+
+    /// Parses a type representation `invariant { pred1; pred2 ... }` block on a `struct` or `actor`.
+    mutating func parseInvariantBlock() throws(ParseError) -> [Expr] {
+        advance()
+        try expect(.lBrace, "'{'")
+        var preds: [Expr] = []
+        while current.kind != .rBrace && current.kind != .eof {
+            if current.kind == .semicolon {
+                advance()
+                continue
+            }
+            preds.append(try parseExpr())
+            consumeOptionalSemicolons()
+        }
+        try expect(.rBrace, "'}'")
+        return preds
+    }
+
     private mutating func parseActorDecl(mods: DeclModifiers) throws(ParseError) -> ActorDecl {
         advance()
         let name = try expectIdent("actor name")
@@ -265,7 +286,13 @@ extension Parser {
         try expect(.lBrace, "'{'")
         var fields: [FieldDecl] = []
         var methods: [FunctionDecl] = []
+        var invariants: [Expr] = []
         while current.kind != .rBrace && current.kind != .eof {
+            if isInvariantBlockStart() {
+                invariants.append(contentsOf: try parseInvariantBlock())
+                if current.kind == .semicolon { advance() }
+                continue
+            }
             var mMods = try parseDeclModifiers()
             if let constant = try parseStaticConstant(mods: mMods) {
                 methods.append(constant)
@@ -282,7 +309,10 @@ extension Parser {
                     FieldDecl(isPublic: mMods.isPublic, isMutable: isMut, name: fname, type: ftype, defaultValue: nil)
                 )
             } else {
-                throw ParseError(message: "expected 'let', 'var', or 'fun' inside actor", offset: current.offset)
+                throw ParseError(
+                    message: "expected 'let', 'var', 'fun', or 'invariant' inside actor",
+                    offset: current.offset
+                )
             }
             if current.kind == .semicolon { advance() }
         }
@@ -298,7 +328,8 @@ extension Parser {
             genericParams: generics,
             conformances: conformances,
             fields: fields,
-            methods: methods
+            methods: methods,
+            invariants: invariants
         )
     }
 

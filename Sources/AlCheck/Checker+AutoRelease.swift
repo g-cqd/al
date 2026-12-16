@@ -256,7 +256,8 @@ extension Checker {
             conformances: s.conformances,
             typeAliases: s.typeAliases,
             fields: s.fields,
-            methods: s.methods.map { rewriteFnAutoRelease($0, enclosingType: s.name, ctx: ctx) }
+            methods: s.methods.map { rewriteFnAutoRelease($0, enclosingType: s.name, ctx: ctx) },
+            invariants: s.invariants
         )
     }
 
@@ -313,7 +314,8 @@ extension Checker {
                         genericParams: a.genericParams,
                         conformances: a.conformances,
                         fields: a.fields,
-                        methods: a.methods.map { rewriteFnAutoRelease($0, enclosingType: a.name, ctx: ctx) }
+                        methods: a.methods.map { rewriteFnAutoRelease($0, enclosingType: a.name, ctx: ctx) },
+                        invariants: a.invariants
                     )
                 )
             case .testDecl(let t):

@@ -333,7 +333,8 @@ extension Checker {
             target: target.facts,
             readsTarget: target.isRead,
             testParamTypes: testInfo.paramTypes,
-            voidTestOrdinals: testInfo.voidOrdinals
+            voidTestOrdinals: testInfo.voidOrdinals,
+            structInvariants: collectTypeInvariants(module: selected.module, specialized: selected.structs).invariants
         )
     }
 

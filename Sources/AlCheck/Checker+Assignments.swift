@@ -38,6 +38,7 @@ extension Checker {
         rejectLinearFieldOverwrite(target: target, field: field, value: rhsTy, ctx: &ctx)
         checkFieldPathAccessible(target: target, path: field, access: "written", ctx: &ctx)
         if field.contains(".") {
+            checkNestedInvariantMutation(target: target, field: field, ctx: &ctx)
             checkNestedMemberAssign(target: target, field: field, op: op, val: val, rhsTy: rhsTy, ctx: &ctx)
             appendBorrowRefs(binding: target, from: val, ctx: &ctx)
             updateReadOnlySpanBacking(name: target, type: rhsTy, from: val, isReassign: true, ctx: &ctx)
@@ -47,6 +48,7 @@ extension Checker {
         if let layout = ctx.structLayouts[typeName], let fInfo = layout.field(field) {
             _ = layout
             rejectActorStateAccess(typeName: typeName, field: field, writing: true, onSelf: target == "self", ctx: &ctx)
+            checkInvariantFieldMutation(typeName: typeName, field: field, ctx: &ctx)
             if !fInfo.isMutable {
                 ctx.error("cannot mutate immutable 'let' field '\(field)' on '\(typeName)'")
             }

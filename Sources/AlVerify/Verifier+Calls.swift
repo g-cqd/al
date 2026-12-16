@@ -27,6 +27,9 @@ extension Verifier {
             return value
         }
         guard let key = resolveCalleeKey(callee: callee, ctx: ctx), let entry = ctx.functions[key] else {
+            if case .ident(let sName) = callee, ctx.structLayouts[sName] != nil {
+                checkStandaloneStructLitInvariants(typeName: sName, args: args, env: env, ctx: &ctx)
+            }
             // Unknown callee: its result is unconstrained (never a constant), and span arguments it
             // could mutate are havocked.
             havocMutSpanArgs(args: args, ctx: &ctx)

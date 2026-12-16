@@ -347,7 +347,8 @@ extension Checker {
                     knownFnThrown: knownFnThrown,
                     into: &synthesized
                 )
-            }
+            },
+            invariants: s.invariants
         )
     }
 

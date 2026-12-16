@@ -310,6 +310,9 @@ extension Verifier {
             ctx.decls.append("(declare-const \(freshSym) \(smtSort(for: existing.type)))")
             env[name] = SMTBinding(smt: freshSym, type: existing.type)
         }
+        if names.contains("self.*"), isActorCode(ctx) {
+            assumeActorPostAwaitInvariants(env: &env, ctx: &ctx)
+        }
     }
 
     static func havocArrays(_ names: Set<String>, ctx: inout SMTContext) {

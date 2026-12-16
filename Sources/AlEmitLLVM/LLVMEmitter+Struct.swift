@@ -289,6 +289,9 @@ extension LLVMEmitter {
             ir.emit("\(next) = insertvalue %struct.\(typeName) \(current), \(fTy) \(fieldVal), \(idx)")
             current = next
         }
+        if ir.isDraftModule, let invs = ir.structInvariants[typeName], !invs.isEmpty {
+            emitDraftInvariantGuard(typeName: typeName, structVal: current, invariants: invs, into: &ir)
+        }
         return current
     }
 
@@ -348,12 +351,19 @@ extension LLVMEmitter {
             isConcreteStruct(typeName, layouts: ir.structLayouts)
         else { return "0" }
 
-        let fTy = llvmType(layout.fields[idx].type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
+        let fieldType = layout.fields[idx].type
+        let fTy = llvmType(fieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         if slot.isPointer {
             let gep = ir.fresh("gep")
             let loaded = ir.fresh("fld")
             ir.emit("\(gep) = getelementptr inbounds %struct.\(typeName), ptr \(slot.irName), i32 0, i32 \(idx)")
-            ir.emit("\(loaded) = load \(fTy), ptr \(gep)")
+            if !ir.isConstantTime, !ir.isExternABI, !fieldType.isSecret,
+                let rng = ir.provenFieldRanges["\(typeName).\(fieldName)"]
+            {
+                ir.emit("\(loaded) = load \(fTy), ptr \(gep), !range !\(rng.mdID)")
+            } else {
+                ir.emit("\(loaded) = load \(fTy), ptr \(gep)")
+            }
             return loaded
         }
         let extracted = ir.fresh("ext")

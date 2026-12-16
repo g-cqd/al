@@ -12,6 +12,7 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> [SMTObligation] {
         var obligations = ctx.safetyObligations
+        gatherInvariantExitObligations(fn: fn, exits: exits, ctx: &ctx, into: &obligations)
         var postconditions: [(name: String, expr: Expr)] = []
         for (idx, ens) in (fn.spec?.ensures ?? []).enumerated() { postconditions.append(("ensures[\(idx)]", ens)) }
         for law in protocolLaws {
@@ -113,6 +114,7 @@ extension Verifier {
                 env["\(prefix).\(fieldName)"] = SMTBinding(smt: fSym, type: fTy)
             }
         }
+        checkStructConstructionInvariants(typeName: layout.name, prefix: prefix, env: env, ctx: &ctx)
         return true
     }
 

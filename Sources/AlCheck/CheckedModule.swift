@@ -129,6 +129,8 @@ public struct CheckedModule: Sendable {
     public let testParamTypes: [Int: AlType]
     /// Ordinals of `test` declarations whose body evaluates to `void` (assertion-driven tests).
     public let voidTestOrdinals: Set<Int>
+    /// Type representation `invariant { ... }` predicates keyed by nominal `struct`/`actor` name (AX-2).
+    public let structInvariants: [String: [Expr]]
 
     public var isValid: Bool { diagnostics.isEmpty }
 
@@ -158,12 +160,14 @@ public struct CheckedModule: Sendable {
         target: TargetFacts = .host,
         readsTarget: Bool = false,
         testParamTypes: [Int: AlType] = [:],
-        voidTestOrdinals: Set<Int> = []
+        voidTestOrdinals: Set<Int> = [],
+        structInvariants: [String: [Expr]] = [:]
     ) {
         self.target = target
         self.readsTarget = readsTarget
         self.testParamTypes = testParamTypes
         self.voidTestOrdinals = voidTestOrdinals
+        self.structInvariants = structInvariants
         self.module = module
         self.diagnostics = diagnostics
         self.functionTypes = functionTypes

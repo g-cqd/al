@@ -105,7 +105,8 @@ extension Checker {
             conformances: sd.conformances,
             typeAliases: sd.typeAliases,
             fields: sd.fields,
-            methods: methods
+            methods: methods,
+            invariants: sd.invariants
         )
     }
 

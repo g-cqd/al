@@ -15,44 +15,26 @@ extension Parser {
         var typeAliases: [String: TypeExpr] = [:]
         var fields: [FieldDecl] = []
         var methods: [FunctionDecl] = []
-
+        var invariants: [Expr] = []
         while current.kind != .rBrace && current.kind != .eof {
-            var memberMods = try parseDeclModifiers()
-            if try parseStructTypeOrConst(
-                memberMods: &memberMods,
-                ownerIsolation: mods.isolation,
-                typeAliases: &typeAliases,
-                methods: &methods
-            ) {
-                consumeOptionalSemicolons()
-                continue
-            }
-            switch current.kind {
-                case .kwLet, .kwVar:
-                    let member = try parseStructFieldOrProperty(
-                        visibility: memberMods.visibility,
-                        isolation: memberMods.isolation == .inherited ? mods.isolation : memberMods.isolation,
-                        structName: name
+            if isInvariantBlockStart() {
+                invariants.append(contentsOf: try parseInvariantBlock())
+            } else {
+                var memberMods = try parseDeclModifiers()
+                if !(try parseStructTypeOrConst(
+                    memberMods: &memberMods,
+                    ownerIsolation: mods.isolation,
+                    typeAliases: &typeAliases,
+                    methods: &methods
+                )) {
+                    try parseStructMemberBody(
+                        memberMods: &memberMods,
+                        ownerIsolation: mods.isolation,
+                        structName: name,
+                        fields: &fields,
+                        methods: &methods
                     )
-                    if let field = member.field { fields.append(field) }
-                    methods.append(contentsOf: member.accessors)
-                case .kwFun:
-                    if memberMods.isolation == .inherited && mods.isolation != .inherited {
-                        memberMods.isolation = mods.isolation
-                    }
-                    methods.append(try parseFunctionDecl(mods: memberMods))
-                default:
-                    guard isCallableIntroducer() else {
-                        throw ParseError(
-                            message:
-                                "struct members must start with 'let', 'var', 'fun', 'operator', or 'subscript'; found '\(text(current))'",
-                            offset: current.offset
-                        )
-                    }
-                    if memberMods.isolation == .inherited && mods.isolation != .inherited {
-                        memberMods.isolation = mods.isolation
-                    }
-                    methods.append(try parseFunctionDecl(mods: memberMods))
+                }
             }
             consumeOptionalSemicolons()
         }
@@ -79,8 +61,45 @@ extension Parser {
             conformances: conformances,
             typeAliases: typeAliases,
             fields: fields,
-            methods: methods
+            methods: methods,
+            invariants: invariants
         )
+    }
+
+    private mutating func parseStructMemberBody(
+        memberMods: inout DeclModifiers,
+        ownerIsolation: ActorIsolation,
+        structName: String,
+        fields: inout [FieldDecl],
+        methods: inout [FunctionDecl]
+    ) throws(ParseError) {
+        switch current.kind {
+            case .kwLet, .kwVar:
+                let member = try parseStructFieldOrProperty(
+                    visibility: memberMods.visibility,
+                    isolation: memberMods.isolation == .inherited ? ownerIsolation : memberMods.isolation,
+                    structName: structName
+                )
+                if let field = member.field { fields.append(field) }
+                methods.append(contentsOf: member.accessors)
+            case .kwFun:
+                if memberMods.isolation == .inherited && ownerIsolation != .inherited {
+                    memberMods.isolation = ownerIsolation
+                }
+                methods.append(try parseFunctionDecl(mods: memberMods))
+            default:
+                guard isCallableIntroducer() else {
+                    throw ParseError(
+                        message:
+                            "struct members must start with 'let', 'var', 'fun', 'invariant', 'operator', or 'subscript'; found '\(text(current))'",
+                        offset: current.offset
+                    )
+                }
+                if memberMods.isolation == .inherited && ownerIsolation != .inherited {
+                    memberMods.isolation = ownerIsolation
+                }
+                methods.append(try parseFunctionDecl(mods: memberMods))
+        }
     }
 
     private struct ObsSynthMeta {

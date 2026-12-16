@@ -186,7 +186,8 @@ extension Checker {
                                     conformances: conformances,
                                     diagnostics: &diagnostics
                                 )
-                            }
+                            },
+                            invariants: s.invariants
                         )
                     )
                 default:

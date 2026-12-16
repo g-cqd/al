@@ -294,8 +294,8 @@ extension Checker {
                 return .void
             case .ident(let name): return checkIdent(name, ctx: &ctx)
             case .moveExpr(let inner): return checkMove(inner, ctx: &ctx)
-            case .mutExpr(let inner), .unary(_, let inner):
-                return checkExpr(inner, ctx: &ctx)
+            case .mutExpr(let inner): return checkMutExpr(inner, ctx: &ctx)
+            case .unary(_, let inner): return checkExpr(inner, ctx: &ctx)
             case .tryPropagate(let inner):
                 let innerTy = checkExpr(inner, ctx: &ctx)
                 verifyLinearExitSafety(isErrorExit: false, returningName: nil, ctx: &ctx)

@@ -185,8 +185,10 @@ extension Verifier {
         ctx.enclosingType.flatMap { ctx.structLayouts[$0]?.isActor } ?? false
     }
 
-    /// Forgets everything known about the actor's own state.
+    /// Forgets everything known about the actor's own state, proving invariants hold BEFORE suspending
+    /// and re-assuming them on fresh post-`await` state afterwards (AX-2 R4 actor re-entrancy rule).
     static func forgetActorState(env: inout [String: SMTBinding], ctx: inout SMTContext) {
+        assertActorAwaitInvariants(env: env, ctx: &ctx)
         havocVars(["self.*"], in: &env, ctx: &ctx)
     }
 

@@ -30,6 +30,8 @@ public enum Checker {
         let fnIsolation: [String: ActorIsolation]
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
+        var structInvariants: [String: [Expr]] = [:]
+        var invariantFields: [String: Set<String>] = [:]
         /// Non-`pub` fields of imported types; empty when checking a function from an imported module.
         var foreignHiddenFields: [String: Set<String>] = [:]
         /// Qualified names of `private` functions and methods of imported modules; empty for imported code.
@@ -227,21 +229,6 @@ public enum Checker {
         return aliases
     }
 
-    private static func buildModuleTables(from meta: ModuleMetadata) -> ModuleTables {
-        ModuleTables(
-            linearTypes: meta.linearTypes,
-            actorTypes: meta.actorTypes,
-            consumingMethods: meta.consumingMethods,
-            ctFunctions: meta.ctFunctions,
-            enumNames: meta.enumNames,
-            fnSigs: meta.fnSigs,
-            fnIsolation: meta.fnIsolation,
-            structLayouts: meta.structLayouts,
-            enumLayouts: meta.enumLayouts,
-            unsafeSendable: typesAssertedSendable(meta.typeConformances)
-        )
-    }
-
     /// Checks `parsedModule` as compiled for `target` (the machine running the compiler unless given). Target
     /// facts are decided for that target; the checked module records it, and must be emitted for it.
     public static func check(_ parsedModule: ModuleFile, target: TargetFacts = .host) -> CheckedModule {
@@ -275,7 +262,9 @@ public enum Checker {
             enumNames: meta.enumNames,
             into: &meta.diagnostics
         )
-        let tables = buildModuleTables(from: meta)
+        let (typeInvariants, invariantFields) = collectTypeInvariants(module: module, specialized: specializedStructs)
+        let tables = buildModuleTables(from: meta, invariants: typeInvariants, invariantFields: invariantFields)
+        checkTypeInvariants(module: module, specialized: specializedStructs, tables: tables, into: &meta.diagnostics)
         meta.diagnostics += checkDeclaredSendable(module, tables: tables)
         let desugaredModule = desugarAndSynthesizeAutoRelease(
             module: module,
@@ -449,6 +438,8 @@ extension Checker {
         let structLayouts: [String: StructLayout]
         let enumLayouts: [String: EnumLayout]
         let unsafeSendable: Set<String>
+        let structInvariants: [String: [Expr]]
+        let invariantFields: [String: Set<String>]
     }
 
     static func makeContext(
@@ -486,6 +477,8 @@ extension Checker {
             enumLayouts: tables.enumLayouts
         )
         ctx.unsafeSendable = tables.unsafeSendable
+        ctx.structInvariants = tables.structInvariants
+        ctx.invariantFields = tables.invariantFields
         for param in fn.params {
             let ty: AlType =
                 if param.name == "self", let enc = enclosingType {

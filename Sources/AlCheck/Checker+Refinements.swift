@@ -356,7 +356,8 @@ extension Checker {
             },
             methods: s.methods.map {
                 rewriteFunctionRefinements($0, enclosingType: s.name, tables: tables, diagnostics: &diagnostics)
-            }
+            },
+            invariants: s.invariants
         )
     }
 
@@ -407,7 +408,8 @@ extension Checker {
             },
             methods: a.methods.map {
                 rewriteFunctionRefinements($0, enclosingType: a.name, tables: tables, diagnostics: &diagnostics)
-            }
+            },
+            invariants: a.invariants
         )
     }
 
