@@ -339,7 +339,15 @@ declaration sits under.
     opts in, and untrusted runs can skip those. A test asserts that the intrinsic declaration files and the
     compiler's intrinsic tables agree one to one.
 
-### 4.2 Open decisions (defaults in force until changed)
+### 4.2 Decisions
+
+Decided by the user: unlisted platforms in an availability clause are unavailable (no `*`); a constant's type
+may be left out wherever its value makes it evident (landed in `0936f46`); `al check` checks the host target by
+default and `--all-targets` checks the others; the documentation site is built in this repository's CI; an
+`unsafe static var` exists, designed in `concurrency-checking-4-pass-research.md`.
+
+Earlier defaults, kept for the record:
+
 
 1. Type annotation on `static let`: required on public constants, inferred on private ones.
 2. `const` is removed, not kept as an alias. `static var` follows SE-0412 (decided, see 3.1).
