@@ -61,6 +61,9 @@ pub struct AstKind {
     pub fun forIn() -> u32 { 47 }
     pub fun decompStatement() -> u32 { 48 }
     pub fun invariantDeclaration() -> u32 { 49 }
+    pub fun protocolDeclaration() -> u32 { 50 }
+    pub fun axiomDeclaration() -> u32 { 51 }
+    pub fun conformanceDeclaration() -> u32 { 52 }
 }
 
 /// Verified stride-4 SoA AST arena operations and token text helpers.

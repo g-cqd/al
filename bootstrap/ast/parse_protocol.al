@@ -1,0 +1,141 @@
+/// Pure-`al` parsing of `protocol` declarations with relational `axiom` laws, and `struct S: P, Q` conformances (AX-3).
+///
+/// - `protocol P [: Parents] { requirements...; axiom name(a: Self, b: Self) [where guard] { preds } }`
+///   becomes `protocolDeclaration` (tok = name, a/b = member list) whose members are `axiomDeclaration` nodes
+///   (tok = axiom name, a = metadata offset `[paramOff, paramCount, guard, predOff, predCount]`).
+///   Requirements are skipped: their bodies live on the conforming types.
+/// - Each protocol named after `:` in a struct header becomes a `conformanceDeclaration` member (tok = protocol).
+mod bootstrap.ast.parse_protocol
+
+use bootstrap.lexer.token
+use bootstrap.ast.arena
+use bootstrap.ast.parse_expr
+
+/// Parser for protocol axioms and struct conformance lists (AX-3).
+pub struct AstProtocolParser {
+    private fun isAxiomWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x6D6F697861, len: 5)
+    }
+
+    /// Records the protocols after `:` in a struct header (outside `<...>`) as conformance members;
+    /// stops at `{`. Returns the number of members written.
+    pub fun parseConformances(_ tokens: Span<u64>, mut ast: Span<u32>, mut st: Span<u32>, mut members: Span<u32>) -> usize {
+        var n: usize = 0
+        var angle: u32 = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
+            let k: u8 = tokenKind(AstArena.cur(tokens, st))
+            if k == 45 { angle = angle +% 1 }
+            if k == 46 && angle > 0 { angle = angle -% 1 }
+            let _t: u32 = AstArena.bump(tokens, mut st)
+            if angle == 0 && (k == 41 || k == 39) && tokenKind(AstArena.cur(tokens, st)) == 25 && n < members.count {
+                let pTok: u32 = AstArena.bump(tokens, mut st)
+                members[n] = AstArena.alloc(mut ast, mut st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
+                n = n +% 1
+            }
+        }
+        n
+    }
+
+    /// Skips one requirement (`fun f(self) -> T`, `type A`, ...) up to the next member at depth 0.
+    private fun skipRequirement(_ src: Span<u8>, _ tokens: Span<u64>, mut st: Span<u32>) {
+        let _first: u32 = AstArena.bump(tokens, mut st)
+        var depth: u32 = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            let k: u8 = tokenKind(cur)
+            if depth == 0 && (k == 4 || k == 3 || k == 34 || AstProtocolParser.isAxiomWord(src, cur)) { return }
+            if k == 33 || k == 35 { depth = depth +% 1 }
+            if (k == 34 || k == 36) && depth > 0 { depth = depth -% 1 }
+            let _t: u32 = AstArena.bump(tokens, mut st)
+        }
+    }
+
+    /// Parses `(a: T, _ b: T)`: one `parameterDeclaration` per parameter (tok = name, a = type).
+    private fun parseAxiomParams(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+        var params: Span<u32> = Span<u32>(stack: 8)
+        var n: usize = 0
+        if tokenKind(AstArena.cur(tokens, st)) == 35 { let _lp: u32 = AstArena.bump(tokens, mut st) }
+        for tokenKind(AstArena.cur(tokens, st)) == 25 limit 8 {
+            var nameTok: u32 = AstArena.bump(tokens, mut st)
+            if tokenKind(AstArena.cur(tokens, st)) == 25 { nameTok = AstArena.bump(tokens, mut st) }
+            if tokenKind(AstArena.cur(tokens, st)) == 41 { let _cl: u32 = AstArena.bump(tokens, mut st) }
+            let ty: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
+            if n < params.count {
+                params[n] = AstArena.alloc(mut ast, mut st, kind: AstKind.parameterDeclaration(), aux: 0, tok: nameTok, a: ty, b: nameTok)
+                n = n +% 1
+            }
+            if tokenKind(AstArena.cur(tokens, st)) == 39 { let _cm: u32 = AstArena.bump(tokens, mut st) } else { break }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, mut st) }
+        st[7] = n as u32
+        AstArena.commitList(mut extra, mut st, params, count: n)
+    }
+
+    private fun parsePredicates(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+        var preds: Span<u32> = Span<u32>(stack: 16)
+        var n: usize = 0
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
+            let before: u32 = st[0]
+            if tokenKind(AstArena.cur(tokens, st)) != 40 {
+                let pred: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+                if pred != 0 && n < preds.count {
+                    preds[n] = pred
+                    n = n +% 1
+                }
+            }
+            if tokenKind(AstArena.cur(tokens, st)) == 40 || st[0] == before { let _adv: u32 = AstArena.bump(tokens, mut st) }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        st[7] = n as u32
+        AstArena.commitList(mut extra, mut st, preds, count: n)
+    }
+
+    private fun parseAxiom(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+        let _kw: u32 = AstArena.bump(tokens, mut st)
+        let nameTok: u32 = AstArena.bump(tokens, mut st)
+        let pOff: u32 = AstProtocolParser.parseAxiomParams(src, tokens, mut ast, mut extra, mut st)
+        let pCnt: u32 = st[7]
+        var guardNode: u32 = 0
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x6572656877, len: 5) {
+            let _wh: u32 = AstArena.bump(tokens, mut st)
+            let savedNoTrail: u32 = st[5]
+            st[5] = 1
+            guardNode = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            st[5] = savedNoTrail
+        }
+        let predOff: u32 = AstProtocolParser.parsePredicates(src, tokens, mut ast, mut extra, mut st)
+        let predCnt: u32 = st[7]
+        let meta: u32 = st[2]
+        AstArena.pushExtra(mut extra, mut st, pOff)
+        AstArena.pushExtra(mut extra, mut st, pCnt)
+        AstArena.pushExtra(mut extra, mut st, guardNode)
+        AstArena.pushExtra(mut extra, mut st, predOff)
+        AstArena.pushExtra(mut extra, mut st, predCnt)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.axiomDeclaration(), aux: 0, tok: nameTok, a: meta, b: 0)
+    }
+
+    /// Parses `protocol Name [: Parents] { ... }` keeping only its axioms.
+    pub fun parseProtocol(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
+        let _kw: u32 = AstArena.bump(tokens, mut st)
+        let nameTok: u32 = AstArena.bump(tokens, mut st)
+        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 { let _t: u32 = AstArena.bump(tokens, mut st) }
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
+        var members: Span<u32> = Span<u32>(stack: 32)
+        var n: usize = 0
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+            if AstProtocolParser.isAxiomWord(src, AstArena.cur(tokens, st)) {
+                let ax: u32 = AstProtocolParser.parseAxiom(src, tokens, mut ast, mut extra, mut st)
+                if n < members.count {
+                    members[n] = ax
+                    n = n +% 1
+                }
+            } else {
+                AstProtocolParser.skipRequirement(src, tokens, mut st)
+            }
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) }
+        let off: u32 = AstArena.commitList(mut extra, mut st, members, count: n)
+        AstArena.alloc(mut ast, mut st, kind: AstKind.protocolDeclaration(), aux: 0, tok: nameTok, a: off, b: n as u32)
+    }
+}

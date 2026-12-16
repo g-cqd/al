@@ -13,6 +13,7 @@ use bootstrap.ast.arena
 use bootstrap.ast.parse_ext
 use bootstrap.ast.parse_family1
 use bootstrap.ast.parse_computed
+use bootstrap.ast.parse_protocol
 use bootstrap.ast.parse_expr
 use bootstrap.ast.parse_stmt
 
@@ -505,10 +506,9 @@ pub struct AstModParser {
     private fun parseStruct(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>, isPublic: u32) -> u32 {
         let _sk: u32 = AstArena.bump(tokens, mut st)
         let nameToken: u32 = AstArena.bump(tokens, mut st)
-        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 { let _skc: u32 = AstArena.bump(tokens, mut st) }
-        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
         var members: Span<u32> = Span<u32>(stack: 256)
-        var n: usize = 0
+        var n: usize = AstProtocolParser.parseConformances(tokens, mut ast, mut st, mut members)
+        if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             n = AstModParser.appendStructMember(src, tokens, mut ast, mut extra, mut st, mut members, at: n)
         }
@@ -575,11 +575,6 @@ pub struct AstModParser {
         }
     }
 
-    private fun skipProtocol(_ tokens: Span<u64>, mut st: Span<u32>) {
-        for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 { let _t: u32 = AstArena.bump(tokens, mut st) }
-        if tokenKind(AstArena.cur(tokens, st)) == 33 { AstModParser.skipBraces(tokens, mut st) }
-    }
-
     private fun skipDottedPath(_ tokens: Span<u64>, mut st: Span<u32>) -> u32 {
         let startToken: u32 = AstArena.bump(tokens, mut st)
         for tokenKind(AstArena.cur(tokens, st)) == 42 limit 16 {
@@ -614,8 +609,7 @@ pub struct AstModParser {
             return AstModParser.parseStruct(src, tokens, mut ast, mut extra, mut st, isPublic: flags)
         }
         if AstArena.tokenIsWord(src, cur, 0x6C6F636F746F7270, len: 8) {
-            AstModParser.skipProtocol(tokens, mut st)
-            return 0
+            return AstProtocolParser.parseProtocol(src, tokens, mut ast, mut extra, mut st)
         }
         if dk == 4 { return AstModParser.parseFun(src, tokens, mut ast, mut extra, mut st, flags: flags, selfMode: 0, keywordToken: 0, isStatic: false) }
         if dk == 6 || AstArena.tokenIsWord(src, cur, 0x726F746361, len: 5) { return AstModParser.parseStruct(src, tokens, mut ast, mut extra, mut st, isPublic: flags) }

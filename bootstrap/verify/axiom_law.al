@@ -12,7 +12,7 @@ use bootstrap.verify.axiom_verify
 /// Relational 1/2/3-parameter axiom law verifier over `AxiomVerifier.evalExpr` (AX-3).
 pub struct AxiomLawVerifier {
     /// Adversarial boundary vectors: `0, 1, 2, 7, 63, 255, u64.max (-1), i64.max, i64.min`.
-    private fun edgeValue(_ idx: usize) -> u64 {
+    pub fun edgeValue(_ idx: usize) -> u64 {
         if idx < 3 { return idx as u64 }
         if idx == 3 { return 7 }
         if idx == 4 { return 63 }
@@ -45,6 +45,7 @@ pub struct AxiomLawVerifier {
         moduleRoot: u32, _ pHashes: Span<u32>, preNode: u32, predNode: u32, mut stats: Span<u32>
     ) {
         var env: Span<u64> = Span<u64>(stack: 8)
+        env[1] = 0
         env[0] = 1
         env[2] = pHashes[0] as u64
         for i in 0..9 {
@@ -58,6 +59,7 @@ pub struct AxiomLawVerifier {
         moduleRoot: u32, _ pHashes: Span<u32>, preNode: u32, predNode: u32, mut stats: Span<u32>
     ) {
         var env: Span<u64> = Span<u64>(stack: 8)
+        env[1] = 0
         env[0] = 2
         env[2] = pHashes[0] as u64
         env[4] = pHashes[1] as u64
@@ -75,6 +77,7 @@ pub struct AxiomLawVerifier {
         moduleRoot: u32, _ pHashes: Span<u32>, preNode: u32, predNode: u32, mut stats: Span<u32>
     ) {
         var env: Span<u64> = Span<u64>(stack: 10)
+        env[1] = 0
         env[0] = 3
         env[2] = pHashes[0] as u64
         env[4] = pHashes[1] as u64

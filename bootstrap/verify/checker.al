@@ -17,6 +17,7 @@ use bootstrap.verify.sat_rup
 use bootstrap.verify.const_check
 use bootstrap.verify.spec_verify
 use bootstrap.verify.invariant_verify
+use bootstrap.verify.protocol_axioms
 use bootstrap.semir.types
 use bootstrap.semir.inst
 use bootstrap.semir.lower_expr
@@ -408,7 +409,8 @@ pub struct SelfHostCheck {
         if errs != 0 { return errs }
         let specErrs: u32 = SpecVerifier.verifyModuleSpecs(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
         let invErrs: u32 = InvariantVerifier.verifyModuleInvariants(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
-        let totalVerifyErrs: u32 = specErrs +% invErrs
+        let axErrs: u32 = ProtocolAxiomVerifier.verifyModuleAxioms(src, tokens, ast, extra, moduleRoot: moduleRoot, mut rep)
+        let totalVerifyErrs: u32 = specErrs +% invErrs +% axErrs
         if totalVerifyErrs != 0 {
             if rep.count >= 3 { rep[2] = rep[2] +% totalVerifyErrs }
             return totalVerifyErrs
