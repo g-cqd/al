@@ -6,6 +6,7 @@
 /// raw `ObjC.*` calls or unchecked `u64` pointers.
 mod al.std.ui.dsl.kit_bridge
 
+use al.std.math.float_math
 use al.std.ui.dsl.environment
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
@@ -89,6 +90,35 @@ pub struct NativeKit {
         NativeKit.workspaceFlag("accessibilityDisplayShouldDifferentiateWithoutColor")
     }
 
+    /// Queries the live Retina backing scale factor from `NSScreen.mainScreen` (`1.0..4.0`, default `2.0`).
+    pub fun mainDisplayScale() -> f32 {
+        if Target.os != .macOS { return 2.0 }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
+        let screen: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "mainScreen")
+        if screen.isNull() { return 2.0 }
+        if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 100) {
+            return 2.0
+        }
+        let raw: f32 = screen.callDouble("backingScaleFactor") as f32
+        FloatMath.clamp(FloatMath.sanitize(raw, fallback: 2.0), lower: 1.0, upper: 4.0)
+    }
+
+    /// Queries the live display maximum refresh rate (e.g., `120 Hz` ProMotion or `60 Hz`) from `NSScreen.mainScreen`.
+    pub fun mainDisplayRefreshRateHz() -> f32 {
+        if Target.os != .macOS { return 60.0 }
+        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
+        let screen: ObjCObject = ObjCRuntime.classObjectIfSupported(cls, selector: "mainScreen")
+        if screen.isNull() { return 60.0 }
+        if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "maximumFramesPerSecond", isClassMethod: false, expectedArgs: 0, expectedReturn: 113) {
+            return 60.0
+        }
+        let hz: u64 = screen.callUInt64("maximumFramesPerSecond")
+        let clamped: f32 = hz >= 24 && hz <= 240 ? (hz as f32) : 60.0
+        clamped
+    }
+
     /// Captures live system accessibility and display metrics into a strongly-typed `UIEnvironment`.
     pub fun readEnvironment(
         colorScheme: ColorScheme = .dark,
@@ -108,6 +138,15 @@ pub struct NativeKit {
                 increaseContrast: NativeKit.isIncreaseContrastEnabled(),
                 differentiateWithoutColor: NativeKit.isDifferentiateWithoutColorEnabled()
             )
+    }
+
+    /// Captures live system accessibility PLUS live `NSScreen` Retina scale & ProMotion refresh rate.
+    pub fun readLiveEnvironment(colorScheme: ColorScheme = .dark) -> UIEnvironment {
+        NativeKit.readEnvironment(
+            colorScheme: colorScheme,
+            displayScale: NativeKit.mainDisplayScale(),
+            refreshRateHz: NativeKit.mainDisplayRefreshRateHz()
+        )
     }
 
     /// Copies UTF-8 text to the macOS general clipboard (`NSPasteboard.generalPasteboard`).

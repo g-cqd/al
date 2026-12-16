@@ -14,7 +14,9 @@ use al.std.ui.core.arena
 use al.std.ui.core.input
 use al.std.ui.core.interaction
 use al.std.ui.core.paint
+use al.std.ui.dsl.commands
 use al.std.ui.dsl.dsl
+use al.std.ui.motion.frame_pacer
 use al.std.ui.window.render_backend
 
 /// Event dispatch, focus/wheel routing, and RenderBox-style dirty-hash frame loops (`al.std.ui` internal).
@@ -65,13 +67,16 @@ pub struct UIAppLoop {
     ) -> bool {
         needsDraw = true
         let focused: u32 = UISceneInput.focusedID(scene)
-        let cmd: bool = (mods & 0x10_0000) != 0
+        let decodedMods: KeyModifiers = KeyModifiers.fromAppKitFlags(mods)
+        let cmd: bool = decodedMods.contains(KeyModifiers.command)
         if focused != 0 {
-            if code == 53 && !cmd {
+            if code == KeyCode.escape && !cmd {
                 UISceneInput.setFocused(scene, id: 0)
                 return true
             }
-            if !(cmd && (code == 12 || code == 13)) {
+            let isQuitOrClose: bool = KeyboardShortcut.quit.matches(keyCode: code, modifiers: decodedMods)
+                || KeyboardShortcut.closeWindow.matches(keyCode: code, modifiers: decodedMods)
+            if !isQuitOrClose {
                 UISceneInput.setPendingKey(scene, keyCode: code, modifiers: mods)
                 return true
             }
@@ -174,7 +179,7 @@ pub struct UIAppLoop {
     }
 
     /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas` on `RenderSurface`,
-    /// honoring native display refresh rate (`120 Hz` ProMotion / `60 Hz`) and real `CLOCK_UPTIME_RAW` dt.
+    /// honoring native display refresh rate (`120 Hz` ProMotion / `60 Hz`) via `FramePacer` (zero idle-resume dt spikes).
     pub fun runWithAtlas(
         _ surface: RenderSurface,
         _ scene: UIScene,
@@ -190,12 +195,13 @@ pub struct UIAppLoop {
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
-        var lastTime: f64 = MetalUIRenderer.uptimeSeconds()
+        let nativeHz: f32 = surface.frameInterval() > 0.001 ? ((1.0 / surface.frameInterval()) as f32) : 60.0
+        var pacer: FramePacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
         var running: bool = true
         var animating: bool = false
         var needsDraw: bool = true
         for running && surface.isOpen() limit 3_600_000 {
-            let waitSec: f64 = animating ? surface.frameInterval() : 0.25
+            let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
@@ -207,10 +213,9 @@ pub struct UIAppLoop {
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
-                let now: f64 = MetalUIRenderer.uptimeSeconds()
-                let dt: f32 = FloatMath.clamp((now - lastTime) as f32, lower: 0.001, upper: 0.05)
-                lastTime = now
+                let dt: f32 = pacer.beginFrame(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
                 animating = onTick(dt)
+                if !animating { pacer.enterIdle() }
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: false, body
@@ -236,12 +241,13 @@ pub struct UIAppLoop {
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
-        var lastTime: f64 = MetalUIRenderer.uptimeSeconds()
+        let nativeHz: f32 = surface.frameInterval() > 0.001 ? ((1.0 / surface.frameInterval()) as f32) : 60.0
+        var pacer: FramePacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
         var running: bool = true
         var animating: bool = false
         var needsDraw: bool = true
         for running && surface.isOpen() limit 3_600_000 {
-            let waitSec: f64 = animating ? surface.frameInterval() : 0.25
+            let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
@@ -253,10 +259,9 @@ pub struct UIAppLoop {
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
-                let now: f64 = MetalUIRenderer.uptimeSeconds()
-                let dt: f32 = FloatMath.clamp((now - lastTime) as f32, lower: 0.001, upper: 0.05)
-                lastTime = now
+                let dt: f32 = pacer.beginFrame(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
                 animating = onTick(dt)
+                if !animating { pacer.enterIdle() }
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: false, body
