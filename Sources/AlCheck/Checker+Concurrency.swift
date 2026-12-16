@@ -97,19 +97,21 @@ extension Checker {
     /// A closure is a value: whoever receives it decides where and on which task it runs, and a function type
     /// records no isolation. So its body is checked as code that holds none, whatever function it is written in.
     static func checkClosureBody(_ body: BlockExpr, ctx: inout FunctionContext) -> AlType {
-        checkDetached(isAsyncLet: false, ctx: &ctx) { checkBlock(body, ctx: &$0) }
+        checkDetached(ctx.nextClosureIsTaskBody ? .taskBody : .closure, ctx: &ctx) { checkBlock(body, ctx: &$0) }
     }
 
     /// Runs `check` as code that holds no isolation, and restores the function's own afterwards.
     static func checkDetached(
-        isAsyncLet: Bool,
+        _ kind: DetachedCode.Kind,
         ctx: inout FunctionContext,
         _ check: (inout FunctionContext) -> AlType
     ) -> AlType {
         let saved = (ctx.isolation, ctx.detachedCode)
+        // Only the closure itself is the task body, not a closure written inside it.
+        ctx.nextClosureIsTaskBody = false
         // Nested detached code keeps the outermost parent: that is the isolation still held by the running task.
         let parent = ctx.detachedCode?.parentIsolation ?? ctx.isolation
-        ctx.detachedCode = DetachedCode(isAsyncLet: isAsyncLet, parentIsolation: parent)
+        ctx.detachedCode = DetachedCode(kind: kind, parentIsolation: parent)
         ctx.isolation = .nonisolated
         defer { (ctx.isolation, ctx.detachedCode) = saved }
         return check(&ctx)
@@ -127,11 +129,13 @@ extension Checker {
             } else {
                 true
             }
-        if let detached = ctx.detachedCode, detached.isAsyncLet, onHeldInstance,
+        // A 'TaskGroup.run' is joined without suspending, so the actor that started it stays held. An
+        // 'async let' is joined at an 'await' or at the end of its scope, where the actor is released.
+        if let detached = ctx.detachedCode, detached.kind == .taskBody, onHeldInstance,
             detached.parentIsolation.matchesDomain(targetIsolation)
         {
             ctx.error(
-                "calling '\(name)' in an 'async let' started from 'isolated(\(target))' code would wait forever: the starting task holds '\(target)' until it has joined this one"
+                "calling '\(name)' in \(detached.description) started from 'isolated(\(target))' code would wait forever: the starting task holds '\(target)' until it has joined this one"
             )
             return
         }
@@ -159,7 +163,7 @@ extension Checker {
     /// once the callee is resolved from its argument types. It is checked as one in every case: the stricter
     /// reading, and the only sound one before the callee is known.
     private static func checkBlockArgument(_ block: Expr, ctx: inout FunctionContext) -> AlType {
-        checkDetached(isAsyncLet: false, ctx: &ctx) { checkExpr(block, ctx: &$0) }
+        checkDetached(.closure, ctx: &ctx) { checkExpr(block, ctx: &$0) }
     }
 
     static func checkConcurrentCapture(_ name: String, ctx: inout FunctionContext) {
@@ -198,7 +202,9 @@ extension Checker {
             } else if isTaskGroupRun, case .closure = arg.value {
                 let prevConcurrent = ctx.concurrentOuterMutable
                 ctx.concurrentOuterMutable.formUnion(outerUnsafeMutableBindings(in: ctx))
+                ctx.nextClosureIsTaskBody = true
                 let argTy = checkExpr(arg.value, ctx: &ctx)
+                ctx.nextClosureIsTaskBody = false
                 ctx.concurrentOuterMutable = prevConcurrent
                 argTypes.append(argTy)
                 if argTy.isSecret { anySecretArg = true }

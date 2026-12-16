@@ -121,7 +121,14 @@ struct ConcurrencyIsolationSoundnessTests {
             result.diagnostics.filter { $0.message.contains("requires 'await'") }.compactMap(\.functionName)
         )
         #expect(
-            awaited == ["sneakClosure", "sneakTrailing", "sneakBound", "sneakBlock", "sneakGroup"],
+            awaited == ["sneakClosure", "sneakTrailing", "sneakBound", "sneakBlock"],
+            "\(result.diagnostics)"
+        )
+        // A task group is joined without suspending, so its tasks can never enter the actor that started them.
+        #expect(
+            result.diagnostics.contains {
+                $0.functionName == "sneakGroup" && $0.message.contains("would wait forever")
+            },
             "\(result.diagnostics)"
         )
         #expect(
@@ -209,7 +216,7 @@ struct ConcurrencyIsolationSoundnessTests {
     }
 
     /// Round 31: an 'async let' initializer runs on another task while the function that started it goes on.
-    @Test("An async let initializer holds no isolation and cannot call back into the actor that started it")
+    @Test("An async let initializer holds no isolation; its calls into an actor are awaited ones")
     func asyncLetInitializersHoldNoIsolation() throws {
         let source = """
             mod probe.async_let
@@ -248,10 +255,8 @@ struct ConcurrencyIsolationSoundnessTests {
             }
             """
         let result = Checker.check(try Parser.parse(source))
-        let deadlocks = Set(
-            result.diagnostics.filter { $0.message.contains("would wait forever") }.compactMap(\.functionName)
-        )
-        #expect(deadlocks == ["intoItself", "Counter.callsItself"], "\(result.diagnostics)")
+        // Joining an 'async let' releases the actor, so a child may call back into the actor that started it.
+        #expect(!result.diagnostics.contains { $0.message.contains("would wait forever") }, "\(result.diagnostics)")
         #expect(
             result.diagnostics.contains {
                 $0.functionName == "Counter.readsState"
@@ -259,7 +264,9 @@ struct ConcurrencyIsolationSoundnessTests {
             },
             "\(result.diagnostics)"
         )
-        let clean: Set<String> = ["intoAnother", "fromOutside", "Counter.readsLet", "Counter.idPlus", "query", "cached"]
+        let clean: Set<String> = [
+            "intoItself", "intoAnother", "fromOutside", "Counter.readsLet", "Counter.callsItself", "Counter.idPlus"
+        ]
         #expect(result.diagnostics.allSatisfy { !clean.contains($0.functionName ?? "") }, "\(result.diagnostics)")
     }
 
@@ -303,6 +310,14 @@ struct ConcurrencyIsolationSoundnessTests {
                     let before: u64 = self.count
                     self.count == before
                 }
+                pub async fun withinOneExpression(mut self, mut other: Counter) -> u64
+                spec {
+                    ensures result == 0
+                }
+                {
+                    (self.count +% (await other.zero())) -% self.count
+                }
+                pub fun zero(self) -> u64 { 0 }
             }
             """
         let checked = Checker.check(try Parser.parse(source))
@@ -312,5 +327,63 @@ struct ConcurrencyIsolationSoundnessTests {
         #expect(isProven("Counter.withoutAwait"))
         #expect(!isProven("Counter.acrossAwait"))
         #expect(!isProven("Counter.acrossHelper"))
+        #expect(!isProven("Counter.withinOneExpression"))
+    }
+
+    /// H5: actors could not be used from workers, because a task body could not wait.
+    @Test("A task body and a test may await; another closure may not")
+    func whereAwaitIsAllowed() throws {
+        let source = """
+            mod probe.await_places
+            pub struct TaskGroup<T> { pub let dummy: u64 }
+            pub global actor Db { }
+            isolated(Db) pub fun query(_ x: u64) -> u64 { x +% 1 }
+            pub async fun work(_ x: u64) -> u64 { x +% 2 }
+            pub fun apply(_ f: (u64) -> u64) -> u64 { f(1) }
+            pub actor Counter {
+                var count: u64
+                pub fun bump(mut self) -> u64 {
+                    self.count = self.count +% 1
+                    self.count
+                }
+            }
+            pub fun workers(mut counter: Counter) {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let _a: u64 = await query(wid as u64)
+                    let _b: u64 = await counter.bump()
+                }
+            }
+            pub async fun plainClosure() -> u64 { apply({ x in await query(x) }) }
+            pub fun closureInsideTask() {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let _r: u64 = apply({ x in await query(x) })
+                }
+            }
+            isolated(Db) pub fun workersCallBack() {
+                TaskGroup<u64>.run(workers: 2) { wid in
+                    let _r: u64 = await query(wid as u64)
+                }
+            }
+            pub fun notAsync() -> u64 { await query(1) }
+            test "a test is the root of its own program" {
+                async let a: u64 = work(1)
+                let b: u64 = await query(1)
+                b == 2 && await a == 3
+            }
+            """
+        let checked = Checker.check(try Parser.parse(source))
+        func messages(_ name: String) -> [String] {
+            checked.diagnostics.filter { $0.functionName == name }.map(\.message)
+        }
+        #expect(messages("plainClosure").contains { $0.contains("'await' cannot be used in a closure") })
+        #expect(messages("closureInsideTask").contains { $0.contains("'await' cannot be used in a closure") })
+        #expect(messages("workersCallBack").contains { $0.contains("in a 'TaskGroup' task started from") })
+        #expect(messages("notAsync").contains { $0.contains("can only be used inside an 'async' function") })
+        let clean = checked.diagnostics.filter {
+            let name = $0.functionName ?? ""
+            return name == "workers" || name.hasPrefix("test ") || name == "Counter.bump"
+        }
+        #expect(clean.isEmpty, "\(clean)")
+        #expect(Set(checked.diagnostics.compactMap(\.functionName)).count == 4, "\(checked.diagnostics)")
     }
 }

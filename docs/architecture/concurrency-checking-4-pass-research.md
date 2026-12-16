@@ -298,6 +298,20 @@ Found by the review of the round-30 fixes (round 31), fixed in code:
     calls a plain function that calls into the actor) is not caught, and is one more reason the lock must be
     released at `await` (H4), which is code generation.
 
+C3 as built (closes H5):
+
+12. **Where `await` is allowed.** In an `async` function, in a test body, in the closure given to
+    `TaskGroup.run`, and in an `async let` initializer. Not in any other closure: the function that calls it
+    does not expect to be suspended. A test may also start `async let` children. An actor shared by eight
+    workers through `await counter.bump()` now compiles and counts correctly (OBSERVED: 800 000 of 800 000).
+13. **The actor's lock is released while waiting** (thread-9, `9a3a9c8`): at every `await` and at the join of
+    an `async let`, on the error path too. An `async let` may therefore call back into the actor that started
+    it, and two actors may await each other. A `TaskGroup.run` is joined without suspending, so a task of a
+    group started from actor code still cannot enter that actor: that stays a compile error.
+14. **The verifier forgets an actor's state at every `await`** in the actor's methods, directly or through a
+    method that awaits. Within one expression that contains an `await`, each read of a field of `self` is a
+    separate unknown, since the wait may fall between two reads.
+
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
 constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`
@@ -318,7 +332,7 @@ invocation does not add it.
 |---|---|---|---|
 | C1 | Close H2 and H3: `nonisolated` cannot touch actor state; an isolated function is not a plain function value (**landed**) | thread-4 | — |
 | C2 | `RawAddress` type; `Sendable` derivation, `unsafe Sendable`, checks at captures and isolation crossings; transfer only for linear values and owned heap spans (closes H1) | thread-4, with each stdlib area's owner for the `u64` to `RawAddress` migration | — |
-| C3 | `await` in `TaskGroup` closures and in `test` bodies (H5) | thread-4 | — |
+| C3 | `await` in `TaskGroup` closures and in `test` bodies (H5) (**landed**) | thread-4 | — |
 | C4 | Statics with storage: synchronised `static let`; stored state in global actors and isolated `static var` (H6) | thread-4 (checker, verifier), thread-9 (code generation), thread-1 (self-hosted compiler) | C2 |
 | C5 | `guarded(by:)` with the lockset check; `threadlocal static var` | thread-4, thread-9 | C4 |
 | C6 | `unsafe static var`: private, unsafe access, receipts, audit listing | thread-4 | C4 |

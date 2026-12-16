@@ -387,7 +387,12 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String {
-        if let fieldBinding = env["\(base).\(field)"] { return fieldBinding.smt }
+        if let fieldBinding = env["\(base).\(field)"] {
+            if ctx.selfChangesWithinExpression, base == "self" {
+                return ctx.havoc(fieldBinding.type, prefix: "await_self")
+            }
+            return fieldBinding.smt
+        }
         if env[base] == nil, let tag = ctx.enumLayouts[base]?.case(field)?.tag {
             return bvConst(tag, width: 8)
         }

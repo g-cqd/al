@@ -176,7 +176,7 @@ extension Checker {
         isMutable: Bool,
         ctx: inout FunctionContext
     ) {
-        if isAsyncLet, !ctx.isAsync {
+        if isAsyncLet, !ctx.isAsync, ctx.fnName != testFunctionName {
             ctx.error("'async let' can only be used inside an 'async' function")
         }
         let prev = ctx.inAwait
@@ -196,7 +196,7 @@ extension Checker {
             inferred = checkClosureWithExpected(params: cParams, body: cBody, expectedParams: expParams, ctx: &ctx)
         } else if isAsyncLet {
             // The initializer runs on another task, concurrently with the rest of this function.
-            inferred = checkDetached(isAsyncLet: true, ctx: &ctx) { checkExpr(val, ctx: &$0) }
+            inferred = checkDetached(.asyncLet, ctx: &ctx) { checkExpr(val, ctx: &$0) }
         } else {
             inferred = checkExpr(val, ctx: &ctx)
         }

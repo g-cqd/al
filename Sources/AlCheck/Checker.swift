@@ -5,10 +5,24 @@ public import AlParse
 public enum Checker {
     /// Code written inside a function but run outside its isolation.
     struct DetachedCode {
-        /// An `async let` initializer; otherwise a closure.
-        let isAsyncLet: Bool
+        enum Kind {
+            /// A closure handed to a function: it runs when and where that function calls it.
+            case closure
+            /// The closure given to `TaskGroup.run`: the body of each worker task.
+            case taskBody
+            /// The initializer of an `async let`: the body of one child task.
+            case asyncLet
+        }
+
+        let kind: Kind
         /// How diagnostics name it.
-        var description: String { isAsyncLet ? "an 'async let' initializer" : "a closure" }
+        var description: String {
+            switch kind {
+                case .closure: "a closure"
+                case .taskBody: "a 'TaskGroup' task"
+                case .asyncLet: "an 'async let' initializer"
+            }
+        }
         /// The isolation of the function it is written in, which the parent task still holds while it runs.
         let parentIsolation: ActorIsolation
     }
@@ -24,6 +38,8 @@ public enum Checker {
         /// Set while checking code that holds no isolation whatever function it is written in: a closure body
         /// (it runs wherever its receiver calls it) or an `async let` initializer (it runs on another task).
         var detachedCode: DetachedCode?
+        /// Set while the argument being checked is the closure of `TaskGroup.run`.
+        var nextClosureIsTaskBody: Bool = false
         let fnName: String
         let enclosingType: String?
         let linearTypes: Set<String>

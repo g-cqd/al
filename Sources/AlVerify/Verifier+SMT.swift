@@ -422,6 +422,13 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType = .i32
     ) -> String {
+        if !ctx.selfChangesWithinExpression, let owner = ctx.enclosingType,
+            ctx.structLayouts[owner]?.isActor == true, containsAwait(expr)
+        {
+            ctx.selfChangesWithinExpression = true
+            defer { ctx.selfChangesWithinExpression = false }
+            return lowerExpr(expr, env: env, ctx: &ctx, hint: hint)
+        }
         let width = hint.portableBitWidth ?? 32
         switch expr {
             case .intLit(let val): return bvConst(val, width: width)
@@ -434,6 +441,9 @@ extension Verifier {
                 return lowerMemberOrConst(base: base, field: field, env: env, ctx: &ctx, hint: hint)
             case .member(let baseExpr, let field):
                 if let key = flattenMemberPath(baseExpr, tail: field), let nested = env[key] {
+                    if ctx.selfChangesWithinExpression, key.hasPrefix("self.") {
+                        return ctx.havoc(nested.type, prefix: "await_self")
+                    }
                     return nested.smt
                 }
                 if let value = lowerConstantField(of: baseExpr, path: field, env: env, ctx: &ctx) { return value }

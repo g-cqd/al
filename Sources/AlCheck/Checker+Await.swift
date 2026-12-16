@@ -15,8 +15,18 @@ extension Checker {
     }
 
     static func checkAwait(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
-        if !ctx.isAsync {
-            ctx.error("'await' can only be used inside an 'async' function")
+        // A task body may wait whatever function it is written in; any other closure is called by a function
+        // that does not expect to be suspended. A test is the root of its own program.
+        switch ctx.detachedCode?.kind {
+            case .taskBody?, .asyncLet?: break
+            case .closure?:
+                ctx.error(
+                    "'await' cannot be used in a closure: only the closure given to 'TaskGroup.run' is a task of its own"
+                )
+            case nil:
+                if !ctx.isAsync, ctx.fnName != testFunctionName {
+                    ctx.error("'await' can only be used inside an 'async' function")
+                }
         }
         for held in ctx.unconsumedLinear.sorted() {
             if let ty = ctx.env[held], case .linear(let name) = ty,

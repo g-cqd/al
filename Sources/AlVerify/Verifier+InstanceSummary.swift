@@ -114,6 +114,12 @@ extension Verifier {
         return written
     }
 
+    static func containsAwait(_ expr: Expr) -> Bool {
+        var found = false
+        ExprWalker.visit(expr) { if case .awaitExpr = $0 { found = true } }
+        return found
+    }
+
     static func containsAwait(_ block: BlockExpr) -> Bool {
         var found = false
         _ = ExprRewriter { expr in
