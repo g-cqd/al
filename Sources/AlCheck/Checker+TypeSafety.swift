@@ -265,6 +265,8 @@ extension Checker {
         propagateLoopBackedgeReadOnlySpans(in: body, ctx: &ctx)
         let outerLinearBefore = ctx.unconsumedLinear
         let preBorrowGen = ctx.borrowOwnerGen
+        ctx.loopLinearBaselines.append((outerLinearBefore, ctx.activeDeferBlocks.count))
+        defer { ctx.loopLinearBaselines.removeLast() }
         let preCtx = ctx
         _ = checkBlock(body, ctx: &ctx)
         if ctx.borrowOwnerGen != preBorrowGen {

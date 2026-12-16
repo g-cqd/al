@@ -1,0 +1,109 @@
+internal import AlParse
+
+/// Rules that keep a linear value single: it is consumed exactly once, on every path.
+extension Checker {
+    /// A struct that is not `linear` is copied freely, and each copy would carry the linear field: the value
+    /// could then be released twice, or never. Only a `linear struct` may hold a linear value.
+    static func linearFieldOfCopyableType(
+        _ owner: String,
+        _ field: String,
+        _ type: AlType,
+        linearTypes: Set<String>,
+        kind: String = "struct"
+    ) -> [CheckDiagnostic] {
+        guard case .linear(let held) = type.unwrappedSecret, !linearTypes.contains(owner) else { return [] }
+        let member = kind == "enum" ? "case" : "field"
+        return [
+            CheckDiagnostic(
+                message:
+                    "\(member) '\(owner).\(field)' holds the linear type '\(held)', but '\(owner)' is not linear: a copy of it would duplicate the value (declare 'linear \(kind) \(owner)')",
+                functionName: owner
+            )
+        ]
+    }
+
+    /// `t = other` while `t` still holds a linear value drops that value unconsumed. Once `t` was consumed, the
+    /// assignment gives it a new value, which has to be consumed in turn.
+    static func checkLinearReassignment(_ target: String, value: AlType, ctx: inout FunctionContext) {
+        guard value.isLinear || ctx.env[target]?.isLinear == true else { return }
+        if ctx.unconsumedLinear.contains(target) {
+            ctx.error(
+                "linear value '\(target)' is overwritten before it is consumed: consume it first, or the value it holds is lost"
+            )
+        } else if ctx.env[target] != nil {
+            ctx.consumedLinear.remove(target)
+            ctx.unconsumedLinear.insert(target)
+        }
+    }
+
+    /// A linear value that is the result of a statement, or bound to `_`, is never consumed.
+    static func rejectDiscardedLinear(_ type: AlType, of expr: Expr, ctx: inout FunctionContext) {
+        guard type.isLinear, isLinearTemporary(expr, ctx: ctx) else { return }
+        ctx.error("this linear value is discarded: bind it and consume it, or pass it to a function that takes it")
+    }
+
+    /// A value produced here and owned by nobody yet: a call, not a name or a place.
+    private static func isLinearTemporary(_ expr: Expr, ctx: FunctionContext) -> Bool {
+        switch expr {
+            case .call, .contextualInit: true
+            case .tryExpr(let inner), .tryPropagate(let inner), .awaitExpr(let inner):
+                isLinearTemporary(inner, ctx: ctx)
+            default: false
+        }
+    }
+
+    /// A linear temporary lent to a parameter that only borrows it is still owned by nobody when the call
+    /// returns.
+    static func rejectLentLinearTemporaries(
+        name: String,
+        args: [CallArg],
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) {
+        guard let sig = ctx.fnSigs[name] else { return }
+        // A method's signature starts with its receiver.
+        let offset = sig.paramModes.count == args.count + 1 ? 1 : 0
+        for (index, arg) in args.enumerated() where index < argTypes.count && argTypes[index].isLinear {
+            guard arg.mode != .move, isLinearTemporary(arg.value, ctx: ctx) else { continue }
+            let mode = index + offset < sig.paramModes.count ? sig.paramModes[index + offset] : .borrow
+            if mode != .move {
+                ctx.error(
+                    "argument \(index + 1) of '\(name)' is a linear value that nobody owns: the parameter only borrows it, so it is never consumed (bind it first)"
+                )
+            }
+        }
+    }
+
+    /// A binding named like a linear value that is still to be consumed would hide it: what is consumed under
+    /// that name afterwards is the new binding, and the hidden value is lost.
+    static func rejectHidingUnconsumedLinear(_ name: String, ctx: inout FunctionContext) {
+        guard ctx.unconsumedLinear.contains(name) else { return }
+        ctx.error("'\(name)' would hide a linear value of the same name that is not consumed yet")
+    }
+
+    /// A new linear binding may reuse the name of one that was consumed: it is a value of its own, to be
+    /// consumed in turn. (Only for a linear binding: it puts the name back among the consumed ones before its
+    /// scope ends, so a later use of the earlier value is still reported.)
+    static func beginLinearBinding(_ name: String, ctx: inout FunctionContext) {
+        ctx.consumedLinear.remove(name)
+        ctx.unconsumedLinear.insert(name)
+    }
+
+    /// `break` and `continue` leave the loop body: a linear value created in it and not consumed, by this point
+    /// or by a `defer` of the body, is lost.
+    static func checkLinearOnLoopExit(_ keyword: String, ctx: inout FunctionContext) {
+        guard let baseline = ctx.loopLinearBaselines.last else { return }
+        guard !ctx.unconsumedLinear.subtracting(baseline.linear).isEmpty else { return }
+        var sim = ctx
+        sim.diagnostics = []
+        sim.activeDeferBlocks = []
+        if baseline.defers < ctx.activeDeferBlocks.count {
+            for entry in ctx.activeDeferBlocks[baseline.defers...].reversed() where !entry.onError {
+                checkDeferBody(entry.body, errorBinding: entry.errorBinding, ctx: &sim)
+            }
+        }
+        for leaked in sim.unconsumedLinear.subtracting(baseline.linear).sorted() {
+            ctx.error("linear value '\(leaked)' is not consumed on '\(keyword)'")
+        }
+    }
+}

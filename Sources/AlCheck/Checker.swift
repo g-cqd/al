@@ -68,6 +68,8 @@ public enum Checker {
         var unconsumedLinear: Set<String> = []
         var consumedLinear: Set<String> = []
         var activeDeferBlocks: [(onError: Bool, errorBinding: String?, body: BlockExpr)] = []
+        /// What was still to be consumed, and how many defers were active, on entering each enclosing loop body.
+        var loopLinearBaselines: [(linear: Set<String>, defers: Int)] = []
         var diagnostics: [CheckDiagnostic] = []
         /// Qualified keys of every function the checker resolved a call to in this body (call graph edges).
         var resolvedCallees: Set<String> = []
@@ -192,6 +194,7 @@ public enum Checker {
                         )
                     )
                 }
+                diagnostics += Checker.linearFieldOfCopyableType(name, field.name, fTy, linearTypes: linearTypes)
                 return StructFieldLayout(name: field.name, type: fTy, isMutable: field.isMutable)
             }
             structLayouts[name] = StructLayout(

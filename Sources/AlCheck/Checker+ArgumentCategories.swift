@@ -35,6 +35,7 @@ extension Checker {
     /// Compares each argument's category with its parameter's; an instance call's signature lists `self` first.
     static func checkArgumentCategories(name: String, args: [CallArg], argTypes: [AlType], ctx: inout FunctionContext) {
         guard let sig = ctx.fnSigs[name] else { return }
+        rejectLentLinearTemporaries(name: name, args: args, argTypes: argTypes, ctx: &ctx)
         let params: ArraySlice<AlType>
         if sig.params.count == argTypes.count {
             params = sig.params[...]

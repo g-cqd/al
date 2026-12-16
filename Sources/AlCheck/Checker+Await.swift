@@ -250,6 +250,15 @@ extension Checker.ModuleMetadata {
                     into: &diagnostics
                 )
             }
+            if let payloadTy {
+                diagnostics += Checker.linearFieldOfCopyableType(
+                    decl.name,
+                    c.name,
+                    payloadTy,
+                    linearTypes: linearTypes,
+                    kind: "enum"
+                )
+            }
             return EnumCaseLayout(name: c.name, tag: tag, payloadType: payloadTy)
         }
         enumLayouts[decl.name] = EnumLayout(name: decl.name, cases: resolved)

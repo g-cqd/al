@@ -88,6 +88,7 @@ extension Checker {
                 checkMutable(target, what: "assign to", ctx: &ctx)
                 invalidateBorrows(of: target, ctx: &ctx)
                 let rhsTy = checkExpr(val, ctx: &ctx)
+                if op == .set { checkLinearReassignment(target, value: rhsTy, ctx: &ctx) }
                 if let lhsTy = ctx.env[target] {
                     if ctx.mutParamNames.contains(target),
                         let ownerName = structTypeName(lhsTy), ctx.structLayouts[ownerName]?.isLocal == true
@@ -144,6 +145,7 @@ extension Checker {
                 if ctx.deferDepth > 0, ctx.loopDepthInDefer == 0 {
                     ctx.error("'break' / 'continue' cannot transfer control out of a 'defer' block")
                 }
+                checkLinearOnLoopExit(stmt == .breakStmt ? "break" : "continue", ctx: &ctx)
 
             case .forRange, .forIn, .forCond:
                 checkForLoopInStmt(stmt, ctx: &ctx)
@@ -185,6 +187,7 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         if isAsyncLet { validateAsyncLetContext(ctx: &ctx) }
+        rejectHidingUnconsumedLinear(name, ctx: &ctx)
         let prev = ctx.inAwait
         let prevConcurrent = ctx.concurrentOuterMutable
         if isAsyncLet {
@@ -259,7 +262,13 @@ extension Checker {
         }
         recordBorrowRef(binding: name, from: val, ctx: &ctx)
         updateInputSpanDerived(binding: name, from: val, ctx: &ctx)
-        if declared.isLinear { ctx.unconsumedLinear.insert(name) }
+        if declared.isLinear {
+            if name == "_" {
+                rejectDiscardedLinear(declared, of: val, ctx: &ctx)
+            } else {
+                beginLinearBinding(name, ctx: &ctx)
+            }
+        }
     }
 
     static func checkExpr(_ expr: Expr, ctx: inout FunctionContext) -> AlType {

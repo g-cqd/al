@@ -127,6 +127,6 @@ extension Checker {
                 "expression result is unused; it has no effect (a line starting with '-' or '+' must have a space after the operator to continue the previous line)"
             )
         }
-        _ = checkExpr(expr, ctx: &ctx)
+        rejectDiscardedLinear(checkExpr(expr, ctx: &ctx), of: expr, ctx: &ctx)
     }
 }

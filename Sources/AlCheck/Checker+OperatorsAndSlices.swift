@@ -190,6 +190,8 @@ extension Checker {
                     recordStatic(s.name, s.methods)
                 case .enumDecl(let e):
                     recordStatic(e.name, e.methods)
+                case .actorDecl(let actor):
+                    recordStatic(actor.name, actor.methods)
                 case .extendDecl(let ext):
                     recordStatic(ext.targetTypeName, ext.methods)
                 default:
@@ -279,6 +281,10 @@ extension Checker {
                         methods: ext.methods.map { rewriteFnSugar($0, enclosingType: ext.targetTypeName, ctx: &ctx) }
                     )
                 )
+            case .actorDecl(let actor):
+                // An actor's methods are written in the same language as any other method.
+                let methods = actor.methods.map { rewriteFnSugar($0, enclosingType: actor.name, ctx: &ctx) }
+                return .actorDecl(actor.withMembers(fields: actor.fields, methods: methods))
             case .testDecl(let t):
                 return .testDecl(rewriteTestDeclSugar(t, ctx: &ctx))
             case .suiteDecl(let suite):
