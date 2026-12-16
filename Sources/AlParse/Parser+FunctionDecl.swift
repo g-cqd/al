@@ -105,6 +105,7 @@ extension Parser {
         }
         let spec: SpecBlock? = isIdent("spec") ? try parseSpecBlock() : nil
         let body: BlockExpr = mods.isNative ? BlockExpr(statements: [], trailingExpr: nil) : try parseBlock()
+        synthesizeImplicitBorrowSelfIfNeeded(rawName: rawName, mods: mods, body: body, spec: spec, params: &params)
         syntaxBuilder.endNode(fnNode, endTokenExclusive: cursor, qualifiedName: qualified)
         return FunctionDecl(
             visibility: mods.visibility,

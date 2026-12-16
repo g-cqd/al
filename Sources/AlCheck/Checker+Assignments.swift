@@ -102,6 +102,7 @@ extension Checker {
         ctx: inout FunctionContext
     ) {
         let setterName = "\(typeName).__set_\(field)"
+        rejectActorStateAccess(typeName: typeName, field: field, writing: true, onSelf: target == "self", ctx: &ctx)
         ctx.resolvedCallees.insert(setterName)
         if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(setterName) }
         let getterName = "\(typeName).__get_\(field)"

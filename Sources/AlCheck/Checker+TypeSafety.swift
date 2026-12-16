@@ -376,21 +376,32 @@ extension Checker {
         guard let root = segments.first, var curTy = ctx.env[root] else { return nil }
         for (depth, seg) in segments.enumerated().dropFirst() {
             guard let owner = structTypeName(curTy),
-                let layout = ctx.structLayouts[owner],
-                let fInfo = layout.field(seg)
+                let layout = ctx.structLayouts[owner]
             else { return nil }
-            _ = layout
-            rejectActorStateAccess(
-                typeName: owner,
-                field: seg,
-                writing: true,
-                onSelf: depth == 1 && root == "self",
-                ctx: &ctx
-            )
-            if !fInfo.isMutable {
-                ctx.error("cannot mutate immutable 'let' field '\(seg)' on '\(owner)'")
+            if let fInfo = layout.field(seg) {
+                rejectActorStateAccess(
+                    typeName: owner,
+                    field: seg,
+                    writing: true,
+                    onSelf: depth == 1 && root == "self",
+                    ctx: &ctx
+                )
+                if !fInfo.isMutable {
+                    ctx.error("cannot mutate immutable 'let' field '\(seg)' on '\(owner)'")
+                }
+                curTy = fInfo.type
+            } else if let setterSig = ctx.fnSigs["\(owner).__set_\(seg)"] {
+                rejectActorStateAccess(
+                    typeName: owner,
+                    field: seg,
+                    writing: true,
+                    onSelf: depth == 1 && root == "self",
+                    ctx: &ctx
+                )
+                curTy = setterSig.params.count >= 2 ? setterSig.params[1] : .void
+            } else {
+                return nil
             }
-            curTy = fInfo.type
         }
         return curTy
     }

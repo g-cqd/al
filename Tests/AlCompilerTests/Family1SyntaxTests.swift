@@ -261,5 +261,89 @@ struct Family1SyntaxTests {
         )
         #expect(!immutableProp.isValid)
         #expect(immutableProp.diagnostics.contains { $0.message.contains("missing property 'value'") })
+
+        // RT-62 CRITICAL-1: cross-actor and nonisolated computed property writes must be rejected!
+        let crossActorWrite = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt62_actor_write
+                pub actor Counter {
+                    pub var count: u64
+                    pub var doubleCount: u64 {
+                        get { self.count *% 2 }
+                        set { self.count = newValue / 2 }
+                    }
+                    nonisolated pub mutating fun sneakSelfWrite() {
+                        self.doubleCount = 10
+                    }
+                }
+                pub fun sneakExternalWrite(_ c: inout Counter) {
+                    c.doubleCount = 10
+                }
+                """
+            )
+        )
+        #expect(!crossActorWrite.isValid)
+        #expect(crossActorWrite.diagnostics.count >= 2, "diags: \(crossActorWrite.diagnostics)")
+
+        // RT-62 CRITICAL-2: reading a computed property on an unowned temporary linear struct/enum must be rejected!
+        let linearTempProp = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt62_linear_temp_prop
+                pub linear struct Token {
+                    pub let id: i32
+                    pub var tag: i32 { self.id *% 10 }
+                    pub static fun create(_ id: i32) -> Self { Self(id: id) }
+                    pub consuming fun burn() {}
+                }
+                pub fun bad() -> i32 {
+                    Token.create(7).tag
+                }
+                """
+            )
+        )
+        #expect(!linearTempProp.isValid)
+        #expect(linearTempProp.diagnostics.contains { $0.message.contains("nobody owns") })
+
+        // RT-62 HIGH-1: implicit borrowing `self` works on nonisolated & plain methods referencing `self`,
+        // while `static fun` referencing `self` emits a clear error!
+        let implicitBorrowSelf = try checkAndRun(
+            """
+            mod p_rt62_implicit_borrow_self
+            pub actor Counter {
+                pub var count: u64
+                pub let id: u64
+                pub static fun make(_ id: u64) -> Self { Self(count: 0, id: id) }
+                nonisolated pub fun readID() -> u64 { self.id }
+            }
+            pub struct Point {
+                pub let x: i64
+                pub let y: i64
+                pub fun sum() -> i64 { self.x +% self.y }
+            }
+            test "implicit borrowing self on actor nonisolated & struct methods" {
+                let c: Counter = Counter.make(42)
+                expect(c.readID() == 42)
+                let p: Point = Point(x: 10, y: 32)
+                expect(p.sum() == 42)
+            }
+            """
+        )
+        #expect(implicitBorrowSelf.count == 1 && implicitBorrowSelf[0].passed, "outcomes: \(implicitBorrowSelf)")
+
+        let staticSelfErr = Checker.check(
+            try Parser.parse(
+                """
+                mod p_rt62_static_self
+                pub struct S {
+                    pub let x: i64
+                    pub static fun bad() -> i64 { self.x }
+                }
+                """
+            )
+        )
+        #expect(!staticSelfErr.isValid)
+        #expect(staticSelfErr.diagnostics.contains { $0.message.contains("'self' is not available") })
     }
 }

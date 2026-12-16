@@ -382,6 +382,10 @@ extension Checker {
             ctx.error("use of already-moved linear value '\(name)'")
         }
         if let ty = ctx.env[name] { return ty }
+        if name == "self" {
+            ctx.error("'self' is not available inside '\(ctx.fnName)'")
+            return .void
+        }
         if let owner = ctx.enclosingType, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {
             return constSig.returnType
         }

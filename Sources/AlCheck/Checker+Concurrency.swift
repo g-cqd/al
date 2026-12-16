@@ -74,7 +74,13 @@ extension Checker {
         onSelf: Bool,
         ctx: inout FunctionContext
     ) -> Bool {
-        guard let layout = ctx.structLayouts[typeName], layout.isActor, let info = layout.field(field) else {
+        guard let layout = ctx.structLayouts[typeName], layout.isActor else { return false }
+        let isMutableState: Bool
+        if let info = layout.field(field) {
+            isMutableState = info.isMutable
+        } else if writing, ctx.fnSigs["\(typeName).__set_\(field)"] != nil {
+            isMutableState = true
+        } else {
             return false
         }
         let verb = writing ? "mutated" : "read"
@@ -85,7 +91,7 @@ extension Checker {
             return true
         }
         if !onSelf {
-            guard writing || info.isMutable else { return false }
+            guard writing || isMutableState else { return false }
             ctx.error(
                 "actor field '\(typeName).\(field)' of another instance cannot be \(verb) here: a method is isolated to 'self' only (only 'let' fields of another instance can be read)"
             )
@@ -100,7 +106,7 @@ extension Checker {
                     "a method isolated to '\(other)'"
                 default: nil
             }
-        guard let outsideIsolation, writing || info.isMutable else { return false }
+        guard let outsideIsolation, writing || isMutableState else { return false }
         ctx.error(
             "actor field '\(typeName).\(field)' cannot be \(verb) from \(outsideIsolation): it runs without the actor's isolation (only 'let' fields can be read there)"
         )
