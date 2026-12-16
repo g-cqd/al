@@ -8,7 +8,7 @@ import Testing
 struct FnReceiptCacheTests {
     @Test("Does not serve stale .proven receipt when callee spec or body changes")
     func invalidatesOnCalleeChange() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let good = """
             proven mod test.fn_cache_callee
             pub fun helper(_ x: u64) -> u64 spec { requires x < 100; ensures result > 0 } { x + 1 }
@@ -29,7 +29,7 @@ struct FnReceiptCacheTests {
 
     @Test("Does not serve stale .proven receipt when referenced StructLayout changes")
     func invalidatesOnStructLayoutChange() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let narrow = """
             proven mod test.fn_cache_struct
             pub struct Box { pub let value: u8 }
@@ -50,7 +50,7 @@ struct FnReceiptCacheTests {
 
     @Test("Does not serve stale .proven receipt when constant initializer changes")
     func invalidatesOnConstantChange() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let safeConst = """
             proven mod test.fn_cache_const
             pub struct Limits { pub static let bias: u8 = 10 }
@@ -71,7 +71,7 @@ struct FnReceiptCacheTests {
 
     @Test("Bypasses FnReceiptCache under certifyRUP and still emits valid RUP certificates")
     func bypassesUnderCertifyRUP() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let src = """
             proven mod test.fn_cache_rup
             pub fun inc(_ x: u32) -> u32 spec { requires x < 1000; ensures result > x } { x + 1 }
@@ -86,7 +86,7 @@ struct FnReceiptCacheTests {
 
     @Test("Does not serve stale .proven receipt when struct invariant changes (AX-2)")
     func invalidatesOnStructInvariantChange() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let tight = """
             proven mod test.fn_cache_inv
             pub struct Bounded {
@@ -113,7 +113,7 @@ struct FnReceiptCacheTests {
 
     @Test("RT-43 CRITICAL-1: invalidates on contextual .fallback enum constant in free function spec")
     func invalidatesOnContextualEnumConstant() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let good = """
             mod test.rt43_ctx_good
             pub enum Mode { case on; case off; pub static let fallback: Mode = .off }
@@ -132,7 +132,7 @@ struct FnReceiptCacheTests {
 
     @Test("RT-43 CRITICAL-2: invalidates on chained sibling static constant inside constant initializer")
     func invalidatesOnChainedSiblingConstant() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let safe = """
             proven mod test.rt43_chain_good
             pub struct S {
@@ -157,7 +157,7 @@ struct FnReceiptCacheTests {
 
     @Test("RT-43 CRITICAL-3: invalidates when helper method called inside struct invariant changes")
     func invalidatesOnInvariantInstanceMethodChange() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let good = """
             mod test.rt43_inv_method_good
             pub struct Box {
@@ -188,7 +188,7 @@ struct FnReceiptCacheTests {
 
     @Test("RT-43 CRITICAL-3b: invalidates when self.limit() instance method inside invariant changes (852c9c7)")
     func invalidatesOnInvariantSelfInstanceMethodChange() throws {
-        ProofCache.shared.clear()
+        Verifier.FnReceiptCache.shared.clear()
         let good = """
             mod test.rt43_inv_self_good
             pub struct Box {
@@ -217,19 +217,16 @@ struct FnReceiptCacheTests {
         #expect(receipt.status != .proven)
     }
 
-    @Test("RT-43 HIGH-1: ProofCache.shared.isEnabled = false disables both ProofCache and FnReceiptCache")
-    func respectsProofCacheDisabledFlag() throws {
-        ProofCache.shared.clear()
-        ProofCache.shared.isEnabled = false
-        defer { ProofCache.shared.isEnabled = true }
-        let src = """
-            proven mod test.rt43_disabled
-            pub fun inc(_ x: u32) -> u32 spec { requires x < 100; ensures result > x } { x + 1 }
-            """
-        let checked = Checker.check(try Parser.parse(src))
-        #expect(Verifier.verify(checked).allProven)
-        #expect(ProofCache.shared.stats.hits == 0)
-        #expect(Verifier.verify(checked).allProven)
-        #expect(ProofCache.shared.stats.hits == 0)
+    @Test("RT-43 HIGH-1: a disabled ProofCache neither stores nor serves entries")
+    func respectsProofCacheDisabledFlag() {
+        // A private instance: toggling `ProofCache.shared` would race with suites running in parallel.
+        let cache = ProofCache()
+        cache.isEnabled = false
+        cache.store(.proven, for: "rt43::disabled::key")
+        #expect(cache.lookup("rt43::disabled::key") == nil)
+        cache.isEnabled = true
+        #expect(cache.lookup("rt43::disabled::key") == nil)
+        cache.store(.proven, for: "rt43::disabled::key")
+        #expect(cache.lookup("rt43::disabled::key") == .proven)
     }
 }

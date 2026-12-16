@@ -423,8 +423,9 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> [String: SMTBinding] {
         var merged = thenEnv
-        for (key, tBind) in thenEnv {
-            guard let eBind = elseEnv[key], eBind.smt != tBind.smt else { continue }
+        // Sorted so fresh symbol numbering (and thus the SMT script and its proof-cache key) is deterministic.
+        for key in thenEnv.keys.sorted() {
+            guard let tBind = thenEnv[key], let eBind = elseEnv[key], eBind.smt != tBind.smt else { continue }
             let mergeable = tBind.type.portableBitWidth != nil || tBind.type.unwrappedSecret == .bool
             guard mergeable else { continue }
             let combined = "(ite \(select) \(tBind.smt) \(eBind.smt))"
@@ -443,7 +444,7 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> [String: String] {
         var merged = thenArrays
-        for key in Set(thenArrays.keys).union(elseArrays.keys) {
+        for key in Set(thenArrays.keys).union(elseArrays.keys).sorted() {
             guard let tArr = thenArrays[key], let eArr = elseArrays[key] else {
                 merged[key] = thenArrays[key] ?? elseArrays[key]
                 continue
