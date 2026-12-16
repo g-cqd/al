@@ -33,8 +33,8 @@ struct StdlibUICoreFontTests {
             let path = Self.repoRoot.appendingPathComponent(rel).path
             let source = try String(contentsOfFile: path, encoding: .utf8)
             let parsed = try Parser.parse(source)
-            let lint = AlLinter.lint(parsed, source: source)
-            #expect(lint.violations.isEmpty, "\(rel) lint violations: \(lint.violations)")
+            let violations = AlLinter.lint(source: source, module: parsed)
+            #expect(violations.isEmpty, "\(rel) lint violations: \(violations)")
             let checked = Checker.check(ModuleLoader.resolve(parsed, filePath: path))
             #expect(checked.isValid, "\(rel) check failed: \(checked.diagnostics)")
             let report = Verifier.verify(checked)
