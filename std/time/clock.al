@@ -6,7 +6,7 @@ native fun clock_gettime_nsec_np(_ clockIdentifier: i32) -> u64
 native fun time(_ timeLocation: i64) -> i64
 
 /// Monotonic nanosecond clock and zero-allocation RFC 9110 HTTP-date formatter.
-pub struct Clock {
+pub struct Clock: Sendable {
     /// Darwin `CLOCK_UPTIME_RAW` (8) monotonic nanosecond timer (immune to wall-clock jumps).
     pub fun nowNanoseconds() -> u64
     spec { effects no_alloc, no_recursion } {

@@ -6,7 +6,7 @@ safe mod al.std.math.geometry
 use al.std.math.float_math
 
 /// 26.6 fixed-point layout units (`64` units = 1 point). Max extent is `2^26` units (1,048,576 pt).
-pub struct FixedPoint {
+pub struct FixedPoint: Sendable {
     /// One whole point in 26.6 fixed-point units (`64`).
     pub fun one() -> i32
     spec {
@@ -81,7 +81,7 @@ pub struct FixedPoint {
 }
 
 /// Proven 1-D interval arithmetic shared by `IntegerRect`, layout, damage tracking, and scissors.
-pub struct Extent {
+pub struct Extent: Sendable {
     /// Length of `[firstStart, firstStart + firstLength) intersect [secondStart, secondStart + secondLength)`.
     pub fun overlap(_ firstStart: i32, _ firstLength: i32, _ secondStart: i32, _ secondLength: i32) -> i32
     spec {
@@ -110,7 +110,7 @@ pub struct Extent {
 }
 
 /// Integer pixel / 26.6 rectangle with non-negative extents.
-pub struct IntegerRect {
+pub struct IntegerRect: Sendable {
     /// Origin X coordinate in pixels or 26.6 fixed-point units.
     pub let x: i32
     /// Origin Y coordinate in pixels or 26.6 fixed-point units.
@@ -147,7 +147,7 @@ pub struct IntegerRect {
 }
 
 /// 2-D floating-point point / vector.
-pub struct Point2D {
+pub struct Point2D: Sendable {
     /// Horizontal X coordinate.
     pub let x: f32
     /// Vertical Y coordinate.
@@ -155,7 +155,7 @@ pub struct Point2D {
 }
 
 /// 2-D floating-point size with non-negative extents.
-pub struct Size {
+pub struct Size: Sendable {
     /// Non-negative width in logical points (`>= 0`).
     pub let width: f32
     /// Non-negative height in logical points (`>= 0`).
@@ -171,7 +171,7 @@ pub struct Size {
 }
 
 /// Top-left floating-point rectangle in logical points.
-pub struct Rect {
+pub struct Rect: Sendable {
     /// Left edge X coordinate in logical points.
     pub let x: f32
     /// Top edge Y coordinate in logical points.
@@ -208,7 +208,7 @@ pub struct Rect {
 }
 
 /// Proven integer RGBA8 channel arithmetic (packed `0xRRGGBBAA`).
-pub struct Color8 {
+pub struct Color8: Sendable {
     /// Packs four 8-bit channels into `0xRRGGBBAA`.
     pub fun pack(red: u32, green: u32, blue: u32, alpha: u32) -> u32
     spec { effects no_alloc, no_recursion } {

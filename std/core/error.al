@@ -2,7 +2,7 @@
 mod al.std.core.error
 
 /// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in pure `al`.
-pub enum MathError {
+pub enum MathError: Sendable {
     case divisionByZero
     case outOfBounds(usize)
 
@@ -17,7 +17,7 @@ pub enum MathError {
 
 /// Pure-`al` throwing helpers demonstrating typed `throws(MathError)`, `try`, `do/catch`,
 /// `defer`, and `defer(on_error)` with zero stack-unwinding overhead.
-pub struct CheckedMath {
+pub struct CheckedMath: Sendable {
     /// Divides `a` by `b`, throwing [[MathError]] when `b == 0`.
     ///
     /// `FormalSAT` proves the division is strictly safe after the early-exit `throw` guard.

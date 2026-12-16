@@ -13,7 +13,7 @@ use al.std.crypto.siphash
 ///
 /// Buffers partial bytes into 64-bit little-endian words and absorbs them with 1 compression round
 /// per word and 3 finalization rounds, matching `SipHash.hash13` bit-for-bit with zero heap allocation.
-pub struct Hasher {
+pub struct Hasher: Sendable {
     var v0: u64
     var v1: u64
     var v2: u64

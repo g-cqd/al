@@ -11,7 +11,7 @@ native fun close(_ fd: i32) -> i32
 native fun unlink(_ path: Str) -> i32
 
 /// Typed error enum for POSIX & in-memory file system operations.
-pub enum IOError {
+pub enum IOError: Sendable {
     case openFailed
     case writeFailed
     case readFailed
@@ -104,7 +104,7 @@ pub linear struct File: Releasable {
 }
 
 /// Live Darwin / POSIX [[FileSystem]] backed directly by `open`/`write`/`read`/`close`/`unlink`.
-pub struct PosixFileSystem: FileSystem {
+pub struct PosixFileSystem: FileSystem, Sendable {
     /// Returns `false` because [[PosixFileSystem]] writes directly to the host OS filesystem.
     pub fun isInMemory() -> bool
     spec { ensures result == false } { false }

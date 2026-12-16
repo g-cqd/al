@@ -7,7 +7,7 @@ mod al.std.math.simd
 ///   - Apple Silicon: NEON (`UMULL.2D`, `ADD.2D`, `EXT.16B`, `ZIP1`/`ZIP2`) + ARMv8.2 SHA3 (`XAR`, `EOR3`)
 ///   - x86-64: SSE4 / AVX2 (`VPMULUDQ`, `VPADDD`, `VPXORD`)
 ///   - WebAssembly: `v128` SIMD
-pub struct SIMDOperations {
+pub struct SIMDOperations: Sendable {
     /// Vectorized `u64` XOR-accumulate over 2-lane `Simd2<u64>` pairs.
     pub fun xorSumU64(_ a: Span<u64>, _ b: Span<u64>) -> u64
     spec {

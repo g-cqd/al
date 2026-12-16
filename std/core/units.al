@@ -9,7 +9,7 @@ use al.std.core.literals
 /// while feeding exact range invariants directly into `FormalSAT`.
 
 /// Distance in whole millimeters (`0..1_000_000_000` mm = 1,000 km).
-pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
     /// Initializes [[Millimeters]] directly from a non-negative integer literal (`let d: Millimeters = 500`).
@@ -67,7 +67,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// Altitude / distance in whole meters (`0..1_000_000` m = 1,000 km).
-pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
     /// Initializes [[Meters]] directly from a non-negative integer literal (`let alt: Meters = 250`).
@@ -150,7 +150,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// Duration in whole microseconds (`0..86_400_000_000` = 24h bounded mission window).
-pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u64
 
     /// Initializes [[Microseconds]] directly from a non-negative integer literal (`let us: Microseconds = 5_000`).
@@ -211,7 +211,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// Constrained financial / telemetry ratio in basis points (`0..10_000`, `100 bps == 1%`).
-pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u16
 
     /// Initializes [[BasisPoints]] directly from a bounded integer literal (`let fee: BasisPoints = 2500`).
@@ -271,7 +271,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// Non-zero TCP/UDP port number (`1..65_535`).
-pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let value: u16
 
     /// Initializes [[PortNumber]] directly from a valid port literal (`let https: PortNumber = 443`).

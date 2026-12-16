@@ -11,7 +11,7 @@ pub enum TimestampError {
 }
 
 /// RFC 3339 timestamp formatter and parser (`YYYY-MM-DDTHH:MM:SSZ` / offset forms) over Unix seconds.
-pub struct RFC3339 {
+pub struct RFC3339: Sendable {
     /// Minimum representable Unix timestamp in seconds (`0000-01-01T00:00:00Z`).
     pub fun minimumSeconds() -> i64
     spec { ensures result == -62167219200 } { -62167219200 }

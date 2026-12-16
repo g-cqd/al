@@ -21,7 +21,7 @@ pub enum FinanceError {
 
 /// Exact base-10 fixed-point financial amount scaled by `10_000` (4 fractional decimal digits:
 /// `$1.0000` == `10_000` ticks, `$0.01` == `100` ticks). Zero IEEE-754 binary rounding error.
-pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral {
+pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     let ticks: i64
 
     /// Initializes [[Decimal64]] directly from a whole currency unit literal (`let d: Decimal64 = 12`).
@@ -200,7 +200,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral {
 }
 
 /// Double-entry accounting ledger pair with statically proven value conservation.
-pub struct LedgerPair {
+pub struct LedgerPair: Sendable {
     var fromBalance: u64
     var toBalance: u64
 

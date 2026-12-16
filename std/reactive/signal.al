@@ -17,7 +17,7 @@ pub enum ReactiveError {
 /// Static `ReadMask` for zero-overhead `observable struct` subtree skipping (`AL-REACT-003`):
 /// pairs a view's compile-time 64-bit field-read bitmask with an `@observable` model's 64-bit
 /// dirty bitmask (`(readMask & dirtyMask) == 0` => O(1) subtree skip with zero allocation!).
-pub struct ReadMask {
+pub struct ReadMask: Sendable {
     /// Returns the 64-bit bitmask bit for observable field `fieldIndex` (`0 <= fieldIndex < 64`).
     pub fun bit(_ fieldIndex: u8) -> u64
     spec {
@@ -63,7 +63,7 @@ pub struct ReadMask {
 }
 
 /// Verified 4-color node state algebra (`0 = Clean`, `1 = Check`, `2 = Dirty`, `3 = Recursed`).
-pub struct SignalFlags {
+pub struct SignalFlags: Sendable {
     /// Clean state (`0`): cached value is valid at current epoch.
     /// @req(REACT-001)
     pub fun clean() -> u8
@@ -123,7 +123,7 @@ pub struct SignalFlags {
 /// Fixed-capacity, zero-allocation reactive cell step evaluator for 2-input derived DAG nodes.
 ///
 /// Operators: `0 = Source`, `1 = Add(a + b)`, `2 = Sub(a - b)`, `3 = MulConst(a * k)`, `4 = EqConst(a == k ? 1 : 0)`.
-pub struct ReactiveOp {
+pub struct ReactiveOp: Sendable {
     /// Evaluates a derived node deterministically with wrapping 64-bit semantics (zero overflow UB).
     /// @req(REACT-002)
     pub fun eval(_ op: u8, _ a: i64, _ b: i64, k: i64) -> i64
@@ -154,7 +154,7 @@ pub struct ReactiveOp {
 }
 
 /// Zero-allocation push-pull reactive engine operating over caller-owned flat SoA `Span`s.
-pub struct ReactiveEngine {
+pub struct ReactiveEngine: Sendable {
     /// Marks direct dependents of `changed_id` as `Dirty` in topological suffix `changed_id + 1 .. count`.
     private fun escalateDependents(
         changedIdentifier: usize,

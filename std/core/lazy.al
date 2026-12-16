@@ -22,7 +22,7 @@ pub enum LazyError {
 /// Verified monotonic state machine for single-owner (`LazyCell`) and concurrent (`OnceLock`) cells.
 ///
 /// States: `0 = Uninit`, `1 = Initializing`, `2 = Ready`, `3 = Poisoned`.
-pub struct LazyState {
+pub struct LazyState: Sendable {
     /// Returns the numeric code for `Uninit` (`0`).
     /// @req(LAZY-001)
     pub fun uninit() -> u8

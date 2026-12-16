@@ -27,7 +27,7 @@ pub enum POSIXError: i32 {
 }
 
 /// POSIX / Darwin file descriptor constants & verified slice/chunk bounds.
-pub struct Posix {
+pub struct Posix: Sendable {
     /// Darwin `open(2)` flag `O_RDONLY` (`0x0000`) — open for reading only.
     pub fun oRdonly() -> i32
     spec { ensures result == 0x0000 } { 0x0000 }

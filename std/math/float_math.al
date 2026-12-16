@@ -3,7 +3,7 @@
 mod al.std.math.float_math
 
 /// Deterministic `f32` math utilities for UI layout, analytical springs, SDF rendering, and physics.
-pub struct FloatMath {
+pub struct FloatMath: Sendable {
     /// `pi` as `f32`.
     pub fun pi() -> f32 { 3.14159265 }
 
