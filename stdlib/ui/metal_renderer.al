@@ -7,9 +7,39 @@ use al.std.ui.render
 
 native fun clock_gettime_nsec_np(_ clockID: i32) -> u64
 
+/// Internal Metal `MTLBinaryArchive` disk PSO cache helper (Impeller/GPUI-style warm start).
+struct MetalArchiveCache {
+    fun attachOrSave(device: u64, descriptor: u64) -> u64
+    spec { effects unsafe } {
+        let url: u64 = ObjC.msg1(ObjC.cls("NSURL"), "fileURLWithPath:", ObjC.nsstring("/tmp/al_ui_pso_v5.metallib"))
+        let archDesc: u64 = ObjC.msg0(ObjC.msg0(ObjC.cls("MTLBinaryArchiveDescriptor"), "alloc"), "init")
+        if url == 0 || archDesc == 0 {
+            if archDesc != 0 { ObjC.void0(archDesc, "release") }
+            return 0
+        }
+        ObjC.void1(archDesc, "setUrl:", url)
+        let existing: u64 = ObjC.msg2(device, "newBinaryArchiveWithDescriptor:error:", archDesc, 0)
+        if existing != 0 {
+            let arr: u64 = ObjC.msg1(ObjC.cls("NSArray"), "arrayWithObject:", existing)
+            if arr != 0 { ObjC.void1(descriptor, "setBinaryArchives:", arr) }
+            ObjC.void0(archDesc, "release")
+            return existing
+        }
+        ObjC.void1(archDesc, "setUrl:", 0)
+        let fresh: u64 = ObjC.msg2(device, "newBinaryArchiveWithDescriptor:error:", archDesc, 0)
+        ObjC.void0(archDesc, "release")
+        if fresh != 0 {
+            let added: u64 = ObjC.msg2(fresh, "addRenderPipelineFunctionsWithDescriptor:error:", descriptor, 0)
+            if added != 0 { let _saved: u64 = ObjC.msg2(fresh, "serializeToURL:error:", url, 0) }
+        }
+        fresh
+    }
+}
+
 /// Metal render pipeline and texture helpers shared by macOS AppKit and iOS UIKit window hosts.
 pub struct MetalUIRenderer {
-    /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
+    /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`,
+    /// warming or reusing a Metal `MTLBinaryArchive` PSO cache (`/tmp/al_ui_pso_v3.metallib`).
     pub fun buildPipeline(device: u64) -> u64
     spec { effects unsafe } {
         let src: u64 = ObjC.nsstring(UIShader.source())
@@ -33,7 +63,9 @@ pub struct MetalUIRenderer {
         ObjC.void1(color0, "setDestinationRGBBlendFactor:", 5)
         ObjC.void1(color0, "setSourceAlphaBlendFactor:", 1)
         ObjC.void1(color0, "setDestinationAlphaBlendFactor:", 5)
+        let archive: u64 = MetalArchiveCache.attachOrSave(device: device, descriptor: descriptor)
         let pipeline: u64 = ObjC.msg2(device, "newRenderPipelineStateWithDescriptor:error:", descriptor, 0)
+        if archive != 0 { ObjC.void0(archive, "release") }
         ObjC.void0(descriptor, "release")
         ObjC.void0(vertexFn, "release")
         ObjC.void0(fragmentFn, "release")

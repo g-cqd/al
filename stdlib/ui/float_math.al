@@ -102,6 +102,57 @@ pub struct FloatMath {
     /// `cos(radians) = sin(radians + pi/2)`.
     pub fun cos(_ radians: f32) -> f32 { FloatMath.sin(radians + 1.5707964) }
 
+    private fun atanUnit(_ z: f32) -> f32 {
+        let z2: f32 = z * z
+        z * (0.999866 + z2 * (-0.3302995 + z2 * (0.180141 + z2 * (-0.085133 + z2 * 0.0208351))))
+    }
+
+    /// Deterministic four-quadrant `atan2(y, x)` in `[-pi, pi]` (zero `libm` drift, NaN-safe).
+    pub fun atan2(_ y: f32, _ x: f32) -> f32 {
+        if !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0.0 }
+        let ax: f32 = FloatMath.abs(x)
+        let ay: f32 = FloatMath.abs(y)
+        if ax < 0.0000001 && ay < 0.0000001 { return 0.0 }
+        let base: f32 = ax >= ay
+        ? FloatMath.atanUnit(ay / ax)
+        : (1.5707964 - FloatMath.atanUnit(ax / ay))
+        let q: f32 = x < 0.0 ? (3.14159265 - base) : base
+        y < 0.0 ? (0.0 - q) : q
+    }
+
+    /// Deterministic natural logarithm `ln(x)` for `x > 0` (range-reduced to `[sqrt(0.5), sqrt(2)]`, zero `libm`).
+    pub fun ln(_ x: f32) -> f32 {
+        if !FloatMath.isFinite(x) || x <= 0.0 { return 0.0 }
+        var m: f32 = x
+        var k: i32 = 0
+        for m >= 1.41421356 limit 128 {
+            m = m * 0.5
+            k = k +% 1
+        }
+        for m < 0.70710678 limit 128 {
+            m = m * 2.0
+            k = k -% 1
+        }
+        let t: f32 = (m - 1.0) / (m + 1.0)
+        let t2: f32 = t * t
+        let poly: f32 = 1.0 + t2 * (0.33333334 + t2 * (0.2 + t2 * (0.14285715 + t2 * 0.11111111)))
+        (k as f32) * 0.69314718 + 2.0 * t * poly
+    }
+
+    /// Deterministic `pow(base, exponent)` for `base >= 0` (exact for `0`, `1`, and `exponent == 1, 2, 4`).
+    pub fun pow(_ base: f32, _ exponent: f32) -> f32 {
+        if !FloatMath.isFinite(base) || !FloatMath.isFinite(exponent) { return 0.0 }
+        if exponent == 0.0 { return 1.0 }
+        if base <= 0.0 { return 0.0 }
+        if base == 1.0 || exponent == 1.0 { return base }
+        if exponent == 2.0 { return base * base }
+        if exponent == 4.0 {
+            let b2: f32 = base * base
+            return b2 * b2
+        }
+        FloatMath.exp(exponent * FloatMath.ln(base))
+    }
+
     /// Returns `true` when `|lhs - rhs| <= tolerance`.
     pub fun isApproximatelyEqual(_ lhs: f32, _ rhs: f32, tolerance: f32) -> bool {
         FloatMath.abs(lhs - rhs) <= tolerance

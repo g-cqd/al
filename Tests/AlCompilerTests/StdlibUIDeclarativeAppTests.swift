@@ -15,27 +15,39 @@ struct StdlibUIDeclarativeAppTests {
         .deletingLastPathComponent()
 
     private static let declarativeModules: [String] = [
+        "stdlib/ui/sdf.al",
         "stdlib/ui/interaction.al",
+        "stdlib/ui/text_render.al",
         "stdlib/ui/platform.al",
         "stdlib/ui/theme.al",
         "stdlib/ui/components.al",
         "stdlib/ui/text_field.al",
         "stdlib/ui/controls.al",
+        "stdlib/ui/reactive.al",
+        "stdlib/ui/widgets.al",
+        "stdlib/ui/surface.al",
         "stdlib/ui/app_loop.al",
         "stdlib/ui/app.al",
         "examples/ui_mini_counter.al",
         "examples/ui_declarative_app.al",
-        "examples/ui_workspace_app.al"
+        "examples/ui_workspace_app.al",
+        "examples/ui_command_studio.al"
     ]
 
     private static let headlessSuites: [String] = [
+        "stdlib/ui/float_math.al",
+        "stdlib/ui/sdf.al",
         "stdlib/ui/render.al",
+        "stdlib/ui/raster.al",
         "stdlib/ui/interaction.al",
         "stdlib/ui/platform.al",
         "stdlib/ui/theme.al",
         "stdlib/ui/components.al",
         "stdlib/ui/text_field.al",
         "stdlib/ui/controls.al",
+        "stdlib/ui/reactive.al",
+        "stdlib/ui/widgets.al",
+        "stdlib/ui/surface.al",
         "stdlib/ui/app.al"
     ]
 
@@ -81,7 +93,8 @@ struct StdlibUIDeclarativeAppTests {
         let examples = [
             "examples/ui_mini_counter.al",
             "examples/ui_declarative_app.al",
-            "examples/ui_workspace_app.al"
+            "examples/ui_workspace_app.al",
+            "examples/ui_command_studio.al"
         ]
         for rel in examples {
             let url = Self.repoRoot.appendingPathComponent(rel)
@@ -92,6 +105,7 @@ struct StdlibUIDeclarativeAppTests {
             let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
             #expect(ir.contains("@MTLCreateSystemDefaultDevice"))
             #expect(ir.contains("@__al_attach_resize_delegate"))
+            #expect(ir.contains("MTLBinaryArchiveDescriptor"))
             #expect(ir.contains("setPresentsWithTransaction:"))
             #expect(ir.contains("waitUntilScheduled"))
             #expect(ir.contains("CAMetalLayer"))
@@ -240,4 +254,76 @@ struct StdlibUIDeclarativeAppTests {
         #expect(outcomes.count == 1)
         #expect(outcomes[0].passed, "4-bin subpixel glyph quantization probe failed")
     }
+
+    @Test("Cross-platform SoftwareSurface renders SDF CircularArc (op=7) and Apple/Circular/Custom-Lp corner parity")
+    func testSoftwareSurfaceCircularArcAndSquircleCornerParity() throws {
+        let virtualPath = Self.repoRoot.appendingPathComponent("probe_software_arc_and_corner_parity.al").path
+        let parsed = try Parser.parse(DeclarativeUIProbes.arcAndCornerParity)
+        let resolved = ModuleLoader.resolve(parsed, filePath: virtualPath)
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "Arc & corner parity probe diagnostics: \(checked.diagnostics)")
+        let outcomes = try AlTestRunner.runTests(checked)
+        #expect(outcomes.count == 1)
+        #expect(outcomes[0].passed, "SoftwareSurface CircularArc & corner curve parity probe failed")
+    }
+}
+
+private enum DeclarativeUIProbes {
+    static let arcAndCornerParity: String = """
+        safe mod probe.software_arc_and_corner_parity
+        use al.std.ui.dsl
+        use al.std.ui.sdf
+        use al.std.ui.surface
+        use al.std.ui.view
+
+        suite "SoftwareSurface circular arc and corner curve parity" {
+            test "50% arc paints active/track quadrants and fill+border share exact Apple, Circular, and Chamfer curves" {
+                let surf: SoftwareSurface = SoftwareSurface(width: 100, height: 100, scale: 1.0)
+                defer { surf.release() }
+                let drewArc: bool = surf.renderFrame(clearColor: 0x0000_00FF) {
+                    CircularArc(0.5, thickness: 10.0, activeColor: 0x00FF_00FF, trackColor: 0xFF00_00FF)
+                        .frame(width: 100.0, height: 100.0)
+                }
+                let arcOK: bool = drewArc
+                    && surf.pixelRGBA(x: 95, y: 50) == 0x00FF_00FF
+                    && surf.pixelRGBA(x: 5, y: 50) == 0xFF00_00FF
+                    && surf.pixelRGBA(x: 50, y: 50) == 0x0000_00FF
+                    && surf.pixelWaylandARGB(x: 95, y: 50) == 0xFF00_FF00
+
+                let drewChamfer: bool = surf.renderFrame(clearColor: 0x0000_00FF) {
+                    HStack(spacing: 0.0) {}
+                        .frame(width: 100.0, height: 100.0)
+                        .background(0x0A84_FFFF, cornerRadius: 24.0)
+                        .superellipseCorners(1.0)
+                        .border(0xFFFF_FFFF, width: 2.0)
+                }
+                let chamferCornerEmpty: bool = surf.pixelRGBA(x: 8, y: 8) == 0x0000_00FF
+                    && surf.pixelRGBA(x: 50, y: 50) == 0x0A84_FFFF
+
+                let drewApple: bool = surf.renderFrame(clearColor: 0x0000_00FF) {
+                    HStack(spacing: 0.0) {}
+                        .frame(width: 100.0, height: 100.0)
+                        .background(0x0A84_FFFF, cornerRadius: 24.0)
+                        .continuousCorners()
+                        .border(0xFFFF_FFFF, width: 2.0)
+                }
+                let appleCornerMatches: bool = surf.pixelRGBA(x: 2, y: 2) == 0x0000_00FF
+                    && surf.pixelRGBA(x: 8, y: 8) != 0x0000_00FF
+                    && surf.pixelRGBA(x: 50, y: 50) == 0x0A84_FFFF
+
+                let drewCircular: bool = surf.renderFrame(clearColor: 0x0000_00FF) {
+                    HStack(spacing: 0.0) {}
+                        .frame(width: 100.0, height: 100.0)
+                        .background(0x0A84_FFFF, cornerRadius: 24.0)
+                        .circularCorners()
+                        .border(0xFFFF_FFFF, width: 2.0)
+                }
+                let circOK: bool = drewCircular
+                    && surf.pixelRGBA(x: 2, y: 2) == 0x0000_00FF
+                    && surf.pixelRGBA(x: 50, y: 50) == 0x0A84_FFFF
+
+                arcOK && drewChamfer && chamferCornerEmpty && drewApple && appleCornerMatches && circOK
+            }
+        }
+        """
 }

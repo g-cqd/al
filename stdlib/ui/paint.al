@@ -1,17 +1,17 @@
 /// Clip-aware Z-order hit-testing and DisplayList painting for `al.std.ui.arena`'s `UIScene`.
 ///
-/// Features CoreGraphics / Zed GPUI 4-bin horizontal subpixel glyph quantization for body sizes
-/// (`<= 36px`), hierarchical `.opacity()` alpha modulation, and scroll-container hit-testing.
+/// Features CoreGraphics / Zed GPUI 4-bin horizontal subpixel glyph quantization, multi-line
+/// word-wrapping & underline decoration (via `UITextRenderer`), analytical SDF circular progress
+/// gauges (`UINodeKind.gauge()`), hierarchical `.opacity()`, and scroll-container hit-testing.
 mod al.std.ui.paint
 
 use al.std.ui.arena
 use al.std.ui.engine
 use al.std.ui.float_math
-use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.interaction
 use al.std.ui.render
-use al.std.ui.text_layout
+use al.std.ui.text_render
 
 /// Clip-aware Z-order hit-tester and `DisplayList` emitter for `UIScene`.
 pub struct UISceneEngine {
@@ -65,119 +65,13 @@ pub struct UISceneEngine {
         0
     }
 
-    private fun snapPixel(_ value: f32, scale: f32) -> f32 {
-        FloatMath.floor(value * scale + 0.5) / scale
-    }
-
-    private fun measureRawRun(
-        atlasHdr: u64,
-        tBuf: u64,
-        off: u32,
-        endLim: u32,
-        pt: f32,
-        pxSize: u32,
-        invScale: f32,
-        track: f32
-    ) -> f32
-    spec { effects unsafe } {
-        var cur: u32 = off
-        var prevCP: u32 = 0
-        var textW: f32 = 0.0
-        for cur < endLim limit 256 {
-            let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, endLim)
-            if dec.byteLength == 0 { break }
-            if prevCP != 0 {
-                let k: f32 = FontAtlasStore.kerningPoints(
-                    atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: pt
-                )
-                textW = textW + k + track
-            }
-            textW = textW + FontAtlasStore.ensure(atlasHdr, dec.codePoint, pixelSize: pxSize).advance * invScale
-            prevCP = dec.codePoint
-            cur += dec.byteLength
-        }
-        textW
-    }
-
-    private fun paintTrueTypeText(
-        _ header: u64,
-        _ idx: u32,
-        _ dl: DisplayList,
-        rect: Rect,
-        atlasHdr: u64,
-        len: u32,
-        opacity: f32
-    )
-    spec { effects unsafe } {
-        let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
-        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
-        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
-        let endLim: u32 = off + len <= tCap ? (off + len) : tCap
-        let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
-        let pt: f32 = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0 ? sc : (sc * 9.0)
-        let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
-        let invScale: f32 = 1.0 / bScale
-        let pxSize: u32 = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
-        let track: f32 = UISceneStore.loadF32(header, idx, UIColumn.tracking())
-        let asc: f32 = UnsafeRawBuffer.load<f32>(header, at: 31) * pt
-        let capH: f32 = UnsafeRawBuffer.load<f32>(header, at: 34) * pt
-        let extraLS: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing())
-        let lh: f32 = UnsafeRawBuffer.load<f32>(header, at: 33) * pt + extraLS
-        let fg: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, idx, UIColumn.foregroundColor()), opacity: opacity)
-        let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment())
-        let padH: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padH()))
-        let padV: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padV()))
-        let textW: f32 = UISceneEngine.measureRawRun(
-            atlasHdr: atlasHdr, tBuf: tBuf, off: off, endLim: endLim, pt: pt, pxSize: pxSize, invScale: invScale,
-            track: track
-        )
-        let innerW: f32 = FloatMath.max(rect.width - 2.0 * padH, 0.0)
-        let innerH: f32 = FloatMath.max(rect.height - 2.0 * padV, 0.0)
-        var penX: f32 = rect.x + padH + UISceneLayout.alignOffset(innerW, textW, align: align == 3 ? 1 : align)
-        let isBtn: bool = UISceneStore.loadU32(header, idx, UIColumn.kind()) == UINodeKind.button()
-        let rawY: f32 = isBtn
-        ? (rect.y + padV + (innerH + capH) * 0.5)
-        : (rect.y + padV + FloatMath.max((innerH - lh) * 0.5, 0.0) + asc)
-        let baselineY: f32 = UISceneEngine.snapPixel(rawY, scale: bScale)
-        var cur: u32 = off
-        var prevCP: u32 = 0
-        for cur < endLim limit 256 {
-            let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, endLim)
-            if dec.byteLength == 0 { break }
-            if prevCP != 0 {
-                let k: f32 = FontAtlasStore.kerningPoints(
-                    atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: pt
-                )
-                penX = penX + k + track
-            }
-            let physX: f32 = penX * bScale
-            let floorX: f32 = FloatMath.floor(physX)
-            let bin: u32 = pxSize <= 36 ? ((FloatMath.floor((physX - floorX) * 4.0) as u32) & 3) : 0
-            let g: BakedGlyph = FontAtlasStore.ensureSubpixel(atlasHdr, dec.codePoint, pixelSize: pxSize, subpixelBin: bin)
-            if g.pixelWidth > 0 && g.pixelHeight > 0 {
-                let gx: f32 = (floorX + g.bearingX) * invScale
-                let gy: f32 = UISceneEngine.snapPixel(baselineY - g.bearingY * invScale, scale: bScale)
-                let q: Rect = Rect(
-                    x: gx, y: gy, width: (g.pixelWidth as f32) * invScale, height: (g.pixelHeight as f32) * invScale
-                )
-                let _ok: bool = dl.glyph(
-                    q, color: fg, atlasX: g.atlasX, atlasY: g.atlasY,
-                    sourceWidth: g.pixelWidth, sourceHeight: g.pixelHeight
-                )
-            }
-            penX = penX + g.advance * invScale
-            prevCP = dec.codePoint
-            cur += dec.byteLength
-        }
-    }
-
     private fun paintText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect, opacity: f32)
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength())
         if len == 0 { return }
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
         if atlasHdr != 0 {
-            UISceneEngine.paintTrueTypeText(header, idx, dl, rect: rect, atlasHdr: atlasHdr, len: len, opacity: opacity)
+            UITextRenderer.paintTrueType(header, idx, dl, rect: rect, atlasHdr: atlasHdr, len: len, opacity: opacity)
             return
         }
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset())
@@ -186,7 +80,8 @@ pub struct UISceneEngine {
         let rawSc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale()), 0.5)
         let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 8) != 0
         let sc: f32 = hasPt ? FloatMath.max(rawSc / 9.0, 0.5) : rawSc
-        let fg: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, idx, UIColumn.foregroundColor()), opacity: opacity)
+        let rawFg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor())
+        let fg: u32 = UISceneInput.modulateAlpha(rawFg, opacity: opacity)
         let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment())
         let padH: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padH()))
         let padV: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, idx, UIColumn.padV()))
@@ -213,36 +108,56 @@ pub struct UISceneEngine {
         }
     }
 
-    private fun paintNode(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
+    private fun paintSurface(
+        _ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect, op: f32, cMode: u32, cExp: f32
+    ) -> u32
     spec { effects unsafe } {
-        let op: f32 = UISceneStore.loadF32(header, i, UIColumn.opacity())
-        if op <= 0.001 { return 0 }
         let flags: u32 = UISceneStore.loadU32(header, i, UIColumn.flags())
         let radius: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.cornerRadius()))
         let bg: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.backgroundColor()), opacity: op)
         let blur: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.shadowBlur()))
         var drawn: u32 = 0
-        if blur > 0.0 {
-            let _s: bool = dl.shadow(
-                Rect(x: rect.x, y: rect.y + 3.0, width: rect.width, height: rect.height),
-                color: UISceneInput.modulateAlpha(0x0000_0055, opacity: op), radius: radius, blur: blur
-            )
+        if blur > 0.0 && dl.shadow(
+            Rect(x: rect.x, y: rect.y + 3.0, width: rect.width, height: rect.height),
+            color: UISceneInput.modulateAlpha(0x0000_0055, opacity: op), radius: radius, blur: blur
+        ) {
+            dl.setLastCornerCurve(mode: cMode, exponent: cExp)
         }
         if bg != 0 {
-            if (flags & 4) != 0 {
-                let rawBot: u32 = UISceneStore.loadU32(header, i, UIColumn.backgroundBottom())
-                let bot: u32 = UISceneInput.modulateAlpha(rawBot, opacity: op)
-                let _g: bool = dl.gradient(rect, top: bg, bottom: bot, radius: radius)
-            } else {
-                let _r: bool = radius > 0.0
-                ? dl.squircle(rect, color: bg, radius: radius)
-                : dl.rect(rect, color: bg, radius: 0.0)
-            }
+            let bot: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.backgroundBottom()), opacity: op)
+            let ok: bool = (flags & 4) != 0
+            ? dl.gradient(rect, top: bg, bottom: bot, radius: radius)
+            : (radius > 0.0 ? dl.squircle(rect, color: bg, radius: radius) : dl.rect(rect, color: bg, radius: 0.0))
+            if ok && radius > 0.0 { dl.setLastCornerCurve(mode: cMode, exponent: cExp) }
             drawn = 1
         }
         let bw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.borderWidth()))
         let bc: u32 = UISceneInput.modulateAlpha(UISceneStore.loadU32(header, i, UIColumn.borderColor()), opacity: op)
-        if bw > 0.0 && bc != 0 { let _bd: bool = dl.border(rect, color: bc, radius: radius, width: bw) }
+        if bw > 0.0 && bc != 0 && dl.border(rect, color: bc, radius: radius, width: bw) {
+            dl.setLastCornerCurve(mode: cMode, exponent: cExp)
+        }
+        drawn
+    }
+
+    private fun paintNode(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
+    spec { effects unsafe } {
+        let op: f32 = UISceneStore.loadF32(header, i, UIColumn.opacity())
+        if op <= 0.001 { return 0 }
+        if UISceneStore.loadU32(header, i, UIColumn.kind()) == UINodeKind.gauge() {
+            let frac: f32 = UISceneStore.loadF32(header, i, UIColumn.spacing())
+            let thick: f32 = UISceneStore.loadF32(header, i, UIColumn.borderWidth())
+            let act: u32 = UISceneInput.modulateAlpha(
+                UISceneStore.loadU32(header, i, UIColumn.foregroundColor()), opacity: op
+            )
+            let trk: u32 = UISceneInput.modulateAlpha(
+                UISceneStore.loadU32(header, i, UIColumn.backgroundColor()), opacity: op
+            )
+            return dl.arc(rect, fraction: frac, thickness: thick, activeColor: act, trackColor: trk) ? 1 : 0
+        }
+        let flags: u32 = UISceneStore.loadU32(header, i, UIColumn.flags())
+        let cMode: u32 = (flags & 256) != 0 ? 1 : ((flags & 512) != 0 ? 2 : 0)
+        let cExp: f32 = UISceneStore.loadF32(header, i, UIColumn.cornerExponent())
+        let drawn: u32 = UISceneEngine.paintSurface(header, i, dl, rect: rect, op: op, cMode: cMode, cExp: cExp)
         UISceneEngine.paintText(header, i, dl, rect: rect, opacity: op)
         drawn
     }

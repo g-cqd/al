@@ -3,10 +3,12 @@ mod al.std.ui.app_loop
 
 use al.std.ui.arena
 use al.std.ui.dsl
+use al.std.ui.float_math
 use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.input
 use al.std.ui.interaction
+use al.std.ui.metal_renderer
 use al.std.ui.paint
 use al.std.ui.render
 use al.std.ui.window
@@ -165,7 +167,8 @@ pub struct UIAppLoop {
         }
     }
 
-    /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas`.
+    /// Main event + tear-free live-resize loop backed by a TrueType `R8` `FontAtlas`,
+    /// honoring native display refresh rate (`120 Hz` ProMotion / `60 Hz`) and real `CLOCK_UPTIME_RAW` dt.
     pub fun runWithAtlas(
         _ window: NativeWindow,
         _ scene: UIScene,
@@ -180,11 +183,13 @@ pub struct UIAppLoop {
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
+        var lastTime: f64 = MetalUIRenderer.uptimeSeconds()
         var running: bool = true
         var animating: bool = false
         var needsDraw: bool = true
         for running && window.isOpen() limit 3_600_000 {
-            let first: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
+            let waitSec: f64 = animating ? (window.frameInterval() as f64) : 0.25
+            let first: UIEvent = window.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameWithAtlas(
                     window, scene, dl, atlas, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: true, body
@@ -195,7 +200,10 @@ pub struct UIAppLoop {
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
-                animating = onTick(0.016)
+                let now: f64 = MetalUIRenderer.uptimeSeconds()
+                let dt: f32 = FloatMath.clamp((now - lastTime) as f32, lower: 0.001, upper: 0.05)
+                lastTime = now
+                animating = onTick(dt)
                 UIAppLoop.renderFrameWithAtlas(
                     window, scene, dl, atlas, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: false, body
@@ -220,11 +228,13 @@ pub struct UIAppLoop {
         var pressedID: u32 = 0
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
+        var lastTime: f64 = MetalUIRenderer.uptimeSeconds()
         var running: bool = true
         var animating: bool = false
         var needsDraw: bool = true
         for running && window.isOpen() limit 3_600_000 {
-            let first: UIEvent = window.waitEventLive(timeoutSeconds: animating ? 0.008 : 0.25) {
+            let waitSec: f64 = animating ? (window.frameInterval() as f64) : 0.25
+            let first: UIEvent = window.waitEventLive(timeoutSeconds: waitSec) {
                 UIAppLoop.renderFrameBitmap(
                     window, scene, dl, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: true, body
@@ -235,7 +245,10 @@ pub struct UIAppLoop {
                 onKey: onKey
             )
             if running && (animating || needsDraw) {
-                animating = onTick(0.016)
+                let now: f64 = MetalUIRenderer.uptimeSeconds()
+                let dt: f32 = FloatMath.clamp((now - lastTime) as f32, lower: 0.001, upper: 0.05)
+                lastTime = now
+                animating = onTick(dt)
                 UIAppLoop.renderFrameBitmap(
                     window, scene, dl, hoveredID: hoveredID, pressedID: pressedID,
                     mut triggeredID, mut lastHash, synchronous: false, body

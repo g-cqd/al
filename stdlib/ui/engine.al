@@ -10,6 +10,7 @@ use al.std.ui.float_math
 use al.std.ui.font_raster
 use al.std.ui.geometry
 use al.std.ui.text_layout
+use al.std.ui.text_render
 
 /// Bounded iterative layout and clip-intersection engine for `UIScene`.
 pub struct UISceneLayout {
@@ -67,7 +68,11 @@ pub struct UISceneLayout {
             cur += dec.byteLength
         }
         let lhRatio: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 33), 1.0)
-        Size(width: FloatMath.max(advSum, 0.0), height: FloatMath.max(pt * lhRatio + extraLead, pt))
+        let lineH: f32 = FloatMath.max(pt * lhRatio + extraLead, pt)
+        let isMulti: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags()) & 128) != 0
+        let fixedW: f32 = UISceneStore.loadF32(header, idx, UIColumn.fixedWidth())
+        let lineCnt: u32 = isMulti ? UITextRenderer.countWrappedLines(header, idx, maxW: fixedW > 8.0 ? fixedW : 360.0) : 1
+        Size(width: FloatMath.max(advSum, 0.0), height: lineH * (lineCnt as f32))
     }
 
     private fun measureNode(_ header: u64, _ idx: u32)

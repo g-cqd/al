@@ -1,13 +1,15 @@
-/// Value-type generational `View` handle and fluent SwiftUI-ergonomic modifiers (`al.std.ui.view`).
+/// Declarative `View` handle and fluent SwiftUI-style modifier chain (`al.std.ui.view`).
 ///
-/// Each `View` is an 8-byte `(index, generation)` handle fitting in a single ARM64 register.
-/// Stale handles from previous frames are rejected automatically; all float arguments are sanitized.
+/// `View` is an 8-byte generational handle (`index` + `generation`) into the active `UIScene` arena.
+/// Modifiers clamp and sanitize hostile floats (`NaN`/`±Inf`/negatives) and remain safe no-ops on
+/// stale or overflow handles.
 mod al.std.ui.view
 
 use al.std.ui.arena
 use al.std.ui.float_math
+use al.std.ui.sdf
 
-/// Internal extent/alignment helpers for `View`.
+/// Internal extent, alignment, and live-store helpers for `View`.
 struct ViewUtil {
     fun sanitizeExtent(_ v: f32) -> f32 {
         FloatMath.clamp(FloatMath.sanitize(v, fallback: 0.0), lower: 0.0, upper: 1_000_000.0)
@@ -21,6 +23,47 @@ struct ViewUtil {
             case .fill { 3 }
         }
     }
+
+    fun isLive(_ index: u32, _ generation: u32, _ header: u64) -> bool
+    spec { effects unsafe } {
+        if header == 0 || index == 0xFFFF_FFFF { return false }
+        let gen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
+        let count: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
+        generation == gen && index < count
+    }
+
+    fun putF32(_ idx: u32, _ gen: u32, _ col: u64, _ val: f32)
+    spec { effects unsafe } {
+        let h: u64 = UISceneStore.activeHeader()
+        if ViewUtil.isLive(idx, gen, h) { UISceneStore.storeF32(h, idx, col, val) }
+    }
+
+    fun putU32(_ idx: u32, _ gen: u32, _ col: u64, _ val: u32)
+    spec { effects unsafe } {
+        let h: u64 = UISceneStore.activeHeader()
+        if ViewUtil.isLive(idx, gen, h) { UISceneStore.storeU32(h, idx, col, val) }
+    }
+
+    fun setFlag(_ idx: u32, _ gen: u32, bit: u32, enabled: bool)
+    spec { effects unsafe } {
+        let h: u64 = UISceneStore.activeHeader()
+        if ViewUtil.isLive(idx, gen, h) {
+            let flags: u32 = UISceneStore.loadU32(h, idx, UIColumn.flags())
+            let next: u32 = enabled ? (flags | bit) : (flags & (0xFFFF_FFFF ^ bit))
+            UISceneStore.storeU32(h, idx, UIColumn.flags(), next)
+        }
+    }
+
+    fun matchHit(_ idx: u32, _ gen: u32, slot: u64, isU32: bool) -> bool
+    spec { effects unsafe } {
+        let h: u64 = UISceneStore.activeHeader()
+        if !ViewUtil.isLive(idx, gen, h) { return false }
+        let hid: u32 = UISceneStore.loadU32(h, idx, UIColumn.hitID())
+        let target: u32 = isU32
+        ? UnsafeRawBuffer.load<u32>(h, at: slot)
+        : (UnsafeRawBuffer.load<u64>(h, at: slot) as u32)
+        hid != 0 && hid == target
+    }
 }
 
 /// Value-type generational handle to a node inside the active `UIScene` (`8` bytes).
@@ -28,247 +71,186 @@ pub struct View {
     pub let index: u32
     pub let generation: u32
 
-    private fun isLive(self, _ header: u64) -> bool
-    spec { effects unsafe } {
-        if header == 0 || self.index == 0xFFFF_FFFF { return false }
-        let gen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
-        let count: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
-        self.generation == gen && self.index < count
-    }
-
     private fun setFlag(self, bit: u32, enabled: bool) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags())
-            let next: u32 = enabled ? (flags | bit) : (flags & (0xFFFF_FFFF ^ bit))
-            UISceneStore.storeU32(header, self.index, UIColumn.flags(), next)
-        }
+        ViewUtil.setFlag(self.index, self.generation, bit: bit, enabled: enabled)
         self
     }
 
     /// Uniform padding on all four sides: `.padding(16.0)`.
     pub fun padding(self, _ all: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let p: f32 = ViewUtil.sanitizeExtent(all)
-            UISceneStore.storeF32(header, self.index, UIColumn.padH(), p)
-            UISceneStore.storeF32(header, self.index, UIColumn.padV(), p)
-        }
+        let p: f32 = ViewUtil.sanitizeExtent(all)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padH(), p)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padV(), p)
         self
     }
 
     /// Axis-specific padding: `.padding(.horizontal, 12.0)` or `.padding(.vertical, 8.0)`.
     pub fun padding(self, _ edges: EdgeSet, _ length: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let p: f32 = ViewUtil.sanitizeExtent(length)
-            let setH: bool = switch edges {
-                case .vertical { false }
-                default { true }
-            }
-            let setV: bool = switch edges {
-                case .horizontal { false }
-                default { true }
-            }
-            if setH { UISceneStore.storeF32(header, self.index, UIColumn.padH(), p) }
-            if setV { UISceneStore.storeF32(header, self.index, UIColumn.padV(), p) }
+        let p: f32 = ViewUtil.sanitizeExtent(length)
+        let setH: bool = switch edges {
+            case .vertical { false }
+            default { true }
         }
+        let setV: bool = switch edges {
+            case .horizontal { false }
+            default { true }
+        }
+        if setH { ViewUtil.putF32(self.index, self.generation, UIColumn.padH(), p) }
+        if setV { ViewUtil.putF32(self.index, self.generation, UIColumn.padV(), p) }
         self
     }
 
     /// Explicit horizontal and vertical padding: `.padding(horizontal: 12.0, vertical: 8.0)`.
     pub fun padding(self, horizontal: f32 = 0.0, vertical: f32 = 0.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.padH(), ViewUtil.sanitizeExtent(horizontal))
-            UISceneStore.storeF32(header, self.index, UIColumn.padV(), ViewUtil.sanitizeExtent(vertical))
-        }
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padH(), ViewUtil.sanitizeExtent(horizontal))
+        ViewUtil.putF32(self.index, self.generation, UIColumn.padV(), ViewUtil.sanitizeExtent(vertical))
         self
     }
 
     /// Fixed width and/or height in points (`< 0.0` leaves that axis content-sized).
     pub fun frame(self, width: f32 = -1.0, height: f32 = -1.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            if FloatMath.isFinite(width) && width >= 0.0 {
-                UISceneStore.storeF32(header, self.index, UIColumn.fixedWidth(), ViewUtil.sanitizeExtent(width))
-            }
-            if FloatMath.isFinite(height) && height >= 0.0 {
-                UISceneStore.storeF32(header, self.index, UIColumn.fixedHeight(), ViewUtil.sanitizeExtent(height))
-            }
+        if FloatMath.isFinite(width) && width >= 0.0 {
+            ViewUtil.putF32(self.index, self.generation, UIColumn.fixedWidth(), ViewUtil.sanitizeExtent(width))
+        }
+        if FloatMath.isFinite(height) && height >= 0.0 {
+            ViewUtil.putF32(self.index, self.generation, UIColumn.fixedHeight(), ViewUtil.sanitizeExtent(height))
         }
         self
     }
 
     /// Main-axis flexible weight inside `VStack`/`HStack` (e.g., `.flex(1.0)` or `.flex(2.0)`).
     pub fun flex(self, _ weight: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let w: f32 = FloatMath.clamp(FloatMath.sanitize(weight, fallback: 0.0), lower: 0.0, upper: 1024.0)
-            UISceneStore.storeF32(header, self.index, UIColumn.flexWeight(), w)
-        }
+        let w: f32 = FloatMath.clamp(FloatMath.sanitize(weight, fallback: 0.0), lower: 0.0, upper: 1024.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.flexWeight(), w)
         self
     }
 
-    /// Cross-axis / content alignment (`.leading`, `.center`, `.trailing`, `.fill`).
-    pub fun alignment(self, _ alignment: Alignment) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeU32(header, self.index, UIColumn.alignment(), ViewUtil.alignmentCode(alignment))
-        }
+    /// Cross-axis / text alignment (`.leading`, `.center`, `.trailing`, `.fill`).
+    pub fun alignment(self, _ align: Alignment) -> View {
+        ViewUtil.putU32(self.index, self.generation, UIColumn.alignment(), ViewUtil.alignmentCode(align))
         self
     }
 
     /// Solid RGBA8 background fill with optional continuous squircle `cornerRadius`.
     pub fun background(self, _ rgba: u32, cornerRadius: f32 = 0.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeU32(header, self.index, UIColumn.backgroundColor(), rgba)
-            let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags()) & 0xFFFF_FFFB
-            UISceneStore.storeU32(header, self.index, UIColumn.flags(), flags)
-            if cornerRadius > 0.0 {
-                let rad: f32 = ViewUtil.sanitizeExtent(cornerRadius)
-                UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), rad)
-            }
+        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor(), rgba)
+        if cornerRadius > 0.0 {
+            ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(cornerRadius))
         }
-        self
+        self.setFlag(bit: 4, enabled: false)
     }
 
-    /// Vertical linear-gradient background fill with optional continuous squircle `cornerRadius`.
+    /// Vertical linear RGBA8 gradient background with optional `cornerRadius`.
     pub fun gradientBackground(self, top: u32, bottom: u32, cornerRadius: f32 = 0.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeU32(header, self.index, UIColumn.backgroundColor(), top)
-            UISceneStore.storeU32(header, self.index, UIColumn.backgroundBottom(), bottom)
-            let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags()) | 4
-            UISceneStore.storeU32(header, self.index, UIColumn.flags(), flags)
-            if cornerRadius > 0.0 {
-                let rad: f32 = ViewUtil.sanitizeExtent(cornerRadius)
-                UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), rad)
-            }
+        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundColor(), top)
+        ViewUtil.putU32(self.index, self.generation, UIColumn.backgroundBottom(), bottom)
+        if cornerRadius > 0.0 {
+            ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(cornerRadius))
         }
-        self
+        self.setFlag(bit: 4, enabled: true)
     }
 
-    /// Sets an explicit TrueType font point size (e.g., `.font(size: 24.0)`).
-    pub fun font(self, size: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let pt: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 6.0, upper: 256.0)
-            UISceneStore.storeF32(header, self.index, UIColumn.fontScale(), pt)
-            let flags: u32 = UISceneStore.loadU32(header, self.index, UIColumn.flags()) | 8
-            UISceneStore.storeU32(header, self.index, UIColumn.flags(), flags)
-        }
-        self
-    }
-
-    /// Sets horizontal letter-spacing / tracking in points (positive widens, negative tightens).
-    pub fun tracking(self, _ points: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let tr: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -24.0, upper: 64.0)
-            UISceneStore.storeF32(header, self.index, UIColumn.tracking(), tr)
-        }
-        self
-    }
-
-    /// Sets additional vertical line spacing (leading) in points for text labels.
-    pub fun lineSpacing(self, _ points: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let ls: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -16.0, upper: 128.0)
-            UISceneStore.storeF32(header, self.index, UIColumn.lineSpacing(), ls)
-        }
-        self
-    }
-
-    /// Foreground / text RGBA8 color.
+    /// Foreground RGBA8 text tint color.
     pub fun foregroundColor(self, _ rgba: u32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) { UISceneStore.storeU32(header, self.index, UIColumn.foregroundColor(), rgba) }
+        ViewUtil.putU32(self.index, self.generation, UIColumn.foregroundColor(), rgba)
         self
     }
 
-    /// Continuous squircle corner radius in points.
-    pub fun cornerRadius(self, _ radius: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(radius))
-        }
+    /// Text scale multiplier (`0.5..32.0`) for bitmap glyphs.
+    pub fun fontScale(self, _ scale: f32) -> View {
+        let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 2.0), lower: 0.5, upper: 32.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale(), s)
+        self.setFlag(bit: 8, enabled: false)
+    }
+
+    /// Exact typographic point size (`6.0..180.0` pt) for TrueType vector font rendering.
+    pub fun font(self, size: f32) -> View {
+        let pt: f32 = FloatMath.clamp(FloatMath.sanitize(size, fallback: 16.0), lower: 6.0, upper: 180.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.fontScale(), pt)
+        self.setFlag(bit: 8, enabled: true)
+    }
+
+    /// Letter-spacing / tracking in points (`-4.0..20.0`, like SwiftUI `.tracking(_:)`).
+    pub fun tracking(self, _ points: f32) -> View {
+        let tr: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: -4.0, upper: 20.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.tracking(), tr)
         self
+    }
+
+    /// Extra line spacing in points (`0.0..64.0`, like SwiftUI `.lineSpacing(_:)`).
+    pub fun lineSpacing(self, _ points: f32) -> View {
+        let ls: f32 = FloatMath.clamp(FloatMath.sanitize(points, fallback: 0.0), lower: 0.0, upper: 64.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.lineSpacing(), ls)
+        self
+    }
+
+    /// Continuous corner radius in points.
+    pub fun cornerRadius(self, _ radius: f32) -> View {
+        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(radius))
+        self
+    }
+
+    /// Selects corner SDF curve (`CornerCurve.appleContinuous()`, `.circular()`, `.superellipse(n)`, `.chamfer()`).
+    pub fun cornerCurve(self, _ curve: CornerCurve) -> View {
+        let expn: f32 = FloatMath.clamp(FloatMath.sanitize(curve.exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerExponent(), expn)
+        let _a: View = self.setFlag(bit: 256, enabled: curve.mode == 1)
+        self.setFlag(bit: 512, enabled: curve.mode == 2)
+    }
+
+    /// Uses Apple's exact `CALayerCornerCurveContinuous` curve (default for rounded backgrounds & borders).
+    pub fun continuousCorners(self) -> View { self.cornerCurve(CornerCurve.appleContinuous()) }
+    /// Uses Apple `RoundedCornerStyle.circular` quarter-circle L2 SDF.
+    pub fun circularCorners(self) -> View { self.cornerCurve(CornerCurve.circular()) }
+    /// Uses classic Lp superellipse SDF with custom `exponent` (`1.0`=chamfer, `2.0`=circle, `4.0`=squircle).
+    pub fun superellipseCorners(self, _ exponent: f32 = 4.0) -> View {
+        self.cornerCurve(CornerCurve.superellipse(exponent))
     }
 
     /// Marks this view's corner radius as concentric (`R_inner = max(minRadius, R_outer - inset)`),
-    /// automatically propagated during layout from BOTH enclosing tree ancestors AND underlying `ZStack`/overlay layers.
+    /// propagated during layout across enclosing ancestors and underlying `ZStack` layers.
     pub fun concentric(self, minRadius: f32 = 0.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(minRadius))
-        }
+        ViewUtil.putF32(self.index, self.generation, UIColumn.cornerRadius(), ViewUtil.sanitizeExtent(minRadius))
         self.setFlag(bit: 32, enabled: true)
     }
 
     /// Crisp analytical SDF border stroke (`rgba`, `width` in points).
     pub fun border(self, _ rgba: u32, width: f32 = 1.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeU32(header, self.index, UIColumn.borderColor(), rgba)
-            UISceneStore.storeF32(header, self.index, UIColumn.borderWidth(), ViewUtil.sanitizeExtent(width))
-        }
+        ViewUtil.putU32(self.index, self.generation, UIColumn.borderColor(), rgba)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.borderWidth(), ViewUtil.sanitizeExtent(width))
         self
     }
 
     /// Soft analytical SDF drop shadow (`radius` blur in points).
     pub fun shadow(self, radius: f32 = 12.0) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            UISceneStore.storeF32(header, self.index, UIColumn.shadowBlur(), ViewUtil.sanitizeExtent(radius))
-        }
+        ViewUtil.putF32(self.index, self.generation, UIColumn.shadowBlur(), ViewUtil.sanitizeExtent(radius))
         self
     }
 
     /// Clips descendants and hit-testing strictly to this view's laid-out bounds.
     pub fun clipped(self, _ enabled: bool = true) -> View { self.setFlag(bit: 1, enabled: enabled) }
-
     /// Disables pointer hit-testing for this view.
     pub fun disabled(self, _ isDisabled: bool = true) -> View { self.setFlag(bit: 2, enabled: isDisabled) }
-
     /// Hides this view from layout, painting, and hit-testing.
     pub fun hidden(self, _ isHidden: bool = true) -> View { self.setFlag(bit: 16, enabled: isHidden) }
+    /// Enables greedy word-wrapping and `\n` line breaks for `Text` labels (`CoreText` parity).
+    pub fun multiline(self, _ enabled: bool = true) -> View { self.setFlag(bit: 128, enabled: enabled) }
+    /// Draws an analytical crisp underline rule below `Text` baselines (GPUI `Underline` parity).
+    pub fun underline(self, _ enabled: bool = true) -> View { self.setFlag(bit: 64, enabled: enabled) }
 
     /// Hierarchical opacity multiplier in `[0.0, 1.0]` (multiplies with ancestor opacity, like SwiftUI).
     pub fun opacity(self, _ alpha: f32) -> View {
-        let header: u64 = UISceneStore.activeHeader()
-        if self.isLive(header) {
-            let a: f32 = FloatMath.clamp(FloatMath.sanitize(alpha, fallback: 1.0), lower: 0.0, upper: 1.0)
-            UISceneStore.storeF32(header, self.index, UIColumn.opacity(), a)
-        }
+        let a: f32 = FloatMath.clamp(FloatMath.sanitize(alpha, fallback: 1.0), lower: 0.0, upper: 1.0)
+        ViewUtil.putF32(self.index, self.generation, UIColumn.opacity(), a)
         self
     }
 
     /// Returns `true` when this interactive view currently holds keyboard focus.
-    pub fun isFocused(self) -> bool {
-        let header: u64 = UISceneStore.activeHeader()
-        if !self.isLive(header) { return false }
-        let hid: u32 = UISceneStore.loadU32(header, self.index, UIColumn.hitID())
-        hid != 0 && hid == UnsafeRawBuffer.load<u32>(header, at: 35)
-    }
-
+    pub fun isFocused(self) -> bool { ViewUtil.matchHit(self.index, self.generation, slot: 35, isU32: true) }
     /// Returns `true` when this button/interactive view is currently hovered by the pointer.
-    pub fun isHovered(self) -> bool {
-        let header: u64 = UISceneStore.activeHeader()
-        if !self.isLive(header) { return false }
-        let hid: u32 = UISceneStore.loadU32(header, self.index, UIColumn.hitID())
-        hid != 0 && hid == (UnsafeRawBuffer.load<u64>(header, at: 10) as u32)
-    }
-
+    pub fun isHovered(self) -> bool { ViewUtil.matchHit(self.index, self.generation, slot: 10, isU32: false) }
     /// Returns `true` when this button/interactive view is currently pressed by the pointer.
-    pub fun isPressed(self) -> bool {
-        let header: u64 = UISceneStore.activeHeader()
-        if !self.isLive(header) { return false }
-        let hid: u32 = UISceneStore.loadU32(header, self.index, UIColumn.hitID())
-        hid != 0 && hid == (UnsafeRawBuffer.load<u64>(header, at: 11) as u32)
-    }
+    pub fun isPressed(self) -> bool { ViewUtil.matchHit(self.index, self.generation, slot: 11, isU32: false) }
 
     /// Applies hover and press background tints automatically for interactive controls.
     pub fun interactiveBackground(self, base: u32, hover: u32, press: u32, cornerRadius: f32 = 0.0) -> View {

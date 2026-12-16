@@ -8,31 +8,20 @@ use al.std.ui.float_math
 use al.std.ui.geometry
 use al.std.ui.glyph
 use al.std.ui.render
+use al.std.ui.sdf
 
 /// Analytic signed distance fields and integer source-over blending matching `UIShader`.
 pub struct SignedDistance {
     pub fun roundedBox(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
-        let qx: f32 = FloatMath.abs(px) - halfWidth + radius
-        let qy: f32 = FloatMath.abs(py) - halfHeight + radius
-        let mx: f32 = FloatMath.max(qx, 0.0)
-        let my: f32 = FloatMath.max(qy, 0.0)
-        FloatMath.sqrt(mx * mx + my * my) + FloatMath.min(FloatMath.max(qx, qy), 0.0) - radius
+        CornerSDF.circular(px, py, halfWidth, halfHeight, radius)
     }
 
     pub fun squircle(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
-        let qx: f32 = FloatMath.abs(px) - halfWidth + radius
-        let qy: f32 = FloatMath.abs(py) - halfHeight + radius
-        let mx: f32 = FloatMath.max(qx, 0.0)
-        let my: f32 = FloatMath.max(qy, 0.0)
-        let maxAxis: f32 = FloatMath.max(mx, my)
-        if maxAxis <= 0.0 { return FloatMath.min(FloatMath.max(qx, qy), 0.0) - radius }
-        let u: f32 = mx / maxAxis
-        let v: f32 = my / maxAxis
-        let u2: f32 = u * u
-        let v2: f32 = v * v
-        let k: f32 = FloatMath.sqrt(FloatMath.sqrt(u2 * u2 + v2 * v2))
-        let grad: f32 = FloatMath.sqrt(u2 * u2 * u2 + v2 * v2 * v2)
-        (maxAxis * k - radius) * (k * k * k) / grad
+        CornerSDF.appleContinuous(px, py, halfWidth, halfHeight, radius)
+    }
+
+    pub fun superellipse(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32, exponent: f32 = 4.0) -> f32 {
+        CornerSDF.superellipse(px, py, halfWidth, halfHeight, radius, exponent: exponent)
     }
 
     pub fun smoothstep(_ edge0: f32, _ edge1: f32, _ x: f32) -> f32 {
@@ -176,7 +165,44 @@ pub linear struct Framebuffer {
         if op == 6 {
             return self.drawGlyphCommand(displayList, index, bounds: bounds, scale: scale)
         }
+        if op == 7 {
+            return self.drawArcCommand(displayList, index, bounds: bounds, scale: scale)
+        }
         self.shadeSignedDistance(displayList, index, bounds: bounds, scale: scale)
+    }
+
+    private fun drawArcCommand(self, _ displayList: DisplayList, _ index: u32, bounds: IntegerRect, scale: f32) -> u64 {
+        let cx: f32 = (displayList.float32Word(index, 1) + displayList.float32Word(index, 3) * 0.5) * scale
+        let cy: f32 = (displayList.float32Word(index, 2) + displayList.float32Word(index, 4) * 0.5) * scale
+        let th: f32 = FloatMath.max(displayList.float32Word(index, 7) * scale, 1.0)
+        let minDim: f32 = FloatMath.min(displayList.float32Word(index, 3), displayList.float32Word(index, 4)) * scale
+        let rad: f32 = FloatMath.max(minDim * 0.5 - th * 0.5, 1.0)
+        let sweep: f32 = FloatMath.clamp(displayList.float32Word(index, 8), lower: 0.0, upper: 1.0) * 6.2831853
+        let c0: u32 = displayList.word(index, 5)
+        let c1: u32 = displayList.word(index, 6)
+        let x1: i32 = bounds.x + bounds.width
+        let y1: i32 = bounds.y + bounds.height
+        var count: u64 = 0
+        var py: i32 = bounds.y
+        for py < y1 limit 16_384 {
+            let dy: f32 = (py as f32) + 0.5 - cy
+            var px: i32 = bounds.x
+            for px < x1 limit 16_384 {
+                let dx: f32 = (px as f32) + 0.5 - cx
+                let dist: f32 = FloatMath.abs(FloatMath.sqrt(dx * dx + dy * dy) - rad) - th * 0.5
+                let cov: f32 = FloatMath.clamp(0.5 - dist, lower: 0.0, upper: 1.0)
+                if cov > 0.001 {
+                    let ang: f32 = FloatMath.atan2(dx, 0.0 - dy)
+                    let normAng: f32 = ang < 0.0 ? (ang + 6.2831853) : ang
+                    let col: u32 = (sweep > 0.001 && normAng <= sweep) ? c0 : c1
+                    self.set(px as u32, py as u32, SignedDistance.blend(col, cov, self.get(px as u32, py as u32)))
+                    count = count +% 1
+                }
+                px = px +% 1
+            }
+            py = py +% 1
+        }
+        count
     }
 
     /// SOTA scanline-hoisted + fast-interior SDF rasterizer:
@@ -193,10 +219,13 @@ pub linear struct Framebuffer {
         let c1: u32 = displayList.word(index, 6)
         let radius: f32 = displayList.float32Word(index, 7) * scale
         let param: f32 = displayList.float32Word(index, 8) * scale
+        let cornerMode: u32 = displayList.word(index, 13)
+        let cornerExp: f32 = displayList.float32Word(index, 15)
         let halfW: f32 = w * 0.5
         let halfH: f32 = h * 0.5
-        let innerHW: f32 = FloatMath.max(halfW - radius - 1.0, 0.0)
-        let innerHH: f32 = FloatMath.max(halfH - radius - 1.0, 0.0)
+        let safeInset: f32 = radius * (cornerMode == 0 ? 1.53 : 1.0)
+        let innerHW: f32 = FloatMath.max(halfW - safeInset - 1.0, 0.0)
+        let innerHH: f32 = FloatMath.max(halfH - safeInset - 1.0, 0.0)
         let solidFill: bool = op == 1 || op == 2 || op == 5
         let x1: i32 = bounds.x + bounds.width
         let y1: i32 = bounds.y + bounds.height
@@ -219,9 +248,7 @@ pub linear struct Framebuffer {
                         self.set(px as u32, py as u32, SignedDistance.blend(rowCol, 1.0, self.get(px as u32, py as u32)))
                     }
                 } else {
-                    let dist: f32 = op == 2
-                    ? SignedDistance.squircle(fx, fy, halfW, halfH, radius)
-                    : SignedDistance.roundedBox(fx, fy, halfW, halfH, radius)
+                    let dist: f32 = CornerSDF.evaluate(fx, fy, halfW, halfH, radius, mode: cornerMode, exponent: cornerExp)
                     let dst: u32 = self.get(px as u32, py as u32)
                     self.set(px as u32, py as u32, SignedDistance.blend(rowCol, SignedDistance.coverage(op, dist, param), dst))
                 }

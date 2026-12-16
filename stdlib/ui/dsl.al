@@ -175,6 +175,28 @@ pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, disabled: bool = fal
     View(index: idx, generation: gen)
 }
 
+/// Analytical GPU circular progress arc primitive (`CircularArc(0.75, thickness: 8.0)`).
+pub fun CircularArc(
+    _ fraction: f32,
+    thickness: f32 = 8.0,
+    activeColor: u32 = 0x0A84_FFFF,
+    trackColor: u32 = 0x2E34_48FF
+) -> View {
+    let header: u64 = UISceneStore.activeHeader()
+    if header == 0 { return View(index: 0xFFFF_FFFF, generation: 0) }
+    let idx: u32 = UISceneStore.pushNode(header, kind: UINodeKind.gauge())
+    let gen: u32 = UIDSLInternal.currentGen(header)
+    if idx != 0xFFFF_FFFF {
+        let f: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
+        let t: f32 = FloatMath.clamp(FloatMath.sanitize(thickness, fallback: 8.0), lower: 1.0, upper: 64.0)
+        UISceneStore.storeF32(header, idx, UIColumn.spacing(), f)
+        UISceneStore.storeF32(header, idx, UIColumn.borderWidth(), t)
+        UISceneStore.storeU32(header, idx, UIColumn.foregroundColor(), activeColor)
+        UISceneStore.storeU32(header, idx, UIColumn.backgroundColor(), trackColor)
+    }
+    View(index: idx, generation: gen)
+}
+
 /// Flexible empty spacer expanding along its parent stack's main axis (`Spacer()`).
 pub fun Spacer(minLength: f32 = 0.0) -> View {
     let header: u64 = UISceneStore.activeHeader()
