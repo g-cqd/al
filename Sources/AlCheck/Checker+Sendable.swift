@@ -91,8 +91,15 @@ extension Checker {
         return found
     }
 
-    /// A type that says `: Sendable` promises it: the promise is checked against what the type is made of.
-    static func checkDeclaredSendable(_ module: ModuleFile, tables: ModuleTables) -> [CheckDiagnostic] {
+    /// A type that says `: Sendable` promises it: the promise is checked against what the type holds. For a
+    /// generic type that is every instantiation in the module, and the fields that do not depend on its
+    /// parameters. `unsafe Sendable` asserts it instead, which makes no sense for a value that has one owner
+    /// or that borrows a stack frame.
+    static func checkDeclaredSendable(
+        _ module: ModuleFile,
+        tables: ModuleTables,
+        conformances: [String: [TypeExpr]]
+    ) -> [CheckDiagnostic] {
         let facts = SendableFacts(
             linearTypes: tables.linearTypes,
             actorTypes: tables.actorTypes,
@@ -100,18 +107,61 @@ extension Checker {
             enumLayouts: tables.enumLayouts,
             unsafeSendable: tables.unsafeSendable
         )
+        let promise = TypeExpr.named(name: "Sendable", args: [])
+        let assertion = TypeExpr.named(name: unsafeSendableConformance, args: [])
         let start = min(module.localDeclStartIndex, module.declarations.count)
         var found: [CheckDiagnostic] = []
-        for case .structDecl(let decl) in module.declarations[start...]
-        where decl.conformances.contains(.named(name: "Sendable", args: [])) && decl.genericParams.isEmpty {
-            let type: AlType = decl.isLinear ? .linear(decl.name) : .structType(decl.name)
+        func report(_ name: String, _ message: String) {
+            found.append(CheckDiagnostic(message: message, functionName: name))
+        }
+        func checkPromise(_ name: String, _ type: AlType) {
             if let why = whyNotSendable(type, facts, visiting: []) {
-                found.append(
-                    CheckDiagnostic(
-                        message: "'\(decl.name)' is declared 'Sendable' but is not: \(why)",
-                        functionName: decl.name
-                    )
-                )
+                report(name, "'\(name)' is declared 'Sendable' but is not: \(why)")
+            }
+        }
+        for decl in module.declarations[start...] {
+            switch decl {
+                case .structDecl(let d):
+                    if d.conformances.contains(assertion), d.isLinear || d.isLocal {
+                        let kind =
+                            d.isLinear ? "linear: it has one owner" : "a 'local struct': it borrows a stack frame"
+                        report(d.name, "'\(d.name)' cannot be 'unsafe Sendable': it is \(kind)")
+                    }
+                    guard d.conformances.contains(promise) else { continue }
+                    if d.genericParams.isEmpty {
+                        checkPromise(d.name, d.isLinear ? .linear(d.name) : .structType(d.name))
+                        continue
+                    }
+                    let parameters = Set(d.genericParams.map(\.name))
+                    for field in d.fields {
+                        guard case .named(let typeName, _) = field.type, !parameters.contains(typeName) else {
+                            continue
+                        }
+                        let fieldType: AlType? =
+                            if tables.structLayouts[typeName] != nil {
+                                tables.linearTypes.contains(typeName) ? .linear(typeName) : .structType(typeName)
+                            } else if tables.enumLayouts[typeName] != nil {
+                                .enumType(typeName)
+                            } else if typeName == "Span" {
+                                .span(.u8)
+                            } else {
+                                nil
+                            }
+                        if let fieldType, let why = whyNotSendable(fieldType, facts, visiting: []) {
+                            report(
+                                d.name,
+                                "'\(d.name)' is declared 'Sendable' but field '\(field.name)' is not: \(why)"
+                            )
+                        }
+                    }
+                    for instance in tables.structLayouts.keys.sorted() where instance.hasPrefix(d.name + "__") {
+                        checkPromise(instance, .structType(instance))
+                    }
+                // `enum E: Sendable` is read by the parser as a raw type, which `Sendable` is not.
+                case .enumDecl(let d) where d.rawType == promise || conformances[d.name]?.contains(promise) == true:
+                    checkPromise(d.name, .enumType(d.name))
+                default:
+                    break
             }
         }
         return found
@@ -135,12 +185,20 @@ extension Checker {
         ctx: inout FunctionContext,
         _ check: (inout FunctionContext) -> T
     ) -> T {
-        let saved = (ctx.childLoans.candidates, ctx.childLoans.borrowed)
-        ctx.childLoans.candidates = outerNonSendableBindings(in: ctx)
+        let saved = (ctx.childLoans.candidates, ctx.childLoans.borrowed, ctx.concurrentOuterNonSendable)
+        // Only a linear value can be lent: it has one owner, so nothing else reaches it meanwhile. A value
+        // that can be copied may have been copied, or captured by a closure, before the child started.
+        let scope = ctx
+        let nonSendable = outerNonSendableBindings(in: ctx)
+        ctx.childLoans.candidates = nonSendable.filter { scope.env[$0.key].map(scope.isLinear) == true }
+        ctx.concurrentOuterNonSendable.merge(nonSendable.filter { ctx.childLoans.candidates[$0.key] == nil }) {
+            old,
+            _ in old
+        }
         ctx.childLoans.borrowed = []
         let result = check(&ctx)
         for name in ctx.childLoans.borrowed { ctx.childLoans.lent[name] = (child, ctx.childLoans.blockDepth) }
-        (ctx.childLoans.candidates, ctx.childLoans.borrowed) = saved
+        (ctx.childLoans.candidates, ctx.childLoans.borrowed, ctx.concurrentOuterNonSendable) = saved
         return result
     }
 

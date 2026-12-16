@@ -17,6 +17,7 @@ extension Checker {
             if ctx.fnSigs[spec] != nil { return (nil, spec) }
         }
         if let localTy = ctx.env[name], case .fnType(let pTys, let retTy) = localTy.unwrappedSecret {
+            checkConcurrentCapture(name, ctx: &ctx)
             if args.count != pTys.count {
                 ctx.error("closure '\(name)' expects \(pTys.count) argument(s), got \(args.count)")
             } else {
@@ -359,6 +360,7 @@ extension Checker {
         checkCallIFCAndThrowing(name: name, argTypes: argTypes, anySecretArg: anySecretArg, ctx: &ctx)
         checkArgumentCategories(name: name, args: args, argTypes: argTypes, ctx: &ctx)
         consumeOrRejectLinearReceiver(name: name, callee: callee, args: args, ctx: &ctx)
+        checkFunctionValueArguments(name: name, args: args, ctx: &ctx)
         checkIsolatedCall(name: name, callee: callee, ctx: &ctx)
         return ctx.fnSigs[name]?.returnType ?? .void
     }

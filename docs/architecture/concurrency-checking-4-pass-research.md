@@ -343,6 +343,20 @@ C2, first part, as built (`Sources/AlCheck/Checker+Sendable.swift`):
     no consumption of outer linear values). Arguments and results of calls that cross isolation are not
     checked. `unsafe Sendable` is not yet listed by the audit nor reflected in receipts.
 
+Round 44, fixed in code:
+
+18. **Only a linear value can be lent** to an `async let` child. A value that can be copied may have been
+    copied, or captured by a closure, before the child started; it is not lent, only refused.
+19. **A function value carries what it captured.** The checker records what each local closure captured, and
+    computes, across the whole program, which function-typed parameters are run on other tasks (used in a
+    task body or an `async let`, or handed on to such a parameter). A closure that reaches one, as an
+    argument or through a local, may only have captured immutable `Sendable` values; and a closure that
+    captured a lent value cannot be used until the loan ends. This is the inference of what a `sendable`
+    function type would state; a function value that arrives through a field, a return value or a `native`
+    function is not followed.
+20. **The promise is checked on enums and generic types** (every instantiation, and the fields that do not
+    depend on the parameters). `unsafe Sendable` is refused on a linear type and on a `local struct`.
+
 Code-generation notes from thread-9: LLVM `thread_local` globals cover `threadlocal` on macOS and Linux with
 no custom slot; statics with constant initialisers are plain `internal global` definitions with no static
 constructor; `--sanitize=thread` must link the ThreadSanitizer runtime explicitly, because the direct `ld`

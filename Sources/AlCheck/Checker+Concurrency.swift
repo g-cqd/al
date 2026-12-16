@@ -196,6 +196,7 @@ extension Checker {
     }
 
     static func checkConcurrentCapture(_ name: String, ctx: inout FunctionContext) {
+        checkClosureUse(name, ctx: &ctx)
         if ctx.concurrentOuterMutable.contains(name) {
             ctx.error(
                 "data race: cannot capture mutable outer '\(name)' in concurrent 'TaskGroup'/'async let' (use 'Atomic<T>', 'Mutex<T>', or an 'actor')"

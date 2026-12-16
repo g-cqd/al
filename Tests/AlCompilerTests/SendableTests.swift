@@ -144,4 +144,145 @@ struct SendableTests {
             #expect(found[name]?.contains { $0.contains("is lent to the child task 'r'") } == true, "\(name): \(found)")
         }
     }
+
+    /// Round 44: a promise on an enum or a generic type was not checked, and an assertion made no sense on a
+    /// value with one owner or one that borrows a stack frame.
+    @Test("The promise is checked on enums and generic types; the assertion is refused where it cannot hold")
+    func promisesAndAssertionsOnEveryKindOfType() throws {
+        let found = try messages(
+            """
+            pub enum BadEnum: Sendable {
+                case empty
+                case pointer(RawAddress)
+            }
+            pub enum GoodEnum: Sendable {
+                case a
+                case b(u64)
+            }
+            pub struct BadGeneric<T>: Sendable {
+                pub let address: RawAddress
+                pub let value: T
+            }
+            pub struct GoodGeneric<T>: Sendable {
+                pub let value: T
+            }
+            pub local struct StackBorrow: unsafe Sendable { pub let s: Span<u8> }
+            pub linear struct Owned: unsafe Sendable {
+                pub let id: u64
+                pub fun end(move self) { }
+            }
+            pub fun instantiates() -> u64 {
+                let fine: GoodGeneric<u64> = GoodGeneric<u64>(value: 1)
+                let broken: GoodGeneric<Cell> = GoodGeneric<Cell>(value: Cell(address: RawAddress(bits: 1)))
+                fine.value
+            }
+            """
+        )
+        #expect(found["BadEnum"]?.contains { $0.contains("is declared 'Sendable' but is not") } == true, "\(found)")
+        #expect(found["BadGeneric"]?.contains { $0.contains("field 'address' is not") } == true, "\(found)")
+        #expect(found["StackBorrow"]?.contains { $0.contains("cannot be 'unsafe Sendable'") } == true, "\(found)")
+        #expect(found["Owned"]?.contains { $0.contains("cannot be 'unsafe Sendable'") } == true, "\(found)")
+        #expect(
+            found["GoodGeneric__Cell"]?.contains { $0.contains("is declared 'Sendable' but is not") } == true,
+            "\(found)"
+        )
+        #expect(found["GoodEnum"] == nil && found["GoodGeneric"] == nil && found["GoodGeneric__u64"] == nil, "\(found)")
+    }
+
+    /// Round 44: a closure carries what it captured wherever the function value goes.
+    @Test("A function value that reaches other tasks may only have captured what tasks can share")
+    func functionValuesCarryTheirCaptures() throws {
+        let found = try messages(
+            """
+            pub fun runs(_ f: () -> void) {
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun forwards(_ g: () -> void) { runs(g) }
+            pub fun apply(_ f: () -> void) { f() }
+            pub fun localClosureInGroup(_ c: Cell) {
+                let f: () -> void = { c.add(1) }
+                TaskGroup<u64>.run(workers: 4) { wid in f() }
+            }
+            pub fun throughAHelper(_ c: Cell) {
+                runs({ c.add(1) })
+            }
+            pub fun throughTwoHelpers(_ c: Cell) {
+                let f: () -> void = { c.add(1) }
+                forwards(f)
+            }
+            pub fun mutableThroughAHelper() -> u64 {
+                var total: u64 = 0
+                runs({ total = total +% 1 })
+                total
+            }
+            pub fun sequentialIsFine(_ c: Cell) -> u64 {
+                var total: u64 = 0
+                apply({ total = total +% 1 })
+                apply({ c.add(1) })
+                total
+            }
+            pub fun shareableIsFine(_ g: Guarded) {
+                let p: Point = Point(x: 1, y: 2)
+                runs({ g.add(p.x) })
+            }
+            """
+        )
+        #expect(
+            found["localClosureInGroup"]?.contains { $0.contains("'f' is used by concurrent tasks and captured 'c'") }
+                == true
+        )
+        #expect(
+            found["throughAHelper"]?
+                .contains { $0.contains("argument 1 of 'runs' runs on other tasks and captures 'c'") } == true
+        )
+        #expect(
+            found["throughTwoHelpers"]?.contains { $0.contains("argument 1 of 'forwards' runs on other tasks") } == true
+        )
+        #expect(
+            found["mutableThroughAHelper"]?.contains { $0.contains("captures mutable 'total'") } == true,
+            "\(found)"
+        )
+        #expect(found["sequentialIsFine"] == nil && found["shareableIsFine"] == nil, "\(found)")
+        #expect(found["runs"] == nil && found["forwards"] == nil, "\(found)")
+    }
+
+    /// Round 44: a value that can be copied may have been copied, or captured, before the child started.
+    @Test("Only a linear value can be lent to a child task, and a closure that captured it is lent with it")
+    func onlyLinearValuesAreLent() throws {
+        let found = try messages(
+            """
+            pub async fun worker(_ c: Cell) -> u64 { 0 }
+            pub async fun copiedBeforeLending(_ c: Cell) -> u64 {
+                let copy: Cell = c
+                async let w: u64 = worker(c)
+                copy.add(1)
+                await w
+            }
+            pub async fun capturedBeforeLending() -> u64 {
+                let b: Buffer = Buffer(id: 1)
+                let f: () -> u64 = { b.poke() }
+                async let r: u64 = peek(b)
+                let early: u64 = f()
+                let v: u64 = await r
+                b.free()
+                v +% early
+            }
+            pub async fun capturedThenAwaited() -> u64 {
+                let b: Buffer = Buffer(id: 1)
+                let f: () -> u64 = { b.poke() }
+                async let r: u64 = peek(b)
+                let v: u64 = await r
+                let late: u64 = f()
+                b.free()
+                v +% late
+            }
+            """
+        )
+        #expect(found["copiedBeforeLending"]?.contains { $0.contains("its type is not Sendable") } == true, "\(found)")
+        #expect(
+            found["capturedBeforeLending"]?
+                .contains { $0.contains("'f' captured 'b', which is lent to the child task 'r'") } == true
+        )
+        #expect(found["capturedThenAwaited"] == nil, "\(found)")
+    }
 }

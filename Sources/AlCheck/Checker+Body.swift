@@ -215,6 +215,7 @@ extension Checker {
             ctx.concurrentOuterMutable = prevConcurrent
         }
         let declared = declaredOpt ?? inferred
+        recordClosureBinding(name, type: declared, value: val, ctx: &ctx)
         if tyExpr != nil {
             checkLiteralFits(val, as: declared, what: "binding '\(name)'", ctx: &ctx)
             if case .span(let elem) = declared.unwrappedSecret, case .arrayLit(let elems) = val,

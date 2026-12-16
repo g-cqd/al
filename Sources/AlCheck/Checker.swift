@@ -76,6 +76,10 @@ public enum Checker {
         var movingOut: Bool = false
         /// Loans of values that are not `Sendable` to child tasks (see `Checker+Sendable`).
         var childLoans = ChildLoans()
+        /// What each local bound to a closure captured, and which function parameters of each function are run
+        /// on other tasks (see `Checker+FunctionValues`).
+        var closureCaptures: [String: Set<String>] = [:]
+        var concurrentParameters: [String: Set<Int>] = [:]
         /// Linear parameters the function only borrows, and whether it takes `move self`.
         var borrowedLinearParams: Set<String> = []
         var ownsSelf: Bool = false
@@ -265,7 +269,7 @@ public enum Checker {
         let (typeInvariants, invariantFields) = collectTypeInvariants(module: module, specialized: specializedStructs)
         let tables = buildModuleTables(from: meta, invariants: typeInvariants, invariantFields: invariantFields)
         checkTypeInvariants(module: module, specialized: specializedStructs, tables: tables, into: &meta.diagnostics)
-        meta.diagnostics += checkDeclaredSendable(module, tables: tables)
+        meta.diagnostics += checkDeclaredSendable(module, tables: tables, conformances: meta.typeConformances)
         let desugaredModule = desugarAndSynthesizeAutoRelease(
             module: module,
             specializedStructs: &specializedStructs,
@@ -333,6 +337,7 @@ extension Checker {
         var unguardedCallEdges: [String: Set<String>] = [:]
         var conditions: [String: ConditionValues] = [:]
         let booleans = constantBooleans(checkableFns)
+        let concurrentParameters = concurrentFunctionParameters(checkableFns)
         for item in checkableFns where !item.fn.isNative {
             var ctx = makeContext(
                 fn: item.fn,
@@ -342,6 +347,7 @@ extension Checker {
                 tables: tables
             )
             ctx.constantBooleans = booleans
+            ctx.concurrentParameters = concurrentParameters
             if isLocalFunction(item.qualified, localNames: visibility.localNames) {
                 ctx.foreignHiddenFields = visibility.hiddenFields
                 ctx.foreignPrivateFunctions = visibility.privateFunctions
