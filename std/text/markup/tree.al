@@ -88,14 +88,14 @@ pub linear struct MarkupTree {
     pub fun build(from doc: MarkupDocument, isHTML: bool = true) -> MarkupTree {
         let req: u64 = (doc.slotCount() as u64) +% 16
         let cap: u64 = req < 32 ? 32 : (req > 1_048_576 ? 1_048_576 : req)
-        let nodes: u64 = UnsafeRawBuffer.alloc(bytes: cap *% 32)
-        let meta: u64 = UnsafeRawBuffer.alloc(bytes: 16)
+        let nodes: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: cap *% 32) }
+        let meta: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
         if nodes == 0 || meta == 0 {
-            if nodes != 0 { UnsafeRawBuffer.free(nodes) }
-            if meta != 0 { UnsafeRawBuffer.free(meta) }
+            if nodes != 0 { unsafe { UnsafeRawBuffer.free(nodes) } }
+            if meta != 0 { unsafe { UnsafeRawBuffer.free(meta) } }
             return MarkupTree(nodes: 0, meta: 0, cap: 0)
         }
-        UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
+        unsafe { UnsafeRawBuffer.store<u64>(meta, at: 0, 0) }
         let tree: MarkupTree = MarkupTree(nodes: nodes, meta: meta, cap: cap)
         let _root: u32 = tree.allocNode(
             kind: MarkupNodeKind.document, ns: MarkupNamespace.html, depth: 0, tokenSlot: 0
@@ -106,8 +106,8 @@ pub linear struct MarkupTree {
 
     /// Releases the arena buffers cleanly.
     pub fun release(move self) {
-        if self.nodes != 0 { UnsafeRawBuffer.free(self.nodes) }
-        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
+        if self.nodes != 0 { unsafe { UnsafeRawBuffer.free(self.nodes) } }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Returns `true` when the tree arena was allocated successfully.
@@ -115,7 +115,7 @@ pub linear struct MarkupTree {
 
     /// Total number of nodes allocated in the arena (including root `0`).
     pub fun nodeCount(self) -> u32 {
-        self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 0) as u32)
+        self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32)
     }
 
     /// Root document node index (`0`).
@@ -123,12 +123,12 @@ pub linear struct MarkupTree {
 
     private fun loadWord(self, _ node: u32, field: u64) -> u32 {
         if self.nodes == 0 || (node as u64) >= (self.nodeCount() as u64) { return MarkupNodeID.none }
-        UnsafeRawBuffer.load<u32>(self.nodes, at: (node as u64) *% 8 +% field)
+        unsafe { UnsafeRawBuffer.load<u32>(self.nodes, at: (node as u64) *% 8 +% field) }
     }
 
     private fun storeWord(self, _ node: u32, field: u64, _ val: u32) {
         if self.nodes == 0 || (node as u64) >= self.cap { return }
-        UnsafeRawBuffer.store<u32>(self.nodes, at: (node as u64) *% 8 +% field, val)
+        unsafe { UnsafeRawBuffer.store<u32>(self.nodes, at: (node as u64) *% 8 +% field, val) }
     }
 
     /// Returns the `MarkupNodeKind` of `node` (`0` if out of bounds).
@@ -210,9 +210,9 @@ pub linear struct MarkupTree {
 
     private fun allocNode(self, kind: u8, ns: u8, depth: u32, tokenSlot: u32) -> u32 {
         if self.meta == 0 || self.nodes == 0 { return MarkupNodeID.none }
-        let idx: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+        let idx: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
         if idx >= self.cap { return MarkupNodeID.none }
-        UnsafeRawBuffer.store<u64>(self.meta, at: 0, idx +% 1)
+        unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, idx +% 1) }
         let n: u32 = idx as u32
         let packed: u32 = (kind as u32) | ((ns as u32) << 8) | ((depth & 0xFFFF) << 16)
         self.storeWord(n, field: 0, packed)

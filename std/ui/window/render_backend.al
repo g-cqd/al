@@ -113,7 +113,7 @@ pub linear struct RenderSurface {
             styleMask: styleMask, transparentTitlebar: transparentTitlebar
         )
         let bd: WindowBackdropHost = WindowBackdropHost()
-        if gw.isValid() { bd.apply(style, nsWindow: gw.rawNSWindow(), contentLayer: gw.rawMetalLayer()) }
+        if gw.isValid() { unsafe { bd.apply(style, nsWindow: unsafe { gw.rawNSWindow() }, contentLayer: unsafe { gw.rawMetalLayer() }) } }
         RenderSurface(backend: resolved, gpuWindow: gw, cpuWindow: CPUWindow.invalidHandle(), backdrop: bd)
     }
 
@@ -152,7 +152,7 @@ pub linear struct RenderSurface {
         if self.backend == RenderBackend.cpuSoftware {
             self.cpuWindow.setWindowStyle(style)
         } else if self.gpuWindow.isValid() {
-            self.backdrop.apply(style, nsWindow: self.gpuWindow.rawNSWindow(), contentLayer: self.gpuWindow.rawMetalLayer())
+            unsafe { self.backdrop.apply(style, nsWindow: unsafe { self.gpuWindow.rawNSWindow() }, contentLayer: unsafe { self.gpuWindow.rawMetalLayer() }) }
         }
     }
 

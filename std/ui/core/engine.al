@@ -279,22 +279,22 @@ pub struct UISceneLayout: Sendable {
 
     /// Runs the complete bounded iterative layout pass (`O(N)` bottom-up measure + top-down place, clip & concentric).
     pub fun layout(_ scene: UIScene, size: Size) -> u32 {
-        let header: u64 = scene.headerAddress()
+        let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
         if header == 0 || count == 0 { return 0 }
         let rw: f32 = UISceneLayout.clampExtent(size.width)
         let rh: f32 = UISceneLayout.clampExtent(size.height)
-        for rev in 0..count { UISceneLayout.measureNode(header, (count - 1 - rev) as u32) }
-        UISceneStore.storeF32(header, 0, UIColumn.frameX, 0.0)
-        UISceneStore.storeF32(header, 0, UIColumn.frameY, 0.0)
-        UISceneStore.storeF32(header, 0, UIColumn.frameWidth, rw)
-        UISceneStore.storeF32(header, 0, UIColumn.frameHeight, rh)
+        for rev in 0..count { unsafe { UISceneLayout.measureNode(header, (count - 1 - rev) as u32) } }
+        unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameX, 0.0) }
+        unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameY, 0.0) }
+        unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameWidth, rw) }
+        unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameHeight, rh) }
         for idx in 0..count {
             let i: u32 = idx as u32
-            UISceneLayout.computeNodeClip(header, i, rootW: rw, rootH: rh)
-            if !UISceneLayout.isHidden(header, i) { UIScenePlacer.dispatch(header, i) }
+            unsafe { UISceneLayout.computeNodeClip(header, i, rootW: rw, rootH: rh) }
+            if !unsafe { UISceneLayout.isHidden(header, i) } { unsafe { UIScenePlacer.dispatch(header, i) } }
         }
-        ConcentricField.propagateScene(header, count: count, rootW: rw, rootH: rh)
+        unsafe { ConcentricField.propagateScene(header, count: count, rootW: rw, rootH: rh) }
         count as u32
     }
 }

@@ -41,7 +41,7 @@ pub linear struct DecodedSecret {
         if count == 0 || count > 65_536 { return DecodedSecret(buffer: 0, byteLength: 0) }
         var plain = Span<u8>(capacity: count)
         ObfuscatedString.decodeLayer(encoded, mut plain, key: key)
-        let ptr: u64 = DecodedSecret.copyAndWipeSpan(mut plain, count: count)
+        let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(mut plain, count: count) }
         DecodedSecret(buffer: ptr, byteLength: ptr == 0 ? 0 : (count as u32))
     }
 
@@ -51,7 +51,7 @@ pub linear struct DecodedSecret {
         if count == 0 || count > 65_536 { return DecodedSecret(buffer: 0, byteLength: 0) }
         var plain = Span<u8>(capacity: count)
         ObfuscatedString.decodeLayered(encoded, mut plain, key1: key1, key2: key2)
-        let ptr: u64 = DecodedSecret.copyAndWipeSpan(mut plain, count: count)
+        let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(mut plain, count: count) }
         DecodedSecret(buffer: ptr, byteLength: ptr == 0 ? 0 : (count as u32))
     }
 
@@ -75,7 +75,7 @@ pub linear struct DecodedSecret {
     /// Returns the decoded byte at `index` (`0` if out of bounds).
     pub fun byteAt(self, _ index: u32) -> u8 {
         if self.buffer == 0 || index >= self.byteLength { return 0 }
-        UnsafeRawBuffer.load<u8>(self.buffer, at: index as u64)
+        unsafe { UnsafeRawBuffer.load<u8>(self.buffer, at: index as u64) }
     }
 
     /// Raw NUL-terminated C-string address for FFI / ObjC runtime lookup (`effects unsafe`).
@@ -88,10 +88,10 @@ pub linear struct DecodedSecret {
             var i: u64 = 0
             for i < total limit 65_537 {
                 let zeroWord: u32 = ConstantTime.barrier(0 as u32)
-                UnsafeRawBuffer.store<u8>(self.buffer, at: i, (zeroWord & 255) as u8)
+                unsafe { UnsafeRawBuffer.store<u8>(self.buffer, at: i, (zeroWord & 255) as u8) }
                 i += 1
             }
-            UnsafeRawBuffer.free(self.buffer)
+            unsafe { UnsafeRawBuffer.free(self.buffer) }
         }
     }
 }

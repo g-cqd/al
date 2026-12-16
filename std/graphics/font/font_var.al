@@ -46,36 +46,36 @@ pub struct VariationAxis: Sendable {
 pub struct FontVariation: Sendable {
     /// Returns the number of `fvar` variation axes (`0` for static fonts, capped at `16`).
     pub fun axisCount(_ face: FontFace) -> u32 {
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
-        let fvar: u64 = FontTables.optional(buf, len, tag: 0x6676_6172)
+        let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
         if fvar == 0 { return 0 }
         let off: u64 = fvar >> 32
         if !ItemVarStore.inRange(off, 16, len) { return 0 }
-        let cnt: u32 = BigEndian.readU16(buf, len, off +% 8)
+        let cnt: u32 = unsafe { BigEndian.readU16(buf, len, off +% 8) }
         cnt <= 16 ? cnt : 16
     }
 
     /// Reads `fvar` variation axis `index` (zeroed sentinel if out of bounds).
     pub fun axis(_ face: FontFace, index: u32) -> VariationAxis {
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
-        let fvar: u64 = FontTables.optional(buf, len, tag: 0x6676_6172)
+        let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
         let empty: VariationAxis = VariationAxis(tag: 0, minValue: 0.0, defaultValue: 0.0, maxValue: 0.0)
         if fvar == 0 { return empty }
         let off: u64 = fvar >> 32
         if !ItemVarStore.inRange(off, 16, len) { return empty }
-        let axesOff: u64 = off +% (BigEndian.readU16(buf, len, off +% 4) as u64)
-        let cnt: u32 = BigEndian.readU16(buf, len, off +% 8)
-        let sz: u64 = BigEndian.readU16(buf, len, off +% 10) as u64
+        let axesOff: u64 = off +% (unsafe { BigEndian.readU16(buf, len, off +% 4) } as u64)
+        let cnt: u32 = unsafe { BigEndian.readU16(buf, len, off +% 8) }
+        let sz: u64 = unsafe { BigEndian.readU16(buf, len, off +% 10) } as u64
         if index >= cnt || sz < 20 { return empty }
         let rec: u64 = axesOff +% (index as u64) *% sz
         if !ItemVarStore.inRange(rec, 16, len) { return empty }
         VariationAxis(
-            tag: BigEndian.readU32(buf, len, rec),
-            minValue: ItemVarStore.readFixed1616(buf, len, rec +% 4),
-            defaultValue: ItemVarStore.readFixed1616(buf, len, rec +% 8),
-            maxValue: ItemVarStore.readFixed1616(buf, len, rec +% 12)
+            tag: unsafe { BigEndian.readU32(buf, len, rec) },
+            minValue: unsafe { ItemVarStore.readFixed1616(buf, len, rec +% 4) },
+            defaultValue: unsafe { ItemVarStore.readFixed1616(buf, len, rec +% 8) },
+            maxValue: unsafe { ItemVarStore.readFixed1616(buf, len, rec +% 12) }
         )
     }
 
@@ -142,52 +142,52 @@ pub struct FontVariation: Sendable {
         } else if v > ax.defaultValue && ax.maxValue > ax.defaultValue {
             norm = (v - ax.defaultValue) / (ax.maxValue - ax.defaultValue)
         }
-        let mapped: f32 = FontVariation.applyAvar(face.rawBuffer(), face.length, axisIndex: axisIndex, normalized: norm)
+        let mapped: f32 = unsafe { FontVariation.applyAvar(face.rawBuffer(), face.length, axisIndex: axisIndex, normalized: norm) }
         FloatMath.clamp(mapped, lower: -1.0, upper: 1.0)
     }
 
     /// Evaluates the `HVAR` horizontal advance-width delta in font design units for `glyphID` at `coords`.
     pub fun advanceDelta(_ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32) -> f32 {
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
-        let hvar: u64 = FontTables.optional(buf, len, tag: 0x4856_4152)
+        let hvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x4856_4152) }
         if hvar == 0 { return 0.0 }
         let off: u64 = hvar >> 32
         if !ItemVarStore.inRange(off, 20, len) { return 0.0 }
-        let ivsRel: u64 = BigEndian.readU32(buf, len, off +% 4) as u64
-        let advMapRel: u64 = BigEndian.readU32(buf, len, off +% 8) as u64
+        let ivsRel: u64 = unsafe { BigEndian.readU32(buf, len, off +% 4) } as u64
+        let advMapRel: u64 = unsafe { BigEndian.readU32(buf, len, off +% 8) } as u64
         let mapped: u64 = advMapRel != 0
-        ? ItemVarStore.mapDeltaIndex(buf, len, mapOff: off +% advMapRel, glyphID: glyphID)
+        ? unsafe { ItemVarStore.mapDeltaIndex(buf, len, mapOff: off +% advMapRel, glyphID: glyphID) }
         : (glyphID as u64)
-        ItemVarStore.evalDelta(
+        unsafe { ItemVarStore.evalDelta(
             buf, len, ivsOff: off +% ivsRel,
             outerIdx: (mapped >> 32) as u32, innerIdx: (mapped & 0xFFFF_FFFF) as u32,
             coords: coords, coordCount: axisCount
-        )
+        ) }
     }
 
     /// Evaluates an `MVAR` global typographic metric delta (e.g. `VarAxisTag.mvarXHeight`) at `coords`.
     pub fun metricDelta(_ face: FontFace, metricTag: u32, coords: Span<f32>, axisCount: u32) -> f32 {
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
-        let mvar: u64 = FontTables.optional(buf, len, tag: 0x4D56_4152)
+        let mvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x4D56_4152) }
         if mvar == 0 { return 0.0 }
         let off: u64 = mvar >> 32
         if !ItemVarStore.inRange(off, 12, len) { return 0.0 }
-        let recSz: u64 = BigEndian.readU16(buf, len, off +% 6) as u64
-        let recCnt: usize = BigEndian.readU16(buf, len, off +% 8) as usize
-        let ivsRel: u64 = BigEndian.readU16(buf, len, off +% 10) as u64
+        let recSz: u64 = unsafe { BigEndian.readU16(buf, len, off +% 6) } as u64
+        let recCnt: usize = unsafe { BigEndian.readU16(buf, len, off +% 8) } as usize
+        let ivsRel: u64 = unsafe { BigEndian.readU16(buf, len, off +% 10) } as u64
         if recSz < 8 || recCnt == 0 || recCnt > 256 || ivsRel == 0 { return 0.0 }
         for r in 0..recCnt {
             let rOff: u64 = off +% 12 +% (r as u64) *% recSz
             if !BigEndian.fits(rOff, 8, len) { return 0.0 }
-            if BigEndian.readU32(buf, len, rOff) == metricTag {
-                return ItemVarStore.evalDelta(
+            if unsafe { BigEndian.readU32(buf, len, rOff) } == metricTag {
+                return unsafe { ItemVarStore.evalDelta(
                     buf, len, ivsOff: off +% ivsRel,
-                    outerIdx: BigEndian.readU16(buf, len, rOff +% 4),
-                    innerIdx: BigEndian.readU16(buf, len, rOff +% 6),
+                    outerIdx: unsafe { BigEndian.readU16(buf, len, rOff +% 4) },
+                    innerIdx: unsafe { BigEndian.readU16(buf, len, rOff +% 6) },
                     coords: coords, coordCount: axisCount
-                )
+                ) }
             }
         }
         0.0

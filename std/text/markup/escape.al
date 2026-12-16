@@ -14,57 +14,57 @@ pub linear struct MarkupBuffer {
     /// Allocates an empty linear UTF-8 byte sink (`capacity` clamped to `[64, 16_777_216]`).
     pub fun create(capacity: u64 = 1024) -> MarkupBuffer {
         let c: u64 = capacity < 64 ? 64 : (capacity > 16_777_216 ? 16_777_216 : capacity)
-        let data: u64 = UnsafeRawBuffer.alloc(bytes: c)
-        let meta: u64 = UnsafeRawBuffer.alloc(bytes: 16)
+        let data: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: c) }
+        let meta: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 16) }
         if data == 0 || meta == 0 {
-            if data != 0 { UnsafeRawBuffer.free(data) }
-            if meta != 0 { UnsafeRawBuffer.free(meta) }
+            if data != 0 { unsafe { UnsafeRawBuffer.free(data) } }
+            if meta != 0 { unsafe { UnsafeRawBuffer.free(meta) } }
             return MarkupBuffer(data: 0, meta: 0, cap: 0)
         }
-        UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
-        UnsafeRawBuffer.store<u64>(meta, at: 1, 0)
+        unsafe { UnsafeRawBuffer.store<u64>(meta, at: 0, 0) }
+        unsafe { UnsafeRawBuffer.store<u64>(meta, at: 1, 0) }
         MarkupBuffer(data: data, meta: meta, cap: c)
     }
 
     /// Releases the underlying buffer cleanly.
     pub fun release(move self) {
-        if self.data != 0 { UnsafeRawBuffer.free(self.data) }
-        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
+        if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Returns `true` when the underlying allocation succeeded.
     pub fun isValid(self) -> bool { self.data != 0 && self.meta != 0 }
     /// Returns `true` when any write attempted to exceed buffer capacity (enables fail-closed callers).
-    pub fun didOverflow(self) -> bool { self.meta == 0 || UnsafeRawBuffer.load<u64>(self.meta, at: 1) != 0 }
+    pub fun didOverflow(self) -> bool { self.meta == 0 || unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } != 0 }
     /// Number of UTF-8 bytes currently written into this buffer.
-    pub fun byteCount(self) -> u64 { self.meta == 0 ? 0 : UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
+    pub fun byteCount(self) -> u64 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } }
     /// Resets written length to `0` (used to fail closed on truncation).
-    pub fun clear(self) { if self.meta != 0 { UnsafeRawBuffer.store<u64>(self.meta, at: 0, 0) } }
+    pub fun clear(self) { if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, 0) } } }
     /// Raw backing byte address (`effects unsafe`).
     pub fun rawBytes(self) -> u64 spec { effects unsafe } { self.data }
 
     /// Reads byte `index` (`0` if out of bounds).
     pub fun byte(self, at index: u64) -> u8 {
         if self.data == 0 || index >= self.byteCount() { return 0 }
-        UnsafeRawBuffer.load<u8>(self.data, at: index)
+        unsafe { UnsafeRawBuffer.load<u8>(self.data, at: index) }
     }
 
     /// Appends a single byte if capacity permits; sets `didOverflow()` on capacity exhaustion.
     pub fun pushByte(self, _ b: u8) {
         if self.data == 0 || self.meta == 0 { return }
-        let n: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+        let n: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
         if n >= self.cap {
-            UnsafeRawBuffer.store<u64>(self.meta, at: 1, 1)
+            unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 1, 1) }
             return
         }
-        UnsafeRawBuffer.store<u8>(self.data, at: n, b)
-        UnsafeRawBuffer.store<u64>(self.meta, at: 0, n +% 1)
+        unsafe { UnsafeRawBuffer.store<u8>(self.data, at: n, b) }
+        unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, n +% 1) }
     }
 
     /// Appends a static ASCII/UTF-8 string literal.
     pub fun pushStr(self, _ lit: Str) {
         for i in 0..256 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
             if b == 0 { break }
             self.pushByte(b)
         }
@@ -129,7 +129,7 @@ pub linear struct MarkupBuffer {
     pub fun containsLower(self, _ needleLower: Str) -> bool {
         var nLen: u64 = 0
         for i in 0..64 {
-            if UnsafeRawBuffer.stringByte(needleLower, at: i as u64) == 0 { break }
+            if unsafe { UnsafeRawBuffer.stringByte(needleLower, at: i as u64) } == 0 { break }
             nLen = nLen +% 1
         }
         let total: u64 = self.byteCount()
@@ -141,7 +141,7 @@ pub linear struct MarkupBuffer {
             for k in 0..(nLen as usize) {
                 let b: u8 = self.byte(at: (i as u64) +% (k as u64))
                 let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
-                if low != UnsafeRawBuffer.stringByte(needleLower, at: k as u64) {
+                if low != unsafe { UnsafeRawBuffer.stringByte(needleLower, at: k as u64) } {
                     ok = false
                     break
                 }
@@ -199,10 +199,10 @@ pub struct HTMLScriptEscape: Sendable {
     /// ```
     pub fun escapeScript(_ source: Str) -> MarkupBuffer {
         var len: u64 = 0
-        let raw: u64 = HTMLScriptEscape.copyStr(source, mut len)
+        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(source, mut len) }
         if raw == 0 { return MarkupBuffer.create(capacity: 64) }
-        defer { UnsafeRawBuffer.free(raw) }
-        HTMLScriptEscape.escapeScriptBytes(raw, length: len)
+        defer { unsafe { UnsafeRawBuffer.free(raw) } }
+        unsafe { HTMLScriptEscape.escapeScriptBytes(raw, length: len) }
     }
 
     /// SIMD-accelerated `escapeScript` over borrowed raw bytes `ptr[0..length)`.
@@ -244,10 +244,10 @@ pub struct HTMLScriptEscape: Sendable {
     /// ```
     pub fun escapeStyle(_ css: Str) -> MarkupBuffer {
         var len: u64 = 0
-        let raw: u64 = HTMLScriptEscape.copyStr(css, mut len)
+        let raw: u64 = unsafe { HTMLScriptEscape.copyStr(css, mut len) }
         if raw == 0 { return MarkupBuffer.create(capacity: 64) }
-        defer { UnsafeRawBuffer.free(raw) }
-        HTMLScriptEscape.escapeStyleBytes(raw, length: len)
+        defer { unsafe { UnsafeRawBuffer.free(raw) } }
+        unsafe { HTMLScriptEscape.escapeStyleBytes(raw, length: len) }
     }
 
     /// SIMD-accelerated `escapeStyle` over borrowed raw bytes `ptr[0..length)`.

@@ -16,7 +16,7 @@ struct WordSet {
         for k in 0..(slotLen as usize) {
             let b: u8 = doc.rangeByte(slot, at: k as u32)
             let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
-            if low != UnsafeRawBuffer.stringByte(list, at: start +% (k as u64)) { return false }
+            if low != unsafe { UnsafeRawBuffer.stringByte(list, at: start +% (k as u64)) } { return false }
         }
         true
     }
@@ -26,7 +26,7 @@ struct WordSet {
         if slotLen == 0 { return false }
         var i: u64 = 0
         for _ in 0..512 {
-            let b: u8 = UnsafeRawBuffer.stringByte(list, at: i)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(list, at: i) }
             if b == 0 { break }
             if b == 32 {
                 i = i +% 1
@@ -34,7 +34,7 @@ struct WordSet {
             }
             let start: u64 = i
             for _ in 0..32 {
-                let c: u8 = UnsafeRawBuffer.stringByte(list, at: i)
+                let c: u8 = unsafe { UnsafeRawBuffer.stringByte(list, at: i) }
                 if c == 0 || c == 32 { break }
                 i = i +% 1
             }

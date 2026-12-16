@@ -28,15 +28,15 @@ native fun getpid() -> i32
 pub struct AlStyleCLI {
     private fun strLen(_ s: Str) -> usize {
         var n: usize = 0
-        for UnsafeRawBuffer.stringByte(s, at: n as u64) != 0 limit 4096 { n = n +% 1 }
+        for unsafe { UnsafeRawBuffer.stringByte(s, at: n as u64) } != 0 limit 4096 { n = n +% 1 }
         n
     }
 
     private fun strEq(_ a: Str, _ b: Str) -> bool {
         var i: usize = 0
         for i < 4096 limit 4096 {
-            let ba: u8 = UnsafeRawBuffer.stringByte(a, at: i as u64)
-            let bb: u8 = UnsafeRawBuffer.stringByte(b, at: i as u64)
+            let ba: u8 = unsafe { UnsafeRawBuffer.stringByte(a, at: i as u64) }
+            let bb: u8 = unsafe { UnsafeRawBuffer.stringByte(b, at: i as u64) }
             if ba != bb { return false }
             if ba == 0 { return true }
             i = i +% 1
@@ -116,7 +116,7 @@ pub struct AlStyleCLI {
         if pLen +% suffix.count +% 16 >= dst.count { return false }
         var p: usize = 0
         for i in 0..pLen {
-            dst[p] = UnsafeRawBuffer.stringByte(path, at: i as u64)
+            dst[p] = unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) }
             p = p +% 1
         }
         for j in 0..suffix.count {
@@ -350,7 +350,7 @@ pub struct AlStyleCLI {
         let name: Span<u8> = ".al-style.toml"
         let prefixLen: usize = slashPos +% 1
         if prefixLen +% name.count +% 1 >= dst.count { return false }
-        for i in 0..prefixLen { dst[i] = UnsafeRawBuffer.stringByte(filePath, at: i as u64) }
+        for i in 0..prefixLen { dst[i] = unsafe { UnsafeRawBuffer.stringByte(filePath, at: i as u64) } }
         for j in 0..name.count { dst[prefixLen +% j] = name[j] }
         dst[prefixLen +% name.count] = 0
         true
@@ -358,7 +358,7 @@ pub struct AlStyleCLI {
 
     private fun matchPathLit(_ s: Str, len: usize, _ pat: Str) -> bool {
         for i in 0..len {
-            if UnsafeRawBuffer.stringByte(s, at: i as u64) != UnsafeRawBuffer.stringByte(pat, at: i as u64) { return false }
+            if unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) } != unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) } { return false }
         }
         true
     }
@@ -376,7 +376,7 @@ pub struct AlStyleCLI {
         var slashes: Span<usize> = Span<u64>(stack: 32)
         var sCnt: usize = 0
         for i in 0..n {
-            if UnsafeRawBuffer.stringByte(filePath, at: i as u64) == 47 && sCnt < 32 {
+            if unsafe { UnsafeRawBuffer.stringByte(filePath, at: i as u64) } == 47 && sCnt < 32 {
                 slashes[sCnt] = i
                 sCnt = sCnt +% 1
             }
@@ -429,7 +429,7 @@ pub struct AlStyleCLI {
             AlStyleCLI.printUsage()
             return 2
         }
-        let cmd: Str = UnsafeRawBuffer.argvAt(argv, at: 1)
+        let cmd: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: 1) }
         let mode: u32 = AlStyleCLI.parseMode(cmd)
         if mode == 99 {
             AlStyleCLI.printUsage()
@@ -452,7 +452,7 @@ pub struct AlStyleCLI {
         var rc: i32 = 0
         var i: i32 = 2
         for i < argc limit 4096 {
-            let arg: Str = UnsafeRawBuffer.argvAt(argv, at: i as u64)
+            let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
             if AlStyleCLI.strEq(arg, "-i") || AlStyleCLI.strEq(arg, "--in-place") {
                 inPlace = true
                 i = i +% 1
@@ -463,7 +463,7 @@ pub struct AlStyleCLI {
                 cfg[10] = 1
                 i = i +% 1
             } else if AlStyleCLI.strEq(arg, "--config") && i +% 1 < argc {
-                AlStyleCLI.loadConfigIfPresent(UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64), mut cfg, mut inBuf)
+                AlStyleCLI.loadConfigIfPresent(unsafe { UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64) }, mut cfg, mut inBuf)
                 explicitCfg = true
                 i = i +% 2
             } else {

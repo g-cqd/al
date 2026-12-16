@@ -351,7 +351,7 @@ pub struct Argon2: Sendable {
         let workers: u32 = threads < 1 ? 1 : (threads > lanes ? lanes : threads)
         for pass in 0..(passes as usize) {
             for slice in 0..4 {
-                Argon2.fillSlice(mut mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass as u32, slice: slice as u32, workers: workers)
+                unsafe { Argon2.fillSlice(mut mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass as u32, slice: slice as u32, workers: workers) }
             }
         }
         Argon2.finalizeTag(mem, lanes: lanes, laneLength: laneLength, mut tagOut)

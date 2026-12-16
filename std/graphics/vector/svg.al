@@ -248,14 +248,14 @@ pub struct SVGImporter: Sendable {
     /// Compiles an already-parsed `MarkupDocument` (XML/SVG/HTML flat tape) into `dest` (`VectorOutline`).
     pub fun importDocument(_ doc: MarkupDocument, into dest: VectorOutline) -> bool {
         dest.clear()
-        let stackBuf: u64 = UnsafeRawBuffer.alloc(bytes: 128 * 16 * 4)
+        let stackBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 128 * 16 * 4) }
         if stackBuf == 0 { return false }
-        defer { UnsafeRawBuffer.free(stackBuf) }
+        defer { unsafe { UnsafeRawBuffer.free(stackBuf) } }
         let stack: SVGStateStack = SVGStateStack(buf: stackBuf)
-        stack.storeAt(0, SVGGroupState(
+        unsafe { stack.storeAt(0, SVGGroupState(
                 transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
                 strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero, motionGroup: 0
-        ))
+        )) }
         var trueDepth: usize = 0
         let totalSlots: u32 = doc.slotCount()
         var tok: u32 = 0
@@ -265,15 +265,15 @@ pub struct SVGImporter: Sendable {
             if tag == MarkupTag.startElement() {
                 let nameSlot: u64 = doc.elementNameSlot(tok)
                 if doc.rangeEquals(nameSlot, "svg") {
-                    SVGImporter.parseViewBox(doc, tok: tok, into: dest)
+                    unsafe { SVGImporter.parseViewBox(doc, tok: tok, into: dest) }
                 } else if doc.rangeEquals(nameSlot, "g") {
-                    let nextSt: SVGGroupState = SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx))
+                    let nextSt: SVGGroupState = unsafe { SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx)) }
                     trueDepth = trueDepth +% 1
-                    if trueDepth < 128 { stack.storeAt(trueDepth, nextSt) }
+                    if trueDepth < 128 { unsafe { stack.storeAt(trueDepth, nextSt) } }
                 } else {
-                    let local: SVGGroupState = SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx))
+                    let local: SVGGroupState = unsafe { SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx)) }
                     let firstC: u32 = dest.contourCount()
-                    SVGImporter.emitPrimitive(doc, tok: tok, nameSlot: nameSlot, xf: local.transform, into: dest)
+                    unsafe { SVGImporter.emitPrimitive(doc, tok: tok, nameSlot: nameSlot, xf: local.transform, into: dest) }
                     SVGImporter.pushLayerForShape(firstC: firstC, st: local, into: dest)
                 }
             } else if tag == MarkupTag.endElement() {
@@ -312,22 +312,22 @@ suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.mark
         let s4: Str = "<polyline points=\"20,50 80,28\"/></g><circle id=\"dot\" cx=\"50\" cy=\"50\" r=\"8\"/></svg>"
         let sk: u32 = VectorSourceKind.svg
         let out: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 8, sourceKind: sk)
-        let buf: u64 = UnsafeRawBuffer.alloc(bytes: 512)
+        let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 512) }
         defer {
-            UnsafeRawBuffer.free(buf)
+            unsafe { UnsafeRawBuffer.free(buf) }
             out.release()
         }
         var len: u64 = 0
         for partIdx in 0..4 {
             let s: Str = partIdx == 0 ? s1 : (partIdx == 1 ? s2 : (partIdx == 2 ? s3 : s4))
             for i in 0..200 {
-                let b: u8 = UnsafeRawBuffer.stringByte(s, at: i as u64)
+                let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
                 if b == 0 { break }
-                UnsafeRawBuffer.store<u8>(buf, at: len, b)
+                unsafe { UnsafeRawBuffer.store<u8>(buf, at: len, b) }
                 len = len +% 1
             }
         }
-        let ok: bool = SVGImporter.parseBytes(buf, length: len, into: out)
+        let ok: bool = unsafe { SVGImporter.parseBytes(buf, length: len, into: out) }
         let ringIdx: u32 = out.findLayerByHash(VectorHash.str64("ring"))
         let checkIdx: u32 = out.findLayerByHash(VectorHash.str64("check"))
         let dotIdx: u32 = out.findLayerByHash(VectorHash.str64("dot"))

@@ -203,17 +203,17 @@ pub struct ByteScan: Sendable {
 
 suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
     test "Simd16 findByte, findAny4, skipSpaces, findControlOrNonASCII, and SWAR match exact offsets" {
-        let buf: u64 = UnsafeRawBuffer.alloc(bytes: 96)
-        defer { UnsafeRawBuffer.free(buf) }
-        for i in 0..96 { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 65) }
-        for i in 0..20 { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 32) }
-        UnsafeRawBuffer.store<u8>(buf, at: 37, 60)
-        UnsafeRawBuffer.store<u8>(buf, at: 53, 38)
-        UnsafeRawBuffer.store<u8>(buf, at: 79, 0x07)
-        let s0: u64 = ByteScan.skipSpaces(buf, from: 0, to: 96)
-        let f1: u64 = ByteScan.findByte(buf, from: 0, to: 96, needle: 60)
-        let f2: u64 = ByteScan.findAny4(buf, from: 38, to: 96, 38, 13, 10, 9)
-        let f3: u64 = ByteScan.findControlOrNonASCII(buf, from: 0, to: 96)
+        let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 96) }
+        defer { unsafe { UnsafeRawBuffer.free(buf) } }
+        for i in 0..96 { unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 65) } }
+        for i in 0..20 { unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 32) } }
+        unsafe { UnsafeRawBuffer.store<u8>(buf, at: 37, 60) }
+        unsafe { UnsafeRawBuffer.store<u8>(buf, at: 53, 38) }
+        unsafe { UnsafeRawBuffer.store<u8>(buf, at: 79, 0x07) }
+        let s0: u64 = unsafe { ByteScan.skipSpaces(buf, from: 0, to: 96) }
+        let f1: u64 = unsafe { ByteScan.findByte(buf, from: 0, to: 96, needle: 60) }
+        let f2: u64 = unsafe { ByteScan.findAny4(buf, from: 38, to: 96, 38, 13, 10, 9) }
+        let f3: u64 = unsafe { ByteScan.findControlOrNonASCII(buf, from: 0, to: 96) }
         let sw: u64 = SWAR.equals(0x4141_3C41_4141_4141, 0x3C)
         s0 == 20 && f1 == 37 && f2 == 53 && f3 == 79 && SWAR.firstLane(sw) == 5
     }

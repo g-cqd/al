@@ -45,7 +45,7 @@ pub linear struct SymbolRenderer {
         let clamped: u32 = maxTileSize < 32 ? 32 : (maxTileSize > 512 ? 512 : maxTileSize)
         Self(
             scratch: GlyphRasterScratch(maxPoints: 2048, maxEdges: 8192, maxWidth: clamped),
-            tileBuf: allocateZeroed((clamped as u64) * (clamped as u64), stride: 1),
+            tileBuf: unsafe { allocateZeroed((clamped as u64) * (clamped as u64), stride: 1) },
             maxTileSize: clamped
         )
     }
@@ -53,7 +53,7 @@ pub linear struct SymbolRenderer {
     /// Releases the reusable scratch buffers and `R8` coverage tile cleanly.
     pub fun release(move self) {
         self.scratch.release()
-        if self.tileBuf != 0 { UnsafeRawBuffer.free(self.tileBuf) }
+        if self.tileBuf != 0 { unsafe { UnsafeRawBuffer.free(self.tileBuf) } }
     }
 
     /// Returns `true` when the internal coverage tile allocated cleanly.
@@ -175,16 +175,16 @@ pub linear struct SymbolRenderer {
             || layer.renderRole == VectorRenderRole.drawOnCenterline
             || (trimmed && layer.centerlineCount > 0)
         if useStroke {
-            return self.rasterAndCompositeTrimmed(outline, layer, pose: pose, tx: tx, into: fb)
+            return unsafe { self.rasterAndCompositeTrimmed(outline, layer, pose: pose, tx: tx, into: fb) }
         }
-        let edges: u32 = VectorFlattener.flattenLayer(outline, self.scratch, layerIdx: layerIdx, scale: tx.scale, ox: tx.ox, oy: tx.oy)
+        let edges: u32 = unsafe { VectorFlattener.flattenLayer(outline, self.scratch, layerIdx: layerIdx, scale: tx.scale, ox: tx.ox, oy: tx.oy) }
         if edges == 0 { return 0 }
-        self.clearTile(width: tx.tileW, height: tx.tileH)
-        VectorRasterizer.rasterizeR8(
+        unsafe { self.clearTile(width: tx.tileW, height: tx.tileH) }
+        unsafe { VectorRasterizer.rasterizeR8(
             self.scratch, edgeCount: edges, dstPtr: self.tileBuf,
             width: tx.tileW, height: tx.tileH, fillRule: layer.fillRule
-        )
-        self.compositeTile(tileW: tx.tileW, tileH: tx.tileH, dstX: tx.dstX, dstY: tx.dstY, colorRGBA: tx.effColor, into: fb)
+        ) }
+        unsafe { self.compositeTile(tileW: tx.tileW, tileH: tx.tileH, dstX: tx.dstX, dstY: tx.dstY, colorRGBA: tx.effColor, into: fb) }
     }
 
     /// Rasterizes every layer of a static or morphed `VectorOutline` into `fb`.

@@ -128,8 +128,8 @@ pub linear struct TransitionStore {
         // [7] reserved, [8..15] f32: x, y, w, h, radius, curveExp, opacity, pad
         let words: u64 = (cap as u64) * 16
         Self(
-            bank0: allocateZeroed(words, stride: 4),
-            bank1: allocateZeroed(words, stride: 4),
+            bank0: unsafe { allocateZeroed(words, stride: 4) },
+            bank1: unsafe { allocateZeroed(words, stride: 4) },
             capacity: cap,
             mask: cap - 1,
             activeBank: 0,
@@ -142,8 +142,8 @@ pub linear struct TransitionStore {
 
     /// Releases both pre-allocated SoA banks.
     pub fun release(move self) {
-        if self.bank0 != 0 { UnsafeRawBuffer.free(self.bank0) }
-        if self.bank1 != 0 { UnsafeRawBuffer.free(self.bank1) }
+        if self.bank0 != 0 { unsafe { UnsafeRawBuffer.free(self.bank0) } }
+        if self.bank1 != 0 { unsafe { UnsafeRawBuffer.free(self.bank1) } }
     }
 
     private fun currentBuf(self) -> u64 { self.activeBank == 0 ? self.bank0 : self.bank1 }
@@ -162,8 +162,8 @@ pub linear struct TransitionStore {
     pub fun beginFrame(mut self) {
         self.activeBank = self.activeBank == 0 ? 1 : 0
         if self.generation >= 4_000_000_000 {
-            TransitionStore.zeroGenerations(self.bank0, self.capacity)
-            TransitionStore.zeroGenerations(self.bank1, self.capacity)
+            unsafe { TransitionStore.zeroGenerations(self.bank0, self.capacity) }
+            unsafe { TransitionStore.zeroGenerations(self.bank1, self.capacity) }
             self.generation = 1
         } else {
             self.generation = self.generation + 1
@@ -229,9 +229,9 @@ pub linear struct TransitionStore {
         var probe: u32 = 0
         for probe < 16 limit 16 {
             let slot: u32 = (start + probe) & self.mask
-            let gen: u32 = UnsafeRawBuffer.load<u32>(buf, at: ((slot as u64) * 16) + 4)
-            if gen != self.generation || TransitionStore.readId(buf, slot: slot) == snapshot.id {
-                TransitionStore.writeSlot(buf, slot: slot, gen: self.generation, snap: snapshot)
+            let gen: u32 = unsafe { UnsafeRawBuffer.load<u32>(buf, at: ((slot as u64) * 16) + 4) }
+            if gen != self.generation || unsafe { TransitionStore.readId(buf, slot: slot) } == snapshot.id {
+                unsafe { TransitionStore.writeSlot(buf, slot: slot, gen: self.generation, snap: snapshot) }
                 return true
             }
             probe += 1
@@ -258,12 +258,12 @@ pub linear struct TransitionStore {
     /// Looks up the previous frame's snapshot for `id` (`GeometrySnapshot.empty()` if newly inserted).
     pub fun previous(self, id: u64) -> GeometrySnapshot {
         if self.generation <= 1 { return GeometrySnapshot.empty() }
-        TransitionStore.lookupInBank(self.previousBuf(), targetGen: self.generation - 1, id: id, mask: self.mask)
+        unsafe { TransitionStore.lookupInBank(self.previousBuf(), targetGen: self.generation - 1, id: id, mask: self.mask) }
     }
 
     /// Looks up the current frame's snapshot for `id` (used by `matchedGeometry` consumers in the same frame).
     pub fun current(self, id: u64) -> GeometrySnapshot {
-        TransitionStore.lookupInBank(self.currentBuf(), targetGen: self.generation, id: id, mask: self.mask)
+        unsafe { TransitionStore.lookupInBank(self.currentBuf(), targetGen: self.generation, id: id, mask: self.mask) }
     }
 
     /// Convenience lookup for `matchedGeometry(id:in:)` checking current frame first, then previous frame.

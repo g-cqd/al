@@ -150,12 +150,11 @@ extension Checker {
             return
         }
         guard item.isLocal,
-            !module.name.starts(with: ["al", "std"]),
-            !module.name.starts(with: ["al", "bootstrap"]),
-            !module.name.starts(with: ["bootstrap"]),
             !hasUnsafeEffect
         else { return }
-        if module.policy >= .proven, let rawSite = ev.rawSite {
+        // A `test` has no signature to carry `effects unsafe`; an explicit `unsafe { }` block is its trust marker.
+        let isTest = item.name.hasPrefix("test ")
+        if module.policy >= .proven, !isTest, let rawSite = ev.rawSite {
             diagnostics.append(
                 CheckDiagnostic(
                     message:

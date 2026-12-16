@@ -34,8 +34,9 @@ pub linear struct AutoreleaseScope {
     }
 
     /// Canonical `Releasable` alias so `Checker+AutoRelease` automatically pops pools in strict LIFO order.
-    pub fun release(move self) spec { effects unsafe } {
-        self.pop()
+    /// Safe to call: a pool is only ever created by `push()` (`effects unsafe`), and popping it is its pairing.
+    pub fun release(move self) {
+        unsafe { self.pop() }
     }
 
     /// Runs `body` inside a lexically-scoped Objective-C autorelease pool, guaranteeing strict LIFO

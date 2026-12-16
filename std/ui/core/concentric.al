@@ -107,22 +107,22 @@ pub linear struct ConcentricField {
     /// Allocates a reusable L1-resident concentric field (default `64` active rounded surfaces).
     pub init(capacity: u32 = 64) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 256 ? 256 : capacity)
-        Self(data: allocateZeroed((cap as u64) * 12, stride: 4), meta: allocateZeroed(4, stride: 4), capacity: cap)
+        Self(data: unsafe { allocateZeroed((cap as u64) * 12, stride: 4) }, meta: unsafe { allocateZeroed(4, stride: 4) }, capacity: cap)
     }
 
     /// Releases the concentric field buffers cleanly.
     pub fun release(move self) {
-        if self.data != 0 { UnsafeRawBuffer.free(self.data) }
-        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
+        if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Clears all published surfaces in `O(1)` at the start of a frame (zero heap allocations!).
     pub fun reset(self) {
-        if self.meta != 0 { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) } }
     }
 
     /// Number of currently published concentric surfaces across all layers.
-    pub fun count(self) -> u32 { self.meta == 0 ? 0 : UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
+    pub fun count(self) -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
 
     /// Publishes an explicit rounded surface on `layer` into the field; returns its slot index.
     pub fun publish(
@@ -131,19 +131,19 @@ pub linear struct ConcentricField {
         let n: u32 = self.count()
         if self.data == 0 || n >= self.capacity || frame.width <= 0.0 || frame.height <= 0.0 { return 0xFFFF_FFFF }
         let b: u64 = (n as u64) * 12
-        UnsafeRawBuffer.store<f32>(self.data, at: b, frame.x)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 1, frame.y)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 2, frame.width)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 3, frame.height)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 4, radii.topLeft)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 5, radii.topRight)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 6, radii.bottomRight)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 7, radii.bottomLeft)
-        UnsafeRawBuffer.store<u32>(self.data, at: b + 8, layer)
-        UnsafeRawBuffer.store<u32>(self.data, at: b + 9, parentSlot)
-        UnsafeRawBuffer.store<f32>(self.data, at: b + 10, frame.width * frame.height)
-        UnsafeRawBuffer.store<u32>(self.data, at: b + 11, 1)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, n +% 1)
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b, frame.x) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 1, frame.y) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 2, frame.width) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 3, frame.height) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 4, radii.topLeft) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 5, radii.topRight) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 6, radii.bottomRight) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 7, radii.bottomLeft) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: b + 8, layer) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: b + 9, parentSlot) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 10, frame.width * frame.height) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: b + 11, 1) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, n +% 1) }
         n
     }
 
@@ -160,17 +160,17 @@ pub linear struct ConcentricField {
         var bestLayer: u32 = 0
         for i in 0..(n as usize) {
             let b: u64 = (i as u64) * 12
-            let sLayer: u32 = UnsafeRawBuffer.load<u32>(self.data, at: b + 8)
+            let sLayer: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.data, at: b + 8) }
             let isParent: bool = (i as u32) == parentSlot
             if !isParent && sLayer > layer { continue }
             let outer: Rect = Rect(
-                x: UnsafeRawBuffer.load<f32>(self.data, at: b),
-                y: UnsafeRawBuffer.load<f32>(self.data, at: b + 1),
-                width: UnsafeRawBuffer.load<f32>(self.data, at: b + 2),
-                height: UnsafeRawBuffer.load<f32>(self.data, at: b + 3)
+                x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b) },
+                y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 1) },
+                width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 2) },
+                height: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 3) }
             )
             if !isParent && !ConcentricMath.encloses(outer: outer, inner: inner) { continue }
-            let area: f32 = UnsafeRawBuffer.load<f32>(self.data, at: b + 10)
+            let area: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 10) }
             // Prefer tighter spatial enclosure, breaking ties in favor of higher underlying layer
             if bestSlot == 0xFFFF_FFFF || area < bestArea - 1.0 || (FloatMath.abs(area - bestArea) <= 1.0 && sLayer >= bestLayer) {
                 bestSlot = i as u32
@@ -189,14 +189,14 @@ pub linear struct ConcentricField {
         if slot == 0xFFFF_FFFF { return ConcentricRadii.uniform(ConcentricMath.clampForRect(fallback, inner)) }
         let b: u64 = (slot as u64) * 12
         let outer: Rect = Rect(
-            x: UnsafeRawBuffer.load<f32>(self.data, at: b), y: UnsafeRawBuffer.load<f32>(self.data, at: b + 1),
-            width: UnsafeRawBuffer.load<f32>(self.data, at: b + 2), height: UnsafeRawBuffer.load<f32>(self.data, at: b + 3)
+            x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b) }, y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 1) },
+            width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 2) }, height: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 3) }
         )
         let oRadii: ConcentricRadii = ConcentricRadii(
-            topLeft: UnsafeRawBuffer.load<f32>(self.data, at: b + 4),
-            topRight: UnsafeRawBuffer.load<f32>(self.data, at: b + 5),
-            bottomRight: UnsafeRawBuffer.load<f32>(self.data, at: b + 6),
-            bottomLeft: UnsafeRawBuffer.load<f32>(self.data, at: b + 7)
+            topLeft: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 4) },
+            topRight: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 5) },
+            bottomRight: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 6) },
+            bottomLeft: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 7) }
         )
         ConcentricMath.cornerRadii(outer: outer, outerRadii: oRadii, inner: inner, minRadius: minRadius)
     }
@@ -212,12 +212,12 @@ pub linear struct ConcentricField {
         ? ConcentricMath.clampForRect(fallback, inner)
         : ConcentricMath.uniformRadius(
             outer: Rect(
-                x: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12),
-                y: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 1),
-                width: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 2),
-                height: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 3)
+                x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12) },
+                y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 1) },
+                width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 2) },
+                height: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 3) }
             ),
-            outerRadius: UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 4),
+            outerRadius: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: (slot as u64) * 12 + 4) },
             inner: inner,
             minRadius: minRadius
         )

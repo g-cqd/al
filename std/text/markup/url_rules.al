@@ -10,7 +10,7 @@ pub struct URLRules: Sendable {
     private fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
         let cap: usize = count <= 256 ? count : 256
         for i in 0..16 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
             if b == 0 { return true }
             if off > cap || i >= cap -% off { return false }
             let idx: usize = off +% i

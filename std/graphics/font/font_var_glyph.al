@@ -30,12 +30,12 @@ struct GlyphPointWork {
     }
 
     fun freeAll(self) {
-        if self.ends != 0 { UnsafeRawBuffer.free(self.ends) }
-        if self.flags != 0 { UnsafeRawBuffer.free(self.flags) }
-        if self.accY != 0 { UnsafeRawBuffer.free(self.accY) }
-        if self.accX != 0 { UnsafeRawBuffer.free(self.accX) }
-        if self.origY != 0 { UnsafeRawBuffer.free(self.origY) }
-        if self.origX != 0 { UnsafeRawBuffer.free(self.origX) }
+        if self.ends != 0 { unsafe { UnsafeRawBuffer.free(self.ends) } }
+        if self.flags != 0 { unsafe { UnsafeRawBuffer.free(self.flags) } }
+        if self.accY != 0 { unsafe { UnsafeRawBuffer.free(self.accY) } }
+        if self.accX != 0 { unsafe { UnsafeRawBuffer.free(self.accX) } }
+        if self.origY != 0 { unsafe { UnsafeRawBuffer.free(self.origY) } }
+        if self.origX != 0 { unsafe { UnsafeRawBuffer.free(self.origX) } }
     }
 }
 
@@ -279,28 +279,28 @@ pub struct VariableGlyphOutline: Sendable {
         _ face: FontFace, glyphID: u32, coords: Span<f32>, axisCount: u32, into dest: VectorOutline
     ) -> bool {
         dest.clear()
-        let buf: u64 = face.rawBuffer()
+        let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
         let range: u64 = face.glyphByteRange(glyphID)
         let gOff: u64 = range >> 32
         if (range & 0xFFFF_FFFF) < 10 || !GvarKernel.inRange(gOff, 10, len) { return false }
-        let numC: i32 = BigEndian.readI16(buf, len, gOff)
+        let numC: i32 = unsafe { BigEndian.readI16(buf, len, gOff) }
         if numC <= 0 || numC > 256 { return false }
         let work0: GlyphPointWork = GlyphPointWork(
-            origX: allocateZeroed(2048, stride: 4), origY: allocateZeroed(2048, stride: 4),
-            accX: allocateZeroed(2048, stride: 4), accY: allocateZeroed(2048, stride: 4),
-            flags: allocateZeroed(2048, stride: 1), ends: allocateZeroed(256, stride: 2), nPts: 0, numC: numC as u32
+            origX: unsafe { allocateZeroed(2048, stride: 4) }, origY: unsafe { allocateZeroed(2048, stride: 4) },
+            accX: unsafe { allocateZeroed(2048, stride: 4) }, accY: unsafe { allocateZeroed(2048, stride: 4) },
+            flags: unsafe { allocateZeroed(2048, stride: 1) }, ends: unsafe { allocateZeroed(256, stride: 2) }, nPts: 0, numC: numC as u32
         )
         defer { work0.freeAll() }
         if !work0.isAllocated() { return false }
-        let nPts: u32 = GvarExecutor.decodeSimpleGlyf(buf, len, gOff: gOff, numC: numC as u32, work: work0)
+        let nPts: u32 = unsafe { GvarExecutor.decodeSimpleGlyf(buf, len, gOff: gOff, numC: numC as u32, work: work0) }
         if nPts == 0 { return false }
         let work: GlyphPointWork = GlyphPointWork(
             origX: work0.origX, origY: work0.origY, accX: work0.accX, accY: work0.accY,
             flags: work0.flags, ends: work0.ends, nPts: nPts, numC: numC as u32
         )
-        VariableGlyphOutline.applyGvar(face, glyphID: glyphID, work: work, coords: coords, coordCount: axisCount)
-        VariableGlyphOutline.writePointsAndContours(work: work, into: dest)
+        unsafe { VariableGlyphOutline.applyGvar(face, glyphID: glyphID, work: work, coords: coords, coordCount: axisCount) }
+        unsafe { VariableGlyphOutline.writePointsAndContours(work: work, into: dest) }
         let _li: u32 = dest.pushLayer(VectorLayer(
                 idHash: (glyphID as u64) +% 1, firstContour: 0, contourCount: dest.contourCount(),
                 centerlineFirst: 0, centerlineCount: 0, motionGroup: 0, tintRole: VectorTintRole.primary,

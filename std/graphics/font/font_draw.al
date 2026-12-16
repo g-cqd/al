@@ -44,7 +44,7 @@ pub struct FontDraw: Sendable {
         let px: u32 = FontDraw.pxSize(fontSize, scale: scale)
         let invS: f32 = 1.0 / FloatMath.max(scale, 1.0)
         let base: f32 = FontDraw.snap(baselineY, scale: scale)
-        let hdr: u64 = atlas.headerAddress()
+        let hdr: u64 = unsafe { atlas.headerAddress() }
         let lim: usize = count <= bytes.count ? count : bytes.count
         var pos: usize = 0
         var prevCP: u32 = 0
@@ -53,7 +53,7 @@ pub struct FontDraw: Sendable {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 { break }
             if prevCP != 0 {
-                penX = penX + FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot)
+                penX = penX + unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
             }
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
             if (penX - x) + g.advance * invS > maxWidth { break }
@@ -82,7 +82,7 @@ pub struct FontDraw: Sendable {
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0
         for i in 0..256 {
-            let b: u8 = UnsafeRawBuffer.stringByte(text, at: i as u64)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
             if b == 0 { break }
             buf[i] = b
             n = i + 1

@@ -161,12 +161,12 @@ pub struct PureCache {
 
     private fun absorbDomainPrefix(_ path: Str, mut h: Span<u32>, mut tail: Span<u8>, mut st: Span<u64>, _ k: Span<u32>, mut w: Span<u32>) {
         let dom: Str = "al-pure-obj-v1"
-        for i in 0..14 { PureCache.absorbByte(UnsafeRawBuffer.stringByte(dom, at: i as u64), mut h, mut tail, mut st, k, mut w) }
+        for i in 0..14 { PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(dom, at: i as u64) }, mut h, mut tail, mut st, k, mut w) }
         PureCache.absorbByte(0, mut h, mut tail, mut st, k, mut w)
         let n: usize = PureFS.strLength(path)
         var base: usize = 0
-        for i in 0..n { if UnsafeRawBuffer.stringByte(path, at: i as u64) == 47 { base = i +% 1 } }
-        for i in base..n { PureCache.absorbByte(UnsafeRawBuffer.stringByte(path, at: i as u64), mut h, mut tail, mut st, k, mut w) }
+        for i in 0..n { if unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) } == 47 { base = i +% 1 } }
+        for i in base..n { PureCache.absorbByte(unsafe { UnsafeRawBuffer.stringByte(path, at: i as u64) }, mut h, mut tail, mut st, k, mut w) }
         PureCache.absorbByte(0, mut h, mut tail, mut st, k, mut w)
     }
 
@@ -263,7 +263,7 @@ pub struct PureCache {
         var p: usize = 0
         for i in 0..n {
             if p +% 10 < outPath.count {
-                outPath[p] = UnsafeRawBuffer.stringByte(objPath, at: i as u64)
+                outPath[p] = unsafe { UnsafeRawBuffer.stringByte(objPath, at: i as u64) }
                 p = p +% 1
             }
         }

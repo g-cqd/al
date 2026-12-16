@@ -44,28 +44,28 @@ pub linear struct Framebuffer {
     pub init(width: u32, height: u32) {
         let safeW: u32 = width > 0 && width <= 16_384 ? width : 1
         let safeH: u32 = height > 0 && height <= 16_384 ? height : 1
-        Self(pixels: allocateZeroed((safeW as u64) * (safeH as u64), stride: 4), width: safeW, height: safeH)
+        Self(pixels: unsafe { allocateZeroed((safeW as u64) * (safeH as u64), stride: 4) }, width: safeW, height: safeH)
     }
     /// Releases the underlying RGBA8 pixel buffer cleanly.
-    pub fun release(move self) { if self.pixels != 0 { UnsafeRawBuffer.free(self.pixels) } }
+    pub fun release(move self) { if self.pixels != 0 { unsafe { UnsafeRawBuffer.free(self.pixels) } } }
     /// Returns the raw backing pixel buffer address.
     pub fun rawPixels(self) -> u64 { self.pixels }
     /// Returns the total pixel count (`width * height`).
     pub fun pixelCount(self) -> u64 { (self.width as u64) *% (self.height as u64) }
     /// Fills every pixel in the framebuffer with packed RGBA8 color `rgba`.
-    pub fun clear(self, _ rgba: u32) { for index in 0..self.pixelCount() { UnsafeRawBuffer.store<u32>(self.pixels, at: index, rgba) } }
+    pub fun clear(self, _ rgba: u32) { for index in 0..self.pixelCount() { unsafe { UnsafeRawBuffer.store<u32>(self.pixels, at: index, rgba) } } }
     /// Reads the packed RGBA8 pixel at `(x, y)` (`0` if out of bounds).
     pub fun get(self, _ x: u32, _ y: u32) -> u32 {
-        x < self.width && y < self.height ? UnsafeRawBuffer.load<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64)) : 0
+        x < self.width && y < self.height ? unsafe { UnsafeRawBuffer.load<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64)) } : 0
     }
     /// Writes packed RGBA8 color `rgba` at `(x, y)` (ignored if out of bounds).
     pub fun set(self, _ x: u32, _ y: u32, _ rgba: u32) {
-        if x < self.width && y < self.height { UnsafeRawBuffer.store<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64), rgba) }
+        if x < self.width && y < self.height { unsafe { UnsafeRawBuffer.store<u32>(self.pixels, at: (y as u64) *% (self.width as u64) +% (x as u64), rgba) } }
     }
     /// 64-bit FNV-1a snapshot hash over all RGBA8 pixels.
     pub fun fnv1aHash(self) -> u64 {
         var hash: u64 = 0xCBF2_9CE4_8422_2325
-        for index in 0..self.pixelCount() { hash = (hash ^ (UnsafeRawBuffer.load<u32>(self.pixels, at: index) as u64)) *% 0x0000_0100_0000_01B3 }
+        for index in 0..self.pixelCount() { hash = (hash ^ (unsafe { UnsafeRawBuffer.load<u32>(self.pixels, at: index) } as u64)) *% 0x0000_0100_0000_01B3 }
         hash
     }
 
@@ -186,12 +186,12 @@ pub linear struct Framebuffer {
                 let dx: f32 = FloatMath.max(FloatMath.abs((px as f32) + 0.5 - (s.x + s.halfW)) - capX, 0.0)
                 let d2: f32 = dx * dx + dy2
                 if d2 <= rIn2 {
-                    Framebuffer.writePixelFast(pix, off: rowBase +% (px as u64), rowCol: rowCol, opaque: rowOpaque)
+                    unsafe { Framebuffer.writePixelFast(pix, off: rowBase +% (px as u64), rowCol: rowCol, opaque: rowOpaque) }
                     count = count +% 1
                 } else if d2 <= rOut2 {
                     let cov: f32 = FloatMath.clamp(0.5 - (FloatMath.sqrt(d2) - r), lower: 0.0, upper: 1.0)
                     let off: u64 = rowBase +% (px as u64)
-                    UnsafeRawBuffer.store<u32>(pix, at: off, SignedDistance.blend(rowCol, cov, UnsafeRawBuffer.load<u32>(pix, at: off)))
+                    unsafe { UnsafeRawBuffer.store<u32>(pix, at: off, SignedDistance.blend(rowCol, cov, UnsafeRawBuffer.load<u32>(pix, at: off))) }
                     count = count +% 1
                 }
                 px = px +% 1
@@ -245,7 +245,7 @@ pub linear struct Framebuffer {
         for py < y1 limit 16_384 {
             let fy: f32 = (py as f32) + 0.5 - (s.y + s.halfH)
             let rowCol: u32 = op == 5 ? SignedDistance.mixColor(s.c0, s.c1, FloatMath.clamp(((py as f32) + 0.5 - s.y) / FloatMath.max(h, 1.0), lower: 0.0, upper: 1.0)) : s.c0
-            count = count +% Framebuffer.shadeRowPixels(self.pixels, rowBase: (py as u64) *% (self.width as u64), s, x0: bounds.x, x1: x1, fy: fy, rowCol: rowCol)
+            count = count +% unsafe { Framebuffer.shadeRowPixels(self.pixels, rowBase: (py as u64) *% (self.width as u64), s, x0: bounds.x, x1: x1, fy: fy, rowCol: rowCol) }
             py = py +% 1
         }
         count

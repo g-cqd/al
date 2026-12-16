@@ -31,21 +31,21 @@ pub linear struct GlyphRasterScratch {
         let me: u32 = maxEdges < 512 ? 512 : (maxEdges > 65_536 ? 65_536 : maxEdges)
         let mw: u32 = maxWidth < 64 ? 64 : (maxWidth > 2048 ? 2048 : maxWidth)
         Self(
-            ptX: allocateZeroed(mp as u64, stride: 4), ptY: allocateZeroed(mp as u64, stride: 4),
-            ptFlags: allocateZeroed(mp as u64, stride: 1), endPts: allocateZeroed(256, stride: 2),
-            edges: allocateZeroed((me as u64) * 4, stride: 4), scanCov: allocateZeroed((mw as u64) * 2, stride: 4),
+            ptX: unsafe { allocateZeroed(mp as u64, stride: 4) }, ptY: unsafe { allocateZeroed(mp as u64, stride: 4) },
+            ptFlags: unsafe { allocateZeroed(mp as u64, stride: 1) }, endPts: unsafe { allocateZeroed(256, stride: 2) },
+            edges: unsafe { allocateZeroed((me as u64) * 4, stride: 4) }, scanCov: unsafe { allocateZeroed((mw as u64) * 2, stride: 4) },
             maxPoints: mp, maxEdges: me, maxWidth: mw
         )
     }
 
     /// Releases all scratch allocations cleanly.
     pub fun release(move self) {
-        if self.ptX != 0 { UnsafeRawBuffer.free(self.ptX) }
-        if self.ptY != 0 { UnsafeRawBuffer.free(self.ptY) }
-        if self.ptFlags != 0 { UnsafeRawBuffer.free(self.ptFlags) }
-        if self.endPts != 0 { UnsafeRawBuffer.free(self.endPts) }
-        if self.edges != 0 { UnsafeRawBuffer.free(self.edges) }
-        if self.scanCov != 0 { UnsafeRawBuffer.free(self.scanCov) }
+        if self.ptX != 0 { unsafe { UnsafeRawBuffer.free(self.ptX) } }
+        if self.ptY != 0 { unsafe { UnsafeRawBuffer.free(self.ptY) } }
+        if self.ptFlags != 0 { unsafe { UnsafeRawBuffer.free(self.ptFlags) } }
+        if self.endPts != 0 { unsafe { UnsafeRawBuffer.free(self.endPts) } }
+        if self.edges != 0 { unsafe { UnsafeRawBuffer.free(self.edges) } }
+        if self.scanCov != 0 { unsafe { UnsafeRawBuffer.free(self.scanCov) } }
     }
 
     /// Borrows pre-allocated persistent scratch buffers (`effects unsafe`, paired with `forget`).

@@ -42,15 +42,15 @@ pub linear struct FontFace {
 
     /// Parses an `sfnt` font taking exclusive ownership of `data` (unmaps `data` automatically on error).
     pub fun parse(move data: FontData) throws(FontError) -> FontFace {
-        let ptr: u64 = data.rawPointer()
+        let ptr: u64 = unsafe { data.rawPointer() }
         let len: u64 = data.byteCount
         let face: FontFace = do {
-            try FontFace.parseRaw(ptr, length: len, owned: true)
+            try unsafe { FontFace.parseRaw(ptr, length: len, owned: true) }
         } catch err {
             data.release()
             throw err
         }
-        let _transferred: u64 = data.intoRaw()
+        let _transferred: u64 = unsafe { data.intoRaw() }
         face
     }
 
@@ -145,19 +145,19 @@ pub linear struct FontFace {
     private fun clampGlyph(self, _ g: u32) -> u32 { g < self.glyphCount ? g : 0 }
 
     private fun lookupCmap12(self, _ cp: u32) -> u32 {
-        let nGroups: u64 = BigEndian.readU32(self.buffer, self.length, self.cmap12Offset +% 12) as u64
+        let nGroups: u64 = unsafe { BigEndian.readU32(self.buffer, self.length, self.cmap12Offset +% 12) } as u64
         let base: u64 = self.cmap12Offset +% 16
         var lo: u64 = 0
         var hi: u64 = nGroups
         for lo < hi limit 24 {
             let mid: u64 = (lo +% hi) / 2
-            let endChar: u32 = BigEndian.readU32(self.buffer, self.length, base +% mid *% 12 +% 4)
+            let endChar: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, base +% mid *% 12 +% 4) }
             if endChar < cp { lo = mid +% 1 } else { hi = mid }
         }
         if lo >= nGroups { return 0 }
         let rec: u64 = base +% lo *% 12
-        let sc: u32 = BigEndian.readU32(self.buffer, self.length, rec)
-        let sg: u32 = BigEndian.readU32(self.buffer, self.length, rec +% 8)
+        let sc: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, rec) }
+        let sg: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, rec +% 8) }
         cp < sc ? 0 : self.clampGlyph(sg +% (cp -% sc))
     }
 
@@ -165,7 +165,7 @@ pub linear struct FontFace {
     pub fun glyphIndex(self, _ codePoint: u32) -> u32 {
         if self.cmap12Offset != 0 { return self.lookupCmap12(codePoint) }
         if self.cmap4Offset == 0 || codePoint > 0xFFFF { return 0 }
-        let segX2: u64 = BigEndian.readU16(self.buffer, self.length, self.cmap4Offset +% 6) as u64
+        let segX2: u64 = unsafe { BigEndian.readU16(self.buffer, self.length, self.cmap4Offset +% 6) } as u64
         let segCount: u64 = segX2 / 2
         let ends: u64 = self.cmap4Offset +% 14
         let starts: u64 = ends +% segX2 +% 2
@@ -175,41 +175,41 @@ pub linear struct FontFace {
         var hi: u64 = segCount
         for lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
-            let e: u32 = BigEndian.readU16(self.buffer, self.length, ends +% mid *% 2)
+            let e: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, ends +% mid *% 2) }
             if e < codePoint { lo = mid +% 1 } else { hi = mid }
         }
         if lo >= segCount { return 0 }
-        let start: u32 = BigEndian.readU16(self.buffer, self.length, starts +% lo *% 2)
+        let start: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, starts +% lo *% 2) }
         if start > codePoint { return 0 }
-        let delta: u32 = BigEndian.readU16(self.buffer, self.length, deltas +% lo *% 2)
-        let ro: u32 = BigEndian.readU16(self.buffer, self.length, ranges +% lo *% 2)
+        let delta: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, deltas +% lo *% 2) }
+        let ro: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, ranges +% lo *% 2) }
         if ro == 0 { return self.clampGlyph((codePoint +% delta) & 0xFFFF) }
         let gOff: u64 = ranges +% lo *% 2 +% (ro as u64) +% ((codePoint -% start) as u64) *% 2
-        let g: u32 = BigEndian.readU16(self.buffer, self.length, gOff)
+        let g: u32 = unsafe { BigEndian.readU16(self.buffer, self.length, gOff) }
         g == 0 ? 0 : self.clampGlyph((g +% delta) & 0xFFFF)
     }
 
     /// Horizontal advance width in font design units.
     pub fun advance(self, _ glyphID: u32) -> u32 {
         let i: u32 = glyphID < self.hMetricCount ? glyphID : (self.hMetricCount -% 1)
-        BigEndian.readU16(self.buffer, self.length, self.hmtxOffset +% (i as u64) *% 4)
+        unsafe { BigEndian.readU16(self.buffer, self.length, self.hmtxOffset +% (i as u64) *% 4) }
     }
 
     /// Legacy `kern` format-0 horizontal kerning adjustment in font units (`0` if none).
     pub fun kerning(self, left: u32, right: u32) -> i32 {
         if self.kern0Offset == 0 { return 0 }
-        let nPairs: u64 = BigEndian.readU16(self.buffer, self.length, self.kern0Offset) as u64
+        let nPairs: u64 = unsafe { BigEndian.readU16(self.buffer, self.length, self.kern0Offset) } as u64
         let target: u32 = (left << 16) | (right & 0xFFFF)
         let base: u64 = self.kern0Offset +% 8
         var lo: u64 = 0
         var hi: u64 = nPairs
         for lo < hi limit 20 {
             let mid: u64 = (lo +% hi) / 2
-            let pair: u32 = BigEndian.readU32(self.buffer, self.length, base +% mid *% 6)
+            let pair: u32 = unsafe { BigEndian.readU32(self.buffer, self.length, base +% mid *% 6) }
             if pair < target { lo = mid +% 1 } else { hi = mid }
         }
-        if lo >= nPairs || BigEndian.readU32(self.buffer, self.length, base +% lo *% 6) != target { return 0 }
-        BigEndian.readI16(self.buffer, self.length, base +% lo *% 6 +% 4)
+        if lo >= nPairs || unsafe { BigEndian.readU32(self.buffer, self.length, base +% lo *% 6) } != target { return 0 }
+        unsafe { BigEndian.readI16(self.buffer, self.length, base +% lo *% 6 +% 4) }
     }
 
     /// Returns `(glyfByteOffset << 32) | glyfByteLength` for `glyphID` (`0` if empty or non-TrueType).
@@ -217,11 +217,11 @@ pub linear struct FontFace {
         if self.locaOffset == 0 || self.glyfOffset == 0 || glyphID >= self.glyphCount { return 0 }
         let g: u64 = glyphID as u64
         let o0: u64 = self.locaIsLong
-        ? (BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4) as u64)
-        : ((BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2) as u64) *% 2)
+        ? (unsafe { BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4) } as u64)
+        : ((unsafe { BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2) } as u64) *% 2)
         let o1: u64 = self.locaIsLong
-        ? (BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4 +% 4) as u64)
-        : ((BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2 +% 2) as u64) *% 2)
+        ? (unsafe { BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4 +% 4) } as u64)
+        : ((unsafe { BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2 +% 2) } as u64) *% 2)
         if o1 <= o0 || o1 > self.glyfLength { return 0 }
         ((self.glyfOffset +% o0) << 32) | ((o1 -% o0) & 0xFFFF_FFFF)
     }
@@ -232,10 +232,10 @@ pub linear struct FontFace {
         if (range & 0xFFFF_FFFF) < 10 { return GlyphBox(xMin: 0, yMin: 0, xMax: 0, yMax: 0) }
         let at: u64 = range >> 32
         GlyphBox(
-            xMin: BigEndian.readI16(self.buffer, self.length, at +% 2),
-            yMin: BigEndian.readI16(self.buffer, self.length, at +% 4),
-            xMax: BigEndian.readI16(self.buffer, self.length, at +% 6),
-            yMax: BigEndian.readI16(self.buffer, self.length, at +% 8)
+            xMin: unsafe { BigEndian.readI16(self.buffer, self.length, at +% 2) },
+            yMin: unsafe { BigEndian.readI16(self.buffer, self.length, at +% 4) },
+            xMax: unsafe { BigEndian.readI16(self.buffer, self.length, at +% 6) },
+            yMax: unsafe { BigEndian.readI16(self.buffer, self.length, at +% 8) }
         )
     }
 }

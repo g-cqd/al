@@ -199,19 +199,19 @@ pub struct CPUMaterialRenderer: Sendable {
         let down: u32 = material.blurRadius >= 6.0 ? 4 : (material.blurRadius >= 2.0 ? 2 : 1)
         let bw: u32 = (rw +% down -% 1) / down
         let bh: u32 = (rh +% down -% 1) / down
-        let aBuf: u64 = allocateZeroed((bw as u64) * (bh as u64), stride: 4)
-        let bBuf: u64 = allocateZeroed((bw as u64) * (bh as u64), stride: 4)
+        let aBuf: u64 = unsafe { allocateZeroed((bw as u64) * (bh as u64), stride: 4) }
+        let bBuf: u64 = unsafe { allocateZeroed((bw as u64) * (bh as u64), stride: 4) }
         defer {
-            UnsafeRawBuffer.free(aBuf)
-            UnsafeRawBuffer.free(bBuf)
+            unsafe { UnsafeRawBuffer.free(aBuf) }
+            unsafe { UnsafeRawBuffer.free(bBuf) }
         }
-        CPUMaterialRenderer.downsampleRegion(fb, aBuf: aBuf, rx0: rx0, ry0: ry0, bw: bw, bh: bh, down: down)
+        unsafe { CPUMaterialRenderer.downsampleRegion(fb, aBuf: aBuf, rx0: rx0, ry0: ry0, bw: bw, bh: bh, down: down) }
         let radDown: i32 = FloatMath.roundToInt32(FloatMath.clamp((material.blurRadius * s * 0.5) / (down as f32), lower: 0.0, upper: 12.0))
         if radDown >= 1 {
-            CPUBlur.boxBlurH(aBuf, bBuf, w: bw, h: bh, rad: radDown)
-            CPUBlur.boxBlurV(bBuf, aBuf, w: bw, h: bh, rad: radDown)
+            unsafe { CPUBlur.boxBlurH(aBuf, bBuf, w: bw, h: bh, rad: radDown) }
+            unsafe { CPUBlur.boxBlurV(bBuf, aBuf, w: bw, h: bh, rad: radDown) }
         }
-        CPUBlur.preShade(aBuf, count: ((bw as u64) *% (bh as u64)) as usize, mat: material)
+        unsafe { CPUBlur.preShade(aBuf, count: ((bw as u64) *% (bh as u64)) as usize, mat: material) }
         let cg: ClearGlassStyle = ClearGlassStyle(
             blurRadius: material.blurRadius, rimDepth: material.rimDepth, rimHeight: material.rimHeight,
             lift: material.veilLift, liftFalloff: 0.83, rimEdgeStrength: material.rimLightStrength,
@@ -226,7 +226,7 @@ pub struct CPUMaterialRenderer: Sendable {
             scale: s, curve: cornerCurve, invDown: 1.0 / (down as f32), stepX256: 256 / down,
             cornerInset: cornerIn, rimInset: FloatMath.max(FloatMath.max(material.rimHeight, 12.0) * s + 1.0, cornerIn)
         )
-        for y in 0..(rh as usize) { CPUMaterialRenderer.compositeSurfaceRow(pass, y: y, mat: material, cg: cg) }
+        for y in 0..(rh as usize) { unsafe { CPUMaterialRenderer.compositeSurfaceRow(pass, y: y, mat: material, cg: cg) } }
     }
 
     private fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
@@ -257,12 +257,12 @@ pub struct CPUMaterialRenderer: Sendable {
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 1.0), lower: 1.0, upper: 8.0)
         let px: u32 = FloatMath.clamp(FloatMath.floor(fontSize * s + 0.5), lower: 8.0, upper: 256.0) as u32
         let invS: f32 = 1.0 / s
-        let hdr: u64 = atlas.headerAddress()
-        let atlasPix: u64 = atlas.rawPixels()
+        let hdr: u64 = unsafe { atlas.headerAddress() }
+        let atlasPix: u64 = unsafe { atlas.rawPixels() }
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0
         for i in 0..256 {
-            let b: u8 = UnsafeRawBuffer.stringByte(text, at: i as u64)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
             if b == 0 { break }
             buf[i] = b
             n = i + 1
@@ -274,15 +274,15 @@ pub struct CPUMaterialRenderer: Sendable {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(buf, at: pos)
             if sc.byteLength == 0 { break }
             if prevCP != 0 {
-                penX = penX + FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot)
+                penX = penX + unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
             }
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
             if g.pixelWidth > 0 && g.pixelHeight > 0 {
-                CPUMaterialRenderer.blitGlyphR8(
+                unsafe { CPUMaterialRenderer.blitGlyphR8(
                     fb, atlasPix: atlasPix, aw: atlas.width, g: g,
                     dx0: FloatMath.roundToInt32(penX * s + g.bearingX),
                     dy0: FloatMath.roundToInt32(baselineY * s - g.bearingY), rgba: rgba
-                )
+                ) }
             }
             penX = penX + g.advance * invS
             prevCP = sc.codePoint

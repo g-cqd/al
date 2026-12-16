@@ -149,20 +149,20 @@ pub linear struct MenuBar {
     /// ```
     pub init(capacity: u32 = 64) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 512 ? 512 : capacity)
-        let hdr: u64 = allocateZeroed(4, stride: 8)
-        let buf: u64 = allocateZeroed((cap as u64) * MenuBar.strideWords, stride: 4)
+        let hdr: u64 = unsafe { allocateZeroed(4, stride: 8) }
+        let buf: u64 = unsafe { allocateZeroed((cap as u64) * MenuBar.strideWords, stride: 4) }
         Self(header: hdr, entries: buf, capacity: cap)
     }
 
     /// Releases backing SoA storage cleanly (invoked automatically by `Checker+AutoRelease`).
     pub fun release(move self) {
-        if self.header != 0 { UnsafeRawBuffer.free(self.header) }
-        if self.entries != 0 { UnsafeRawBuffer.free(self.entries) }
+        if self.header != 0 { unsafe { UnsafeRawBuffer.free(self.header) } }
+        if self.entries != 0 { unsafe { UnsafeRawBuffer.free(self.entries) } }
     }
     /// Current number of registered menu entries (`<= capacity <= 512`).
     pub fun entryCount(self) -> u32 {
         if self.header == 0 { return 0 }
-        let raw: u64 = UnsafeRawBuffer.load<u64>(self.header, at: 0)
+        let raw: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 0) }
         let cap: u64 = self.capacity <= 512 ? (self.capacity as u64) : 512
         (raw <= cap ? raw : cap) as u32
     }
@@ -177,13 +177,13 @@ pub linear struct MenuBar {
         if count >= cap { return 0xFFFF_FFFF }
         let base: u64 = (count as u64) * MenuBar.strideWords
         let flags: u32 = (enabled ? (1 as u32) : (0 as u32)) | (checked ? (2 as u32) : (0 as u32))
-        UnsafeRawBuffer.store<u32>(self.entries, at: base + 0, menu.sectionID)
-        UnsafeRawBuffer.store<u32>(self.entries, at: base + 1, actionID)
-        UnsafeRawBuffer.store<u32>(self.entries, at: base + 2, shortcut.keyCode)
-        UnsafeRawBuffer.store<u32>(self.entries, at: base + 3, shortcut.modifiers.rawValue)
-        UnsafeRawBuffer.store<u32>(self.entries, at: base + 4, MenuBar.roleToU32(role))
-        UnsafeRawBuffer.store<u32>(self.entries, at: base + 5, flags)
-        UnsafeRawBuffer.store<u64>(self.header, at: 0, (count + 1) as u64)
+        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 0, menu.sectionID) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 1, actionID) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 2, shortcut.keyCode) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 3, shortcut.modifiers.rawValue) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 4, MenuBar.roleToU32(role)) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 5, flags) }
+        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 0, (count + 1) as u64) }
         count
     }
     /// Appends a visual separator into `menu`.
@@ -198,15 +198,15 @@ pub linear struct MenuBar {
     pub fun entryAt(self, _ index: u32) -> MenuEntry {
         if self.entries == 0 || index >= self.entryCount() { return MenuEntry.empty() }
         let base: u64 = (index as u64) * MenuBar.strideWords
-        let flags: u32 = UnsafeRawBuffer.load<u32>(self.entries, at: base + 5)
+        let flags: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 5) }
         MenuEntry(
-            sectionID: UnsafeRawBuffer.load<u32>(self.entries, at: base + 0),
-            actionID: UnsafeRawBuffer.load<u32>(self.entries, at: base + 1),
+            sectionID: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 0) },
+            actionID: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 1) },
             shortcut: KeyboardShortcut(
-                keyCode: UnsafeRawBuffer.load<u32>(self.entries, at: base + 2),
-                modifiers: KeyModifiers(rawValue: UnsafeRawBuffer.load<u32>(self.entries, at: base + 3))
+                keyCode: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 2) },
+                modifiers: KeyModifiers(rawValue: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 3) })
             ),
-            role: MenuBar.u32ToRole(UnsafeRawBuffer.load<u32>(self.entries, at: base + 4)),
+            role: MenuBar.u32ToRole(unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 4) }),
             enabled: (flags & 1) != 0,
             checked: (flags & 2) != 0
         )
@@ -216,9 +216,9 @@ pub linear struct MenuBar {
         if self.entries == 0 || count == 0 || count > 512 { return }
         for rawIdx in 0..(count as usize) {
             let base: u64 = (rawIdx as u64) * MenuBar.strideWords
-            if UnsafeRawBuffer.load<u32>(self.entries, at: base + 1) == actionID {
-                let prev: u32 = UnsafeRawBuffer.load<u32>(self.entries, at: base + 5)
-                UnsafeRawBuffer.store<u32>(self.entries, at: base + 5, set ? (prev | bit) : (prev & (0xFFFF_FFFF ^ bit)))
+            if unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 1) } == actionID {
+                let prev: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 5) }
+                unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 5, set ? (prev | bit) : (prev & (0xFFFF_FFFF ^ bit))) }
             }
         }
     }
@@ -257,27 +257,27 @@ pub linear struct MenuBar {
         _ menu: ObjCObject, title: Str, actionSelector: Str, keyEquiv: Str, shiftCmd: bool = false
     ) {
         if !PlatformKit.isMacOS || menu.isNull() { return }
-        let nsTitle: ObjCObject = ObjCRuntime.nsString(title)
-        let nsKey: ObjCObject = ObjCRuntime.nsString(keyEquiv)
-        let sel: u64 = ObjCRuntime.selector(actionSelector)
+        let nsTitle: ObjCObject = unsafe { ObjCRuntime.nsString(title) }
+        let nsKey: ObjCObject = unsafe { ObjCRuntime.nsString(keyEquiv) }
+        let sel: u64 = unsafe { ObjCRuntime.selector(actionSelector) }
         if nsTitle.isNull() || nsKey.isNull() { return }
-        let item: ObjCObject = menu.send3UInt(
-            "addItemWithTitle:action:keyEquivalent:", nsTitle.rawAddress(), sel, nsKey.rawAddress()
-        )
+        let item: ObjCObject = unsafe { menu.send3UInt(
+            "addItemWithTitle:action:keyEquivalent:", unsafe { nsTitle.rawAddress() }, sel, unsafe { nsKey.rawAddress() }
+        ) }
         if shiftCmd && item.isValid() {
-            let _ok: bool = ObjCRuntime.setUIntIfSupported(item, selector: "setKeyEquivalentModifierMask:", value: 0x12_0000)
+            let _ok: bool = unsafe { ObjCRuntime.setUIntIfSupported(item, selector: "setKeyEquivalentModifierMask:", value: 0x12_0000) }
         }
     }
 
     private fun attachSubmenu(_ mainMenu: ObjCObject, menuCls: ObjCClass, itemCls: ObjCClass, title: Str) -> ObjCObject {
         if !PlatformKit.isMacOS { return ObjCObject.null() }
-        let holder: ObjCObject = itemCls.allocInit()
-        let sub: ObjCObject = menuCls.send0("alloc").send1("initWithTitle:", ObjCRuntime.nsString(title))
+        let holder: ObjCObject = unsafe { itemCls.allocInit() }
+        let sub: ObjCObject = unsafe { menuCls.send0("alloc").send1("initWithTitle:", unsafe { ObjCRuntime.nsString(title) }) }
         if holder.isValid() && sub.isValid() {
-            let _s: bool = ObjCRuntime.setObjectIfSupported(holder, selector: "setSubmenu:", value: sub)
-            mainMenu.callVoidObject("addItem:", holder)
+            let _s: bool = unsafe { ObjCRuntime.setObjectIfSupported(holder, selector: "setSubmenu:", value: sub) }
+            unsafe { mainMenu.callVoidObject("addItem:", holder) }
         }
-        holder.releaseObject()
+        unsafe { holder.releaseObject() }
         sub
     }
 
@@ -285,19 +285,19 @@ pub linear struct MenuBar {
     /// using image-verified `ObjCRuntime` lookups (compiled out completely on non-macOS targets).
     pub fun installAppKitMainMenu(appName: Str) -> bool {
         if !PlatformKit.isMacOS { return false }
-        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let appCls: ObjCClass = ObjCRuntime.lookupClass("NSApplication", image: .appKit)
         let menuCls: ObjCClass = ObjCRuntime.lookupClass("NSMenu", image: .appKit)
         let itemCls: ObjCClass = ObjCRuntime.lookupClass("NSMenuItem", image: .appKit)
-        let nsApp: ObjCObject = ObjCRuntime.classObjectIfSupported(appCls, selector: "sharedApplication")
+        let nsApp: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(appCls, selector: "sharedApplication") }
         if nsApp.isNull() || !menuCls.isValid() || !itemCls.isValid() { return false }
 
-        let mainMenu: ObjCObject = menuCls.allocInit()
+        let mainMenu: ObjCObject = unsafe { menuCls.allocInit() }
         if mainMenu.isNull() { return false }
         let appSub: ObjCObject = MenuBar.attachSubmenu(mainMenu, menuCls: menuCls, itemCls: itemCls, title: appName)
         MenuBar.appendNativeItem(appSub, title: "Hide", actionSelector: "hide:", keyEquiv: "h")
-        let sep: ObjCObject = ObjCRuntime.classObjectIfSupported(itemCls, selector: "separatorItem")
-        if sep.isValid() { appSub.callVoidObject("addItem:", sep) }
+        let sep: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(itemCls, selector: "separatorItem") }
+        if sep.isValid() { unsafe { appSub.callVoidObject("addItem:", sep) } }
         MenuBar.appendNativeItem(appSub, title: "Quit", actionSelector: "terminate:", keyEquiv: "q")
 
         let editSub: ObjCObject = MenuBar.attachSubmenu(mainMenu, menuCls: menuCls, itemCls: itemCls, title: "Edit")
@@ -312,12 +312,12 @@ pub linear struct MenuBar {
         MenuBar.appendNativeItem(winSub, title: "Minimize", actionSelector: "performMiniaturize:", keyEquiv: "m")
         MenuBar.appendNativeItem(winSub, title: "Close", actionSelector: "performClose:", keyEquiv: "w")
 
-        let okMain: bool = ObjCRuntime.setObjectIfSupported(nsApp, selector: "setMainMenu:", value: mainMenu)
-        let _okWin: bool = ObjCRuntime.setObjectIfSupported(nsApp, selector: "setWindowsMenu:", value: winSub)
-        winSub.releaseObject()
-        editSub.releaseObject()
-        appSub.releaseObject()
-        mainMenu.releaseObject()
+        let okMain: bool = unsafe { ObjCRuntime.setObjectIfSupported(nsApp, selector: "setMainMenu:", value: mainMenu) }
+        let _okWin: bool = unsafe { ObjCRuntime.setObjectIfSupported(nsApp, selector: "setWindowsMenu:", value: winSub) }
+        unsafe { winSub.releaseObject() }
+        unsafe { editSub.releaseObject() }
+        unsafe { appSub.releaseObject() }
+        unsafe { mainMenu.releaseObject() }
         okMain
     }
 }

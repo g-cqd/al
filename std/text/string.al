@@ -49,9 +49,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub init(capacity: usize) {
         if capacity <= 16 { return String() }
         if capacity > 1_000_000_000 { return String() }
-        let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (capacity + 1) as u64)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (capacity + 1) as u64) }
         if ptr == 0 { return String() }
-        UnsafeRawBuffer.store<u8>(ptr, at: 0, 0)
+        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: 0, 0) }
         String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
 
@@ -64,27 +64,27 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             return s
         }
         let initialCapacity: usize = n +% 1
-        let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64) }
         if ptr == 0 { return String() }
-        for i in 0..n { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, bytes[i]) }
-        UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0)
+        for i in 0..n { unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, bytes[i]) } }
+        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
     /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation!).
     pub init(stringLiteral text: Str) {
         var n: usize = 0
-        for UnsafeRawBuffer.stringByte(text, at: n as u64) != 0 limit 1_000_000 { n = n +% 1 }
+        for unsafe { UnsafeRawBuffer.stringByte(text, at: n as u64) } != 0 limit 1_000_000 { n = n +% 1 }
         if n <= 16 {
             var s: String = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
-            for i in 0..n { s.setInlineByte(at: i, UnsafeRawBuffer.stringByte(text, at: i as u64)) }
+            for i in 0..n { s.setInlineByte(at: i, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }) }
             return s
         }
         let initialCapacity: usize = n +% 1
-        let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64) }
         if ptr == 0 { return String() }
-        for i in 0..n { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, UnsafeRawBuffer.stringByte(text, at: i as u64)) }
-        UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0)
+        for i in 0..n { unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }) } }
+        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
@@ -92,9 +92,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub init(initialCapacity: usize) throws(StringError) {
         if initialCapacity > 1_000_000_000 { throw .allocationFailed }
         if initialCapacity <= 16 { return String() }
-        let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (initialCapacity + 1) as u64)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity + 1) as u64) }
         if ptr == 0 { throw .allocationFailed }
-        UnsafeRawBuffer.store<u8>(ptr, at: 0, 0)
+        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: 0, 0) }
         String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
     }
 
@@ -116,7 +116,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.isInline() {
             return index < self.inlineLen() ? self.inlineByte(at: index) : 0
         }
-        index < self.byteCount && self.dataPtr != 0 ? UnsafeRawBuffer.load<u8>(self.dataPtr, at: index as u64) : 0
+        index < self.byteCount && self.dataPtr != 0 ? unsafe { UnsafeRawBuffer.load<u8>(self.dataPtr, at: index as u64) } : 0
     }
 
     /// `MutableCollection` byte subscript setter (`string[index] = byte`).
@@ -125,7 +125,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             if index < self.inlineLen() { self.setInlineByte(at: index, value) }
             return
         }
-        if index < self.byteCount && self.dataPtr != 0 { UnsafeRawBuffer.store<u8>(self.dataPtr, at: index as u64, value) }
+        if index < self.byteCount && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: index as u64, value) } }
     }
 
     /// `Equatable` byte-for-byte equality (`a == b` and derived `a != b`).
@@ -149,11 +149,11 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         limit 32 {
             nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
         }
-        let ptr: u64 = UnsafeRawBuffer.alloc(bytes: (nextCapacity + 1) as u64)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (nextCapacity + 1) as u64) }
         if ptr == 0 { return false }
         let n: usize = self.inlineLen()
-        for i in 0..n { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, self.inlineByte(at: i)) }
-        UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0)
+        for i in 0..n { unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, self.inlineByte(at: i)) } }
+        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
         self.dataPtr = ptr
         self.byteCount = n
         self.byteCapacity = nextCapacity
@@ -169,7 +169,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
         }
         let bytes: u64 = (nextCapacity + 1) as u64
-        let next: u64 = self.dataPtr == 0 ? UnsafeRawBuffer.alloc(bytes: bytes) : UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes)
+        let next: u64 = self.dataPtr == 0 ? unsafe { UnsafeRawBuffer.alloc(bytes: bytes) } : unsafe { UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes) }
         if next == 0 { return false }
         self.dataPtr = next
         self.byteCapacity = nextCapacity
@@ -205,9 +205,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.byteCount >= 1_000_000_000 { return }
         let needed: usize = self.byteCount + 1
         if (needed > self.byteCapacity || self.dataPtr == 0) && !self.growHeap(minCapacity: needed) { return }
-        UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, byte)
+        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, byte) }
         self.byteCount = needed
-        UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0)
+        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0) }
     }
 
     /// Appends a single byte and keeps the buffer NUL-terminated.
@@ -219,31 +219,31 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             self.byteCapacity = String.ssoHeader(cur +% 1)
             return
         }
-        UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, byte)
+        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, byte) }
         self.byteCount = self.byteCount +% 1
-        UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0)
+        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0) }
     }
 
     /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL (prevents `.rodata` OOB reads!).
     pub fun pushString(mut self, _ text: Str, count length: usize) throws(StringError) {
         var actual: usize = 0
         for actual < length && actual < 1_000_000 limit 1_000_000 {
-            if UnsafeRawBuffer.stringByte(text, at: actual as u64) == 0 { break }
+            if unsafe { UnsafeRawBuffer.stringByte(text, at: actual as u64) } == 0 { break }
             actual = actual +% 1
         }
         try self.ensureCapacity(extra: actual)
         if self.isInline() {
             let base: usize = self.inlineLen()
-            for i in 0..actual { self.setInlineByte(at: base +% i, UnsafeRawBuffer.stringByte(text, at: i as u64)) }
+            for i in 0..actual { self.setInlineByte(at: base +% i, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }) }
             self.byteCapacity = String.ssoHeader(base +% actual)
             return
         }
         for i in 0..actual {
-            let ch: u8 = UnsafeRawBuffer.stringByte(text, at: i as u64)
-            UnsafeRawBuffer.store<u8>(self.dataPtr, at: (self.byteCount +% i) as u64, ch)
+            let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
+            unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: (self.byteCount +% i) as u64, ch) }
         }
         self.byteCount = self.byteCount +% actual
-        UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0)
+        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0) }
     }
 
     /// Formats an unsigned 64-bit integer in base-10 and appends it to this [[String]].
@@ -291,7 +291,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub fun equalsString(self, _ other: Str, count otherCount: usize) -> bool {
         if self.count() != otherCount { return false }
         for i in 0..otherCount {
-            let ch: u8 = UnsafeRawBuffer.stringByte(other, at: i as u64)
+            let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(other, at: i as u64) }
             if ch == 0 || self[i] != ch { return false }
         }
         true
@@ -305,7 +305,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
-    pub fun release(move self) { if !self.isInline() && self.dataPtr != 0 { UnsafeRawBuffer.free(self.dataPtr) } }
+    pub fun release(move self) { if !self.isInline() && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } } }
 }
 
 suite "First-Class 24-Byte SSO UTF-8 String" {

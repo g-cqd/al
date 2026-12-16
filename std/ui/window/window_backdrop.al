@@ -20,7 +20,7 @@ pub linear struct WindowBackdropHost {
     let slots: u64
 
     /// Allocates an empty backdrop tracker (`slots`: `0=backdropView, 1=tintView`).
-    pub init() { Self(slots: allocateZeroed(4, stride: 8)) }
+    pub init() { Self(slots: unsafe { allocateZeroed(4, stride: 8) }) }
 
     private fun removeInstalled(self) spec { effects unsafe } {
         if self.slots == 0 { return }
@@ -37,8 +37,8 @@ pub linear struct WindowBackdropHost {
     /// Removes any installed backdrop views and releases tracking storage.
     pub fun release(move self) {
         if self.slots != 0 {
-            self.removeInstalled()
-            UnsafeRawBuffer.free(self.slots)
+            unsafe { self.removeInstalled() }
+            unsafe { UnsafeRawBuffer.free(self.slots) }
         }
     }
 
@@ -61,19 +61,19 @@ pub linear struct WindowBackdropHost {
 
     private fun allocAppKitView(_ className: Str, w: f64, h: f64) -> ObjCObject {
         let cls: ObjCClass = ObjCRuntime.lookupClass(className, image: .appKit)
-        let v: ObjCObject = cls.allocInit()
+        let v: ObjCObject = unsafe { cls.allocInit() }
         if v.isNull() { return ObjCObject.null() }
-        v.callVoidRect("setFrame:", 0.0, 0.0, w, h)
-        v.callVoidUInt("setAutoresizingMask:", 18)
+        unsafe { v.callVoidRect("setFrame:", 0.0, 0.0, w, h) }
+        unsafe { v.callVoidUInt("setAutoresizingMask:", 18) }
         v
     }
 
     private fun makeVisualEffectView(thickness: u32, w: f64, h: f64) -> ObjCObject {
         let v: ObjCObject = WindowBackdropHost.allocAppKitView("NSVisualEffectView", w: w, h: h)
         if v.isNull() { return ObjCObject.null() }
-        let _m: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setMaterial:", value: thickness as u64)
-        let _b: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setBlendingMode:", value: 0)
-        let _s: bool = ObjCRuntime.setUIntIfSupported(v, selector: "setState:", value: 1)
+        let _m: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setMaterial:", value: thickness as u64) }
+        let _b: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setBlendingMode:", value: 0) }
+        let _s: bool = unsafe { ObjCRuntime.setUIntIfSupported(v, selector: "setState:", value: 1) }
         v
     }
 

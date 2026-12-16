@@ -82,27 +82,27 @@ pub struct SFSymbols: Sendable {
         if !nsImageCls.isValid() || !cfgCls.isValid() {
             return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash)
         }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
-        let rawBase: u64 = ObjC.msg2(
+        let pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
+        defer { unsafe { pool.pop() } }
+        let rawBase: u64 = unsafe { ObjC.msg2(
             nsImageCls.rawAddress(),
             "imageWithSystemSymbolName:accessibilityDescription:",
             ObjC.nsstring(name),
             0
-        )
-        let baseImg: ObjCObject = ObjCObject.fromRaw(rawBase)
+        ) }
+        let baseImg: ObjCObject = unsafe { ObjCObject.fromRaw(rawBase) }
         if baseImg.isNull() {
             return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash)
         }
         let sc: u64 = (scale >= 1 && scale <= 3) ? (scale as u64) : 2
-        let cfg: ObjCObject = cfgCls.send1UInt("configurationWithScale:", sc)
-        let img: ObjCObject = cfg.isValid() ? baseImg.send1("imageWithSymbolConfiguration:", cfg) : baseImg
+        let cfg: ObjCObject = unsafe { cfgCls.send1UInt("configurationWithScale:", sc) }
+        let img: ObjCObject = cfg.isValid() ? unsafe { baseImg.send1("imageWithSymbolConfiguration:", cfg) } : baseImg
         let finalImg: ObjCObject = img.isValid() ? img : baseImg
-        let scratch: u64 = UnsafeRawBuffer.alloc(bytes: 32)
-        defer { UnsafeRawBuffer.free(scratch) }
-        finalImg.callPoint("size", scratch: scratch)
-        let rawW: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-        let rawH: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
+        let scratch: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 32) }
+        defer { unsafe { UnsafeRawBuffer.free(scratch) } }
+        unsafe { finalImg.callPoint("size", scratch: scratch) }
+        let rawW: f32 = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 0) } as f32
+        let rawH: f32 = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 1) } as f32
         let pt: f32 = FloatMath.clamp(FloatMath.sanitize(pointSize as f32, fallback: 24.0), lower: 6.0, upper: 256.0)
         let wtC: f32 = FloatMath.clamp(FloatMath.sanitize(weight as f32, fallback: 0.0), lower: -0.8, upper: 0.8)
         let factor: f32 = (pt / 16.0) * (1.0 + wtC * 0.06)
@@ -136,24 +136,24 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
         let missing: SFSymbolInfo = SFSymbols.query("nonexistent.symbol.al.test.9999")
         let tpl: Str = "<svg viewBox=\"0 0 24 24\"><g id=\"arc1\" fill=\"none\" stroke=\"#0A84FF\""
         let tplEnd: Str = " stroke-width=\"2\" data-motion-group=\"1\"><path d=\"M4,12 A8,8 0 0,1 20,12\"/></g></svg>"
-        let buf: u64 = UnsafeRawBuffer.alloc(bytes: 256)
+        let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 256) }
         let sk: u32 = VectorSourceKind.sfSymbol
         let out: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
         defer {
             out.release()
-            UnsafeRawBuffer.free(buf)
+            unsafe { UnsafeRawBuffer.free(buf) }
         }
         var len: u64 = 0
         for pIdx in 0..2 {
             let s: Str = pIdx == 0 ? tpl : tplEnd
             for i in 0..128 {
-                let b: u8 = UnsafeRawBuffer.stringByte(s, at: i as u64)
+                let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
                 if b == 0 { break }
-                UnsafeRawBuffer.store<u8>(buf, at: len, b)
+                unsafe { UnsafeRawBuffer.store<u8>(buf, at: len, b) }
                 len = len +% 1
             }
         }
-        let tplOK: bool = SVGImporter.parseBytes(buf, length: len, into: out)
+        let tplOK: bool = unsafe { SVGImporter.parseBytes(buf, length: len, into: out) }
         let hostOK: bool = !SFSymbols.isSupportedHost() || (wifi.available && wifi.width > 16.0 && wifi.height > 12.0)
         hostOK && !missing.available && tplOK && out.findLayerByHash(VectorHash.str64("arc1")) == 0
     }

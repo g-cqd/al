@@ -7,33 +7,33 @@ mod bootstrap.driver.al_pure_capi_simd2
 
 /// Pure-`al` `Simd2<u64>` + AES-128-GCM LLVM C-API module initializers.
 pub struct PureCapiSimd2 {
-    private fun c1(_ fnAddr: u64, _ a: u64) -> u64 { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) }
-    private fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) }
-    private fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) }
-    private fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) }
-    private fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) }
-    private fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, f) }
+    private fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
+    private fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
+    private fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
+    private fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
+    private fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
+    private fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ f: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, f) } }
 
     private fun defFn(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
-        let fnVal: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64(name), fty)
+        let fnVal: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) }, fty)
         let _lk: u64 = PureCapiSimd2.c2(api[6], fnVal, 8)
         let _sa: u64 = PureCapiSimd2.c3(api[9], fnVal, 0xFFFF_FFFF, ct[16])
-        let bb: u64 = PureCapiSimd2.c3(api[4], ct[17], fnVal, UnsafeRawBuffer.pointerToU64("entry"))
+        let bb: u64 = PureCapiSimd2.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("entry") })
         let _p: u64 = PureCapiSimd2.c2(api[3], ct[19], bb)
         fnVal
     }
 
     private fun emitBoundsTrap(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, spArg: u64, idxArg: u64, minElems: u64) {
-        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let trapTy: u64 = PureCapiSimd2.c4(api[13], ct[0], 0, 0, 0)
-        let trapFn: u64 = PureCapiSimd2.c2(api[11], ct[18], UnsafeRawBuffer.pointerToU64("llvm.trap"))
+        let trapFn: u64 = PureCapiSimd2.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
         let cntVal: u64 = PureCapiSimd2.c4(api[51], ct[19], spArg, 1, em)
         let inRng: u64 = PureCapiSimd2.c5(api[45], ct[19], 37, idxArg, cntVal, em)
         let rem: u64 = PureCapiSimd2.c4(api[36], ct[19], cntVal, idxArg, em)
         let hasN: u64 = PureCapiSimd2.c5(api[45], ct[19], 35, rem, PureCapiSimd2.c3(api[24], ct[5], minElems, 0), em)
         let ok: u64 = PureCapiSimd2.c4(api[40], ct[19], inRng, hasN, em)
-        let okBb: u64 = PureCapiSimd2.c3(api[4], ct[17], fnVal, UnsafeRawBuffer.pointerToU64("ok"))
-        let badBb: u64 = PureCapiSimd2.c3(api[4], ct[17], fnVal, UnsafeRawBuffer.pointerToU64("trap"))
+        let okBb: u64 = PureCapiSimd2.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("ok") })
+        let badBb: u64 = PureCapiSimd2.c3(api[4], ct[17], fnVal, unsafe { UnsafeRawBuffer.pointerToU64("trap") })
         let _br: u64 = PureCapiSimd2.c4(api[54], ct[19], ok, okBb, badBb)
         let _p0: u64 = PureCapiSimd2.c2(api[3], ct[19], badBb)
         let _tc: u64 = PureCapiSimd2.c6(api[57], ct[19], trapTy, trapFn, 0, 0, em)
@@ -42,7 +42,7 @@ pub struct PureCapiSimd2 {
     }
 
     private fun initSimd2Constructors(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         var ps: Span<u64> = Span<u64>(stack: 4)
         // Simd2__zero() -> <2 x i64>
@@ -50,28 +50,28 @@ pub struct PureCapiSimd2 {
         let _rz: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c1(api[25], v2))
         // Simd2__splat(i64) -> <2 x i64>
         ps[0] = ct[5]
-        let spF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__splat", fty: PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let spF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__splat", fty: PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let sv: u64 = PureCapiSimd2.c2(api[5], spF, 0)
         var svec: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), sv, PureCapiSimd2.c3(api[24], ct[4], 0, 0), em)
         svec = PureCapiSimd2.c5(api[74], ct[19], svec, sv, PureCapiSimd2.c3(api[24], ct[4], 1, 0), em)
         let _rsp: u64 = PureCapiSimd2.c2(api[55], ct[19], svec)
         // Simd2__make(i64, i64) -> <2 x i64>
         ps[1] = ct[5]
-        let mkF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__make", fty: PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let mkF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__make", fty: PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
         var mvec: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), PureCapiSimd2.c2(api[5], mkF, 0), PureCapiSimd2.c3(api[24], ct[4], 0, 0), em)
         mvec = PureCapiSimd2.c5(api[74], ct[19], mvec, PureCapiSimd2.c2(api[5], mkF, 1), PureCapiSimd2.c3(api[24], ct[4], 1, 0), em)
         let _rmk: u64 = PureCapiSimd2.c2(api[55], ct[19], mvec)
     }
 
     private fun initSimd2Mem(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 2)
         // Simd2__load(%al_span, i64) [16 bytes] & Simd2__load_u64(%al_span, i64) [2 u64 elems]
         ps[0] = ct[7]
         ps[1] = ct[5]
-        let ldTy: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let ldTy: u64 = PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         for k in 0..2 {
             let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__load" : "Simd2__load_u64", fty: ldTy)
             let spArg: u64 = PureCapiSimd2.c2(api[5], fnV, 0)
@@ -79,7 +79,7 @@ pub struct PureCapiSimd2 {
             PureCapiSimd2.emitBoundsTrap(api, ct, fnVal: fnV, spArg: spArg, idxArg: idxArg, minElems: k == 0 ? 16 : 2)
             let bp: u64 = PureCapiSimd2.c4(api[51], ct[19], spArg, 0, em)
             ca[0] = idxArg
-            let gp: u64 = PureCapiSimd2.c6(api[50], ct[19], k == 0 ? ct[2] : ct[5], bp, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
+            let gp: u64 = PureCapiSimd2.c6(api[50], ct[19], k == 0 ? ct[2] : ct[5], bp, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em)
             let lv: u64 = PureCapiSimd2.c4(api[33], ct[19], v2, gp, em)
             let _al: u64 = PureCapiSimd2.c2(api[68], lv, 1)
             let _rl: u64 = PureCapiSimd2.c2(api[55], ct[19], lv)
@@ -88,7 +88,7 @@ pub struct PureCapiSimd2 {
         ps[0] = v2
         ps[1] = ct[7]
         ps[2] = ct[5]
-        let stTy: u64 = PureCapiSimd2.c4(api[13], ct[0], UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0)
+        let stTy: u64 = PureCapiSimd2.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
         for k in 0..2 {
             let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__store" : "Simd2__store_u64", fty: stTy)
             let spArg: u64 = PureCapiSimd2.c2(api[5], fnV, 1)
@@ -96,7 +96,7 @@ pub struct PureCapiSimd2 {
             PureCapiSimd2.emitBoundsTrap(api, ct, fnVal: fnV, spArg: spArg, idxArg: idxArg, minElems: k == 0 ? 16 : 2)
             let bp: u64 = PureCapiSimd2.c4(api[51], ct[19], spArg, 0, em)
             ca[0] = idxArg
-            let gp: u64 = PureCapiSimd2.c6(api[50], ct[19], k == 0 ? ct[2] : ct[5], bp, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
+            let gp: u64 = PureCapiSimd2.c6(api[50], ct[19], k == 0 ? ct[2] : ct[5], bp, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em)
             let sv: u64 = PureCapiSimd2.c3(api[34], ct[19], PureCapiSimd2.c2(api[5], fnV, 0), gp)
             let _al: u64 = PureCapiSimd2.c2(api[68], sv, 1)
             let _rs: u64 = PureCapiSimd2.c1(api[56], ct[19])
@@ -104,7 +104,7 @@ pub struct PureCapiSimd2 {
     }
 
     private fun initSimd2OpsAndCrypto(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         let v16: u64 = ct[26]
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -112,67 +112,67 @@ pub struct PureCapiSimd2 {
         // Simd2__lane(<2 x i64>, i32) -> i64 (masked `& 1` to prevent LLVM poison on out-of-range lane index, RT-29)
         ps[0] = v2
         ps[1] = ct[4]
-        let lnF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__lane", fty: PureCapiSimd2.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let lnF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__lane", fty: PureCapiSimd2.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
         let lnIdx: u64 = PureCapiSimd2.c4(api[40], ct[19], PureCapiSimd2.c2(api[5], lnF, 1), PureCapiSimd2.c3(api[24], ct[4], 1, 0), em)
         let _rln: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], lnF, 0), lnIdx, em))
         // Simd2__add & Simd2__xor (<2 x i64>, <2 x i64>) -> <2 x i64>
         ps[0] = v2
         ps[1] = v2
-        let b2Ty: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let b2Ty: u64 = PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         for k in 0..2 {
             let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__add" : "Simd2__xor", fty: b2Ty)
             let _rb: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[k == 0 ? 35 : 42], ct[19], PureCapiSimd2.c2(api[5], fnV, 0), PureCapiSimd2.c2(api[5], fnV, 1), em))
         }
         // Simd2__bswap(<2 x i64>) -> <2 x i64> via @llvm.bswap.v2i64
         ps[0] = v2
-        let u2Ty: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
-        let bsI: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.bswap.v2i64"), u2Ty)
+        let u2Ty: u64 = PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let bsI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.bswap.v2i64") }, u2Ty)
         let bsF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__bswap", fty: u2Ty)
         ca[0] = PureCapiSimd2.c2(api[5], bsF, 0)
-        let _rbs: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u2Ty, bsI, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em))
+        let _rbs: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u2Ty, bsI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
         // Simd2__pmull & Simd2__pmull_hi via @llvm.aarch64.neon.pmull64(i64, i64) -> <16 x i8> bitcast to <2 x i64>
         ps[0] = ct[5]
         ps[1] = ct[5]
-        let pmTy: u64 = PureCapiSimd2.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
-        let pmI: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.pmull64"), pmTy)
+        let pmTy: u64 = PureCapiSimd2.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        let pmI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.pmull64") }, pmTy)
         for k in 0..2 {
             let fnV: u64 = PureCapiSimd2.defFn(api, ct, k == 0 ? "Simd2__pmull" : "Simd2__pmull_hi", fty: b2Ty)
             let laneC: u64 = PureCapiSimd2.c3(api[24], ct[4], k as u64, 0)
             ca[0] = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], fnV, 0), laneC, em)
             ca[1] = PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], fnV, 1), laneC, em)
-            let raw: u64 = PureCapiSimd2.c6(api[57], ct[19], pmTy, pmI, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, em)
+            let raw: u64 = PureCapiSimd2.c6(api[57], ct[19], pmTy, pmI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em)
             let _rpm: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[76], ct[19], raw, v2, em))
         }
     }
 
     private fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v16: u64 = ct[26]
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
         ps[0] = v16
         ps[1] = v16
-        let b16Ty: u64 = PureCapiSimd2.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let b16Ty: u64 = PureCapiSimd2.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         // Simd16__xor(<16 x i8>, <16 x i8>) -> <16 x i8>
         let xrF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__xor", fty: b16Ty)
         let _rx: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], xrF, 0), PureCapiSimd2.c2(api[5], xrF, 1), em))
         // Simd16__aese(<16 x i8>, <16 x i8>) -> <16 x i8> via @llvm.aarch64.crypto.aese
-        let aeI: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.aese"), b16Ty)
+        let aeI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.aese") }, b16Ty)
         let aeF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__aese", fty: b16Ty)
         ca[0] = PureCapiSimd2.c2(api[5], aeF, 0)
         ca[1] = PureCapiSimd2.c2(api[5], aeF, 1)
-        let _rae: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], b16Ty, aeI, UnsafeRawBuffer.pointerToU64(ca.ptr), 2, em))
+        let _rae: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], b16Ty, aeI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
         // Simd16__aesmc(<16 x i8>) -> <16 x i8> via @llvm.aarch64.crypto.aesmc
         ps[0] = v16
-        let u16Ty: u64 = PureCapiSimd2.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0)
-        let mcI: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.aesmc"), u16Ty)
+        let u16Ty: u64 = PureCapiSimd2.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let mcI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.crypto.aesmc") }, u16Ty)
         let mcF: u64 = PureCapiSimd2.defFn(api, ct, "Simd16__aesmc", fty: u16Ty)
         ca[0] = PureCapiSimd2.c2(api[5], mcF, 0)
-        let _rmc: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u16Ty, mcI, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em))
+        let _rmc: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], u16Ty, mcI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
     }
 
     private fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
-        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
@@ -180,7 +180,7 @@ pub struct PureCapiSimd2 {
         let c1: u64 = PureCapiSimd2.c3(api[24], ct[4], 1, 0)
         ps[0] = v2
         ps[1] = v2
-        let b2Ty: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0)
+        let b2Ty: u64 = PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         // Simd2__blamka(a, b) = a + b + 2 * (lo32(a) * lo32(b))
         let bmF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__blamka", fty: b2Ty)
         let ba: u64 = PureCapiSimd2.c2(api[5], bmF, 0)
@@ -193,10 +193,10 @@ pub struct PureCapiSimd2 {
         let _rbm: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[35], ct[19], PureCapiSimd2.c4(api[35], ct[19], ba, bb, em), dbl, em))
         // Simd2__xar(a, b, r) = rotr(a ^ b, r) via @llvm.fshr.v2i64
         ps[2] = v2
-        let fshrTy: u64 = PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0)
-        let fshrI: u64 = PureCapiSimd2.c3(api[10], ct[18], UnsafeRawBuffer.pointerToU64("llvm.fshr.v2i64"), fshrTy)
+        let fshrTy: u64 = PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
+        let fshrI: u64 = PureCapiSimd2.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.fshr.v2i64") }, fshrTy)
         ps[2] = ct[5]
-        let xarF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__xar", fty: PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 3, 0))
+        let xarF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__xar", fty: PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
         let xv: u64 = PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], xarF, 0), PureCapiSimd2.c2(api[5], xarF, 1), em)
         let rv: u64 = PureCapiSimd2.c2(api[5], xarF, 2)
         var vrot: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), rv, c0, em)
@@ -204,15 +204,15 @@ pub struct PureCapiSimd2 {
         ca[0] = xv
         ca[1] = xv
         ca[2] = vrot
-        let _rxr: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], fshrTy, fshrI, UnsafeRawBuffer.pointerToU64(ca.ptr), 3, em))
+        let _rxr: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c6(api[57], ct[19], fshrTy, fshrI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, em))
         // Simd2__eor3(a, b, c) = a ^ b ^ c
         let eorF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__eor3", fty: fshrTy)
         let _re3: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c2(api[5], eorF, 0), PureCapiSimd2.c2(api[5], eorF, 1), em), PureCapiSimd2.c2(api[5], eorF, 2), em))
         // Simd2__reduce_xor(a) = a[0] ^ a[1]
-        let rxF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__reduce_xor", fty: PureCapiSimd2.c4(api[13], ct[5], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let rxF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__reduce_xor", fty: PureCapiSimd2.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let _rrx: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c4(api[42], ct[19], PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rxF, 0), c0, em), PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], rxF, 0), c1, em), em))
         // Simd2__swap(a) = (a[1], a[0])
-        let swF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__swap", fty: PureCapiSimd2.c4(api[13], v2, UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let swF: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__swap", fty: PureCapiSimd2.c4(api[13], v2, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let sw0: u64 = PureCapiSimd2.c5(api[74], ct[19], PureCapiSimd2.c1(api[26], v2), PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], swF, 0), c1, em), c0, em)
         let _rsw: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c5(api[74], ct[19], sw0, PureCapiSimd2.c4(api[75], ct[19], PureCapiSimd2.c2(api[5], swF, 0), c0, em), c1, em))
         // Simd2__blend_hl(a, b) = (a[1], b[0]); zip_lo(a, b) = (a[0], b[0]); zip_hi(a, b) = (a[1], b[1])

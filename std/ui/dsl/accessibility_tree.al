@@ -124,21 +124,21 @@ pub linear struct AccessibilityTree {
     /// Allocates a reusable `AccessibilityTree` with capacity `16..65536` (`0` allocs per `sync`).
     pub init(capacity: u32 = 512) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 65_536 ? 65_536 : capacity)
-        let hdr: u64 = allocateZeroed(4, stride: 8)
-        let buf: u64 = allocateZeroed((cap as u64) * AccessibilityTree.strideWords, stride: 4)
+        let hdr: u64 = unsafe { allocateZeroed(4, stride: 8) }
+        let buf: u64 = unsafe { allocateZeroed((cap as u64) * AccessibilityTree.strideWords, stride: 4) }
         Self(header: hdr, data: buf, capacity: cap)
     }
 
     /// Releases backing SoA storage cleanly (also invoked automatically by `Checker+AutoRelease`).
     pub fun release(move self) {
-        if self.header != 0 { UnsafeRawBuffer.free(self.header) }
-        if self.data != 0 { UnsafeRawBuffer.free(self.data) }
+        if self.header != 0 { unsafe { UnsafeRawBuffer.free(self.header) } }
+        if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
     }
 
     /// Number of semantic nodes synchronized from the last `UIScene` (`<= capacity <= 65_536`).
     pub fun nodeCount(self) -> u32 {
         if self.header == 0 { return 0 }
-        let raw: u64 = UnsafeRawBuffer.load<u64>(self.header, at: 0)
+        let raw: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 0) }
         let cap: u64 = self.capacity <= 65_536 ? (self.capacity as u64) : 65_536
         (raw <= cap ? raw : cap) as u32
     }
@@ -153,33 +153,33 @@ pub linear struct AccessibilityTree {
         frame: Rect
     ) {
         let base: u64 = (index as u64) * AccessibilityTree.strideWords
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 0, index)
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 1, parent)
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 2, roleCode)
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 3, traitsRaw)
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 4, hitID)
-        UnsafeRawBuffer.store<f32>(self.data, at: base + 5, frame.x)
-        UnsafeRawBuffer.store<f32>(self.data, at: base + 6, frame.y)
-        UnsafeRawBuffer.store<f32>(self.data, at: base + 7, frame.width)
-        UnsafeRawBuffer.store<f32>(self.data, at: base + 8, frame.height)
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 0, index) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 1, parent) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 2, roleCode) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 3, traitsRaw) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 4, hitID) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: base + 5, frame.x) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: base + 6, frame.y) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: base + 7, frame.width) }
+        unsafe { UnsafeRawBuffer.store<f32>(self.data, at: base + 8, frame.height) }
     }
 
     /// Synchronizes semantic roles, traits (inheriting ancestor `hidden`/`disabled`), and frames from `scene`.
     pub fun sync(self, from scene: UIScene) -> u32 {
         if self.header == 0 || self.data == 0 { return 0 }
-        let hdr: u64 = scene.headerAddress()
+        let hdr: u64 = unsafe { scene.headerAddress() }
         if hdr == 0 {
-            UnsafeRawBuffer.store<u64>(self.header, at: 0, 0)
+            unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 0, 0) }
             return 0
         }
         let rawCount: u32 = scene.nodeCount()
         let count: u32 = rawCount <= self.capacity ? rawCount : self.capacity
         for rawIdx in 0..(count as usize) {
             let idx: u32 = rawIdx as u32
-            let kind: u32 = UISceneStore.loadU32(hdr, idx, UIColumn.kind)
-            let parent: u32 = UISceneStore.loadU32(hdr, idx, UIColumn.parent)
-            let flags: u32 = UISceneStore.loadU32(hdr, idx, UIColumn.flags)
-            let hitID: u32 = UISceneStore.loadU32(hdr, idx, UIColumn.hitID)
+            let kind: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.kind) }
+            let parent: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.parent) }
+            let flags: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.flags) }
+            let hitID: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.hitID) }
             var traitsRaw: u32 = 0
             if (flags & 2) != 0 { traitsRaw = traitsRaw | AccessibilityTraits.disabled.rawValue }
             if (flags & 16) != 0 || kind == UINodeKind.spacer {
@@ -189,9 +189,9 @@ pub linear struct AccessibilityTree {
                 traitsRaw = traitsRaw | AccessibilityTraits.updatesFrequently.rawValue
             }
             if parent < idx {
-                let pTraits: u32 = UnsafeRawBuffer.load<u32>(
+                let pTraits: u32 = unsafe { UnsafeRawBuffer.load<u32>(
                     self.data, at: (parent as u64) * AccessibilityTree.strideWords + 3
-                )
+                ) }
                 traitsRaw = traitsRaw | (pTraits & (AccessibilityTraits.disabled.rawValue | AccessibilityTraits.hidden.rawValue))
             }
             let role: AccessibilityRole = AccessibilityTree.inferRole(kind: kind, hitID: hitID)
@@ -200,7 +200,7 @@ pub linear struct AccessibilityTree {
                 traitsRaw: traitsRaw, hitID: hitID, frame: scene.nodeFrame(idx)
             )
         }
-        UnsafeRawBuffer.store<u64>(self.header, at: 0, count as u64)
+        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 0, count as u64) }
         count
     }
 
@@ -208,8 +208,8 @@ pub linear struct AccessibilityTree {
     pub fun applyAccessibility(self, index: u32, _ descriptor: ViewAccessibility) {
         if self.data == 0 || index >= self.nodeCount() { return }
         let base: u64 = (index as u64) * AccessibilityTree.strideWords
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 2, AccessibilityTree.roleToU32(descriptor.role))
-        UnsafeRawBuffer.store<u32>(self.data, at: base + 3, descriptor.traits.rawValue)
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 2, AccessibilityTree.roleToU32(descriptor.role)) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.data, at: base + 3, descriptor.traits.rawValue) }
     }
 
     /// Reads the `AccessibilityNode` snapshot at `index` (or `AccessibilityNode.invalid()` if out of bounds).
@@ -217,16 +217,16 @@ pub linear struct AccessibilityTree {
         if self.data == 0 || index >= self.nodeCount() { return AccessibilityNode.invalid() }
         let base: u64 = (index as u64) * AccessibilityTree.strideWords
         AccessibilityNode(
-            sceneIndex: UnsafeRawBuffer.load<u32>(self.data, at: base + 0),
-            parentIndex: UnsafeRawBuffer.load<u32>(self.data, at: base + 1),
-            role: AccessibilityTree.u32ToRole(UnsafeRawBuffer.load<u32>(self.data, at: base + 2)),
-            traits: AccessibilityTraits(rawValue: UnsafeRawBuffer.load<u32>(self.data, at: base + 3)),
-            hitID: UnsafeRawBuffer.load<u32>(self.data, at: base + 4),
+            sceneIndex: unsafe { UnsafeRawBuffer.load<u32>(self.data, at: base + 0) },
+            parentIndex: unsafe { UnsafeRawBuffer.load<u32>(self.data, at: base + 1) },
+            role: AccessibilityTree.u32ToRole(unsafe { UnsafeRawBuffer.load<u32>(self.data, at: base + 2) }),
+            traits: AccessibilityTraits(rawValue: unsafe { UnsafeRawBuffer.load<u32>(self.data, at: base + 3) }),
+            hitID: unsafe { UnsafeRawBuffer.load<u32>(self.data, at: base + 4) },
             frame: Rect(
-                x: UnsafeRawBuffer.load<f32>(self.data, at: base + 5),
-                y: UnsafeRawBuffer.load<f32>(self.data, at: base + 6),
-                width: UnsafeRawBuffer.load<f32>(self.data, at: base + 7),
-                height: UnsafeRawBuffer.load<f32>(self.data, at: base + 8)
+                x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: base + 5) },
+                y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: base + 6) },
+                width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: base + 7) },
+                height: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: base + 8) }
             )
         )
     }

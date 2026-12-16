@@ -141,7 +141,7 @@ pub struct VectorHash: Sendable {
     pub fun str64(_ name: Str) -> u64 {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         for i in 0..256 {
-            let b: u8 = UnsafeRawBuffer.stringByte(name, at: i as u64)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(name, at: i as u64) }
             if b == 0 { break }
             h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3
         }

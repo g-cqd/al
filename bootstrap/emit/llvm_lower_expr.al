@@ -2025,7 +2025,7 @@ pub struct LlvmExprLower {
 
     private fun hashSuffixBytes(_ h: u64, _ s: Str, len: usize) -> u64 {
         var acc: u64 = h
-        for i in 0..len { acc = (acc ^ (UnsafeRawBuffer.stringByte(s, i) as u64)) *% 1_099_511_628_211 }
+        for i in 0..len { acc = (acc ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211 }
         acc
     }
 
@@ -2059,7 +2059,7 @@ pub struct LlvmExprLower {
         var h: u64 = 14_695_981_039_346_656_037 ^ 1
         let s: Str = isArray ? "arrayLiteral" : "integerLiteral"
         let n: usize = isArray ? 12 : 14
-        for i in 0..n { h = (h ^ (UnsafeRawBuffer.stringByte(s, i) as u64)) *% 1_099_511_628_211 }
+        for i in 0..n { h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211 }
         0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
     }
 

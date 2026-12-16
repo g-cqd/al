@@ -310,9 +310,9 @@ suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and e
         let sk: u32 = VectorSourceKind.svg
         let outline: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let scratch: GlyphRasterScratch = GlyphRasterScratch()
-        let pixels: u64 = allocateZeroed(32 * 32, stride: 1)
+        let pixels: u64 = unsafe { allocateZeroed(32 * 32, stride: 1) }
         defer {
-            UnsafeRawBuffer.free(pixels)
+            unsafe { UnsafeRawBuffer.free(pixels) }
             scratch.release()
             outline.release()
         }
@@ -334,16 +334,16 @@ suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and e
         let _d0: u32 = outline.pushPoint(x: 0.0, y: 16.0, tag: VectorPointTag.onCurve)
         let _d1: u32 = outline.pushPoint(x: 32.0, y: 16.0, tag: VectorPointTag.onCurve)
         let clIdx: u32 = outline.pushContour(firstPoint: 8, pointCount: 2, isClosed: false)
-        let edges: u32 = VectorFlattener.flattenLayer(outline, scratch, layerIdx: 0, scale: 1.0, ox: 0.0, oy: 0.0)
-        VectorRasterizer.rasterizeR8(
+        let edges: u32 = unsafe { VectorFlattener.flattenLayer(outline, scratch, layerIdx: 0, scale: 1.0, ox: 0.0, oy: 0.0) }
+        unsafe { VectorRasterizer.rasterizeR8(
             scratch, edgeCount: edges, dstPtr: pixels, width: 32, height: 32, fillRule: VectorFillRule.evenOdd
-        )
-        let ringPx: u8 = UnsafeRawBuffer.load<u8>(pixels, at: 5 * 32 + 16)
-        let holePx: u8 = UnsafeRawBuffer.load<u8>(pixels, at: 16 * 32 + 16)
-        let trimEdges: u32 = VectorFlattener.flattenTrimmedCenterline(
+        ) }
+        let ringPx: u8 = unsafe { UnsafeRawBuffer.load<u8>(pixels, at: 5 * 32 + 16) }
+        let holePx: u8 = unsafe { UnsafeRawBuffer.load<u8>(pixels, at: 16 * 32 + 16) }
+        let trimEdges: u32 = unsafe { VectorFlattener.flattenTrimmedCenterline(
             outline, scratch, contourIdx: clIdx, trimStart: 0.0, trimEnd: 0.5,
             strokeWidth: 4.0, scale: 1.0, ox: 0.0, oy: 0.0
-        )
+        ) }
         edges >= 4 && ringPx > 240 && holePx < 10 && trimEdges == 2
     }
 }

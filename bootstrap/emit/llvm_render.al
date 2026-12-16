@@ -20,7 +20,7 @@ pub struct LlvmRender {
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
-            let b: u8 = UnsafeRawBuffer.stringByte(s, at: i)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
             if b == 0 { break }
             if pos < cap {
                 out[pos] = b
@@ -462,8 +462,8 @@ pub struct LlvmRender {
         let mAddr: u64 = (cur[12] as u64) | ((cur[13] as u64) << 32)
         let bAddr: u64 = (cur[14] as u64) | ((cur[15] as u64) << 32)
         if mAddr == 0 || bAddr == 0 { return }
-        let fnMap: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(mAddr), 8192)
-        let fnBuf: Span<u8> = UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(bAddr), 65_536)
+        let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(mAddr), 8192) }
+        let fnBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(bAddr), 65_536) }
         let key: u64 = (((ownerToken & 0xFFFF) as u64) | ((nameToken as u64) << 16)) | 0x0001_0000_0000_0000
         var probe: usize = (key as usize) & 4095
         for _ in 0..4096 {

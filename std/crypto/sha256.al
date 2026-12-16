@@ -439,7 +439,7 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var msg = Span<u8>(capacity: 56)
         // "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
-        for i in 0..56 { msg[i] = UnsafeRawBuffer.stringByte(s, at: i) }
+        for i in 0..56 { msg[i] = unsafe { UnsafeRawBuffer.stringByte(s, at: i) } }
         var digest = Span<u8>(capacity: 32)
         SHA256.hash(msg, len: 56, mut digest)
         digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61

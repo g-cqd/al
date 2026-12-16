@@ -292,18 +292,18 @@ pub struct MarkupParser: Sendable {
     ) throws(MarkupError) -> MarkupDocument {
         var len: u64 = 0
         for i in 0..16_777_216 {
-            if UnsafeRawBuffer.stringByte(source, at: i as u64) == 0 { break }
+            if unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) } == 0 { break }
             len = len +% 1
         }
-        if UnsafeRawBuffer.stringByte(source, at: len) != 0 { throw .capacityExceeded(len as u32) }
-        let copyBuf: u64 = UnsafeRawBuffer.alloc(bytes: len +% 1)
+        if unsafe { UnsafeRawBuffer.stringByte(source, at: len) } != 0 { throw .capacityExceeded(len as u32) }
+        let copyBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: len +% 1) }
         if copyBuf == 0 { throw .capacityExceeded(0) }
         for i in 0..(len as usize) {
-            UnsafeRawBuffer.store<u8>(copyBuf, at: i as u64, UnsafeRawBuffer.stringByte(source, at: i as u64))
+            unsafe { UnsafeRawBuffer.store<u8>(copyBuf, at: i as u64, unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) }) }
         }
-        let doc: MarkupDocument = MarkupDocument.create(source: copyBuf, sourceLen: len, ownsSource: true)
+        let doc: MarkupDocument = unsafe { MarkupDocument.create(source: copyBuf, sourceLen: len, ownsSource: true) }
         do {
-            try MarkupParser.parseInto(doc, ptr: copyBuf, len: len, options: options)
+            try unsafe { MarkupParser.parseInto(doc, ptr: copyBuf, len: len, options: options) }
         } catch err {
             doc.release()
             throw err

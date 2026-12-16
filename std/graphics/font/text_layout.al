@@ -38,7 +38,7 @@ pub struct TextLayout: Sendable {
     ) -> f32 {
         let px: u32 = TextLayout.pxForPt(fontSize, backingScale: backingScale)
         let invS: f32 = 1.0 / FloatMath.max(backingScale, 1.0)
-        let hdr: u64 = atlas.headerAddress()
+        let hdr: u64 = unsafe { atlas.headerAddress() }
         var pos: usize = 0
         var prevCP: u32 = 0
         var width: f32 = 0.0
@@ -46,9 +46,9 @@ pub struct TextLayout: Sendable {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 { break }
             if prevCP != 0 {
-                let k: f32 = FontAtlasStore.kerningPoints(
+                let k: f32 = unsafe { FontAtlasStore.kerningPoints(
                     hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
-                )
+                ) }
                 width = width + k + tracking
             }
             width = width + atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS
@@ -69,7 +69,7 @@ pub struct TextLayout: Sendable {
         if atX <= 0.0 { return 0 }
         let px: u32 = TextLayout.pxForPt(fontSize, backingScale: backingScale)
         let invS: f32 = 1.0 / FloatMath.max(backingScale, 1.0)
-        let hdr: u64 = atlas.headerAddress()
+        let hdr: u64 = unsafe { atlas.headerAddress() }
         var pos: usize = 0
         var prevCP: u32 = 0
         var penX: f32 = 0.0
@@ -77,7 +77,7 @@ pub struct TextLayout: Sendable {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 { break }
             let kern: f32 = prevCP != 0
-            ? FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize)
+            ? unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize) }
             : 0.0
             let adv: f32 = atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS + kern
             if atX < penX + adv * 0.5 { return pos }
@@ -98,7 +98,7 @@ pub struct TextLayout: Sendable {
     ) -> f32 {
         let px: u32 = TextLayout.pxForPt(fontSize, backingScale: backingScale)
         let invS: f32 = 1.0 / FloatMath.max(backingScale, 1.0)
-        let hdr: u64 = atlas.headerAddress()
+        let hdr: u64 = unsafe { atlas.headerAddress() }
         let target: usize = byteIndex <= bytes.count ? byteIndex : bytes.count
         var pos: usize = 0
         var prevCP: u32 = 0
@@ -107,9 +107,9 @@ pub struct TextLayout: Sendable {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
             if sc.byteLength == 0 { break }
             if prevCP != 0 {
-                let k: f32 = FontAtlasStore.kerningPoints(
+                let k: f32 = unsafe { FontAtlasStore.kerningPoints(
                     hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
-                )
+                ) }
                 penX = penX + k
             }
             penX = penX + atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS
@@ -129,7 +129,7 @@ pub struct TextLayout: Sendable {
         invS: f32
     ) -> f32 {
         let kern: f32 = prevCP != 0
-            ? FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: cp, fontSize: fontSize)
+            ? unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: cp, fontSize: fontSize) }
             : 0.0
         atlas.glyph(codePoint: cp, pixelSize: px).advance * invS + kern
     }
@@ -145,7 +145,7 @@ pub struct TextLayout: Sendable {
     ) -> TextLine {
         let px: u32 = TextLayout.pxForPt(fontSize, backingScale: backingScale)
         let invS: f32 = 1.0 / FloatMath.max(backingScale, 1.0)
-        let hdr: u64 = atlas.headerAddress()
+        let hdr: u64 = unsafe { atlas.headerAddress() }
         let limW: f32 = FloatMath.max(FloatMath.sanitize(maxWidth, fallback: 1_000_000.0), 1.0)
         var pos: usize = start
         var prevCP: u32 = 0

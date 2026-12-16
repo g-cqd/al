@@ -163,7 +163,7 @@ pub struct GlyphAtlas: Sendable {
         let glyphHeight: f32 = 7.0 * clampedScale
         let advance: f32 = 6.0 * clampedScale
         for index in 0..256 {
-            let byte: u8 = UnsafeRawBuffer.stringByte(text, at: index as u64)
+            let byte: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: index as u64) }
             if byte == 0 { break }
             if byte > 32 && byte < 127 {
                 let atlasX: u32 = ((byte as u32) & 15) * 8

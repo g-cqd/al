@@ -85,21 +85,21 @@ pub linear struct MarkupDocument {
 
     /// Deterministically frees tape, scratch, and owned source copy (auto-synthesized on scope exit).
     pub fun release(move self) {
-        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
-        if self.scratch != 0 { UnsafeRawBuffer.free(self.scratch) }
-        if self.tape != 0 { UnsafeRawBuffer.free(self.tape) }
-        if self.ownsSource && self.source != 0 { UnsafeRawBuffer.free(self.source) }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
+        if self.scratch != 0 { unsafe { UnsafeRawBuffer.free(self.scratch) } }
+        if self.tape != 0 { unsafe { UnsafeRawBuffer.free(self.tape) } }
+        if self.ownsSource && self.source != 0 { unsafe { UnsafeRawBuffer.free(self.source) } }
     }
 
     /// Returns `true` when tape, scratch, and metadata allocations succeeded.
     pub fun isValid(self) -> bool { self.tape != 0 && self.scratch != 0 && self.meta != 0 }
 
     /// Number of 64-bit slots recorded on the tape.
-    pub fun slotCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 0) as u32) }
+    pub fun slotCount(self) -> u32 { self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32) }
     /// Total byte length of the backing source buffer.
     pub fun sourceLength(self) -> u64 { self.sourceLen }
     /// Number of decoded bytes written into `scratch`.
-    pub fun scratchCount(self) -> u32 { self.meta == 0 ? 0 : (UnsafeRawBuffer.load<u64>(self.meta, at: 1) as u32) }
+    pub fun scratchCount(self) -> u32 { self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } as u32) }
     /// Raw source buffer address (`effects unsafe`).
     pub fun rawSource(self) -> u64 spec { effects unsafe } { self.source }
     /// Raw scratch buffer address (`effects unsafe`).
@@ -127,7 +127,7 @@ pub linear struct MarkupDocument {
     /// Reads 64-bit tape slot `idx` (`0` if out of bounds).
     pub fun slot(self, _ idx: u32) -> u64 {
         if self.tape == 0 || (idx as u64) >= (self.slotCount() as u64) { return 0 }
-        UnsafeRawBuffer.load<u64>(self.tape, at: idx as u64)
+        unsafe { UnsafeRawBuffer.load<u64>(self.tape, at: idx as u64) }
     }
 
     /// Updates scratch write cursor after decoding entities or normalizing line breaks.
@@ -169,7 +169,7 @@ pub linear struct MarkupDocument {
         if index >= safeLen { return 0 }
         let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
         let off: u64 = TapeSlot.low(rangeSlot) as u64
-        UnsafeRawBuffer.load<u8>(buf, at: off +% (index as u64))
+        unsafe { UnsafeRawBuffer.load<u8>(buf, at: off +% (index as u64)) }
     }
 
     /// Returns `true` when `rangeSlot` begins with lowercase ASCII `prefix` (case-insensitive, bounds-checked).
@@ -178,10 +178,10 @@ pub linear struct MarkupDocument {
         let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
         let off: u64 = TapeSlot.low(rangeSlot) as u64
         for i in 0..64 {
-            let pb: u8 = UnsafeRawBuffer.stringByte(prefix, at: i as u64)
+            let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(prefix, at: i as u64) }
             if pb == 0 { return true }
             if (i as u32) >= safeLen { return false }
-            let rb: u8 = UnsafeRawBuffer.load<u8>(buf, at: off +% (i as u64))
+            let rb: u8 = unsafe { UnsafeRawBuffer.load<u8>(buf, at: off +% (i as u64)) }
             let low: u8 = (rb >= 65 && rb <= 90) ? (rb + 32) : rb
             if low != pb { return false }
         }
@@ -196,7 +196,7 @@ pub linear struct MarkupDocument {
         let off: u64 = TapeSlot.low(rangeSlot) as u64
         let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off { return false }
-        MarkupCodec.eqBytes(buf, start: off, end: off +% len, lit)
+        unsafe { MarkupCodec.eqBytes(buf, start: off, end: off +% len, lit) }
     }
 
     /// Compares a range-shaped `slot` against lowercase `lit` (ASCII case-insensitive, bounds-checked!).
@@ -207,7 +207,7 @@ pub linear struct MarkupDocument {
         let off: u64 = TapeSlot.low(rangeSlot) as u64
         let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off { return false }
-        MarkupCodec.eqLowerASCII(buf, start: off, end: off +% len, lit)
+        unsafe { MarkupCodec.eqLowerASCII(buf, start: off, end: off +% len, lit) }
     }
 
     /// Returns the number of attributes on a `startElement` token at `idx`.

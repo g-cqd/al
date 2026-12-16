@@ -104,12 +104,12 @@ pub struct ObjCRuntime: Sendable {
     /// Resolves an Objective-C class and verifies its defining system framework path (`ObjCImage`).
     pub fun lookupClass(_ name: Str, image: ObjCImage = .any) -> ObjCClass {
         if Target.os == .linux { return ObjCClass.missing() }
-        let raw: u64 = ObjC.cls(name)
+        let raw: u64 = unsafe { ObjC.cls(name) }
         if raw == 0 { return ObjCClass.missing() }
-        if !ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) {
+        if !unsafe { ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) } {
             return ObjCClass.missing()
         }
-        ObjCClass.fromRaw(raw)
+        unsafe { ObjCClass.fromRaw(raw) }
     }
 
     /// Resolves an Objective-C class from an obfuscated byte span, wiping plaintext immediately.
@@ -117,12 +117,12 @@ pub struct ObjCRuntime: Sendable {
         if Target.os == .linux { return ObjCClass.missing() }
         let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
         if !secret.isValid() { return ObjCClass.missing() }
-        let raw: u64 = objc_lookUpClass(secret.cStringAddress())
+        let raw: u64 = objc_lookUpClass(unsafe { secret.cStringAddress() })
         if raw == 0 { return ObjCClass.missing() }
-        if !ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) {
+        if !unsafe { ObjCRuntime.imageMatchesSystemFramework(class_getImageName(raw), expected: image) } {
             return ObjCClass.missing()
         }
-        ObjCClass.fromRaw(raw)
+        unsafe { ObjCClass.fromRaw(raw) }
     }
 
     /// Resolves a C symbol from an obfuscated span via `dlsym(RTLD_DEFAULT)`, wiping plaintext immediately.

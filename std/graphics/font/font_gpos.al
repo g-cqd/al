@@ -178,16 +178,16 @@ suite "Pure-al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
     throws test "extracts exact OpenType GPOS kerning for SFNS.ttf and InterVariable.ttf" {
         let sfData: FontData = try FontCatalog.load(.system)
         let sf: FontFace = try FontFace.parse(move sfData)
-        let sfGpos: u64 = FontTables.optional(sf.rawBuffer(), sf.length, tag: 0x4750_4F53) >> 32
-        let sfAV: i32 = OpenTypeGPOS.kerning(
+        let sfGpos: u64 = unsafe { FontTables.optional(sf.rawBuffer(), sf.length, tag: 0x4750_4F53) } >> 32
+        let sfAV: i32 = unsafe { OpenTypeGPOS.kerning(
             sf.rawBuffer(), sf.length, gposOffset: sfGpos, left: sf.glyphIndex(65), right: sf.glyphIndex(86)
-        )
-        let sfTo: i32 = OpenTypeGPOS.kerning(
+        ) }
+        let sfTo: i32 = unsafe { OpenTypeGPOS.kerning(
             sf.rawBuffer(), sf.length, gposOffset: sfGpos, left: sf.glyphIndex(84), right: sf.glyphIndex(111)
-        )
-        let sfTr: i32 = OpenTypeGPOS.kerning(
+        ) }
+        let sfTr: i32 = unsafe { OpenTypeGPOS.kerning(
             sf.rawBuffer(), sf.length, gposOffset: sfGpos, left: sf.glyphIndex(84), right: sf.glyphIndex(114)
-        )
+        ) }
         sfGpos > 0 && sfAV == -160 && sfTo == -270 && sfTr == -230
     }
 }

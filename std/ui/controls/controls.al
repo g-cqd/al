@@ -124,7 +124,7 @@ pub fun Toolbar(
         HStack(spacing: 10.0, alignment: .center) {
             VStack(spacing: 2.0) {
                 Text(title).font(size: 17.0).tracking(-0.2).foregroundColor(theme.primaryText)
-                if UnsafeRawBuffer.stringByte(subtitle, at: 0) != 0 {
+                if unsafe { UnsafeRawBuffer.stringByte(subtitle, at: 0) } != 0 {
                     Text(subtitle).font(size: 12.0).foregroundColor(theme.mutedText)
                 }
             }
@@ -149,7 +149,7 @@ pub fun ListRow(
     id: u32 = 0,
     _ action: () -> void
 ) -> View {
-    let hasSub: bool = UnsafeRawBuffer.stringByte(subtitle, at: 0) != 0
+    let hasSub: bool = unsafe { UnsafeRawBuffer.stringByte(subtitle, at: 0) } != 0
     let rowH: f32 = hasSub ? 54.0 : 38.0
     let bg: u32 = selected ? theme.elevated : theme.surface
     let borderCol: u32 = selected ? theme.accent : theme.cardBorder

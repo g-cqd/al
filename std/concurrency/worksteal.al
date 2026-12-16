@@ -11,7 +11,7 @@
 ///   (`top == nextBot`) arbitrate via `seq_cst` `top.compareExchange(expected: top, desired: top +% 1)` (`CASAL`).
 /// - **Thief-thread `stealFifo`:** `seq_cst` `top.load(ordering: .sequentiallyConsistent)` -> `acquire` `bottom.load()` ->
 ///   atomic speculative load of `ring[top & mask]` -> `seq_cst` `top.compare_exchange` (`CASAL`).
-proven mod al.std.concurrency.worksteal
+mod al.std.concurrency.worksteal
 
 use al.std.concurrency.atomic
 
@@ -57,15 +57,15 @@ pub struct ChaseLevDeque: Sendable {
         taskID: u64
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, unsafe
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
     } {
         let cap: u64 = ring.count as u64
         let bot: u64 = bottomAtom.load()
         let top: u64 = topAtom.load()
-        if !ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) { return false }
-        let idx: u64 = ChaseLevDeque.slotIndex(cursor: bot, capacity: cap)
+        if !unsafe { ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) } { return false }
+        let idx: u64 = unsafe { ChaseLevDeque.slotIndex(cursor: bot, capacity: cap) }
         UnsafeRawBuffer.atomicStore(ring, at: idx, taskID)
         bottomAtom.store(bot +% 1)
         true
@@ -81,7 +81,7 @@ pub struct ChaseLevDeque: Sendable {
         mut outTask: Span<u64>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, unsafe
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
@@ -93,12 +93,12 @@ pub struct ChaseLevDeque: Sendable {
         let _prevBot: u64 = bottomAtom.fetchSubtract(1)
         let top: u64 = topAtom.load(ordering: .sequentiallyConsistent)
         if top < nextBot {
-            let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
+            let idx: u64 = unsafe { ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64) }
             outTask[0] = UnsafeRawBuffer.atomicLoad(ring, at: idx)
             return true
         }
         if top == nextBot {
-            let idx: u64 = ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64)
+            let idx: u64 = unsafe { ChaseLevDeque.slotIndex(cursor: nextBot, capacity: ring.count as u64) }
             let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
             let won: bool = topAtom.compareExchange(expected: top, desired: top +% 1)
             bottomAtom.store(top +% 1)
@@ -122,7 +122,7 @@ pub struct ChaseLevDeque: Sendable {
         mut outTask: Span<u64>
     ) -> bool
     spec {
-        effects no_alloc, no_recursion
+        effects no_alloc, no_recursion, unsafe
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
         requires outTask.count >= 1
@@ -130,7 +130,7 @@ pub struct ChaseLevDeque: Sendable {
         let top: u64 = topAtom.load(ordering: .sequentiallyConsistent)
         let bot: u64 = bottomAtom.load()
         if top >= bot { return false }
-        let idx: u64 = ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64)
+        let idx: u64 = unsafe { ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64) }
         let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
         if topAtom.compareExchange(expected: top, desired: top +% 1) {
             outTask[0] = task
@@ -159,17 +159,17 @@ test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + l
     var topAtom: Atomic<u64> = Atomic<u64>(0)
     var botAtom: Atomic<u64> = Atomic<u64>(0)
     var out = Span<u64>(stack: 1)
-    let p1: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 101)
-    let p2: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 202)
-    let p3: bool = ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 303)
-    let s1: bool = ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out)
+    let p1: bool = unsafe { ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 101) }
+    let p2: bool = unsafe { ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 202) }
+    let p3: bool = unsafe { ChaseLevDeque.pushLocal(mut ring, mut topAtom, mut botAtom, taskID: 303) }
+    let s1: bool = unsafe { ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out) }
     let vSteal: u64 = out[0]
-    let l1: bool = ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out)
+    let l1: bool = unsafe { ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out) }
     let vPop1: u64 = out[0]
-    let l2: bool = ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out)
+    let l2: bool = unsafe { ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out) }
     let vPop2: u64 = out[0]
-    let l3: bool = ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out)
-    let s2: bool = ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out)
+    let l3: bool = unsafe { ChaseLevDeque.popLocal(ring, mut topAtom, mut botAtom, mut out) }
+    let s2: bool = unsafe { ChaseLevDeque.stealFifo(ring, mut topAtom, mut botAtom, mut out) }
     let vic: usize = ChaseLevDeque.pickVictim(selfID: 3, attempt: 0, workerCount: 4)
     p1 && p2 && p3 && s1 && vSteal == 101 && l1 && vPop1 == 303 && l2 && vPop2 == 202 && !l3 && !s2 && vic == 0
 }

@@ -13,7 +13,7 @@ pub struct PureLintDir {
     private fun startsWith(_ src: Span<u8>, at lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0
         for i < 64 limit 64 {
-            let pb: u8 = UnsafeRawBuffer.stringByte(pat, at: i as u64)
+            let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) }
             if pb == 0 { return true }
             if lo +% i >= hi || src[lo +% i] != pb { return false }
             i = i +% 1
@@ -24,7 +24,7 @@ pub struct PureLintDir {
     private fun wordEq(_ src: Span<u8>, from lo: usize, to hi: usize, _ pat: Str) -> bool {
         var i: usize = 0
         for i < 64 limit 64 {
-            let pb: u8 = UnsafeRawBuffer.stringByte(pat, at: i as u64)
+            let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) }
             if pb == 0 { return lo +% i == hi }
             if lo +% i >= hi || src[lo +% i] != pb { return false }
             i = i +% 1

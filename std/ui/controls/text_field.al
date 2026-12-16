@@ -45,29 +45,29 @@ pub linear struct TextBuffer {
     pub init(capacity: u32 = 256) {
         let cap: u32 = capacity < 16 ? 16 : (capacity > 4096 ? 4096 : capacity)
         Self(
-            storage: allocateZeroed(cap as u64, stride: 1),
-            meta: allocateZeroed(4, stride: 4),
+            storage: unsafe { allocateZeroed(cap as u64, stride: 1) },
+            meta: unsafe { allocateZeroed(4, stride: 4) },
             capacity: cap
         )
     }
 
     /// Releases backing storage cleanly (`defer { buf.release() }`).
     pub fun release(move self) {
-        if self.storage != 0 { UnsafeRawBuffer.free(self.storage) }
-        if self.meta != 0 { UnsafeRawBuffer.free(self.meta) }
+        if self.storage != 0 { unsafe { UnsafeRawBuffer.free(self.storage) } }
+        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
     }
 
     /// Current text length in bytes.
-    pub fun length(self) -> u32 { self.meta == 0 ? 0 : UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
+    pub fun length(self) -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
 
     /// Current caret byte offset (`0..length()`).
-    pub fun caret(self) -> u32 { self.meta == 0 ? 0 : UnsafeRawBuffer.load<u32>(self.meta, at: 1) }
+    pub fun caret(self) -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) } }
 
     /// Clears all text and resets caret to `0`.
     pub fun clear(self) {
         if self.meta == 0 { return }
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0)
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0) }
     }
 
     /// Replaces the buffer contents with static string `text` and moves caret to end.
@@ -76,13 +76,13 @@ pub linear struct TextBuffer {
         var n: u32 = 0
         let lim: usize = self.capacity as usize
         for i in 0..lim {
-            let b: u8 = UnsafeRawBuffer.stringByte(text, at: i as u64)
+            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
             if b == 0 { break }
-            UnsafeRawBuffer.store<u8>(self.storage, at: n as u64, b)
+            unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: n as u64, b) }
             n += 1
         }
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, n)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 1, n)
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, n) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, n) }
     }
 
     /// Inserts a printable byte at the current caret position (no-op if full).
@@ -94,11 +94,11 @@ pub linear struct TextBuffer {
         let shiftCount: usize = (len -% pos) as usize
         for k in 0..shiftCount {
             let src: u64 = (len -% 1 -% (k as u32)) as u64
-            UnsafeRawBuffer.store<u8>(self.storage, at: src +% 1, UnsafeRawBuffer.load<u8>(self.storage, at: src))
+            unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: src +% 1, UnsafeRawBuffer.load<u8>(self.storage, at: src)) }
         }
-        UnsafeRawBuffer.store<u8>(self.storage, at: pos as u64, byte)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, len +% 1)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 1, pos +% 1)
+        unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: pos as u64, byte) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, len +% 1) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, pos +% 1) }
         true
     }
 
@@ -112,10 +112,10 @@ pub linear struct TextBuffer {
         let baseDst: u32 = pos - 1
         for k in 0..tail {
             let dst: u64 = (baseDst +% (k as u32)) as u64
-            UnsafeRawBuffer.store<u8>(self.storage, at: dst, UnsafeRawBuffer.load<u8>(self.storage, at: dst +% 1))
+            unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: dst, UnsafeRawBuffer.load<u8>(self.storage, at: dst +% 1)) }
         }
-        UnsafeRawBuffer.store<u32>(self.meta, at: 0, len - 1)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 1, baseDst)
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, len - 1) }
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, baseDst) }
         true
     }
 
@@ -127,7 +127,7 @@ pub linear struct TextBuffer {
         let next: u32 = delta < 0
         ? (cur > 0 ? cur - 1 : 0)
         : (cur < len ? cur + 1 : len)
-        UnsafeRawBuffer.store<u32>(self.meta, at: 1, next)
+        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, next) }
     }
 
     /// Applies one macOS virtual keystroke (`keyCode`, `modifiers`) and returns `true` if handled.
@@ -148,11 +148,11 @@ pub linear struct TextBuffer {
             return true
         }
         if keyCode == 115 {
-            if self.meta != 0 { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0) }
+            if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0) } }
             return true
         }
         if keyCode == 119 {
-            if self.meta != 0 { UnsafeRawBuffer.store<u32>(self.meta, at: 1, self.length()) }
+            if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, self.length()) } }
             return true
         }
         if cmd { return false }
@@ -172,7 +172,7 @@ pub linear struct TextBuffer {
                 dst += 1
             }
             if dst >= out.count { break }
-            out[dst] = UnsafeRawBuffer.load<u8>(self.storage, at: i as u64)
+            out[dst] = unsafe { UnsafeRawBuffer.load<u8>(self.storage, at: i as u64) }
             dst += 1
         }
         if showCaret && pos == len && dst < out.count {
@@ -200,14 +200,14 @@ pub linear struct TextBuffer {
         let hayLen: usize = self.length() as usize
         var nLen: usize = 0
         for i in 0..64 {
-            if UnsafeRawBuffer.stringByte(needle, at: i as u64) == 0 { break }
+            if unsafe { UnsafeRawBuffer.stringByte(needle, at: i as u64) } == 0 { break }
             nLen = nLen +% 1
         }
         if nLen == 0 { return true }
         if nLen > hayLen { return false }
         let maxStart: usize = (hayLen -% nLen) +% 1
         for start in 0..maxStart {
-            if self.matchAt(start: start, needle, nLen: nLen) { return true }
+            if unsafe { self.matchAt(start: start, needle, nLen: nLen) } { return true }
         }
         false
     }
@@ -229,13 +229,13 @@ pub linear struct TextBuffer {
         if self.storage == 0 { return false }
         var hLen: usize = 0
         for i in 0..128 {
-            if UnsafeRawBuffer.stringByte(haystack, at: i as u64) == 0 { break }
+            if unsafe { UnsafeRawBuffer.stringByte(haystack, at: i as u64) } == 0 { break }
             hLen = hLen +% 1
         }
         if qLen > hLen { return false }
         let maxStart: usize = (hLen -% qLen) +% 1
         for start in 0..maxStart {
-            if self.matchQueryAt(haystack, start: start, qLen: qLen) { return true }
+            if unsafe { self.matchQueryAt(haystack, start: start, qLen: qLen) } { return true }
         }
         false
     }

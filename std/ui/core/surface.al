@@ -61,7 +61,7 @@ pub linear struct SoftwareSurface {
             scene: UIScene(capacity: nodeCapacity),
             displayList: DisplayList(capacity: commandCapacity),
             framebuffer: Framebuffer(width: pw, height: ph),
-            state: allocateZeroed(4, stride: 8),
+            state: unsafe { allocateZeroed(4, stride: 8) },
             width: w,
             height: h,
             scale: s
@@ -70,7 +70,7 @@ pub linear struct SoftwareSurface {
 
     /// Releases all backing buffers deterministically (`defer { surface.release() }`).
     pub fun release(move self) {
-        if self.state != 0 { UnsafeRawBuffer.free(self.state) }
+        if self.state != 0 { unsafe { UnsafeRawBuffer.free(self.state) } }
         self.framebuffer.release()
         self.displayList.release()
         self.scene.release()
@@ -84,11 +84,11 @@ pub linear struct SoftwareSurface {
         let _laid: u32 = UISceneEngine.layout(self.scene, size: size)
         let _drawn: u32 = UISceneEngine.paint(self.scene, self.displayList, size: size)
         let fp: u64 = self.displayList.contentHash() ^ (clearColor as u64)
-        let prevHash: u64 = self.state == 0 ? 0 : UnsafeRawBuffer.load<u64>(self.state, at: 0)
-        let presented: u64 = self.state == 0 ? 0 : UnsafeRawBuffer.load<u64>(self.state, at: 1)
+        let prevHash: u64 = self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 0) }
+        let presented: u64 = self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 1) }
         if presented > 0 && fp == prevHash {
             if self.state != 0 {
-                UnsafeRawBuffer.store<u64>(self.state, at: 2, UnsafeRawBuffer.load<u64>(self.state, at: 2) +% 1)
+                unsafe { UnsafeRawBuffer.store<u64>(self.state, at: 2, unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 2) } +% 1) }
             }
             return false
         }
@@ -98,8 +98,8 @@ pub linear struct SoftwareSurface {
         )
         let _shaded: u64 = self.framebuffer.draw(self.displayList, damage: dmg, scale: self.scale)
         if self.state != 0 {
-            UnsafeRawBuffer.store<u64>(self.state, at: 0, fp)
-            UnsafeRawBuffer.store<u64>(self.state, at: 1, presented +% 1)
+            unsafe { UnsafeRawBuffer.store<u64>(self.state, at: 0, fp) }
+            unsafe { UnsafeRawBuffer.store<u64>(self.state, at: 1, presented +% 1) }
         }
         true
     }
@@ -130,8 +130,8 @@ pub linear struct SoftwareSurface {
     /// Returns current presentation and dirty-hash skip telemetry snapshot.
     pub fun metrics(self) -> FrameMetrics {
         FrameMetrics(
-            presentedFrames: self.state == 0 ? 0 : UnsafeRawBuffer.load<u64>(self.state, at: 1),
-            skippedFrames: self.state == 0 ? 0 : UnsafeRawBuffer.load<u64>(self.state, at: 2),
+            presentedFrames: self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 1) },
+            skippedFrames: self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 2) },
             lastCommandCount: self.displayList.count(),
             lastNodeCount: self.scene.nodeCount()
         )

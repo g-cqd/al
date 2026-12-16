@@ -12,60 +12,60 @@ use al.std.math.float_math
 pub struct UISceneInput: Sendable {
     /// Sets the focused interactive control ID (`0` = none).
     pub fun setFocused(_ scene: UIScene, id: u32) {
-        let h: u64 = scene.headerAddress()
-        if h != 0 { UnsafeRawBuffer.store<u32>(h, at: 35, id) }
+        let h: u64 = unsafe { scene.headerAddress() }
+        if h != 0 { unsafe { UnsafeRawBuffer.store<u32>(h, at: 35, id) } }
     }
 
     /// Returns the currently focused control ID (`0` = none).
     pub fun focusedID(_ scene: UIScene) -> u32 {
-        let h: u64 = scene.headerAddress()
-        h == 0 ? 0 : UnsafeRawBuffer.load<u32>(h, at: 35)
+        let h: u64 = unsafe { scene.headerAddress() }
+        h == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) }
     }
 
     /// Returns the focused ID for the active thread-local `UIScene` (`0` outside `renderScene`).
     pub fun activeFocusedID() -> u32 {
-        let h: u64 = UISceneStore.activeHeader()
-        h == 0 ? 0 : UnsafeRawBuffer.load<u32>(h, at: 35)
+        let h: u64 = unsafe { UISceneStore.activeHeader() }
+        h == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) }
     }
 
     /// Sets the pending key event for this frame (`keyCode = 0xFFFF_FFFF` clears it).
     pub fun setPendingKey(_ scene: UIScene, keyCode: u32, modifiers: u32) {
-        let h: u64 = scene.headerAddress()
+        let h: u64 = unsafe { scene.headerAddress() }
         if h == 0 { return }
-        UnsafeRawBuffer.store<u32>(h, at: 36, keyCode)
-        UnsafeRawBuffer.store<u32>(h, at: 37, modifiers)
+        unsafe { UnsafeRawBuffer.store<u32>(h, at: 36, keyCode) }
+        unsafe { UnsafeRawBuffer.store<u32>(h, at: 37, modifiers) }
     }
 
     /// Consumes the pending key if `targetID` is currently focused; returns `(modifiers << 32) | keyCode`
     /// or `0xFFFF_FFFF_FFFF_FFFF` if none is available for `targetID`.
     pub fun takeKeyIfFocused(targetID: u32) -> u64 {
-        let h: u64 = UISceneStore.activeHeader()
+        let h: u64 = unsafe { UISceneStore.activeHeader() }
         if h == 0 || targetID == 0 { return 0xFFFF_FFFF_FFFF_FFFF }
-        if UnsafeRawBuffer.load<u32>(h, at: 35) != targetID { return 0xFFFF_FFFF_FFFF_FFFF }
-        let code: u32 = UnsafeRawBuffer.load<u32>(h, at: 36)
+        if unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) } != targetID { return 0xFFFF_FFFF_FFFF_FFFF }
+        let code: u32 = unsafe { UnsafeRawBuffer.load<u32>(h, at: 36) }
         if code == 0xFFFF_FFFF { return 0xFFFF_FFFF_FFFF_FFFF }
-        let mods: u32 = UnsafeRawBuffer.load<u32>(h, at: 37)
-        UnsafeRawBuffer.store<u32>(h, at: 36, 0xFFFF_FFFF)
-        UnsafeRawBuffer.store<u32>(h, at: 37, 0)
+        let mods: u32 = unsafe { UnsafeRawBuffer.load<u32>(h, at: 37) }
+        unsafe { UnsafeRawBuffer.store<u32>(h, at: 36, 0xFFFF_FFFF) }
+        unsafe { UnsafeRawBuffer.store<u32>(h, at: 37, 0) }
         ((mods as u64) << 32) | (code as u64)
     }
 
     /// Sets a pending scroll wheel delta targeting `scrollHitID` (`0` clears).
     pub fun setPendingScroll(_ scene: UIScene, targetHitID: u32, deltaY: f32) {
-        let h: u64 = scene.headerAddress()
+        let h: u64 = unsafe { scene.headerAddress() }
         if h == 0 { return }
-        UnsafeRawBuffer.store<u32>(h, at: 41, targetHitID)
-        UnsafeRawBuffer.store<f32>(h, at: 38, FloatMath.sanitize(deltaY, fallback: 0.0))
+        unsafe { UnsafeRawBuffer.store<u32>(h, at: 41, targetHitID) }
+        unsafe { UnsafeRawBuffer.store<f32>(h, at: 38, FloatMath.sanitize(deltaY, fallback: 0.0)) }
     }
 
     /// Consumes and returns the pending scroll deltaY if it targets `scrollHitID` (else `0.0`).
     pub fun takeScrollDelta(scrollHitID: u32) -> f32 {
-        let h: u64 = UISceneStore.activeHeader()
+        let h: u64 = unsafe { UISceneStore.activeHeader() }
         if h == 0 || scrollHitID == 0 { return 0.0 }
-        if UnsafeRawBuffer.load<u32>(h, at: 41) != scrollHitID { return 0.0 }
-        let dy: f32 = UnsafeRawBuffer.load<f32>(h, at: 38)
-        UnsafeRawBuffer.store<u32>(h, at: 41, 0)
-        UnsafeRawBuffer.store<f32>(h, at: 38, 0.0)
+        if unsafe { UnsafeRawBuffer.load<u32>(h, at: 41) } != scrollHitID { return 0.0 }
+        let dy: f32 = unsafe { UnsafeRawBuffer.load<f32>(h, at: 38) }
+        unsafe { UnsafeRawBuffer.store<u32>(h, at: 41, 0) }
+        unsafe { UnsafeRawBuffer.store<f32>(h, at: 38, 0.0) }
         dy
     }
 

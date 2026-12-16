@@ -255,6 +255,15 @@ pub struct AstExprParser {
             let dt: u32 = AstParseExt.skipDoCatchExpr(src, tokens, mut st)
             return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: AstExprParser.unsupportedExpressionAux(), tok: dt, a: 0, b: 0)
         }
+        // `unsafe { <expression> }` marks a trusted raw access for the Stage-0 gate; the self-hosted compiler treats it
+        // as the wrapped expression (it has no effect checker). A multi-statement `unsafe` block is not supported here.
+        if k == 25 && AstArena.tokenIsWord(src, cur, 0x6566_6173_6E75, len: 6) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
+            let _kw: u32 = AstArena.bump(tokens, mut st)
+            let _lb: u32 = AstArena.bump(tokens, mut st)
+            let wrapped: u32 = AstExprParser.parseExpression(src, tokens, mut ast, mut extra, mut st)
+            if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, mut st) } else { AstArena.fail(mut st) }
+            return wrapped
+        }
         switch k {
             case 26 { return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 0, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
             case 27 { return AstArena.alloc(mut ast, mut st, kind: AstKind.intLiteral(), aux: 1, tok: AstArena.bump(tokens, mut st), a: 0, b: 0) }
