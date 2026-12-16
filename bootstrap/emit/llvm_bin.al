@@ -139,8 +139,7 @@ pub struct LlvmBinEmit {
                 let pty: LlvmTy = LlvmObjOps.parameterLLVMTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], pn)
                 if i < 8 { packedLo = packedLo | (((pty.id & 0xFF) as u64) << ((i *% 8) as u64)) }
                 else if i < 16 { packedHi = packedHi | (((pty.id & 0xFF) as u64) << (((i -% 8) *% 8) as u64)) }
-                let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
-                LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), LlvmBuilder.parameterSSA(parameterIndex: i as u32, pty), ownerToken: pOtok, mut lvars, mut bst)
+                LlvmObjOps.bindFunctionParam(src, tokens, ast, syms, pn: pn, paramIdx: i as u32, pty: pty, ownerToken: ownerToken, mut lvars, mut bst)
             }
         }
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0

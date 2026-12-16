@@ -101,6 +101,8 @@ pub struct PureCapiOps {
             case 0xFFFF_FFC0 { "Simd16__aese" }
             case 0xFFFF_FFC1 { "Simd16__aesmc" }
             case 0xFFFF_FFC2 { "Simd16__xor" }
+            case 0xFFFF_FFC3 { "Simd16__movemask" }
+            case 0xFFFF_FFC4 { "Simd16__min" }
             case 0xFFFF_FFCA { "Simd16__tbl" }
             case 0xFFFF_FFCB { "Simd16__sub" }
             case 0xFFFF_FFCC { "Simd16__shl" }

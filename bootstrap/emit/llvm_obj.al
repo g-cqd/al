@@ -41,14 +41,14 @@ pub struct LlvmObjOps {
         acc
     }
 
-    /// Resolves a parameter's exact `LlvmTy` (`self` -> `%al_obj`, `mut self` or `mut UserStruct` -> `ptr`).
+    /// Resolves a parameter's exact `LlvmTy` (`self` -> `%al_obj`, `mut self` / `mut UserStruct` / `mut scalar` -> `ptr`).
     /// Resolves parameter LLVM type consulting `syms` so enum parameters lower to `i32` instead of `%al_obj`.
     pub fun parameterLLVMTypeWithSyms(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ pn: u32) -> LlvmTy {
         let paux: u32 = AstArena.nodeAux(ast, pn) & 3
         if paux == 2 { return LlvmTy.userObject() }
         if paux == 3 { return LlvmTy.pointerType() }
         let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, AstArena.nodeA(ast, pn)))
-        (paux == 1 && baseTy.id == 13) ? LlvmTy.pointerType() : baseTy
+        (paux == 1 && !LlvmTy.isSpan(baseTy) && baseTy.id != 6) ? LlvmTy.pointerType() : baseTy
     }
 
     pub fun parameterLLVMType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ pn: u32) -> LlvmTy {
@@ -56,7 +56,25 @@ pub struct LlvmObjOps {
         if paux == 2 { return LlvmTy.userObject() }
         if paux == 3 { return LlvmTy.pointerType() }
         let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pn)))
-        (paux == 1 && baseTy.id == 13) ? LlvmTy.pointerType() : baseTy
+        (paux == 1 && !LlvmTy.isSpan(baseTy) && baseTy.id != 6) ? LlvmTy.pointerType() : baseTy
+    }
+
+    /// Binds function parameter `pn` at index `paramIdx` into `lvars` (using address-slot binding for `mut` scalar params).
+    pub fun bindFunctionParam(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        pn: u32, paramIdx: u32, pty: LlvmTy, ownerToken: u32, mut lvars: Span<u64>, mut bst: Span<u32>
+    ) {
+        let paux: u32 = AstArena.nodeAux(ast, pn) & 3
+        let pVal: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: paramIdx, pty)
+        if paux == 1 && pty.id == 6 {
+            let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
+            if baseTy.id != 13 && baseTy.id != 6 && !LlvmTy.isSpan(baseTy) {
+                LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, valueType: baseTy, ownerToken: 0xFFFF_FFFF, mut lvars, mut bst)
+                return
+            }
+        }
+        let pOtok: u32 = LlvmObjOps.parameterOwnerToken(ast, pn, pty: pty, ownerToken: ownerToken)
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, pn), pVal, ownerToken: pOtok, mut lvars, mut bst)
     }
 
     /// Resolves the struct `owner_tok` for a parameter (`self`/`mut self` or user-struct / `mut` user-struct param).

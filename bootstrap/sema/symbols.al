@@ -213,7 +213,7 @@ pub struct SemaTable {
         if paux == 2 { return SemaTy.typeUser() }
         let baseTy: u32 = SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, AstArena.nodeA(ast, pnode))
         let isSpan: bool = (baseTy >= 10 && baseTy <= 12) || (baseTy >= 21 && baseTy <= 24)
-        (isNative && isSpan) || (paux == 1 && baseTy == SemaTy.typeUser()) ? SemaTy.typeString() : baseTy
+        (isNative && isSpan) || (paux == 1 && !isSpan && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
     }
 
     private fun hexDigit(_ ch: u8) -> u64 {
@@ -318,6 +318,19 @@ pub struct SemaTable {
         SemaTable.finishPackedFloat(mantIn: mant, expIn: exp10, isNeg: isNeg)
     }
 
+    private fun lookupEnumCaseDefaultScalar(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, typeTok: u32, caseTokIdx: u32
+    ) -> u64 {
+        if typeTok == 0xFFFF_FFFF { return 0 }
+        let es: u32 = SemaTable.lookup(syms, symbolCount: symCount, SemaTable.qualHash(src, tokens, ownerToken: typeTok, nameToken: caseTokIdx))
+        if es == 0xFFFF_FFFF { return 0 }
+        if SemaTable.symbolFlags(syms, es) == 0x80 { return (SemaTable.symbolParameterCount(syms, es) as u64) | 0x1_0000_0000 }
+        if SemaTable.symbolIsConstant(syms, es) && SemaTable.symbolDefaultIsValid(syms, es, 0) {
+            return (SemaTable.symbolDefaultValue(syms, es, 0) as u64) | 0x1_0000_0000
+        }
+        0
+    }
+
     private fun lookupConstDefaultScalar(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32, defTokIdx: u32
     ) -> u64 {
@@ -359,7 +372,13 @@ pub struct SemaTable {
         let paux: u32 = AstArena.nodeAux(ast, pn)
         let rel: u32 = paux >> 4
         let isNeg: bool = (paux & 8) != 0
-        let pv: u64 = rel > 0 ? SemaTable.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: AstArena.nodeToken(ast, pn) +% rel, isNeg: isNeg, paramTy: paramTy) : 0
+        let defTok: u32 = AstArena.nodeToken(ast, pn) +% rel
+        let isDotCase: bool = rel > 0 && !isNeg && defTok > 0 && ((defTok -% 1) as usize) < tokens.count && tokenKind(tokens[(defTok -% 1) as usize]) == 42
+        let pv: u64 = rel == 0
+            ? 0
+            : (isDotCase
+                ? SemaTable.lookupEnumCaseDefaultScalar(src, tokens, syms, symCount: symCount, typeTok: AstArena.nodeToken(ast, AstArena.nodeA(ast, pn)), caseTokIdx: defTok)
+                : SemaTable.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: defTok, isNeg: isNeg, paramTy: paramTy))
         let wordIdx: usize = defSlot / 2
         let shift: u64 = ((defSlot & 1) *% 32) as u64
         out[wordIdx] = out[wordIdx] | ((pv & 0xFFFF_FFFF) << shift)

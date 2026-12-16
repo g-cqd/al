@@ -81,7 +81,7 @@ echo "=== [Pure-al Cross-Target Codegen via libLLVM.dylib (x86_64/AVX2 ELF + was
 file "$TMP/blake_x64.o" "$TMP/blake_wasm.o"
 
 echo ""
-echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (64/64 PASS!)] ==="
+echo "=== [Pure-al In-Process LLVM 23 ORC LLJIT Multi-Module (--auto) Stdlib & Self-Host Suites (68/68 PASS!)] ==="
 for tf in \
   std/core/ops.al \
   std/core/units.al \
@@ -91,6 +91,7 @@ for tf in \
   std/crypto/hkdf.al \
   std/crypto/hmac.al \
   std/crypto/keccak_test.al \
+  std/crypto/obfuscation.al \
   std/crypto/poly1305.al \
   std/crypto/sha256.al \
   std/crypto/siphash.al \
@@ -118,11 +119,13 @@ for tf in \
   std/http/tls13_record.al \
   std/http/types.al \
   std/http/websocket.al \
+  std/markup/parser.al \
   std/net/addr.al \
   std/net/reactor.al \
   std/net/tcp.al \
   std/net/udp.al \
   std/testing/assert.al \
+  std/text/scan.al \
   std/text/utf8.al \
   std/time/civil.al \
   std/time/clock.al \
@@ -131,6 +134,7 @@ for tf in \
   std/ui/concentric.al \
   std/ui/float_math.al \
   std/ui/font_gpos.al \
+  std/ui/font_var_glyph.al \
   std/ui/geometry.al \
   std/ui/glyph.al \
   std/ui/input.al \

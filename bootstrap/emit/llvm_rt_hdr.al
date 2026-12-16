@@ -56,6 +56,8 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare float @llvm.sqrt.f32(float)\ndefine internal float @Math__sqrt32(float %x) {\nentry:\n  %r = call float @llvm.sqrt.f32(float %x)\n  ret float %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__splat(i8 %x) {\nentry:\n  %v0 = insertelement <16 x i8> undef, i8 %x, i32 0\n  %v = shufflevector <16 x i8> %v0, <16 x i8> undef, <16 x i32> zeroinitializer\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__load(%al_span %s, i64 %i) {\nentry:\n  %n = extractvalue %al_span %s, 1\n  %r1 = icmp ule i64 %i, %n\n  %rem = sub i64 %n, %i\n  %r2 = icmp uge i64 %rem, 16\n  %ok = and i1 %r1, %r2\n  br i1 %ok, label %good, label %bad\nbad:\n  call void @llvm.trap()\n  unreachable\ngood:\n  %b = extractvalue %al_span %s, 0\n  %p = getelementptr inbounds i8, ptr %b, i64 %i\n  %v = load <16 x i8>, ptr %p, align 1\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal <16 x i8> @UnsafeRawBuffer__loadSIMD16(i64 %p, i64 %i) {\nentry:\n  %q = inttoptr i64 %p to ptr\n  %g = getelementptr inbounds i8, ptr %q, i64 %i\n  %v = load <16 x i8>, ptr %g, align 1\n  ret <16 x i8> %v\n}\n", mut out, mut cur)
+        LlvmRtHeader.putS("define internal i32 @Simd16__movemask(<16 x i8> %v) {\nentry:\n  %m = icmp slt <16 x i8> %v, zeroinitializer\n  %b = bitcast <16 x i1> %m to i16\n  %r = zext i16 %b to i32\n  ret i32 %r\n}\ndefine internal <16 x i8> @Simd16__min(<16 x i8> %a, <16 x i8> %b) {\nentry:\n  %c = icmp ult <16 x i8> %a, %b\n  %r = select <16 x i1> %c, <16 x i8> %a, <16 x i8> %b\n  ret <16 x i8> %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__eq_mask(<16 x i8> %a, <16 x i8> %b) {\nentry:\n  %c = icmp eq <16 x i8> %a, %b\n  %m = sext <16 x i1> %c to <16 x i8>\n  ret <16 x i8> %m\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal i1 @Simd16__any_nonzero(<16 x i8> %v) {\nentry:\n  %u = bitcast <16 x i8> %v to i128\n  %r = icmp ne i128 %u, 0\n  ret i1 %r\n}\ndefine internal i1 @Simd16__all_zero(<16 x i8> %v) {\nentry:\n  %u = bitcast <16 x i8> %v to i128\n  %r = icmp eq i128 %u, 0\n  ret i1 %r\n}\n", mut out, mut cur)
         LlvmRtHeader.putS("define internal void @ConstantTime__wipe_bytes(%al_span %s, i64 %eb) {\nentry:\n  %p = extractvalue %al_span %s, 0\n  %n = extractvalue %al_span %s, 1\n  %b = mul i64 %n, %eb\n  call void @llvm.memset.p0.i64(ptr %p, i8 0, i64 %b, i1 true)\n  call void asm sideeffect \"\", \"r,~{memory}\"(ptr %p)\n  ret void\n}\ndefine internal void @ConstantTime__wipe(%al_span %s) {\nentry:\n  call void @ConstantTime__wipe_bytes(%al_span %s, i64 1)\n  ret void\n}\n\n", mut out, mut cur)
@@ -149,16 +151,29 @@ pub struct LlvmRtHeader {
         last == 56 ? 2 : (last == 50 ? 4 : 5)
     }
 
+    private fun isLoadSimd16(_ src: Span<u8>, _ mt: u64) -> bool {
+        AstArena.tokenIsLongWord(src, mt, 0x444D495364616F6C, 0x3631, len: 10)
+    }
+
+    private fun isRawbufU64FirstArg(_ src: Span<u8>, _ mt: u64, m0: u8) -> bool {
+        if m0 == 102 || m0 == 114 || m0 == 116 { return true }
+        if m0 == 108 { return LlvmRtHeader.isLoadSimd16(src, mt) }
+        AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5)
+    }
+
     private fun rawbufReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 102 { return 0 } // free -> void
-        if m0 == 116 { return AstArena.tokenIsWord(src, mt, 0x746547736C74, len: 6) ? LlvmTy.i64().id : 0 } // tlsGet -> i64; trap/tlsSet -> void
-        if m0 == 97 { return AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id }
-        if m0 == 109 { return LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
-        if m0 == 115 { return mo +% 2 < src.count && src[mo +% 2] == 111 ? 0 : LlvmTy.i8().id }
-        LlvmTy.i64().id
+        switch m0 {
+            case 102 { 0 }
+            case 108 { LlvmRtHeader.isLoadSimd16(src, mt) ? LlvmTy.simd16().id : LlvmTy.i64().id }
+            case 116 { AstArena.tokenIsWord(src, mt, 0x746547736C74, len: 6) ? LlvmTy.i64().id : 0 }
+            case 97 { AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id }
+            case 109 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
+            case 115 { (mo +% 2 < src.count && src[mo +% 2] == 111) ? 0 : LlvmTy.i8().id }
+            default { LlvmTy.i64().id }
+        }
     }
 
     private fun simd16ReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
@@ -206,8 +221,7 @@ pub struct LlvmRtHeader {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 102 || m0 == 114 || m0 == 116 || AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) { return LlvmTy.i64() }
-        LlvmTy.pointerType()
+        LlvmRtHeader.isRawbufU64FirstArg(src, mt, m0: m0) ? LlvmTy.i64() : LlvmTy.pointerType()
     }
 
     /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`).

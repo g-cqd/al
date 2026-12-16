@@ -32,8 +32,10 @@ pub struct AstModParser {
 
     private fun recordDefaultLiteral(_ tokens: Span<u64>, firstIdx: u32, count: u32) -> u32 {
         if count == 1 { return firstIdx +% 1 }
-        if count == 2 && (firstIdx as usize) < tokens.count && tokenKind(tokens[firstIdx as usize]) == 53 {
-            return (firstIdx +% 2) | 0x8000_0000
+        if count == 2 && (firstIdx as usize) < tokens.count {
+            let k0: u8 = tokenKind(tokens[firstIdx as usize])
+            if k0 == 53 { return (firstIdx +% 2) | 0x8000_0000 }
+            if k0 == 42 { return firstIdx +% 2 }
         }
         0
     }
@@ -397,9 +399,9 @@ pub struct AstModParser {
         let nameToken: u32 = AstArena.bump(tokens, mut st)
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 { let _skc: u32 = AstArena.bump(tokens, mut st) }
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
-        var members: Span<u32> = Span<u32>(stack: 128)
+        var members: Span<u32> = Span<u32>(stack: 256)
         var n: usize = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             let m: u32 = AstModParser.parseStructMember(src, tokens, mut ast, mut extra, mut st)
             if m != 0 && n < members.count {
                 members[n] = m
@@ -436,9 +438,9 @@ pub struct AstModParser {
             let _bt: u32 = AstExprParser.parseType(src, tokens, mut ast, mut st)
         }
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, mut st) }
-        var cases: Span<u32> = Span<u32>(stack: 64)
+        var cases: Span<u32> = Span<u32>(stack: 128)
         var n: usize = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
+        for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]
             let curToken: u64 = AstArena.cur(tokens, st)
             if tokenKind(curToken) == 8 {
@@ -601,7 +603,7 @@ pub struct AstModParser {
     pub fun parseModule(_ src: Span<u8>, _ tokens: Span<u64>, mut ast: Span<u32>, mut extra: Span<u32>, mut st: Span<u32>) -> u32 {
         AstArena.initializeState(mut st)
         var moduleToken: u32 = 0
-        var decls: Span<u32> = Span<u32>(stack: 128)
+        var decls: Span<u32> = Span<u32>(stack: 256)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let before: u32 = st[0]

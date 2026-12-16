@@ -634,6 +634,37 @@ pub struct PureCapiRt {
         let _r4: u64 = PureCapiRt.c1(api[56], ct[19])
     }
 
+    private fun initSimd16ScanOps(_ api: Span<u64>, _ ct: Span<u64>) {
+        let em: u64 = UnsafeRawBuffer.pointerToU64("")
+        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ca: Span<u64> = Span<u64>(stack: 4)
+        let v16: u64 = ct[26]
+        // UnsafeRawBuffer__loadSIMD16(i64, i64) -> <16 x i8> (unaligned 16-byte SIMD load at byte offset)
+        ps[0] = ct[5]
+        ps[1] = ct[5]
+        let rbLdFn: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__loadSIMD16", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let rbPtr: u64 = PureCapiRt.c4(api[49], ct[19], PureCapiRt.c2(api[5], rbLdFn, 0), ct[6], em)
+        ca[0] = PureCapiRt.c2(api[5], rbLdFn, 1)
+        let rbGep: u64 = PureCapiRt.c6(api[50], ct[19], ct[2], rbPtr, UnsafeRawBuffer.pointerToU64(ca.ptr), 1, em)
+        let rbLdV: u64 = PureCapiRt.c4(api[33], ct[19], v16, rbGep, em)
+        let _rbal: u64 = PureCapiRt.c2(api[68], rbLdV, 1)
+        let _rbret: u64 = PureCapiRt.c2(api[55], ct[19], rbLdV)
+        // Simd16__movemask(<16 x i8>) -> i32 (bitmask of lane MSBs)
+        ps[0] = v16
+        let mmFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__movemask", fty: PureCapiRt.c4(api[13], ct[4], UnsafeRawBuffer.pointerToU64(ps.ptr), 1, 0))
+        let mmMsb: u64 = PureCapiRt.c5(api[45], ct[19], 40, PureCapiRt.c2(api[5], mmFn, 0), PureCapiRt.c1(api[25], v16), em)
+        let mmBits: u64 = PureCapiRt.c4(api[76], ct[19], mmMsb, ct[3], em)
+        let _rmm: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[46], ct[19], mmBits, ct[4], em))
+        // Simd16__min(<16 x i8>, <16 x i8>) -> <16 x i8> (unsigned lane-wise min)
+        ps[0] = v16
+        ps[1] = v16
+        let mnFn: u64 = PureCapiRt.defineInternalFn(api, ct, "Simd16__min", fty: PureCapiRt.c4(api[13], v16, UnsafeRawBuffer.pointerToU64(ps.ptr), 2, 0))
+        let mnA: u64 = PureCapiRt.c2(api[5], mnFn, 0)
+        let mnB: u64 = PureCapiRt.c2(api[5], mnFn, 1)
+        let mnCmp: u64 = PureCapiRt.c5(api[45], ct[19], 36, mnA, mnB, em)
+        let _rmn: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c5(api[61], ct[19], mnCmp, mnA, mnB, em))
+    }
+
     private fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = UnsafeRawBuffer.pointerToU64("")
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -681,6 +712,7 @@ pub struct PureCapiRt {
         let ldV: u64 = PureCapiRt.c4(api[33], ct[19], v16, gepP, em)
         let _al: u64 = PureCapiRt.c2(api[68], ldV, 1)
         let _rld: u64 = PureCapiRt.c2(api[55], ct[19], ldV)
+        PureCapiRt.initSimd16ScanOps(api, ct)
         // Simd16__eq_mask(<16 x i8>, <16 x i8>) -> <16 x i8>
         ps[0] = v16
         ps[1] = v16

@@ -89,16 +89,23 @@ pub struct LlvmExprLower {
         SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: argc as u32, firstLabelTok: firstLbl))
     }
 
+    private fun isStructFieldLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, argWrap: u32) -> bool {
+        let rawLbl: u32 = AstArena.nodeToken(ast, argWrap)
+        if rawLbl == 0 { return false }
+        let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
+        fs != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, fs) & 0x40) != 0
+    }
+
     private fun isMemberwiseCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32, argOff: usize, argc: usize) -> bool {
         let ss: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
         if ss != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, ss) == 0x20 && (SemaTable.symbolParameterCount(syms, ss) as usize) != argc {
             return false
         }
-        if argc == 0 || argOff >= extra.count { return false }
-        let rawLbl: u32 = AstArena.nodeToken(ast, extra[argOff])
-        if rawLbl == 0 { return false }
-        let fs: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
-        fs != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, fs) & 0x40) != 0
+        if argc == 0 || argOff +% argc > extra.count { return false }
+        for i in 0..argc {
+            if !LlvmExprLower.isStructFieldLabel(src, tokens, ast, syms, symbolCount: symbolCount, ownerToken: ownerToken, argWrap: extra[argOff +% i]) { return false }
+        }
+        true
     }
 
     private fun lowerInitCall(
@@ -445,11 +452,17 @@ pub struct LlvmExprLower {
         symbolIndex != 0xFFFF_FFFF && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symbolIndex, 0)).id == 6
     }
 
+    private fun isMutablePtrLocal(_ si: LlvmVal) -> bool {
+        si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) && si.reg < 0x10000
+    }
+
     private fun lowerCallArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argNode: u32,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ callMeta: Span<u32>, argWrap: u32,
         mut ir: Span<u64>, mut bst: Span<u32>, mut cpool: Span<u32>
     ) -> LlvmVal {
+        let argNode: u32 = AstArena.nodeA(ast, argWrap)
+        let isMutArg: bool = (AstArena.nodeAux(ast, argWrap) & 1) != 0
         let symIdx: u32 = callMeta[0]
         let rtk: u32 = callMeta[1]
         let mtok: u32 = callMeta[2]
@@ -457,7 +470,9 @@ pub struct LlvmExprLower {
         let exp: LlvmTy = LlvmExprLower.expectedArgumentType(src, tokens, syms, symbolIndex: symIdx, rtKind: rtk, mtok: mtok, argumentIndex: argIdx, fallbackIdentifier: 5)
         if exp.id == 6 && AstArena.nodeKind(ast, argNode) == AstKind.ident() {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, argNode), lvars, bst)
-            if si.ty.id == 13 { return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType()) }
+            if si.ty.id == 13 || (isMutArg && LlvmExprLower.isMutablePtrLocal(si)) {
+                return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+            }
         }
         if AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral() && exp.id == 7 {
             return LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: exp, mut ir, mut bst, mut cpool)
@@ -520,7 +535,9 @@ pub struct LlvmExprLower {
     private fun synthSimd16AesToken(_ src: Span<u8>, _ tok: u64) -> u32 {
         if AstArena.tokenIsWord(src, tok, 0x65736561, len: 4) { return 0xFFFF_FFC0 }
         if AstArena.tokenIsWord(src, tok, 0x636D736561, len: 5) { return 0xFFFF_FFC1 }
-        AstArena.tokenIsWord(src, tok, 0x726F78, len: 3) ? 0xFFFF_FFC2 : 0
+        if AstArena.tokenIsWord(src, tok, 0x726F78, len: 3) { return 0xFFFF_FFC2 }
+        if AstArena.tokenIsWord(src, tok, 0x6B73616D65766F6D, len: 8) { return 0xFFFF_FFC3 }
+        AstArena.tokenIsWord(src, tok, 0x6E696D, len: 3) ? 0xFFFF_FFC4 : 0
     }
 
     private fun synthSimd16Token(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
@@ -622,6 +639,12 @@ pub struct LlvmExprLower {
         LlvmTy.simd16()
     }
 
+    private fun simd16ReturnType(_ synthTok: u32) -> LlvmTy {
+        if synthTok == 0xFFFF_FFCE { return LlvmTy.voidType() }
+        if synthTok == 0xFFFF_FFC3 { return LlvmTy.i32() }
+        (synthTok == 0xFFFF_FFE6 || synthTok == 0xFFFF_FFE7) ? LlvmTy.i1() : LlvmTy.simd16()
+    }
+
     private fun lowerSimd16Method(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, synthTok: u32, sv: LlvmVal, node: u32,
@@ -643,8 +666,7 @@ pub struct LlvmExprLower {
                 n = n +% 1
             }
         }
-        let retTy: LlvmTy = synthTok == 0xFFFF_FFCE ? LlvmTy.voidType() : ((synthTok == 0xFFFF_FFE6 || synthTok == 0xFFFF_FFE7) ? LlvmTy.i1() : LlvmTy.simd16())
-        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: n, returnType: retTy)
+        LlvmBuilder.callDirect(mut ir, mut bst, mut cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: n, returnType: LlvmExprLower.simd16ReturnType(synthTok))
     }
 
     private fun hasherSynthForType(_ id: u32) -> u32 {
@@ -1027,6 +1049,7 @@ pub struct LlvmExprLower {
     private fun wasHandledByInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, sv: LlvmVal, rtk: u32, symbolIndex: u32, nameToken: u32) -> bool {
         if sv.ty.id == 0 || LlvmExprLower.isLaneDispatch(src, tokens, sv: sv, symbolIndex: symbolIndex, nameToken: nameToken) { return true }
         if sv.ty.id == 1 && rtk == 0 && symbolIndex == 0xFFFF_FFFF { return true }
+        if sv.ty.id == 4 && LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken) == 0xFFFF_FFC3 { return true }
         if sv.ty.id == 20 { return LlvmExprLower.synthSimd16Token(src, tokens, nameToken: nameToken) != 0 }
         if sv.ty.id == 21 { return LlvmExprLower.synthSimd4Token(src, tokens, nameToken: nameToken) != 0 }
         sv.ty.id == 22 && LlvmExprLower.synthSimd2Token(src, tokens, nameToken: nameToken) != 0
@@ -1158,7 +1181,7 @@ pub struct LlvmExprLower {
                 argumentTypes[pi] = dv.ty.id
             } else {
                 callMeta[3] = pi as u32
-                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, callMeta, argNode: AstArena.nodeA(ast, extra[argOff +% ai]), mut ir, mut bst, mut cpool)
+                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, callMeta, argWrap: extra[argOff +% ai], mut ir, mut bst, mut cpool)
                 argumentRegisters[pi] = coerced.reg
                 argumentTypes[pi] = coerced.ty.id
                 ai = ai +% 1
@@ -1195,7 +1218,7 @@ pub struct LlvmExprLower {
         for i in 0..argc {
             if argumentOffset +% i < extra.count && nArguments < 16 {
                 callMeta[3] = nArguments as u32
-                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, callMeta, argNode: AstArena.nodeA(ast, extra[argumentOffset +% i]), mut ir, mut bst, mut cpool)
+                let coerced: LlvmVal = LlvmExprLower.lowerCallArg(src, tokens, ast, extra, syms, lvars, callMeta, argWrap: extra[argumentOffset +% i], mut ir, mut bst, mut cpool)
                 argumentRegisters[nArguments] = coerced.reg
                 argumentTypes[nArguments] = coerced.ty.id
                 nArguments = nArguments +% 1
@@ -1216,9 +1239,18 @@ pub struct LlvmExprLower {
     }
 
     private fun synthHeapToken(isMapped: bool, styId: u32) -> u32 {
-        if isMapped { return styId == 9 ? 0xFFFF_FFE4 : 0xFFFF_FFE3 }
-        if styId == 9 { return 0xFFFF_FFE2 }
-        styId == 8 ? 0xFFFF_FFE1 : 0xFFFF_FFE0
+        let is64: bool = styId == 9 || styId == 24
+        let is32: bool = styId == 8 || styId == 23
+        if isMapped { return is64 ? 0xFFFF_FFE4 : 0xFFFF_FFE3 }
+        if is64 { return 0xFFFF_FFE2 }
+        is32 ? 0xFFFF_FFE1 : 0xFFFF_FFE0
+    }
+
+    private fun isHeapSpanLabel(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, labelTok: u32, argExpr: u32) -> bool {
+        if (labelTok as usize) >= tokens.count { return false }
+        let lt: u64 = tokens[labelTok as usize]
+        if AstArena.tokenIsWord(src, lt, 0x70616568, len: 4) { return true }
+        AstArena.tokenIsWord(src, lt, 0x7974696361706163, len: 8) && AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral()
     }
 
     private fun lowerSpanAlloc(
@@ -1230,7 +1262,7 @@ pub struct LlvmExprLower {
         let argWrapper: u32 = argOff < extra.count ? extra[argOff] : 0
         let rawLbl: u32 = AstArena.nodeToken(ast, argWrapper)
         let labelTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
-        let isHeap: bool = (labelTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[labelTok as usize], 0x70616568, len: 4)
+        let isHeap: bool = LlvmExprLower.isHeapSpanLabel(src, tokens, ast, labelTok: labelTok, argExpr: AstArena.nodeA(ast, argWrapper))
         let isMapped: bool = (labelTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[labelTok as usize], 0x64657070616D, len: 6)
         if !isHeap && !isMapped { return LlvmObjOps.lowerSpanCtor(src, tokens, ast, extra, node, mut ir, mut bst) }
         let sty: LlvmTy = LlvmExprLower.spanElemType(src, tokens, etok: AstArena.nodeToken(ast, node))
