@@ -1,3 +1,4 @@
+// style:disable:file lint cyclomatic_complexity -- RFC 6901 JSON Pointer & exact Int64 decoder; split tracked
 /// Navigation over a parsed `JSONTape`: object members by decoded key (the last duplicate wins), array elements, RFC 6901 JSON
 /// Pointer resolution and exact integer conversion. Port of AemiJSON's `JSON.member`/`element`, `JSONPointer` and
 /// `JSONNumber.parseInteger`, with the same results on every input (differentially tested).

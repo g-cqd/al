@@ -1,3 +1,4 @@
+// style:disable:file lint cyclomatic_complexity -- RFC 9110 header/token/TE parser; split tracked
 /// Zero-copy SoA header table, RFC 9110 §5.6.2 `tchar` validation, `Host` validation & `Content-Length` parser (`proven`).
 proven mod al.std.http.headers
 

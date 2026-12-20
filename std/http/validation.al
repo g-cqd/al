@@ -1,3 +1,4 @@
+// style:disable:file lint cyclomatic_complexity -- RFC 9112 request-target & Host validator; split tracked
 /// Strict RFC 9110 / RFC 9112 / RFC 3986 validators (`AemiHTTP` security parity, 100% `proven`).
 ///
 /// Covers request-target injection filtering, strict `Host = uri-host [ ":" port ]` (including

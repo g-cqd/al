@@ -1,3 +1,4 @@
+// style:disable:file lint cyclomatic_complexity -- group-aware protobuf field indexer; split tracked
 /// Single-pass index of a protobuf message: every top-level field becomes one 4-word entry; a group's extent is found (and its
 /// nesting and end-group tags validated) iteratively with an explicit stack bounded by `maxDepth`, so hostile input cannot
 /// overflow the call stack. Port of `AemiProtobufCore`'s `ProtoMessageView` indexing (`WireReader.skipField`/`readGroupRange`).

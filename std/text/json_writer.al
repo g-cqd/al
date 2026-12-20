@@ -1,3 +1,4 @@
+// style:disable:file lint cyclomatic_complexity -- RFC 8259 escaping JSON serializer; split tracked
 /// Compact JSON serializer for a parsed `JSONTape` document: the encode half of the JSON pipeline (parse -> inspect -> re-emit) that
 /// `AemiSerialization`'s JSON adapter provides over `AemiJSON`. Output is RFC 8259 with minimal string escaping (`"`, `\`, controls as
 /// `\n \r \t \u00XX`; non-ASCII passes through), number tokens copied verbatim, no insignificant whitespace.

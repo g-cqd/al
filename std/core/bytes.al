@@ -1,3 +1,4 @@
+// style:disable:file lint cyclomatic_complexity -- RFC/word-stride byte scan & copy hot loop; refactor into smaller helpers tracked
 /// Bounds-contracted byte-span helpers shared by response builders and parsers: exact/prefix compare, literal append,
 /// decimal rendering and strict decimal parsing. Appends return the new cursor and never write past `out.count`.
 proven mod al.std.core.bytes

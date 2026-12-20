@@ -1,3 +1,4 @@
+// style:disable:file lint file_length function_body_length cyclomatic_complexity -- RFC 8259 iterative tape parser state machine; split tracked
 proven mod al.std.text.json
 
 use al.std.core.tape
