@@ -6,6 +6,7 @@
 proven mod al.std.http.h1.serializer
 
 use al.std.time.clock
+use al.std.core.bytes
 use al.std.http.types
 use al.std.http.validation
 
@@ -88,13 +89,33 @@ pub struct HTTP1Serializer: Sendable {
                 let s: Span<u8> = " 200 OK\r\n"
                 HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 9)
             }
+            case 201 {
+                let s: Span<u8> = " 201 Created\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 14)
+            }
+            case 204 {
+                let s: Span<u8> = " 204 No Content\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 17)
+            }
             case 400 {
                 let s: Span<u8> = " 400 Bad Request\r\n"
                 HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 18)
             }
+            case 401 {
+                let s: Span<u8> = " 401 Unauthorized\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 19)
+            }
+            case 403 {
+                let s: Span<u8> = " 403 Forbidden\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 16)
+            }
             case 404 {
                 let s: Span<u8> = " 404 Not Found\r\n"
                 HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 16)
+            }
+            case 405 {
+                let s: Span<u8> = " 405 Method Not Allowed\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 25)
             }
             case 408 {
                 let s: Span<u8> = " 408 Request Timeout\r\n"
@@ -109,8 +130,8 @@ pub struct HTTP1Serializer: Sendable {
                 HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 19)
             }
             case 431 {
-                let s: Span<u8> = " 431 Headers Too Large\r\n"
-                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 24)
+                let s: Span<u8> = " 431 Request Header Fields Too Large\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 38)
             }
             case 501 {
                 let s: Span<u8> = " 501 Not Implemented\r\n"
@@ -121,12 +142,12 @@ pub struct HTTP1Serializer: Sendable {
                 HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 26)
             }
             case 505 {
-                let s: Span<u8> = " 505 Version Not Supported\r\n"
-                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 28)
+                let s: Span<u8> = " 505 HTTP Version Not Supported\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 33)
             }
             default {
-                let s: Span<u8> = " 500 Internal Error\r\n"
-                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 21)
+                let s: Span<u8> = " 500 Internal Server Error\r\n"
+                HTTP1Serializer.writeBytes(inout out, at: cursor, s, length: 28)
             }
         }
     }
@@ -359,4 +380,34 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
 
     decValid && valid11 && valid10 && validBin && c400 && c408 && c413 && c414 && c431 && c501 && c505 && c500
         && valid09 && validPost && validGet
+}
+
+test "H1Serializer emits 201 Created, 204, 401 Unauthorized, 403 and 405 status lines (not the 500 fallback)" {
+    let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
+    var out = Span<u8>(capacity: 512)
+    var ok: bool = true
+    let wanted: Span<u32> = [201, 204, 401, 403, 405]
+    let digitsHundreds: Span<u8> = [50, 50, 52, 52, 52]
+    let digitsTens: Span<u8> = [48, 48, 48, 48, 48]
+    let digitsOnes: Span<u8> = [49, 52, 49, 51, 53]
+    for i in 0..5 {
+        let n: usize = HTTP1Serializer.writeHeadAt(
+            inout out, at: 0, version: HTTPVersion.http11, status: wanted[i] as u16,
+            contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true
+        )
+        ok = ok && n > 40 && out[9] == digitsHundreds[i] && out[10] == digitsTens[i] && out[11] == digitsOnes[i]
+    }
+    ok
+}
+
+test "regression: reason phrases follow RFC 9110/6585 (431 Request Header Fields Too Large, 500 Internal Server Error, 505 HTTP Version Not Supported)" {
+    let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
+    var out = Span<u8>(capacity: 512)
+    let n431: usize = HTTP1Serializer.writeHeadAt(inout out, at: 0, version: HTTPVersion.http11, status: 431, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
+    let ok431: bool = n431 > 46 && Bytes.equals(out, at: 0, len: 46, "HTTP/1.1 431 Request Header Fields Too Large\r\n")
+    let n500: usize = HTTP1Serializer.writeHeadAt(inout out, at: 0, version: HTTPVersion.http11, status: 500, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
+    let ok500: bool = n500 > 36 && Bytes.equals(out, at: 0, len: 36, "HTTP/1.1 500 Internal Server Error\r\n")
+    let n505: usize = HTTP1Serializer.writeHeadAt(inout out, at: 0, version: HTTPVersion.http11, status: 505, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
+    let ok505: bool = n505 > 41 && Bytes.equals(out, at: 0, len: 41, "HTTP/1.1 505 HTTP Version Not Supported\r\n")
+    ok431 && ok500 && ok505
 }

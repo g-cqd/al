@@ -9,7 +9,7 @@ use al.std.http.headers
 
 /// Strict zero-allocation RFC 9110 / 9112 security validators (`proven`, `no_alloc`, `no_recursion`).
 pub struct FieldValidation: Sendable {
-    /// RFC 9112 §3.2 request-target validation: non-empty visible ASCII (`0x21..0x7E`, no CTLs/SP/DEL).
+    /// RFC 9112 §3.2 request-target validation: non-empty visible ASCII (`0x21..0x7E`, no CTLs/SP/DEL) without `#` (a fragment is never sent).
     pub static fun isValidRequestTarget(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
@@ -18,7 +18,7 @@ pub struct FieldValidation: Sendable {
         if n == 0 { return false }
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b <= 32 || b >= 127 { return false }
+            if b <= 32 || b >= 127 || b == 35 { return false }
         }
         true
     }
@@ -44,9 +44,27 @@ pub struct FieldValidation: Sendable {
         (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102) || b == 58 || b == 46
     }
 
+    /// RFC 3986 §3.2.2 `reg-name` octet: `unreserved` / `sub-delims` / `%` (the start of a `pct-encoded` triplet).
     private static fun isRegisteredHostByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        b > 32 && b < 127 && b != 64 && b != 47 && b != 63 && b != 35 && b != 92 && b != 91 && b != 93
+        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) { return true }
+        switch b {
+            case 33, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 59, 61, 95, 126 { true }
+            default { false }
+        }
+    }
+
+    /// `buffer[at]` is `%` followed by two hex digits inside `buffer[start..end)`.
+    private static fun isPercentTriplet(_ buffer: Span<u8>, at position: usize, end: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires position <= 1_010_000 && end <= buffer.count && end <= 1_010_000
+    } {
+        if position + 2 >= end { return false }
+        let h1: u8 = buffer[position + 1]
+        let h2: u8 = buffer[position + 2]
+        ((h1 >= 48 && h1 <= 57) || (h1 >= 65 && h1 <= 70) || (h1 >= 97 && h1 <= 102))
+            && ((h2 >= 48 && h2 <= 57) || (h2 >= 65 && h2 <= 70) || (h2 >= 97 && h2 <= 102))
     }
 
     /// Validates bracketed IPv6 literal `[::1]` with optional `:port` (RFC 3986 §3.2.2).
@@ -72,13 +90,14 @@ pub struct FieldValidation: Sendable {
     }
 
     /// RFC 9110 §7.2 / RFC 3986 §3.2.2 strict `Host = uri-host [ ":" port ]` validator.
-    /// Rejects empty, whitespace, CTLs, `@`, `/`, `?`, `#`, `\`, duplicate `:`, and invalid/overflow ports.
+    /// An empty value is valid (an empty `reg-name`, RFC 9110 §7.2 for a target with an empty authority). Rejects whitespace, CTLs, `@`, `/`, `?`, `#`, `\`, duplicate `:`, and invalid/overflow ports.
     pub static fun isValidHost(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
     } {
-        if n == 0 || n > 255 { return false }
+        if n == 0 { return true }
+        if n > 255 { return false }
         if buffer[offset] == 91 { return FieldValidation.isValidIPv6Host(buffer, offset: offset, length: n) }
         var colon: usize = n
         for i in 0..n {
@@ -87,6 +106,8 @@ pub struct FieldValidation: Sendable {
                 if colon != n { return false }
                 colon = i
             } else if !FieldValidation.isRegisteredHostByte(b) {
+                return false
+            } else if b == 37 && !FieldValidation.isPercentTriplet(buffer, at: offset + i, end: offset + n) {
                 return false
             }
         }
@@ -128,9 +149,55 @@ pub struct FieldValidation: Sendable {
                 }
                 return 0
             }
-            if b == 47 || b == 63 || b == 35 { return 0 }
+            // RFC 3986 §3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
+            let alpha: bool = (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
+            if !(alpha || (i > 0 && ((b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46))) { return 0 }
         }
         0
+    }
+
+    /// RFC 9112 §3.2: the request-target must be `origin-form` (`/…`), `absolute-form` (`scheme://…`), `asterisk-form` (`*`,
+    /// `OPTIONS` only) or — for `CONNECT` only, and exclusively — `authority-form` (`host:port`). `buffer[0..methodLength)` is the method.
+    pub static fun isValidTargetForm(_ buffer: Span<u8>, methodLength: usize, targetOffset: usize, targetLength: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires methodLength <= 64 && targetOffset <= 1_000_000 && targetLength <= 65_536 && targetOffset + targetLength <= buffer.count
+        requires methodLength <= targetOffset
+    } {
+        if targetLength == 0 { return false }
+        let first: u8 = buffer[targetOffset]
+        let connect: Span<u8> = "CONNECT"
+        let options: Span<u8> = "OPTIONS"
+        let isConnect: bool = methodLength == 7 && buffer[0] == connect[0] && buffer[1] == connect[1] && buffer[2] == connect[2] && buffer[3] == connect[3]
+            && buffer[4] == connect[4] && buffer[5] == connect[5] && buffer[6] == connect[6]
+        if isConnect { return FieldValidation.isAuthorityForm(buffer, offset: targetOffset, length: targetLength) }
+        if first == 47 { return true }
+        if first == 42 {
+            return targetLength == 1 && methodLength == 7 && buffer[0] == options[0] && buffer[1] == options[1] && buffer[2] == options[2]
+                && buffer[3] == options[3] && buffer[4] == options[4] && buffer[5] == options[5] && buffer[6] == options[6]
+        }
+        FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength) != 0
+    }
+
+    /// `authority-form` = `uri-host ":" port`: a non-empty host and a one-to-five digit port (RFC 9112 §3.2.3).
+    private static fun isAuthorityForm(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
+    } {
+        if n < 3 || n > 255 { return false }
+        var colon: usize = n
+        for i in 0..n {
+            if buffer[offset + i] == 58 { colon = i }
+        }
+        if colon >= n || colon == 0 || n - colon < 2 { return false }
+        let portStart: usize = colon + 1
+        if n - portStart > 5 { return false }
+        for i in portStart..n {
+            let d: u8 = buffer[offset + i]
+            if d < 48 || d > 57 { return false }
+        }
+        FieldValidation.isValidHost(buffer, offset: offset, length: n)
     }
 
     /// RFC 9112 §3.2.2: if request-target is `absolute-form` (`scheme://authority/...`), rejects `@`
@@ -156,7 +223,8 @@ pub struct FieldValidation: Sendable {
             if c == 64 { return false }
             authorityEnd = i + 1
         }
-        if authorityEnd <= authorityStart || authorityEnd > targetLength { return false }
+        if authorityEnd > targetLength { return false }
+        if authorityEnd <= authorityStart { return hostLength == 0 }
         let authorityLength: usize = authorityEnd - authorityStart
         if authorityLength != hostLength { return false }
         for i in 0..authorityLength {
@@ -241,4 +309,23 @@ test "FieldValidation validates IPv6 Host, rejects bad port, matches absolute-fo
         && FieldValidation.scanConnectionFlags(conn, offset: 0, length: 17) == 3
         && FieldValidation.absoluteTargetMatchesHost(combo, targetOffset: 0, targetLength: 14, hostOffset: 16, hostLength: 5)
         && !FieldValidation.absoluteTargetMatchesHost(combo, targetOffset: 0, targetLength: 14, hostOffset: 0, hostLength: 5)
+}
+
+test "regression: Host reg-name follows RFC 3986 — unreserved/sub-delims/pct-encoded only; empty Host is valid" {
+    var ok: bool = true
+    let good: Span<u8> = "ex-am_ple.~com!$&'()*+,;=%2e"
+    ok = ok && FieldValidation.isValidHost(good, offset: 0, length: good.count) && FieldValidation.isValidHost(good, offset: 0, length: 0)
+    let bad: Span<u8> = "a`b"
+    let pipe: Span<u8> = "a|b"
+    let caret: Span<u8> = "a^b"
+    let brace: Span<u8> = "a{b}"
+    let quote: Span<u8> = "a\"b"
+    let angle: Span<u8> = "a<b>"
+    let pct1: Span<u8> = "a%zz"
+    let pct2: Span<u8> = "a%2"
+    let pct3: Span<u8> = "a%"
+    ok = ok && !FieldValidation.isValidHost(bad, offset: 0, length: 3) && !FieldValidation.isValidHost(pipe, offset: 0, length: 3)
+    ok = ok && !FieldValidation.isValidHost(caret, offset: 0, length: 3) && !FieldValidation.isValidHost(brace, offset: 0, length: 4)
+    ok = ok && !FieldValidation.isValidHost(quote, offset: 0, length: 3) && !FieldValidation.isValidHost(angle, offset: 0, length: 4)
+    ok && !FieldValidation.isValidHost(pct1, offset: 0, length: 4) && !FieldValidation.isValidHost(pct2, offset: 0, length: 3) && !FieldValidation.isValidHost(pct3, offset: 0, length: 2)
 }

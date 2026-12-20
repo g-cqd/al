@@ -22,7 +22,7 @@ pub struct HPACK: Sendable {
     pub static fun entryOverhead() -> u32 spec { ensures result == 32 } { 32 }
 
     /// Decodes an RFC 7541 §5.1 prefix integer with `prefix_bits ∈ 1..8` starting at `buf[off..lim)`.
-    /// Enforces strict `<= 2^31 - 1` (`0x7FFF_FFFF`) bound and rejects overlong non-canonical encodings (`0x80` padding).
+    /// Enforces a strict `<= 2^31 - 1` (`0x7FFF_FFFF`) bound; non-minimal encodings (trailing zero continuation groups) are accepted, as RFC 7541 §5.1 permits.
     pub static fun decodeInteger(_ buffer: Span<u8>, at offset: usize, limit: usize, prefixBits: u8) -> HPACKIntegerResult
     spec {
         effects no_alloc, no_recursion
@@ -43,10 +43,6 @@ pub struct HPACK: Sendable {
         limit (limit -% position) +% 1 {
             let b: u8 = buffer[position]
             let low7: u64 = (b & 0x7F) as u64
-            // Reject overlong trailing zero continuation byte (e.g. `[mask, 0x80, 0x00]`)!
-            if (b & 0x80) == 0 && low7 == 0 && shift > 0 {
-                return HPACKIntegerResult(ok: false, value: 0, consumed: 0)
-            }
             let part: u64 = low7 << (shift as u64)
             accumulator = accumulator +% part
             if accumulator > 0x7FFF_FFFF {
@@ -205,4 +201,24 @@ test "Hpack prefix integer matches RFC 7541 C.1.1/C.1.2 (10 & 1337) and dynamic 
     w1 == 1 && d1.ok && d1.value == 10
         && w2 == 3 && b[0] == 0x1F && b[1] == 0x9A && b[2] == 0x0A && d2.ok && d2.value == 1337
         && ins1 && ins2 && ins3 && tbl.usedBytes == 128 && (tbl.tail -% tbl.head) == 2
+}
+
+test "regression: non-minimal prefix integers (trailing zero groups) decode; overflow past 2^31-1 and truncation are refused" {
+    var b = Span<u8>(capacity: 16)
+    b[0] = 0x1F
+    b[1] = 0x9B
+    b[2] = 0x00
+    let padded: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: 3, prefixBits: 5)
+    b[1] = 0x80
+    let zeros: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: 3, prefixBits: 5)
+    var big = Span<u8>(capacity: 16)
+    big[0] = 0x7F
+    big[1] = 0xFF
+    big[2] = 0xFF
+    big[3] = 0xFF
+    big[4] = 0xFF
+    big[5] = 0x0F
+    let overflow: HPACKIntegerResult = HPACK.decodeInteger(big, at: 0, limit: 6, prefixBits: 7)
+    let truncated: HPACKIntegerResult = HPACK.decodeInteger(big, at: 0, limit: 3, prefixBits: 7)
+    padded.ok && padded.value == 58 && padded.consumed == 3 && zeros.ok && zeros.value == 31 && !overflow.ok && !truncated.ok
 }

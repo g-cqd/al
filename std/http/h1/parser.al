@@ -3,6 +3,7 @@
 proven mod al.std.http.h1.parser
 
 use al.std.http.types
+use al.std.http.headers
 use al.std.http.validation
 use al.std.http.h09
 use al.std.http.h1.head_scan
@@ -89,6 +90,8 @@ pub struct HTTP1Parser: Sendable {
         effects no_alloc, no_recursion
         requires pathOffset <= 990_000 && pathLength <= 65_536 && pathOffset + pathLength <= buffer.count && metadata.count >= 9
     } {
+        // RFC 9110 §7.2: more than one Host line is a 400 whatever the version (HTTP/1.0 included).
+        if metadata[1] > 1 { return HTTPError.invalidHost }
         if version == HTTPVersion.http11 {
             if metadata[1] != 1 { return HTTPError.invalidHost }
             let hostOffset: usize = metadata[7] as usize
@@ -140,14 +143,18 @@ pub struct HTTP1Parser: Sendable {
     ) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires lineFeed < buffer.count && firstSpace < secondSpace && secondSpace < lineEnd && lineEnd <= lineFeed && lineEnd <= 990_000 && firstSpace <= 16
+        requires lineFeed < buffer.count && firstSpace < secondSpace && secondSpace < lineEnd && lineEnd <= lineFeed && lineEnd <= 990_000 && firstSpace <= 64
     } {
         if lineFeed == 0 || buffer[lineFeed - 1] != 13 { return HTTPError.invalidRequestLine }
-        if HTTPMethod.parse(buffer, offset: 0, length: firstSpace) == 0 || lineEnd -% (secondSpace + 1) != 8 {
+        // RFC 9110 §9.1: the method is any `token`; one the server does not know reaches the router as `HTTPMethod.unknown` (→ 501).
+        if !HeaderCodec.isValidName(buffer, offset: 0, length: firstSpace) || lineEnd -% (secondSpace + 1) != 8 {
             return HTTPError.invalidRequestLine
         }
         let pathLength: usize = secondSpace - (firstSpace + 1)
         if pathLength == 0 || pathLength > 65_536 || !FieldValidation.isValidRequestTarget(buffer, offset: firstSpace + 1, length: pathLength) {
+            return HTTPError.invalidTarget
+        }
+        if !FieldValidation.isValidTargetForm(buffer, methodLength: firstSpace, targetOffset: firstSpace + 1, targetLength: pathLength) {
             return HTTPError.invalidTarget
         }
         if HTTP1Scanner.parseVersion8(buffer, offset: secondSpace + 1) == 255 { return HTTPError.unsupportedVersion }
@@ -167,11 +174,11 @@ pub struct HTTP1Parser: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 990_000 && lineFeed < n && firstSpace < secondSpace && secondSpace < lineEnd && lineEnd <= lineFeed
-        requires firstSpace <= 16
+        requires firstSpace <= 64
     } {
         let lineResultCode: u32 = HTTP1Parser.validateHTTP1Version(buffer, lineFeed: lineFeed, firstSpace: firstSpace, secondSpace: secondSpace, lineEnd: lineEnd)
         if lineResultCode != HTTPError.ok { return HTTP1Parser.errorRequest(lineResultCode) }
-        let method: u8 = HTTPMethod.parse(buffer, offset: 0, length: firstSpace)
+        let method: u8 = firstSpace <= 16 ? HTTPMethod.parse(buffer, offset: 0, length: firstSpace) : HTTPMethod.unknown
         let version: u8 = HTTP1Scanner.parseVersion8(buffer, offset: secondSpace + 1)
         let maximumHeader: usize = limits.maximumHeaderBytes <= 990_000 ? (limits.maximumHeaderBytes as usize) : 990_000
         let headerLimit: usize = n <= maximumHeader ? n : maximumHeader
@@ -208,7 +215,7 @@ pub struct HTTP1Parser: Sendable {
 
     private static fun validateFirstSpace(firstSpace: usize, lineEnd: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        firstSpace != lineEnd && firstSpace > 0 && firstSpace <= 16
+        firstSpace != lineEnd && firstSpace > 0 && firstSpace <= 64
     }
 
     private static fun clampLimit(n: usize, capacity: u32) -> usize
@@ -221,8 +228,35 @@ pub struct HTTP1Parser: Sendable {
         n <= c ? n : c
     }
 
-    /// Parses one HTTP/0.9, HTTP/1.0, or HTTP/1.1 request head from `buf[0..n)` with zero allocation.
+    /// Parses one HTTP/0.9, HTTP/1.0, or HTTP/1.1 request head from `buf[0..n)` with zero allocation. One empty line before the
+    /// request-line is skipped (RFC 9112 §2.2); every returned offset is relative to `buf`.
     pub static fun parseRequest(
+        _ buffer: Span<u8>,
+        length n: usize,
+        limits: HTTPLimits,
+        headersOutput: inout Span<u64>
+    ) -> HTTP1RequestHead
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= buffer.count && n <= 990_000
+    } {
+        if n < 2 || buffer[0] != 13 || buffer[1] != 10 {
+            return HTTP1Parser.parseRequestCore(buffer, length: n, limits: limits, inout headersOutput)
+        }
+        let inner: HTTP1RequestHead = HTTP1Parser.parseRequestCore(buffer[2..n], length: n - 2, limits: limits, inout headersOutput)
+        if inner.status != HTTPError.ok { return inner }
+        let count: usize = (inner.headerCount as usize) <= headersOutput.count ? (inner.headerCount as usize) : headersOutput.count
+        for i in 0..count {
+            headersOutput[i] = headersOutput[i] +% (2 + (2 << 32))
+        }
+        HTTP1RequestHead(
+            status: inner.status, version: inner.version, method: inner.method, pathOffset: inner.pathOffset +% 2, pathLength: inner.pathLength,
+            headerCount: inner.headerCount, framing: inner.framing, contentLength: inner.contentLength, keepAlive: inner.keepAlive,
+            consumed: inner.consumed +% 2
+        )
+    }
+
+    private static fun parseRequestCore(
         _ buffer: Span<u8>,
         length n: usize,
         limits: HTTPLimits,
@@ -407,4 +441,92 @@ test "H1Parser parses HTTP/1.1 GET, rejects missing Host, CL+TE smuggling & dete
         && request.framing == BodyFraming.contentLength && request.contentLength == 5
         && request.keepAlive && request.consumed == 55
         && invalidHeader.status == HTTPError.invalidHost
+}
+
+test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110 §5.6.1.2/§7.2/§8.6/§9.1) — extension methods, HTTP/1.x minors, empty Host, fragments, leading CRLF, TE/CL lists" {
+    var h = Span<u64>(capacity: 32)
+    let lim: HTTPLimits = HTTPLimits.defaults
+    let propfind: Span<u8> = "PROPFIND /x HTTP/1.1\r\nHost: a\r\n\r\n"
+    let lower: Span<u8> = "get / HTTP/1.1\r\nHost: a\r\n\r\n"
+    let longMethod: Span<u8> = "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUV / HTTP/1.1\r\nHost: a\r\n\r\n"
+    let badMethod: Span<u8> = "G(T / HTTP/1.1\r\nHost: a\r\n\r\n"
+    let v12: Span<u8> = "GET / HTTP/1.2\r\nHost: a\r\n\r\n"
+    let v12NoHost: Span<u8> = "GET / HTTP/1.9\r\n\r\n"
+    let v20: Span<u8> = "GET / HTTP/2.0\r\nHost: a\r\n\r\n"
+    let v11x: Span<u8> = "GET / HTTP/1.x\r\nHost: a\r\n\r\n"
+    let emptyHost: Span<u8> = "GET / HTTP/1.1\r\nHost:\r\n\r\n"
+    let fragment: Span<u8> = "GET /a#b HTTP/1.1\r\nHost: a\r\n\r\n"
+    let leading: Span<u8> = "\r\nGET /p HTTP/1.1\r\nHost: a\r\nX-A: b\r\n\r\n"
+    let twoLeading: Span<u8> = "\r\n\r\nGET / HTTP/1.1\r\nHost: a\r\n\r\n"
+    let teComma: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked,\r\n\r\n"
+    let teLeadingComma: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: , Chunked\r\n\r\n"
+    let teGzip: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: gzip, chunked\r\n\r\n"
+    let teTwice: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked, chunked\r\n\r\n"
+    let clSame: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5, 5\r\n\r\n"
+    let clDiff: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5, 6\r\n\r\n"
+    let clEmptyElement: Span<u8> = "POST / HTTP/1.1\r\nHost: a\r\nContent-Length: 5,\r\n\r\n"
+    let rPropfind: HTTP1RequestHead = HTTP1Parser.parseRequest(propfind, length: propfind.count, limits: lim, inout h)
+    let rLower: HTTP1RequestHead = HTTP1Parser.parseRequest(lower, length: lower.count, limits: lim, inout h)
+    let rLong: HTTP1RequestHead = HTTP1Parser.parseRequest(longMethod, length: longMethod.count, limits: lim, inout h)
+    let rBad: HTTP1RequestHead = HTTP1Parser.parseRequest(badMethod, length: badMethod.count, limits: lim, inout h)
+    let r12: HTTP1RequestHead = HTTP1Parser.parseRequest(v12, length: v12.count, limits: lim, inout h)
+    let r12NoHost: HTTP1RequestHead = HTTP1Parser.parseRequest(v12NoHost, length: v12NoHost.count, limits: lim, inout h)
+    let r20: HTTP1RequestHead = HTTP1Parser.parseRequest(v20, length: v20.count, limits: lim, inout h)
+    let r11x: HTTP1RequestHead = HTTP1Parser.parseRequest(v11x, length: v11x.count, limits: lim, inout h)
+    let rEmptyHost: HTTP1RequestHead = HTTP1Parser.parseRequest(emptyHost, length: emptyHost.count, limits: lim, inout h)
+    let rFragment: HTTP1RequestHead = HTTP1Parser.parseRequest(fragment, length: fragment.count, limits: lim, inout h)
+    let rLeading: HTTP1RequestHead = HTTP1Parser.parseRequest(leading, length: leading.count, limits: lim, inout h)
+    let leadingNameOffset: usize = (h[0] & 0xF_FFFF) as usize
+    let leadingValueOffset: usize = ((h[1] >> 32) & 0xF_FFFF) as usize
+    let rTwo: HTTP1RequestHead = HTTP1Parser.parseRequest(twoLeading, length: twoLeading.count, limits: lim, inout h)
+    let rTeComma: HTTP1RequestHead = HTTP1Parser.parseRequest(teComma, length: teComma.count, limits: lim, inout h)
+    let rTeLead: HTTP1RequestHead = HTTP1Parser.parseRequest(teLeadingComma, length: teLeadingComma.count, limits: lim, inout h)
+    let rTeGzip: HTTP1RequestHead = HTTP1Parser.parseRequest(teGzip, length: teGzip.count, limits: lim, inout h)
+    let rTeTwice: HTTP1RequestHead = HTTP1Parser.parseRequest(teTwice, length: teTwice.count, limits: lim, inout h)
+    let dupHost10: Span<u8> = "GET / HTTP/1.0\r\nHost: a\r\nHost: a\r\n\r\n"
+    let rDup10: HTTP1RequestHead = HTTP1Parser.parseRequest(dupHost10, length: dupHost10.count, limits: lim, inout h)
+    let rClSame: HTTP1RequestHead = HTTP1Parser.parseRequest(clSame, length: clSame.count, limits: lim, inout h)
+    let rClDiff: HTTP1RequestHead = HTTP1Parser.parseRequest(clDiff, length: clDiff.count, limits: lim, inout h)
+    let rClEmpty: HTTP1RequestHead = HTTP1Parser.parseRequest(clEmptyElement, length: clEmptyElement.count, limits: lim, inout h)
+    var forms: bool = true
+    let goodForms: Span<u8> = "GET /x HTTP/1.1\r\nHost: a\r\n\r\n"
+    let absolute: Span<u8> = "GET ftp://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
+    let optionsStar: Span<u8> = "OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n"
+    let connect: Span<u8> = "CONNECT a:443 HTTP/1.1\r\nHost: a\r\n\r\n"
+    let emptyAuthority: Span<u8> = "GET file:///etc/passwd HTTP/1.1\r\nHost:\r\n\r\n"
+    let noSlash: Span<u8> = "GET evil HTTP/1.1\r\nHost: a\r\n\r\n"
+    let getStar: Span<u8> = "GET * HTTP/1.1\r\nHost: a\r\n\r\n"
+    let getAuthority: Span<u8> = "GET a:80 HTTP/1.1\r\nHost: a\r\n\r\n"
+    let connectPath: Span<u8> = "CONNECT /x HTTP/1.1\r\nHost: a\r\n\r\n"
+    let connectNoPort: Span<u8> = "CONNECT a HTTP/1.1\r\nHost: a\r\n\r\n"
+    let connectAbsolute: Span<u8> = "CONNECT http://a:80/ HTTP/1.1\r\nHost: a\r\n\r\n"
+    let badScheme: Span<u8> = "GET htt%p://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
+    let digitScheme: Span<u8> = "GET 1tp://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
+    let mismatchFtp: Span<u8> = "GET ftp://evil/x HTTP/1.1\r\nHost: a\r\n\r\n"
+    forms = forms && HTTP1Parser.parseRequest(goodForms, length: goodForms.count, limits: lim, inout h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(absolute, length: absolute.count, limits: lim, inout h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(optionsStar, length: optionsStar.count, limits: lim, inout h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(connect, length: connect.count, limits: lim, inout h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(emptyAuthority, length: emptyAuthority.count, limits: lim, inout h).status == HTTPError.ok
+    forms = forms && HTTP1Parser.parseRequest(noSlash, length: noSlash.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(getStar, length: getStar.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(getAuthority, length: getAuthority.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(connectPath, length: connectPath.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(connectNoPort, length: connectNoPort.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(connectAbsolute, length: connectAbsolute.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(badScheme, length: badScheme.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(digitScheme, length: digitScheme.count, limits: lim, inout h).status == HTTPError.invalidTarget
+    forms = forms && HTTP1Parser.parseRequest(mismatchFtp, length: mismatchFtp.count, limits: lim, inout h).status == HTTPError.invalidHost
+    var ok: bool = rPropfind.status == HTTPError.ok && rPropfind.method == HTTPMethod.unknown && rLower.status == HTTPError.ok && rLower.method == HTTPMethod.unknown
+    ok = ok && rLong.status == HTTPError.ok && rLong.method == HTTPMethod.unknown && rBad.status == HTTPError.invalidRequestLine
+    ok = ok && r12.status == HTTPError.ok && r12.version == HTTPVersion.http11 && r12NoHost.status == HTTPError.invalidHost
+    ok = ok && r20.status == HTTPError.unsupportedVersion && r11x.status == HTTPError.unsupportedVersion
+    ok = ok && rEmptyHost.status == HTTPError.ok && rFragment.status == HTTPError.invalidTarget
+    ok = ok && rLeading.status == HTTPError.ok && rLeading.pathOffset == 6 && rLeading.pathLength == 2 && rLeading.consumed == leading.count
+    ok = ok && leadingNameOffset == 19 && leading[leadingNameOffset] == 72 && leadingValueOffset == 33 && leading[leadingValueOffset] == 98
+    ok = ok && rTwo.status != HTTPError.ok
+    ok = ok && rTeComma.status == HTTPError.ok && rTeComma.framing == BodyFraming.chunked && rTeLead.status == HTTPError.ok && rTeLead.framing == BodyFraming.chunked
+    ok = ok && rTeGzip.status == HTTPError.unsupportedTransferEncoding && rTeTwice.status == HTTPError.unsupportedTransferEncoding
+    ok = ok && rClSame.status == HTTPError.ok && rClSame.contentLength == 5 && rClDiff.status != HTTPError.ok && rClEmpty.status != HTTPError.ok
+    ok && forms && rDup10.status == HTTPError.invalidHost
 }

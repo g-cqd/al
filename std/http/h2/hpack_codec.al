@@ -43,6 +43,7 @@ private struct HPACKDecodeCursor {
     var headerListBytes: u64
     var dynByteCursor: usize
     var seenHeader: bool
+    var sizeUpdates: usize
 }
 
 /// Complete RFC 7541 header block decoder (`proven`, zero heap, zero recursion).
@@ -222,7 +223,10 @@ pub struct HPACKCodec: Sendable {
         requires lim.wireLength <= 65_536 && lim.wireLength <= wire.count && cur.pos < lim.wireLength
         requires lim.protocolMaxTableSize <= 1_048_576
     } {
-        if cur.seenHeader || dynTable.capacity == 0 || (dynTable.capacity & (dynTable.capacity -% 1)) != 0 { return false }
+        // RFC 7541 §4.2 has an encoder emit at most two updates per block (smallest, then final); a longer run is an
+        // eviction-churn vector, so it is refused (as AemiHTTP does).
+        if cur.seenHeader || cur.sizeUpdates >= 2 || dynTable.capacity == 0 || (dynTable.capacity & (dynTable.capacity -% 1)) != 0 { return false }
+        cur.sizeUpdates = cur.sizeUpdates +% 1
         let upd: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: lim.wireLength, prefixBits: 5)
         if !upd.ok || upd.value > (lim.protocolMaxTableSize as u64) { return false }
         dynTable.maximumBytes = upd.value as u32
@@ -252,7 +256,7 @@ pub struct HPACKCodec: Sendable {
         requires outHeaderMeta.count <= 65_536 && arena.count <= 1_000_000
     } {
         var cur: HPACKDecodeCursor = HPACKDecodeCursor(
-            pos: 0, arenaUsed: 0, headerCount: 0, headerListBytes: 0, dynByteCursor: lim.dynByteCursorIn, seenHeader: false
+            pos: 0, arenaUsed: 0, headerCount: 0, headerListBytes: 0, dynByteCursor: lim.dynByteCursorIn, seenHeader: false, sizeUpdates: 0
         )
         for _ in 0..lim.wireLength {
             if cur.pos >= lim.wireLength { break }
@@ -297,4 +301,30 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     let overLen: usize = HPACK.encodeInteger(inout overUpd, at: 0, prefixByte: 0x20, prefixBits: 5, value: 8192)
     let overUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(overUpd, HPACKDecodeLimits(wireLength: overLen, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable2, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
     res.ok && res.headerCount == 5 && authValOk && !bombBlocked.ok && !badUpdRes.ok && !overUpdRes.ok
+}
+
+test "regression: at most two dynamic table size updates per block, only before the first field" {
+    var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
+    var dynSizes = Span<u32>(capacity: 16)
+    var dynMeta = Span<u32>(capacity: 64)
+    var dynBytes = Span<u8>(capacity: 1024)
+    var headerMeta = Span<u32>(capacity: 80)
+    var arena = Span<u8>(capacity: 512)
+    var two = Span<u8>(capacity: 8)
+    two[0] = 0x20
+    two[1] = 0x3F
+    two[2] = 0x01
+    two[3] = 0x82
+    var three = Span<u8>(capacity: 8)
+    three[0] = 0x20
+    three[1] = 0x21
+    three[2] = 0x22
+    three[3] = 0x82
+    var late = Span<u8>(capacity: 8)
+    late[0] = 0x82
+    late[1] = 0x20
+    let ok2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(two, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let bad3: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(three, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    let badLate: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(late, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout headerMeta, inout arena)
+    ok2.ok && ok2.headerCount == 1 && !bad3.ok && !badLate.ok
 }

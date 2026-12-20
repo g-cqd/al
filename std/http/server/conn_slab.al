@@ -44,7 +44,7 @@ pub struct ConnectionSlab: Sendable {
     private static fun clearSlotMetadata(metadata: inout Span<u64>, base b: usize)
     spec {
         effects no_alloc, no_recursion
-        requires b <= 2_040 && b + 7 <= metadata.count
+        requires b <= 131_064 && b + 7 <= metadata.count
     } {
         metadata[b] = ConnectionSlab.freeFileDescriptor
         metadata[b + 1] = 0
@@ -85,12 +85,12 @@ pub struct ConnectionSlab: Sendable {
     pub static fun initialize(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, slots: usize, ingressFileDescriptor: i32, nowNanoseconds: u64, headerTimeoutNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024
+        requires slots >= 1 && slots <= 16_384 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408
     } {
         for s in 0..slots {
             let b: usize = s *% 8
             ConnectionSlab.clearSlotMetadata(inout metadata, base: b)
-            metadata[b + 7] = (s + 1 < slots) ? ((s + 1) as u64) : 256
+            metadata[b + 7] = (s + 1 < slots) ? ((s + 1) as u64) : 16_384
         }
         control[0] = 0
         control[1] = 0
@@ -111,7 +111,7 @@ pub struct ConnectionSlab: Sendable {
     pub static fun allocateSlot(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, fileDescriptor: i32, nowNanoseconds: u64) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fileDescriptor >= 0
+        requires slots >= 1 && slots <= 16_384 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && fileDescriptor >= 0
         ensures  result <= slots
     } {
         if control[11] != 0 { return slots } // draining: refuse new connections
@@ -147,7 +147,7 @@ pub struct ConnectionSlab: Sendable {
     pub static fun closeSlot(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096
+        requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096
     } {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
@@ -166,7 +166,7 @@ pub struct ConnectionSlab: Sendable {
     private static fun compactReceiveBuffer(receiveArena: inout Span<u8>, receiveBase: usize, receiveLength: usize, consumed: usize) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires receiveBase <= 2_097_152 && consumed <= receiveLength && receiveLength <= 8_192 && receiveBase + receiveLength <= receiveArena.count
+        requires receiveBase <= 134_217_728 && consumed <= receiveLength && receiveLength <= 8_192 && receiveBase + receiveLength <= receiveArena.count
         ensures  result == receiveLength - consumed && result <= 8_192
     } {
         let remaining: usize = receiveLength - consumed
@@ -189,7 +189,7 @@ pub struct ConnectionSlab: Sendable {
     )
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && b == slot *% 8 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && fileDescriptor >= 0
+        requires slot < 16_384 && b == slot *% 8 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && fileDescriptor >= 0
     } {
         if metadata[b + 2] >= metadata[b + 3] {
             metadata[b + 2] = 0
@@ -216,7 +216,7 @@ pub struct ConnectionSlab: Sendable {
     pub static fun flushTransmit(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, transmitArena: inout Span<u8>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= transmitArena.count
+        requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && (slot *% 16_384) +% 16_384 <= transmitArena.count
     } {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
@@ -243,7 +243,7 @@ pub struct ConnectionSlab: Sendable {
     private static fun finishReceiveStep(metadata: inout Span<u64>, _ control: Span<u64>, wheel: inout Span<u32>, slot: usize, newReceiveLength: usize, newTransmitLength: usize, served: u64, closeBits: u64, nowNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024
+        requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408
     } {
         let b: usize = slot *% 8
         metadata[b + 1] = newReceiveLength as u64
@@ -261,7 +261,7 @@ pub struct ConnectionSlab: Sendable {
     private static fun receiveIntoSlot(receiveArena: inout Span<u8>, slot: usize, fileDescriptor: i32, receiveLength: usize, eventEOF: bool) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && receiveLength <= 8_192 && (slot *% 8_192) +% 8_192 <= receiveArena.count
+        requires slot < 16_384 && receiveLength <= 8_192 && (slot *% 8_192) +% 8_192 <= receiveArena.count
         ensures  result <= 8_192 || result == 9_000 || result == 9_001
     } {
         if receiveLength >= 8_192 { return receiveLength }
@@ -290,8 +290,8 @@ pub struct ConnectionSlab: Sendable {
     ) -> u64
     spec {
         effects no_alloc, no_recursion
-        requires slot < 256 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && dateHeader.count >= 29
-        requires wheel.count >= 1_024 && changes.count >= 4_096
+        requires slot < 16_384 && (slot *% 8) +% 8 <= metadata.count && control.count >= 12 && dateHeader.count >= 29
+        requires wheel.count >= 49_408 && changes.count >= 4_096
         requires (slot *% 8_192) +% 8_192 <= receiveArena.count && (slot *% 16_384) +% 16_384 <= transmitArena.count
     } {
         let b: usize = slot *% 8
@@ -332,7 +332,7 @@ pub struct ConnectionSlab: Sendable {
     pub static fun advanceWheel(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, _ dateHeader: Span<u8>, nowNanoseconds: u64) -> u32
     spec {
         effects no_alloc, no_recursion
-        requires slots >= 1 && slots <= 256 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 1_024 && changes.count >= 4_096 && dateHeader.count >= 29
+        requires slots >= 1 && slots <= 16_384 && slots *% 8 <= metadata.count && control.count >= 12 && wheel.count >= 49_408 && changes.count >= 4_096 && dateHeader.count >= 29
     } {
         let currentTick: u64 = nowNanoseconds / 50_000_000
         let lastTick: u64 = control[6]
@@ -346,7 +346,7 @@ pub struct ConnectionSlab: Sendable {
         for stepIndex in 1..(steps + 1) {
             let bucket: usize = ((lastTick +% (stepIndex as u64)) & 255) as usize
             var currentSlot: u32 = wheel[bucket]
-            for _ in 0..256 {
+            for _ in 0..16_384 {
                 if currentSlot >= (slots as u32) { break }
                 let s: usize = currentSlot as usize
                 let next: u32 = wheel[256 +% (s *% 3) +% 1]
@@ -375,7 +375,7 @@ pub struct ConnectionSlab: Sendable {
 test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hysteresis gate work zero-alloc" {
     var metadata = Span<u64>(capacity: 32)
     var control = Span<u64>(capacity: 12)
-    var wheel = Span<u32>(capacity: 1_024)
+    var wheel = Span<u32>(capacity: 49_408)
     var changes = Span<u8>(capacity: 4_096)
     ConnectionSlab.initialize(inout metadata, inout control, inout wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
     let s0: usize = ConnectionSlab.allocateSlot(inout metadata, inout control, inout wheel, inout changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)

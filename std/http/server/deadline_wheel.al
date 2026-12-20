@@ -1,6 +1,6 @@
 /// O(1) 50 ms quantized `DeadlineWheel` & 87.5% hysteresis `AdmissionGate` (`AemiHTTP` SOTA parity, 100% `proven`).
 ///
-/// Single flat `wheel: Span<u32>` (`len >= 1_024`):
+/// Single flat `wheel: Span<u32>` (`count >= 49_408` = 256 + 3 * 16_384 slots):
 /// - `wheel[0..256)`: head slot index per 50 ms bucket (`0xFFFF_FFFF` = empty)
 /// - `wheel[256 + slot*3 + 0..3)`: `[prev, next, bucket]` intrusive doubly-linked node per slot.
 proven mod al.std.http.server.deadline_wheel
@@ -12,11 +12,11 @@ pub struct DeadlineWheel: Sendable {
     /// Duration of one timing-wheel tick (`50_000_000` ns = 50 ms).
     pub static let tickNanoseconds: u64 = 50_000_000
 
-    /// Initializes all 256 bucket heads and `slots` link triples in `wheel[0..1024)` to `none()`.
+    /// Initializes all 256 bucket heads and `slots` link triples in `wheel[0..49_408)` to `none()`.
     pub static fun initialize(wheel: inout Span<u32>, slots: usize)
     spec {
         effects no_alloc, no_recursion
-        requires wheel.count >= 1_024 && slots <= 256
+        requires wheel.count >= 49_408 && slots <= 16_384
     } {
         let nil: u32 = DeadlineWheel.none
         for b in 0..256 { wheel[b] = nil }
@@ -41,7 +41,7 @@ pub struct DeadlineWheel: Sendable {
     pub static fun disarm(wheel: inout Span<u32>, slot: usize)
     spec {
         effects no_alloc, no_recursion
-        requires wheel.count >= 1_024 && slot < 256
+        requires wheel.count >= 49_408 && slot < 16_384
     } {
         let nil: u32 = DeadlineWheel.none
         let o: usize = 256 +% (slot *% 3)
@@ -49,12 +49,12 @@ pub struct DeadlineWheel: Sendable {
         if bucket >= 256 { return }
         let prev: u32 = wheel[o]
         let next: u32 = wheel[o + 1]
-        if prev < 256 {
+        if prev < 16_384 {
             wheel[256 +% ((prev as usize) *% 3) +% 1] = next
         } else {
             wheel[bucket as usize] = next
         }
-        if next < 256 {
+        if next < 16_384 {
             wheel[256 +% ((next as usize) *% 3)] = prev
         }
         wheel[o] = nil
@@ -66,7 +66,7 @@ pub struct DeadlineWheel: Sendable {
     pub static fun arm(wheel: inout Span<u32>, slot: usize, deadlineNanoseconds: u64)
     spec {
         effects no_alloc, no_recursion
-        requires wheel.count >= 1_024 && slot < 256
+        requires wheel.count >= 49_408 && slot < 16_384
     } {
         let bucket: usize = DeadlineWheel.bucketFor(deadlineNanoseconds)
         let o: usize = 256 +% (slot *% 3)
@@ -76,7 +76,7 @@ pub struct DeadlineWheel: Sendable {
         wheel[o] = DeadlineWheel.none
         wheel[o + 1] = oldHead
         wheel[o + 2] = bucket as u32
-        if oldHead < 256 {
+        if oldHead < 16_384 {
             wheel[256 +% ((oldHead as usize) *% 3)] = slot as u32
         }
         wheel[bucket] = slot as u32
@@ -89,7 +89,7 @@ pub struct AdmissionGate: Sendable {
     pub static fun initialize(gate: inout Span<u64>, capacity: usize)
     spec {
         effects no_alloc, no_recursion
-        requires gate.count >= 4 && capacity >= 1 && capacity <= 256
+        requires gate.count >= 4 && capacity >= 1 && capacity <= 16_384
         ensures  gate[0] == 0 && gate[1] == (capacity as u64) && gate[3] == 0
     } {
         gate[0] = 0
@@ -128,7 +128,7 @@ pub struct AdmissionGate: Sendable {
 }
 
 test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hysteresis watermark" {
-    var wheel = Span<u32>(capacity: 1_024)
+    var wheel = Span<u32>(capacity: 49_408)
     DeadlineWheel.initialize(inout wheel, slots: 8)
     let bucket: usize = DeadlineWheel.bucketFor(1_000_000_000)
     DeadlineWheel.arm(inout wheel, slot: 2, deadlineNanoseconds: 1_000_000_000)

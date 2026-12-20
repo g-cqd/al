@@ -200,6 +200,61 @@ pub struct HeaderCodec: Sendable {
         valueOutput[0] = accumulator
         true
     }
+
+    /// Parses a `Content-Length` field value that is a single number or a comma-separated list of numbers that are all
+    /// identical (`5, 5`), which RFC 9110 §8.6 / RFC 9112 §6.3 let a recipient collapse to one value. Differing values, empty
+    /// elements, signs and non-digits are refused.
+    pub static fun parseContentLengthList(_ buffer: Span<u8>, offset: usize, length n: usize, valueOutput: inout Span<u64>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 990_000 && n <= 4_095 && offset + n <= buffer.count && valueOutput.count >= 1
+    } {
+        var start: usize = 0
+        var have: bool = false
+        var value: u64 = 0
+        for i in 0..(n + 1) invariant start <= i {
+            if i == n || buffer[offset + i] == 44 {
+                var s: usize = start
+                var e: usize = i
+                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s { s = s + 1 }
+                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s { e = e - 1 }
+                var one = Span<u64>(capacity: 1)
+                if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, inout one) { return false }
+                if have && one[0] != value { return false }
+                have = true
+                value = one[0]
+                start = i + 1
+            }
+        }
+        valueOutput[0] = value
+        have
+    }
+
+    /// Whether a `Transfer-Encoding` field value lists exactly one coding and it is `chunked` (case-insensitive); empty list
+    /// elements and optional whitespace are ignored (RFC 9110 §5.6.1.2), a second coding of any kind is refused (RFC 9112 §6.1).
+    pub static fun isChunkedOnly(_ buffer: Span<u8>, offset: usize, length n: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 990_000 && n <= 4_095 && offset + n <= buffer.count
+    } {
+        var start: usize = 0
+        var codings: u32 = 0
+        for i in 0..(n + 1) invariant start <= i && codings <= 1 {
+            if i == n || buffer[offset + i] == 44 {
+                var s: usize = start
+                var e: usize = i
+                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s { s = s + 1 }
+                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s { e = e - 1 }
+                if e > s {
+                    if codings > 0 { return false }
+                    if !HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset + s, length: e - s, 0x64656B6E756863, wordLength: 7) { return false }
+                    codings = 1
+                }
+                start = i + 1
+            }
+        }
+        codings == 1
+    }
 }
 
 test "HeaderCodec classifies hot headers & parses strict Content-Length" {

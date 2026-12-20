@@ -160,6 +160,11 @@ pub struct HTTPServer: Sendable {
             metadataOutput[2] = HTTPError.invalidTarget as u64
             return HTTP1Serializer.writeErrorAt(inout transmitOutput, at: transmitPosition, errorCode: HTTPError.invalidTarget, dateHeader)
         }
+        if request.method == HTTPMethod.unknown {
+            metadataOutput[1] = 1
+            metadataOutput[2] = HTTPError.notImplemented as u64
+            return HTTP1Serializer.writeErrorAt(inout transmitOutput, at: transmitPosition, errorCode: HTTPError.notImplemented, dateHeader)
+        }
         let routeMatch: RouteMatch = Router.matchParity(receiveSlice, method: request.method, pathOffset: request.pathOffset, pathLength: request.pathLength)
         var info = Span<u64>(capacity: 9)
         info[0] = routeMatch.routeIdentifier as u64

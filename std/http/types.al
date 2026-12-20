@@ -120,6 +120,8 @@ pub struct HTTPError: Sendable {
     pub static let fieldTooLarge: u32 = 20
     /// Request header or body read timed out (`21`, maps to 408).
     pub static let requestTimeout: u32 = 21
+    /// Well-formed request method the server does not implement (`22`, maps to 501; RFC 9110 §9.1).
+    pub static let notImplemented: u32 = 22
 
     /// Maps a fail-closed HTTP/1.1 parse/timeout error to its RFC 9110 §15 status code (`AemiHTTP` parity).
     pub static fun httpStatus(_ err: u32) -> u16
@@ -132,7 +134,7 @@ pub struct HTTPError: Sendable {
             case 7, 8, 20   { 431 } // too_many_headers / headers_too_large / field_too_large -> 431
             case 14         { 413 } // body_too_large -> 413 Content Too Large
             case 3          { 505 } // unsupported_version -> 505 HTTP Version Not Supported
-            case 13         { 501 } // unsupported_te -> 501 Not Implemented (RFC 9112 §6.1)
+            case 13, 22     { 501 } // unsupported_te / unknown method -> 501 Not Implemented (RFC 9112 §6.1, RFC 9110 §9.1)
             case 21         { 408 } // request_timeout -> 408 Request Timeout (Slowloris)
             default         { 400 } // fail-closed 400 Bad Request
         }

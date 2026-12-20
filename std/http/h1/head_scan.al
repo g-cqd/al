@@ -46,7 +46,8 @@ pub struct HTTP1Scanner: Sendable {
         limit
     }
 
-    /// Checks exact 8-byte `"HTTP/1.1"` or `"HTTP/1.0"` via 1 SWAR u64 compare.
+    /// Classifies an 8-byte `"HTTP/1.x"` version token: `1.0` is HTTP/1.0, any other minor digit is handled as HTTP/1.1
+    /// (RFC 9112 §2.3), every other major or malformed token is `255`.
     pub static fun parseVersion8(_ buffer: Span<u8>, offset: usize) -> u8
     spec {
         effects no_alloc, no_recursion
@@ -57,8 +58,10 @@ pub struct HTTP1Scanner: Sendable {
         for i in 0..8 {
             w = w | ((buffer[offset + i] as u64) << ((i *% 8) as u64))
         }
-        if w == 0x312E312F50545448 { return HTTPVersion.http11 }
-        if w == 0x302E312F50545448 { return HTTPVersion.http10 }
+        if (w & 0x00FF_FFFF_FFFF_FFFF) != 0x2E312F50545448 { return 255 }
+        let minor: u64 = w >> 56
+        if minor == 0x30 { return HTTPVersion.http10 }
+        if minor >= 0x31 && minor <= 0x39 { return HTTPVersion.http11 }
         255
     }
 
@@ -127,7 +130,7 @@ pub struct HTTP1Scanner: Sendable {
             }
             case 2 {
                 var parsedContentLength = Span<u64>(capacity: 1)
-                if !HeaderCodec.parseContentLength(buffer, offset: valueOffset, length: valueLength, inout parsedContentLength) {
+                if !HeaderCodec.parseContentLengthList(buffer, offset: valueOffset, length: valueLength, inout parsedContentLength) {
                     return HTTPError.invalidContentLength
                 }
                 if metadata[2] > 0 && metadata[4] != parsedContentLength[0] { return HTTPError.duplicateContentLength }
@@ -135,7 +138,7 @@ pub struct HTTP1Scanner: Sendable {
                 metadata[4] = parsedContentLength[0]
             }
             case 3 {
-                if metadata[3] > 0 || !HeaderCodec.equalsWordCaseInsensitive(buffer, offset: valueOffset, length: valueLength, 0x64656B6E756863, wordLength: 7) {
+                if metadata[3] > 0 || !HeaderCodec.isChunkedOnly(buffer, offset: valueOffset, length: valueLength) {
                     return HTTPError.unsupportedTransferEncoding
                 }
                 metadata[3] = metadata[3] +% 1
