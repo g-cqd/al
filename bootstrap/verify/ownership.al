@@ -73,6 +73,7 @@ pub struct OwnershipCheck {
         OwnershipEnv.snapshot(flags, count: n, inout thenFlags)
         OwnershipEnv.restore(inout flags, count: n, base)
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair +% 1], names, inout flags, owners, inout state, depth: depth +% 1)
+        OwnershipLinear.reportBranchMismatch(src, tokens, count: n, thenFlags, flags, inout state)
         OwnershipEnv.mergeConsumed(inout flags, count: n, thenFlags)
     }
 

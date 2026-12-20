@@ -304,6 +304,10 @@ done <<'OWNBAD'
     var l: L = L(v: 1)\n    l = L(v: 2)\n    let a: i64 = l.close()
     let l: L = L(v: 1)\n    if p > 0 {\n        let l: L = L(v: 2)\n        let a: i64 = l.close()\n    }\n    let b: i64 = l.close()
     let l: L = L(v: 1)\n    if p > 0 { return 3 }\n    let a: i64 = l.close()
+    let l: L = L(v: 1)\n    let r: i64 = p > 0 ? l.close() : 0
+    L(v: 1)
+    for i in 0..3 {\n        let l: L = L(v: 1)\n        if i == 1 { break }\n        let a: i64 = l.close()\n    }
+    for i in 0..3 {\n        let l: L = L(v: 1)\n        if i == 1 { continue }\n        let a: i64 = l.close()\n    }
 OWNBAD
 while IFS= read -r good; do
   printf '%s\n%b\n    0\n}\npub fun put2(a: inout Span<u32>, b: inout Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"

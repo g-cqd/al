@@ -98,4 +98,16 @@ pub struct OwnershipLinear {
             OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearOverwrite(), inout state)
         }
     }
+
+    /// Rejects an expression statement that discards a newly-constructed linear value (e.g. `L(v: 1)`).
+    pub static fun rejectDiscardedLinearExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        exprNode: u32, state: inout Span<u32>
+    ) {
+        if exprNode == 0 { return }
+        let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: 0, initNode: exprNode)
+        if owner != 0xFFFF_FFFF && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) != 0 {
+            OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), inout state)
+        }
+    }
 }
