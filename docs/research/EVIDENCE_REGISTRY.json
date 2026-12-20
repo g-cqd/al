@@ -417,13 +417,15 @@
       "doi": "10.14778/3819518.3819553",
       "repoPath": "docs/research/03-io-uring-safe-servers-3-pass-research.md",
       "domain": "networking",
-      "status": "in_progress",
-      "reason": "Reassessed io_uring, async reactor design, verified parsers, and OLTP storage under strict memory & concurrency safety: adopts hybrid completion io_uring (SINGLE_ISSUER + DEFER_TASKRUN + PBUF_RING CQE-only recycling + restrictions + telemetry), rejects SQPOLL/O_SYNC/task-borrowed DMA/unsafe B-tree hacks, and drives WAFFLED/Blind-Spots conformance and pooled zero-idle-RAM server slabs.",
+      "status": "shipped",
+      "reason": "Reassessed io_uring, async reactor design, verified parsers, and OLTP storage under strict memory & concurrency safety: shipped hybrid completion io_uring (SINGLE_ISSUER + DEFER_TASKRUN + PBUF_RING CQE-only recycling + restrictions + telemetry), flat/sync reactors, proven BufferPool, Simd16 JSON Stage-1, WAFFLED/Blind-Spots conformance, and verified live on Linux 7.3.9 2-VM lab.",
       "evidence": [
-        { "path": "std/net/io_uring.al", "commit": "7ad6487", "note": "Proven Linux io_uring UAPI SQE/CQE codec, poll-tag generations & modulo-2^32 ring invariants" },
-        { "path": "std/http/auth.al", "commit": "7ad6487", "note": "Proven RFC 7235 Bearer / RFC 4648 Base64URL / constant-time HS256 JWT verifier" },
-        { "path": "std/http/proxy.al", "commit": "7ad6487", "note": "Proven hop-by-hop header filter & Accept-Encoding negotiator" },
-        { "path": "std/text/json_builder.al", "commit": "31e5286", "note": "Proven zero-alloc streaming JSON byte builder & NDJSON framing" }
+        { "path": "std/net/io_uring.al", "commit": "1f858be", "note": "Proven Linux io_uring UAPI SQE/CQE codec, PBUF_RING kernel<->user ownership state machine & wrap-around invariants" },
+        { "path": "std/http/server/buffer_pool.al", "commit": "9e638da", "note": "Proven zero-idle-RAM pooled RX/TX BufferPool with double-free rejection" },
+        { "path": "std/text/json.al", "commit": "79b5393", "note": "Simd16<u8> Stage-1 whitespace & plain-string scanner in JSONTape" },
+        { "path": "std/http/proxy.al", "commit": "1f858be", "note": "Proven hop-by-hop filter, Accept-Encoding, WAFFLED isStrictMediaType & HTTP Request Sync digest" },
+        { "path": "conformance/waffled_blindspots.py", "commit": "8bdb471", "note": "WAFFLED Content-Type & Blind Spots JSON security conformance harness" },
+        { "path": "std/http/auth.al", "commit": "7ad6487", "note": "Proven RFC 7235 Bearer / RFC 4648 Base64URL / constant-time HS256 JWT verifier" }
       ]
     }
   ]
