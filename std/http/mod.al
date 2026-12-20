@@ -3,8 +3,8 @@ safe mod al.std.http
 
 use al.std.http.types
 use al.std.http.headers
-use al.std.http.router
 use al.std.http.auth
 use al.std.http.sse
 use al.std.http.client
-use al.std.http.server
+use al.std.http.server.router
+use al.std.http.server.server

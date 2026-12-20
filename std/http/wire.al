@@ -5,8 +5,8 @@ use al.std.http.h09
 use al.std.http.h1.parser
 use al.std.http.h1.serializer
 use al.std.http.h1.chunked
-use al.std.http.h2.frame
+use al.std.http.h2.h2_frames
 use al.std.http.h2.hpack
-use al.std.http.h2.stream
-use al.std.http.h3.frame
+use al.std.http.h2.h2_streams
+use al.std.http.h3.h3
 use al.std.http.h3.qpack

@@ -713,6 +713,7 @@ pub struct LlvmAstLower {
                 LlvmAstLower.runDefers(src, tokens, ast, extra, syms, inout lvars, fromDepth: LlvmBuilder.currentLoopDeferDepth(bst), isError: false, inout ir, inout bst, inout cpool)
                 LlvmBuilder.emitContinue(inout ir, inout bst)
             }
+            case 10 { LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, inout lvars, node, tailReturn: tailReturn, inout ir, inout bst, inout cpool) }
             case 24 { LlvmAstLower.lowerThrowStmt(src, tokens, ast, extra, syms, inout lvars, node, inout ir, inout bst, inout cpool) }
             case 25 { LlvmAstLower.lowerDoCatch(src, tokens, ast, extra, syms, inout lvars, node, tailReturn: tailReturn, inout ir, inout bst, inout cpool) }
             default {}

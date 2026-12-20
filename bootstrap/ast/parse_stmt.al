@@ -361,6 +361,10 @@ pub struct AstStmtParser {
         if AstArena.tokenIsWord(src, t, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
             return AstStmtParser.parseDoCatch(src, tokens, inout ast, inout extra, inout st)
         }
+        if AstArena.tokenIsWord(src, t, 0x6566_6173_6E75, len: 6) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
+            let _uk: u32 = AstArena.bump(tokens, inout st)
+            return AstStmtParser.parseBlock(src, tokens, inout ast, inout extra, inout st)
+        }
         0
     }
 

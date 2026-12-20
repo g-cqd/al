@@ -164,6 +164,29 @@ pub struct OwnershipStmts {
         OwnershipEnv.mergeConsumed(inout flags, count: n, thenFlags)
     }
 
+    private static fun pushArmPatternBindings(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, arm: u32,
+        names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
+    ) {
+        let pOff: usize = AstArena.nodeA(ast, arm) as usize
+        let pCnt: usize = AstArena.nodeAux(ast, arm) as usize
+        for j in 0..pCnt {
+            if pOff +% j >= extra.count { break }
+            let pat: u32 = extra[pOff +% j]
+            if AstArena.nodeKind(ast, pat) != AstKind.call() { continue }
+            let aOff: usize = AstArena.nodeB(ast, pat) as usize
+            let aCnt: usize = AstArena.nodeAux(ast, pat) as usize
+            for k in 0..aCnt {
+                if aOff +% k >= extra.count { break }
+                var arg: u32 = extra[aOff +% k]
+                if AstArena.nodeKind(ast, arg) == AstKind.callArgument() { arg = AstArena.nodeA(ast, arg) }
+                if AstArena.nodeKind(ast, arg) == AstKind.ident() {
+                    OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, arg), flags: 0, owner: 0xFFFF_FFFF, inout names, inout flags, inout owners, inout state)
+                }
+            }
+        }
+    }
+
     /// Walks `switch` arms as alternative paths from the same incoming state.
     private static fun walkSwitch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ s: u32,
@@ -180,7 +203,12 @@ pub struct OwnershipStmts {
         let off: usize = AstArena.nodeB(ast, s) as usize
         for i in 0..(AstArena.nodeAux(ast, s) as usize) {
             if off +% i >= extra.count { break }
-            if OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, AstArena.nodeB(ast, extra[off +% i]), base, inout names, inout flags, inout owners, inout state, depth: depth) { continue }
+            let arm: u32 = extra[off +% i]
+            let savedN: u32 = state[0]
+            OwnershipStmts.pushArmPatternBindings(src, tokens, ast, extra, arm: arm, inout names, inout flags, inout owners, inout state)
+            let exits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, AstArena.nodeB(ast, arm), base, inout names, inout flags, inout owners, inout state, depth: depth)
+            state[0] = savedN
+            if exits { continue }
             if seen { OwnershipLinear.reportBranchMismatch(src, tokens, count: n, first, flags, inout state) } else { OwnershipEnv.snapshot(flags, count: n, inout first) }
             seen = true
             OwnershipEnv.mergeConsumed(inout merged, count: n, flags)

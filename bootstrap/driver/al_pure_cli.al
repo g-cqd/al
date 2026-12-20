@@ -671,8 +671,12 @@ pub struct PureCli {
     }
     private static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
 
+    private static fun isAutoDefault(_ modeCode: u32) -> u64 {
+        modeCode == 1 || modeCode == 2 || modeCode == 3 ? 1 : 0
+    }
+
     private static fun parseCliArgs(argc: i32, _ argv: Str, modeCode: u32, parsed: inout Span<u64>) {
-        var isAuto: u64 = modeCode == 1 ? 1 : 0
+        var isAuto: u64 = PureCli.isAutoDefault(modeCode)
         var optFlags: u32 = 2
         var outAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("out.ll") }
         var cacheAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
