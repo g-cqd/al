@@ -17,6 +17,8 @@ extension Checker {
     static func collectSpecializedFunctions(
         from module: inout ModuleFile,
         typeConformances: [String: [TypeExpr]],
+        protocols: [String: ProtocolDecl] = [:],
+        typeAliasesByType: [String: [String: TypeExpr]] = [:],
         diagnostics: inout [CheckDiagnostic]
     ) -> [FunctionDecl] {
         var templates: [String: FunctionDecl] = [:]
@@ -33,6 +35,8 @@ extension Checker {
             templates: templates,
             concrete: concrete,
             typeConformances: typeConformances,
+            protocols: protocols,
+            typeAliasesByType: typeAliasesByType,
             instantiations: [:],
             diagnostics: diagnostics
         )
@@ -105,6 +109,8 @@ private struct GenericFnScanner {
     /// One-letter type names of the module: concrete as a type argument, not a parameter to bind.
     let concrete: Set<String>
     let typeConformances: [String: [TypeExpr]]
+    let protocols: [String: ProtocolDecl]
+    let typeAliasesByType: [String: [String: TypeExpr]]
     var instantiations: [String: (template: FunctionDecl, args: [TypeExpr])]
     var diagnostics: [CheckDiagnostic]
 
@@ -139,14 +145,29 @@ private struct GenericFnScanner {
                     diagnostics.append(Checker.pendingSendableBound(argName, parameter: gp.name, requiredBy: name))
                     continue
                 }
-                let conforms = typeConformances[argName] ?? []
-                if !conforms.contains(proto) {
+                let protoName: String
+                if case .named(let pn, _) = proto { protoName = pn } else { protoName = "\(proto)" }
+                let ok = Checker.conformsTransitively(
+                    typeName: argName,
+                    to: protoName,
+                    typeConformances: typeConformances,
+                    protocols: protocols
+                )
+                if !ok {
                     diagnostics.append(
                         CheckDiagnostic(
                             message: "type '\(argName)' does not conform to protocol '\(proto)' required by '\(name)'",
                             functionName: name
                         )
                     )
+                } else if let assocDiag = Checker.checkPrimaryAssociatedTypeBound(
+                    argName: argName,
+                    constraint: proto,
+                    protocols: protocols,
+                    typeAliasesByType: typeAliasesByType,
+                    requiredBy: name
+                ) {
+                    diagnostics.append(assocDiag)
                 }
             }
         }

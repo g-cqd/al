@@ -126,8 +126,7 @@ public enum Checker {
             }
             let pTypes = f.params.map { param -> AlType in
                 if param.name == "self", let enc = enclosingType {
-                    if enumNames.contains(enc) { return .enumType(enc) }
-                    return linearTypes.contains(enc) ? .linear(enc) : .structType(enc)
+                    return Checker.resolveEnclosingSelfType(enc, enumNames: enumNames, linearTypes: linearTypes)
                 }
                 return Checker.resolveType(
                     param.type,
@@ -494,11 +493,7 @@ extension Checker {
         for param in fn.params {
             let ty: AlType =
                 if param.name == "self", let enc = enclosingType {
-                    if tables.enumNames.contains(enc) {
-                        .enumType(enc)
-                    } else {
-                        tables.linearTypes.contains(enc) ? .linear(enc) : .structType(enc)
-                    }
+                    resolveEnclosingSelfType(enc, enumNames: tables.enumNames, linearTypes: tables.linearTypes)
                 } else {
                     resolveType(
                         param.type,

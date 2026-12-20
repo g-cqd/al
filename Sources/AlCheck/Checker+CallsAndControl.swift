@@ -87,7 +87,7 @@ extension Checker {
                     )
                     return (.enumType(baseName), nil)
                 }
-                if let localTy = ctx.env[baseName], let ownerType = structTypeName(localTy),
+                if let localTy = ctx.env[baseName], let ownerType = receiverTypeName(localTy),
                     let resolved = resolveMethodOnLocal(
                         baseName,
                         owner: ownerType,
@@ -97,11 +97,6 @@ extension Checker {
                     )
                 {
                     return resolved
-                }
-                if case .enumType(let owner)? = ctx.env[baseName]?.unwrappedSecret,
-                    ctx.fnSigs["\(owner).\(methodName)"] != nil
-                {
-                    return (nil, "\(owner).\(methodName)")
                 }
                 if let misuse = rejectPropertyCall(ctx.env[baseName], methodName, ctx: &ctx) { return (misuse, nil) }
                 return (nil, "\(baseName).\(methodName)")
@@ -136,7 +131,7 @@ extension Checker {
             )
             return (r, nil)
         }
-        if let ownerType = structTypeName(bTy), let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
+        if let ownerType = receiverTypeName(bTy), let mSig = ctx.fnSigs["\(ownerType).\(methodName)"] {
             if let firstMode = mSig.paramModes.first, firstMode == .mut, !ctx.actorTypes.contains(ownerType) {
                 if rejectWriteToConstant(baseExpr, what: "call mutating method '\(methodName)' on", ctx: &ctx) {
                     // reported
@@ -148,10 +143,6 @@ extension Checker {
                 }
             }
             return (nil, "\(ownerType).\(methodName)")
-        }
-        // A method of an enum, called on any expression that gives one.
-        if case .enumType(let owner) = bTy.unwrappedSecret, ctx.fnSigs["\(owner).\(methodName)"] != nil {
-            return (nil, "\(owner).\(methodName)")
         }
         if let property = rejectPropertyCall(bTy, methodName, ctx: &ctx) { return (property, nil) }
         return (nil, nil)

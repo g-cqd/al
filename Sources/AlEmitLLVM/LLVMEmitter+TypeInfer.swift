@@ -101,7 +101,7 @@ extension LLVMEmitter {
         if name == "count", case .span = baseTy.unwrappedSecret { return .usize }
         if name == "ptr", case .span = baseTy.unwrappedSecret { return .structType("Str") }
         if name == "utf8" { return .span(.u8) }
-        if let owner = structTypeName(baseTy) {
+        if let owner = receiverTypeName(baseTy) {
             if let field = ir.structLayouts[owner]?.field(name) { return field.type }
             if let getter = ir.fnSigs["\(owner).__get_\(name)"] { return getter.returnType }
         }
@@ -319,7 +319,7 @@ extension LLVMEmitter {
                 return builtinTy
             }
             if ir.enumLayouts[baseName]?.case(methodName) != nil { return .enumType(baseName) }
-            if let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
+            if let slot = ir.locals[baseName], let owner = receiverTypeName(slot.type) {
                 if let intrinsicTy = inferConcurrencyMethodType(owner: owner, methodName: methodName, ir: ir) {
                     return intrinsicTy
                 }
@@ -327,7 +327,7 @@ extension LLVMEmitter {
             }
             return ir.fnSigs["\(baseName).\(methodName)"]?.returnType ?? hint
         }
-        if let owner = structTypeName(baseTy), let sig = ir.fnSigs["\(owner).\(methodName)"] {
+        if let owner = receiverTypeName(baseTy), let sig = ir.fnSigs["\(owner).\(methodName)"] {
             return sig.returnType
         }
         return hint

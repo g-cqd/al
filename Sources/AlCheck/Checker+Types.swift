@@ -9,12 +9,13 @@ extension Checker {
         if let staticTy = checkStaticTypeMember(base: base, name: name, ctx: &ctx) { return staticTy }
         let baseTy = checkExpr(base, ctx: &ctx)
         if let builtinTy = checkBuiltinMember(base: base, baseTy: baseTy, name: name, ctx: &ctx) { return builtinTy }
-        if case .enumType(let enumName) = baseTy.unwrappedSecret,
-            let getterSig = ctx.fnSigs["\(enumName).__get_\(name)"]
+        if let typeName = receiverTypeName(baseTy),
+            structTypeName(baseTy) == nil,
+            let getterSig = ctx.fnSigs["\(typeName).__get_\(name)"]
         {
             rejectUnownedLinear(baseTy, base, use: "reading '.\(name)' of", ctx: &ctx)
             rejectLendingPartialSelf(base, to: "used to read '.\(name)'", ctx: &ctx)
-            let getterName = "\(enumName).__get_\(name)"
+            let getterName = "\(typeName).__get_\(name)"
             ctx.resolvedCallees.insert(getterName)
             if !ctx.inUnsafeBlock { ctx.resolvedUnguardedCallees.insert(getterName) }
             return getterSig.returnType

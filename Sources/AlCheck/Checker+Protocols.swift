@@ -28,8 +28,13 @@ extension Checker {
             }
         }
 
-        // 1. Apply protocol default methods + validate associated types on structs.
-        var decls = module.declarations.map { decl -> Decl in
+        // 1. Collect protocol extension methods (`extend Proto { ... }`) & apply protocol defaults to structs/primitives.
+        let protocolExtMethods = collectProtocolExtensionMethods(in: module.declarations, protocols: protocols)
+        let allConf = mergeConformances(structConformances, extendConformances)
+        let methodsByType = collectMethodsByType(in: module.declarations, protocols: protocols)
+
+        var decls = module.declarations.compactMap { decl -> Decl? in
+            if case .extendDecl(let ext) = decl, protocols[ext.targetTypeName] != nil { return nil }
             guard case .structDecl(let sd) = decl, sd.genericParams.isEmpty else { return decl }
             let allProtos = (structConformances[sd.name] ?? []) + (extendConformances[sd.name] ?? [])
             guard !allProtos.isEmpty else { return decl }
@@ -37,14 +42,23 @@ extension Checker {
                 for: sd,
                 conformances: allProtos,
                 protocols: protocols,
-                allTypeConformances: mergeConformances(structConformances, extendConformances),
+                protocolExtMethods: protocolExtMethods,
+                allTypeConformances: allConf,
                 diagnostics: &diagnostics
             )
             return .structDecl(expanded)
         }
+        decls.append(
+            contentsOf: synthesizeNonStructProtocolDefaults(
+                extendConformances: extendConformances,
+                structConformances: structConformances,
+                methodsByType: methodsByType,
+                protocols: protocols,
+                protocolExtMethods: protocolExtMethods
+            )
+        )
 
         // 2. Collect & monomorphize generic methods on concrete structs (`fun fill<S: ShapeStyle>(self, _ s: S)`).
-        let allConf = mergeConformances(structConformances, extendConformances)
         decls = specializeGenericStructMethods(
             in: decls,
             typeConformances: allConf,
@@ -52,12 +66,7 @@ extension Checker {
         )
         // 3. Monomorphize zero-boxing opaque return types (`-> some View`).
         let confNames: [String: Set<String>] = allConf.mapValues { list in
-            Set(
-                list.compactMap {
-                    if case .named(let n, _) = $0 { return n }
-                    return nil
-                }
-            )
+            Set(inheritedProtocolClosure(from: list, protocols: protocols))
         }
         decls = resolveOpaqueReturnTypes(in: decls, conformances: confNames, diagnostics: &diagnostics)
 
@@ -73,12 +82,14 @@ extension Checker {
     }
 
     /// Evaluates conditional `extend Box<T>: Proto where T: OtherProto` clauses against each
-    /// specialized struct `Box__Concrete`, attaching conformances & methods ONLY when all `where`
-    /// constraints hold!
+    /// specialized struct `Box__Concrete`, attaching conformances, methods & protocol extension defaults
+    /// ONLY when all `where` constraints hold (including transitive protocol inheritance)!
     static func applyConditionalExtensions(
         module: ModuleFile,
         specializedStructs: inout [StructDecl],
-        typeConformances: inout [String: [TypeExpr]]
+        typeConformances: inout [String: [TypeExpr]],
+        protocols: [String: ProtocolDecl] = [:],
+        protocolExtMethods: [String: [FunctionDecl]] = [:]
     ) {
         let conditionalExts = module.declarations.compactMap { decl -> ExtendDecl? in
             guard case .extendDecl(let ext) = decl, !ext.genericParams.isEmpty || !ext.whereConstraints.isEmpty else {
@@ -88,7 +99,6 @@ extension Checker {
         }
         guard !conditionalExts.isEmpty else { return }
 
-        // Map specialized struct name back to (baseName, argNames) via `Base__Arg1__Arg2`.
         var templateParams: [String: [String]] = [:]
         for decl in module.declarations {
             if case .structDecl(let s) = decl, !s.genericParams.isEmpty {
@@ -108,11 +118,12 @@ extension Checker {
                 let binding = Dictionary(uniqueKeysWithValues: zip(paramNames, argParts))
                 let satisfied = ext.whereConstraints.allSatisfy { wc in
                     guard let concreteArg = binding[wc.typeParam] else { return false }
-                    let confs = typeConformances[concreteArg] ?? []
-                    return confs.contains { expr in
-                        if case .named(let n, _) = expr { return n == wc.protocolName }
-                        return false
-                    }
+                    return conformsTransitively(
+                        typeName: concreteArg,
+                        to: wc.protocolName,
+                        typeConformances: typeConformances,
+                        protocols: protocols
+                    )
                 }
                 guard satisfied else { continue }
                 typeConformances[spec.name, default: []].append(contentsOf: ext.conformances)
@@ -123,10 +134,20 @@ extension Checker {
                     substituteTypesInFunction($0, selfName: spec.name, aliases: substMap)
                 }
                 var mergedMethods = spec.methods
-                let existingNames = Set(mergedMethods.map(\.name))
+                var existingNames = Set(mergedMethods.map(\.name))
                 for m in extraMethods where !existingNames.contains(m.name) {
+                    existingNames.insert(m.name)
                     mergedMethods.append(m)
                 }
+                let protoDefaults = synthesizeProtocolDefaultMethods(
+                    for: spec.name,
+                    existingMethodNames: existingNames,
+                    conformances: spec.conformances + ext.conformances,
+                    typeAliases: spec.typeAliases,
+                    protocols: protocols,
+                    protocolExtMethods: protocolExtMethods
+                )
+                mergedMethods.append(contentsOf: protoDefaults)
                 specializedStructs[idx] = StructDecl(
                     visibility: spec.visibility,
                     isLinear: spec.isLinear,
@@ -160,11 +181,11 @@ extension Checker {
         for sd: StructDecl,
         conformances: [TypeExpr],
         protocols: [String: ProtocolDecl],
+        protocolExtMethods: [String: [FunctionDecl]],
         allTypeConformances: [String: [TypeExpr]],
         diagnostics: inout [CheckDiagnostic]
     ) -> StructDecl {
         var visited: Set<String> = []
-        var reqs: [FunctionDecl] = []
         var assocReqs: [(proto: String, assoc: AssociatedTypeDecl)] = []
 
         func collect(_ protoName: String) {
@@ -173,13 +194,12 @@ extension Checker {
                 if case .named(let pn, _) = parent { collect(pn) }
             }
             for a in proto.associatedTypes { assocReqs.append((protoName, a)) }
-            reqs.append(contentsOf: proto.requirements)
         }
         for c in conformances {
             if case .named(let pn, _) = c { collect(pn) }
         }
 
-        // Validate associated type bindings & constraints.
+        // Validate associated type bindings & constraints (transitively across protocol inheritance).
         for (protoName, assoc) in assocReqs {
             guard let bound = sd.typeAliases[assoc.name] else {
                 diagnostics.append(
@@ -194,11 +214,12 @@ extension Checker {
             if let constraint = assoc.constraint, case .named(let cProto, _) = constraint,
                 case .named(let boundName, _) = bound
             {
-                let boundConfs = allTypeConformances[boundName] ?? []
-                let ok = boundConfs.contains {
-                    if case .named(let n, _) = $0 { return n == cProto }
-                    return false
-                }
+                let ok = conformsTransitively(
+                    typeName: boundName,
+                    to: cProto,
+                    typeConformances: allTypeConformances,
+                    protocols: protocols
+                )
                 if !ok {
                     diagnostics.append(
                         CheckDiagnostic(
@@ -215,13 +236,17 @@ extension Checker {
         var methods = sd.methods.map { substituteTypesInFunction($0, selfName: sd.name, aliases: sd.typeAliases) }
         let existingNames = Set(methods.map(\.name))
 
-        // Copy default protocol method bodies when not overridden by the conforming struct!
-        for req in reqs where !existingNames.contains(req.name) {
-            let hasDefaultBody = !req.body.statements.isEmpty || req.body.trailingExpr != nil
-            guard hasDefaultBody else { continue }
-            let instantiated = substituteTypesInFunction(req, selfName: sd.name, aliases: sd.typeAliases)
-            methods.append(instantiated)
-        }
+        // Copy default protocol methods (both inline requirements with bodies & `extend Proto { ... }` defaults).
+        methods.append(
+            contentsOf: synthesizeProtocolDefaultMethods(
+                for: sd.name,
+                existingMethodNames: existingNames,
+                conformances: conformances,
+                typeAliases: sd.typeAliases,
+                protocols: protocols,
+                protocolExtMethods: protocolExtMethods
+            )
+        )
 
         return StructDecl(
             visibility: sd.visibility,

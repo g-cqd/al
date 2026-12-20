@@ -305,7 +305,9 @@ public enum LLVMEmitter {
     ) -> String {
         var out = ""
         let concrete =
-            isConcreteStruct(typeName, layouts: ctx.checked.structLayouts) || ctx.checked.enumLayouts[typeName] != nil
+            isConcreteStruct(typeName, layouts: ctx.checked.structLayouts)
+            || ctx.checked.enumLayouts[typeName] != nil
+            || primitiveExtendTypeNames.contains(typeName)
         for m in methods where m.genericParams.isEmpty && !(m.isNative && m.nativeABI == "intrinsic") {
             let hasSelf = m.params.contains { $0.name == "self" }
             if hasSelf && !concrete { continue }

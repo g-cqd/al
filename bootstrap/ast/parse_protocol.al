@@ -17,17 +17,24 @@ pub struct AstProtocolParser {
         AstArena.tokenIsWord(src, tok, 0x6D6F697861, len: 5)
     }
 
-    /// Records the protocols after `:` in a struct header (outside `<...>`) as conformance members;
-    /// stops at `{`. Returns the number of members written.
-    pub static fun parseConformances(_ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>) -> usize {
+    private static fun shouldRecordConformance(inWhere: bool, angle: u32, prevKind: u8, nextKind: u8) -> bool {
+        !inWhere && angle == 0 && (prevKind == 41 || prevKind == 39) && nextKind == 25
+    }
+
+    /// Records the protocols after `:` in a struct/extend header (outside `<...>` and before `where`)
+    /// as conformance members; stops at `{`. Returns the number of members written.
+    pub static fun parseConformances(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>) -> usize {
         var n: usize = 0
         var angle: u32 = 0
+        var inWhere: bool = false
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
-            let k: u8 = tokenKind(AstArena.cur(tokens, st))
+            let cur: u64 = AstArena.cur(tokens, st)
+            let k: u8 = tokenKind(cur)
+            if angle == 0 && AstArena.tokenIsWord(src, cur, 0x6572656877, len: 5) { inWhere = true }
             if k == 45 { angle = angle +% 1 }
             if k == 46 && angle > 0 { angle = angle -% 1 }
             let _t: u32 = AstArena.bump(tokens, inout st)
-            if angle == 0 && (k == 41 || k == 39) && tokenKind(AstArena.cur(tokens, st)) == 25 && n < members.count {
+            if AstProtocolParser.shouldRecordConformance(inWhere: inWhere, angle: angle, prevKind: k, nextKind: tokenKind(AstArena.cur(tokens, st))) && n < members.count {
                 let pTok: u32 = AstArena.bump(tokens, inout st)
                 members[n] = AstArena.alloc(inout ast, inout st, kind: AstKind.conformanceDeclaration(), aux: 0, tok: pTok, a: 0, b: 0)
                 n = n +% 1

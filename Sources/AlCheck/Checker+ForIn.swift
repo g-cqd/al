@@ -44,6 +44,17 @@ extension Checker {
             out.append(.letBind(name: tmpColl, type: tmpTy, value: rColl))
             collExpr = .ident(tmpColl)
         }
+        // SE-0516 borrowing Span iteration (`asSpan() -> Span<T>`): lets linear/owned collections iterate
+        // without copying or consuming `self`!
+        if let collTy, let tn = nominalTypeName(collTy), ctx.hasMethod(tn, "asSpan") {
+            let spanCall = ctx.makeMethodCall(typeName: tn, method: "asSpan", receiver: collExpr, args: [])
+            let spanTy = ctx.fnSigs["\(tn).asSpan"]?.returnType
+            let spanTmp = ctx.freshTemp("span")
+            if let spanTy { env[spanTmp] = spanTy }
+            out.append(.letBind(name: spanTmp, type: nil, value: spanCall))
+            desugarIndexedForIn(fi, collTy: spanTy, collExpr: .ident(spanTmp), env: env, ctx: &ctx, into: &out)
+            return
+        }
         if let collTy, let tn = nominalTypeName(collTy),
             !ctx.hasMethod(tn, "count"),
             ctx.hasMethod(tn, "makeIterator")

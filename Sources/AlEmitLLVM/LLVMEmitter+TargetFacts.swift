@@ -258,6 +258,29 @@ extension LLVMEmitter {
         return out
     }
 
+    static let primitiveExtendTypeNames: Set<String> = [
+        "bool", "u8", "u16", "u32", "u64", "usize", "u128", "i32", "i64", "i128", "f32", "f64"
+    ]
+
+    static func receiverTypeName(_ ty: AlType) -> String? {
+        switch ty.unwrappedSecret {
+            case .structType(let n), .linear(let n), .enumType(let n): return n
+            case .bool: return "bool"
+            case .u8: return "u8"
+            case .u16: return "u16"
+            case .u32: return "u32"
+            case .u64: return "u64"
+            case .usize: return "usize"
+            case .u128: return "u128"
+            case .i32: return "i32"
+            case .i64: return "i64"
+            case .i128: return "i128"
+            case .f32: return "f32"
+            case .f64: return "f64"
+            default: return nil
+        }
+    }
+
     private static func isDarwinOnlyNativeSymbol(_ name: String) -> Bool {
         name.hasPrefix("CG") || name.hasPrefix("objc_") || name.hasPrefix("sel_")
             || name == "MTLCreateSystemDefaultDevice" || name == "kqueue" || name == "kevent"

@@ -440,6 +440,12 @@ extension Checker {
             case .call(let callee, _, let args):
                 if callReturnsSpan(callee, ctx: ctx) {
                     var all: [(owner: String, gen: Int)] = []
+                    if case .member(let base, _) = callee, let owner = rootIdentName(base),
+                        ctx.env[owner] != nil
+                    {
+                        all.append((owner, ctx.borrowOwnerGen[owner, default: 0]))
+                        all.append(contentsOf: resolveBorrowRefs(base, ctx: ctx))
+                    }
                     for arg in args {
                         all.append(contentsOf: resolveBorrowRefs(arg.value, ctx: ctx))
                     }
@@ -466,54 +472,6 @@ extension Checker {
             ctx.spanDerivedFromInputParam.insert(binding)
         } else {
             ctx.spanDerivedFromInputParam.remove(binding)
-        }
-    }
-
-    static func callReturnsSpan(_ callee: Expr, ctx: FunctionContext) -> Bool {
-        let sig: FunctionSignature? =
-            switch callee {
-                case .ident(let n):
-                    ctx.enclosingType.flatMap { ctx.fnSigs["\($0).\(n)"] } ?? ctx.fnSigs[n]
-                case .member(.ident(let base), let m):
-                    if let baseTy = ctx.env[base], let owner = structTypeName(baseTy) {
-                        ctx.fnSigs["\(owner).\(m)"] ?? ctx.fnSigs["\(base).\(m)"]
-                    } else {
-                        ctx.fnSigs["\(base).\(m)"]
-                    }
-                default:
-                    nil
-            }
-        if let ret = sig?.returnType, case .span = ret.unwrappedSecret { return true }
-        return false
-    }
-
-    static func exprDerivesFromInputSpan(_ expr: Expr, ctx: FunctionContext) -> Bool {
-        switch expr {
-            case .ident(let name):
-                return ctx.spanDerivedFromInputParam.contains(name)
-            case .slice(let base, _, _, _):
-                return exprDerivesFromInputSpan(base, ctx: ctx)
-            case .ifExpr(_, let thenB, let elseB):
-                let tOk = thenB.trailingExpr.map { exprDerivesFromInputSpan($0, ctx: ctx) } ?? true
-                let eOk = elseB?.trailingExpr.map { exprDerivesFromInputSpan($0, ctx: ctx) } ?? false
-                return tOk && eOk
-            case .switchExpr(_, let arms):
-                return !arms.isEmpty
-                    && arms.allSatisfy { arm in
-                        arm.body.trailingExpr.map { exprDerivesFromInputSpan($0, ctx: ctx) } ?? true
-                    }
-            case .block(let b):
-                return b.trailingExpr.map { exprDerivesFromInputSpan($0, ctx: ctx) } ?? false
-            case .call(let callee, _, let args) where callReturnsSpan(callee, ctx: ctx):
-                let spanArgs = args.filter {
-                    if case .ident(let n) = $0.value, let t = ctx.env[n], case .span = t.unwrappedSecret {
-                        return true
-                    }
-                    return exprDerivesFromInputSpan($0.value, ctx: ctx)
-                }
-                return !spanArgs.isEmpty && spanArgs.allSatisfy { exprDerivesFromInputSpan($0.value, ctx: ctx) }
-            default:
-                return false
         }
     }
 }

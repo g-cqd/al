@@ -513,7 +513,7 @@ pub struct AstModParser {
         let _sk: u32 = AstArena.bump(tokens, inout st)
         let nameToken: u32 = AstArena.bump(tokens, inout st)
         var members: Span<u32> = Span<u32>(stack: 256)
-        var n: usize = AstProtocolParser.parseConformances(tokens, inout ast, inout st, inout members)
+        var n: usize = AstProtocolParser.parseConformances(src, tokens, inout ast, inout st, inout members)
         if tokenKind(AstArena.cur(tokens, st)) == 33 { let _lb: u32 = AstArena.bump(tokens, inout st) }
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             n = AstModParser.appendStructMember(src, tokens, inout ast, inout extra, inout st, inout members, at: n)

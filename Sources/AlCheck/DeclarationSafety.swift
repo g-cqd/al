@@ -138,9 +138,13 @@ enum DeclarationSafety {
         }
     }
 
+    /// Permits returning a non-escaping `Span<T>` when it unambiguously borrows from either:
+    /// 1. A single `Span` parameter, OR
+    /// 2. A borrowed `self` receiver (`asSpan()` / container view methods — lifetime tied to receiver via `resolveBorrowRefs`).
     private static func isSingleInputSpanReturn(_ fn: FunctionDecl) -> Bool {
         guard let ret = fn.returnType, isDirectSpanType(ret) else { return false }
-        return fn.params.filter { isDirectSpanType($0.type) }.count == 1
+        if fn.params.filter({ isDirectSpanType($0.type) }).count == 1 { return true }
+        return fn.params.first.map { $0.name == "self" && $0.mode == .borrow } == true
     }
 
     private static func checkReturn(

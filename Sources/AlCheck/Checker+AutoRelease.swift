@@ -345,9 +345,11 @@ extension Checker {
         for param in fn.params {
             let ty: AlType =
                 if param.name == "self", let enc = enclosingType {
-                    ctx.tables.enumNames.contains(enc)
-                        ? .enumType(enc)
-                        : (ctx.tables.linearTypes.contains(enc) ? .linear(enc) : .structType(enc))
+                    resolveEnclosingSelfType(
+                        enc,
+                        enumNames: ctx.tables.enumNames,
+                        linearTypes: ctx.tables.linearTypes
+                    )
                 } else {
                     ctx.resolveTypeExpr(param.type)
                 }

@@ -36,17 +36,19 @@ extension Checker {
         )
     }
 
-    /// `some P` parameters of one function become anonymous generic parameters constrained to `P`.
+    /// `some P` / `some P<Arg>` parameters of one function become anonymous generic parameters constrained to `P` / `P<Arg>`.
     private static func opaqueParametersToGenerics(_ fn: FunctionDecl) -> FunctionDecl {
         do {
             var generics = fn.genericParams
             let params = fn.params.map { p -> ParamDecl in
-                guard case .named(let name, let args) = p.type, args.isEmpty, name.hasPrefix("__al_some_") else {
+                guard case .named(let name, let args) = p.type, name.hasPrefix("__al_some_") else {
                     return p
                 }
                 let fresh = "__Opaque\(generics.count)"
                 let proto = String(name.dropFirst("__al_some_".count))
-                generics.append(GenericParam(isComptime: false, name: fresh, constraint: .named(name: proto, args: [])))
+                generics.append(
+                    GenericParam(isComptime: false, name: fresh, constraint: .named(name: proto, args: args))
+                )
                 return ParamDecl(
                     externalLabel: p.externalLabel,
                     name: p.name,

@@ -311,10 +311,7 @@ extension Checker {
         var unusedDiags: [CheckDiagnostic] = []
         for param in fn.params {
             if param.name == "self", let enc = enclosingType {
-                env["self"] =
-                    ctx.enumNames.contains(enc)
-                    ? .enumType(enc)
-                    : (ctx.linearTypes.contains(enc) ? .linear(enc) : .structType(enc))
+                env["self"] = resolveEnclosingSelfType(enc, enumNames: ctx.enumNames, linearTypes: ctx.linearTypes)
             } else {
                 env[param.name] = resolveType(
                     param.type,

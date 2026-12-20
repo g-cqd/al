@@ -305,7 +305,7 @@ extension LLVMEmitter {
     }
 
     static func emitMemberAccess(base: Expr, name: String, into ir: inout IRBuilder) -> String {
-        if case .ident(let baseName) = base, let slot = ir.locals[baseName], let owner = structTypeName(slot.type) {
+        if case .ident(let baseName) = base, let slot = ir.locals[baseName], let owner = receiverTypeName(slot.type) {
             if ir.structLayouts[owner]?.fieldIndex(name) != nil {
                 return emitStructFieldLoad(baseName: baseName, fieldName: name, into: &ir)
             }
@@ -320,7 +320,7 @@ extension LLVMEmitter {
             return "0"
         }
         let baseTy = inferExprType(base, ir: ir, hint: .void)
-        guard let owner = structTypeName(baseTy) else { return "0" }
+        guard let owner = receiverTypeName(baseTy) else { return "0" }
         let rawVal = emitExpr(base, hint: baseTy, into: &ir)
         if let layout = ir.structLayouts[owner], let idx = layout.fieldIndex(name),
             isConcreteStruct(owner, layouts: ir.structLayouts)

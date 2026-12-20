@@ -13,6 +13,12 @@ extension Checker {
             normalizeOpaqueParameters(rawModule),
             diagnostics: &diagnostics
         )
+        var rawProtocols: [String: ProtocolDecl] = [:]
+        for case .protocolDecl(let p) in refNormalized.declarations { rawProtocols[p.name] = p }
+        let protocolExtMethods = collectProtocolExtensionMethods(
+            in: refNormalized.declarations,
+            protocols: rawProtocols
+        )
         let protoNormalized = normalizeProtocolsAndGenericMethods(refNormalized, diagnostics: &diagnostics)
         var overloaded = inferGenericCallArguments(normalizeOverloadsAndDefaults(protoNormalized))
         var boundNotes: [CheckDiagnostic] = []
@@ -22,23 +28,24 @@ extension Checker {
             onEnumInstantiation: { boundNotes += sendableBoundNotes(of: $0.name, $0.genericParams, arguments: $1) }
         )
         var preMeta = ModuleMetadata()
-        for decl in overloaded.declarations {
-            if case .enumDecl(let e) = decl { preMeta.enumNames.insert(e.name) }
-        }
-        for decl in overloaded.declarations { collectDeclarationMetadata(decl, into: &preMeta) }
-        registerBuiltInConformances(into: &preMeta.typeConformances)
+        var typeAliasesByType = collectPreSpecializationMetadata(in: overloaded, into: &preMeta)
         applyConditionalExtensions(
             module: overloaded,
             specializedStructs: &specializedStructs,
-            typeConformances: &preMeta.typeConformances
+            typeConformances: &preMeta.typeConformances,
+            protocols: preMeta.protocols,
+            protocolExtMethods: protocolExtMethods
         )
+        for spec in specializedStructs where !spec.typeAliases.isEmpty {
+            typeAliasesByType[spec.name] = spec.typeAliases
+        }
         var specializedFunctions = collectSpecializedFunctions(
             from: &overloaded,
             typeConformances: preMeta.typeConformances,
+            protocols: preMeta.protocols,
+            typeAliasesByType: typeAliasesByType,
             diagnostics: &diagnostics
         )
-        // Specialized function bodies can mention struct instances that no source declaration does
-        // (`Box<T>` inside `twice<T>` becomes `Box<u64>` inside `twice__u64`).
         let known = Set(specializedStructs.map(\.name))
         var discovered = collectSpecializedStructs(
             from: overloaded,
@@ -52,10 +59,53 @@ extension Checker {
             applyConditionalExtensions(
                 module: overloaded,
                 specializedStructs: &discovered,
-                typeConformances: &preMeta.typeConformances
+                typeConformances: &preMeta.typeConformances,
+                protocols: preMeta.protocols,
+                protocolExtMethods: protocolExtMethods
             )
             specializedStructs += discovered
         }
+        finalizeSpecializationChecks(
+            overloaded: overloaded,
+            specializedStructs: specializedStructs,
+            preMeta: preMeta,
+            diagnostics: &diagnostics
+        )
+        let tupleNormalized = normalizeTuples(
+            overloaded,
+            specializedStructs: &specializedStructs,
+            specializedFunctions: &specializedFunctions,
+            diagnostics: &diagnostics
+        )
+        let module = normalizeOptionals(
+            tupleNormalized,
+            specializedStructs: &specializedStructs,
+            specializedFunctions: &specializedFunctions,
+            diagnostics: &diagnostics
+        )
+        return (module, specializedStructs, specializedFunctions)
+    }
+
+    private static func collectPreSpecializationMetadata(
+        in module: ModuleFile,
+        into preMeta: inout ModuleMetadata
+    ) -> [String: [String: TypeExpr]] {
+        var typeAliasesByType: [String: [String: TypeExpr]] = [:]
+        for decl in module.declarations {
+            if case .enumDecl(let e) = decl { preMeta.enumNames.insert(e.name) }
+            if case .structDecl(let s) = decl, !s.typeAliases.isEmpty { typeAliasesByType[s.name] = s.typeAliases }
+        }
+        for decl in module.declarations { collectDeclarationMetadata(decl, into: &preMeta) }
+        registerBuiltInConformances(into: &preMeta.typeConformances)
+        return typeAliasesByType
+    }
+
+    private static func finalizeSpecializationChecks(
+        overloaded: ModuleFile,
+        specializedStructs: [StructDecl],
+        preMeta: ModuleMetadata,
+        diagnostics: inout [CheckDiagnostic]
+    ) {
         if specializedStructs.count >= maxStructSpecializations {
             diagnostics.append(
                 CheckDiagnostic(
@@ -72,19 +122,6 @@ extension Checker {
             protocols: preMeta.protocols,
             diagnostics: &diagnostics
         )
-        let tupleNormalized = normalizeTuples(
-            overloaded,
-            specializedStructs: &specializedStructs,
-            specializedFunctions: &specializedFunctions,
-            diagnostics: &diagnostics
-        )
-        let module = normalizeOptionals(
-            tupleNormalized,
-            specializedStructs: &specializedStructs,
-            specializedFunctions: &specializedFunctions,
-            diagnostics: &diagnostics
-        )
-        return (module, specializedStructs, specializedFunctions)
     }
 
     static func isLinearInnerType(_ ty: TypeExpr, linearTypes: Set<String>) -> Bool {
