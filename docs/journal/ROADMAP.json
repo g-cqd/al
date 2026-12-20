@@ -75,11 +75,11 @@
     {
       "id": "P3",
       "name": "Phase 3 — First-Class Tuples & Full AemiFamily stdlib Ports",
-      "window": "Next",
-      "status": "planned",
-      "objective": "Land first-class tuple types/literals/indexing/destructuring (t244), scale proven stdlib ports of AemiJSON/AemiProtobuf/AemiSerialization/AemiHTTP, and expand al-harness CI coverage.",
-      "exit_criteria": "Tuples supported across AlParse/AlCheck/AlEmitLLVM/AlEmitC/AlVerify; stdlib ports verified under al-harness --profile=full.",
-      "entries": [],
+      "window": "2026-12-20 — Next",
+      "status": "in_progress",
+      "objective": "Land first-class tuple types/literals/indexing/destructuring (t244, shipped in 9f8c637), scale proven stdlib ports of AemiJSON/AemiProtobuf/AemiSerialization/AemiHTTP, and expand al-harness CI coverage.",
+      "exit_criteria": "Tuples supported across AlParse/AlCheck/AlEmitLLVM/AlEmitC/AlVerify (done); stdlib ports verified under al-harness --profile=full.",
+      "entries": ["J-011"],
       "studies": ["S-01", "S-02", "S-10", "S-21"]
     }
   ]
