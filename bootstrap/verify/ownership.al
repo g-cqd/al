@@ -45,16 +45,19 @@ pub struct OwnershipCheck {
         state[3] != 0xFFFF_FFFF && SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: state[3], nameToken: tok)) != 0xFFFF_FFFF
     }
 
-    /// `consume x` / `move x`: reads `x`, then ends its lifetime.
+    /// `consume x` / `move x` (or partial linear field move `consume s.field`): reads operand, then ends root's lifetime.
     private static fun consumeOperand(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, node: u32,
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         let sub: u32 = AstArena.nodeA(ast, node)
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, sub, names, inout flags, owners, inout state, depth: depth +% 1)
-        if !OwnershipCheck.isConsumeWord(src, tokens, tok: AstArena.nodeToken(ast, node)) || AstArena.nodeKind(ast, sub) != AstKind.ident() { return }
-        let b: u32 = OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, sub), names, state)
-        OwnershipLinear.consume(src, tokens, b: b, tok: AstArena.nodeToken(ast, sub), inout flags, inout state)
+        if !OwnershipCheck.isConsumeWord(src, tokens, tok: AstArena.nodeToken(ast, node)) { return }
+        let root: u32 = OwnershipEnv.placeRoot(ast, sub)
+        if root == 0 || AstArena.nodeKind(ast, root) != AstKind.ident() { return }
+        let rootTok: u32 = AstArena.nodeToken(ast, root)
+        let b: u32 = OwnershipEnv.find(src, tokens, tok: rootTok, names, state)
+        OwnershipLinear.consume(src, tokens, b: b, tok: rootTok, inout flags, inout state)
     }
 
     /// Walks the two arms of a ternary as alternative paths (a consume on either one is a consume after it).
@@ -187,8 +190,7 @@ pub struct OwnershipCheck {
         s != OwnershipEnv.notFound() && SemaTable.symbolParameterCount(syms, s) > 0 && LlvmTy.fromSema(SemaTable.symbolParameterType(syms, s, 0)).id == 6
     }
 
-    /// A `consuming` method called on a binding of a `linear` type ends the binding's lifetime (copyable receivers are
-    /// copied, as in Swift).
+    /// A `consuming` method called on a binding or linear field place (`x.close()` / `s.f.close()`) ends the root's lifetime.
     private static fun consumeReceiverIfLinear(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, method: u32, root: u32,
         _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>

@@ -263,6 +263,9 @@ pub linear struct L {
     pub var v: i64
     pub consuming fun close() -> i64 { self.v }
 }
+pub linear struct W {
+    pub var inner: L
+}
 pub fun eatL(_ l: consuming L) -> i64 { l.close() }
 pub fun f(_ p: i64, _ q: borrowing C) -> i64 {'
 while IFS= read -r bad; do
@@ -308,7 +311,23 @@ done <<'OWNBAD'
     L(v: 1)
     for i in 0..3 {\n        let l: L = L(v: 1)\n        if i == 1 { break }\n        let a: i64 = l.close()\n    }
     for i in 0..3 {\n        let l: L = L(v: 1)\n        if i == 1 { continue }\n        let a: i64 = l.close()\n    }
+    let w: W = W(inner: L(v: 1))\n    let a: i64 = consume w.inner\n    let b: i64 = w.inner.v
 OWNBAD
+cat > "$TMP/own_bad_struct.al" <<'OWNSTRUCT'
+mod bad_lin_struct
+pub linear struct L {
+    pub var v: i64
+    pub consuming fun close() -> i64 { self.v }
+}
+pub struct BadWrap {
+    pub var inner: L
+}
+pub fun main() -> i32 { 0 }
+OWNSTRUCT
+if "$TMP/al_pure_2" check "$TMP/own_bad_struct.al" >/dev/null 2>&1; then
+    echo "FAIL: al_pure_2 accepted non-linear struct containing linear field" >&2
+    exit 1
+fi
 while IFS= read -r good; do
   printf '%s\n%b\n    0\n}\npub fun put2(a: inout Span<u32>, b: inout Span<u32>) { a[0] = b[0] }\npub fun main() -> i32 { 0 }\n' "$OWN_PRELUDE" "$good" > "$TMP/f1own.al"
   if ! "$TMP/al_pure_2" run "$TMP/f1own.al" >/dev/null 2>&1; then

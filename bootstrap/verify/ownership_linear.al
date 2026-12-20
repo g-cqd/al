@@ -110,4 +110,33 @@ pub struct OwnershipLinear {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), inout state)
         }
     }
+
+    /// Checks a non-linear struct declaration: storing a linear field inside a copyable struct is forbidden
+    /// (OPEN-06) because dropping or copying the enclosing struct would silently drop or duplicate the linear field!
+    pub static fun checkStructLinearFields(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        symbolCount: u32, structNode: u32
+    ) -> u32 {
+        let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
+        let ts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
+        if SemaTable.symbolIsLinearType(syms, ts) { return 0 }
+        var state: Span<u32> = Span<u32>(stack: 3)
+        state[0] = 0
+        state[1] = 0
+        state[2] = symbolCount
+        let mOff: usize = AstArena.nodeA(ast, structNode) as usize
+        let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
+        for i in 0..mCnt {
+            if mOff +% i >= extra.count { break }
+            let m: u32 = extra[mOff +% i]
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            let typeNode: u32 = AstArena.nodeA(ast, m)
+            if typeNode == 0 { continue }
+            let fOwner: u32 = AstArena.nodeToken(ast, typeNode)
+            if OwnershipLinear.linearFlagFor(src, tokens, syms, owner: fOwner, state) != 0 {
+                OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak(), inout state)
+            }
+        }
+        state[1]
+    }
 }

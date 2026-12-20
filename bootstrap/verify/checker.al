@@ -19,6 +19,7 @@ use bootstrap.verify.spec_verify
 use bootstrap.verify.invariant_verify
 use bootstrap.verify.protocol_axioms
 use bootstrap.verify.ownership_stmts
+use bootstrap.verify.ownership_linear
 use bootstrap.semir.types
 use bootstrap.semir.inst
 use bootstrap.semir.lower_expr
@@ -340,6 +341,10 @@ pub struct SelfHostCheck {
         let mOffset: usize = AstArena.nodeA(ast, structNode) as usize
         let mCount: usize = AstArena.nodeB(ast, structNode) as usize
         let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
+        if AstArena.nodeKind(ast, structNode) == AstKind.structDeclaration() {
+            let linErrs: u32 = OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
+            if linErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% linErrs }
+        }
         var idx: usize = fnIdx
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
