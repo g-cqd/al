@@ -181,7 +181,7 @@ pub struct AstStmtParser {
         var pats: Span<u32> = Span<u32>(stack: 32)
         var patternN: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
-            let p: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+            let p: u32 = AstStmtParser.parseHeaderExpr(src, tokens, inout ast, inout extra, inout st)
             if patternN < pats.count {
                 pats[patternN] = p
                 patternN = patternN +% 1
@@ -364,6 +364,10 @@ pub struct AstStmtParser {
         if AstArena.tokenIsWord(src, t, 0x6566_6173_6E75, len: 6) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
             let _uk: u32 = AstArena.bump(tokens, inout st)
             return AstStmtParser.parseBlock(src, tokens, inout ast, inout extra, inout st)
+        }
+        if AstArena.tokenIsWord(src, t, 0x636E797361, len: 5) && tokenKind(AstArena.peek(tokens, st, 1)) == 11 {
+            let _ak: u32 = AstArena.bump(tokens, inout st)
+            return AstStmtParser.parseLetOrVariable(src, tokens, inout ast, inout extra, inout st, isVariable: false)
         }
         0
     }

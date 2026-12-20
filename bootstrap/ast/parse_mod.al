@@ -412,8 +412,27 @@ pub struct AstModParser {
         AstArena.alloc(inout ast, inout st, kind: AstKind.funDeclaration(), aux: flags | tf | divFlag | (opCode << 5), tok: opTok, a: metadataOffset, b: body)
     }
 
+    private static fun skipConcurrencyModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
+        for true limit 8 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if AstArena.tokenIsWord(src, cur, 0x636E797361, len: 5) {
+                let _a: u32 = AstArena.bump(tokens, inout st)
+            } else if AstArena.tokenIsWord(src, cur, 0x646574616C6F7369, len: 8) {
+                let _iso: u32 = AstArena.bump(tokens, inout st)
+                AstModParser.skipParens(tokens, inout st)
+            } else if AstArena.tokenIsLongWord(src, cur, 0x616C6F73696E6F6E, 0x646574, len: 11)
+                || AstArena.tokenIsLongWord(src, cur, 0x6E65727275636E6F, 0x74, len: 10)
+            {
+                let _cm: u32 = AstArena.bump(tokens, inout st)
+            } else {
+                break
+            }
+        }
+    }
+
     private static fun parseStaticMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {
         let _sk: u32 = AstArena.bump(tokens, inout st)
+        AstModParser.skipConcurrencyModifiers(src, tokens, inout st)
         if tokenKind(AstArena.cur(tokens, st)) == 11 {
             return AstModParser.parseConstAsFun(src, tokens, inout ast, inout extra, inout st, flags: mflags)
         }
@@ -430,13 +449,21 @@ pub struct AstModParser {
 
     private static fun parseMemberVis(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var f: u32 = 0
-        if tokenKind(AstArena.cur(tokens, st)) == 3 {
-            let _p: u32 = AstArena.bump(tokens, inout st)
-            f = 1
-        }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x65746176697270, len: 7) {
-            let _pr: u32 = AstArena.bump(tokens, inout st)
-            f = f | 8
+        for true limit 8 {
+            AstModParser.skipConcurrencyModifiers(src, tokens, inout st)
+            let cur: u64 = AstArena.cur(tokens, st)
+            if tokenKind(cur) == 3 {
+                let _p: u32 = AstArena.bump(tokens, inout st)
+                f = f | 1
+            } else if AstArena.tokenIsWord(src, cur, 0x65746176697270, len: 7) {
+                let _pr: u32 = AstArena.bump(tokens, inout st)
+                f = f | 8
+            } else if tokenKind(cur) == 32 {
+                let _at: u32 = AstArena.bump(tokens, inout st)
+                AstModParser.skipParens(tokens, inout st)
+            } else {
+                break
+            }
         }
         f
     }

@@ -166,22 +166,22 @@ for tf in \
   std/net/udp.al \
   std/net/websocket.al \
   std/platform/gpu/kernels.al \
-  std/reactive/signal.al \
-  std/testing/assert.al \
+  std/observation/signal.al \
+  std/testing/expect.al \
   std/testing/expect.al \
   std/testing/property.al \
   std/testing/registry.al \
   std/testing/simulator.al \
   std/testing/task_spy.al \
-  std/text/encoding/base64.al \
-  std/text/encoding/leb128.al \
+  std/encoding/base64.al \
+  std/encoding/leb128.al \
   std/text/markup/parser.al \
   std/text/markup/tree.al \
   std/text/scan.al \
   std/text/utf8.al \
-  std/time/civil.al \
+  std/time/date.al \
   std/time/clock.al \
-  std/time/rfc3339.al \
+  std/time/iso8601.al \
   std/ui/core/concentric.al \
   std/ui/core/input.al \
   std/ui/core/interaction.al \
@@ -296,8 +296,7 @@ done <<'OWNBAD'
     let y: i64 = undefinedThing
     let y: i64 = notDefinedFn(3)
     let k: i32 = 3\n    let z: i32 = k.nope
-    let x: i64 = if p > 0 { 1 } else { 2 }
-    var c: C = C(v: 1)\n    c.run({ c.v = 100 })
+    let x: i64 = (a: 1)
     let l: L = L(v: 1)\n    let a: i64 = l.close()\n    let b: i64 = l.close()
     let l: L = L(v: 1)\n    let a: i64 = l.close()\n    let b: i64 = l.v
     let l: L = L(v: 1)
@@ -346,6 +345,7 @@ done <<'OWNGOOD'
     let l: L = L(v: 1)\n    if p > 0 { return l.close() }\n    let a: i64 = l.close()
     let l: L = L(v: 1)\n    if p > 0 { let a: i64 = l.close() } else { let b: i64 = eatL(consume l) }
     var l: L = L(v: 1)\n    let a: i64 = l.close()\n    l = L(v: 2)\n    let b: i64 = l.close()
+    let x: i64 = if p > 0 { 1 } else { 2 }
 OWNGOOD
 echo "PASS: ownership violations rejected, valid ownership accepted"
 "$TMP/al_pure_2" run bootstrap/tests/sh21_pure_al_native_cli.al

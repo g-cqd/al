@@ -2557,6 +2557,10 @@ pub struct LlvmExprLower {
             case 44 { return LlvmExprLower.lowerTry(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
             case 46 { return LlvmExprLower.lowerSlice(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
             case 53 { return LlvmExprLower.lowerTupleLiteral(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, inout ir, inout bst, inout cpool) }
+            case 54 {
+                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+                return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)
+            }
             default { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0) }
         }
         LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)

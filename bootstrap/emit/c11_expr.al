@@ -10,6 +10,7 @@ use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.sema.symbols
 use bootstrap.emit.c11_buf
+use bootstrap.verify.target_facts
 
 /// Expression-level C11 code generator over `AstArena` nodes.
 pub struct C11ExprEmit {
@@ -366,6 +367,11 @@ pub struct C11ExprEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
+        let tf: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: 0)
+        if tf == 1 || tf == 2 {
+            C11Buf.putB(inout out, inout cur, tf == 2 ? 49 : 48)
+            return
+        }
         C11Buf.putB(inout out, inout cur, 40)
         C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), inout out, inout cur)
         C11ExprEmit.emitBinaryOpcode(AstArena.nodeAux(ast, node), inout out, inout cur)
@@ -400,6 +406,11 @@ pub struct C11ExprEmit {
         cur: inout Span<u32>
     ) {
         if node != 0 && AstArena.nodeKind(ast, node) == 36 {
+            let tf: u32 = TargetFactsEval.evalEnumCompare(src, tokens, ast, node: node, targetCode: 0)
+            if tf == 1 || tf == 2 {
+                C11Buf.putB(inout out, inout cur, tf == 2 ? 49 : 48)
+                return
+            }
             C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), inout out, inout cur)
             C11ExprEmit.emitBinaryOpcode(AstArena.nodeAux(ast, node), inout out, inout cur)
             C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeB(ast, node), inout out, inout cur)

@@ -151,12 +151,17 @@ pub struct AstExprParser {
         let k1: u8 = tokenKind(AstArena.peek(tokens, st, 1))
         let isEmpty: bool = k1 == 34
         let isRetOnly: bool = k1 == 17 && tokenKind(AstArena.peek(tokens, st, 2)) == 34
-        if !isEmpty && !isRetOnly { return 0 }
-        let lb: u32 = AstArena.bump(tokens, inout st)
-        if isRetOnly { let _rt: u32 = AstArena.bump(tokens, inout st) }
-        let _rb: u32 = AstArena.bump(tokens, inout st)
-        let noopVal: u32 = AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: 2, tok: lb, a: 0, b: 0)
-        AstArena.alloc(inout ast, inout st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: noopVal, b: 0)
+        if isEmpty || isRetOnly {
+            let lb: u32 = AstArena.bump(tokens, inout st)
+            if isRetOnly { let _rt: u32 = AstArena.bump(tokens, inout st) }
+            let _rb: u32 = AstArena.bump(tokens, inout st)
+            let noopVal: u32 = AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: 2, tok: lb, a: 0, b: 0)
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: noopVal, b: 0)
+        }
+        let lb2: u32 = st[0]
+        AstParseExt.skipBraced(tokens, inout st)
+        let clsVal: u32 = AstArena.alloc(inout ast, inout st, kind: AstKind.closureExpression(), aux: 0, tok: lb2, a: 0, b: 0)
+        AstArena.alloc(inout ast, inout st, kind: AstKind.callArgument(), aux: 0, tok: 0, a: clsVal, b: 0)
     }
 
     private static fun parseCallArguments(
@@ -289,7 +294,7 @@ pub struct AstExprParser {
         if k == 33 {
             let lb: u32 = st[0]
             AstParseExt.skipBraced(tokens, inout st)
-            return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: lb, a: 0, b: 0)
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.closureExpression(), aux: 0, tok: lb, a: 0, b: 0)
         }
         if k == 9 {
             let kt: u32 = AstParseExt.skipControlExpr(tokens, inout st, k)
