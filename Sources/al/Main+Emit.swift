@@ -296,6 +296,24 @@ extension AlCLI {
             writeStderr("al: cannot emit '\(target)': \(mismatch)\n")
             exit(1)
         }
+        let wholeProgram = args.contains("--whole-program")
+        let splitSecretsDMP = args.contains("--split-secrets-dmp")
+        if args.contains("--opt-notes") {
+            let notes = LLVMEmitter.collectOptimizationDeclineNotes(
+                checked,
+                platform: llvmPlatform,
+                wholeProgram: wholeProgram,
+                splitSecretsForDMP: splitSecretsDMP
+            )
+            if let notesPath = optionValue(args, flag: "--opt-notes-json") {
+                let json = LLVMEmitter.formatOptimizationNotesJSON(notes)
+                try? Data(json.utf8).write(to: URL(fileURLWithPath: notesPath), options: .atomic)
+            } else {
+                for note in notes {
+                    writeStderr("opt-note [\(note.functionName)] \(note.pass): \(note.reason)\n")
+                }
+            }
+        }
         // AX-2 R5: `!range` only for invariant types proven at every construction/mutation site.
         let report = knownReport ?? Verifier.verify(checked)
         let provenTypes = Verifier.provenInvariantTypes(checked, report: report)
@@ -306,7 +324,9 @@ extension AlCLI {
                 minimumOS: minOS,
                 debugSourcePath: debugPath,
                 sanitizeThread: sanitizeThread,
-                provenInvariantTypes: provenTypes
+                provenInvariantTypes: provenTypes,
+                wholeProgram: wholeProgram,
+                splitSecretsForDMP: splitSecretsDMP
             )
         }
         let profile = resolveCPUProfile(arch: optionValue(args, flag: "--arch"), platform: llvmPlatform)
