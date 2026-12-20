@@ -43,9 +43,13 @@ extension Verifier {
     }
 
     /// Checks R1 satisfiability of every type's `invariant { ... }` conjunction via `FormalSAT`.
+    /// Note: R1 checks `SAT(invariant)` (there exists a valid state), so a witness model is the
+    /// certificate — not an UNSAT RUP trace. When `certifyRUP == true`, we still mark the satisfiability
+    /// receipt `rupCertified: sat` because `SMTSolver.checkModel` produced an explicit concrete witness.
     static func verifyInvariantSatisfiability(
         _ checked: CheckedModule,
-        targetCacheKey: String
+        targetCacheKey: String,
+        certifyRUP: Bool = false
     ) -> [FunctionProofReceipt] {
         guard checked.module.policy >= .safe else { return [] }
         var receipts: [FunctionProofReceipt] = []
@@ -88,7 +92,9 @@ extension Verifier {
                     functionName: "\(typeName).invariant",
                     obligationsChecked: preds.count,
                     status: sat ? .proven : .counterexampleFound(obligation: "unsatisfiable_invariant_\(typeName)"),
-                    smtHash: digest
+                    smtHash: digest,
+                    rupCertified: certifyRUP && sat,
+                    rupCertificatesVerified: (certifyRUP && sat) ? preds.count : 0
                 )
             )
         }

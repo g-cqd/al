@@ -97,7 +97,11 @@ public enum Verifier {
         stepBudget: Int = 1_000_000
     ) -> ModuleVerificationReport {
         let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
-        var receipts = verifyInvariantSatisfiability(checked, targetCacheKey: checked.target.cacheKey)
+        var receipts = verifyInvariantSatisfiability(
+            checked,
+            targetCacheKey: checked.target.cacheKey,
+            certifyRUP: shouldCertify
+        )
         let (rawItems, fnTable, localNames) = collectVerifiableFunctions(checked)
         let items = filterReachableFromLocal(orderByCallDependencies(rawItems), localNames: localNames)
         let protoLaws = collectProtocolLaws(checked.module)
@@ -250,11 +254,15 @@ extension Verifier {
         public let smtHash: String
     }
 
-    /// Exports standalone SMT-LIB2 verification conditions for independent external auditing (Z3 / cvc5 / Bitwuzla).
+    /// Exports standalone SMT-LIB2 verification conditions for independent external auditing (`al-audit` / Z3 / cvc5).
+    /// Uses the exact same call-dependency order, verified-callee assumptions, and `structInvariants` /
+    /// `enumLayouts` / `constUnsignedDivMod` rewrites as `Verifier.verify`.
     public static func exportSMTObligations(_ checked: CheckedModule) -> [ExportedSMTObligation] {
         guard checked.module.policy != .draft else { return [] }
-        let (items, fnTable, _) = collectVerifiableFunctions(checked)
+        let (rawItems, fnTable, localNames) = collectVerifiableFunctions(checked)
+        let items = filterReachableFromLocal(orderByCallDependencies(rawItems), localNames: localNames)
         let protoLaws = collectProtocolLaws(checked.module)
+        var verifiedNames: Set<String> = []
         var out: [ExportedSMTObligation] = []
         for item in items where !item.fn.isNative {
             guard let sig = checked.functionTypes[item.qualified] else { continue }
@@ -267,8 +275,9 @@ extension Verifier {
                 sig: sig,
                 structLayouts: checked.structLayouts,
                 enumLayouts: checked.enumLayouts,
+                structInvariants: checked.structInvariants,
                 fnTable: fnTable,
-                verifiedFunctions: [],
+                verifiedFunctions: verifiedNames,
                 protocolLaws: extraLaws,
                 targetCacheKey: checked.target.cacheKey,
                 certifyRUP: false
@@ -276,9 +285,19 @@ extension Verifier {
             guard checkDeferral(req) == nil else { continue }
             var ctx = SMTContext()
             ctx.structLayouts = req.structLayouts
+            ctx.enumLayouts = req.enumLayouts
+            ctx.structInvariants = req.structInvariants
             ctx.functions = req.fnTable
+            ctx.verifiedFunctions = req.verifiedFunctions
             ctx.enclosingType = req.enclosingType
             var env = bindParameters(req: req, ctx: &ctx)
+            assumeParameterInvariants(
+                fn: req.fn,
+                enclosingType: req.enclosingType,
+                params: req.fn.params,
+                env: env,
+                ctx: &ctx
+            )
             _ = lowerRequiresClauses(req.fn.spec?.requires, env: env, ctx: &ctx)
             let entryEnv = env
             let exits = lowerFunctionExits(req.fn.body, env: &env, ctx: &ctx, returnType: req.sig.returnType)
@@ -292,12 +311,13 @@ extension Verifier {
             )
             let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
             for ob in obligations {
-                let neg = "(not \(ob.formula))"
-                let sliced = sliceIndex.slice(negatedFormula: neg, assumptionPrefix: ob.assumptionPrefix)
+                let rawNeg = "(not \(ob.formula))"
+                let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: ob.assumptionPrefix)
+                let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
                 let script =
                     "; al independent verification condition: \(req.qualifiedName) :: \(ob.name)\n"
                     + "; Expected result: unsat (no counterexample exists)\n"
-                    + renderScript(sliced: sliced, negatedFormula: neg)
+                    + renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
                 out.append(
                     ExportedSMTObligation(
                         functionName: req.qualifiedName,
@@ -307,6 +327,7 @@ extension Verifier {
                     )
                 )
             }
+            verifiedNames.insert(item.qualified)
         }
         return out
     }
