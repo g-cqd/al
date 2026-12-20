@@ -47,7 +47,6 @@ extension Checker {
                     visibility: .public,
                     isLinear: anyLinear,
                     isPacked: false,
-                    isObservable: false,
                     isLocal: false,
                     isImportedSpecialization: false,
                     isolation: .inherited,

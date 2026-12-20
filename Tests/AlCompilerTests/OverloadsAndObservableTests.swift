@@ -68,7 +68,8 @@ struct OverloadsAndObservableTests {
                 }
             }
 
-            observable pub struct CounterModel {
+            @Observable
+            pub struct CounterModel {
                 pub var count: u64 = 0
                 pub var step: u64 = 1
 
@@ -143,7 +144,8 @@ struct OverloadsAndObservableTests {
         let src = """
             safe mod test.swiftui_nested_dsl
 
-            observable pub struct AppState {
+            @Observable
+            pub struct AppState {
                 pub var count: u64 = 0
                 pub var doubled: u64 { self.count * 2 }
             }

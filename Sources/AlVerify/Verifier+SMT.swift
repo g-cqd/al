@@ -434,16 +434,6 @@ extension Verifier {
         ctx.decls.append("(declare-const \(sym) \(smtSort(for: varType)))")
         ctx.assumptions.append("(assert (= \(sym) \(combined)))")
         env[key] = SMTBinding(smt: sym, type: varType)
-
-        // Observable struct equality-cutoff tracking: bump __obs_version & set field bit iff value changed!
-        updateObservableSMTState(
-            target: target,
-            field: field,
-            newSym: sym,
-            prev: binding,
-            env: &env,
-            ctx: &ctx
-        )
     }
 
     static func lowerExpr(

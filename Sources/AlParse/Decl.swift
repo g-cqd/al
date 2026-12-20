@@ -423,7 +423,6 @@ public struct StructDecl: Sendable, Equatable {
     public var isPublic: Bool { visibility == .public }
     public let isLinear: Bool
     public let isPacked: Bool
-    public let isObservable: Bool
     public let isLocal: Bool
     public let isImportedSpecialization: Bool
     public let isolation: ActorIsolation
@@ -441,7 +440,6 @@ public struct StructDecl: Sendable, Equatable {
         isPublic: Bool = false,
         isLinear: Bool,
         isPacked: Bool,
-        isObservable: Bool = false,
         isLocal: Bool = false,
         isImportedSpecialization: Bool = false,
         isolation: ActorIsolation = .inherited,
@@ -457,7 +455,6 @@ public struct StructDecl: Sendable, Equatable {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isLinear = isLinear
         self.isPacked = isPacked
-        self.isObservable = isObservable
         self.isLocal = isLocal
         self.isImportedSpecialization = isImportedSpecialization
         self.isolation = isolation
@@ -504,6 +501,7 @@ public struct EnumDecl: Sendable, Equatable {
     public let conformances: [TypeExpr]
     public let cases: [EnumCaseDecl]
     public let methods: [FunctionDecl]
+    public let attributes: [AttributeDecl]
 
     public init(
         isPublic: Bool,
@@ -514,7 +512,8 @@ public struct EnumDecl: Sendable, Equatable {
         rawType: TypeExpr?,
         conformances: [TypeExpr] = [],
         cases: [EnumCaseDecl],
-        methods: [FunctionDecl]
+        methods: [FunctionDecl],
+        attributes: [AttributeDecl] = []
     ) {
         self.isPublic = isPublic
         self.isLinear = isLinear
@@ -525,5 +524,6 @@ public struct EnumDecl: Sendable, Equatable {
         self.conformances = conformances
         self.cases = cases
         self.methods = methods
+        self.attributes = attributes
     }
 }

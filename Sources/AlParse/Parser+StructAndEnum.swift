@@ -39,21 +39,11 @@ extension Parser {
             try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
-        if mods.isObservable {
-            appendObservableMetadata(
-                structName: name,
-                visibility: mods.visibility,
-                isolation: mods.isolation,
-                fields: &fields,
-                methods: &methods
-            )
-        }
         syntaxBuilder.endNode(structNode, endTokenExclusive: cursor, qualifiedName: name)
         return StructDecl(
             visibility: mods.visibility,
             isLinear: mods.isLinear,
             isPacked: mods.isPacked,
-            isObservable: mods.isObservable,
             isLocal: mods.isLocal,
             isolation: mods.isolation,
             name: name,
@@ -102,146 +92,6 @@ extension Parser {
                 }
                 methods.append(try parseFunctionDecl(mods: memberMods))
         }
-    }
-
-    private struct ObsSynthMeta {
-        let structName: String
-        let visibility: Visibility
-        let isolation: ActorIsolation
-    }
-
-    private func appendObservableMetadata(
-        structName: String,
-        visibility: Visibility,
-        isolation: ActorIsolation,
-        fields: inout [FieldDecl],
-        methods: inout [FunctionDecl]
-    ) {
-        let meta = ObsSynthMeta(structName: structName, visibility: visibility, isolation: isolation)
-        let u64Ty = TypeExpr.named(name: "u64", args: [])
-        fields.append(
-            FieldDecl(
-                visibility: .internal,
-                isMutable: true,
-                name: "__obs_version",
-                type: u64Ty,
-                defaultValue: .intLit(0)
-            )
-        )
-        fields.append(
-            FieldDecl(
-                visibility: .internal,
-                isMutable: true,
-                name: "__obs_dirty_mask",
-                type: u64Ty,
-                defaultValue: .intLit(0)
-            )
-        )
-        methods.append(contentsOf: buildObservableMethods(meta: meta))
-    }
-
-    private func buildObservableMethods(meta: ObsSynthMeta) -> [FunctionDecl] {
-        let u64Ty = TypeExpr.named(name: "u64", args: [])
-        let boolTy = TypeExpr.named(name: "bool", args: [])
-        let selfP = ParamDecl(
-            externalLabel: nil,
-            name: "self",
-            mode: .borrow,
-            type: .named(name: meta.structName, args: []),
-            defaultValue: nil
-        )
-        let mutSelfP = ParamDecl(
-            externalLabel: nil,
-            name: "self",
-            mode: .mut,
-            type: .named(name: meta.structName, args: []),
-            defaultValue: nil
-        )
-        let bitP = ParamDecl(externalLabel: "_", name: "bit", mode: .borrow, type: u64Ty, defaultValue: nil)
-        let bitExpr = Expr.binary(
-            .ne,
-            .binary(
-                .bitAnd,
-                .binary(.shr, .member(base: .ident("self"), name: "__obs_dirty_mask"), .ident("bit")),
-                .intLit(1)
-            ),
-            .intLit(0)
-        )
-        let verField = Expr.member(base: .ident("self"), name: "__obs_version")
-        let maskField = Expr.member(base: .ident("self"), name: "__obs_dirty_mask")
-        let changedFn = makeObsMethod(
-            meta: meta,
-            name: "__obs_field_changed",
-            params: [selfP, bitP],
-            ret: boolTy,
-            spec: obsPureSpec(
-                requires: [.binary(.lt, .ident("bit"), .intLit(64))],
-                ensures: [.binary(.eq, .ident("result"), bitExpr)]
-            ),
-            body: BlockExpr(statements: [], trailingExpr: bitExpr)
-        )
-        let clearFn = makeObsMethod(
-            meta: meta,
-            name: "__obs_clear_dirty",
-            params: [mutSelfP],
-            ret: nil,
-            spec: obsPureSpec(),
-            body: BlockExpr(
-                statements: [.memberAssign(target: "self", field: "__obs_dirty_mask", op: .set, value: .intLit(0))],
-                trailingExpr: nil
-            )
-        )
-        return [
-            obsReader("__get_obs_revision", meta: meta, selfP: selfP, field: verField),
-            obsReader("__get_obs_dirty", meta: meta, selfP: selfP, field: maskField),
-            obsReader("__obs_revision", meta: meta, selfP: selfP, field: verField),
-            obsReader("__obs_dirty", meta: meta, selfP: selfP, field: maskField),
-            changedFn,
-            clearFn
-        ]
-    }
-
-    private func obsReader(_ name: String, meta: ObsSynthMeta, selfP: ParamDecl, field: Expr) -> FunctionDecl {
-        makeObsMethod(
-            meta: meta,
-            name: name,
-            params: [selfP],
-            ret: .named(name: "u64", args: []),
-            spec: obsPureSpec(ensures: [.binary(.eq, .ident("result"), field)]),
-            body: BlockExpr(statements: [], trailingExpr: field)
-        )
-    }
-
-    private func obsPureSpec(requires: [Expr] = [], ensures: [Expr] = []) -> SpecBlock {
-        SpecBlock(
-            effects: [.noAlloc, .noRecursion],
-            requires: requires,
-            ensures: ensures,
-            invariants: [],
-            limits: [],
-            proves: []
-        )
-    }
-
-    private func makeObsMethod(
-        meta: ObsSynthMeta,
-        name: String,
-        params: [ParamDecl],
-        ret: TypeExpr?,
-        spec: SpecBlock,
-        body: BlockExpr
-    ) -> FunctionDecl {
-        FunctionDecl(
-            visibility: meta.visibility,
-            isolation: meta.isolation,
-            target: nil,
-            name: name,
-            genericParams: [],
-            params: params,
-            returnType: ret,
-            spec: spec,
-            body: body
-        )
     }
 
     private mutating func parseStructTypeOrConst(
@@ -386,7 +236,8 @@ extension Parser {
             rawType: rawType,
             conformances: conformances,
             cases: cases,
-            methods: methods
+            methods: methods,
+            attributes: mods.attributes
         )
     }
 

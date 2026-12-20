@@ -81,7 +81,7 @@ public struct AlModInterface: Codable, Sendable, Equatable {
                         AlModStructSummary(
                             name: sd.name,
                             isLinear: sd.isLinear,
-                            isObservable: sd.isObservable,
+                            isObservable: sd.attributes.contains { $0.name == "Observable" },
                             fields: fieldDescs
                         )
                     )

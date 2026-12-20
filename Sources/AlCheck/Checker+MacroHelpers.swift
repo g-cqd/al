@@ -23,12 +23,12 @@ extension Checker {
             proves: []
         )
 
-        func fieldGetter(_ prop: String, backing: String) -> FunctionDecl {
+        func fieldGetter(_ prop: String, backing: String, rawName: Bool = false) -> FunctionDecl {
             FunctionDecl(
                 visibility: visibility,
                 isolation: isolation,
                 target: nil,
-                name: "__get_\(prop)",
+                name: rawName ? prop : "__get_\(prop)",
                 genericParams: [],
                 params: [selfBorrow],
                 returnType: u64Ty,
@@ -86,6 +86,8 @@ extension Checker {
         var out = [
             fieldGetter("obs_revision", backing: "__obs_version"),
             fieldGetter("obs_dirty", backing: "__obs_dirty_mask"),
+            fieldGetter("__obs_revision", backing: "__obs_version", rawName: true),
+            fieldGetter("__obs_dirty", backing: "__obs_dirty_mask", rawName: true),
             clearDirty,
             fieldChanged
         ]
@@ -260,7 +262,8 @@ extension Checker {
         )
     }
 
-    /// Expands freestanding `@name(...)` macro calls (`@expect`, `@require`, or user declarative `macro`s).
+    /// Expands freestanding `@name(...)` macro calls (`@expect`, `@require`, `@url`, Tier-0 declarative `macro`,
+    /// or Tier-1 procedural `macro fun` evaluated deterministically inside `MacroSandboxVM`).
     static func expandFreestandingExpr(
         _ expr: Expr,
         userMacros: [String: MacroDecl],
@@ -271,6 +274,17 @@ extension Checker {
         else { return expr }
         let name = String(callee.dropFirst("__al_macro_".count))
         if name == "expect" || name == "require", let first = args.first?.value { return first }
+        if name == "url", let first = args.first?.value, case .stringLit(let raw) = first {
+            let inner = raw.hasPrefix("\"") && raw.hasSuffix("\"") ? String(raw.dropFirst().dropLast()) : raw
+            let valid =
+                (inner.hasPrefix("https://") || inner.hasPrefix("http://")) && !inner.contains(" ") && inner.count > 8
+            if !valid {
+                diagnostics.append(
+                    CheckDiagnostic(message: "@url invalid URL literal: '\(inner)'", functionName: "url")
+                )
+            }
+            return first
+        }
         if let macro = userMacros[name] {
             guard args.count == macro.params.count else {
                 diagnostics.append(
@@ -281,6 +295,15 @@ extension Checker {
                 )
                 return expr
             }
+            if let procFn = macro.proceduralFunction {
+                return evaluateProceduralMacro(
+                    procFn,
+                    name: name,
+                    args: args,
+                    fallback: expr,
+                    diagnostics: &diagnostics
+                )
+            }
             let subst = Dictionary(uniqueKeysWithValues: zip(macro.params, args.map(\.value)))
             let rewriter = ExprRewriter { inner in
                 if case .ident(let pName) = inner, let replacement = subst[pName] { return replacement }
@@ -290,5 +313,41 @@ extension Checker {
         }
         diagnostics.append(CheckDiagnostic(message: "unknown macro '@\(name)'", functionName: name))
         return expr
+    }
+
+    private static func evaluateProceduralMacro(
+        _ fn: FunctionDecl,
+        name: String,
+        args: [CallArg],
+        fallback: Expr,
+        diagnostics: inout [CheckDiagnostic]
+    ) -> Expr {
+        var vmArgs: [MacroSandboxVM.Value] = []
+        for arg in args {
+            switch arg.value {
+                case .intLit(let n): vmArgs.append(.int(n))
+                case .boolLit(let b): vmArgs.append(.bool(b))
+                case .stringLit(let raw):
+                    let trimmed = raw.hasPrefix("\"") && raw.hasSuffix("\"") ? String(raw.dropFirst().dropLast()) : raw
+                    vmArgs.append(.str(trimmed))
+                default:
+                    diagnostics.append(
+                        CheckDiagnostic(
+                            message: "procedural macro '@\(name)' requires compile-time literal arguments",
+                            functionName: name
+                        )
+                    )
+                    return fallback
+            }
+        }
+        do {
+            let result = try MacroSandboxVM.evaluate(function: fn, args: vmArgs)
+            return result.toExpr()
+        } catch {
+            diagnostics.append(
+                CheckDiagnostic(message: "procedural macro '@\(name)' sandbox failed: \(error)", functionName: name)
+            )
+            return fallback
+        }
     }
 }

@@ -104,7 +104,8 @@ struct RedTeamRemediationTests {
         let obsSrc = """
             mod probe.obs_nested
             pub struct Inner { pub var x: i32 }
-            pub observable struct Model {
+            @Observable
+            pub struct Model {
                 pub var inner: Inner
                 pub var count: i32
             }

@@ -50,7 +50,6 @@ struct GenericInstantiator {
             visibility: template.visibility,
             isLinear: template.isLinear,
             isPacked: template.isPacked,
-            isObservable: template.isObservable,
             isLocal: template.isLocal,
             isImportedSpecialization: isImportedSpecialization,
             isolation: template.isolation,

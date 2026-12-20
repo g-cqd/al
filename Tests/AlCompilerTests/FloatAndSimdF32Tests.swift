@@ -67,7 +67,8 @@ struct FloatAndSimdF32Tests {
     func ieee754NanInequalityUsesFcmpUne() throws {
         let src = """
             mod test.nan_une
-            observable pub struct Meter {
+            @Observable
+            pub struct Meter {
                 pub var level: f32 = 1.0
             }
             pub fun main() -> i32 {

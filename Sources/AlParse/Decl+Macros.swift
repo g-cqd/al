@@ -10,17 +10,26 @@ public struct AttributeDecl: Sendable, Equatable {
     }
 }
 
-/// Pure declarative Tier-0 macro definition (`macro doubleSum(a, b) = ((a +% b) *% 2)`).
+/// Pure declarative Tier-0 macro definition (`macro doubleSum(a, b) = ((a +% b) *% 2)`)
+/// OR Tier-1 procedural pure-`al` macro (`macro fun ctPow(_ base: i64, _ exp: i64) -> i64 { ... }`).
 public struct MacroDecl: Sendable, Equatable {
     public let visibility: Visibility
     public let name: String
     public let params: [String]
     public let body: Expr
+    public let proceduralFunction: FunctionDecl?
 
-    public init(visibility: Visibility = .internal, name: String, params: [String], body: Expr) {
+    public init(
+        visibility: Visibility = .internal,
+        name: String,
+        params: [String],
+        body: Expr,
+        proceduralFunction: FunctionDecl? = nil
+    ) {
         self.visibility = visibility
         self.name = name
         self.params = params
         self.body = body
+        self.proceduralFunction = proceduralFunction
     }
 }

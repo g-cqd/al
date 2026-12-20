@@ -10,9 +10,19 @@ extension Parser {
         return AttributeDecl(name: attrName, args: args)
     }
 
-    /// Parses `macro name(p1, p2) = expr` (Tier-0 hygienic declarative macro).
+    /// Parses `macro name(p1, p2) = expr` (Tier-0 declarative) OR `macro fun name(...) -> T { ... }` (Tier-1 pure VM).
     mutating func parseMacroDecl(mods: DeclModifiers) throws(ParseError) -> MacroDecl {
         advance()  // consume 'macro'
+        if current.kind == .kwFun {
+            let fn = try parseFunctionDecl(mods: mods)
+            return MacroDecl(
+                visibility: mods.visibility,
+                name: fn.name,
+                params: fn.params.map(\.name),
+                body: .intLit(0),
+                proceduralFunction: fn
+            )
+        }
         let name = try expectIdent("macro name")
         var params: [String] = []
         if current.kind == .lParen {

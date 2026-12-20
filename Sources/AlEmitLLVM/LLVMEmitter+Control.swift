@@ -507,15 +507,6 @@ extension LLVMEmitter {
         if case .span(let elemTy) = curFieldType.unwrappedSecret {
             let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
             ir.emit("store { ptr, i64 } \(agg), ptr \(curPtr)")
-            if let rootLayout = ir.structLayouts[rootTypeName], rootLayout.isObservable, let fIdx = firstFieldIdx {
-                emitObservableVersionBump(
-                    typeName: rootTypeName,
-                    slotPtr: slotPtr,
-                    layout: rootLayout,
-                    fieldIndex: fIdx,
-                    into: &ir
-                )
-            }
             return
         }
         let fIR = llvmFieldType(curFieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
@@ -530,14 +521,5 @@ extension LLVMEmitter {
             finalVal = emitCompoundAssignValue(op: op, type: curFieldType, lhs: cur, rhs: rhs, into: &ir)
         }
         ir.emit("store \(fIR) \(finalVal), ptr \(curPtr)")
-        if let rootLayout = ir.structLayouts[rootTypeName], rootLayout.isObservable, let fIdx = firstFieldIdx {
-            emitObservableVersionBump(
-                typeName: rootTypeName,
-                slotPtr: slotPtr,
-                layout: rootLayout,
-                fieldIndex: fIdx,
-                into: &ir
-            )
-        }
     }
 }

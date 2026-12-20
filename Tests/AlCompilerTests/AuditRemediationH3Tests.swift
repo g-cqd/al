@@ -253,7 +253,7 @@ struct AuditRemediationH3Tests {
 
         var obsFields = ""
         for i in 0 ..< 65 { obsFields += "    pub var f\(i): i32\n" }
-        let obsSrc = "mod test.obs65\npub observable struct Huge {\n\(obsFields)}\n"
+        let obsSrc = "mod test.obs65\n@Observable\npub struct Huge {\n\(obsFields)}\n"
         let obsChecked = Checker.check(try Parser.parse(obsSrc))
         #expect(!obsChecked.isValid)
         #expect(obsChecked.diagnostics.contains { $0.message.contains("exceeding the 64-bit dirty-tracking limit") })

@@ -40,7 +40,6 @@ public struct StructFieldLayout: Sendable, Equatable {
 public struct StructLayout: Sendable, Equatable {
     public let name: String
     public let fields: [StructFieldLayout]
-    public let isObservable: Bool
     public let isPacked: Bool
     public let isActor: Bool
     public let isLocal: Bool
@@ -48,14 +47,12 @@ public struct StructLayout: Sendable, Equatable {
     public init(
         name: String,
         fields: [StructFieldLayout],
-        isObservable: Bool = false,
         isPacked: Bool = false,
         isActor: Bool = false,
         isLocal: Bool = false
     ) {
         self.name = name
         self.fields = fields
-        self.isObservable = isObservable
         self.isPacked = isPacked
         self.isActor = isActor
         self.isLocal = isLocal

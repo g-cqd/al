@@ -86,27 +86,22 @@ extension Verifier {
 
     private struct SelfWriteScanContext {
         let owner: String?
-        let isObservable: Bool
         let functions: [String: (decl: FunctionDecl, sig: FunctionSignature)]
     }
 
     /// Soundly collects the exact set of `"self.<field>"` bindings written or passed mutably anywhere in `block`.
-    /// Returns `nil` (conservative "all `self` fields may be modified") if `self` is `@observable`, invokes a
-    /// computed setter, is reassigned/indexed, is invoked as receiver of any `self`-rooted method call, or is
-    /// passed as `mut`/`move` (whole `self` or deep `self.<field>.<sub...>` path).
+    /// Returns `nil` (conservative "all `self` fields may be modified") if `self` invokes a computed setter,
+    /// is reassigned/indexed, is invoked as receiver of any `self`-rooted method call, or is passed as `mut`/`move`.
     static func collectSelfWrittenFields(
         _ block: BlockExpr,
         owner: String? = nil,
         ctx: SMTContext? = nil
     ) -> Set<String>? {
-        let isObservable = owner.flatMap { ctx?.structLayouts[$0]?.isObservable } ?? false
-        if isObservable { return nil }
         // A method of an actor that waits lets other calls run on the actor meanwhile: every field may change.
         let isActor = owner.flatMap { ctx?.structLayouts[$0]?.isActor } ?? false
         if isActor, suspends(block) { return nil }
         let scanCtx = SelfWriteScanContext(
             owner: owner,
-            isObservable: isObservable,
             functions: ctx?.functions ?? [:]
         )
         var written: Set<String> = []

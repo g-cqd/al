@@ -79,7 +79,6 @@ extension MutationAuditor {
             visibility: sd.visibility,
             isLinear: sd.isLinear,
             isPacked: sd.isPacked,
-            isObservable: sd.isObservable,
             isLocal: sd.isLocal,
             isImportedSpecialization: sd.isImportedSpecialization,
             isolation: sd.isolation,

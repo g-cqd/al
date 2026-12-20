@@ -430,90 +430,14 @@ extension LLVMEmitter {
 
         let rawRhs = emitExpr(val, hint: fType, into: &ir)
         let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: fType), to: fType, into: &ir)
-        let isObsTrack =
-            layout.isObservable && fieldName != "__obs_version" && fieldName != "__obs_dirty_mask" && idx < 64
-        let prevVal: String?
-        if op != .set || isObsTrack {
-            let cur = ir.fresh("cur")
-            ir.emit("\(cur) = load \(fIR), ptr \(gep)")
-            prevVal = cur
-        } else {
-            prevVal = nil
-        }
-
         let newVal: String
         if op == .set {
             newVal = rhs
         } else {
-            newVal = emitCompoundAssignValue(op: op, type: fType, lhs: prevVal ?? "0", rhs: rhs, into: &ir)
+            let cur = ir.fresh("cur")
+            ir.emit("\(cur) = load \(fIR), ptr \(gep)")
+            newVal = emitCompoundAssignValue(op: op, type: fType, lhs: cur, rhs: rhs, into: &ir)
         }
         ir.emit("store \(fIR) \(newVal), ptr \(gep)")
-
-        if isObsTrack, let oldV = prevVal {
-            emitObservableDirtyUpdate(
-                ObsDirtyUpdate(
-                    typeName: typeName,
-                    slotPtr: slot.irName,
-                    layout: layout,
-                    fieldIndex: idx,
-                    fieldType: fType,
-                    oldVal: oldV,
-                    newVal: newVal
-                ),
-                into: &ir
-            )
-        }
-    }
-
-    private struct ObsDirtyUpdate {
-        let typeName: String
-        let slotPtr: String
-        let layout: StructLayout
-        let fieldIndex: Int
-        let fieldType: AlType
-        let oldVal: String
-        let newVal: String
-    }
-
-    private static func emitObservableDirtyUpdate(_ req: ObsDirtyUpdate, into ir: inout IRBuilder) {
-        let fIR = llvmType(req.fieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-        let cmp = ir.fresh("obs_chg")
-        let baseTy = req.fieldType.unwrappedSecret
-        let isScalarEnum: Bool
-        if case .enumType(let eName) = baseTy {
-            isScalarEnum = ir.enumLayouts[eName]?.cases.allSatisfy({ $0.payloadType == nil }) == true
-        } else {
-            isScalarEnum = false
-        }
-        if baseTy == .f32 || baseTy == .f64 {
-            ir.emit("\(cmp) = fcmp une \(fIR) \(req.newVal), \(req.oldVal)")
-        } else if baseTy.isInt || baseTy == .bool || isScalarEnum {
-            ir.emit("\(cmp) = icmp ne \(fIR) \(req.newVal), \(req.oldVal)")
-        } else {
-            ir.emit("\(cmp) = icmp ne i1 true, false")
-        }
-        if let vIdx = req.layout.fieldIndex("__obs_version") {
-            let vGep = ir.fresh("obs_vgep")
-            let vCur = ir.fresh("obs_vcur")
-            let vInc = ir.fresh("obs_vinc")
-            let vNext = ir.fresh("obs_vnext")
-            ir.emit("\(vGep) = getelementptr inbounds %struct.\(req.typeName), ptr \(req.slotPtr), i32 0, i32 \(vIdx)")
-            ir.emit("\(vCur) = load i64, ptr \(vGep)")
-            ir.emit("\(vInc) = zext i1 \(cmp) to i64")
-            ir.emit("\(vNext) = add i64 \(vCur), \(vInc)")
-            ir.emit("store i64 \(vNext), ptr \(vGep)")
-        }
-        if let mIdx = req.layout.fieldIndex("__obs_dirty_mask") {
-            let bitMask = UInt64(1) << UInt64(req.fieldIndex)
-            let mGep = ir.fresh("obs_mgep")
-            let mCur = ir.fresh("obs_mcur")
-            let mAdd = ir.fresh("obs_madd")
-            let mNext = ir.fresh("obs_mnext")
-            ir.emit("\(mGep) = getelementptr inbounds %struct.\(req.typeName), ptr \(req.slotPtr), i32 0, i32 \(mIdx)")
-            ir.emit("\(mCur) = load i64, ptr \(mGep)")
-            ir.emit("\(mAdd) = select i1 \(cmp), i64 \(bitMask), i64 0")
-            ir.emit("\(mNext) = or i64 \(mCur), \(mAdd)")
-            ir.emit("store i64 \(mNext), ptr \(mGep)")
-        }
     }
 }

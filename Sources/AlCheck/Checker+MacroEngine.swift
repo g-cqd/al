@@ -52,6 +52,8 @@ extension Checker {
                         diagnostics: &diagnostics
                     )
                     expandedDecls.append(.structDecl(expanded))
+                case .enumDecl(let e):
+                    expandedDecls.append(.enumDecl(expandEnumMacros(e)))
                 case .function(let fn):
                     expandedDecls.append(.function(expandFunctionResultBuilder(fn, resultBuilders: resultBuilders)))
                 default:
@@ -59,7 +61,14 @@ extension Checker {
             }
         }
 
-        // 3. Expand freestanding `@name(...)` macro invocations across all expressions.
+        // Rewriting `m.inner.x = 42` on `@Observable` structs (where `inner` is a tracked computed property
+        // backed by `__obs_backing_inner`): mutate `m.__obs_backing_inner.x = 42` AND bump `__obs_version`/`__obs_dirty_mask`!
+        let obsTrackedFields = collectObservableTrackedFieldBits(in: expandedDecls)
+        if !obsTrackedFields.isEmpty {
+            expandedDecls = rewriteObservableNestedWrites(in: expandedDecls, trackedBits: obsTrackedFields)
+        }
+
+        // 3. Expand freestanding `@name(...)` macro invocations (Tier-0 declarative + Tier-1 MacroSandboxVM).
         final class DiagBox { var list: [CheckDiagnostic] = [] }
         let diagBox = DiagBox()
         let exprRewriter = ExprRewriter { expr in
@@ -84,32 +93,9 @@ extension Checker {
         resultBuilders: Set<String>,
         diagnostics: inout [CheckDiagnostic]
     ) -> StructDecl {
-        var s = s
-        // Preserve legacy `observable struct` syntax by routing it through the exact same Tier-0 `@Observable` macro
-        // (only when it does not already carry parser-synthesized `__obs_version` metadata).
-        let alreadyHasLegacyObsFields = s.fields.contains { $0.name == "__obs_version" }
-        if s.isObservable && !alreadyHasLegacyObsFields && !s.attributes.contains(where: { $0.name == "Observable" }) {
-            s = StructDecl(
-                visibility: s.visibility,
-                isLinear: s.isLinear,
-                isPacked: s.isPacked,
-                isObservable: false,
-                isLocal: s.isLocal,
-                isImportedSpecialization: s.isImportedSpecialization,
-                isolation: s.isolation,
-                name: s.name,
-                genericParams: s.genericParams,
-                conformances: s.conformances,
-                typeAliases: s.typeAliases,
-                fields: s.fields,
-                methods: s.methods,
-                invariants: s.invariants,
-                attributes: s.attributes + [AttributeDecl(name: "Observable")]
-            )
-        }
         var fields = s.fields
         var methods = s.methods.map { expandFunctionResultBuilder($0, resultBuilders: resultBuilders) }
-        var isObservable = s.isObservable
+        var conformances = s.conformances
 
         // Tier-0 @propertyWrapper expansion (`_prop` backing + `prop` get/set + optional projected accessor).
         (fields, methods) = expandPropertyWrappers(
@@ -117,6 +103,14 @@ extension Checker {
             fields: fields,
             methods: methods,
             propertyWrappers: propertyWrappers
+        )
+
+        // Tier-0 @Equatable / @Hashable / @OptionSet / @Codable protocol synthesis!
+        (fields, methods, conformances) = expandSynthesizedProtocolMacros(
+            s,
+            fields: fields,
+            methods: methods,
+            conformances: conformances
         )
 
         // Tier-0 @Observable / @Observable(.notifying) expansion!
@@ -132,21 +126,18 @@ extension Checker {
                 isNotifying: isNotifying,
                 diagnostics: &diagnostics
             )
-            // Expanded purely into inline branchless get/set accessors — zero hardcoded compiler flag needed!
-            isObservable = false
         }
 
         return StructDecl(
             visibility: s.visibility,
             isLinear: s.isLinear,
             isPacked: s.isPacked,
-            isObservable: isObservable,
             isLocal: s.isLocal,
             isImportedSpecialization: s.isImportedSpecialization,
             isolation: s.isolation,
             name: s.name,
             genericParams: s.genericParams,
-            conformances: s.conformances,
+            conformances: conformances,
             typeAliases: s.typeAliases,
             fields: fields,
             methods: methods,
@@ -192,7 +183,7 @@ extension Checker {
             let backingName = "__obs_backing_\(f.name)"
             newFields.append(
                 FieldDecl(
-                    visibility: .private,
+                    visibility: f.visibility,
                     isMutable: true,
                     name: backingName,
                     type: f.type,
@@ -224,7 +215,66 @@ extension Checker {
                 isNotifying: isNotifying
             )
         )
+        if let initFn = buildObservableMemberwiseInit(
+            structDecl: s,
+            originalFields: fields,
+            existingMethods: methods,
+            isNotifying: isNotifying
+        ) {
+            newMethods.append(initFn)
+        }
         return (newFields, newMethods)
+    }
+
+    private static func buildObservableMemberwiseInit(
+        structDecl s: StructDecl,
+        originalFields: [FieldDecl],
+        existingMethods: [FunctionDecl],
+        isNotifying: Bool
+    ) -> FunctionDecl? {
+        guard !existingMethods.contains(where: { $0.name == "init" }) else { return nil }
+        var params: [ParamDecl] = []
+        var backingArgs: [CallArg] = []
+        for f in originalFields where !f.name.hasPrefix("__obs_") {
+            let isTracked = f.isMutable && !f.attributes.contains { $0.name == "ObservationIgnored" }
+            params.append(
+                ParamDecl(
+                    externalLabel: f.name,
+                    name: f.name,
+                    mode: .borrow,
+                    type: f.type,
+                    defaultValue: f.defaultValue
+                )
+            )
+            let fieldTarget = isTracked ? "__obs_backing_\(f.name)" : f.name
+            backingArgs.append(CallArg(label: fieldTarget, mode: .borrow, value: .ident(f.name)))
+        }
+        guard !params.isEmpty else { return nil }
+        backingArgs.append(CallArg(label: "__obs_version", mode: .borrow, value: .intLit(0)))
+        backingArgs.append(CallArg(label: "__obs_dirty_mask", mode: .borrow, value: .intLit(0)))
+        if isNotifying { backingArgs.append(CallArg(label: "__obs_notify_count", mode: .borrow, value: .intLit(0))) }
+        let spec = SpecBlock(
+            effects: [.noAlloc, .noRecursion],
+            requires: [],
+            ensures: [],
+            invariants: [],
+            limits: [],
+            proves: []
+        )
+        return FunctionDecl(
+            visibility: s.visibility,
+            isolation: s.isolation,
+            target: nil,
+            name: "init",
+            genericParams: [],
+            params: params,
+            returnType: .named(name: s.name, args: []),
+            spec: spec,
+            body: BlockExpr(
+                statements: [],
+                trailingExpr: .call(callee: .ident(s.name), genericArgs: [], args: backingArgs)
+            )
+        )
     }
 
     private static func observableTrackingFields(u64Ty: TypeExpr, isNotifying: Bool) -> [FieldDecl] {
@@ -286,7 +336,16 @@ extension Checker {
             spec: spec,
             body: BlockExpr(statements: [], trailingExpr: .member(base: .ident("self"), name: backingName))
         )
-        let changedExpr = Expr.binary(.ne, .ident("newValue"), .member(base: .ident("self"), name: backingName))
+        let isScalarField: Bool
+        if case .named(let tn, let args) = field.type, args.isEmpty, primitiveTypeNames.contains(tn) {
+            isScalarField = true
+        } else {
+            isScalarField = false
+        }
+        let changedExpr: Expr =
+            isScalarField
+            ? .binary(.ne, .ident("newValue"), .member(base: .ident("self"), name: backingName))
+            : .boolLit(true)
         let setStmts = observableSetterStatements(
             backingName: backingName,
             bitMask: bitMask,

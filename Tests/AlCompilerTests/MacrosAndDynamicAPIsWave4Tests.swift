@@ -22,7 +22,7 @@ struct MacrosAndDynamicAPIsWave4Tests {
             }
 
             pub fun main() -> i32 {
-                var c = Counter()
+                var c = Counter(count: 0, step: 1, scratch: 0)
                 c.count = 0
                 let noopRev: u64 = c.obs_revision
                 c.scratch = 999
@@ -250,5 +250,80 @@ struct MacrosAndDynamicAPIsWave4Tests {
         {
             _ = try MacroSandboxVM.evaluate(function: unsafeFn, args: [])
         }
+    }
+
+    @Test(
+        "7. Tier-0 @Equatable, @Hashable, @OptionSet, @CaseIterable + Tier-1 procedural `macro fun` & `@url` validation"
+    )
+    func synthesizedProtocolMacrosAndTier1ProceduralMacroFun() throws {
+        let src = """
+            safe mod test.w4_synth_and_tier1
+
+            use al.std.core.ops
+
+            @Hashable
+            @Codable
+            pub struct Coord {
+                pub let x: i64
+                pub let y: i64
+            }
+
+            @OptionSet
+            pub struct NetFlags {
+                pub let rawValue: u64
+                pub static let tcp: NetFlags = NetFlags(rawValue: 1)
+                pub static let tls: NetFlags = NetFlags(rawValue: 2)
+                pub static let quic: NetFlags = NetFlags(rawValue: 4)
+            }
+
+            @CaseIterable
+            pub enum TrafficLight {
+                case red
+                case amber
+                case green
+            }
+
+            macro fun ctSumTo(_ n: i64) -> i64 {
+                var acc: i64 = 0
+                for i in 1..=n { acc += i }
+                acc
+            }
+
+            pub fun main() -> i32
+            spec { effects unsafe } {
+                let a = Coord(x: 3, y: 4)
+                let b = Coord(x: 3, y: 4)
+                let c = Coord(x: 3, y: 5)
+                var h1 = Hasher(k0: 1, k1: 2)
+                a.hash(into: inout h1)
+                var h2 = Hasher(k0: 1, k1: 2)
+                b.hash(into: inout h2)
+                let eqOk: bool = (a == b) && (a != c) && (h1.finalize() == h2.finalize())
+
+                let both: NetFlags = NetFlags.tcp.union(NetFlags.tls)
+                let flagsOk: bool = both.contains(NetFlags.tcp) && both.contains(NetFlags.tls)
+                    && !both.contains(NetFlags.quic)
+                    && both.subtracting(NetFlags.tls) == NetFlags.tcp
+
+                let casesOk: bool = TrafficLight.allCasesCount() == 3
+                let codableOk: bool = Coord.encodedFieldCount() == 2 && a.encodedByteCount() == 16
+                let ctVal: i64 = @ctSumTo(9)
+                let endpoint: Str = @url("https://aemi.studio/al")
+                let firstByte: u8 = unsafe { UnsafeRawBuffer.stringByte(endpoint, at: 0) }
+                if eqOk && flagsOk && casesOk && codableOk && ctVal == 45 && firstByte == 104 { 0 } else { 1 }
+            }
+            """
+        let resolved = ModuleLoader.resolve(try Parser.parse(src))
+        let checked = Checker.check(resolved)
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+
+        let badUrlSrc = """
+            safe mod test.w4_bad_url
+            pub fun bad() -> Str { @url("not a valid url") }
+            """
+        let badChecked = Checker.check(try Parser.parse(badUrlSrc))
+        #expect(!badChecked.isValid)
+        #expect(badChecked.diagnostics.contains { $0.message.contains("@url invalid URL literal") })
     }
 }

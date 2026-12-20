@@ -5,33 +5,6 @@ extension LLVMEmitter {
     /// Evaluates a `Span<T>` identifier, string literal (`"Hello"`), `string.utf8` view, or zero-copy slice
     /// (`buf[lo..hi]`, `buf[lo..=hi]`, `buf[..hi]`, `buf[lo..]`, `buf[..]`, including nested slices)
     /// into its `(ptr, len, elemTy)` LLVM IR values.
-    static func emitObservableVersionBump(
-        typeName: String,
-        slotPtr: String,
-        layout: StructLayout,
-        fieldIndex: Int,
-        into ir: inout IRBuilder
-    ) {
-        if let vIdx = layout.fieldIndex("__obs_version") {
-            let vGep = ir.fresh("obs_vgep")
-            let vCur = ir.fresh("obs_vcur")
-            let vNext = ir.fresh("obs_vnext")
-            ir.emit("\(vGep) = getelementptr inbounds %struct.\(typeName), ptr \(slotPtr), i32 0, i32 \(vIdx)")
-            ir.emit("\(vCur) = load i64, ptr \(vGep)")
-            ir.emit("\(vNext) = add i64 \(vCur), 1")
-            ir.emit("store i64 \(vNext), ptr \(vGep)")
-        }
-        if let mIdx = layout.fieldIndex("__obs_dirty_mask"), fieldIndex < 64 {
-            let mGep = ir.fresh("obs_mgep")
-            let mCur = ir.fresh("obs_mcur")
-            let mNext = ir.fresh("obs_mnext")
-            ir.emit("\(mGep) = getelementptr inbounds %struct.\(typeName), ptr \(slotPtr), i32 0, i32 \(mIdx)")
-            ir.emit("\(mCur) = load i64, ptr \(mGep)")
-            ir.emit("\(mNext) = or i64 \(mCur), \(UInt64(1) << UInt64(fieldIndex))")
-            ir.emit("store i64 \(mNext), ptr \(mGep)")
-        }
-    }
-
     static func emitSpanAggregate(
         _ expr: Expr,
         expectedElemType: AlType?,

@@ -72,7 +72,13 @@ public struct ExprRewriter {
             case .sessionDecl: return d
             case .macroDecl(let m):
                 return .macroDecl(
-                    MacroDecl(visibility: m.visibility, name: m.name, params: m.params, body: expr(m.body))
+                    MacroDecl(
+                        visibility: m.visibility,
+                        name: m.name,
+                        params: m.params,
+                        body: expr(m.body),
+                        proceduralFunction: m.proceduralFunction.map(function)
+                    )
                 )
         }
     }
@@ -256,7 +262,8 @@ public struct ExprRewriter {
             rawType: e.rawType,
             conformances: e.conformances,
             cases: e.cases.map { EnumCaseDecl(name: $0.name, payload: $0.payload, rawValue: $0.rawValue.map(expr)) },
-            methods: e.methods.map(function)
+            methods: e.methods.map(function),
+            attributes: e.attributes
         )
     }
 
@@ -310,7 +317,6 @@ extension StructDecl {
             visibility: visibility,
             isLinear: isLinear,
             isPacked: isPacked,
-            isObservable: isObservable,
             isLocal: isLocal,
             isImportedSpecialization: isImportedSpecialization,
             isolation: isolation,
@@ -384,8 +390,10 @@ extension EnumDecl {
             name: name,
             genericParams: genericParams,
             rawType: rawType,
+            conformances: conformances,
             cases: cases,
-            methods: methods
+            methods: methods,
+            attributes: attributes
         )
     }
 }

@@ -342,7 +342,6 @@ extension Checker {
             visibility: s.visibility,
             isLinear: s.isLinear,
             isPacked: s.isPacked,
-            isObservable: s.isObservable,
             isLocal: s.isLocal,
             isImportedSpecialization: s.isImportedSpecialization,
             isolation: s.isolation,

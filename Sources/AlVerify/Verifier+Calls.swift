@@ -291,40 +291,6 @@ extension Verifier {
         return nil
     }
 
-    static func updateObservableSMTState(
-        target: String,
-        field: String,
-        newSym: String,
-        prev: SMTBinding?,
-        env: inout [String: SMTBinding],
-        ctx: inout SMTContext
-    ) {
-        guard field != "__obs_version" && field != "__obs_dirty_mask",
-            let prev,
-            let owner = resolveStructOwner(name: target, env: env, ctx: ctx),
-            let layout = ctx.structLayouts[owner], layout.isObservable,
-            let fIdx = layout.fieldIndex(field), fIdx < 64
-        else { return }
-        let changed = "(not (= \(newSym) \(prev.smt)))"
-        if let vBind = env["\(target).__obs_version"] {
-            let nextV = ctx.fresh("obs_ver")
-            ctx.decls.append("(declare-const \(nextV) (_ BitVec 64))")
-            ctx.assumptions.append(
-                "(assert (= \(nextV) (ite \(changed) (bvadd \(vBind.smt) (_ bv1 64)) \(vBind.smt))))"
-            )
-            env["\(target).__obs_version"] = SMTBinding(smt: nextV, type: .u64)
-        }
-        if let mBind = env["\(target).__obs_dirty_mask"] {
-            let bitMask = bvConst(Int64(bitPattern: UInt64(1) << UInt64(fIdx)), width: 64)
-            let nextM = ctx.fresh("obs_mask")
-            ctx.decls.append("(declare-const \(nextM) (_ BitVec 64))")
-            ctx.assumptions.append(
-                "(assert (= \(nextM) (ite \(changed) (bvor \(mBind.smt) \(bitMask)) \(mBind.smt))))"
-            )
-            env["\(target).__obs_dirty_mask"] = SMTBinding(smt: nextM, type: .u64)
-        }
-    }
-
     static func resolveStructOwner(name: String, env: [String: SMTBinding], ctx: SMTContext) -> String? {
         if let ty = env[name]?.type {
             switch ty.unwrappedSecret {

@@ -75,18 +75,7 @@ extension Checker {
                 case .enumDecl(let e):
                     let selfTy = TypeExpr.named(name: e.name, args: typeGenerics[e.name] ?? [])
                     let newMethods = e.methods.map { resolveSelfInFunction($0, ownerName: e.name, selfType: selfTy) }
-                    return .enumDecl(
-                        EnumDecl(
-                            isPublic: e.isPublic,
-                            isLinear: e.isLinear,
-                            isPacked: e.isPacked,
-                            name: e.name,
-                            genericParams: e.genericParams,
-                            rawType: e.rawType,
-                            cases: e.cases,
-                            methods: newMethods
-                        )
-                    )
+                    return .enumDecl(e.withMethods(newMethods))
                 case .actorDecl(let a):
                     let selfTy = TypeExpr.named(name: a.name, args: typeGenerics[a.name] ?? [])
                     let newMethods = a.methods.map { resolveSelfInFunction($0, ownerName: a.name, selfType: selfTy) }

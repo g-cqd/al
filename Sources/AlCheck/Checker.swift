@@ -178,23 +178,10 @@ public enum Checker {
         mutating func registerStructLayout(
             name: String,
             fields: [FieldDecl],
-            isObservable: Bool = false,
             isPacked: Bool = false,
             isActor: Bool = false,
             isLocal: Bool = false
         ) {
-            if isObservable {
-                let userFields = fields.filter { $0.name != "__obs_version" && $0.name != "__obs_dirty_mask" }
-                if userFields.count > 64 {
-                    diagnostics.append(
-                        CheckDiagnostic(
-                            message:
-                                "observable struct '\(name)' has \(userFields.count) fields, exceeding the 64-bit dirty-tracking limit (max 64 fields)",
-                            functionName: name
-                        )
-                    )
-                }
-            }
             let resolved = fields.map { field -> StructFieldLayout in
                 let fTy = Checker.resolveType(
                     field.type,
@@ -218,7 +205,6 @@ public enum Checker {
             structLayouts[name] = StructLayout(
                 name: name,
                 fields: resolved,
-                isObservable: isObservable,
                 isPacked: isPacked,
                 isActor: isActor,
                 isLocal: isLocal
@@ -374,7 +360,6 @@ extension Checker {
                 meta.registerStructLayout(
                     name: s.name,
                     fields: s.fields,
-                    isObservable: s.isObservable,
                     isPacked: s.isPacked,
                     isLocal: s.isLocal
                 )
