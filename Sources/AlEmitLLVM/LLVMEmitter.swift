@@ -54,6 +54,7 @@ public enum LLVMEmitter {
         let platform: TargetPlatform
         let targetFacts: TargetFacts
         var sanitizeThread: Bool = false
+        var demoteSingleThreadAtomics: Bool = false
         var forTestRunner: Bool = false
         var checkLeaks: Bool = false
         var debugInfo: DebugMetadataBuilder?
@@ -68,6 +69,7 @@ public enum LLVMEmitter {
     struct IRBuilder {
         var platform: TargetPlatform = .host
         var sanitizeThread: Bool = false
+        var demoteSingleThreadAtomics: Bool = false
         var isConstantTime: Bool = false
         var isExternABI: Bool = false
         var isDraftModule: Bool = false
@@ -167,7 +169,8 @@ public enum LLVMEmitter {
         sanitizeThread: Bool = false,
         forTestRunner: Bool = false,
         checkLeaks: Bool = false,
-        provenInvariantTypes: Set<String> = []
+        provenInvariantTypes: Set<String> = [],
+        wholeProgram: Bool = false
     ) -> String {
         var allSigs = externalSignatures
         for (name, sig) in checked.functionTypes { allSigs[name] = sig }
@@ -203,7 +206,8 @@ public enum LLVMEmitter {
                 sanitizeThread: sanitizeThread,
                 forTestRunner: forTestRunner,
                 checkLeaks: checkLeaks,
-                provenInvariantTypes: provenInvariantTypes
+                provenInvariantTypes: provenInvariantTypes,
+                wholeProgram: wholeProgram
             )
         )
         var body = ""

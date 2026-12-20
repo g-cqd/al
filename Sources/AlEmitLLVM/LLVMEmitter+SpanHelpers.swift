@@ -27,6 +27,7 @@ extension LLVMEmitter {
         var ir = IRBuilder()
         ir.platform = ctx.platform
         ir.sanitizeThread = ctx.sanitizeThread
+        ir.demoteSingleThreadAtomics = ctx.demoteSingleThreadAtomics
         ir.checkLeaks = ctx.checkLeaks
         ir.fnSigs = ctx.allSigs
         ir.constantValues = ctx.constantValues

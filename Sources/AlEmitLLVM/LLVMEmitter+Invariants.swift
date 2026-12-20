@@ -217,6 +217,7 @@ extension LLVMEmitter {
         let forTestRunner: Bool
         let checkLeaks: Bool
         var provenInvariantTypes: Set<String> = []
+        var wholeProgram: Bool = false
     }
 
     static func makeEmitContext(_ p: EmitContextBuildParams) -> EmitContext {
@@ -241,6 +242,7 @@ extension LLVMEmitter {
             platform: p.platform,
             targetFacts: p.facts,
             sanitizeThread: p.sanitizeThread,
+            demoteSingleThreadAtomics: p.wholeProgram && !p.sanitizeThread && isProvablySingleThreaded(p.checked),
             forTestRunner: p.forTestRunner,
             checkLeaks: p.checkLeaks,
             debugInfo: p.debugSourcePath.map(DebugMetadataBuilder.init(sourcePath:))

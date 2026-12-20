@@ -223,6 +223,28 @@ extension LLVMEmitter {
         let gep = ir.fresh("atom_ptr")
         ir.emit("\(gep) = getelementptr inbounds %struct.\(owner), ptr \(slot.irName), i32 0, i32 0")
 
+        if ir.demoteSingleThreadAtomics {
+            let target = AtomicTargetInfo(gep: gep, irTy: irTy, align: align, valueType: valueType)
+            return emitDemotedAtomicMethod(target: target, methodName: methodName, args: args, into: &ir)
+        }
+        return emitHardwareAtomicMethod(
+            target: AtomicTargetInfo(gep: gep, irTy: irTy, align: align, valueType: valueType),
+            methodName: methodName,
+            args: args,
+            into: &ir
+        )
+    }
+
+    private static func emitHardwareAtomicMethod(
+        target: AtomicTargetInfo,
+        methodName: String,
+        args: [CallArg],
+        into ir: inout IRBuilder
+    ) -> String? {
+        let gep = target.gep
+        let irTy = target.irTy
+        let align = target.align
+        let valueType = target.valueType
         switch methodName {
             case "load":
                 let dst = ir.fresh("aload")
