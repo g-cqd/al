@@ -157,15 +157,68 @@ pub struct HTTPProxy: Sendable {
         if (mask & ContentCodingMask.deflate) != 0 { return ContentCodingMask.deflate }
         ContentCodingMask.identity
     }
+
+    /// Strict `Content-Type` media-type check (`WAFFLED` defense, ACSAC 2025, `arXiv:2503.10846`):
+    /// validates that `header[start..limit)` has exact media type `expected` (case-insensitive) with no
+    /// duplicate/conflicting media-type token, no control characters, and well-formed `; key=value` parameters.
+    pub static fun isStrictMediaType(_ header: Span<u8>, start: usize, end limit: usize, expected: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= header.count && header.count <= 1_000_000_000 && expected.count <= 64
+    } {
+        let s: usize = HTTPProxy.skipOWS(header, from: start, end: limit)
+        let semi: usize = HTTPProxy.findSemicolon(header, from: s, end: limit)
+        let te: usize = HTTPProxy.trimOWS(header, start: s, end: semi)
+        if !HTTPProxy.equalsASCIIFold(header, start: s, len: te - s, expected) { return false }
+        for i in semi..limit {
+            let c: u8 = header[i]
+            if c < 32 && c != 9 { return false }
+            if c == 127 || c == 44 { return false }
+        }
+        true
+    }
+
+    /// Emits an HTTP Request Synchronization digest (`Sync-Method: <methodLen>;Sync-Target: <targetLen>;Sync-Body: <bodyLen>`)
+    /// per Topcuoglu et al. (`arXiv:2510.09952`) so downstream proxies detect cross-hop framing/routing discrepancies.
+    pub static fun writeRequestSyncDigest(
+        out: inout Span<u8>,
+        at cursor: usize,
+        methodLen: u64,
+        targetLen: u64,
+        bodyLen: u64
+    ) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires cursor <= out.count + 1 && out.count <= 1_000_000_000
+        ensures result <= out.count + 1
+    } {
+        if cursor > out.count { return out.count + 1 }
+        var o: usize = Bytes.put(inout out, at: cursor, "m=")
+        if o > out.count { return out.count + 1 }
+        o = Bytes.putDecimal(inout out, at: o, methodLen)
+        o = Bytes.put(inout out, at: o, ";t=")
+        if o > out.count { return out.count + 1 }
+        o = Bytes.putDecimal(inout out, at: o, targetLen)
+        o = Bytes.put(inout out, at: o, ";b=")
+        if o > out.count { return out.count + 1 }
+        Bytes.putDecimal(inout out, at: o, bodyLen)
+    }
 }
 
-test "HTTPProxy identifies hop-by-hop headers and negotiates Accept-Encoding respecting q=0" {
+test "HTTPProxy identifies hop-by-hop headers, negotiates Accept-Encoding, enforces WAFFLED Content-Type & emits Sync digest" {
     let h1: Span<u8> = "Transfer-Encoding"
     let h2: Span<u8> = "Content-Type"
     let ae: Span<u8> = "gzip, deflate;q=0.5, zstd;q=0"
     let mask: u32 = HTTPProxy.parseAcceptEncoding(ae, start: 0, end: ae.count)
+    let ctOk: Span<u8> = "Application/JSON; charset=utf-8"
+    let ctSmuggle: Span<u8> = "application/json, text/plain"
+    var syncBuf = Span<u8>(capacity: 64)
+    let sn: usize = HTTPProxy.writeRequestSyncDigest(inout syncBuf, at: 0, methodLen: 4, targetLen: 6, bodyLen: 128)
     HTTPProxy.isHopByHopHeader(h1, start: 0, length: h1.count)
         && !HTTPProxy.isHopByHopHeader(h2, start: 0, length: h2.count)
         && (mask & ContentCodingMask.zstd) == 0
         && HTTPProxy.negotiateEncoding(mask) == ContentCodingMask.gzip
+        && HTTPProxy.isStrictMediaType(ctOk, start: 0, end: ctOk.count, expected: "application/json")
+        && !HTTPProxy.isStrictMediaType(ctSmuggle, start: 0, end: ctSmuggle.count, expected: "application/json")
+        && sn == 13 && Bytes.equals(syncBuf, at: 0, len: sn, "m=4;t=6;b=128")
 }

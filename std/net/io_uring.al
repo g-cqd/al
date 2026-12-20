@@ -45,6 +45,28 @@ pub struct IOURingABI: Sendable {
     pub static let enterGetEvents: u32 = 1
     /// `IORING_SQ_CQ_OVERFLOW` (`1 << 1`): kernel flag indicating un-flushed CQ overflow.
     pub static let sqCQOverflow: u32 = 2
+    /// `IORING_SETUP_R_DISABLED` (`1 << 6`): start ring disabled so `IORING_REGISTER_RESTRICTIONS` can be installed before enable.
+    pub static let setupRDisabled: u32 = 64
+    /// `IORING_SETUP_SINGLE_ISSUER` (`1 << 12`): kernel-enforced single-issuer ring (Linux 6.0+).
+    pub static let setupSingleIssuer: u32 = 4_096
+    /// `IORING_SETUP_DEFER_TASKRUN` (`1 << 13`): defer kernel `task_work` until `io_uring_enter` (Linux 6.1+, S-27).
+    pub static let setupDeferTaskrun: u32 = 8_192
+    /// `IOSQE_BUFFER_SELECT` (`1 << 5`): select receive buffer from registered provided buffer ring.
+    pub static let sqeBufferSelect: u8 = 32
+    /// `IORING_RECV_MULTISHOT` (`1 << 1`): multishot `IORING_OP_RECV` into provided buffer ring.
+    pub static let recvMultishot: u16 = 2
+    /// `IORING_ACCEPT_MULTISHOT` (`1 << 0`): multishot `IORING_OP_ACCEPT`.
+    pub static let acceptMultishot: u16 = 1
+    /// `IORING_CQE_F_BUFFER` (`1 << 0`): CQE carries a provided-buffer ID in upper 16 bits of `flags`.
+    pub static let cqeFlagBuffer: u32 = 1
+    /// `IORING_CQE_F_MORE` (`1 << 1`): multishot SQE remains active and will produce further CQEs.
+    pub static let cqeFlagMore: u32 = 2
+    /// `IORING_REGISTER_RESTRICTIONS` (`11`): install opcode allow-list before enabling ring.
+    pub static let registerRestrictions: u32 = 11
+    /// `IORING_REGISTER_ENABLE_RINGS` (`12`): enable a ring created with `IORING_SETUP_R_DISABLED`.
+    pub static let registerEnableRings: u32 = 12
+    /// `IORING_REGISTER_PBUF_RING` (`22`): register a ring-owned provided buffer ring.
+    pub static let registerPBufRing: u32 = 22
     /// Reserved `user_data` tag for wake-up NOP requests (`u64.max`).
     pub static let wakeTag: u64 = 0xFFFF_FFFF_FFFF_FFFF
     /// Reserved `user_data` tag for cancel requests (`u64.max - 1`).
@@ -167,28 +189,111 @@ pub struct IOURingCodec: Sendable {
         let flags: u32 = Endian.loadLE32(buf, at: offset + 12)
         IOURingCQE(userData: ud, result: rawRes as i32, flags: flags)
     }
+
+    private static fun storeLE16(out: inout Span<u8>, at offset: usize, _ value: u16)
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_048_574 && offset + 2 <= out.count
+    } {
+        out[offset] = (value & 0xFF) as u8
+        out[offset + 1] = ((value >> 8) & 0xFF) as u8
+    }
+
+    /// Encodes a 64-byte multishot `IORING_OP_RECV` SQE selecting from provided buffer group `bgid`.
+    pub static fun encodeRecvProvidedSQE(out: inout Span<u8>, at offset: usize, fd: i32, bgid: u16, multishot: bool, userData: u64)
+    spec {
+        effects no_alloc, no_recursion
+        requires offset <= 1_000_000 && offset + 64 <= out.count && out.count <= 1_000_000_000 && fd >= 0
+    } {
+        IOURingCodec.zeroSQE(inout out, at: offset)
+        out[offset] = IOURingABI.opRecv
+        out[offset + 1] = IOURingABI.sqeBufferSelect
+        IOURingCodec.storeLE16(inout out, at: offset + 2, multishot ? IOURingABI.recvMultishot : 0)
+        let _f: usize = Endian.storeLE32(inout out, at: offset + 4, fd as u32)
+        let _u: usize = Endian.storeLE64(inout out, at: offset + 32, userData)
+        IOURingCodec.storeLE16(inout out, at: offset + 40, bgid)
+    }
+
+    /// Extracts the provided-buffer ID (`0..65535`) from CQE `flags` when `IORING_CQE_F_BUFFER` is set, or `0xFFFF_FFFF`.
+    pub static fun cqeBufferID(_ flags: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        (flags & IOURingABI.cqeFlagBuffer) != 0 ? (flags >> 16) : 0xFFFF_FFFF
+    }
+
+    /// Transitions provided buffer `bid` from kernel-owned (`1`) to user-owned (`0`) upon CQE delivery.
+    /// Rejects out-of-range or already-user-owned `bid` (cancellation-safe DMA ownership invariant, S-27).
+    pub static fun pbufTakeFromCQE(ownership: inout Span<u8>, entries: usize, bid: u32) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires entries <= ownership.count && ownership.count <= 65_536
+    } {
+        if (bid as usize) >= entries { return false }
+        if ownership[bid as usize] != 1 { return false }
+        ownership[bid as usize] = 0
+        true
+    }
+
+    /// Recycles user-owned provided buffer `bid` (`0`) back to kernel-owned (`1`) and writes its 16-byte `io_uring_buf` entry.
+    /// Rejects double-recycle (`ownership[bid] != 0`) so a buffer can never be published twice to the kernel ring.
+    pub static fun pbufRecycle(
+        ownership: inout Span<u8>,
+        entries: usize,
+        bid: u32,
+        ringOut: inout Span<u8>,
+        slotIndex: usize,
+        addr: u64,
+        length: u32
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires entries <= ownership.count && ownership.count <= 65_536
+        requires slotIndex < entries && slotIndex * 16 + 16 <= ringOut.count && ringOut.count <= 1_048_576
+    } {
+        if (bid as usize) >= entries { return false }
+        if ownership[bid as usize] != 0 { return false }
+        let off: usize = slotIndex * 16
+        let _a: usize = Endian.storeLE64(inout ringOut, at: off, addr)
+        let _l: usize = Endian.storeLE32(inout ringOut, at: off + 8, length)
+        IOURingCodec.storeLE16(inout ringOut, at: off + 12, bid as u16)
+        IOURingCodec.storeLE16(inout ringOut, at: off + 14, 0)
+        ownership[bid as usize] = 1
+        true
+    }
 }
 
-test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-around, and isolates poll generations" {
+test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-around, and enforces PBUF_RING ownership" {
     var sqe = Span<u8>(capacity: 64)
     let tag: u64 = IOURingCodec.packPollTag(generation: 7, fd: 42)
     IOURingCodec.encodePollAddSQE(inout sqe, at: 0, fd: 42, events: 0x4000_0001, userData: tag)
     var cqeBuf = Span<u8>(capacity: 16)
     let _a: usize = Endian.storeLE64(inout cqeBuf, at: 0, tag)
     let _b: usize = Endian.storeLE32(inout cqeBuf, at: 8, 1)
-    let _c: usize = Endian.storeLE32(inout cqeBuf, at: 12, 0)
+    let _c: usize = Endian.storeLE32(inout cqeBuf, at: 12, (3 << 16) | IOURingABI.cqeFlagBuffer | IOURingABI.cqeFlagMore)
     let cqe: IOURingCQE = IOURingCodec.decodeCQE(cqeBuf, at: 0)
     // Wrapping ring index test across u32::MAX -> 0 boundary
     let wrapSpace: bool = IOURingCodec.sqHasSpace(sqHead: 0xFFFF_FFFE, sqTail: 1, sqEntries: 4)
     let wrapFull: bool = !IOURingCodec.sqHasSpace(sqHead: 0xFFFF_FFFE, sqTail: 2, sqEntries: 4)
     let wrapReady: u32 = IOURingCodec.cqReadyCount(cqHead: 0xFFFF_FFFF, cqTail: 3)
+    // PBUF_RING ownership state machine: kernel(1) -> user(0) -> kernel(1); double-recycle rejected
+    var own = Span<u8>(capacity: 8)
+    for i in 0..8 { own[i] = 1 }
+    var pbufRing = Span<u8>(capacity: 128)
+    let bid: u32 = IOURingCodec.cqeBufferID(cqe.flags)
+    let take1: bool = IOURingCodec.pbufTakeFromCQE(inout own, entries: 8, bid: bid)
+    let take2: bool = IOURingCodec.pbufTakeFromCQE(inout own, entries: 8, bid: bid)
+    let rec1: bool = IOURingCodec.pbufRecycle(inout own, entries: 8, bid: bid, inout pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
+    let rec2: bool = IOURingCodec.pbufRecycle(inout own, entries: 8, bid: bid, inout pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
+    var recvSqe = Span<u8>(capacity: 64)
+    IOURingCodec.encodeRecvProvidedSQE(inout recvSqe, at: 0, fd: 9, bgid: 2, multishot: true, userData: 99)
     sqe[0] == IOURingABI.opPollAdd
         && Endian.loadLE32(sqe, at: 4) == 42
         && Endian.loadLE32(sqe, at: 28) == 1
         && Endian.loadLE64(sqe, at: 32) == tag
         && IOURingCodec.tagGeneration(cqe.userData) == 7
         && IOURingCodec.tagFD(cqe.userData) == 42
-        && cqe.result == 1
+        && cqe.result == 1 && bid == 3
+        && take1 && !take2 && rec1 && !rec2
+        && recvSqe[0] == IOURingABI.opRecv && recvSqe[1] == IOURingABI.sqeBufferSelect
         && wrapSpace && wrapFull && wrapReady == 4
         && IOURingCodec.hasRequiredFeatures(IOURingABI.featSingleMmap | IOURingABI.featNoDrop)
 }
