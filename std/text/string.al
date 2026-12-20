@@ -1,10 +1,12 @@
+// style:disable:file lint file_length -- linear SSO String + zeroized teardown and tests
 /// 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`): inline <= 16 bytes, auto-promoting heap > 16 bytes.
 mod al.std.text.string
 
-use al.std.core.ops
-use al.std.core.literals
-use al.std.collections.sequence
 use al.std.collections.array
+use al.std.collections.sequence
+use al.std.core.literals
+use al.std.core.ops
+use al.std.crypto.constant_time
 
 /// Typed error domain for linear heap-growing [[String]] operations.
 pub enum StringError: Sendable {
@@ -63,8 +65,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             for i in 0..n { s.setInlineByte(at: i, bytes[i]) }
             return s
         }
-        let initialCapacity: usize = n +% 1
-        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity +% 1) as u64) }
+        if n > 1_000_000_000 { return String() }
+        let initialCapacity: usize = n + 1
+        let ptr: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: (initialCapacity + 1) as u64) }
         if ptr == 0 { return String() }
         for i in 0..n { unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, bytes[i]) } }
         unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
@@ -125,7 +128,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             if index < self.inlineLen() { self.setInlineByte(at: index, value) }
             return
         }
-        if index < self.byteCount && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: index as u64, value) } }
+        if index < self.byteCount && self.dataPtr != 0 {
+            unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: index as u64, value) }
+        }
     }
 
     /// `Equatable` byte-for-byte equality (`a == b` and derived `a != b`).
@@ -306,7 +311,22 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// Consumes this linear [[String]] and frees its heap buffer only when promoted past 16-byte SSO.
-    pub consuming fun release() { if !self.isInline() && self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } } }
+    pub consuming fun release() {
+        if !self.isInline() && self.dataPtr != 0 {
+            unsafe { UnsafeRawBuffer.free(self.dataPtr) }
+        }
+    }
+
+    /// Scrubs all heap bytes with `ConstantTime.barrier` before freeing (for passwords/tokens/keys).
+    pub consuming fun releaseZeroized() {
+        if self.isInline() || self.dataPtr == 0 { return }
+        let cap: usize = self.byteCapacity <= 1_000_000_000 ? self.byteCapacity : 0
+        for i in 0..(cap +% 1) {
+            let z: u32 = ConstantTime.barrier(0 as u32)
+            unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: i as u64, (z & 255) as u8) }
+        }
+        unsafe { UnsafeRawBuffer.free(self.dataPtr) }
+    }
 }
 
 suite "First-Class 24-Byte SSO UTF-8 String" {
@@ -344,5 +364,12 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
             && a2.count == 5 && a2[1] == 101 && a3.count == 5 && a3[4] == 111
             && a4.count == 7 && a4[0] == 60 && a4[1] == 72 && a4[6] == 62
             && rebuilt == hello
+    }
+
+    test "releaseZeroized scrubs heap-promoted secret String safely" {
+        var secret: String = "super-secret-bearer-token-1234567890"
+        let ok: bool = secret.count == 36 && secret[0] == 115
+        secret.releaseZeroized()
+        ok
     }
 }

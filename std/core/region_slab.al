@@ -3,6 +3,8 @@
 /// checks (`DisLog`, POPL 2024) plus linear `SlabToken` ownership witnesses.
 proven mod al.std.core.region_slab
 
+use al.std.crypto.constant_time
+
 /// Linear ownership witness proving a live slab allocation must be explicitly freed or transferred.
 pub linear struct SlabToken {
     pub let ownerRegionId: u32
@@ -61,17 +63,17 @@ pub struct RegionSlab {
         isSecretRegion: bool
     ) -> RegionSlab
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires slotBytes >= 8 && slotBytes <= 65_536
         requires (slotBytes & 7) == 0
         requires slotCount >= 1 && slotCount <= 64
-        ensures  result.ownerRegionId == ownerRegionId
-        ensures  result.slotBytes == slotBytes
-        ensures  result.slotCount == slotCount
-        ensures  result.allocBitmap == 0
-        ensures  result.quarantineBitmap == 0
-        ensures  result.liveCount == 0
-        ensures  result.generation == 1
+        ensures result.ownerRegionId == ownerRegionId
+        ensures result.slotBytes == slotBytes
+        ensures result.slotCount == slotCount
+        ensures result.allocBitmap == 0
+        ensures result.quarantineBitmap == 0
+        ensures result.liveCount == 0
+        ensures result.generation == 1
     } {
         RegionSlab(
             ownerRegionId: ownerRegionId,
@@ -88,11 +90,11 @@ pub struct RegionSlab {
     /// Computes total mapped segment size including leading + trailing guard pages (`guardPageBytes`).
     pub static fun segmentTotalBytes(slotBytes: u32, slotCount: u32, guardPageBytes: u32) -> u64
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires slotBytes >= 8 && slotBytes <= 65_536
         requires slotCount >= 1 && slotCount <= 64
         requires guardPageBytes >= 4_096 && guardPageBytes <= 65_536
-        ensures  result == (guardPageBytes as u64) * 2 + (slotBytes as u64) * (slotCount as u64)
+        ensures result == (guardPageBytes as u64) * 2 + (slotBytes as u64) * (slotCount as u64)
     } {
         (guardPageBytes as u64) * 2 + (slotBytes as u64) * (slotCount as u64)
     }
@@ -100,12 +102,12 @@ pub struct RegionSlab {
     /// Byte offset of `slot` within the guarded segment (strictly past the leading guard page).
     pub static fun slotByteOffset(slot: u32, slotBytes: u32, slotCount: u32, guardPageBytes: u32) -> u64
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires slotBytes >= 8 && slotBytes <= 65_536
         requires slotCount >= 1 && slotCount <= 64
         requires slot < slotCount
         requires guardPageBytes >= 4_096 && guardPageBytes <= 65_536
-        ensures  result >= (guardPageBytes as u64)
+        ensures result >= (guardPageBytes as u64)
     } {
         (guardPageBytes as u64) + (slot as u64) * (slotBytes as u64)
     }
@@ -113,9 +115,9 @@ pub struct RegionSlab {
     /// Returns `true` iff `slot` is currently free and not quarantined.
     pub fun isSlotAvailable(_ slot: u32) -> bool
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires slot < 64
-        ensures  result == (((self.allocBitmap | self.quarantineBitmap) & (1 << (slot as u64))) == 0)
+        ensures result == (((self.allocBitmap | self.quarantineBitmap) & (1 << (slot as u64))) == 0)
     } {
         let mask: u64 = 1 << (slot as u64)
         ((self.allocBitmap | self.quarantineBitmap) & mask) == 0
@@ -134,17 +136,17 @@ pub struct RegionSlab {
     /// Callers must pass `slot < self.slotCount` where `isSlotAvailable(slot)` holds.
     pub mutating fun markAllocated(_ slot: u32, callerRegionId: u32) -> SlabToken
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires callerRegionId == self.ownerRegionId
         requires self.slotCount >= 1 && self.slotCount <= 64
         requires slot < self.slotCount
         requires self.liveCount < self.slotCount
         requires ((self.allocBitmap | self.quarantineBitmap) & (1 << (slot as u64))) == 0
-        ensures  (self.allocBitmap & (1 << (slot as u64))) != 0
-        ensures  self.liveCount <= self.slotCount
-        ensures  result.ownerRegionId == self.ownerRegionId
-        ensures  result.slotIndex == slot
-        ensures  result.generation == self.generation
+        ensures (self.allocBitmap & (1 << (slot as u64))) != 0
+        ensures self.liveCount <= self.slotCount
+        ensures result.ownerRegionId == self.ownerRegionId
+        ensures result.slotIndex == slot
+        ensures result.generation == self.generation
     } {
         let mask: u64 = 1 << (slot as u64)
         self.allocBitmap = self.allocBitmap | mask
@@ -160,7 +162,7 @@ pub struct RegionSlab {
     /// is set (`StarMalloc` UAF + secret scrub hardening), and decrementing `liveCount`.
     pub mutating fun reclaim(_ token: consuming SlabToken, payload: inout Span<u8>)
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires token.ownerRegionId == self.ownerRegionId
         requires token.generation == self.generation
         requires self.slotCount >= 1 && self.slotCount <= 64
@@ -168,16 +170,14 @@ pub struct RegionSlab {
         requires self.liveCount >= 1 && self.liveCount <= self.slotCount
         requires (self.allocBitmap & (1 << (token.slotIndex as u64))) != 0
         requires payload.count <= 65_536
-        ensures  (self.allocBitmap & (1 << (token.slotIndex as u64))) == 0
-        ensures  self.liveCount < self.slotCount
+        ensures (self.allocBitmap & (1 << (token.slotIndex as u64))) == 0
+        ensures self.liveCount < self.slotCount
     } {
         let mask: u64 = 1 << (token.slotIndex as u64)
         self.allocBitmap = self.allocBitmap & (~mask)
         if self.isSecretRegion {
             self.quarantineBitmap = self.quarantineBitmap | mask
-            for i in 0..payload.count limit 65_536 {
-                payload[i] = 0
-            }
+            ConstantTime.wipe(inout payload)
         }
         self.liveCount = self.liveCount - 1
         consume token.discharge()
@@ -186,10 +186,10 @@ pub struct RegionSlab {
     /// Releases quarantined slots after an epoch drain and advances `generation` to invalidate stale handles.
     pub mutating fun flushQuarantine()
     spec {
-        effects  no_alloc, no_recursion
+        effects no_alloc, no_recursion
         requires self.generation < 0xFFFF_FFFF
-        ensures  self.quarantineBitmap == 0
-        ensures  self.generation > 0
+        ensures self.quarantineBitmap == 0
+        ensures self.generation > 0
     } {
         self.quarantineBitmap = 0
         self.generation = self.generation + 1

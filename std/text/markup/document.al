@@ -58,6 +58,12 @@ pub linear struct MarkupDocument {
     let scratchCap: u64
     let meta: u64
 
+    private static fun freePartial(_ meta: u64, _ tape: u64, _ scratch: u64) spec { effects unsafe } {
+        if meta != 0 { UnsafeRawBuffer.free(meta) }
+        if tape != 0 { UnsafeRawBuffer.free(tape) }
+        if scratch != 0 { UnsafeRawBuffer.free(scratch) }
+    }
+
     /// Allocates an empty `MarkupDocument` viewing `source[0..sourceLen]` with flat tape & scratch capacities.
     /// Passing `0` auto-sizes proportionally to `sourceLen` (bounded to `4M` slots / `16 MiB` scratch).
     pub static fun create(
@@ -71,14 +77,21 @@ pub linear struct MarkupDocument {
         let reqScratch: u64 = scratchCap == 0 ? autoScratch : (scratchCap as u64)
         let sc: u64 = reqScratch < 256 ? 256 : (reqScratch > 16_777_216 ? 16_777_216 : reqScratch)
         let meta: u64 = UnsafeRawBuffer.alloc(bytes: 32)
-        if meta != 0 {
-            UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
-            UnsafeRawBuffer.store<u64>(meta, at: 1, 0)
+        let tape: u64 = UnsafeRawBuffer.alloc(bytes: tc *% 8)
+        let scratch: u64 = UnsafeRawBuffer.alloc(bytes: sc)
+        if meta == 0 || tape == 0 || scratch == 0 {
+            MarkupDocument.freePartial(meta, tape, scratch)
+            return MarkupDocument(
+                source: source, sourceLen: sourceLen, ownsSource: ownsSource,
+                tape: 0, tapeCap: 0, scratch: 0, scratchCap: 0, meta: 0
+            )
         }
+        UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
+        UnsafeRawBuffer.store<u64>(meta, at: 1, 0)
         MarkupDocument(
             source: source, sourceLen: sourceLen, ownsSource: ownsSource,
-            tape: UnsafeRawBuffer.alloc(bytes: tc *% 8), tapeCap: tc,
-            scratch: UnsafeRawBuffer.alloc(bytes: sc), scratchCap: sc,
+            tape: tape, tapeCap: tc,
+            scratch: scratch, scratchCap: sc,
             meta: meta
         )
     }

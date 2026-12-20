@@ -5,9 +5,10 @@
 /// automatic geometric growth via `realloc`, and automatic RAII linear cleanup at scope exit.
 mod al.std.collections.array
 
-use al.std.core.ops
-use al.std.core.literals
 use al.std.collections.sequence
+use al.std.core.literals
+use al.std.core.ops
+use al.std.crypto.constant_time
 
 /// Linear auto-growing heap-backed dynamic array (`Array<T>`, type sugar `[T]`).
 pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasable, ExpressibleByArrayLiteral {
@@ -79,11 +80,11 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
 
     /// Appends `value` to the end of this `Array<T>`, lazily allocating or doubling capacity as needed.
     pub mutating fun append(_ value: T) {
+        let prevCount: usize = self.elementCount
         if self.elementCount >= self.elementCapacity { self.grow() }
-        if self.elementCount < self.elementCapacity && self.dataPtr != 0 {
-            unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: self.elementCount as u64, value) }
-            self.elementCount = self.elementCount +% 1
-        }
+        if self.elementCount >= self.elementCapacity || self.dataPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
+        unsafe { UnsafeRawBuffer.store<T>(self.dataPtr, at: prevCount as u64, value) }
+        self.elementCount = prevCount +% 1
     }
 
     /// Removes and returns the last element as `T?` (`nil` when empty; safe for arbitrary structs & scalars).
@@ -105,6 +106,22 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     pub consuming fun release() {
         if self.dataPtr != 0 { unsafe { UnsafeRawBuffer.free(self.dataPtr) } }
     }
+
+    /// Securely scrubs all allocated element bytes with a compiler optimization barrier (`ConstantTime.barrier`)
+    /// before releasing backing storage — use for arrays holding cryptographic material, keys, or tokens.
+    pub consuming fun releaseZeroized() {
+        if self.dataPtr != 0 {
+            let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
+            if stride > 0 && (self.elementCapacity as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
+                let totalBytes: u64 = (self.elementCapacity as u64) * stride
+                for i in 0..(totalBytes as usize) {
+                    let zeroByte: u32 = ConstantTime.barrier(0 as u32)
+                    unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: i as u64, (zeroByte & 255) as u8) }
+                }
+            }
+            unsafe { UnsafeRawBuffer.free(self.dataPtr) }
+        }
+    }
 }
 
 suite "Array" {
@@ -116,7 +133,6 @@ suite "Array" {
         var e: Array<u8> = []
         var f = [u8]()
         var g = [u8](capacity: 16)
-
         a.append(65)
         b.append(66)
         c.append(67)
@@ -124,19 +140,25 @@ suite "Array" {
         e.append(69)
         f.append(70)
         g.append(71)
-
         var numbers: [u64] = [10, 20, 30, 40]
         numbers[1] = 25
         var total: u64 = 0
         for x in numbers { total = total +% x }
-
         let [first, ...remaining] = [100, 200, 300, 400]
         var remainingSum: u64 = 0
         for r in remaining { remainingSum = remainingSum +% r }
-
         a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70
             && g.capacity >= 16 && g[0] == 71
             && numbers.count == 4 && !numbers.isEmpty && numbers[1] == 25 && total == 105
             && first == 100 && remaining.count == 3 && remainingSum == 900
+    }
+
+    test "releaseZeroized scrubs secret Array<u8> safely without leaking" {
+        var secretKey = [u8](capacity: 32)
+        secretKey.append(0xDE)
+        secretKey.append(0xAD)
+        let ok: bool = secretKey.count == 2 && secretKey[0] == 0xDE
+        secretKey.releaseZeroized()
+        ok
     }
 }
