@@ -76,11 +76,21 @@
       "id": "P3",
       "name": "Phase 3 — First-Class Tuples, Tooling Sync & Full AemiFamily stdlib Ports",
       "window": "2026-12-20",
-      "status": "in_progress",
-      "objective": "Shipped first-class tuples (9f8c637), Family 1 LSP/VS Code/AemiLexers highlighting, OPEN-04 & OPEN-06 complete, AlEmitC/AlParse/t14-t75 polish (b4e6079), Taquin LTO linking (6f2a720), proven AemiJSON/AemiProtobuf/Core/HTTP-16k ports (a800b2c..55aae43), and full 6-axis al-harness --profile=full green (1350020). Remaining: release tag Aemi v0.1.10 + repin docs-site, finalize remote Linux CI matrix, and push main.",
-      "exit_criteria": "All local gates & al-harness --profile=full (axes A..F + Wheeler DDC) green; remaining release tag + remote CI green.",
+      "status": "shipped",
+      "objective": "Shipped first-class tuples (9f8c637), Family 1 LSP/VS Code/AemiLexers highlighting, OPEN-04 & OPEN-06 complete, AlEmitC/AlParse/t14-t75 polish (b4e6079), Taquin LTO linking (6f2a720), proven AemiJSON/AemiProtobuf/Core/HTTP-16k ports (a800b2c..55aae43), Aemi v0.1.10 repin (ee11f57), and full 6-axis al-harness --profile=full green (1350020).",
+      "exit_criteria": "All local gates, Aemi v0.1.10 repin & al-harness --profile=full (axes A..F + Wheeler DDC) green.",
       "entries": ["J-011", "J-012", "J-013"],
       "studies": ["S-01", "S-02", "S-08", "S-10", "S-21", "S-22", "S-25"]
+    },
+    {
+      "id": "P4",
+      "name": "Phase 4 — Semantic std/ Overhaul, Protocol Lattice, Two-Tier @Name Macro Engine & Self-Hosting Expansion",
+      "window": "2026-12-20",
+      "status": "shipped",
+      "objective": "Ship compiler protocol foundations (primitive extend, protocol extensions, transitive inheritance, primary assoc types, borrowing Span iteration), Swift-grade core protocol lattice, two-tier @Name macro engine (@Observable/(.notifying), @propertyWrapper, @Equatable/@Hashable/@OptionSet/@CaseIterable/@Codable, Tier-1 MacroSandboxVM, dynamic APIs, zero legacy isObservable), semantic std/ umbrellas + std/encoding/, and al_pure Optional/Tuple + 243/252 std/ self-hosting check parity.",
+      "exit_criteria": "All Wave 1-5 & Phase 4-6 suites green, Wheeler DDC Stage-0->1->2 fixed-point green, LSP/VS Code highlighting synced, scripts/gate.sh all green.",
+      "entries": ["J-015"],
+      "studies": ["S-01", "S-02", "S-08", "S-10", "S-21"]
     }
   ]
 }

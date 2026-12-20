@@ -174,7 +174,7 @@
       "patterns": [
         {
           "name": "storage.modifier.attribute.al",
-          "match": "\\b(draft|safe|proven|sealed|private|package|static|mutating|consuming|borrowing|inout|consume|sendable|isolated|nonisolated|concurrent|global|local|observable|native|serialized|suite|test|session|target|repr|schedule|export|wit|seam|migrate|linear|secret|untrusted|ghost|packed|atomic|protocol|actor|extend|builder|proof|on_fault|on_err|on_error|operator|precedence|infix|prefix|postfix|subscript|init|get|set|out|yield|where|any|some|threadlocal|const)\\b"
+          "match": "\\b(draft|safe|proven|sealed|private|package|static|mutating|consuming|borrowing|inout|consume|sendable|isolated|nonisolated|concurrent|global|local|native|serialized|suite|test|session|target|repr|schedule|export|wit|seam|migrate|linear|secret|untrusted|ghost|packed|atomic|protocol|actor|extend|macro|builder|proof|on_fault|on_err|on_error|operator|precedence|infix|prefix|postfix|subscript|init|get|set|out|yield|where|any|some|threadlocal|const)\\b"
         },
         {
           "name": "keyword.other.comptime.al",
@@ -185,8 +185,8 @@
           "match": "\\\\([A-Z][A-Za-z0-9_]*)?(\\.[a-z_][A-Za-z0-9_]*)+"
         },
         {
-          "name": "entity.name.tag.target.al",
-          "match": "@(scalar|neon|avx2|avx512|sve2|amx|metal|agx2|agx3|wasm128|tailrec)\\b"
+          "name": "entity.name.function.macro.al",
+          "match": "@[A-Za-z_][A-Za-z0-9_]*\\b"
         }
       ]
     },

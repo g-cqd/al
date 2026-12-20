@@ -71,7 +71,7 @@ public enum AlSemanticTokens {
     ]
     private static let contextualKeywords: Set<String> = [
         "break", "continue", "secret", "untrusted", "linear", "ghost", "packed", "protocol", "extend",
-        "session", "actor", "global", "async", "await", "suite", "test", "serialized", "native",
+        "macro", "session", "actor", "global", "async", "await", "suite", "test", "serialized", "native",
         "private", "package", "static", "mutating", "consuming", "borrowing", "inout", "consume",
         "sendable", "isolated", "concurrent", "nonisolated", "throws", "throw", "try", "do", "catch",
         "guard", "while", "const", "local", "init", "subscript", "operator", "precedence", "where",
@@ -91,6 +91,8 @@ public enum AlSemanticTokens {
                 return 4
             case .stringLit, .byteStringLit, .charLit:
                 return 5
+            case .atTag:
+                return 7
             case .ident:
                 let start = Int(tok.offset)
                 let end = min(start + Int(tok.length), source.count)
