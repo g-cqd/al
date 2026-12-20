@@ -16,6 +16,29 @@ extension AlCLI {
     /// `al-style` binary (`bootstrap/lint/al_style.al`, FormalSAT-proven `AlFormatter` + `AlStyleLinter`
     /// + `AlStyleConfig` + `AlStyleDirectives`), compiled & SHA-256 authenticated in user-private
     /// `0o700` `~/.cache/al/al-style/` (NEVER executing binaries from an untrusted repo `.al-cache/`!).
+    /// Expands all macros in a `.al` file and prints the expanded declarations (`al expand <file.al>`).
+    static func runExpandCommand(_ args: [String]) {
+        guard !args.isEmpty else {
+            writeStderr("usage: al expand <file.al>\n")
+            exit(1)
+        }
+        let path = args[0]
+        do {
+            let src = try String(contentsOfFile: path, encoding: .utf8)
+            let parsed = try Parser.parse(src)
+            var diags: [CheckDiagnostic] = []
+            let expanded = Checker.expandMacros(in: parsed, diagnostics: &diags)
+            if !diags.isEmpty {
+                for d in diags { writeStderr("error: \(d.message)\n") }
+                exit(1)
+            }
+            print(MacroSandboxVM.renderExpandedSummary(expanded), terminator: "")
+        } catch {
+            writeStderr("al expand: \(error)\n")
+            exit(1)
+        }
+    }
+
     static func runStyleCommand(subcommand: String, rest: [String]) {
         guard let repoRoot = findAlStyleSourceRoot() else {
             writeStderr("al style: could not locate bootstrap/lint/al_style.al\n")

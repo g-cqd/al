@@ -279,6 +279,7 @@ extension Parser {
             case .charLit: return .charLit(decodeCharLiteral(text(advance())))
             case .stringLit, .byteStringLit: return .stringLit(text(advance()))
             case .keyPath: return .keyPath(text(advance()))
+            case .atTag: return try parseFreestandingMacroExpr()
             case .hash:
                 advance()
                 return .ident(try expectIdent("comptime parameter name"))

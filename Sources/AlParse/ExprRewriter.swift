@@ -70,6 +70,10 @@ public struct ExprRewriter {
                     )
                 )
             case .sessionDecl: return d
+            case .macroDecl(let m):
+                return .macroDecl(
+                    MacroDecl(visibility: m.visibility, name: m.name, params: m.params, body: expr(m.body))
+                )
         }
     }
 
@@ -88,7 +92,9 @@ public struct ExprRewriter {
             params: f.params.map(param),
             returnType: f.returnType,
             spec: f.spec.map(spec),
-            body: block(f.body)
+            body: block(f.body),
+            isStatic: f.isStatic,
+            attributes: f.attributes
         )
     }
 
@@ -227,7 +233,8 @@ public struct ExprRewriter {
             isMutable: f.isMutable,
             name: f.name,
             type: f.type,
-            defaultValue: f.defaultValue.map(expr)
+            defaultValue: f.defaultValue.map(expr),
+            attributes: f.attributes
         )
     }
 
@@ -247,6 +254,7 @@ public struct ExprRewriter {
             name: e.name,
             genericParams: e.genericParams,
             rawType: e.rawType,
+            conformances: e.conformances,
             cases: e.cases.map { EnumCaseDecl(name: $0.name, payload: $0.payload, rawValue: $0.rawValue.map(expr)) },
             methods: e.methods.map(function)
         )
@@ -312,7 +320,8 @@ extension StructDecl {
             typeAliases: typeAliases,
             fields: fields,
             methods: methods,
-            invariants: invariants ?? self.invariants
+            invariants: invariants ?? self.invariants,
+            attributes: attributes
         )
     }
 }
@@ -360,7 +369,8 @@ extension FunctionDecl {
             returnType: returnType,
             spec: spec,
             body: body,
-            isStatic: isStatic
+            isStatic: isStatic,
+            attributes: attributes
         )
     }
 }

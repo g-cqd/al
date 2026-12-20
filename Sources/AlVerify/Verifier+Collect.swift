@@ -39,7 +39,7 @@ extension Verifier {
                             isLocal: isLocal
                         )
                     }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
+                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias, .macroDecl:
                     break
             }
         }

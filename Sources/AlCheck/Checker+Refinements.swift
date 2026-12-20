@@ -110,7 +110,7 @@ extension Checker {
         diagnostics: inout [CheckDiagnostic]
     ) -> Decl? {
         switch decl {
-            case .typeAlias:
+            case .typeAlias, .macroDecl:
                 return nil
             case .function(let fn):
                 return .function(rewriteFunctionRefinements(fn, tables: tables, diagnostics: &diagnostics))

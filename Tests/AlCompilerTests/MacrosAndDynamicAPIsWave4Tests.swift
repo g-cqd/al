@@ -1,0 +1,254 @@
+import Testing
+
+@testable import AlCheck
+@testable import AlEmitLLVM
+@testable import AlLink
+@testable import AlParse
+
+@Suite("Wave 4: Unified @Name Macro Engine, @Observable, @propertyWrapper & Dynamic APIs")
+struct MacrosAndDynamicAPIsWave4Tests {
+    @Test(
+        "1. @Observable (inline change tracking) & @ObservationIgnored expand via Tier-0 macro with zero compiler hacks"
+    )
+    func observableMacroInlineAndIgnored() throws {
+        let src = """
+            safe mod test.w4_observable
+
+            @Observable
+            pub struct Counter {
+                pub var count: u64 = 0
+                pub var step: u64 = 1
+                @ObservationIgnored pub var scratch: u64 = 0
+            }
+
+            pub fun main() -> i32 {
+                var c = Counter()
+                c.count = 0
+                let noopRev: u64 = c.obs_revision
+                c.scratch = 999
+                let afterIgnoredRev: u64 = c.obs_revision
+                c.count += 5
+                let afterCountRev: u64 = c.obs_revision
+                let countDirty: bool = c.__obs_field_changed(0)
+                let stepClean: bool = !c.__obs_field_changed(1)
+                c.__obs_clear_dirty()
+                c.step = 4
+                let afterStepRev: u64 = c.obs_revision
+                let stepOnly: bool = c.obs_dirty == 2
+                if noopRev == 0 && afterIgnoredRev == 0 && afterCountRev == 1
+                    && countDirty && stepClean && afterStepRev == 2 && stepOnly
+                    && c.count == 5 && c.step == 4 && c.scratch == 999
+                { 0 } else { 1 }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("2. @Observable(.notifying) adds opt-in subscriber revision hook alongside zero-overhead dirty mask")
+    func observableNotifyingMode() throws {
+        let src = """
+            safe mod test.w4_obs_notifying
+
+            @Observable(.notifying)
+            pub struct Meter {
+                pub var level: u64 = 0
+            }
+
+            pub fun main() -> i32 {
+                var m = Meter()
+                let before: u64 = m.notificationCount
+                m.level = 10
+                m.level = 10
+                m.level = 20
+                if before == 0 && m.notificationCount == 2 && m.obs_revision == 2 && m.level == 20 { 0 } else { 1 }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("3. @propertyWrapper lowers through Tier-0 macro engine (_backing, wrappedValue, $projectedValue)")
+    func propertyWrapperViaTier0() throws {
+        let src = """
+            safe mod test.w4_prop_wrapper
+
+            @propertyWrapper
+            pub struct Clamped {
+                private var value: i64
+                private let lo: i64
+                private let hi: i64
+
+                pub init(wrappedValue: i64, min: i64, max: i64) {
+                    let c: i64 = wrappedValue < min ? min : (wrappedValue > max ? max : wrappedValue)
+                    Clamped(value: c, lo: min, hi: max)
+                }
+
+                pub var wrappedValue: i64 {
+                    get { self.value }
+                    set {
+                        self.value = newValue < self.lo ? self.lo : (newValue > self.hi ? self.hi : newValue)
+                    }
+                }
+
+                pub var projectedValue: bool {
+                    get { self.value == self.hi }
+                }
+            }
+
+            pub struct AudioMixer {
+                @Clamped(min: 0, max: 100)
+                pub var volume: i64 = 50
+            }
+
+            pub fun main() -> i32 {
+                var m = AudioMixer()
+                let v0: i64 = m.volume
+                let max0: bool = m.projected_volume
+                m.volume = 150
+                let v1: i64 = m.volume
+                let max1: bool = m.projected_volume
+                m.volume = -20
+                let v2: i64 = m.volume
+                if v0 == 50 && !max0 && v1 == 100 && max1 && v2 == 0 { 0 } else { 1 }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("4. Unified @Name freestanding macros (@expect, @file, @line) & user declarative macro definitions")
+    func freestandingAndUserDeclarativeMacros() throws {
+        let src = """
+            safe mod test.w4_macros
+
+            macro doubleSum(a, b) = ((a +% b) *% 2)
+
+            pub fun main() -> i32 {
+                let v: u64 = @doubleSum(10, 11)
+                let ok: bool = @expect(v == 42)
+                let ln: u64 = @line
+                if ok && v == 42 && ln > 0 { 0 } else { 1 }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("5. @dynamicMemberLookup (Str & KeyPath), callAsFunction, @dynamicCallable & @resultBuilder")
+    func dynamicAPIsAndResultBuilder() throws {
+        let src = """
+            safe mod test.w4_dynamic
+
+            @dynamicMemberLookup
+            pub struct EnvLookup {
+                pub let base: i64
+                pub fun subscriptDynamicMember(_ name: Str) -> i64 {
+                    let firstByte: u8 = unsafe { UnsafeRawBuffer.stringByte(name, at: 0) }
+                    self.base +% (firstByte == 112 ? 4 : 0)
+                }
+            }
+
+            pub struct Point {
+                pub let x: i64
+                pub let y: i64
+            }
+
+            @dynamicMemberLookup
+            pub struct Lens {
+                pub let target: Point
+            }
+
+            pub struct Multiplier {
+                pub let factor: i64
+                pub fun callAsFunction(_ x: i64) -> i64 {
+                    x *% self.factor
+                }
+            }
+
+            @dynamicCallable
+            pub struct Adder {
+                pub let bias: i64
+                pub fun dynamicallyCall(withArguments args: Span<i64>) -> i64 {
+                    var acc: i64 = self.bias
+                    for a in args { acc = acc +% a }
+                    acc
+                }
+            }
+
+            @resultBuilder
+            pub struct SumBuilder {
+                pub static fun buildBlock(_ parts: i64...) -> i64 {
+                    var total: i64 = 0
+                    for p in parts { total = total +% p }
+                    total
+                }
+            }
+
+            @SumBuilder
+            pub fun totalScore() -> i64 {
+                10
+                20
+                12
+            }
+
+            pub fun main() -> i32 {
+                let env = EnvLookup(base: 38)
+                let eVal: i64 = env.port
+                let lens = Lens(target: Point(x: 15, y: 27))
+                let lp: i64 = lens.x +% lens.y
+                let mul = Multiplier(factor: 6)
+                let mVal: i64 = mul(7)
+                let add = Adder(bias: 2)
+                let dVal: i64 = add(10, 15, 15)
+                let bVal: i64 = totalScore()
+                if eVal == 42 && lp == 42 && mVal == 42 && dVal == 42 && bVal == 42 { 0 } else { 1 }
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
+
+    @Test("6. Tier-1 pure sandbox macro VM evaluates loops deterministically, blocks unsafe, and enforces fuel caps")
+    func tier1SandboxVMAndFuelCaps() throws {
+        let fnSrc = """
+            safe mod test.w4_vm
+            pub fun sumTo(_ n: i64) -> i64 {
+                var acc: i64 = 0
+                for i in 1..=n {
+                    acc += i
+                }
+                acc
+            }
+            pub fun unsafeProbe() -> i64 {
+                unsafe { 1 }
+            }
+            """
+        let mod = try Parser.parse(fnSrc)
+        let fns = mod.declarations.compactMap { d -> FunctionDecl? in
+            if case .function(let f) = d { return f }
+            return nil
+        }
+        let sumFn = try #require(fns.first { $0.name == "sumTo" })
+        let unsafeFn = try #require(fns.first { $0.name == "unsafeProbe" })
+
+        let r1 = try MacroSandboxVM.evaluate(function: sumFn, args: [.int(10)])
+        #expect(r1 == .int(55))
+        #expect(throws: MacroSandboxVM.VMError.fuelExhausted) {
+            _ = try MacroSandboxVM.evaluate(
+                function: sumFn,
+                args: [.int(1_000)],
+                limits: MacroSandboxVM.Limits(maxSteps: 50)
+            )
+        }
+        #expect(throws: MacroSandboxVM.VMError.unsupportedOperation("unsafe blocks are forbidden inside pure macro VM"))
+        {
+            _ = try MacroSandboxVM.evaluate(function: unsafeFn, args: [])
+        }
+    }
+}

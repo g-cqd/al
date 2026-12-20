@@ -62,7 +62,8 @@ extension Parser {
             typeAliases: typeAliases,
             fields: fields,
             methods: methods,
-            invariants: invariants
+            invariants: invariants,
+            attributes: mods.attributes
         )
     }
 
@@ -78,7 +79,8 @@ extension Parser {
                 let member = try parseStructFieldOrProperty(
                     visibility: memberMods.visibility,
                     isolation: memberMods.isolation == .inherited ? ownerIsolation : memberMods.isolation,
-                    structName: structName
+                    structName: structName,
+                    attributes: memberMods.attributes
                 )
                 if let field = member.field { fields.append(field) }
                 methods.append(contentsOf: member.accessors)
@@ -272,7 +274,8 @@ extension Parser {
     mutating func parseStructFieldOrProperty(
         visibility: Visibility,
         isolation: ActorIsolation,
-        structName: String
+        structName: String,
+        attributes: [AttributeDecl] = []
     ) throws(ParseError) -> (field: FieldDecl?, accessors: [FunctionDecl]) {
         let isMut = current.kind == .kwVar
         advance()
@@ -311,7 +314,8 @@ extension Parser {
                 isMutable: isMut,
                 name: fieldName,
                 type: fieldType,
-                defaultValue: defVal
+                defaultValue: defVal,
+                attributes: attributes
             ),
             []
         )

@@ -110,7 +110,8 @@ extension Parser {
             returnType: retType,
             spec: spec,
             body: body,
-            isStatic: mods.isStatic
+            isStatic: mods.isStatic,
+            attributes: mods.attributes
         )
     }
 

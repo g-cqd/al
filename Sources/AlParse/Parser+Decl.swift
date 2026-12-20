@@ -22,6 +22,7 @@ extension Parser {
         var isPacked: Bool = false
         var isObservable: Bool = false
         var isLocal: Bool = false
+        var attributes: [AttributeDecl] = []
     }
 
     mutating func parseTopDecl() throws(ParseError) -> Decl {
@@ -48,6 +49,9 @@ extension Parser {
         }
         if isIdent("actor") {
             return .actorDecl(try parseActorDecl(mods: mods))
+        }
+        if isIdent("macro") {
+            return .macroDecl(try parseMacroDecl(mods: mods))
         }
         if isIdent("const") { throw obsoleteConstError() }
         if isIdent("static") {
@@ -233,6 +237,10 @@ extension Parser {
     }
 
     private mutating func parseOneModifier(into mods: inout DeclModifiers) throws(ParseError) -> Bool {
+        if current.kind == .atTag {
+            mods.attributes.append(try parseAttributeModifier())
+            return true
+        }
         if current.kind == .kwPub {
             mods.visibility = .public
             advance()

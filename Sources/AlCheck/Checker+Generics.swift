@@ -277,7 +277,7 @@ private struct GenericScanner {
                 case .extendDecl(let ext): for m in ext.methods { scanFn(m) }
                 case .testDecl(let td): scanBlock(td.body)
                 case .suiteDecl(let sd): for td in sd.tests { scanBlock(td.body) }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .typeAlias: break
+                case .protocolDecl, .sessionDecl, .comptimeBlock, .typeAlias, .macroDecl: break
             }
         }
     }

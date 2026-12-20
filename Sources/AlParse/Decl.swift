@@ -258,6 +258,7 @@ public enum Decl: Sendable, Equatable {
     case testDecl(TestDecl)
     case suiteDecl(SuiteDecl)
     case typeAlias(TypeAliasDecl)
+    case macroDecl(MacroDecl)
 }
 
 /// Top-level type alias or verified refinement subtype:
@@ -350,6 +351,7 @@ public struct FunctionDecl: Sendable, Equatable {
     /// Declared `static fun` in a type body (Family 1). Members without it and without a receiver are legacy
     /// implicit-static until a protocol requirement or the P3 cutover gives them one.
     public let isStatic: Bool
+    public let attributes: [AttributeDecl]
 
     public init(
         visibility: Visibility? = nil,
@@ -367,10 +369,12 @@ public struct FunctionDecl: Sendable, Equatable {
         returnType: TypeExpr?,
         spec: SpecBlock?,
         body: BlockExpr,
-        isStatic: Bool = false
+        isStatic: Bool = false,
+        attributes: [AttributeDecl] = []
     ) {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isStatic = isStatic
+        self.attributes = attributes
         self.isNative = isNative
         self.nativeABI = nativeABI
         self.isAsync = isAsync
@@ -394,6 +398,7 @@ public struct FieldDecl: Sendable, Equatable {
     public let name: String
     public let type: TypeExpr
     public let defaultValue: Expr?
+    public let attributes: [AttributeDecl]
 
     public init(
         visibility: Visibility? = nil,
@@ -401,13 +406,15 @@ public struct FieldDecl: Sendable, Equatable {
         isMutable: Bool,
         name: String,
         type: TypeExpr,
-        defaultValue: Expr?
+        defaultValue: Expr?,
+        attributes: [AttributeDecl] = []
     ) {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isMutable = isMutable
         self.name = name
         self.type = type
         self.defaultValue = defaultValue
+        self.attributes = attributes
     }
 }
 
@@ -427,6 +434,7 @@ public struct StructDecl: Sendable, Equatable {
     public let fields: [FieldDecl]
     public let methods: [FunctionDecl]
     public let invariants: [Expr]
+    public let attributes: [AttributeDecl]
 
     public init(
         visibility: Visibility? = nil,
@@ -443,7 +451,8 @@ public struct StructDecl: Sendable, Equatable {
         typeAliases: [String: TypeExpr] = [:],
         fields: [FieldDecl],
         methods: [FunctionDecl],
-        invariants: [Expr] = []
+        invariants: [Expr] = [],
+        attributes: [AttributeDecl] = []
     ) {
         self.visibility = visibility ?? (isPublic ? .public : .internal)
         self.isLinear = isLinear
@@ -459,6 +468,7 @@ public struct StructDecl: Sendable, Equatable {
         self.fields = fields
         self.methods = methods
         self.invariants = invariants
+        self.attributes = attributes
     }
 }
 

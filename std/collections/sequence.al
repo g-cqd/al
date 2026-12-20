@@ -17,6 +17,11 @@ pub protocol IteratorProtocol<Element> {
 /// A type providing sequential element-by-element iteration (`for elem in seq`).
 pub protocol Sequence<Element> {
     associatedtype Element
+}
+
+/// A single-pass stateful sequence driven by an explicit `IteratorProtocol` cursor (`makeIterator()`).
+pub protocol IteratorSequence<Element>: Sequence {
+    associatedtype Element
     associatedtype Iterator
     fun makeIterator() -> Iterator
 }
@@ -28,6 +33,8 @@ pub protocol SpanIterable<Element> {
 }
 
 /// A multi-pass indexed sequence supporting `count`, `subscript`, subrange `slice`, and `for elem in coll`.
+/// Linear/owned indexed collections (`Array<T>`, `String`, `Span<T>`) implement `count` and `subscript` directly
+/// without requiring a separate stateful `Iterator` wrapper (borrowing `for x in coll` lowers directly to indexed loops).
 pub protocol Collection<Element>: Sequence {
     associatedtype Element
     fun count() -> usize

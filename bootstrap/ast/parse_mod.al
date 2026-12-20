@@ -594,8 +594,14 @@ pub struct AstModParser {
 
     private static fun parseDeclModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var flags: u32 = 0
-        for true limit 8 {
-            let f: u32 = AstParseExt.matchModifierFlag(src, AstArena.cur(tokens, st))
+        for true limit 16 {
+            let cur: u64 = AstArena.cur(tokens, st)
+            if tokenKind(cur) == 32 {
+                let _at: u32 = AstArena.bump(tokens, inout st)
+                AstModParser.skipParens(tokens, inout st)
+                continue
+            }
+            let f: u32 = AstParseExt.matchModifierFlag(src, cur)
             if f == 0 { break }
             let _m: u32 = AstArena.bump(tokens, inout st)
             flags = flags | f
@@ -611,6 +617,16 @@ pub struct AstModParser {
         if dk == 12 || AstArena.tokenIsWord(src, cur, 0x74736E6F63, len: 5) {
             AstArena.fail(inout st)
             let _bt: u32 = AstArena.bump(tokens, inout st)
+            return 0
+        }
+        if AstArena.tokenIsWord(src, cur, 0x6F7263616D, len: 5) {
+            let _mk: u32 = AstArena.bump(tokens, inout st)
+            let _mn: u32 = AstArena.bump(tokens, inout st)
+            AstModParser.skipParens(tokens, inout st)
+            if tokenKind(AstArena.cur(tokens, st)) == 47 {
+                let _eq: u32 = AstArena.bump(tokens, inout st)
+                let _mb: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+            }
             return 0
         }
         if AstArena.tokenIsWord(src, cur, 0x646E65747865, len: 6) {

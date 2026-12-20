@@ -408,7 +408,7 @@ extension Checker {
                 }
             case .function(let f):
                 meta.registerFn(f, qualifiedName: f.name)
-            case .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
+            case .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias, .macroDecl:
                 break
         }
     }
@@ -431,7 +431,7 @@ extension Checker {
                 case .extendDecl(let ext):
                     guard ext.genericParams.isEmpty && ext.whereConstraints.isEmpty else { continue }
                     for m in ext.methods { out.append(("\(ext.targetTypeName).\(m.name)", ext.targetTypeName, m)) }
-                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias:
+                case .protocolDecl, .sessionDecl, .comptimeBlock, .testDecl, .suiteDecl, .typeAlias, .macroDecl:
                     break
             }
         }

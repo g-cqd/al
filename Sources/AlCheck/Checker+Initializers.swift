@@ -33,7 +33,9 @@ extension Checker {
     ) -> (module: ModuleFile, readsTarget: Bool) {
         // Target facts first: a constant may be initialised from one.
         let (onTarget, readsTarget) = foldTargetFacts(parsed, target: target, diagnostics: &diagnostics)
-        let resolvedSelf = resolveEnclosingSelfTypes(onTarget)
+        let macroExpanded = expandMacros(in: onTarget, diagnostics: &diagnostics)
+        let dynamicDesugared = desugarDynamicAPIs(in: macroExpanded)
+        let resolvedSelf = resolveEnclosingSelfTypes(dynamicDesugared)
         let constants = foldConstantStackCounts(checkAndQualifyConstants(resolvedSelf, diagnostics: &diagnostics))
         let spelled = canonicalizeIntrinsicSpellings(constants, diagnostics: &diagnostics)
         let (canonical, initDiagnostics) = rewriteInitializerCalls(spelled)

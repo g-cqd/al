@@ -125,6 +125,7 @@ struct AlCLI {
             case "selfhost": runSelfHostCommand(rest)
             case "obfuscate": runObfuscateCommand(rest)
             case "style", "format", "fmt": runStyleCommand(subcommand: cmd, rest: rest)
+            case "expand": runExpandCommand(rest)
             default: return false
         }
         return true

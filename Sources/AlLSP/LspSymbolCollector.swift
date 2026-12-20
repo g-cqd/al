@@ -34,6 +34,7 @@ extension AlDocumentIndex {
             case .sessionDecl(let s): return [s.name, "session.\(s.name)"]
             case .extendDecl(let ext): return ext.methods.map { "\(ext.targetTypeName).\(displayName(of: $0))" }
             case .typeAlias(let ta): return [ta.name]
+            case .macroDecl(let m): return [m.name]
             case .comptimeBlock, .testDecl, .suiteDecl: return []
         }
     }
@@ -76,6 +77,16 @@ extension AlDocumentIndex {
                         keyword: "type",
                         signature: "type \(ta.name) = \(ta.underlying)",
                         kind: .typeParameter,
+                        ctx: ctx
+                    )
+                )
+            case .macroDecl(let m):
+                out.append(
+                    makeTypeSymbol(
+                        name: m.name,
+                        keyword: "macro",
+                        signature: "macro \(m.name)(\(m.params.joined(separator: ", ")))",
+                        kind: .function,
                         ctx: ctx
                     )
                 )
