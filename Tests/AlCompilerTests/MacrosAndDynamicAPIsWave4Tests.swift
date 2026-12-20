@@ -326,4 +326,65 @@ struct MacrosAndDynamicAPIsWave4Tests {
         #expect(!badChecked.isValid)
         #expect(badChecked.diagnostics.contains { $0.message.contains("@url invalid URL literal") })
     }
+
+    @Test("8. Generic @propertyWrapper (@Boxed<T>), explicit KeyPath `lens[\\Point.x]` & MacroSandboxVM memoization")
+    func genericPropertyWrapperKeyPathAndMemoization() throws {
+        let src = """
+            safe mod test.w4_p8b
+
+            @propertyWrapper
+            pub struct Boxed<T> {
+                private var stored: T
+
+                pub init(wrappedValue: T) {
+                    Boxed<T>(stored: wrappedValue)
+                }
+
+                pub var wrappedValue: T {
+                    get { self.stored }
+                    set { self.stored = newValue }
+                }
+
+                pub var projectedValue: T {
+                    get { self.stored }
+                }
+            }
+
+            pub struct Holder {
+                @Boxed<i64>
+                pub var score: i64 = 40
+            }
+
+            pub struct Vec2 {
+                pub let x: i64
+                pub let y: i64
+            }
+
+            @dynamicMemberLookup
+            pub struct Vec2Lens {
+                pub let target: Vec2
+            }
+
+            macro fun ctDouble(_ n: i64) -> i64 { n *% 2 }
+
+            pub fun main() -> i32 {
+                var h = Holder()
+                h.score = 42
+                let proj: i64 = h.projected_score
+                let lens = Vec2Lens(target: Vec2(x: 19, y: 23))
+                let kpSum: i64 = lens[\\Vec2.x] +% lens[\\.y]
+                let m1: i64 = @ctDouble(21)
+                let m2: i64 = @ctDouble(21)
+                if h.score == 42 && proj == 42 && kpSum == 42 && m1 == 42 && m2 == 42 { 0 } else { 1 }
+            }
+            """
+        let beforeHits = MacroSandboxVM.cacheStats().hits
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+        #expect(
+            MacroSandboxVM.cacheStats().hits > beforeHits,
+            "expected second @ctDouble(21) to hit MacroSandboxVM memo cache"
+        )
+    }
 }

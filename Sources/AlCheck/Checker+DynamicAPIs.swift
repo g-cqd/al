@@ -29,7 +29,14 @@ extension Checker {
                 dynamicCallableStructs.insert(s.name)
             }
         }
-        guard !dynamicLookupStructs.isEmpty || !callAsFunctionStructs.isEmpty || !dynamicCallableStructs.isEmpty
+        guard
+            !dynamicLookupStructs.isEmpty || !callAsFunctionStructs.isEmpty || !dynamicCallableStructs.isEmpty
+                || module.declarations.contains(where: { decl in
+                    if case .structDecl(let s) = decl {
+                        return s.methods.contains { $0.name.hasPrefix("__get_projected_") }
+                    }
+                    return false
+                })
         else { return module }
 
         let ctx = DynamicSugarContext(
@@ -168,9 +175,13 @@ extension Checker {
         env: [String: String],
         ctx: DynamicSugarContext
     ) -> Expr {
-        let rewriter = ExprRewriter { inner in
+        // Support `$prop` projected-value sugar (`.$prop` -> `.projected_prop`) alongside `.member`!
+        let exprRewriter = ExprRewriter { inner in
             switch inner {
                 case .member(let base, let memberName):
+                    if memberName.hasPrefix("$"), memberName.count > 1 {
+                        return .member(base: base, name: "projected_\(memberName.dropFirst())")
+                    }
                     guard let owner = inferBindingTypeName(base, env: env),
                         let sd = ctx.dynamicLookupStructs[owner]
                     else { return inner }
@@ -193,6 +204,16 @@ extension Checker {
                         ctx.structFields[targetType]?[memberName] != nil
                     {
                         return .member(base: .member(base: base, name: singleField.name), name: memberName)
+                    }
+                    return inner
+
+                case .index(let base, let index):
+                    // Typed KeyPath subscript: `box[\Point.x]` or `box[\.x]` -> `box.<field>`!
+                    if case .keyPath(let rawKP) = index {
+                        let fieldSeg = rawKP.split(separator: ".").last.map(String.init) ?? ""
+                        if !fieldSeg.isEmpty {
+                            return rewriteKeyPathLookup(base: base, field: fieldSeg, env: env, ctx: ctx)
+                        }
                     }
                     return inner
 
@@ -219,6 +240,24 @@ extension Checker {
                     return inner
             }
         }
-        return rewriter.expr(expr)
+        return exprRewriter.expr(expr)
+    }
+
+    private static func rewriteKeyPathLookup(
+        base: Expr,
+        field: String,
+        env: [String: String],
+        ctx: DynamicSugarContext
+    ) -> Expr {
+        guard let owner = inferBindingTypeName(base, env: env),
+            let sd = ctx.dynamicLookupStructs[owner]
+        else { return .member(base: base, name: field) }
+        if sd.fields.count == 1, let singleField = sd.fields.first,
+            case .named(let targetType, _) = singleField.type,
+            ctx.structFields[targetType]?[field] != nil
+        {
+            return .member(base: .member(base: base, name: singleField.name), name: field)
+        }
+        return .member(base: base, name: field)
     }
 }

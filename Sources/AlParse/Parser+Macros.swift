@@ -6,8 +6,18 @@ extension Parser {
     mutating func parseAttributeModifier() throws(ParseError) -> AttributeDecl {
         let raw = text(advance())
         let attrName = raw.hasPrefix("@") ? String(raw.dropFirst()) : raw
+        var genericArgs: [TypeExpr] = []
+        if current.kind == .lt {
+            advance()
+            while current.kind != .gt && current.kind != .eof {
+                genericArgs.append(try parseType())
+                guard current.kind == .comma else { break }
+                advance()
+            }
+            try expect(.gt, "'>'")
+        }
         let args = current.kind == .lParen ? try parseArgList() : []
-        return AttributeDecl(name: attrName, args: args)
+        return AttributeDecl(name: attrName, genericArgs: genericArgs, args: args)
     }
 
     /// Parses `macro name(p1, p2) = expr` (Tier-0 declarative) OR `macro fun name(...) -> T { ... }` (Tier-1 pure VM).

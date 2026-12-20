@@ -1,11 +1,13 @@
 /// Attribute or attached/freestanding macro invocation (`@Observable`, `@Observable(.notifying)`,
-/// `@Clamped(min: 0, max: 100)`, `@dynamicMemberLookup`, `@resultBuilder`).
+/// `@Clamped<i64>(min: 0, max: 100)`, `@dynamicMemberLookup`, `@resultBuilder`).
 public struct AttributeDecl: Sendable, Equatable {
     public let name: String
+    public let genericArgs: [TypeExpr]
     public let args: [CallArg]
 
-    public init(name: String, args: [CallArg] = []) {
+    public init(name: String, genericArgs: [TypeExpr] = [], args: [CallArg] = []) {
         self.name = name
+        self.genericArgs = genericArgs
         self.args = args
     }
 }

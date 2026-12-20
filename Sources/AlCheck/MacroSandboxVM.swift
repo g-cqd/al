@@ -1,7 +1,9 @@
 public import AlParse
+import Synchronization
 
 /// Tier-1 Sandbox VM for deterministic, pure-`al` procedural macros (`effects pure, no_io`),
-/// backed by `IncrementalQueryEngine` memoization and `al expand` AST rendering.
+/// backed by thread-safe in-memory memoization (Salsa early-cutoff key on function + literal args)
+/// and `al expand` AST rendering.
 ///
 /// Safety guarantees:
 /// - Fuel-bounded (`maxSteps`, default 1_000_000) so a buggy macro can never hang LSP or `al check`.
@@ -40,7 +42,21 @@ public enum MacroSandboxVM {
         case divisionByZero
     }
 
-    /// Evaluates a pure procedural macro function (`macro fun ...`) inside a fuel-bounded sandbox VM.
+    private struct MemoState: Sendable {
+        var entries: [String: Value] = [:]
+        var hits: Int = 0
+        var misses: Int = 0
+    }
+
+    private static let memoCache = Mutex<MemoState>(MemoState())
+
+    /// Returns current `(hits, misses)` memoization counters for deterministic cache verification.
+    public static func cacheStats() -> (hits: Int, misses: Int) {
+        memoCache.withLock { ($0.hits, $0.misses) }
+    }
+
+    /// Evaluates a pure procedural macro function (`macro fun ...`) inside a fuel-bounded sandbox VM,
+    /// memoizing pure results by `(fn.name, fn.body, args, limits)` for sub-millisecond incremental reuse.
     public static func evaluate(
         function: FunctionDecl,
         args: [Value],
@@ -51,11 +67,26 @@ public enum MacroSandboxVM {
                 "macro '\(function.name)' expects \(function.params.count) args, got \(args.count)"
             )
         }
+        let cacheKey = "\(function.name)|\(function.body)|\(args)|\(limits.maxSteps)|\(limits.maxDepth)"
+        if let cached = memoCache.withLock({ state -> Value? in
+            if let hit = state.entries[cacheKey] {
+                state.hits += 1
+                return hit
+            }
+            return nil
+        }) {
+            return cached
+        }
         var env: [String: Value] = [:]
         for (p, v) in zip(function.params, args) { env[p.name] = v }
         var steps = 0
         let outcome = try evalBlock(function.body, env: &env, steps: &steps, depth: 0, limits: limits)
-        return outcome.value ?? .int(0)
+        let result = outcome.value ?? .int(0)
+        memoCache.withLock { state in
+            state.misses += 1
+            if state.entries.count < 4096 { state.entries[cacheKey] = result }
+        }
+        return result
     }
 
     /// Renders a macro-expanded `ModuleFile` into readable `al` source for `al expand <file.al>` inspection.

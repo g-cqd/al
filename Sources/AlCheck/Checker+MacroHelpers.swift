@@ -146,12 +146,17 @@ extension Checker {
             initArgs.append(CallArg(label: "wrappedValue", mode: .borrow, value: defVal))
         }
         initArgs.append(contentsOf: attr.args)
+        var genericArgs = attr.genericArgs
+        if genericArgs.isEmpty && !wrapperDecl.genericParams.isEmpty {
+            genericArgs = [f.type]
+        }
+        let wrapperType = TypeExpr.named(name: wrapperDecl.name, args: genericArgs)
         let backingField = FieldDecl(
             visibility: .private,
             isMutable: true,
             name: backingName,
-            type: .named(name: wrapperDecl.name, args: []),
-            defaultValue: .call(callee: .ident(wrapperDecl.name), genericArgs: [], args: initArgs)
+            type: wrapperType,
+            defaultValue: .call(callee: .ident(wrapperDecl.name), genericArgs: genericArgs, args: initArgs)
         )
         let selfBorrow = ParamDecl(externalLabel: nil, name: "self", mode: .borrow, type: selfTy, defaultValue: nil)
         var accessors: [FunctionDecl] = [
@@ -175,8 +180,15 @@ extension Checker {
             )
         }
         if let projGetter = wrapperDecl.methods.first(where: { $0.name == "__get_projectedValue" }),
-            let projType = projGetter.returnType
+            let rawProjType = projGetter.returnType
         {
+            var projType = rawProjType
+            if !wrapperDecl.genericParams.isEmpty && genericArgs.count == wrapperDecl.genericParams.count {
+                let subst = Dictionary(uniqueKeysWithValues: zip(wrapperDecl.genericParams.map(\.name), genericArgs))
+                if case .named(let pn, let pa) = rawProjType, pa.isEmpty, let rep = subst[pn] {
+                    projType = rep
+                }
+            }
             accessors.append(
                 FunctionDecl(
                     visibility: f.visibility,
