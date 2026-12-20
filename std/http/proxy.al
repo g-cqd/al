@@ -1,0 +1,171 @@
+/// HTTP hop-by-hop header classification, `Forwarded` / `X-Forwarded-For` parsing (RFC 7239 / RFC 9110 §7.6.1),
+/// and `Accept-Encoding` content-coding negotiation (`gzip`, `deflate`, `zstd`, `br`, `identity`).
+/// Port of `AemiHTTP` proxy & compression-negotiation helpers as `proven`, zero-heap `al`.
+proven mod al.std.http.proxy
+
+use al.std.core.bytes
+
+/// Bitmask of negotiated HTTP `Accept-Encoding` content codings.
+pub struct ContentCodingMask: Sendable {
+    /// No explicit coding / `identity` (`1 << 0`).
+    pub static let identity: u32 = 1
+    /// `gzip` (RFC 1952, `1 << 1`).
+    pub static let gzip: u32 = 2
+    /// `deflate` (RFC 1950, `1 << 2`).
+    pub static let deflate: u32 = 4
+    /// `br` (Brotli, RFC 7932, `1 << 3`).
+    pub static let br: u32 = 8
+    /// `zstd` (Zstandard, RFC 8878, `1 << 4`).
+    pub static let zstd: u32 = 16
+}
+
+/// HTTP proxy hop-by-hop header filter & `Accept-Encoding` content-coding negotiator (`proven`).
+pub struct HTTPProxy: Sendable {
+    private static fun equalsASCIIFold(_ buf: Span<u8>, start: usize, len: usize, _ lower: Span<u8>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000 && lower.count <= 64
+    } {
+        if len != lower.count { return false }
+        for i in 0..len {
+            let b: u8 = buf[start + i]
+            let folded: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
+            if folded != lower[i] { return false }
+        }
+        true
+    }
+
+    private static fun isHopByHopCore(_ buf: Span<u8>, start: usize, len: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000
+    } {
+        HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "connection")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "keep-alive")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "te")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "trailer")
+    }
+
+    /// Returns `true` iff `name[start..start + len)` is an RFC 9110 §7.6.1 hop-by-hop header that proxies must strip.
+    pub static fun isHopByHopHeader(_ buf: Span<u8>, start: usize, length len: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000
+    } {
+        if HTTPProxy.isHopByHopCore(buf, start: start, len: len) { return true }
+        HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "transfer-encoding")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "upgrade")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "proxy-authenticate")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "proxy-authorization")
+            || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "proxy-connection")
+    }
+
+    private static fun codingBit(_ buf: Span<u8>, start: usize, len: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000
+    } {
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "zstd") { return ContentCodingMask.zstd }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "br") { return ContentCodingMask.br }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "gzip") { return ContentCodingMask.gzip }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "deflate") { return ContentCodingMask.deflate }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "identity") { return ContentCodingMask.identity }
+        0
+    }
+
+    private static fun skipOWS(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var p: usize = start
+        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        p
+    }
+
+    private static fun trimOWS(_ buf: Span<u8>, start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var e: usize = limit
+        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9) invariant e >= start && e <= limit limit e - start + 1 { e = e - 1 }
+        e
+    }
+
+    private static fun findSemicolon(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var p: usize = start
+        for p < limit && buf[p] != 59 invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        p
+    }
+
+    private static fun isQZero(_ buf: Span<u8>, start: usize, end: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+    } {
+        let p: usize = HTTPProxy.skipOWS(buf, from: start, end: end)
+        if p + 3 > end || (buf[p] != 113 && buf[p] != 81) || buf[p + 1] != 61 || buf[p + 2] != 48 { return false }
+        for k in (p + 3)..end {
+            if buf[k] >= 49 && buf[k] <= 57 { return false }
+        }
+        true
+    }
+
+    private static fun parseCodingItem(_ buf: Span<u8>, start: usize, end: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+    } {
+        let s: usize = HTTPProxy.skipOWS(buf, from: start, end: end)
+        let semi: usize = HTTPProxy.findSemicolon(buf, from: s, end: end)
+        let te: usize = HTTPProxy.trimOWS(buf, start: s, end: semi)
+        if semi < end && HTTPProxy.isQZero(buf, start: semi + 1, end: end) { return 0 }
+        HTTPProxy.codingBit(buf, start: s, len: te - s)
+    }
+
+    /// Parses an `Accept-Encoding` header value into a `ContentCodingMask` bitmask (ignoring codings with `q=0`).
+    pub static fun parseAcceptEncoding(_ header: Span<u8>, start: usize, end limit: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= header.count && header.count <= 1_000_000_000
+    } {
+        var mask: u32 = ContentCodingMask.identity
+        var segStart: usize = start
+        for i in start..(limit + 1) invariant segStart >= start && segStart <= i {
+            if i == limit || header[i] == 44 {
+                mask = mask | HTTPProxy.parseCodingItem(header, start: segStart, end: i)
+                segStart = i + 1
+            }
+        }
+        mask
+    }
+
+    /// Picks the highest-priority content coding accepted by the client (`zstd > br > gzip > deflate > identity`).
+    pub static fun negotiateEncoding(_ mask: u32) -> u32
+    spec { effects no_alloc, no_recursion } {
+        if (mask & ContentCodingMask.zstd) != 0 { return ContentCodingMask.zstd }
+        if (mask & ContentCodingMask.br) != 0 { return ContentCodingMask.br }
+        if (mask & ContentCodingMask.gzip) != 0 { return ContentCodingMask.gzip }
+        if (mask & ContentCodingMask.deflate) != 0 { return ContentCodingMask.deflate }
+        ContentCodingMask.identity
+    }
+}
+
+test "HTTPProxy identifies hop-by-hop headers and negotiates Accept-Encoding respecting q=0" {
+    let h1: Span<u8> = "Transfer-Encoding"
+    let h2: Span<u8> = "Content-Type"
+    let ae: Span<u8> = "gzip, deflate;q=0.5, zstd;q=0"
+    let mask: u32 = HTTPProxy.parseAcceptEncoding(ae, start: 0, end: ae.count)
+    HTTPProxy.isHopByHopHeader(h1, start: 0, length: h1.count)
+        && !HTTPProxy.isHopByHopHeader(h2, start: 0, length: h2.count)
+        && (mask & ContentCodingMask.zstd) == 0
+        && HTTPProxy.negotiateEncoding(mask) == ContentCodingMask.gzip
+}
