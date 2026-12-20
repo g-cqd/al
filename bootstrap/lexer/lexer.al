@@ -74,7 +74,7 @@ spec {
     i
 }
 
-/// Scans a `\.field` / `\Type.field` keypath or `@tag` directive if present (`0` otherwise).
+/// Scans a `\.field` / `\Type.field` keypath, `@tag` directive, or `$prop` projected-value identifier (`0` otherwise).
 pub fun scanKeypathOrTag(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) -> usize
 spec {
     effects no_alloc, no_recursion
@@ -92,6 +92,10 @@ spec {
     }
     if b == 0x40 && isIdentifierStart(next) {
         meta[0] = 32
+        return scanTagEnd(src, from: start)
+    }
+    if b == 0x24 && isIdentifierStart(next) {
+        meta[0] = 25
         return scanTagEnd(src, from: start)
     }
     0

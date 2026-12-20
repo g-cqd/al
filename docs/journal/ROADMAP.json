@@ -91,6 +91,16 @@
       "exit_criteria": "All Wave 1-5 & Phase 4-6 suites green, Wheeler DDC Stage-0->1->2 fixed-point green, LSP/VS Code highlighting synced, scripts/gate.sh all green.",
       "entries": ["J-015"],
       "studies": ["S-01", "S-02", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P5",
+      "name": "Phase 5 — 100% Self-Host Verify Parity, Security Hardening, Perf/Memory Optimization, Repo-Wide Style & Ergonomics",
+      "window": "2026-12-21",
+      "status": "shipped",
+      "objective": "Close Stage-1 al_pure verify to 252/252 (100%) across std/, harden MacroSandboxVM/@url/isTrustedStdlib/macro recursion, add ModuleLoader stat-keyed parse cache & AlDoc dependency waves, ship ConstantTime.wipe & releaseZeroized() on RegionSlab/Array/String, format all 385 .al files multiline via al format -i, and ship native $prop lexing + readable al expand.",
+      "exit_criteria": "Stage-1 al_pure check & verify 252/252 (100%), Wheeler DDC fixed-point green, al format --check & al lint 0 violations across std/ & bootstrap/, MacrosAndDynamicAPIsWave4Tests 10/10, PerfAndCacheSlice9BTests 2/2, scripts/gate.sh all green.",
+      "entries": ["J-016"],
+      "studies": ["S-01", "S-02", "S-08", "S-10", "S-21"]
     }
   ]
 }

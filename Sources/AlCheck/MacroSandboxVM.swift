@@ -134,25 +134,6 @@ public enum MacroSandboxVM {
         return result
     }
 
-    /// Renders a macro-expanded `ModuleFile` into readable `al` source for `al expand <file.al>` inspection.
-    public static func renderExpandedSummary(_ module: ModuleFile) -> String {
-        var lines: [String] = ["// al expand — \(module.name.joined(separator: "."))"]
-        for decl in module.declarations {
-            switch decl {
-                case .structDecl(let s):
-                    let fields = s.fields.map { "\($0.isMutable ? "var" : "let") \($0.name): \($0.type)" }
-                        .joined(separator: "; ")
-                    let methods = s.methods.map(\.name).joined(separator: ", ")
-                    lines.append("struct \(s.name) { \(fields) } // methods: [\(methods)]")
-                case .function(let fn):
-                    lines.append("fun \(fn.name)(\(fn.params.map(\.name).joined(separator: ", ")))")
-                default:
-                    break
-            }
-        }
-        return lines.joined(separator: "\n") + "\n"
-    }
-
     private struct BlockOutcome {
         let returned: Bool
         let value: Value?

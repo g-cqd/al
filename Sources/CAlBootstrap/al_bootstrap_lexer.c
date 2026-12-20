@@ -737,6 +737,10 @@ AL_INTERNAL size_t scanKeypathOrTag(al_span_u8 src, size_t start, al_span_u8 met
         meta.ptr[0] = 32;
         return scanTagEnd(src, start);
     }
+    if ((b == 36) && isIdentifierStart(next)) {
+        meta.ptr[0] = 25;
+        return scanTagEnd(src, start);
+    }
     return 0;
 }
 

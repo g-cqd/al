@@ -156,7 +156,8 @@ extension Checker {
             isMutable: true,
             name: backingName,
             type: wrapperType,
-            defaultValue: .call(callee: .ident(wrapperDecl.name), genericArgs: genericArgs, args: initArgs)
+            defaultValue: .call(callee: .ident(wrapperDecl.name), genericArgs: genericArgs, args: initArgs),
+            attributes: [AttributeDecl(name: "ObservationIgnored")]
         )
         let selfBorrow = ParamDecl(externalLabel: nil, name: "self", mode: .borrow, type: selfTy, defaultValue: nil)
         var accessors: [FunctionDecl] = [

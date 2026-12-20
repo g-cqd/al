@@ -484,4 +484,59 @@ struct MacrosAndDynamicAPIsWave4Tests {
         let leakChecked = Checker.check(resolved)
         #expect(!leakChecked.isValid, "KeyPath subscript must not bypass cross-module private field visibility")
     }
+
+    @Test("10. Slice 9E Convenience: native `h.$score` projected-value syntax & full readable `al expand` output")
+    func nativeDollarProjectedValueAndPrettyExpand() throws {
+        let src = """
+            safe mod test.w4_p9e
+
+            @propertyWrapper
+            pub struct Boxed<T> {
+                private var stored: T
+
+                pub init(wrappedValue: T) {
+                    Boxed<T>(stored: wrappedValue)
+                }
+
+                pub var wrappedValue: T {
+                    get { self.stored }
+                    set { self.stored = newValue }
+                }
+
+                pub var projectedValue: T {
+                    get { self.stored }
+                }
+            }
+
+            @Observable
+            pub struct Counter {
+                pub var count: i64 = 0
+                @Boxed<i64>
+                pub var score: i64 = 10
+            }
+
+            macro fun ctAnswer(_ n: i64) -> i64 { n *% 2 }
+
+            pub fun main() -> i32 {
+                var c = Counter()
+                c.count = 1
+                c.score = @ctAnswer(21)
+                let viaDollar: i64 = c.$score
+                if viaDollar == 42 && c.obs_revision > 0 { 0 } else { 1 }
+            }
+            """
+        let parsed = try Parser.parse(src)
+        var diags: [CheckDiagnostic] = []
+        let expanded = Checker.expandMacros(in: parsed, diagnostics: &diags)
+        #expect(diags.isEmpty, "expand diags: \(diags)")
+        let pretty = MacroSandboxVM.renderExpandedSummary(expanded)
+        #expect(pretty.contains("pub struct Counter"))
+        #expect(pretty.contains("private var _score: Boxed<i64>"))
+        #expect(pretty.contains("fun __get_projected_score"))
+        #expect(pretty.contains("42"), "expected @ctAnswer(21) expanded to 42 in readable output:\n\(pretty)")
+
+        let checked = Checker.check(parsed)
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+    }
 }
