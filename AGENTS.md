@@ -31,3 +31,18 @@ The `al` documentation website (`docs-site/`) automatically constructs `/journal
   python3 scripts/verify_journal.py
   (cd docs-site && swift run Site check && swift run Site build -o ../_site)
   ```
+
+## 4. Porting the Aemi Family into `std`
+Scope: `AemiHTTP` -> `std/http`, `AemiJSON` -> `std/text/json*`, `AemiProtobuf` -> `std/serialization/protobuf*`, `AemiSerialization` -> `std/serialization`, `Aemi` -> the matching `std` modules. Sources live in `$AEMI_FAMILY_ROOT` (`~/Developer/family`).
+
+1. **Latest first.** Read the newest `main` of the family package, repinned (`swift-ci family repin --cache-path "$AEMI_SPM_CACHE"`). Never port from a stale pin or the stale `al-http` repo.
+2. **Bring the proofs, invariants and internals.** Port the algorithm and its Lean/TLA+ model together: each ported function gets the equivalent `spec`/`invariant`, and cites the upstream theorem (`Proofs/...`) in its doc comment. Keep the upstream shape (tape slots, state machine rounds) so the two stay line-comparable.
+3. **A bug found in either side is fixed in both.** Fix the original (Swift, in `family/<Repo>`, via `swift package edit` first, then tag and repin) and the `al` port in the same change set, each with a red-first regression test and a `spec` when it is a `∀`-input property.
+4. **Benchmark the two against each other.** Same inputs, same harness, release builds, A/B interleaved, N and spread reported, p50/p99/p99.9/max, server CPU and RSS beside throughput, `vm.loadavg` recorded. Compare tails only when load is below the core count; otherwise report "inconclusive".
+5. **Promotion to `std`.** A module is added to `std` only when `al verify` is clean (no `failed`), `al test` passes, `al lint` and `al doc --check` pass, `selfhost_verify.sh` passes, and a differential test against the upstream implementation exists.
+6. **No new FFI surface in `std` without need.** `native fun` is for libc/SQLite-style system calls only; port algorithms, do not bind the Swift libraries.
+
+## 5. Real-Guest (VM) Runs
+Tooling is `vmr guest` (`family/VMRunner`, built with `swift build --product vmr`); run from inside that package with `--directory /tmp/<name>` (never `~/Library`).
+- Cap each guest at 2 CPUs / 2 GiB with `--max-seconds`, boot signed Alpine netboot images (`vmr guest fetch alpine-netboot`), and stop guests + switch + delete `/tmp/vmr-*` scratch dirs when done.
+- Bind any temporary host file server to the NAT bridge IP only and verify SHA-256 in the guest. Report only observed guest command output.

@@ -4,7 +4,7 @@ use al.std.core.endian
 use al.std.http.h2.hpack
 use al.std.http.h2.hpack_codec
 
-private fun putHex(mut out: Span<u8>, at pos: usize, _ src: Span<u8>, start: usize, length: usize) -> usize {
+private fun putHex(out: inout Span<u8>, at pos: usize, _ src: Span<u8>, start: usize, length: usize) -> usize {
     let digits: Span<u8> = "0123456789abcdef"
     var o: usize = pos
     for i in 0..length {
@@ -17,7 +17,7 @@ private fun putHex(mut out: Span<u8>, at pos: usize, _ src: Span<u8>, start: usi
 
 /// Decodes a connection's header blocks (`[u32 LE length][bytes]`...) with ONE shared dynamic table.
 /// Output lines: `H name_hex value_hex n|-` per field then `.` per block, or `E` (decoding stops at the first error).
-pub fun al_hpack_decode(_ data: Span<u8>, length n: usize, tableSize: u32, mut out: Span<u8>) -> usize {
+pub fun al_hpack_decode(_ data: Span<u8>, length n: usize, tableSize: u32, out: inout Span<u8>) -> usize {
     var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 128, maximumBytes: tableSize)
     var dynSizes = Span<u32>(capacity: 128)
     var dynMeta = Span<u32>(capacity: 512)
@@ -31,29 +31,35 @@ pub fun al_hpack_decode(_ data: Span<u8>, length n: usize, tableSize: u32, mut o
         if pos + 4 > n { break }
         let blockLength: usize = Endian.loadLE32(data, at: pos) as usize
         pos = pos + 4
-        if pos + blockLength > n || blockLength > 65_536 { o = Bytes.put(mut out, at: o, "E\n"); break }
+        if pos + blockLength > n || blockLength > 65_536 {
+            o = Bytes.put(inout out, at: o, "E\n")
+            break
+        }
         let block: Span<u8> = data[pos..(pos + blockLength)]
         let lim: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: blockLength, protocolMaxTableSize: tableSize, maxHeaderListSize: 1_000_000, dynByteCursorIn: cursor)
-        let r: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(block, lim, mut dynTable, mut dynSizes, mut dynMeta, mut dynBytes, mut meta, mut arena)
+        let r: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(block, lim, inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout meta, inout arena)
         pos = pos + blockLength
-        if !r.ok { o = Bytes.put(mut out, at: o, "E\n"); break }
+        if !r.ok {
+            o = Bytes.put(inout out, at: o, "E\n")
+            break
+        }
         cursor = r.dynByteCursor
         for h in 0..r.headerCount {
             let b: usize = h * 5
-            o = Bytes.put(mut out, at: o, "H ")
-            o = putHex(mut out, at: o, arena, start: meta[b] as usize, length: meta[b + 1] as usize)
-            o = Bytes.put(mut out, at: o, " ")
-            o = putHex(mut out, at: o, arena, start: meta[b + 2] as usize, length: meta[b + 3] as usize)
-            o = Bytes.put(mut out, at: o, meta[b + 4] == 1 ? " n\n" : " -\n")
+            o = Bytes.put(inout out, at: o, "H ")
+            o = putHex(inout out, at: o, arena, start: meta[b] as usize, length: meta[b + 1] as usize)
+            o = Bytes.put(inout out, at: o, " ")
+            o = putHex(inout out, at: o, arena, start: meta[b + 2] as usize, length: meta[b + 3] as usize)
+            o = Bytes.put(inout out, at: o, meta[b + 4] == 1 ? " n\n" : " -\n")
         }
-        o = Bytes.put(mut out, at: o, ".\n")
+        o = Bytes.put(inout out, at: o, ".\n")
     }
     o
 }
 
 /// Encodes `[u16 LE nameLen][name][u16 LE valueLen][value]`... as one HPACK block: field i uses literal mode i%3
 /// (incremental, without, never) and Huffman for odd i, raw for even i. Returns the block length (0 on failure).
-pub fun al_hpack_encode(_ data: Span<u8>, length n: usize, mut out: Span<u8>) -> usize {
+pub fun al_hpack_encode(_ data: Span<u8>, length n: usize, out: inout Span<u8>) -> usize {
     var pos: usize = 0
     var o: usize = 0
     var i: u8 = 0
@@ -66,7 +72,7 @@ pub fun al_hpack_encode(_ data: Span<u8>, length n: usize, mut out: Span<u8>) ->
         let valueStart: usize = nameStart + nameLength + 2
         if valueStart + valueLength > n { return 0 }
         if o + 2 * (nameLength + valueLength) + 64 > out.count { return 0 }
-        let w: usize = HPACKEncoder.encodeLiteralNewName(mut out, at: o, mode: i % 3, name: data[nameStart..(nameStart + nameLength)], value: data[valueStart..(valueStart + valueLength)], useHuffman: (i & 1) == 1)
+        let w: usize = HPACKEncoder.encodeLiteralNewName(inout out, at: o, mode: i % 3, name: data[nameStart..(nameStart + nameLength)], value: data[valueStart..(valueStart + valueLength)], useHuffman: (i & 1) == 1)
         if w == 0 { return 0 }
         o = o + w
         pos = valueStart + valueLength
@@ -86,7 +92,7 @@ pub fun al_hpack_bench(_ data: Span<u8>, length n: usize, iters: usize) -> u64 {
     for _ in 0..iters {
         var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 128, maximumBytes: 4096)
         let lim: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: n, protocolMaxTableSize: 4096, maxHeaderListSize: 1_000_000, dynByteCursorIn: 0)
-        let r: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(data, lim, mut dynTable, mut dynSizes, mut dynMeta, mut dynBytes, mut meta, mut arena)
+        let r: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(data, lim, inout dynTable, inout dynSizes, inout dynMeta, inout dynBytes, inout meta, inout arena)
         sum = sum +% (r.headerCount as u64)
     }
     sum
