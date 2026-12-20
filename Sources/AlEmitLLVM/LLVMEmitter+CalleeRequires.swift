@@ -64,7 +64,8 @@ extension LLVMEmitter {
             let okLbl = ir.freshLabel("req_ok")
             let failLbl = ir.freshLabel("req_trap")
             ir.runtime.needsTrap = true
-            ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(failLbl)")
+            ir.runtime.needsUnlikelyBranchWeights = true
+            ir.emitTerminator("br i1 \(cond), label %\(okLbl), label %\(failLbl), !prof !9")
             ir.label(failLbl)
             ir.emit("call void @llvm.trap()")
             ir.emitTerminator("unreachable")

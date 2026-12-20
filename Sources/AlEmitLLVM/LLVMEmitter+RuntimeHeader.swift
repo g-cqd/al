@@ -118,11 +118,13 @@ extension LLVMEmitter {
     ) -> String {
         var out = ""
         if reqs.needsHeapAlloc || reqs.needsRealloc {
-            out += "declare ptr @calloc(i64, i64)\ndeclare void @free(ptr)\n\n"
+            out +=
+                "declare noalias ptr @calloc(i64 noundef, i64 noundef) nounwind\ndeclare void @free(ptr nocapture) nounwind\n\n"
         }
-        if reqs.needsRealloc { out += "declare ptr @realloc(ptr, i64)\n\n" }
+        if reqs.needsRealloc { out += "declare ptr @realloc(ptr nocapture, i64 noundef) nounwind\n\n" }
         if reqs.needsMmap {
-            out += "declare ptr @mmap(ptr, i64, i32, i32, i32, i64)\ndeclare i32 @munmap(ptr, i64)\n\n"
+            out +=
+                "declare ptr @mmap(ptr, i64 noundef, i32 noundef, i32 noundef, i32 noundef, i64 noundef) nounwind\ndeclare i32 @munmap(ptr, i64 noundef) nounwind\n\n"
         }
         if reqs.needsTimingSafe {
             out +=

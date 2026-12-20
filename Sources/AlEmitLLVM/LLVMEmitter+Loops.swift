@@ -58,9 +58,10 @@ extension LLVMEmitter {
             let negative = ir.fresh("bound_neg")
             let okLbl = ir.freshLabel("bound_ok")
             let failLbl = ir.freshLabel("bound_trap")
-            ir.emit("\(negative) = icmp slt i\(bitWidth(ty)) \(val), 0")
+            ir.emit("\(negative) = icmp sge i\(bitWidth(ty)) \(val), 0")
             ir.runtime.needsTrap = true
-            ir.emitTerminator("br i1 \(negative), label %\(failLbl), label %\(okLbl)")
+            ir.runtime.needsUnlikelyBranchWeights = true
+            ir.emitTerminator("br i1 \(negative), label %\(okLbl), label %\(failLbl), !prof !9")
             ir.label(failLbl)
             ir.emit("call void @llvm.trap()")
             ir.emitTerminator("unreachable")
