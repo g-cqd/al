@@ -10,16 +10,24 @@ pub struct Expect: Sendable {
     /// @param tolerance Non-negative maximum absolute difference.
     /// @returns `true` when within tolerance and neither operand is NaN.
     pub static fun nearF64(_ actual: f64, _ expected: f64, tolerance: f64) -> bool {
-        if tolerance < 0.0 { return false }
-        if actual != actual || expected != expected { return false }
+        if tolerance < 0.0 {
+            return false
+        }
+        if actual != actual || expected != expected {
+            return false
+        }
         let diff: f64 = actual >= expected ? (actual - expected) : (expected - actual)
         diff <= tolerance
     }
 
     /// Returns `true` iff `actual` and `expected` are both non-NaN and `|actual - expected| <= tolerance`.
     pub static fun nearF32(_ actual: f32, _ expected: f32, tolerance: f32) -> bool {
-        if tolerance < 0.0 { return false }
-        if actual != actual || expected != expected { return false }
+        if tolerance < 0.0 {
+            return false
+        }
+        if actual != actual || expected != expected {
+            return false
+        }
         let diff: f32 = actual >= expected ? (actual - expected) : (expected - actual)
         diff <= tolerance
     }
@@ -28,17 +36,21 @@ pub struct Expect: Sendable {
     pub static fun inRangeI64(_ value: i64, from lo: i64, to hi: i64) -> bool
     spec {
         requires lo <= hi
-        ensures  result == (value >= lo && value <= hi)
+        ensures result == (value >= lo && value <= hi)
     } {
         value >= lo && value <= hi
     }
 
     /// Returns `true` iff `left` and `right` have identical lengths and identical bytes at every index.
     pub static fun equalBytes(_ left: Span<u8>, _ right: Span<u8>) -> bool {
-        if left.count != right.count { return false }
+        if left.count != right.count {
+            return false
+        }
         var idx: usize = 0
         while idx < left.count limit 65536 {
-            if left[idx] != right[idx] { return false }
+            if left[idx] != right[idx] {
+                return false
+            }
             idx = idx + 1
         }
         true
@@ -46,10 +58,14 @@ pub struct Expect: Sendable {
 
     /// Returns `true` iff `data` starts with all bytes of `prefix`.
     pub static fun hasPrefix(_ data: Span<u8>, _ prefix: Span<u8>) -> bool {
-        if prefix.count > data.count { return false }
+        if prefix.count > data.count {
+            return false
+        }
         var idx: usize = 0
         while idx < prefix.count limit 65536 {
-            if data[idx] != prefix[idx] { return false }
+            if data[idx] != prefix[idx] {
+                return false
+            }
             idx = idx + 1
         }
         true
@@ -59,7 +75,9 @@ pub struct Expect: Sendable {
     pub static fun containsByte(_ data: Span<u8>, _ needle: u8) -> bool {
         var idx: usize = 0
         while idx < data.count limit 65536 {
-            if data[idx] == needle { return true }
+            if data[idx] == needle {
+                return true
+            }
             idx = idx + 1
         }
         false

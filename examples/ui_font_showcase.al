@@ -40,8 +40,12 @@ private fun fontTab(_ title: Str, index: i32, activeFont: inout i32, fontChanged
 }
 
 private fun activeFontTitle(_ activeFont: i32) -> Str {
-    if activeFont == 1 { return "SF PRO ROUNDED — 1:1 RETINA R8 + GPOS KERNING" }
-    if activeFont == 2 { return "INTER VARIABLE — 1:1 RETINA R8 + GPOS KERNING" }
+    if activeFont == 1 {
+        return "SF PRO ROUNDED — 1:1 RETINA R8 + GPOS KERNING"
+    }
+    if activeFont == 2 {
+        return "INTER VARIABLE — 1:1 RETINA R8 + GPOS KERNING"
+    }
     "SF PRO (SFNS.TTF) — 1:1 RETINA R8 + GPOS KERNING"
 }
 
@@ -96,9 +100,15 @@ private fun bindSelectedAtlas(
     _ inter: FontAtlas,
     bScale: f32
 ) {
-    if activeFont == 1 { scene.setFontAtlas(sfR, backingScale: bScale) }
-    else if activeFont == 2 { scene.setFontAtlas(inter, backingScale: bScale) }
-    else { scene.setFontAtlas(sf, backingScale: bScale) }
+    if activeFont == 1 {
+        scene.setFontAtlas(sfR, backingScale: bScale)
+    }
+    else if activeFont == 2 {
+        scene.setFontAtlas(inter, backingScale: bScale)
+    }
+    else {
+        scene.setFontAtlas(sf, backingScale: bScale)
+    }
 }
 
 private fun syncSelectedAtlas(
@@ -108,9 +118,15 @@ private fun syncSelectedAtlas(
     _ sfR: FontAtlas,
     _ inter: FontAtlas
 ) {
-    if activeFont == 1 { window.syncFontAtlas(sfR) }
-    else if activeFont == 2 { window.syncFontAtlas(inter) }
-    else { window.syncFontAtlas(sf) }
+    if activeFont == 1 {
+        window.syncFontAtlas(sfR)
+    }
+    else if activeFont == 2 {
+        window.syncFontAtlas(inter)
+    }
+    else {
+        window.syncFontAtlas(sf)
+    }
 }
 
 private fun drawShowcase(
@@ -151,8 +167,12 @@ private fun handleShowcaseEvent(
     pressedID: inout u32,
     triggeredID: inout u32
 ) -> bool {
-    if event.kind == EventKind.windowClosed { return false }
-    if event.kind == EventKind.keyDown && event.keyCode == 53 { return false }
+    if event.kind == EventKind.windowClosed {
+        return false
+    }
+    if event.kind == EventKind.keyDown && event.keyCode == 53 {
+        return false
+    }
     if event.kind == EventKind.pointerMoved {
         hoveredID = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
     } else if event.kind == EventKind.pointerDown {
@@ -160,7 +180,9 @@ private fun handleShowcaseEvent(
         hoveredID = pressedID
     } else if event.kind == EventKind.pointerUp {
         let upHit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
-        if pressedID != 0 && upHit == pressedID { triggeredID = pressedID }
+        if pressedID != 0 && upHit == pressedID {
+            triggeredID = pressedID
+        }
         pressedID = 0
         hoveredID = upHit
     }
@@ -179,22 +201,30 @@ spec { effects io<window> } {
         scene.release()
         window.close()
     }
-    if !window.isValid() { return 1 }
+    if !window.isValid() {
+        return 1
+    }
 
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
     let sfAtlas: FontAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
-    defer { sfAtlas.release() }
+    defer {
+        sfAtlas.release()
+    }
 
     let sfRData: FontData = do { try FontCatalog.load(.rounded) } catch _ { return 1 }
     let sfRFace: FontFace = do { try FontFace.parse(consume sfRData) } catch _ { return 1 }
     let sfRounded: FontAtlas = FontAtlas(consume sfRFace, width: 1024, height: 1024)
-    defer { sfRounded.release() }
+    defer {
+        sfRounded.release()
+    }
 
     let interData: FontData = do { try FontCatalog.load(.inter) } catch _ { return 1 }
     let interFace: FontFace = do { try FontFace.parse(consume interData) } catch _ { return 1 }
     let interAtlas: FontAtlas = FontAtlas(consume interFace, width: 1024, height: 1024)
-    defer { interAtlas.release() }
+    defer {
+        interAtlas.release()
+    }
 
     var activeFont: i32 = 0
     var fontChanged: bool = false
@@ -212,12 +242,16 @@ spec { effects io<window> } {
             )
         }
         for _ in 0..32 {
-            if event.kind == EventKind.none { break }
+            if event.kind == EventKind.none {
+                break
+            }
             needsDraw = true
             running = handleShowcaseEvent(
                 event: event, scene: scene, inout hoveredID, inout pressedID, inout triggeredID
             )
-            if !running { break }
+            if !running {
+                break
+            }
             event = window.pollEvent()
         }
         if needsDraw {

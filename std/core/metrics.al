@@ -14,7 +14,9 @@ pub struct LatencyHistogram: Sendable {
         effects no_alloc, no_recursion
         requires buckets.count >= 64 && summary.count >= 4
     } {
-        for i in 0..64 { buckets[i] = 0 }
+        for i in 0..64 {
+            buckets[i] = 0
+        }
         summary[0] = 0
         summary[1] = 0
         summary[2] = 0xFFFF_FFFF_FFFF_FFFF
@@ -27,13 +29,19 @@ pub struct LatencyHistogram: Sendable {
         effects no_alloc, no_recursion
         ensures result < 64
     } {
-        if value == 0 { return 0 }
+        if value == 0 {
+            return 0
+        }
         var v: u64 = value
         var b: usize = 0
         for _ in 0..63 invariant b <= 62 {
-            if v <= 1 { break }
+            if v <= 1 {
+                break
+            }
             v = v >> 1
-            if b < 62 { b = b + 1 }
+            if b < 62 {
+                b = b + 1
+            }
         }
         b <= 62 ? (b + 1) : 63
     }
@@ -44,8 +52,12 @@ pub struct LatencyHistogram: Sendable {
         effects no_alloc, no_recursion
         requires index < 64
     } {
-        if index == 0 { return 0 }
-        if index >= 63 { return 0xFFFF_FFFF_FFFF_FFFF }
+        if index == 0 {
+            return 0
+        }
+        if index >= 63 {
+            return 0xFFFF_FFFF_FFFF_FFFF
+        }
         (1 << (index as u64)) - 1
     }
 
@@ -56,12 +68,24 @@ pub struct LatencyHistogram: Sendable {
         requires buckets.count >= 64 && summary.count >= 4
     } {
         let idx: usize = LatencyHistogram.bucketIndex(sample)
-        if idx >= 64 { return }
-        if buckets[idx] < 0xFFFF_FFFF_FFFF_FFFF { buckets[idx] = buckets[idx] + 1 }
-        if summary[0] < 0xFFFF_FFFF_FFFF_FFFF { summary[0] = summary[0] + 1 }
-        if sample <= 0xFFFF_FFFF_FFFF_FFFF - summary[1] { summary[1] = summary[1] + sample }
-        if sample < summary[2] { summary[2] = sample }
-        if sample > summary[3] { summary[3] = sample }
+        if idx >= 64 {
+            return
+        }
+        if buckets[idx] < 0xFFFF_FFFF_FFFF_FFFF {
+            buckets[idx] = buckets[idx] + 1
+        }
+        if summary[0] < 0xFFFF_FFFF_FFFF_FFFF {
+            summary[0] = summary[0] + 1
+        }
+        if sample <= 0xFFFF_FFFF_FFFF_FFFF - summary[1] {
+            summary[1] = summary[1] + sample
+        }
+        if sample < summary[2] {
+            summary[2] = sample
+        }
+        if sample > summary[3] {
+            summary[3] = sample
+        }
     }
 
     /// Computes the bucket upper bound for percentile `basisPoints` (`0..10_000`, e.g. `9500` = p95, `9900` = p99, `9990` = p99.9).
@@ -71,12 +95,16 @@ pub struct LatencyHistogram: Sendable {
         requires buckets.count >= 64 && summary.count >= 4 && basisPoints <= 10_000
     } {
         let total: u64 = summary[0]
-        if total == 0 { return 0 }
+        if total == 0 {
+            return 0
+        }
         let target: u64 = total <= 1_000_000_000_000 ? ((total * basisPoints + 9_999) / 10_000) : total
         var seen: u64 = 0
         for i in 0..64 {
             let c: u64 = buckets[i]
-            if c <= 0xFFFF_FFFF_FFFF_FFFF - seen { seen = seen + c } else { seen = 0xFFFF_FFFF_FFFF_FFFF }
+            if c <= 0xFFFF_FFFF_FFFF_FFFF - seen { seen = seen + c } else {
+                seen = 0xFFFF_FFFF_FFFF_FFFF
+            }
             if seen >= target {
                 let ub: u64 = LatencyHistogram.bucketUpperBound(i)
                 return ub > summary[3] ? summary[3] : ub

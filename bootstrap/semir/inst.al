@@ -197,10 +197,10 @@ pub struct SemInstBuf {
     spec {
         effects no_alloc, no_recursion
         requires qualifiers <= 15
-        ensures  ((result >> 56) & 0xFF) == (op as u64)
-        ensures  ((result >> 48) & 0xFF) == (qualifiers as u64)
-        ensures  ((result >> 32) & 0xFFFF) == (flags as u64)
-        ensures  (result & 0xFFFF_FFFF) == (typeID as u64)
+        ensures ((result >> 56) & 0xFF) == (op as u64)
+        ensures ((result >> 48) & 0xFF) == (qualifiers as u64)
+        ensures ((result >> 32) & 0xFFFF) == (flags as u64)
+        ensures (result & 0xFFFF_FFFF) == (typeID as u64)
     } {
         let o: u64 = (op as u64) << 56
         let q: u64 = (qualifiers as u64) << 48
@@ -294,7 +294,9 @@ pub struct SemInstBuf {
     } {
         let idx: usize = countOut[0] as usize
         let cap: usize = words.count >> 1
-        if idx >= cap { return 0xFFFF_FFFF }
+        if idx >= cap {
+            return 0xFFFF_FFFF
+        }
         let base: usize = idx << 1
         words[base] = SemInstBuf.packWord0(op: op, qualifiers: qualifiers, flags: flags, typeID: typeID)
         words[base + 1] = SemInstBuf.packWord1(arg0: arg0, arg1: arg1)
@@ -310,7 +312,9 @@ pub struct SemInstBuf {
     } {
         let idx: usize = id as usize
         let cap: usize = words.count >> 1
-        if idx >= cap { return 0 }
+        if idx >= cap {
+            return 0
+        }
         words[idx << 1]
     }
 
@@ -322,7 +326,9 @@ pub struct SemInstBuf {
     } {
         let idx: usize = id as usize
         let cap: usize = words.count >> 1
-        if idx >= cap { return 0 }
+        if idx >= cap {
+            return 0
+        }
         words[(idx << 1) + 1]
     }
 
@@ -335,7 +341,9 @@ pub struct SemInstBuf {
     } {
         let idx: usize = id as usize
         let cap: usize = words.count >> 1
-        if idx >= cap { return false }
+        if idx >= cap {
+            return false
+        }
         let base: usize = idx << 1
         let w0: u64 = words[base]
         words[base] = w0 | ((addFlags as u64) << 32)
@@ -358,7 +366,9 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires instCount.count >= 1
     } {
-        if blockID >= blocks.count { return false }
+        if blockID >= blocks.count {
+            return false
+        }
         blocks[blockID] = SemInstBuf.packBlock(startInst: instCount[0], instCount: 0)
         true
     }
@@ -369,7 +379,9 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires instCount.count >= 1
     } {
-        if blockID >= blocks.count { return false }
+        if blockID >= blocks.count {
+            return false
+        }
         let startInst: u32 = SemInstBuf.unpackArg0(blocks[blockID])
         let cur: u32 = instCount[0]
         let len: u32 = cur >= startInst ? (cur - startInst) : 0
@@ -392,7 +404,7 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires countOut.count >= 1 && words.count <= 2_000_000
         requires asyncCount <= 256 && deferCount <= 256
-        ensures  result <= asyncCount + deferCount
+        ensures result <= asyncCount + deferCount
     } {
         var emitted: usize = 0
         for step in 0..asyncCount invariant emitted <= step {
@@ -403,7 +415,9 @@ pub struct SemInstBuf {
                     inout words, inout countOut, op: SemOp.opAsyncJoin(), qualifiers: 0, flags: 0,
                     typeID: SemType.typeVoid(), arg0: h, arg1: 0
                 )
-                if id != 0xFFFF_FFFF { emitted += 1 }
+                if id != 0xFFFF_FFFF {
+                    emitted += 1
+                }
             }
         }
         for step in 0..deferCount invariant emitted <= asyncCount + step {
@@ -414,7 +428,9 @@ pub struct SemInstBuf {
                     inout words, inout countOut, op: SemOp.opDeferEdge(), qualifiers: 0, flags: 0,
                     typeID: SemType.typeVoid(), arg0: d, arg1: 0
                 )
-                if id != 0xFFFF_FFFF { emitted += 1 }
+                if id != 0xFFFF_FFFF {
+                    emitted += 1
+                }
             }
         }
         emitted

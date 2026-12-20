@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Quadratic + Cubic Bézier flattener, `DrawOn` centerline trimmer, and even-odd/non-zero
 /// `VectorOutline` scanline bridge (`al.std.graphics.vector.vector_raster`) into `GlyphRasterScratch`.
 mod al.std.graphics.vector.vector_raster
@@ -43,7 +44,9 @@ pub struct VectorFlattener: Sendable {
     }
 
     private static fun mapX(_ x: f32, scale: f32, ox: f32) -> f32 { x * scale + ox }
-    private static fun mapY(_ y: f32, scale: f32, oy: f32, flipY: bool) -> f32 { flipY ? (oy - y * scale) : (y * scale + oy) }
+    private static fun mapY(_ y: f32, scale: f32, oy: f32, flipY: bool) -> f32 {
+        flipY ? (oy - y * scale) : (y * scale + oy)
+    }
 
     /// Emits flattened pixel-space edges for contour `contourIdx` of `outline` (supports line, quad, and cubic!).
     pub static fun flattenContour(
@@ -57,7 +60,9 @@ pub struct VectorFlattener: Sendable {
     ) -> u32
     spec { effects unsafe } {
         let c: VectorContour = outline.contour(contourIdx)
-        if c.pointCount < 2 { return edgeCount }
+        if c.pointCount < 2 {
+            return edgeCount
+        }
         let flipY: bool = outline.metrics().yUp
         let first: u32 = c.firstPoint
         let n: u32 = c.pointCount
@@ -155,7 +160,9 @@ pub struct VectorFlattener: Sendable {
         let dx: f32 = x1 - x0
         let dy: f32 = y1 - y0
         let len: f32 = FloatMath.sqrt(dx * dx + dy * dy)
-        if len <= 0.0001 { return edgeCount }
+        if len <= 0.0001 {
+            return edgeCount
+        }
         let nx: f32 = (0.0 - dy / len) * halfW
         let ny: f32 = (dx / len) * halfW
         var c: u32 = ContourFlattener.pushEdge(
@@ -183,7 +190,9 @@ pub struct VectorFlattener: Sendable {
         let c: VectorContour = outline.contour(contourIdx)
         let t0: f32 = FloatMath.clamp(FloatMath.sanitize(trimStart, fallback: 0.0), lower: 0.0, upper: 1.0)
         let t1: f32 = FloatMath.clamp(FloatMath.sanitize(trimEnd, fallback: 1.0), lower: t0, upper: 1.0)
-        if c.pointCount < 2 || c.arcLength <= 0.0001 || t1 <= t0 { return 0 }
+        if c.pointCount < 2 || c.arcLength <= 0.0001 || t1 <= t0 {
+            return 0
+        }
         let startDist: f32 = t0 * c.arcLength
         let endDist: f32 = t1 * c.arcLength
         let halfW: f32 = FloatMath.max(strokeWidth * scale * 0.5, 0.5)
@@ -239,10 +248,14 @@ pub struct VectorRasterizer: Sendable {
         let inv: bool = y1 < y0
         let sy0: f32 = inv ? y1 : y0
         let sy1: f32 = inv ? y0 : y1
-        if sy1 <= rowY || sy0 >= rowY + 1.0 { return }
+        if sy1 <= rowY || sy0 >= rowY + 1.0 {
+            return
+        }
         let cy0: f32 = FloatMath.max(sy0, rowY)
         let dy: f32 = FloatMath.min(sy1, rowY + 1.0) - cy0
-        if dy <= 0.00001 { return }
+        if dy <= 0.00001 {
+            return
+        }
         let x0: f32 = UnsafeRawBuffer.load<f32>(eb, at: b)
         let x1: f32 = UnsafeRawBuffer.load<f32>(eb, at: b +% 2)
         let sx0: f32 = inv ? x1 : x0
@@ -266,11 +279,15 @@ pub struct VectorRasterizer: Sendable {
     spec { effects unsafe } {
         let eb: u64 = scratch.rawEdges()
         let sb: u64 = scratch.rawScan()
-        if eb == 0 || sb == 0 { return }
+        if eb == 0 || sb == 0 {
+            return
+        }
         let w2: usize = (width as usize) << 1
         let w64: u64 = width as u64
         for row in 0..(height as usize) {
-            for c in 0..w2 { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
+            for c in 0..w2 {
+                UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0)
+            }
             let rowY: f32 = row as f32
             for e in 0..(safeEdges as usize) {
                 VectorRasterizer.accumulateEvenOddEdge(sb: sb, eb: eb, edgeIdx: e, rowY: rowY, width: width)
@@ -299,7 +316,9 @@ pub struct VectorRasterizer: Sendable {
             )
             return
         }
-        if dstPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth { return }
+        if dstPtr == 0 || edgeCount == 0 || width == 0 || height == 0 || width > scratch.maxWidth {
+            return
+        }
         let safeEdges: u32 = edgeCount <= scratch.maxEdges ? edgeCount : scratch.maxEdges
         VectorRasterizer.rasterizeEvenOdd(scratch, safeEdges: safeEdges, dstPtr: dstPtr, width: width, height: height)
     }
@@ -336,14 +355,14 @@ suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and e
         let clIdx: u32 = outline.pushContour(firstPoint: 8, pointCount: 2, isClosed: false)
         let edges: u32 = unsafe { VectorFlattener.flattenLayer(outline, scratch, layerIdx: 0, scale: 1.0, ox: 0.0, oy: 0.0) }
         unsafe { VectorRasterizer.rasterizeR8(
-            scratch, edgeCount: edges, dstPtr: pixels, width: 32, height: 32, fillRule: VectorFillRule.evenOdd
-        ) }
+                scratch, edgeCount: edges, dstPtr: pixels, width: 32, height: 32, fillRule: VectorFillRule.evenOdd
+            ) }
         let ringPx: u8 = unsafe { UnsafeRawBuffer.load<u8>(pixels, at: 5 * 32 + 16) }
         let holePx: u8 = unsafe { UnsafeRawBuffer.load<u8>(pixels, at: 16 * 32 + 16) }
         let trimEdges: u32 = unsafe { VectorFlattener.flattenTrimmedCenterline(
-            outline, scratch, contourIdx: clIdx, trimStart: 0.0, trimEnd: 0.5,
-            strokeWidth: 4.0, scale: 1.0, ox: 0.0, oy: 0.0
-        ) }
+                outline, scratch, contourIdx: clIdx, trimStart: 0.0, trimEnd: 0.5,
+                strokeWidth: 4.0, scale: 1.0, ox: 0.0, oy: 0.0
+            ) }
         edges >= 4 && ringPx > 240 && holePx < 10 && trimEdges == 2
     }
 }

@@ -28,16 +28,22 @@ pub linear struct StagedFile {
     /// or racing files at the staging path can NEVER be followed or truncated!
     pub static fun begin(staging: Str) throws(IOError) -> StagedFile {
         let fd: i32 = open(staging, File.writeExclusiveNoFollowFlags(), File.defaultMode())
-        if fd < 0 { throw .openFailed }
+        if fd < 0 {
+            throw .openFailed
+        }
         StagedFile(fd: fd)
     }
 
     /// Appends `len` bytes of `data` to the staging file (bounds-checked against `data.count`).
     pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { requires len <= data.count } {
-        if len > data.count { throw .writeFailed }
+        if len > data.count {
+            throw .writeFailed
+        }
         let n: i64 = write(self.fd, data, len)
-        if n != (len as i64) { throw .writeFailed }
+        if n != (len as i64) {
+            throw .writeFailed
+        }
         n
     }
 
@@ -55,10 +61,14 @@ pub linear struct StagedFile {
             throw .writeFailed
         }
         let dfd: i32 = open(dir, File.readOnlyFlags(), 0)
-        if dfd < 0 { throw .openFailed }
+        if dfd < 0 {
+            throw .openFailed
+        }
         let directorySynced: i32 = fsync(dfd)
         let _c: i32 = close(dfd)
-        if directorySynced != 0 { throw .writeFailed }
+        if directorySynced != 0 {
+            throw .writeFailed
+        }
     }
 
     /// Discards the staged content; the target is untouched.
@@ -72,15 +82,21 @@ suite "Atomic file replacement" {
     serialized throws test "commit publishes the new content at the target and removes the staging file" {
         let target: Str = "/tmp/al-atomic-target.txt"
         let staging: Str = "/tmp/al-atomic-target.txt.staging"
-        defer { let _u: i32 = unlink(target) }
+        defer {
+            let _u: i32 = unlink(target)
+        }
         let _u0: i32 = unlink(staging)
         let old: StagedFile = try StagedFile.begin(staging: staging)
-        defer on_error { old.abandon(staging: staging) }
+        defer on_error {
+            old.abandon(staging: staging)
+        }
         let _w0: i64 = try old.writeString("old", len: 3)
         try old.commit(staging: staging, target: target, dir: "/tmp")
 
         let next: StagedFile = try StagedFile.begin(staging: staging)
-        defer on_error { next.abandon(staging: staging) }
+        defer on_error {
+            next.abandon(staging: staging)
+        }
         let _w1: i64 = try next.writeString("replaced", len: 8)
         try next.commit(staging: staging, target: target, dir: "/tmp")
 
@@ -99,15 +115,21 @@ suite "Atomic file replacement" {
     serialized throws test "abandon leaves the target untouched" {
         let target: Str = "/tmp/al-atomic-keep.txt"
         let staging: Str = "/tmp/al-atomic-keep.txt.staging"
-        defer { let _u: i32 = unlink(target) }
+        defer {
+            let _u: i32 = unlink(target)
+        }
         let _u0: i32 = unlink(staging)
         let first: StagedFile = try StagedFile.begin(staging: staging)
-        defer on_error { first.abandon(staging: staging) }
+        defer on_error {
+            first.abandon(staging: staging)
+        }
         let _w0: i64 = try first.writeString("keep", len: 4)
         try first.commit(staging: staging, target: target, dir: "/tmp")
 
         let dropped: StagedFile = try StagedFile.begin(staging: staging)
-        defer on_error { dropped.abandon(staging: staging) }
+        defer on_error {
+            dropped.abandon(staging: staging)
+        }
         let _w1: i64 = try dropped.writeString("discarded", len: 9)
         dropped.abandon(staging: staging)
 

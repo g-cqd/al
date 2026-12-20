@@ -142,7 +142,9 @@ pub struct VectorHash: Sendable {
         var h: u64 = 0xCBF2_9CE4_8422_2325
         for i in 0..256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(name, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3
         }
         h
@@ -152,7 +154,9 @@ pub struct VectorHash: Sendable {
     pub static fun raw64(_ ptr: u64, offset: u64, length: u64) -> u64
     spec { effects unsafe } {
         var h: u64 = 0xCBF2_9CE4_8422_2325
-        if ptr == 0 { return h }
+        if ptr == 0 {
+            return h
+        }
         let lim: usize = length <= 256 ? (length as usize) : 256
         for i in 0..lim {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: offset +% (i as u64))

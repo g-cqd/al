@@ -1,13 +1,13 @@
 /// Pure-`al` integration tests for SH-5 (`SemIR` -> binary LLVM IR, strict C11 Wheeler DDC, and CT/DMP audit).
 proven mod bootstrap.semir.emit_tests
 
-use bootstrap.semir.types
-use bootstrap.semir.inst
-use bootstrap.semir.verify_pass
+use bootstrap.semir.emit_c11
 use bootstrap.semir.emit_ct_audit
 use bootstrap.semir.emit_llvm
 use bootstrap.semir.emit_llvm_text
-use bootstrap.semir.emit_c11
+use bootstrap.semir.inst
+use bootstrap.semir.types
+use bootstrap.semir.verify_pass
 
 test "SH-5 proof-guided LLVM & C11 emitters elide traps when proven and emit traps when unproven" {
     var words: Span<u64> = Span<u64>(stack: 64)
@@ -182,9 +182,13 @@ test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elid
     let _checksCt: usize = SemLlvmEmit.emitFunctionWithOptions(words, instCount: 9, proofsEnabled: true, isConstantTimeFn: true, inout irCt, inout irCtCnt)
 
     var anyOffFlag: u16 = 0
-    for k in 0..(irOffCnt[0] as usize) { anyOffFlag = anyOffFlag | SemLlvmEmit.readFlags(irOff, at: k) }
+    for k in 0..(irOffCnt[0] as usize) {
+        anyOffFlag = anyOffFlag | SemLlvmEmit.readFlags(irOff, at: k)
+    }
     var anyCtFlag: u16 = 0
-    for k in 0..(irCtCnt[0] as usize) { anyCtFlag = anyCtFlag | SemLlvmEmit.readFlags(irCt, at: k) }
+    for k in 0..(irCtCnt[0] as usize) {
+        anyCtFlag = anyCtFlag | SemLlvmEmit.readFlags(irCt, at: k)
+    }
 
     // Verify exact flags on slots 3..8 (c4=0, c8=1, c2=2, add=3, or=4, lshr=5, udiv=6, zext=7, gep=8, load=9)
     let fAdd: u16 = SemLlvmEmit.readFlags(irOpt, at: 3)

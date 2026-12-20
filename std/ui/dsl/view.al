@@ -27,7 +27,9 @@ struct ViewUtil {
 
     static fun isLive(_ index: u32, _ generation: u32, _ header: u64) -> bool
     spec { effects unsafe } {
-        if header == 0 || index == 0xFFFF_FFFF { return false }
+        if header == 0 || index == 0xFFFF_FFFF {
+            return false
+        }
         let gen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
         let count: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
         generation == gen && index < count
@@ -36,13 +38,17 @@ struct ViewUtil {
     static fun putF32(_ idx: u32, _ gen: u32, _ col: u64, _ val: f32)
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
-        if ViewUtil.isLive(idx, gen, h) { UISceneStore.storeF32(h, idx, col, val) }
+        if ViewUtil.isLive(idx, gen, h) {
+            UISceneStore.storeF32(h, idx, col, val)
+        }
     }
 
     static fun putU32(_ idx: u32, _ gen: u32, _ col: u64, _ val: u32)
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
-        if ViewUtil.isLive(idx, gen, h) { UISceneStore.storeU32(h, idx, col, val) }
+        if ViewUtil.isLive(idx, gen, h) {
+            UISceneStore.storeU32(h, idx, col, val)
+        }
     }
 
     static fun setFlag(_ idx: u32, _ gen: u32, bit: u32, enabled: bool)
@@ -58,7 +64,9 @@ struct ViewUtil {
     static fun matchHit(_ idx: u32, _ gen: u32, slot: u64, isU32: bool) -> bool
     spec { effects unsafe } {
         let h: u64 = UISceneStore.activeHeader()
-        if !ViewUtil.isLive(idx, gen, h) { return false }
+        if !ViewUtil.isLive(idx, gen, h) {
+            return false
+        }
         let hid: u32 = UISceneStore.loadU32(h, idx, UIColumn.hitID)
         let target: u32 = isU32
         ? UnsafeRawBuffer.load<u32>(h, at: slot)
@@ -98,8 +106,12 @@ pub struct View: Sendable {
             case .horizontal { false }
             default { true }
         }
-        if setH { unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padH, p) } }
-        if setV { unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padV, p) } }
+        if setH {
+            unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padH, p) }
+        }
+        if setV {
+            unsafe { ViewUtil.putF32(self.index, self.generation, UIColumn.padV, p) }
+        }
         self
     }
 
@@ -233,7 +245,9 @@ pub struct View: Sendable {
     /// Clips descendants and hit-testing strictly to this view's laid-out bounds.
     pub fun clipped(_ enabled: bool = true) -> View { self.setFlag(bit: 1, enabled: enabled) }
     /// Disables pointer hit-testing for this view.
-    pub fun disabled(_ isDisabled: bool = true) -> View { self.setFlag(bit: 2, enabled: isDisabled) }
+    pub fun disabled(_ isDisabled: bool = true) -> View {
+        self.setFlag(bit: 2, enabled: isDisabled)
+    }
     /// Hides this view from layout, painting, and hit-testing.
     pub fun hidden(_ isHidden: bool = true) -> View { self.setFlag(bit: 16, enabled: isHidden) }
     /// Enables greedy word-wrapping and `\n` line breaks for `Text` labels (`CoreText` parity).
@@ -249,11 +263,17 @@ pub struct View: Sendable {
     }
 
     /// Returns `true` when this interactive view currently holds keyboard focus.
-    pub fun isFocused() -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 35, isU32: true) } }
+    pub fun isFocused() -> bool {
+        unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 35, isU32: true) }
+    }
     /// Returns `true` when this button/interactive view is currently hovered by the pointer.
-    pub fun isHovered() -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 10, isU32: false) } }
+    pub fun isHovered() -> bool {
+        unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 10, isU32: false) }
+    }
     /// Returns `true` when this button/interactive view is currently pressed by the pointer.
-    pub fun isPressed() -> bool { unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 11, isU32: false) } }
+    pub fun isPressed() -> bool {
+        unsafe { ViewUtil.matchHit(self.index, self.generation, slot: 11, isU32: false) }
+    }
 
     /// Applies hover and press background tints automatically for interactive controls.
     pub fun interactiveBackground(base: u32, hover: u32, press: u32, cornerRadius: f32 = 0.0) -> View {

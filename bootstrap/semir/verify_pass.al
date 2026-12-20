@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Formally verified Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) verification & AX-1 proof-flag pass (`proven`, RT-AX-1A).
 ///
 /// Walks `SemInstBuf` in SSA order, propagates width- & signedness-exact `Interval ∩ tnum` + `Pentagon` facts,
@@ -8,11 +9,11 @@
 ///   `flagNuw`, `flagNsw`, `flagNonZero`, `flagExact`, `flagNneg`, `flagDisjoint`.
 proven mod bootstrap.semir.verify_pass
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
-use bootstrap.semir.verify_tnum
+use bootstrap.semir.types
 use bootstrap.semir.verify_facts
 use bootstrap.semir.verify_pentagon
+use bootstrap.semir.verify_tnum
 
 /// Integrated Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) proof-flag promotion pass over `SemIR` (`proven`).
 pub struct SemVerifyPass {
@@ -28,7 +29,7 @@ pub struct SemVerifyPass {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && i < 250_000
-        ensures  result == 1
+        ensures result == 1
     } {
         let flags: u16 = SemOp.flagOverflowProven() | (allowOpt ? optFlags : 0)
         let _ok: bool = SemInstBuf.markFlags(inout words, id: i as u32, addFlags: flags)
@@ -42,27 +43,31 @@ pub struct SemVerifyPass {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && i < 250_000 && arg0 < 250_000 && arg1 < 250_000
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if op == SemOp.opAddChecked() {
             SemTnum.tnumAdd(inout slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(inout slots, at: i, bw: bw)
-            if !SemProofFacts.mustBeUnsignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) { return 0 }
+            if !SemProofFacts.mustBeUnsignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
+                return 0
+            }
             let opt: u16 = SemOp.flagNuw()
-                | (SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
+            | (SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
             return SemVerifyPass.markArithFlags(inout words, at: i, allowOpt: allowOpt, optFlags: opt)
         }
         if op == SemOp.opSubChecked() {
             SemTnum.tnumSub(inout slots, dst: i, a: arg0, b: arg1)
             SemProofFacts.maskSlotToWidth(inout slots, at: i, bw: bw)
-            if !SemProofFacts.mustBeUnsignedSubNoUnderflow(slots, a: arg0, b: arg1, bw: bw) { return 0 }
+            if !SemProofFacts.mustBeUnsignedSubNoUnderflow(slots, a: arg0, b: arg1, bw: bw) {
+                return 0
+            }
             let opt: u16 = SemOp.flagNuw()
-                | (SemProofFacts.mustBeSignedSubNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
+            | (SemProofFacts.mustBeSignedSubNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
             return SemVerifyPass.markArithFlags(inout words, at: i, allowOpt: allowOpt, optFlags: opt)
         }
         if op == SemOp.opMulChecked() && SemProofFacts.mustBeUnsignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
             let opt: u16 = SemOp.flagNuw()
-                | (SemProofFacts.mustBeSignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
+            | (SemProofFacts.mustBeSignedMulNoOverflow(slots, a: arg0, b: arg1, bw: bw) ? SemOp.flagNsw() : 0)
             return SemVerifyPass.markArithFlags(inout words, at: i, allowOpt: allowOpt, optFlags: opt)
         }
         0
@@ -75,7 +80,7 @@ pub struct SemVerifyPass {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && i < 250_000 && arg0 < 250_000 && arg1 < 250_000
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if op == SemOp.opAddChecked() && SemProofFacts.mustBeSignedAddNoOverflow(slots, a: arg0, b: arg1, bw: bw) {
             SemTnum.tnumAdd(inout slots, dst: i, a: arg0, b: arg1)
@@ -109,7 +114,7 @@ pub struct SemVerifyPass {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && i < 250_000 && arg0 < 250_000 && arg1 < 250_000
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if op == SemOp.opOr() {
             SemTnum.tnumOr(inout slots, dst: i, a: arg0, b: arg1)
@@ -141,7 +146,7 @@ pub struct SemVerifyPass {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && i < 250_000 && arg0 < 250_000 && arg1 < 250_000
         requires (i * 4) + 4 <= slots.count && (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if op == SemOp.opUdiv() && allowOpt && SemProofFacts.mustBeNonZero(slots, a: arg1) {
             let _ok: bool = SemInstBuf.markFlags(inout words, id: i as u32, addFlags: SemOp.flagNonZero())
@@ -166,7 +171,9 @@ pub struct SemVerifyPass {
         let s0: bool = SemProofFacts.arg0IsSsa(op) && a0 < i && SemProofFacts.bitTest(secBits, at: a0)
         let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
         let tainted: bool = !SemType.canBranchOrIndex(qual) || s0 || s1
-        if tainted { SemProofFacts.bitSet(inout secBits, at: i) }
+        if tainted {
+            SemProofFacts.bitSet(inout secBits, at: i)
+        }
         tainted
     }
 
@@ -179,10 +186,12 @@ pub struct SemVerifyPass {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1024
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count && (instCount * 3) <= rangeOut.count
-        ensures  result <= 1024
+        ensures result <= 1024
     } {
         var secBits: Span<u64> = Span<u64>(stack: 16)
-        for k in 0..16 { secBits[k] = 0 }
+        for k in 0..16 {
+            secBits[k] = 0
+        }
         var validCount: u32 = 0
         for i in 0..instCount invariant validCount <= (i as u32) {
             let w0: u64 = words[i << 1]
@@ -217,7 +226,7 @@ pub struct SemVerifyPass {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && i < 250_000 && valIdx < 250_000 && (valIdx * 4) + 4 <= slots.count
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if isSecretStore && slots[(valIdx * 4) + 1] < SemVerifyPass.dmpSafeLimit() {
             let _ok: bool = SemInstBuf.markFlags(inout words, id: i as u32, addFlags: SemOp.flagDmpSafe())
@@ -235,7 +244,7 @@ pub struct SemVerifyPass {
         requires words.count <= 2_000_000 && i < 250_000 && arg0 < 250_000 && arg1 < 250_000
         requires (arg0 * 4) + 4 <= slots.count && (arg1 * 4) + 4 <= slots.count
         requires ltRows.count >= 64 && leRows.count >= 64
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if op == SemOp.opLoadSpan() {
             if SemTnum.mustBeUnsignedLt(slots, a: arg1, b: arg0) || SemPentagon.provesLt(ltRows, leRows, a: arg1, b: arg0) {
@@ -280,7 +289,9 @@ pub struct SemVerifyPass {
         if op == SemOp.opStoreField() {
             return a1 < instCount ? SemVerifyPass.checkDmpStore(inout words, at: i, isSecretStore: tainted, valIdx: a1, slots) : 0
         }
-        if op == SemOp.opParam() || a0 >= instCount || (a1 >= instCount && op != SemOp.opZext()) { return 0 }
+        if op == SemOp.opParam() || a0 >= instCount || (a1 >= instCount && op != SemOp.opZext()) {
+            return 0
+        }
         if op == SemOp.opAddWrap() {
             SemTnum.tnumAdd(inout slots, dst: i, a: a0, b: a1)
             SemProofFacts.maskSlotToWidth(inout slots, at: i, bw: bw)
@@ -290,8 +301,8 @@ pub struct SemVerifyPass {
         let allowOpt: bool = !isConstantTimeFn && !tainted
         let srcBW: u8 = SemProofFacts.bitWidthForType(SemInstBuf.unpackTypeID(words[a0 << 1]))
         let p0: u32 = SemProofFacts.isSignedType(typeID)
-            ? SemVerifyPass.checkSignedArith(inout words, at: i, op: op, bw: bw, allowOpt: allowOpt, arg0: a0, arg1: safeA1, inout slots)
-            : SemVerifyPass.checkUnsignedArith(inout words, at: i, op: op, bw: bw, allowOpt: allowOpt, arg0: a0, arg1: safeA1, inout slots)
+        ? SemVerifyPass.checkSignedArith(inout words, at: i, op: op, bw: bw, allowOpt: allowOpt, arg0: a0, arg1: safeA1, inout slots)
+        : SemVerifyPass.checkUnsignedArith(inout words, at: i, op: op, bw: bw, allowOpt: allowOpt, arg0: a0, arg1: safeA1, inout slots)
         let p1: u32 = SemVerifyPass.checkOrAndShift(inout words, at: i, op: op, bw: bw, allowOpt: allowOpt, arg0: a0, arg1: safeA1, inout slots)
         let p2: u32 = SemVerifyPass.checkDivAndZext(inout words, at: i, op: op, srcBW: srcBW, allowOpt: allowOpt, arg0: a0, arg1: safeA1, inout slots)
         let p3: u32 = SemVerifyPass.checkBoundsAndDmp(
@@ -312,7 +323,9 @@ pub struct SemVerifyPass {
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
         var secBits: Span<u64> = Span<u64>(stack: 16)
-        for k in 0..16 { secBits[k] = 0 }
+        for k in 0..16 {
+            secBits[k] = 0
+        }
         var promoted: u32 = 0
         for i in 0..instCount {
             promoted = promoted +% SemVerifyPass.stepInst(

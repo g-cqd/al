@@ -9,18 +9,22 @@
 mod bootstrap.ast.parse_computed
 
 use bootstrap.abi.wire
+use bootstrap.ast.arena
+use bootstrap.ast.parse_expr
+use bootstrap.ast.parse_family1
+use bootstrap.ast.parse_stmt
 use bootstrap.lexer.token
 use bootstrap.parser.cursor
-use bootstrap.ast.arena
-use bootstrap.ast.parse_family1
-use bootstrap.ast.parse_expr
-use bootstrap.ast.parse_stmt
 
 /// Parser for computed `var` members in structs and enums.
 pub struct AstComputedParser {
-    private static fun isGetWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x746567, len: 3) }
+    private static fun isGetWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x746567, len: 3)
+    }
 
-    private static fun isSetWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x746573, len: 3) }
+    private static fun isSetWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x746573, len: 3)
+    }
 
     /// Returns `true` iff the body at the cursor (`{`) starts an explicit `get` / `set` accessor list.
     private static fun isAccessorList(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
@@ -43,7 +47,9 @@ pub struct AstComputedParser {
     }
 
     private static fun push(members: inout Span<u32>, at n: usize, _ node: u32) -> usize {
-        if node == 0 || n >= members.count { return n }
+        if node == 0 || n >= members.count {
+            return n
+        }
         members[n] = node
         n +% 1
     }
@@ -67,7 +73,9 @@ pub struct AstComputedParser {
         nameToken: u32, typeNode: u32, flags: u32, keywordToken: u32, isStatic: bool
     ) -> u32 {
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
-        if isStatic && selfTok != 0xFFFF_FFFF { AstArena.fail(inout st) }
+        if isStatic && selfTok != 0xFFFF_FFFF {
+            AstArena.fail(inout st)
+        }
         var params: Span<u32> = Span<u32>(stack: 2)
         var pCount: usize = 0
         if !isStatic {
@@ -87,7 +95,9 @@ pub struct AstComputedParser {
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let _lp: u32 = AstArena.bump(tokens, inout st)
             valueTok = AstArena.bump(tokens, inout st)
-            if tokenKind(AstArena.cur(tokens, st)) != 36 { AstArena.fail(inout st) }
+            if tokenKind(AstArena.cur(tokens, st)) != 36 {
+                AstArena.fail(inout st)
+            }
             let _rp: u32 = AstArena.bump(tokens, inout st)
         } else {
             valueTok = AstFamily1.findNewValueToken(src, tokens, from: st[0])
@@ -122,26 +132,42 @@ pub struct AstComputedParser {
                 break
             }
         }
-        if getter == 0 { AstArena.fail(inout st) }
-        if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, inout st) }
+        if getter == 0 {
+            AstArena.fail(inout st)
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 34 {
+            let _rb: u32 = AstArena.bump(tokens, inout st)
+        }
         AstComputedParser.push(inout members, at: AstComputedParser.push(inout members, at: n, getter), setter)
     }
 
     private static fun sameText(_ src: Span<u8>, _ tokens: Span<u64>, _ a: u32, _ b: u32) -> bool {
-        if (a as usize) >= tokens.count || (b as usize) >= tokens.count { return false }
+        if (a as usize) >= tokens.count || (b as usize) >= tokens.count {
+            return false
+        }
         let ta: u64 = tokens[a as usize]
         let tb: u64 = tokens[b as usize]
         let n: usize = tokenLength(ta)
-        if n != tokenLength(tb) { return false }
+        if n != tokenLength(tb) {
+            return false
+        }
         let oa: usize = tokenOffset(ta)
         let ob: usize = tokenOffset(tb)
-        if oa +% n > src.count || ob +% n > src.count { return false }
-        for i in 0..n { if src[oa +% i] != src[ob +% i] { return false } }
+        if oa +% n > src.count || ob +% n > src.count {
+            return false
+        }
+        for i in 0..n {
+            if src[oa +% i] != src[ob +% i] {
+                return false
+            }
+        }
         true
     }
 
     private static fun accessorKind(_ ast: Span<u32>, _ node: u32) -> u32 {
-        if AstArena.nodeKind(ast, node) != AstKind.funDeclaration() { return 0 }
+        if AstArena.nodeKind(ast, node) != AstKind.funDeclaration() {
+            return 0
+        }
         (AstArena.nodeAux(ast, node) & Wire.funAccessorMask()) != 0 ? (AstArena.nodeAux(ast, node) & Wire.funAccessorMask()) : 1
     }
 
@@ -150,8 +176,12 @@ pub struct AstComputedParser {
     private static fun clashes(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ members: Span<u32>, i: usize, j: usize) -> bool {
         let ki: u32 = AstComputedParser.accessorKind(ast, members[i])
         let kj: u32 = AstComputedParser.accessorKind(ast, members[j])
-        if ki <= 1 || kj == 0 { return false }
-        if !AstComputedParser.sameText(src, tokens, AstArena.nodeToken(ast, members[i]), AstArena.nodeToken(ast, members[j])) { return false }
+        if ki <= 1 || kj == 0 {
+            return false
+        }
+        if !AstComputedParser.sameText(src, tokens, AstArena.nodeToken(ast, members[i]), AstArena.nodeToken(ast, members[j])) {
+            return false
+        }
         kj == 1 || kj == ki
     }
 
@@ -160,7 +190,9 @@ pub struct AstComputedParser {
         let n: usize = count <= members.count ? count : members.count
         for i in 0..n {
             for j in 0..n {
-                if i != j && AstComputedParser.clashes(src, tokens, ast, members, i: i, j: j) { AstArena.fail(inout st) }
+                if i != j && AstComputedParser.clashes(src, tokens, ast, members, i: i, j: j) {
+                    AstArena.fail(inout st)
+                }
             }
         }
     }

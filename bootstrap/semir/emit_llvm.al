@@ -16,8 +16,8 @@
 ///   so Apple Silicon ARM64 `clang`/`opt` consumes every AX-1 hint directly and differentially tests vs `proofs=off`.
 proven mod bootstrap.semir.emit_llvm
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.types
 use bootstrap.semir.verify_facts
 
 /// Compact binary LLVM IR opcodes & `w0[16..31]` AX-1 optimization flags (`proven mod`, zero external deps).
@@ -198,13 +198,17 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
         let idx: usize = irCount[0] as usize
-        if idx >= 500_000 { return false }
+        if idx >= 500_000 {
+            return false
+        }
         let base: usize = idx << 1
-        if base + 1 >= irOut.count { return false }
+        if base + 1 >= irOut.count {
+            return false
+        }
         let w0: u64 = ((op & 0xFF) as u64)
-            | (((ty & 0xFF) as u64) << 8)
-            | ((irFlags as u64) << 16)
-            | ((dst as u64) << 32)
+        | (((ty & 0xFF) as u64) << 8)
+        | ((irFlags as u64) << 16)
+        | ((dst as u64) << 32)
         let w1: u64 = (a as u64) | ((b as u64) << 32)
         irOut[base] = w0
         irOut[base + 1] = w1
@@ -291,7 +295,9 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         ensures !allowOpt ==> result == 0
     } {
-        if !allowOpt { return 0 }
+        if !allowOpt {
+            return 0
+        }
         let nuw: u16 = (semFlags & SemOp.flagNuw()) != 0 ? SemLlvmOp.irFlagNuw() : 0
         let nsw: u16 = (semFlags & SemOp.flagNsw()) != 0 ? SemLlvmOp.irFlagNsw() : 0
         nuw | nsw
@@ -304,7 +310,7 @@ pub struct SemLlvmEmit {
     spec {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if allowProofs && (semFlags & SemOp.flagOverflowProven()) != 0 {
             let f: u16 = SemLlvmEmit.arithIrFlags(semFlags: semFlags, allowOpt: allowOpt)
@@ -312,8 +318,8 @@ pub struct SemLlvmEmit {
             return 0
         }
         let ovfOp: u32 = llvmOp == SemLlvmOp.add()
-            ? SemLlvmOp.checkedAddOvf()
-            : (llvmOp == SemLlvmOp.sub() ? SemLlvmOp.checkedSubOvf() : SemLlvmOp.checkedMulOvf())
+        ? SemLlvmOp.checkedAddOvf()
+        : (llvmOp == SemLlvmOp.sub() ? SemLlvmOp.checkedSubOvf() : SemLlvmOp.checkedMulOvf())
         let ovfFlag: u32 = nextReg[0]
         nextReg[0] = ovfFlag +% 1
         let trapLbl: u32 = nextReg[0]
@@ -335,7 +341,7 @@ pub struct SemLlvmEmit {
     spec {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         let exactF: u16 = (allowOpt && (semFlags & SemOp.flagExact()) != 0) ? SemLlvmOp.irFlagExact() : 0
         if allowProofs && (semFlags & SemOp.flagNonZero()) != 0 {
@@ -371,7 +377,7 @@ pub struct SemLlvmEmit {
     spec {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1 && effIdxOut.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         effIdxOut[0] = idxReg
         if (flags & SemOp.flagCtMasked()) != 0 {
@@ -412,7 +418,7 @@ pub struct SemLlvmEmit {
     spec {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         var effIdx: Span<u32> = Span<u32>(stack: 1)
         let checksEmitted: u32 = SemLlvmEmit.emitBoundsOrCtGuard(
@@ -422,8 +428,8 @@ pub struct SemLlvmEmit {
         let gepR: u32 = nextReg[0]
         nextReg[0] = gepR +% 1
         let inbF: u16 = (allowOpt && (flags & SemOp.flagBoundsProven()) != 0 && (flags & SemOp.flagCtMasked()) == 0)
-            ? SemLlvmOp.irFlagInbounds()
-            : 0
+        ? SemLlvmOp.irFlagInbounds()
+        : 0
         let _g: bool = SemLlvmEmit.pushInstFlags(
             inout irOut, inout irCount, op: SemLlvmOp.gep(), ty: 6, irFlags: inbF, dst: gepR, a: baseOrLen, b: effIdx[0]
         )
@@ -491,7 +497,7 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && id < 250_000
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         let w0: u64 = SemInstBuf.readWord0(words, id: id as u32)
         let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
@@ -509,8 +515,8 @@ pub struct SemLlvmEmit {
         }
         if op == SemOp.opAddChecked() || op == SemOp.opSubChecked() || op == SemOp.opMulChecked() {
             let llvmOp: u32 = op == SemOp.opAddChecked()
-                ? SemLlvmOp.add()
-                : (op == SemOp.opSubChecked() ? SemLlvmOp.sub() : SemLlvmOp.mul())
+            ? SemLlvmOp.add()
+            : (op == SemOp.opSubChecked() ? SemLlvmOp.sub() : SemLlvmOp.mul())
             return SemLlvmEmit.emitCheckedArith(
                 inout irOut, inout irCount, inout nextReg, llvmOp: llvmOp, llvmTy: ty, dst: dst, a: a, b: b,
                 semFlags: flags, allowProofs: allowProofs, allowOpt: allowOpt
@@ -612,10 +618,12 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1024
         requires irOut.count <= 2_000_000 && irCount.count >= 1
-        ensures  result <= instCount
+        ensures result <= instCount
     } {
         var secBits: Span<u64> = Span<u64>(stack: 16)
-        for k in 0..16 { secBits[k] = 0 }
+        for k in 0..16 {
+            secBits[k] = 0
+        }
         var nextReg: Span<u32> = Span<u32>(stack: 1)
         nextReg[0] = (instCount + 1) as u32
         var runtimeChecks: usize = 0
@@ -646,7 +654,7 @@ pub struct SemLlvmEmit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1024
         requires irOut.count <= 2_000_000 && irCount.count >= 1
-        ensures  result <= instCount
+        ensures result <= instCount
     } {
         SemLlvmEmit.emitFunctionWithOptions(
             words, instCount: instCount, proofsEnabled: true, isConstantTimeFn: false, inout irOut, inout irCount

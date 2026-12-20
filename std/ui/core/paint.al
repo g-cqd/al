@@ -23,15 +23,21 @@ pub struct UISceneEngine: Sendable {
     private static fun hitTestNode(_ header: u64, _ idx: u32, x: f32, y: f32, scrollOnly: bool) -> u32
     spec { effects unsafe } {
         let hid: u32 = UISceneStore.loadU32(header, idx, UIColumn.hitID)
-        if hid == 0 || (UISceneStore.loadU32(header, idx, UIColumn.flags) & 18) != 0 { return 0 }
+        if hid == 0 || (UISceneStore.loadU32(header, idx, UIColumn.flags) & 18) != 0 {
+            return 0
+        }
         let isScroll: bool = UISceneStore.loadU32(header, idx, UIColumn.kind) == UINodeKind.scrollView
-        if scrollOnly != isScroll { return 0 }
+        if scrollOnly != isScroll {
+            return 0
+        }
         let cHi: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
         let cx0: f32 = UISceneStore.loadF32(header, idx, UIColumn.clipX)
         let cy0: f32 = UISceneStore.loadF32(header, idx, UIColumn.clipY)
         let cx1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (idx as u64) * 2)
         let cy1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (idx as u64) * 2 + 1)
-        if x < cx0 || x >= cx1 || y < cy0 || y >= cy1 { return 0 }
+        if x < cx0 || x >= cx1 || y < cy0 || y >= cy1 {
+            return 0
+        }
         let rect: Rect = Rect(
             x: UISceneStore.loadF32(header, idx, UIColumn.frameX),
             y: UISceneStore.loadF32(header, idx, UIColumn.frameY),
@@ -45,10 +51,14 @@ pub struct UISceneEngine: Sendable {
     pub static fun hitTest(_ scene: UIScene, x: f32, y: f32) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
-        if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0 }
+        if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) {
+            return 0
+        }
         for rev in 0..count {
             let hid: u32 = unsafe { UISceneEngine.hitTestNode(header, (count - 1 - rev) as u32, x: x, y: y, scrollOnly: false) }
-            if hid != 0 { return hid }
+            if hid != 0 {
+                return hid
+            }
         }
         0
     }
@@ -57,10 +67,14 @@ pub struct UISceneEngine: Sendable {
     pub static fun hitTestScroll(_ scene: UIScene, x: f32, y: f32) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
-        if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0 }
+        if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) {
+            return 0
+        }
         for rev in 0..count {
             let hid: u32 = unsafe { UISceneEngine.hitTestNode(header, (count - 1 - rev) as u32, x: x, y: y, scrollOnly: true) }
-            if hid != 0 { return hid }
+            if hid != 0 {
+                return hid
+            }
         }
         0
     }
@@ -68,7 +82,9 @@ pub struct UISceneEngine: Sendable {
     private static fun paintText(_ header: u64, _ idx: u32, _ dl: DisplayList, rect: Rect, opacity: f32)
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
-        if len == 0 { return }
+        if len == 0 {
+            return
+        }
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
         if atlasHdr != 0 {
             UITextRenderer.paintTrueType(header, idx, dl, rect: rect, atlasHdr: atlasHdr, len: len, opacity: opacity)
@@ -93,7 +109,9 @@ pub struct UISceneEngine: Sendable {
         let lim: usize = len <= 256 ? (len as usize) : 256
         for k in 0..lim {
             let pos: u32 = off + (k as u32)
-            if pos >= tCap { break }
+            if pos >= tCap {
+                break
+            }
             let byte: u8 = UnsafeRawBuffer.load<u8>(tBuf, at: pos as u64)
             if byte > 32 && byte < 127 {
                 let _ok: bool = dl.glyph(
@@ -128,7 +146,9 @@ pub struct UISceneEngine: Sendable {
             let ok: bool = (flags & 4) != 0
             ? dl.gradient(rect, top: bg, bottom: bot, radius: radius)
             : (radius > 0.0 ? dl.squircle(rect, color: bg, radius: radius) : dl.rect(rect, color: bg, radius: 0.0))
-            if ok && radius > 0.0 { dl.setLastCornerCurve(mode: cMode, exponent: cExp) }
+            if ok && radius > 0.0 {
+                dl.setLastCornerCurve(mode: cMode, exponent: cExp)
+            }
             drawn = 1
         }
         let bw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.borderWidth))
@@ -142,7 +162,9 @@ pub struct UISceneEngine: Sendable {
     private static fun paintNode(_ header: u64, _ i: u32, _ dl: DisplayList, rect: Rect) -> u32
     spec { effects unsafe } {
         let op: f32 = UISceneStore.loadF32(header, i, UIColumn.opacity)
-        if op <= 0.001 { return 0 }
+        if op <= 0.001 {
+            return 0
+        }
         if UISceneStore.loadU32(header, i, UIColumn.kind) == UINodeKind.gauge {
             let frac: f32 = UISceneStore.loadF32(header, i, UIColumn.spacing)
             let thick: f32 = UISceneStore.loadF32(header, i, UIColumn.borderWidth)
@@ -169,12 +191,16 @@ pub struct UISceneEngine: Sendable {
         let rw: f32 = UISceneLayout.clampExtent(size.width)
         let rh: f32 = UISceneLayout.clampExtent(size.height)
         dl.reset(width: rw, height: rh)
-        if header == 0 || count == 0 { return 0 }
+        if header == 0 || count == 0 {
+            return 0
+        }
         let cHi: u64 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 1) }
         var drawn: u32 = 0
         for idx in 0..count {
             let i: u32 = idx as u32
-            if unsafe { UISceneLayout.isHidden(header, i) } { continue }
+            if unsafe { UISceneLayout.isHidden(header, i) } {
+                continue
+            }
             let fx: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameX) }
             let fy: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameY) }
             let fw: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameWidth) }
@@ -183,7 +209,9 @@ pub struct UISceneEngine: Sendable {
             let cy0: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.clipY) }
             let cx1: f32 = unsafe { UnsafeRawBuffer.load<f32>(cHi, at: (i as u64) * 2) }
             let cy1: f32 = unsafe { UnsafeRawBuffer.load<f32>(cHi, at: (i as u64) * 2 + 1) }
-            if fw <= 0.0 || fh <= 0.0 || cx1 <= cx0 || cy1 <= cy0 { continue }
+            if fw <= 0.0 || fh <= 0.0 || cx1 <= cx0 || cy1 <= cy0 {
+                continue
+            }
             dl.pushClip(Rect(x: cx0, y: cy0, width: cx1 - cx0, height: cy1 - cy0))
             drawn = drawn +% unsafe { UISceneEngine.paintNode(header, i, dl, rect: Rect(x: fx, y: fy, width: fw, height: fh)) }
             dl.popClip()

@@ -83,13 +83,15 @@ pub struct SFSymbols: Sendable {
             return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash)
         }
         let pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
-        defer { unsafe { pool.pop() } }
+        defer {
+            unsafe { pool.pop() }
+        }
         let rawBase: u64 = unsafe { ObjC.msg2(
-            nsImageCls.rawAddress(),
-            "imageWithSystemSymbolName:accessibilityDescription:",
-            ObjC.nsstring(name),
-            0
-        ) }
+                nsImageCls.rawAddress(),
+                "imageWithSystemSymbolName:accessibilityDescription:",
+                ObjC.nsstring(name),
+                0
+            ) }
         let baseImg: ObjCObject = unsafe { ObjCObject.fromRaw(rawBase) }
         if baseImg.isNull() {
             return SFSymbolInfo(available: false, width: 0.0, height: 0.0, nameHash: nameHash)
@@ -99,7 +101,9 @@ pub struct SFSymbols: Sendable {
         let img: ObjCObject = cfg.isValid() ? unsafe { baseImg.send1("imageWithSymbolConfiguration:", cfg) } : baseImg
         let finalImg: ObjCObject = img.isValid() ? img : baseImg
         let scratch: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 32) }
-        defer { unsafe { UnsafeRawBuffer.free(scratch) } }
+        defer {
+            unsafe { UnsafeRawBuffer.free(scratch) }
+        }
         unsafe { finalImg.callPoint("size", scratch: scratch) }
         let rawW: f32 = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 0) } as f32
         let rawH: f32 = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 1) } as f32
@@ -148,7 +152,9 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
             let s: Str = pIdx == 0 ? tpl : tplEnd
             for i in 0..128 {
                 let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-                if b == 0 { break }
+                if b == 0 {
+                    break
+                }
                 unsafe { UnsafeRawBuffer.store<u8>(buf, at: len, b) }
                 len = len +% 1
             }

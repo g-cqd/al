@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// RFC 4648 Base64 (standard and URL-safe alphabets) with Muła-Lemire `Simd16<u8>.tbl` NEON acceleration,
 /// plus lowercase hexadecimal, encoding/decoding in caller-provided buffers (zero allocation).
 proven mod al.std.encoding.base64
@@ -25,10 +26,18 @@ pub struct Base64: Sendable {
         effects no_alloc, no_recursion
         requires v < 64
     } {
-        if v < 26 { return (v + 65) as u8 }
-        if v < 52 { return (v - 26 + 97) as u8 }
-        if v < 62 { return (v - 52 + 48) as u8 }
-        if v == 62 { return url ? 45 : 43 }
+        if v < 26 {
+            return (v + 65) as u8
+        }
+        if v < 52 {
+            return (v - 26 + 97) as u8
+        }
+        if v < 62 {
+            return (v - 52 + 48) as u8
+        }
+        if v == 62 {
+            return url ? 45 : 43
+        }
         url ? 95 : 47
     }
 
@@ -38,11 +47,21 @@ pub struct Base64: Sendable {
         effects no_alloc, no_recursion
         ensures result <= 64
     } {
-        if c >= 65 && c <= 90 { return (c as u32) - 65 }
-        if c >= 97 && c <= 122 { return (c as u32) - 97 + 26 }
-        if c >= 48 && c <= 57 { return (c as u32) - 48 + 52 }
-        if c == (url ? 45 : 43) { return 62 }
-        if c == (url ? 95 : 47) { return 63 }
+        if c >= 65 && c <= 90 {
+            return (c as u32) - 65
+        }
+        if c >= 97 && c <= 122 {
+            return (c as u32) - 97 + 26
+        }
+        if c >= 48 && c <= 57 {
+            return (c as u32) - 48 + 52
+        }
+        if c == (url ? 45 : 43) {
+            return 62
+        }
+        if c == (url ? 95 : 47) {
+            return 63
+        }
         64
     }
 
@@ -91,7 +110,9 @@ pub struct Base64: Sendable {
         let m7: Simd16<u8> = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
         let mapped: Simd16<u8> = m2 | m3 | m4 | m5 | m6 | m7
         let hiBit: Simd16<u8> = Simd16<u8>.splat(0x80)
-        if ((mapped & hiBit) ^ hiBit).any_nonzero() { return false }
+        if ((mapped & hiBit) ^ hiBit).any_nonzero() {
+            return false
+        }
         let v: Simd16<u8> = mapped & Simd16<u8>.splat(0x3F)
         let b0: Simd16<u8> = v.tbl(Simd16<u8>.make(0, 255, 255, 4, 255, 255, 8, 255, 255, 12, 255, 255, 255, 255, 255, 255)).shl(2)
         let b1: Simd16<u8> = v.tbl(Simd16<u8>.make(1, 255, 255, 5, 255, 255, 9, 255, 255, 13, 255, 255, 255, 255, 255, 255)).shr(4)
@@ -130,7 +151,9 @@ pub struct Base64: Sendable {
             o += 4
         }
         let rest: usize = count - i
-        if rest == 0 { return o }
+        if rest == 0 {
+            return o
+        }
         let b1: u32 = rest == 2 ? (src[i + 1] as u32) : 0
         let w: u32 = ((src[i] as u32) << 16) | (b1 << 8)
         out[o] = Base64.symbol((w >> 18) & 63, url: url)
@@ -146,10 +169,14 @@ pub struct Base64: Sendable {
         requires i <= 1_000_000_000 && count <= src.count && i + 4 <= count
         ensures result <= 2
     } {
-        if i + 4 != count { return 0 }
+        if i + 4 != count {
+            return 0
+        }
         let pad2: bool = src[i + 2] == 61
         let pad3: bool = src[i + 3] == 61
-        if pad2 && !pad3 { throw .badCharacter }
+        if pad2 && !pad3 {
+            throw .badCharacter
+        }
         pad2 ? 2 : (pad3 ? 1 : 0)
     }
 
@@ -164,9 +191,15 @@ pub struct Base64: Sendable {
         let v1: u32 = Base64.value(src[i + 1], url: url)
         let v2: u32 = pad == 2 ? 0 : Base64.value(src[i + 2], url: url)
         let v3: u32 = pad >= 1 ? 0 : Base64.value(src[i + 3], url: url)
-        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 { throw .badCharacter }
-        if pad == 2 && (v1 & 0x0F) != 0 { throw .badCharacter }
-        if pad == 1 && (v2 & 0x03) != 0 { throw .badCharacter }
+        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 {
+            throw .badCharacter
+        }
+        if pad == 2 && (v1 & 0x0F) != 0 {
+            throw .badCharacter
+        }
+        if pad == 1 && (v2 & 0x03) != 0 {
+            throw .badCharacter
+        }
         (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
     }
 
@@ -188,8 +221,12 @@ pub struct Base64: Sendable {
             let pad: usize = (i + 4 == count) ? finalPad : 0
             let w: u32 = try Base64.quad(src, at: i, pad: pad, url: url)
             out[o] = ((w >> 16) & 255) as u8
-            if pad < 2 { out[o + 1] = ((w >> 8) & 255) as u8 }
-            if pad == 0 { out[o + 2] = (w & 255) as u8 }
+            if pad < 2 {
+                out[o + 1] = ((w >> 8) & 255) as u8
+            }
+            if pad == 0 {
+                out[o + 2] = (w & 255) as u8
+            }
             i += 4
             o += 3 - pad
         }
@@ -203,17 +240,25 @@ pub struct Base64: Sendable {
         effects no_alloc, no_recursion
         requires count <= src.count && count <= 1_000_000_000
     } {
-        if count % 4 != 0 { throw .badLength }
-        if count == 0 { return 0 }
+        if count % 4 != 0 {
+            throw .badLength
+        }
+        if count == 0 {
+            return 0
+        }
         let finalPad: usize = try Base64.padding(src, at: count - 4, len: count)
         let exactOut: usize = ((count / 4) * 3) - finalPad
-        if out.count < exactOut { throw .outputTooSmall }
+        if out.count < exactOut {
+            throw .outputTooSmall
+        }
         var i: usize = 0
         var o: usize = 0
         for i + 20 <= count && o + 16 <= exactOut
         invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
         limit count - i {
-            if !Base64.decodeSimdChunk(src, at: i, inout out, outAt: o, url: url) { throw .badCharacter }
+            if !Base64.decodeSimdChunk(src, at: i, inout out, outAt: o, url: url) {
+                throw .badCharacter
+            }
             i += 16
             o += 12
         }
@@ -256,9 +301,15 @@ pub struct Hex: Sendable {
         effects no_alloc, no_recursion
         ensures result <= 16
     } {
-        if c >= 48 && c <= 57 { return c - 48 }
-        if c >= 97 && c <= 102 { return c - 97 + 10 }
-        if c >= 65 && c <= 70 { return c - 65 + 10 }
+        if c >= 48 && c <= 57 {
+            return c - 48
+        }
+        if c >= 97 && c <= 102 {
+            return c - 97 + 10
+        }
+        if c >= 65 && c <= 70 {
+            return c - 65 + 10
+        }
         16
     }
 
@@ -268,12 +319,18 @@ pub struct Hex: Sendable {
         effects no_alloc, no_recursion
         requires count <= src.count && count <= 1_000_000_000
     } {
-        if count % 2 != 0 { throw .badLength }
-        if out.count < count / 2 { throw .outputTooSmall }
+        if count % 2 != 0 {
+            throw .badLength
+        }
+        if out.count < count / 2 {
+            throw .outputTooSmall
+        }
         for i in 0..(count / 2) {
             let hi: u8 = Hex.value(src[2 * i])
             let lo: u8 = Hex.value(src[2 * i + 1])
-            if hi == 16 || lo == 16 { throw .badCharacter }
+            if hi == 16 || lo == 16 {
+                throw .badCharacter
+            }
             out[i] = (hi << 4) | lo
         }
         count / 2
@@ -289,19 +346,33 @@ suite "RFC 4648 Base64 and hex" {
         for n in 0..7 {
             let e: usize = Base64.encode(src, len: n, inout enc, url: false)
             let d: usize = try Base64.decode(enc, len: e, inout dec, url: false)
-            if e != Base64.encodedLength(n) || d != n { ok = false }
-            for k in 0..n { if dec[k] != src[k] { ok = false } }
+            if e != Base64.encodedLength(n) || d != n {
+                ok = false
+            }
+            for k in 0..n {
+                if dec[k] != src[k] {
+                    ok = false
+                }
+            }
         }
         var big = Span<u8>(capacity: 65)
-        for k in 0..65 { big[k] = (k * 37 + 13) as u8 }
+        for k in 0..65 {
+            big[k] = (k * 37 + 13) as u8
+        }
         var bigEnc = Span<u8>(capacity: 92)
         var bigDec = Span<u8>(capacity: 65)
         let beStd: usize = Base64.encode(big, len: 65, inout bigEnc, url: false)
         let bdStd: usize = try Base64.decode(bigEnc, len: beStd, inout bigDec, url: false)
         let beUrl: usize = Base64.encode(big, len: 65, inout bigEnc, url: true)
         let bdUrl: usize = try Base64.decode(bigEnc, len: beUrl, inout bigDec, url: true)
-        if bdStd != 65 || bdUrl != 65 { ok = false }
-        for k in 0..65 { if bigDec[k] != big[k] { ok = false } }
+        if bdStd != 65 || bdUrl != 65 {
+            ok = false
+        }
+        for k in 0..65 {
+            if bigDec[k] != big[k] {
+                ok = false
+            }
+        }
         let e4: usize = Base64.encode(src, len: 4, inout enc, url: false)
         ok && e4 == 8 && enc[0] == 90 && enc[1] == 109 && enc[2] == 57 && enc[3] == 118
             && enc[4] == 89 && enc[5] == 103 && enc[6] == 61 && enc[7] == 61

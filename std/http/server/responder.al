@@ -5,8 +5,8 @@
 /// formatting, zero intermediate buffers, and full RFC 9112 §6.3 `HEAD` (0-body) conformance.
 proven mod al.std.http.server.responder
 
-use al.std.http.types
 use al.std.http.h1.serializer
+use al.std.http.types
 
 /// Direct-into-TX parity route responder (`proven`, `no_alloc`, `no_recursion`).
 pub struct ParityResponder: Sendable {
@@ -22,7 +22,7 @@ pub struct ParityResponder: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 980_000 && prefix.count <= 128 && dateHeader.count >= 29 && suffix.count <= 128
         requires offset + prefix.count + 29 + suffix.count <= transmitBuffer.count
-        ensures  result == offset + prefix.count + 29 + suffix.count
+        ensures result == offset + prefix.count + 29 + suffix.count
     } {
         var p: usize = HTTP1Serializer.writeBytes(inout transmitBuffer, at: offset, prefix, length: prefix.count)
         p = HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, dateHeader, length: 29)
@@ -45,7 +45,7 @@ pub struct ParityResponder: Sendable {
         effects no_alloc, no_recursion
         requires fastPrefix.count <= 128 && fastSuffix.count <= 128 && body.count <= 128
         requires dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
-        ensures  result >= transmitOffset && result <= transmitBuffer.count
+        ensures result >= transmitOffset && result <= transmitBuffer.count
     } {
         if version == HTTPVersion.http11 && keepAlive && !omitBody {
             return ParityResponder.emitTemplate(inout transmitBuffer, at: transmitOffset, fastPrefix, dateHeader, fastSuffix)
@@ -54,7 +54,9 @@ pub struct ParityResponder: Sendable {
             inout transmitBuffer, at: transmitOffset, version: version, status: 200,
             contentTypeKind: contentTypeKind, bodyLength: body.count, dateHeader, keepAlive: keepAlive
         )
-        if omitBody { return p }
+        if omitBody {
+            return p
+        }
         HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, body, length: body.count)
     }
 
@@ -65,7 +67,7 @@ pub struct ParityResponder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
-        ensures  result >= transmitOffset && result <= transmitBuffer.count
+        ensures result >= transmitOffset && result <= transmitBuffer.count
     } {
         var cursor: usize = 0
         if version == HTTPVersion.http11 && keepAlive {
@@ -78,8 +80,12 @@ pub struct ParityResponder: Sendable {
                 contentTypeKind: 2, bodyLength: 1_024, dateHeader, keepAlive: keepAlive
             )
         }
-        if omitBody { return cursor }
-        for i in 0..1_024 { transmitBuffer[cursor + i] = 97 }
+        if omitBody {
+            return cursor
+        }
+        for i in 0..1_024 {
+            transmitBuffer[cursor + i] = 97
+        }
         cursor + 1_024
     }
 
@@ -88,11 +94,13 @@ pub struct ParityResponder: Sendable {
         effects no_alloc, no_recursion
         requires parameterOffset <= 990_000 && parameterLength <= 1_000 && parameterOffset + parameterLength <= receiveBuffer.count
         requires offset <= 990_000 && offset + parameterLength + 8 <= transmitBuffer.count
-        ensures  result == offset + parameterLength + 8
+        ensures result == offset + parameterLength + 8
     } {
         let greeting: Span<u8> = "Hello, "
         let p0: usize = HTTP1Serializer.writeBytes(inout transmitBuffer, at: offset, greeting, length: 7)
-        for i in 0..parameterLength { transmitBuffer[p0 + i] = receiveBuffer[parameterOffset + i] }
+        for i in 0..parameterLength {
+            transmitBuffer[p0 + i] = receiveBuffer[parameterOffset + i]
+        }
         transmitBuffer[p0 + parameterLength] = 33
         offset + parameterLength + 8
     }
@@ -109,7 +117,7 @@ pub struct ParityResponder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires info.count >= 6 && dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
-        ensures  result >= transmitOffset && result <= transmitBuffer.count
+        ensures result >= transmitOffset && result <= transmitBuffer.count
     } {
         let routeIdentifier: u32 = info[0] as u32
         let parameterOffset: usize = info[1] as usize
@@ -160,7 +168,9 @@ pub struct ParityResponder: Sendable {
                     inout transmitBuffer, at: transmitOffset, version: version, status: 404,
                     contentTypeKind: 0, bodyLength: 9, dateHeader, keepAlive: keepAlive
                 )
-                if omitBody { return p }
+                if omitBody {
+                    return p
+                }
                 let nf: Span<u8> = "Not Found"
                 return HTTP1Serializer.writeBytes(inout transmitBuffer, at: p, nf, length: 9)
             }
@@ -182,13 +192,15 @@ pub struct ParityResponder: Sendable {
         effects no_alloc, no_recursion
         requires bodyOffset <= 990_000 && bodyLength <= 4_096 && bodyOffset + bodyLength <= body.count
         requires dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 256 + bodyLength <= transmitBuffer.count
-        ensures  result >= transmitOffset && result <= transmitBuffer.count
+        ensures result >= transmitOffset && result <= transmitBuffer.count
     } {
         let p: usize = HTTP1Serializer.writeHeadAt(
             inout transmitBuffer, at: transmitOffset, version: version, status: 200,
             contentTypeKind: 2, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive
         )
-        for i in 0..bodyLength { transmitBuffer[p + i] = body[bodyOffset + i] }
+        for i in 0..bodyLength {
+            transmitBuffer[p + i] = body[bodyOffset + i]
+        }
         p + bodyLength
     }
 }

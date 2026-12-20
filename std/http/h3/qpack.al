@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// RFC 9204 QPACK Static Table & Field Section Encoder/Decoder (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Implements zero-head-of-line-blocking QPACK (Required Insert Count = 0, Delta Base = 0):
@@ -40,8 +41,12 @@ pub struct QPACKCodec: Sendable {
         effects no_alloc, no_recursion
         requires dstOffset <= 1_000_000 && dstOffset <= dst.count
     } {
-        if src.count > (dst.count -% dstOffset) { return HPACKHuffmanResult(ok: false, written: 0) }
-        for i in 0..src.count { dst[dstOffset +% i] = src[i] }
+        if src.count > (dst.count -% dstOffset) {
+            return HPACKHuffmanResult(ok: false, written: 0)
+        }
+        for i in 0..src.count {
+            dst[dstOffset +% i] = src[i]
+        }
         HPACKHuffmanResult(ok: true, written: src.count)
     }
 
@@ -145,8 +150,8 @@ pub struct QPACKCodec: Sendable {
         requires off <= 1_000_000 && off <= out.count
     } {
         idx <= 41
-            ? QPACKCodec.writeStaticValueLow(idx, inout out, at: off)
-            : QPACKCodec.writeStaticValueHigh(idx, inout out, at: off)
+        ? QPACKCodec.writeStaticValueLow(idx, inout out, at: off)
+        : QPACKCodec.writeStaticValueHigh(idx, inout out, at: off)
     }
 
     /// Writes the 2-byte zero-dynamic-table QPACK Field Section Prefix (`RIC=0, DeltaBase=0`).
@@ -180,7 +185,9 @@ pub struct QPACKCodec: Sendable {
     } {
         let nBytes: usize = HPACK.encodeInteger(inout out, at: offset, prefixByte: 0x50, prefixBits: 4, value: staticIndex as u64)
         let valOff: usize = offset +% nBytes
-        if valOff > 900_000 || valOff + 8 > out.count { return 0 }
+        if valOff > 900_000 || valOff + 8 > out.count {
+            return 0
+        }
         let vBytes: usize = HPACKEncoder.encodeString(value, at: 0, length: value.count, useHuffman: useHuffman, inout out, at: valOff)
         vBytes == 0 ? 0 : (nBytes +% vBytes)
     }
@@ -194,7 +201,9 @@ pub struct QPACKCodec: Sendable {
         requires cur.headerCount < outHeaderMeta.count / 5 && outHeaderMeta.count <= 65_536
     } {
         let cost: u64 = (nameLen as u64) +% (valLen as u64) +% 32
-        if cur.headerListBytes +% cost > maxHeaderListSize { return false }
+        if cur.headerListBytes +% cost > maxHeaderListSize {
+            return false
+        }
         cur.headerListBytes = cur.headerListBytes +% cost
         cur.arenaUsed = valStart +% valLen
         let b: usize = cur.headerCount * 5
@@ -215,16 +224,24 @@ pub struct QPACKCodec: Sendable {
         requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
-        if (wire[cur.pos] & 0x40) == 0 { return false } // Dynamic index forbidden when RIC == 0!
+        if (wire[cur.pos] & 0x40) == 0 { // Dynamic index forbidden when RIC == 0!
+            return false
+        }
         let ir: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 6)
-        if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos { return false }
+        if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos {
+            return false
+        }
         cur.pos = cur.pos +% ir.consumed
         let nStart: usize = cur.arenaUsed
         let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, inout arena, at: nStart)
         let vStart: usize = nStart +% nr.written
-        if !nr.ok || vStart > arena.count || vStart > 1_000_000 { return false }
+        if !nr.ok || vStart > arena.count || vStart > 1_000_000 {
+            return false
+        }
         let vr: HPACKHuffmanResult = QPACKCodec.writeStaticValue(ir.value as u32, inout arena, at: vStart)
-        if !vr.ok { return false }
+        if !vr.ok {
+            return false
+        }
         QPACKCodec.recordField(inout cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, inout outMeta)
     }
 
@@ -236,16 +253,24 @@ pub struct QPACKCodec: Sendable {
         requires wireLen <= 65_536 && wireLen <= wire.count && cur.pos < wireLen
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
-        if (wire[cur.pos] & 0x10) == 0 { return false } // T=1 required for static name ref when RIC == 0
+        if (wire[cur.pos] & 0x10) == 0 { // T=1 required for static name ref when RIC == 0
+            return false
+        }
         let ir: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 4)
-        if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos { return false }
+        if !ir.ok || ir.value > 98 || ir.consumed > wireLen -% cur.pos {
+            return false
+        }
         cur.pos = cur.pos +% ir.consumed
         let nStart: usize = cur.arenaUsed
         let nr: HPACKHuffmanResult = QPACKCodec.writeStaticName(ir.value as u32, inout arena, at: nStart)
         let vStart: usize = nStart +% nr.written
-        if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen { return false }
+        if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen {
+            return false
+        }
         let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, inout arena, at: vStart)
-        if !vr.ok || vr.consumed > wireLen -% cur.pos { return false }
+        if !vr.ok || vr.consumed > wireLen -% cur.pos {
+            return false
+        }
         cur.pos = cur.pos +% vr.consumed
         QPACKCodec.recordField(inout cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, inout outMeta)
     }
@@ -258,14 +283,24 @@ pub struct QPACKCodec: Sendable {
     } {
         let isHuff: bool = (wire[cur.pos] & 0x08) != 0
         let nlRes: HPACKIntegerResult = HPACK.decodeInteger(wire, at: cur.pos, limit: wireLen, prefixBits: 3)
-        if !nlRes.ok || nlRes.value > 65_536 || nlRes.consumed > wireLen -% cur.pos { return HPACKHuffmanResult(ok: false, written: 0) }
+        if !nlRes.ok || nlRes.value > 65_536 || nlRes.consumed > wireLen -% cur.pos {
+            return HPACKHuffmanResult(ok: false, written: 0)
+        }
         let nWireLen: usize = nlRes.value as usize
         let nWireStart: usize = cur.pos +% nlRes.consumed
-        if nWireLen > wireLen -% nWireStart { return HPACKHuffmanResult(ok: false, written: 0) }
+        if nWireLen > wireLen -% nWireStart {
+            return HPACKHuffmanResult(ok: false, written: 0)
+        }
         cur.pos = nWireStart +% nWireLen
-        if isHuff { return HPACKHuffman.decode(wire, at: nWireStart, length: nWireLen, inout arena, at: cur.arenaUsed) }
-        if nWireLen > (arena.count -% cur.arenaUsed) { return HPACKHuffmanResult(ok: false, written: 0) }
-        for i in 0..nWireLen { arena[cur.arenaUsed +% i] = wire[nWireStart +% i] }
+        if isHuff {
+            return HPACKHuffman.decode(wire, at: nWireStart, length: nWireLen, inout arena, at: cur.arenaUsed)
+        }
+        if nWireLen > (arena.count -% cur.arenaUsed) {
+            return HPACKHuffmanResult(ok: false, written: 0)
+        }
+        for i in 0..nWireLen {
+            arena[cur.arenaUsed +% i] = wire[nWireStart +% i]
+        }
         HPACKHuffmanResult(ok: true, written: nWireLen)
     }
 
@@ -280,9 +315,13 @@ pub struct QPACKCodec: Sendable {
         let nStart: usize = cur.arenaUsed
         let nr: HPACKHuffmanResult = QPACKCodec.decodeRawOrHuffName(wire, wireLen: wireLen, inout cur, inout arena)
         let vStart: usize = nStart +% nr.written
-        if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen { return false }
+        if !nr.ok || vStart > arena.count || vStart > 1_000_000 || cur.pos > wireLen {
+            return false
+        }
         let vr: HPACKStringResult = HPACKStore.decodeString(wire, at: cur.pos, limit: wireLen, inout arena, at: vStart)
-        if !vr.ok || vr.consumed > wireLen -% cur.pos { return false }
+        if !vr.ok || vr.consumed > wireLen -% cur.pos {
+            return false
+        }
         cur.pos = cur.pos +% vr.consumed
         QPACKCodec.recordField(inout cur, nameStart: nStart, nameLen: nr.written, valStart: vStart, valLen: vr.written, maxHeaderListSize: maxList, inout outMeta)
     }
@@ -296,9 +335,15 @@ pub struct QPACKCodec: Sendable {
         requires cur.arenaUsed <= 1_000_000 && cur.arenaUsed <= arena.count && cur.headerCount < outMeta.count / 5 && outMeta.count <= 65_536
     } {
         let lead: u8 = wire[cur.pos]
-        if (lead & 0x80) != 0 { return QPACKCodec.decodeIndexedStatic(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena) }
-        if (lead & 0xC0) == 0x40 { return QPACKCodec.decodeLiteralStaticName(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena) }
-        if (lead & 0xE0) == 0x20 { return QPACKCodec.decodeLiteralNameVal(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena) }
+        if (lead & 0x80) != 0 {
+            return QPACKCodec.decodeIndexedStatic(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena)
+        }
+        if (lead & 0xC0) == 0x40 {
+            return QPACKCodec.decodeLiteralStaticName(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena)
+        }
+        if (lead & 0xE0) == 0x20 {
+            return QPACKCodec.decodeLiteralNameVal(wire, wireLen: wireLen, maxList: maxList, inout cur, inout outMeta, inout arena)
+        }
         false
     }
 
@@ -317,7 +362,9 @@ pub struct QPACKCodec: Sendable {
         var cur: QPACKCursor = QPACKCursor(pos: 2, arenaUsed: 0, headerCount: 0, headerListBytes: 0)
         let maxHeaders: usize = outMeta.count / 5
         for _ in 0..wireLen {
-            if cur.pos >= wireLen { break }
+            if cur.pos >= wireLen {
+                break
+            }
             if cur.headerCount >= maxHeaders || cur.arenaUsed > 1_000_000 || cur.arenaUsed > arena.count {
                 return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
             }
@@ -325,7 +372,9 @@ pub struct QPACKCodec: Sendable {
                 return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
             }
         }
-        if cur.pos != wireLen { return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0) }
+        if cur.pos != wireLen {
+            return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
+        }
         QPACKDecodeResult(ok: true, headerCount: cur.headerCount, arenaUsed: cur.arenaUsed, headerListBytes: cur.headerListBytes)
     }
 }
@@ -335,7 +384,7 @@ test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and
     var p: usize = QPACKCodec.encodePrefixZero(inout wire, at: 0)
     p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 17) // :method: GET
     p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 23) // :scheme: https
-    p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 1)  // :path: /
+    p = p +% QPACKCodec.encodeStaticIndexed(inout wire, at: p, staticIndex: 1) // :path: /
     p = p +% QPACKCodec.encodeStaticNameLiteral(inout wire, at: p, staticIndex: 0, value: "quic.example.com", useHuffman: true)
 
     var meta = Span<u32>(capacity: 40)

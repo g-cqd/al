@@ -7,8 +7,8 @@
 /// - assigning over it, or declaring a name that hides it, while it is still owned is an error.
 mod bootstrap.verify.ownership_linear
 
-use bootstrap.parser.cursor
 use bootstrap.ast.arena
+use bootstrap.parser.cursor
 use bootstrap.sema.symbols
 use bootstrap.verify.ownership_env
 
@@ -22,17 +22,25 @@ pub struct OwnershipLinear {
     /// A `Releasable` linear type (a zero-argument `release(move self)`) is released automatically at scope exit, as in
     /// Stage-0's auto-release, so it carries no obligation here.
     pub static fun linearFlagFor(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, owner: u32, _ state: Span<u32>) -> u32 {
-        if owner == 0xFFFF_FFFF { return 0 }
+        if owner == 0xFFFF_FFFF {
+            return 0
+        }
         let ts: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: owner))
-        if !SemaTable.symbolIsLinearType(syms, ts) { return 0 }
+        if !SemaTable.symbolIsLinearType(syms, ts) {
+            return 0
+        }
         OwnershipLinear.isAutoReleased(src, tokens, syms, owner: owner, state) ? 0 : OwnershipLinear.linearFlag()
     }
 
     private static fun isAutoReleased(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, owner: u32, _ state: Span<u32>) -> bool {
         var h: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: owner)
-        if h == 0 { return false }
+        if h == 0 {
+            return false
+        }
         let word: u64 = 0x6573_6165_6C65_72
-        for i in 0..7 { h = (h ^ ((word >> ((i as u64) *% 8)) & 0xFF)) *% 1_099_511_628_211 }
+        for i in 0..7 {
+            h = (h ^ ((word >> ((i as u64) *% 8)) & 0xFF)) *% 1_099_511_628_211
+        }
         let r: u32 = SemaTable.lookup(syms, symbolCount: state[2], h)
         r != 0xFFFF_FFFF && SemaTable.symbolConsumesReceiver(syms, r) && SemaTable.symbolParameterCount(syms, r) == 1
     }
@@ -44,7 +52,9 @@ pub struct OwnershipLinear {
 
     /// Consumes binding `b` (already checked as live by the read): a borrowed linear value can't be consumed.
     pub static fun consume(_ src: Span<u8>, _ tokens: Span<u64>, b: u32, tok: u32, flags: inout Span<u32>, state: inout Span<u32>) {
-        if b == OwnershipEnv.notFound() || (b as usize) >= flags.count { return }
+        if b == OwnershipEnv.notFound() || (b as usize) >= flags.count {
+            return
+        }
         if (flags[b as usize] & OwnershipLinear.borrowedFlag()) != 0 {
             OwnershipEnv.failAt(src, tokens, tok: tok, code: OwnershipEnv.codeLinearBorrowed(), inout state)
         }
@@ -53,7 +63,9 @@ pub struct OwnershipLinear {
 
     /// Consumes `node` when it is a plain identifier naming a linear binding (`let y = x`, `return x`, tail `x`).
     pub static fun moveIfLinear(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>) {
-        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() { return }
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() {
+            return
+        }
         let tok: u32 = AstArena.nodeToken(ast, node)
         let b: u32 = OwnershipEnv.find(src, tokens, tok: tok, names, state)
         if b != OwnershipEnv.notFound() && (flags[b as usize] & OwnershipLinear.linearFlag()) != 0 {
@@ -104,7 +116,9 @@ pub struct OwnershipLinear {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         exprNode: u32, state: inout Span<u32>
     ) {
-        if exprNode == 0 { return }
+        if exprNode == 0 {
+            return
+        }
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: 0, initNode: exprNode)
         if owner != 0xFFFF_FFFF && OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state) != 0 {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, exprNode), code: OwnershipEnv.codeLinearLeak(), inout state)
@@ -119,7 +133,9 @@ pub struct OwnershipLinear {
     ) -> u32 {
         let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
         let ts: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
-        if SemaTable.symbolIsLinearType(syms, ts) { return 0 }
+        if SemaTable.symbolIsLinearType(syms, ts) {
+            return 0
+        }
         var state: Span<u32> = Span<u32>(stack: 3)
         state[0] = 0
         state[1] = 0
@@ -127,11 +143,17 @@ pub struct OwnershipLinear {
         let mOff: usize = AstArena.nodeA(ast, structNode) as usize
         let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
         for i in 0..mCnt {
-            if mOff +% i >= extra.count { break }
+            if mOff +% i >= extra.count {
+                break
+            }
             let m: u32 = extra[mOff +% i]
-            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() { continue }
+            if AstArena.nodeKind(ast, m) != AstKind.fieldDeclaration() {
+                continue
+            }
             let typeNode: u32 = AstArena.nodeA(ast, m)
-            if typeNode == 0 { continue }
+            if typeNode == 0 {
+                continue
+            }
             let fOwner: u32 = AstArena.nodeToken(ast, typeNode)
             if OwnershipLinear.linearFlagFor(src, tokens, syms, owner: fOwner, state) != 0 {
                 OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, m), code: OwnershipEnv.codeLinearLeak(), inout state)

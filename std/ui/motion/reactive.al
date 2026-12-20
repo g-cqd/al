@@ -2,11 +2,11 @@
 /// primary type `UIAnimator` (`0` per-frame heap allocations, C1-continuous velocity-preserving retargeting).
 mod al.std.ui.motion.reactive
 
-use al.std.ui.motion.animation
+use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
-use al.std.graphics.render.render
 use al.std.observation.undo_history
+use al.std.ui.motion.animation
 
 /// Internal 8-float stride slot layout for `UIAnimator` (`32` bytes/slot x `64` slots = `2 KiB`).
 /// Lanes: `0=key, 1=target, 2=initDisp, 3=initVel, 4=elapsed, 5=stiffness, 6=damping, 7=value`.
@@ -17,8 +17,12 @@ struct AnimatorSlot {
         for i in 0..64 {
             let base: u64 = (i as u64) * 8
             let k: u32 = UnsafeRawBuffer.load<u32>(slots, at: base)
-            if k == key { return i as u32 }
-            if k == 0 && freeSlot == 0xFFFF_FFFF { freeSlot = i as u32 }
+            if k == key {
+                return i as u32
+            }
+            if k == 0 && freeSlot == 0xFFFF_FFFF {
+                freeSlot = i as u32
+            }
         }
         freeSlot
     }
@@ -26,7 +30,9 @@ struct AnimatorSlot {
     static fun stepSlot(_ slots: u64, idx: u32, dt: f32) -> bool
     spec { effects unsafe } {
         let base: u64 = (idx as u64) * 8
-        if UnsafeRawBuffer.load<u32>(slots, at: base) == 0 { return false }
+        if UnsafeRawBuffer.load<u32>(slots, at: base) == 0 {
+            return false
+        }
         let target: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 1)
         let disp0: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 2)
         let vel0: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 3)
@@ -58,11 +64,15 @@ pub linear struct UIAnimator {
     let slots: u64
 
     /// Creates a new zero-allocation 64-slot declarative spring animator.
-    pub init() { Self(slots: unsafe { allocateZeroed(64 * 8, stride: 4) }) }
+    pub init() {
+        Self(slots: unsafe { allocateZeroed(64 * 8, stride: 4) })
+    }
 
     /// Releases the spring slot table cleanly (`defer { animator.release() }`).
     pub consuming fun release() {
-        if self.slots != 0 { unsafe { UnsafeRawBuffer.free(self.slots) } }
+        if self.slots != 0 {
+            unsafe { UnsafeRawBuffer.free(self.slots) }
+        }
     }
 
     /// Animates scalar `key` (`!= 0`) smoothly toward `target` with SwiftUI-compatible spring physics.
@@ -74,9 +84,13 @@ pub linear struct UIAnimator {
         dampingFraction: f32 = 0.85
     ) -> f32 {
         let safeTarget: f32 = FloatMath.sanitize(target, fallback: 0.0)
-        if self.slots == 0 || key == 0 { return safeTarget }
+        if self.slots == 0 || key == 0 {
+            return safeTarget
+        }
         let idx: u32 = unsafe { AnimatorSlot.findOrAlloc(self.slots, key: key) }
-        if idx == 0xFFFF_FFFF { return safeTarget }
+        if idx == 0xFFFF_FFFF {
+            return safeTarget
+        }
         let base: u64 = (idx as u64) * 8
         let existing: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.slots, at: base) }
         let params: SpringParameters = SpringParameters.response(response, dampingFraction: dampingFraction)
@@ -117,11 +131,15 @@ pub linear struct UIAnimator {
 
     /// Advances all active springs by `deltaTime` seconds; returns `true` iff any spring is still moving.
     pub fun step(deltaTime: f32) -> bool {
-        if self.slots == 0 { return false }
+        if self.slots == 0 {
+            return false
+        }
         let dt: f32 = FloatMath.clamp(FloatMath.sanitize(deltaTime, fallback: 0.016), lower: 0.0001, upper: 0.1)
         var anyActive: bool = false
         for i in 0..64 {
-            if unsafe { AnimatorSlot.stepSlot(self.slots, idx: i as u32, dt: dt) } { anyActive = true }
+            if unsafe { AnimatorSlot.stepSlot(self.slots, idx: i as u32, dt: dt) } {
+                anyActive = true
+            }
         }
         anyActive
     }
@@ -150,7 +168,9 @@ suite "al.std.ui.motion.reactive UIAnimator and UndoHistory" {
         let v0: f32 = anim.animate(key: 1, target: 0.0)
         let vStart: f32 = anim.animate(key: 1, target: 100.0, response: 0.2, dampingFraction: 1.0)
         var stillMoving: bool = false
-        for _ in 0..80 { stillMoving = anim.step(deltaTime: 0.016) }
+        for _ in 0..80 {
+            stillMoving = anim.step(deltaTime: 0.016)
+        }
         let vEnd: f32 = anim.animate(key: 1, target: 100.0)
         let midCol: u32 = UIAnimator.lerpColor(from: 0x0000_00FF, to: 0xFFFF_FFFF, progress: 0.5)
         hist.record(20)

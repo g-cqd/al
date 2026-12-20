@@ -53,14 +53,22 @@ pub struct BufferPool: Sendable {
         ensures result == BufferPool.none || (result as usize) < capacity
     } {
         let top: u32 = control[0]
-        if top == 0 || (top as usize) > capacity { return BufferPool.none }
+        if top == 0 || (top as usize) > capacity {
+            return BufferPool.none
+        }
         let nextTop: u32 = top - 1
         let id: u32 = freeStack[nextTop as usize]
-        if (id as usize) >= capacity || inUse[id as usize] != 0 { return BufferPool.none }
+        if (id as usize) >= capacity || inUse[id as usize] != 0 {
+            return BufferPool.none
+        }
         control[0] = nextTop
         inUse[id as usize] = 1
-        if control[1] < (capacity as u32) { control[1] = control[1] + 1 }
-        if control[1] > control[2] { control[2] = control[1] }
+        if control[1] < (capacity as u32) {
+            control[1] = control[1] + 1
+        }
+        if control[1] > control[2] {
+            control[2] = control[1]
+        }
         id
     }
 
@@ -78,14 +86,22 @@ pub struct BufferPool: Sendable {
         requires capacity >= 1 && capacity <= 1_000_000
         requires freeStack.count >= capacity && inUse.count >= capacity && control.count >= 3
     } {
-        if (id as usize) >= capacity { return false }
-        if inUse[id as usize] != 1 { return false }
+        if (id as usize) >= capacity {
+            return false
+        }
+        if inUse[id as usize] != 1 {
+            return false
+        }
         let top: u32 = control[0]
-        if (top as usize) >= capacity { return false }
+        if (top as usize) >= capacity {
+            return false
+        }
         inUse[id as usize] = 0
         freeStack[top as usize] = id
         control[0] = top + 1
-        if control[1] > 0 { control[1] = control[1] - 1 }
+        if control[1] > 0 {
+            control[1] = control[1] - 1
+        }
         true
     }
 

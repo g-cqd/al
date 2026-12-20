@@ -36,16 +36,30 @@ pub struct JSONSchema: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
     } {
-        if index >= tape.count { return false }
+        if index >= tape.count {
+            return false
+        }
         let slot: u64 = tape[index]
         let tag: u64 = TapeSlot.tag(slot)
-        if tag == 0 { return (mask & SchemaTypeMask.null) != 0 }
-        if tag == 1 || tag == 2 { return (mask & SchemaTypeMask.boolean) != 0 }
-        if tag == 4 { return (mask & SchemaTypeMask.string) != 0 }
-        if tag == 5 { return (mask & SchemaTypeMask.object) != 0 }
-        if tag == 6 { return (mask & SchemaTypeMask.array) != 0 }
+        if tag == 0 {
+            return (mask & SchemaTypeMask.null) != 0
+        }
+        if tag == 1 || tag == 2 {
+            return (mask & SchemaTypeMask.boolean) != 0
+        }
+        if tag == 4 {
+            return (mask & SchemaTypeMask.string) != 0
+        }
+        if tag == 5 {
+            return (mask & SchemaTypeMask.object) != 0
+        }
+        if tag == 6 {
+            return (mask & SchemaTypeMask.array) != 0
+        }
         if tag == 3 {
-            if (mask & SchemaTypeMask.number) != 0 { return true }
+            if (mask & SchemaTypeMask.number) != 0 {
+                return true
+            }
             if (mask & SchemaTypeMask.integer) != 0 {
                 return JSONQuery.integerStatus(buf, tape, index: index) == 0
             }
@@ -62,7 +76,9 @@ pub struct JSONSchema: Sendable {
     } {
         var count: usize = 0
         for i in 0..n invariant count <= i {
-            if (buf[i] & 0xC0) != 0x80 { count = count + 1 }
+            if (buf[i] & 0xC0) != 0x80 {
+                count = count + 1
+            }
         }
         count
     }
@@ -73,12 +89,18 @@ pub struct JSONSchema: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
-        if index >= tape.count || TapeSlot.tag(tape[index]) != 4 { return true }
+        if index >= tape.count || TapeSlot.tag(tape[index]) != 4 {
+            return true
+        }
         let s: usize = TapeSlot.low(tape[index]) as usize
         let n: usize = TapeSlot.length(tape[index]) as usize
-        if s > buf.count || n > buf.count - s { return false }
+        if s > buf.count || n > buf.count - s {
+            return false
+        }
         let dec: usize = JSONString.unescape(buf, start: s, end: s + n, inout scratch)
-        if dec > scratch.count { return false }
+        if dec > scratch.count {
+            return false
+        }
         let cp: usize = JSONSchema.unicodeLength(scratch, length: dec)
         cp >= minLen && cp <= maxLen
     }
@@ -94,17 +116,25 @@ pub struct JSONSchema: Sendable {
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
         requires minLex.count <= 1_000_000_000 && maxLex.count <= 1_000_000_000
     } {
-        if index >= tape.count || TapeSlot.tag(tape[index]) != 3 { return true }
+        if index >= tape.count || TapeSlot.tag(tape[index]) != 3 {
+            return true
+        }
         let s: usize = TapeSlot.low(tape[index]) as usize
         let n: usize = TapeSlot.length(tape[index]) as usize
-        if s > buf.count || n > buf.count - s { return false }
+        if s > buf.count || n > buf.count - s {
+            return false
+        }
         if hasMin {
             let c: i32 = JSONNumber.compare(buf, aStart: s, aEnd: s + n, minLex, bStart: 0, bEnd: minLex.count)
-            if exclusiveMin ? (c <= 0) : (c < 0) { return false }
+            if exclusiveMin ? (c <= 0) : (c < 0) {
+                return false
+            }
         }
         if hasMax {
             let c: i32 = JSONNumber.compare(buf, aStart: s, aEnd: s + n, maxLex, bStart: 0, bEnd: maxLex.count)
-            if exclusiveMax ? (c >= 0) : (c > 0) { return false }
+            if exclusiveMax ? (c >= 0) : (c > 0) {
+                return false
+            }
         }
         true
     }
@@ -115,7 +145,9 @@ pub struct JSONSchema: Sendable {
         effects no_alloc, no_recursion
         requires tape.count <= 1_000_000
     } {
-        if index >= tape.count || TapeSlot.tag(tape[index]) != expectedTag { return true }
+        if index >= tape.count || TapeSlot.tag(tape[index]) != expectedTag {
+            return true
+        }
         let count: usize = TapeSlot.aux(tape[index]) as usize
         count >= minCount && count <= maxCount
     }
@@ -126,7 +158,9 @@ pub struct JSONSchema: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && key.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
     } {
-        if object >= tape.count || TapeSlot.tag(tape[object]) != 5 { return true }
+        if object >= tape.count || TapeSlot.tag(tape[object]) != 5 {
+            return true
+        }
         JSONQuery.member(buf, tape, object: object, key, length: key.count, inout scratch) != JSONQuery.none
     }
 
@@ -142,14 +176,22 @@ pub struct JSONSchema: Sendable {
         requires docTape.count <= 1_000_000 && enumTape.count >= 1 && enumTape.count <= 1_000_000
         requires scratch.count <= 1_000_000_000
     } {
-        if index >= docTape.count || TapeSlot.tag(enumTape[0]) != 6 { return false }
+        if index >= docTape.count || TapeSlot.tag(enumTape[0]) != 6 {
+            return false
+        }
         let count: usize = TapeSlot.aux(enumTape[0]) as usize
         var i: usize = 1
         for _ in 0..count invariant i <= enumTape.count {
-            if i >= enumTape.count { return false }
-            if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i], inout scratch) { return true }
+            if i >= enumTape.count {
+                return false
+            }
+            if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i], inout scratch) {
+                return true
+            }
             let next: usize = TapeSlot.next(after: i as u64, enumTape[i]) as usize
-            if next > enumTape.count || next <= i { return false }
+            if next > enumTape.count || next <= i {
+                return false
+            }
             i = next
         }
         false

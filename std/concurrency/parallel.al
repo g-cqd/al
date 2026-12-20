@@ -12,8 +12,8 @@ pub struct Parallel: Sendable {
     pub static fun alignCacheline(_ size: usize) -> usize
     spec {
         requires size <= 0xFFFFFF00
-        ensures  result >= size
-        ensures  (result & 127) == 0
+        ensures result >= size
+        ensures (result & 127) == 0
     } {
         (size + 127) & (~127)
     }
@@ -22,7 +22,7 @@ pub struct Parallel: Sendable {
     pub static fun clampWorkers(_ requested: usize, maximumWorkers: usize) -> usize
     spec {
         requires maximumWorkers >= 1
-        ensures  result >= 1 && result <= maximumWorkers
+        ensures result >= 1 && result <= maximumWorkers
     } {
         requested < 1 ? 1 : (requested > maximumWorkers ? maximumWorkers : requested)
     }
@@ -32,7 +32,7 @@ pub struct Parallel: Sendable {
     spec {
         requires workers >= 1 && workers <= 256
         requires totalLength <= 0x7FFFFF00
-        ensures  (result & 127) == 0
+        ensures (result & 127) == 0
     } {
         let raw: usize = totalLength == 0 ? 0 : ((totalLength - 1) / workers) + 1
         Parallel.alignCacheline(raw)
@@ -43,7 +43,7 @@ pub struct Parallel: Sendable {
     spec {
         requires workerIdentifier <= 256
         requires stride <= 0x00FFFFFF
-        ensures  result <= totalLength
+        ensures result <= totalLength
     } {
         let pos: usize = workerIdentifier * stride
         pos < totalLength ? pos : totalLength
@@ -55,7 +55,7 @@ pub struct Parallel: Sendable {
         requires start <= totalLength
         requires stride <= 0x7FFFFFFF
         requires totalLength <= 0x7FFFFFFF
-        ensures  result >= start && result <= totalLength
+        ensures result >= start && result <= totalLength
     } {
         let rem: usize = totalLength - start
         stride < rem ? (start + stride) : totalLength
@@ -71,7 +71,7 @@ pub struct RingBuffer {
     pub static fun slot(_ cursor: usize, cap: usize) -> usize
     spec {
         requires cap > 0 && (cap & (cap - 1)) == 0
-        ensures  result < cap
+        ensures result < cap
     } {
         cursor & (cap - 1)
     }
@@ -80,7 +80,7 @@ pub struct RingBuffer {
     pub static fun count(_ head: usize, tail: usize) -> usize
     spec {
         requires tail >= head
-        ensures  result == tail - head
+        ensures result == tail - head
     } {
         tail - head
     }

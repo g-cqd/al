@@ -59,11 +59,19 @@ spec {
     effects no_alloc, no_recursion
     ensures result <= 131
 } {
-    if b >= 0x80 { return 64 }
-    if isIdentifierStart(b) { return 0 }
-    if isDigit(b) { return 1 }
+    if b >= 0x80 {
+        return 64
+    }
+    if isIdentifierStart(b) {
+        return 0
+    }
+    if isDigit(b) {
+        return 1
+    }
     let d: u8 = singleDelimiterKind(b)
-    if d != 0 { return d }
+    if d != 0 {
+        return d
+    }
     switch b {
         case 0x20 { 128 }
         case 0x0A { 129 }
@@ -96,7 +104,7 @@ pub fun classifyKeywordLen2(_ src: Span<u8>, start: usize) -> u8
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && start + 2 <= src.count
-    ensures  result >= 1 && result <= 25
+    ensures result >= 1 && result <= 25
 } {
     let w: u32 = (src[start] as u32) | ((src[start + 1] as u32) << 8)
     switch w {
@@ -104,7 +112,7 @@ spec {
         case 0x6e69 { 20 } // in
         case 0x7361 { 21 } // as
         case 0x7369 { 22 } // is
-        default     { 25 }
+        default { 25 }
     }
 }
 
@@ -113,19 +121,19 @@ pub fun classifyKeywordLen3(_ src: Span<u8>, start: usize) -> u8
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && start + 3 <= src.count
-    ensures  result >= 1 && result <= 25
+    ensures result >= 1 && result <= 25
 } {
     let w: u32 = (src[start] as u32) | ((src[start + 1] as u32) << 8) | ((src[start + 2] as u32) << 16)
     switch w {
-        case 0x646f6d { 1 }  // mod
-        case 0x657375 { 2 }  // use
-        case 0x627570 { 3 }  // pub
-        case 0x6e7566 { 4 }  // fun
+        case 0x646f6d { 1 } // mod
+        case 0x657375 { 2 } // use
+        case 0x627570 { 3 } // pub
+        case 0x6e7566 { 4 } // fun
         case 0x74656c { 11 } // let
         case 0x726176 { 12 } // var
         case 0x74756d { 13 } // mut
         case 0x726f66 { 16 } // for
-        default       { 25 }
+        default { 25 }
     }
 }
 
@@ -134,20 +142,20 @@ pub fun classifyKeywordLen4(_ src: Span<u8>, start: usize) -> u8
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && start + 4 <= src.count
-    ensures  result >= 1 && result <= 25
+    ensures result >= 1 && result <= 25
 } {
     let w: u32 = (src[start] as u32) |
-        ((src[start + 1] as u32) << 8) |
-        ((src[start + 2] as u32) << 16) |
-        ((src[start + 3] as u32) << 24)
+    ((src[start + 1] as u32) << 8) |
+    ((src[start + 2] as u32) << 16) |
+    ((src[start + 3] as u32) << 24)
     switch w {
-        case 0x65707974 { 5 }  // type
-        case 0x6d756e65 { 7 }  // enum
-        case 0x65736163 { 8 }  // case
+        case 0x65707974 { 5 } // type
+        case 0x6d756e65 { 7 } // enum
+        case 0x65736163 { 8 } // case
         case 0x65736c65 { 15 } // else
         case 0x68746977 { 19 } // with
         case 0x65757274 { 23 } // true
-        default         { 25 }
+        default { 25 }
     }
 }
 
@@ -156,23 +164,33 @@ pub fun classifyKeywordLong(_ src: Span<u8>, start: usize, length: usize) -> u8
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && length >= 5 && length <= 7 && start + length <= src.count
-    ensures  result >= 1 && result <= 25
+    ensures result >= 1 && result <= 25
 } {
     let w5: u64 = (src[start] as u64) |
-        ((src[start + 1] as u64) << 8) |
-        ((src[start + 2] as u64) << 16) |
-        ((src[start + 3] as u64) << 24) |
-        ((src[start + 4] as u64) << 32)
+    ((src[start + 1] as u64) << 8) |
+    ((src[start + 2] as u64) << 16) |
+    ((src[start + 3] as u64) << 24) |
+    ((src[start + 4] as u64) << 32)
     if length == 5 {
-        if w5 == 0x7265666564 { return 18 } // defer
-        if w5 == 0x65736c6166 { return 24 } // false
+        if w5 == 0x7265666564 { // defer
+            return 18
+        }
+        if w5 == 0x65736c6166 { // false
+            return 24
+        }
         return 25
     }
     let w6: u64 = w5 | ((src[start + 5] as u64) << 40)
     if length == 6 {
-        if w6 == 0x746375727473 { return 6 }  // struct
-        if w6 == 0x686374697773 { return 9 }  // switch
-        if w6 == 0x6e7275746572 { return 17 } // return
+        if w6 == 0x746375727473 { // struct
+            return 6
+        }
+        if w6 == 0x686374697773 { // switch
+            return 9
+        }
+        if w6 == 0x6e7275746572 { // return
+            return 17
+        }
         return 25
     }
     let w7: u64 = w6 | ((src[start + 6] as u64) << 48)
@@ -184,15 +202,19 @@ pub fun classifyKeywordSWAR(_ src: Span<u8>, start: usize, length: usize) -> u8
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && length <= 1_000_000_000 && start + length <= src.count
-    ensures  result >= 1 && result <= 25
+    ensures result >= 1 && result <= 25
 } {
-    if length < 2 || length > 7 { return 25 }
+    if length < 2 || length > 7 {
+        return 25
+    }
     let b0: u8 = src[start]
-    if b0 < 0x61 || b0 > 0x77 { return 25 }
+    if b0 < 0x61 || b0 > 0x77 {
+        return 25
+    }
     switch length {
-        case 2  { classifyKeywordLen2(src, start: start) }
-        case 3  { classifyKeywordLen3(src, start: start) }
-        case 4  { classifyKeywordLen4(src, start: start) }
+        case 2 { classifyKeywordLen2(src, start: start) }
+        case 3 { classifyKeywordLen3(src, start: start) }
+        case 4 { classifyKeywordLen4(src, start: start) }
         default { classifyKeywordLong(src, start: start, length: length) }
     }
 }
@@ -227,7 +249,7 @@ spec {
         case 0x7C3D { 82 } // |=
         case 0x263D { 83 } // &=
         case 0x5E3D { 84 } // ^=
-        default     { 0 }
+        default { 0 }
     }
 }
 
@@ -247,7 +269,7 @@ spec {
         case 0x2C { 39 } // ,
         case 0x3B { 40 } // ;
         case 0x3A { 41 } // :
-        default   { 0 }
+        default { 0 }
     }
 }
 
@@ -271,6 +293,6 @@ spec {
         case 0x7E { 70 } // ~
         case 0x21 { 71 } // !
         case 0x3F { 44 } // ?
-        default   { 86 } // invalid
+        default { 86 } // invalid
     }
 }

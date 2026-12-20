@@ -1,4 +1,4 @@
-// style:disable:file lint cyclomatic_complexity -- RFC 9112 request-target & Host validator; split tracked
+// style:disable:file lint cyclomatic_complexity file_length -- RFC 9112 request-target & Host validator; multiline formatted
 /// Strict RFC 9110 / RFC 9112 / RFC 3986 validators (`AemiHTTP` security parity, 100% `proven`).
 ///
 /// Covers request-target injection filtering, strict `Host = uri-host [ ":" port ]` (including
@@ -16,10 +16,14 @@ pub struct FieldValidation: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
     } {
-        if n == 0 { return false }
+        if n == 0 {
+            return false
+        }
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b <= 32 || b >= 127 || b == 35 { return false }
+            if b <= 32 || b >= 127 || b == 35 {
+                return false
+            }
         }
         true
     }
@@ -30,11 +34,15 @@ pub struct FieldValidation: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_255 && n <= 255 && offset + n <= buffer.count
     } {
-        if n == 0 || n > 5 { return false }
+        if n == 0 || n > 5 {
+            return false
+        }
         var accumulator: u32 = 0
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b < 48 || b > 57 { return false }
+            if b < 48 || b > 57 {
+                return false
+            }
             accumulator = (accumulator *% 10) +% ((b -% 48) as u32)
         }
         accumulator <= 65_535
@@ -48,7 +56,9 @@ pub struct FieldValidation: Sendable {
     /// RFC 3986 §3.2.2 `reg-name` octet: `unreserved` / `sub-delims` / `%` (the start of a `pct-encoded` triplet).
     private static fun isRegisteredHostByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) { return true }
+        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+            return true
+        }
         switch b {
             case 33, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 59, 61, 95, 126 { true }
             default { false }
@@ -61,7 +71,9 @@ pub struct FieldValidation: Sendable {
         effects no_alloc, no_recursion
         requires position <= 1_010_000 && end <= buffer.count && end <= 1_010_000
     } {
-        if position + 2 >= end { return false }
+        if position + 2 >= end {
+            return false
+        }
         let h1: u8 = buffer[position + 1]
         let h2: u8 = buffer[position + 2]
         ((h1 >= 48 && h1 <= 57) || (h1 >= 65 && h1 <= 70) || (h1 >= 97 && h1 <= 102))
@@ -80,13 +92,23 @@ pub struct FieldValidation: Sendable {
                 close = i
                 break
             }
-            if !FieldValidation.isIPv6Byte(buffer[offset + i]) { return false }
+            if !FieldValidation.isIPv6Byte(buffer[offset + i]) {
+                return false
+            }
         }
-        if close <= 1 || close >= n { return false }
-        if close + 1 == n { return true }
-        if buffer[offset + close + 1] != 58 { return false }
+        if close <= 1 || close >= n {
+            return false
+        }
+        if close + 1 == n {
+            return true
+        }
+        if buffer[offset + close + 1] != 58 {
+            return false
+        }
         let portStart: usize = close + 2
-        if portStart > n { return false }
+        if portStart > n {
+            return false
+        }
         FieldValidation.isValidPort(buffer, offset: offset + portStart, length: n - portStart)
     }
 
@@ -97,14 +119,22 @@ pub struct FieldValidation: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
     } {
-        if n == 0 { return true }
-        if n > 255 { return false }
-        if buffer[offset] == 91 { return FieldValidation.isValidIPv6Host(buffer, offset: offset, length: n) }
+        if n == 0 {
+            return true
+        }
+        if n > 255 {
+            return false
+        }
+        if buffer[offset] == 91 {
+            return FieldValidation.isValidIPv6Host(buffer, offset: offset, length: n)
+        }
         var colon: usize = n
         for i in 0..n {
             let b: u8 = buffer[offset + i]
             if b == 58 {
-                if colon != n { return false }
+                if colon != n {
+                    return false
+                }
                 colon = i
             } else if !FieldValidation.isRegisteredHostByte(b) {
                 return false
@@ -112,7 +142,9 @@ pub struct FieldValidation: Sendable {
                 return false
             }
         }
-        if colon == 0 { return false }
+        if colon == 0 {
+            return false
+        }
         if colon < n {
             let portStart: usize = colon + 1
             return FieldValidation.isValidPort(buffer, offset: offset + portStart, length: n - portStart)
@@ -125,12 +157,20 @@ pub struct FieldValidation: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-        ensures  result == 0 || (result >= 7 && result <= 8 && result <= n)
+        ensures result == 0 || (result >= 7 && result <= 8 && result <= n)
     } {
-        if n < 7 { return 0 }
-        if HeaderCodec.asciiLowercase(buffer[offset]) != 104 { return 0 }
-        if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 7, 0x2F2F3A70747468, wordLength: 7) { return 7 }
-        if n >= 8 && HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 8, 0x2F2F3A7370747468, wordLength: 8) { return 8 }
+        if n < 7 {
+            return 0
+        }
+        if HeaderCodec.asciiLowercase(buffer[offset]) != 104 {
+            return 0
+        }
+        if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 7, 0x2F2F3A70747468, wordLength: 7) {
+            return 7
+        }
+        if n >= 8 && HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 8, 0x2F2F3A7370747468, wordLength: 8) {
+            return 8
+        }
         0
     }
 
@@ -139,7 +179,7 @@ pub struct FieldValidation: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-        ensures  result <= n
+        ensures result <= n
     } {
         let maxScan: usize = n < 32 ? n : 32
         for i in 0..maxScan {
@@ -152,7 +192,9 @@ pub struct FieldValidation: Sendable {
             }
             // RFC 3986 §3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
             let alpha: bool = (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
-            if !(alpha || (i > 0 && ((b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46))) { return 0 }
+            if !(alpha || (i > 0 && ((b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46))) {
+                return 0
+            }
         }
         0
     }
@@ -165,14 +207,20 @@ pub struct FieldValidation: Sendable {
         requires methodLength <= 64 && targetOffset <= 1_000_000 && targetLength <= 65_536 && targetOffset + targetLength <= buffer.count
         requires methodLength <= targetOffset
     } {
-        if targetLength == 0 { return false }
+        if targetLength == 0 {
+            return false
+        }
         let first: u8 = buffer[targetOffset]
         let connect: Span<u8> = "CONNECT"
         let options: Span<u8> = "OPTIONS"
         let isConnect: bool = methodLength == 7 && buffer[0] == connect[0] && buffer[1] == connect[1] && buffer[2] == connect[2] && buffer[3] == connect[3]
             && buffer[4] == connect[4] && buffer[5] == connect[5] && buffer[6] == connect[6]
-        if isConnect { return FieldValidation.isAuthorityForm(buffer, offset: targetOffset, length: targetLength) }
-        if first == 47 { return true }
+        if isConnect {
+            return FieldValidation.isAuthorityForm(buffer, offset: targetOffset, length: targetLength)
+        }
+        if first == 47 {
+            return true
+        }
         if first == 42 {
             return targetLength == 1 && methodLength == 7 && buffer[0] == options[0] && buffer[1] == options[1] && buffer[2] == options[2]
                 && buffer[3] == options[3] && buffer[4] == options[4] && buffer[5] == options[5] && buffer[6] == options[6]
@@ -186,17 +234,27 @@ pub struct FieldValidation: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
     } {
-        if n < 3 || n > 255 { return false }
+        if n < 3 || n > 255 {
+            return false
+        }
         var colon: usize = n
         for i in 0..n {
-            if buffer[offset + i] == 58 { colon = i }
+            if buffer[offset + i] == 58 {
+                colon = i
+            }
         }
-        if colon >= n || colon == 0 || n - colon < 2 { return false }
+        if colon >= n || colon == 0 || n - colon < 2 {
+            return false
+        }
         let portStart: usize = colon + 1
-        if n - portStart > 5 { return false }
+        if n - portStart > 5 {
+            return false
+        }
         for i in portStart..n {
             let d: u8 = buffer[offset + i]
-            if d < 48 || d > 57 { return false }
+            if d < 48 || d > 57 {
+                return false
+            }
         }
         FieldValidation.isValidHost(buffer, offset: offset, length: n)
     }
@@ -216,18 +274,30 @@ pub struct FieldValidation: Sendable {
         requires hostOffset <= 1_000_000 && hostLength <= 4_096 && hostOffset + hostLength <= buffer.count
     } {
         let authorityStart: usize = FieldValidation.uriSchemeAuthorityStart(buffer, offset: targetOffset, length: targetLength)
-        if authorityStart == 0 { return true }
+        if authorityStart == 0 {
+            return true
+        }
         var authorityEnd: usize = authorityStart
         for i in authorityStart..targetLength {
             let c: u8 = buffer[targetOffset + i]
-            if c == 47 || c == 63 || c == 35 { break }
-            if c == 64 { return false }
+            if c == 47 || c == 63 || c == 35 {
+                break
+            }
+            if c == 64 {
+                return false
+            }
             authorityEnd = i + 1
         }
-        if authorityEnd > targetLength { return false }
-        if authorityEnd <= authorityStart { return hostLength == 0 }
+        if authorityEnd > targetLength {
+            return false
+        }
+        if authorityEnd <= authorityStart {
+            return hostLength == 0
+        }
         let authorityLength: usize = authorityEnd - authorityStart
-        if authorityLength != hostLength { return false }
+        if authorityLength != hostLength {
+            return false
+        }
         for i in 0..authorityLength {
             if HeaderCodec.asciiLowercase(buffer[targetOffset + authorityStart + i]) != HeaderCodec.asciiLowercase(buffer[hostOffset + i]) {
                 return false
@@ -280,17 +350,25 @@ pub struct FieldValidation: Sendable {
         var tokenStartPosition: usize = s0
         for i in s0..e0 invariant tokenStartPosition <= e0 {
             let c: u8 = buffer[offset + i]
-            if c != 32 && c != 9 { break }
+            if c != 32 && c != 9 {
+                break
+            }
             tokenStartPosition = i + 1
         }
         var tokenEndPosition: usize = e0
         for _ in 0..e0 invariant tokenEndPosition <= e0 {
-            if tokenEndPosition <= tokenStartPosition { break }
+            if tokenEndPosition <= tokenStartPosition {
+                break
+            }
             let c: u8 = buffer[offset + (tokenEndPosition - 1)]
-            if c != 32 && c != 9 { break }
+            if c != 32 && c != 9 {
+                break
+            }
             tokenEndPosition = tokenEndPosition - 1
         }
-        if tokenEndPosition <= tokenStartPosition || tokenEndPosition > e0 || tokenStartPosition > e0 { return 0 }
+        if tokenEndPosition <= tokenStartPosition || tokenEndPosition > e0 || tokenStartPosition > e0 {
+            return 0
+        }
         FieldValidation.matchConnectionToken(buffer, offset: offset + tokenStartPosition, length: tokenEndPosition - tokenStartPosition)
     }
 }
@@ -301,9 +379,13 @@ test "FieldValidation validates IPv6 Host, rejects bad port, matches absolute-fo
     let conn: Span<u8> = "keep-alive, close"
     let absoluteURI: Span<u8> = "http://x.com/p"
     var combo = Span<u8>(capacity: 32)
-    for i in 0..14 { combo[i] = absoluteURI[i] }
+    for i in 0..14 {
+        combo[i] = absoluteURI[i]
+    }
     let validHost: Span<u8> = "X.COM"
-    for i in 0..5 { combo[16 + i] = validHost[i] }
+    for i in 0..5 {
+        combo[16 + i] = validHost[i]
+    }
 
     FieldValidation.isValidHost(v6, offset: 0, length: 10)
         && !FieldValidation.isValidHost(invalidPort, offset: 0, length: 7)

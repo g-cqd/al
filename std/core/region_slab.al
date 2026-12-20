@@ -7,8 +7,11 @@ use al.std.crypto.constant_time
 
 /// Linear ownership witness proving a live slab allocation must be explicitly freed or transferred.
 pub linear struct SlabToken {
+    /// Owning region identifier that issued this token.
     pub let ownerRegionId: u32
+    /// Zero-based slot index (`0..<slotCount`) within the owning slab.
     pub let slotIndex: u32
+    /// Slab epoch generation active when this token was minted.
     pub let generation: u32
 
     /// Discharges a slab witness after its slot has been verified and reclaimed.
@@ -30,13 +33,18 @@ pub linear struct SlabToken {
 /// - **Guard-page layout (`segmentTotalBytes`):** reserves a leading and trailing guard page around
 ///   the data payload (`guardPageBytes = 16384` on Apple Silicon).
 pub struct RegionSlab {
+    /// Owning region identifier enforced by disentanglement checks (`DisLog`).
     pub let ownerRegionId: u32
+    /// Fixed slot size in bytes (`8..65_536`, 8-byte aligned).
     pub let slotBytes: u32
+    /// Total fixed slots managed by this slab segment (`1..64`).
     pub let slotCount: u32
+    /// When `true`, reclaimed slots are wiped with `ConstantTime.wipe` and quarantined until epoch flush.
     pub let isSecretRegion: bool
     private var allocBitmap: u64
     private var quarantineBitmap: u64
     private var liveCount: u32
+    /// Monotonic epoch generation incremented on every quarantine flush to invalidate stale tokens.
     pub var generation: u32
 
     invariant {

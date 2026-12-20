@@ -77,32 +77,44 @@ pub linear struct File: Releasable {
     /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.
     pub static fun createWrite(path: Str) throws(IOError) -> File {
         let fd: i32 = open(path, File.writeCreateFlags(), File.defaultMode())
-        if fd < 0 { throw .openFailed }
+        if fd < 0 {
+            throw .openFailed
+        }
         File(fd: fd)
     }
 
     /// Opens an existing file read-only, throwing `IOError.open_failed` on error.
     pub static fun openRead(path: Str) throws(IOError) -> File {
         let fd: i32 = open(path, File.readOnlyFlags(), 0)
-        if fd < 0 { throw .openFailed }
+        if fd < 0 {
+            throw .openFailed
+        }
         File(fd: fd)
     }
 
     /// Writes `len` bytes from `data`, throwing `IOError.writeFailed` on out-of-bounds length or short/failed write.
     pub fun writeString(_ data: Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects no_alloc, no_recursion } {
-        if len > data.count { throw .writeFailed }
+        if len > data.count {
+            throw .writeFailed
+        }
         let n: i64 = write(self.fd, data, len)
-        if n != (len as i64) { throw .writeFailed }
+        if n != (len as i64) {
+            throw .writeFailed
+        }
         n
     }
 
     /// Reads up to `len` bytes into `buf`, throwing `IOError.readFailed` on out-of-bounds length or syscall error.
     pub fun readInto(buf: inout Span<u8>, len: usize) throws(IOError) -> i64
     spec { effects no_alloc, no_recursion } {
-        if len > buf.count { throw .readFailed }
+        if len > buf.count {
+            throw .readFailed
+        }
         let n: i64 = read(self.fd, inout buf, len)
-        if n < 0 { throw .readFailed }
+        if n < 0 {
+            throw .readFailed
+        }
         n
     }
 
@@ -202,7 +214,7 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
     throws test "InMemoryFileSystem records writes and throws deterministic typed IOError without touching disk" {
         var fs: InMemoryFileSystem = InMemoryFileSystem()
         try fs.recordWrite(64)
-        fs.injectFailure(errnoCode: 13)  // EACCES
+        fs.injectFailure(errnoCode: 13) // EACCES
         let caughtErrno: i32 = do {
             try fs.recordWrite(32)
             0
@@ -219,7 +231,9 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
 
     serialized throws test "Linear File writes & reads a real file via throws(IOError) with automatic release" {
         let path: Str = "/tmp/al-pure-posix-io-test.txt"
-        defer { let _u: i32 = unlink(path) }
+        defer {
+            let _u: i32 = unlink(path)
+        }
 
         let wf: File = try File.createWrite(path: path)
         let wfFileDescriptor: i32 = wf.rawFileDescriptor()

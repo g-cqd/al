@@ -12,22 +12,30 @@ struct WordSet {
     private static fun wordMatches(
         _ doc: MarkupDocument, _ slot: u64, slotLen: u32, _ list: Str, start: u64, len: u64
     ) -> bool {
-        if len != (slotLen as u64) { return false }
+        if len != (slotLen as u64) {
+            return false
+        }
         for k in 0..(slotLen as usize) {
             let b: u8 = doc.rangeByte(slot, at: k as u32)
             let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
-            if low != unsafe { UnsafeRawBuffer.stringByte(list, at: start +% (k as u64)) } { return false }
+            if low != unsafe { UnsafeRawBuffer.stringByte(list, at: start +% (k as u64)) } {
+                return false
+            }
         }
         true
     }
 
     static fun containsLower(_ doc: MarkupDocument, _ slot: u64, words list: Str) -> bool {
         let slotLen: u32 = doc.rangeSafeLength(slot)
-        if slotLen == 0 { return false }
+        if slotLen == 0 {
+            return false
+        }
         var i: u64 = 0
         for _ in 0..512 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(list, at: i) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             if b == 32 {
                 i = i +% 1
                 continue
@@ -35,7 +43,9 @@ struct WordSet {
             let start: u64 = i
             for _ in 0..32 {
                 let c: u8 = unsafe { UnsafeRawBuffer.stringByte(list, at: i) }
-                if c == 0 || c == 32 { break }
+                if c == 0 || c == 32 {
+                    break
+                }
                 i = i +% 1
             }
             if WordSet.wordMatches(doc, slot, slotLen: slotLen, list, start: start, len: i -% start) {
@@ -99,7 +109,9 @@ pub struct HTMLRules: Sendable {
         if doc.rangeEqualsLower(tag, "td") || doc.rangeEqualsLower(tag, "th") {
             return WordSet.containsLower(doc, a, words: "colspan rowspan headers scope")
         }
-        if doc.rangeEqualsLower(tag, "ol") { return WordSet.containsLower(doc, a, words: "start reversed type") }
+        if doc.rangeEqualsLower(tag, "ol") {
+            return WordSet.containsLower(doc, a, words: "start reversed type")
+        }
         (doc.rangeEqualsLower(tag, "col") || doc.rangeEqualsLower(tag, "colgroup"))
             && doc.rangeEqualsLower(a, "span")
     }
@@ -119,9 +131,15 @@ pub struct HTMLRules: Sendable {
     /// Returns `true` when `attrSlot` is allowed on `tagSlot` under the standard prose policy.
     /// Unconditionally rejects `on*` event handler attributes.
     pub static fun isAllowedAttribute(_ doc: MarkupDocument, _ attrSlot: u64, onTag tagSlot: u64) -> bool {
-        if doc.rangeHasPrefixLower(attrSlot, "on") { return false }
-        if doc.rangeHasPrefixLower(attrSlot, "aria-") { return true }
-        if WordSet.containsLower(doc, attrSlot, words: "id class title lang dir role tabindex hidden") { return true }
+        if doc.rangeHasPrefixLower(attrSlot, "on") {
+            return false
+        }
+        if doc.rangeHasPrefixLower(attrSlot, "aria-") {
+            return true
+        }
+        if WordSet.containsLower(doc, attrSlot, words: "id class title lang dir role tabindex hidden") {
+            return true
+        }
         HTMLRules.isLinkOrMediaAttr(doc, attrSlot, onTag: tagSlot)
             || HTMLRules.isTableAttr(doc, attrSlot, onTag: tagSlot)
             || HTMLRules.isMetaAttr(doc, attrSlot, onTag: tagSlot)
@@ -178,7 +196,9 @@ pub struct HTMLRules: Sendable {
         var p: u64 = start
         for p < len limit 1_048_576 {
             let lt: u64 = ByteScan.findByte(ptr, from: p, to: len, needle: 60)
-            if lt >= len { return len }
+            if lt >= len {
+                return len
+            }
             if lt +% 2 +% tagLen < len && UnsafeRawBuffer.load<u8>(ptr, at: lt +% 1) == 47 {
                 var matched: bool = true
                 for k in 0..(tagLen as usize) {

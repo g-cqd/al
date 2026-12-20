@@ -26,8 +26,8 @@ pub struct ContrastAdaptiveColor: Sendable {
         for step in 1..17 {
             let frac: f32 = (step as f32) / 16.0
             let nextL: f32 = goLighter
-                ? (baseLCH.l + (1.0 - baseLCH.l) * frac)
-                : (baseLCH.l * (1.0 - frac))
+            ? (baseLCH.l + (1.0 - baseLCH.l) * frac)
+            : (baseLCH.l * (1.0 - frac))
             let nextC: f32 = (step == 16) ? (0.0 as f32) : (baseLCH.c * (1.0 - frac * 0.35))
             let candRGBA: u32 = OKLCH(l: nextL, c: nextC, h: baseLCH.h)
                 .gamutMappedRGB(alpha: alpha)
@@ -37,7 +37,9 @@ pub struct ContrastAdaptiveColor: Sendable {
                 bestRGBA = candRGBA
                 bestRatio = ratio
             }
-            if ratio >= target { return candRGBA }
+            if ratio >= target {
+                return candRGBA
+            }
         }
         bestRGBA
     }
@@ -60,7 +62,9 @@ pub struct ContrastAdaptiveColor: Sendable {
         let fg: ColorRGB = ColorRGB.fromRGBA8(foregroundRGBA)
         let bg: ColorRGB = ColorRGB.fromRGBA8(backgroundRGBA)
         let target: f32 = FloatMath.clamp(FloatMath.sanitize(minRatio, fallback: 4.5), lower: 1.0, upper: 21.0)
-        if ColorContrast.wcagRatio(fg, bg) >= target { return foregroundRGBA }
+        if ColorContrast.wcagRatio(fg, bg) >= target {
+            return foregroundRGBA
+        }
 
         let goLighter: bool = bg.relativeLuminance() < ContrastAdaptiveColor.wcagEqualCrossover
         let baseLCH: OKLCH = OKLab.fromRGB(fg).toOKLCH()
@@ -69,7 +73,9 @@ pub struct ContrastAdaptiveColor: Sendable {
             goLighter: goLighter, fallbackRGBA: foregroundRGBA
         )
         let primaryRatio: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(primaryRGBA), bg)
-        if primaryRatio >= target { return primaryRGBA }
+        if primaryRatio >= target {
+            return primaryRGBA
+        }
 
         let altRGBA: u32 = ContrastAdaptiveColor.searchDirection(
             baseLCH: baseLCH, alpha: fg.a, bg: bg, target: target,
@@ -84,7 +90,9 @@ pub struct ContrastAdaptiveColor: Sendable {
     pub static fun resolveForEnvironment(
         foregroundRGBA: u32, backgroundRGBA: u32, increaseContrast: bool, aaa: bool = false
     ) -> u32 {
-        if !increaseContrast { return foregroundRGBA }
+        if !increaseContrast {
+            return foregroundRGBA
+        }
         ContrastAdaptiveColor.ensureWCAG(
             foregroundRGBA: foregroundRGBA,
             backgroundRGBA: backgroundRGBA,
@@ -135,9 +143,13 @@ pub struct ColorMorph {
 
     /// Advances the spring by `deltaTime` seconds; returns `false` once settled (`0%` idle CPU).
     pub mutating fun step(deltaTime: f32) -> bool {
-        if !self.active { return false }
+        if !self.active {
+            return false
+        }
         let _v: f32 = self.spring.step(deltaTime: deltaTime)
-        if self.spring.isSettled(tolerance: 0.001) { self.active = false }
+        if self.spring.isSettled(tolerance: 0.001) {
+            self.active = false
+        }
         self.active
     }
 
@@ -151,8 +163,12 @@ pub struct ColorMorph {
     pub fun currentRGBA() -> u32 {
         let raw: f32 = self.active ? self.spring.value() : self.spring.target
         let t: f32 = FloatMath.clamp(FloatMath.sanitize(raw, fallback: 1.0), lower: 0.0, upper: 1.0)
-        if t <= 0.0005 { return self.fromRGBA }
-        if t >= 0.9995 { return self.toRGBA }
+        if t <= 0.0005 {
+            return self.fromRGBA
+        }
+        if t >= 0.9995 {
+            return self.toRGBA
+        }
         let p2: f32 = t * 100.0
         ColorMix.mix(
             space: self.space,
@@ -172,7 +188,9 @@ suite "al.std.ui.motion.color_transition perceptual OKLab/OKLCH morphs & WCAG co
         let vBefore: f32 = morph.spring.velocity()
         morph.interrupt(to: 0.0)
         let vAfter: f32 = morph.spring.velocity()
-        for _ in 0..150 { let _k: bool = morph.step(deltaTime: 0.016) }
+        for _ in 0..150 {
+            let _k: bool = morph.step(deltaTime: 0.016)
+        }
         let endRGBA: u32 = morph.currentRGBA()
 
         let boostedDark: u32 = ContrastAdaptiveColor.resolveForEnvironment(

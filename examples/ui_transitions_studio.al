@@ -68,8 +68,8 @@ private struct StudioState {
         self.morphMode = (self.morphMode +% 1) % 3
         let sA: ShapeDescriptor = ShapeDescriptor.roundedRect(Rect(x: 110.0, y: 120.0, width: 130.0, height: 120.0), radius: 24.0)
         let sB: ShapeDescriptor = self.morphMode == 1
-            ? ShapeDescriptor.diamond(Rect(x: 270.0, y: 120.0, width: 140.0, height: 120.0))
-            : ShapeDescriptor.circle(Rect(x: 280.0, y: 120.0, width: 120.0, height: 120.0))
+        ? ShapeDescriptor.diamond(Rect(x: 270.0, y: 120.0, width: 140.0, height: 120.0))
+        : ShapeDescriptor.circle(Rect(x: 280.0, y: 120.0, width: 120.0, height: 120.0))
         self.shapeMorph = ShapeMorph(
             from: sA, to: sB, mode: self.morphMode, liquidRadius: 30.0, reducedMotion: self.reducedMotion
         )
@@ -92,7 +92,9 @@ private struct StudioState {
         changed
     }
 
-    fun isAnimating() -> bool { self.symTr.active || self.shapeMorph.active || self.colorMorph.active }
+    fun isAnimating() -> bool {
+        self.symTr.active || self.shapeMorph.active || self.colorMorph.active
+    }
 }
 
 private fun parseStudioSVGs(bell: VectorOutline, bellSlash: VectorOutline, checkDraw: VectorOutline) {
@@ -123,8 +125,8 @@ private fun renderFrame(
     let isDraw: bool = state.effect == SymbolEffectKind.drawOn || state.effect == SymbolEffectKind.drawOff
     let symRect: Rect = Rect(x: 520.0, y: 100.0, width: 160.0, height: 160.0)
     let _vPx: u64 = isDraw
-        ? renderer.drawTransition(transition: state.symTr, from: checkDraw, to: checkDraw, destRect: symRect, colorRGBA: 0x30D1_58FF, into: fb)
-        : renderer.drawTransition(transition: state.symTr, from: bell, to: bellSlash, destRect: symRect, colorRGBA: 0x0A84_FFFF, into: fb)
+    ? renderer.drawTransition(transition: state.symTr, from: checkDraw, to: checkDraw, destRect: symRect, colorRGBA: 0x30D1_58FF, into: fb)
+    : renderer.drawTransition(transition: state.symTr, from: bell, to: bellSlash, destRect: symRect, colorRGBA: 0x0A84_FFFF, into: fb)
 }
 
 private fun handleStudioEvent(_ ev: UIEvent, state: inout StudioState, running: inout bool) -> bool {
@@ -141,12 +143,24 @@ private fun handleStudioEvent(_ ev: UIEvent, state: inout StudioState, running: 
             running = false
             return false
         }
-        if ev.keyCode == KeyCode.space { state.trigger() }
-        if ev.keyCode == KeyCode.digit1 { state.setEffect(SymbolEffectKind.magicReplace) }
-        if ev.keyCode == KeyCode.digit2 { state.setEffect(SymbolEffectKind.replace) }
-        if ev.keyCode == KeyCode.digit3 { state.setEffect(SymbolEffectKind.drawOn) }
-        if ev.keyCode == KeyCode.digit4 { state.setEffect(SymbolEffectKind.drawOff) }
-        if ev.keyCode == KeyCode.keyM { state.cycleMorphMode() }
+        if ev.keyCode == KeyCode.space {
+            state.trigger()
+        }
+        if ev.keyCode == KeyCode.digit1 {
+            state.setEffect(SymbolEffectKind.magicReplace)
+        }
+        if ev.keyCode == KeyCode.digit2 {
+            state.setEffect(SymbolEffectKind.replace)
+        }
+        if ev.keyCode == KeyCode.digit3 {
+            state.setEffect(SymbolEffectKind.drawOn)
+        }
+        if ev.keyCode == KeyCode.digit4 {
+            state.setEffect(SymbolEffectKind.drawOff)
+        }
+        if ev.keyCode == KeyCode.keyM {
+            state.cycleMorphMode()
+        }
         return true
     }
     false
@@ -163,8 +177,12 @@ spec { effects io<window> } {
     let checkDraw: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
     let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 256)
     let fb: Framebuffer = Framebuffer(width: 760, height: 380)
-    defer { win.close() }
-    if !win.isValid() { return 1 }
+    defer {
+        win.close()
+    }
+    if !win.isValid() {
+        return 1
+    }
     parseStudioSVGs(bell: bell, bellSlash: bellSlash, checkDraw: checkDraw)
 
     var state: StudioState = StudioState.initState(reducedMotion: env.reducedMotion)
@@ -175,8 +193,12 @@ spec { effects io<window> } {
     for running && win.isOpen() limit 3_600_000 {
         let timeout: f64 = state.isAnimating() ? win.frameInterval() : 0.25
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: timeout) { return }
-        if handleStudioEvent(ev, inout state, inout running) { dirty = true }
-        if state.step(deltaTime: dtStep) { dirty = true }
+        if handleStudioEvent(ev, inout state, inout running) {
+            dirty = true
+        }
+        if state.step(deltaTime: dtStep) {
+            dirty = true
+        }
         if dirty {
             renderFrame(fb, renderer, bell: bell, bellSlash: bellSlash, checkDraw: checkDraw, state: state)
             let _ok: bool = win.presentFramebuffer(fb)

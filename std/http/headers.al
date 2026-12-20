@@ -35,23 +35,31 @@ pub struct HeaderCodec: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires nameOffset < 1_048_576 && nameLength < 4_096 && valueOffset < 1_048_576 && valueLength < 4_096
-        ensures  (result & 0xF_FFFF) == (nameOffset as u64)
-        ensures  ((result >> 20) & 0xFFF) == (nameLength as u64)
+        ensures (result & 0xF_FFFF) == (nameOffset as u64)
+        ensures ((result >> 20) & 0xFFF) == (nameLength as u64)
     } {
         (nameOffset as u64) |
-            ((nameLength as u64) << 20) |
-            ((valueOffset as u64) << 32) |
-            ((valueLength as u64) << 52)
+        ((nameLength as u64) << 20) |
+        ((valueOffset as u64) << 32) |
+        ((valueLength as u64) << 52)
     }
 
     /// Extracts the 20-bit header name byte offset from a packed 64-bit header entry.
-    pub static fun nameOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { (e & 0xF_FFFF) as usize }
+    pub static fun nameOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } {
+        (e & 0xF_FFFF) as usize
+    }
     /// Extracts the 12-bit header name byte length from a packed 64-bit header entry.
-    pub static fun nameLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 20) & 0xFFF) as usize }
+    pub static fun nameLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } {
+        ((e >> 20) & 0xFFF) as usize
+    }
     /// Extracts the 20-bit header value byte offset from a packed 64-bit header entry.
-    pub static fun valueOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 32) & 0xF_FFFF) as usize }
+    pub static fun valueOffset(_ e: u64) -> usize spec { effects no_alloc, no_recursion } {
+        ((e >> 32) & 0xF_FFFF) as usize
+    }
     /// Extracts the 12-bit header value byte length from a packed 64-bit header entry.
-    pub static fun valueLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } { ((e >> 52) & 0xFFF) as usize }
+    pub static fun valueLength(_ e: u64) -> usize spec { effects no_alloc, no_recursion } {
+        ((e >> 52) & 0xFFF) as usize
+    }
 
     /// ASCII lowercase conversion (`'A'..'Z'` -> `'a'..'z'`), branchless-friendly.
     pub static fun asciiLowercase(_ b: u8) -> u8
@@ -62,7 +70,9 @@ pub struct HeaderCodec: Sendable {
     /// RFC 9110 §5.6.2 `tchar` token byte validator (rejects CTLs, spaces, separators, non-ASCII).
     pub static fun isTokenCharacter(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) { return true }
+        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+            return true
+        }
         switch b {
             case 33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126 { true }
             default { false }
@@ -82,9 +92,13 @@ pub struct HeaderCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
     } {
-        if n == 0 { return false }
+        if n == 0 {
+            return false
+        }
         for i in 0..n {
-            if !HeaderCodec.isTokenCharacter(buffer[offset + i]) { return false }
+            if !HeaderCodec.isTokenCharacter(buffer[offset + i]) {
+                return false
+            }
         }
         true
     }
@@ -95,7 +109,9 @@ pub struct HeaderCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count && wordLength <= 8
     } {
-        if n != wordLength { return false }
+        if n != wordLength {
+            return false
+        }
         var w: u64 = 0
         for i in 0..n {
             let lb: u8 = HeaderCodec.asciiLowercase(buffer[offset + i])
@@ -114,12 +130,16 @@ pub struct HeaderCodec: Sendable {
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
         requires totalLength >= 9 && totalLength <= 16
     } {
-        if n != totalLength { return false }
+        if n != totalLength {
+            return false
+        }
         var w0: u64 = 0
         for i in 0..8 {
             w0 = w0 | ((HeaderCodec.asciiLowercase(buffer[offset + i]) as u64) << ((i *% 8) as u64))
         }
-        if w0 != lowWord { return false }
+        if w0 != lowWord {
+            return false
+        }
         var w1: u64 = 0
         let remaining: usize = totalLength -% 8
         for j in 0..remaining {
@@ -133,42 +153,60 @@ pub struct HeaderCodec: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count
-        ensures  result <= 10
+        ensures result <= 10
     } {
         switch n {
             case 4 {
-                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x74736F68, wordLength: 4) { return 1 } // host
-                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x65746164, wordLength: 4) { return 9 } // date
+                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x74736F68, wordLength: 4) { // host
+                    return 1
+                }
+                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x65746164, wordLength: 4) { // date
+                    return 9
+                }
                 0
             }
             case 6 {
-                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x746365707865, wordLength: 6) { return 8 } // expect
+                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x746365707865, wordLength: 6) { // expect
+                    return 8
+                }
                 0
             }
             case 7 {
-                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x65646172677075, wordLength: 7) { return 7 } // upgrade
+                if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: n, 0x65646172677075, wordLength: 7) { // upgrade
+                    return 7
+                }
                 0
             }
             case 10 {
                 // "connection" = "connecti" (0x697463656E6E6F63) + "on" (0x6E6F)
-                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x697463656E6E6F63, highWord: 0x6E6F, totalLength: 10) { return 4 }
+                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x697463656E6E6F63, highWord: 0x6E6F, totalLength: 10) {
+                    return 4
+                }
                 // "user-agent" = "user-age" (0x6567612D72657375) + "nt" (0x746E)
-                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x6567612D72657375, highWord: 0x746E, totalLength: 10) { return 10 }
+                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x6567612D72657375, highWord: 0x746E, totalLength: 10) {
+                    return 10
+                }
                 0
             }
             case 12 {
                 // "content-type" = "content-" (0x2D746E65746E6F63) + "type" (0x65707974)
-                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x2D746E65746E6F63, highWord: 0x65707974, totalLength: 12) { return 5 }
+                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x2D746E65746E6F63, highWord: 0x65707974, totalLength: 12) {
+                    return 5
+                }
                 0
             }
             case 14 {
                 // "content-length" = "content-" (0x2D746E65746E6F63) + "length" (0x6874676E656C)
-                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x2D746E65746E6F63, highWord: 0x6874676E656C, totalLength: 14) { return 2 }
+                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x2D746E65746E6F63, highWord: 0x6874676E656C, totalLength: 14) {
+                    return 2
+                }
                 0
             }
             case 15 {
                 // "accept-encoding" = "accept-e" (0x652D747065636361) + "ncoding" (0x676E69646F636E)
-                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x652D747065636361, highWord: 0x676E69646F636E, totalLength: 15) { return 6 }
+                if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: n, lowWord: 0x652D747065636361, highWord: 0x676E69646F636E, totalLength: 15) {
+                    return 6
+                }
                 0
             }
             case 17 {
@@ -191,11 +229,15 @@ pub struct HeaderCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 4_096 && offset + n <= buffer.count && valueOutput.count >= 1
     } {
-        if n == 0 || n > 18 { return false }
+        if n == 0 || n > 18 {
+            return false
+        }
         var accumulator: u64 = 0
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b < 48 || b > 57 { return false }
+            if b < 48 || b > 57 {
+                return false
+            }
             accumulator = (accumulator *% 10) +% ((b -% 48) as u64)
         }
         valueOutput[0] = accumulator
@@ -217,11 +259,19 @@ pub struct HeaderCodec: Sendable {
             if i == n || buffer[offset + i] == 44 {
                 var s: usize = start
                 var e: usize = i
-                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s { s = s + 1 }
-                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s { e = e - 1 }
+                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s {
+                    s = s + 1
+                }
+                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s {
+                    e = e - 1
+                }
                 var one = Span<u64>(capacity: 1)
-                if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, inout one) { return false }
-                if have && one[0] != value { return false }
+                if !HeaderCodec.parseContentLength(buffer, offset: offset + s, length: e - s, inout one) {
+                    return false
+                }
+                if have && one[0] != value {
+                    return false
+                }
                 have = true
                 value = one[0]
                 start = i + 1
@@ -244,11 +294,19 @@ pub struct HeaderCodec: Sendable {
             if i == n || buffer[offset + i] == 44 {
                 var s: usize = start
                 var e: usize = i
-                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s { s = s + 1 }
-                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s { e = e - 1 }
+                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s {
+                    s = s + 1
+                }
+                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s {
+                    e = e - 1
+                }
                 if e > s {
-                    if codings > 0 { return false }
-                    if !HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset + s, length: e - s, 0x64656B6E756863, wordLength: 7) { return false }
+                    if codings > 0 {
+                        return false
+                    }
+                    if !HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset + s, length: e - s, 0x64656B6E756863, wordLength: 7) {
+                        return false
+                    }
                     codings = 1
                 }
                 start = i + 1

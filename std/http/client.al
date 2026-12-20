@@ -1,13 +1,13 @@
 /// Pure-`al` HTTP/0.9 & HTTP/1.1 client (`proven`) with live loopback integration tests.
 proven mod al.std.http.client
 
-use al.std.time.clock
-use al.std.net.reactor
-use al.std.http.types
 use al.std.http.h09
 use al.std.http.h1.parser
 use al.std.http.h1.serializer
 use al.std.http.server.server
+use al.std.http.types
+use al.std.net.reactor
+use al.std.time.clock
 
 /// Client response summary returned by `HttpClient.request_h1` / `HttpClient.get_h09`.
 pub struct ClientResponse: Sendable {
@@ -35,7 +35,9 @@ pub struct HTTPClient: Sendable {
         requires plen <= path.count && plen <= 4_096 && receiveBuffer.count >= 64
     } {
         let fileDescriptor: i32 = try Reactor.connectLoopback(port: port)
-        defer { Reactor.closeFileDescriptor(fileDescriptor) }
+        defer {
+            Reactor.closeFileDescriptor(fileDescriptor)
+        }
         var transmitBuffer = Span<u8>(stack: 4_128)
         let n: usize = HTTP09.writeClientRequest(path, pathLength: plen, inout transmitBuffer)
         let _w: i64 = Reactor.sendSpan(fileDescriptor, transmitBuffer, length: n)
@@ -59,7 +61,9 @@ pub struct HTTPClient: Sendable {
         requires bodyLength <= body.count && bodyLength <= 2_048 && receiveBuffer.count >= 256 && receiveBuffer.count <= 990_000
     } {
         let fileDescriptor: i32 = try Reactor.connectLoopback(port: port)
-        defer { Reactor.closeFileDescriptor(fileDescriptor) }
+        defer {
+            Reactor.closeFileDescriptor(fileDescriptor)
+        }
         var transmitBuffer = Span<u8>(capacity: 4_096)
         let n: usize = HTTP1Serializer.writeClientRequest(
             inout transmitBuffer, method: method, path, pathLength: plen, host, hostLength: hostLength, body, bodyLength: bodyLength
@@ -78,7 +82,9 @@ pub struct HTTPClient: Sendable {
             return ClientResponse(status: head.status, httpStatus: head.httpStatus, bodyOffset: 0, bodyLength: 0)
         }
         var remaining: usize = 0
-        if receivedCount >= head.consumed { remaining = receivedCount - head.consumed }
+        if receivedCount >= head.consumed {
+            remaining = receivedCount - head.consumed
+        }
         ClientResponse(status: HTTPError.ok, httpStatus: head.httpStatus, bodyOffset: head.consumed, bodyLength: remaining)
     }
 }
@@ -87,10 +93,14 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
     var ok: bool = false
     do {
         let reactor: KqueueReactor = try KqueueReactor()
-        defer { reactor.release() }
+        defer {
+            reactor.release()
+        }
         var boundPortOutput = Span<u32>(capacity: 1)
         let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, inout boundPortOutput)
-        defer { Reactor.closeFileDescriptor(listenFileDescriptor) }
+        defer {
+            Reactor.closeFileDescriptor(listenFileDescriptor)
+        }
         try reactor.registerRead(fileDescriptor: listenFileDescriptor, udata: 1)
         let port: u16 = boundPortOutput[0] as u16
 
@@ -99,7 +109,9 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
 
         // 1. Live HTTP/1.1 GET /plaintext round-trip!
         let cfd1: i32 = try Reactor.connectLoopback(port: port)
-        defer { Reactor.closeFileDescriptor(cfd1) }
+        defer {
+            Reactor.closeFileDescriptor(cfd1)
+        }
         var path = Span<u8>(capacity: 16)
         let plen: usize = HTTP1Serializer.writeWord(inout path, at: 0, 0x65746E69616C702F, length: 8)
         let plen2: usize = HTTP1Serializer.writeWord(inout path, at: plen, 0x7478, length: 2)
@@ -116,7 +128,9 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         var events = Span<u8>(capacity: 128)
         let _en1: i32 = try reactor.poll(inout events, maximumEvents: 4, timeoutMilliseconds: 1000)
         let sfd1: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
-        defer { Reactor.closeFileDescriptor(sfd1) }
+        defer {
+            Reactor.closeFileDescriptor(sfd1)
+        }
         var serverReceiveBuffer = Span<u8>(capacity: 4_096)
         var serverTransmitBuffer = Span<u8>(capacity: 8_192)
         var closeFlag = Span<u32>(capacity: 1)
@@ -149,7 +163,9 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
     do {
         var boundPort = Span<u32>(capacity: 1)
         let listenFD: i32 = try Reactor.listenLoopback(port: 0, backlog: 16, inout boundPort)
-        defer { Reactor.closeFileDescriptor(listenFD) }
+        defer {
+            Reactor.closeFileDescriptor(listenFD)
+        }
         let port: u16 = boundPort[0] as u16
         let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
 

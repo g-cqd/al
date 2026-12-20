@@ -8,7 +8,7 @@ pub protocol RandomSource {
     static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
-        ensures  result >= lo && result <= lo + mask
+        ensures result >= lo && result <= lo + mask
     }
 }
 
@@ -49,7 +49,7 @@ pub struct SplitMix64: RandomSource {
     pub static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
-        ensures  result >= lo && result <= lo + mask
+        ensures result >= lo && result <= lo + mask
     } {
         lo + (raw & mask)
     }
@@ -112,7 +112,7 @@ pub struct FixedRandom: RandomSource {
     pub static fun sampleMasked(_ raw: u32, lo: u32, mask: u32) -> u32
     spec {
         requires lo <= 0xFFFFFFFF - mask
-        ensures  result >= lo && result <= lo + mask
+        ensures result >= lo && result <= lo + mask
     } {
         lo + (raw & mask)
     }

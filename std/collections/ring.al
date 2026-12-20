@@ -3,8 +3,8 @@
 /// Foundation for HPACK/QPACK dynamic tables, HTTP/2 & QUIC stream buffers, and reactor queues.
 proven mod al.std.collections.ring
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 
 /// Power-of-2 circular buffer index math with machine-checked bounds & wrap invariants.
 pub struct RingMath: Sendable {
@@ -22,7 +22,7 @@ pub struct RingMath: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
-        ensures  result < capacity
+        ensures result < capacity
     } {
         index & (capacity -% 1)
     }
@@ -32,7 +32,7 @@ pub struct RingMath: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (tail -% head) <= capacity
-        ensures  result <= capacity
+        ensures result <= capacity
     } {
         tail -% head
     }
@@ -42,8 +42,8 @@ pub struct RingMath: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (tail -% head) <= capacity
-        ensures  result <= capacity
-        ensures  result + (tail -% head) == capacity
+        ensures result <= capacity
+        ensures result + (tail -% head) == capacity
     } {
         capacity -% (tail -% head)
     }
@@ -53,7 +53,7 @@ pub struct RingMath: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
-        ensures  result < capacity
+        ensures result < capacity
     } {
         (newestIndex -% relativeOffset) & (capacity -% 1)
     }
@@ -77,7 +77,7 @@ pub struct ByteRing {
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
-        ensures  result.head == 0 && result.tail == 0 && result.capacity == capacity
+        ensures result.head == 0 && result.tail == 0 && result.capacity == capacity
     } { ByteRing(head: 0, tail: 0, capacity: capacity) }
 
     /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
@@ -95,7 +95,7 @@ pub struct ByteRing {
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
-        ensures  result <= self.capacity
+        ensures result <= self.capacity
     } {
         self.tail -% self.head
     }
@@ -105,7 +105,7 @@ pub struct ByteRing {
     spec {
         effects no_alloc, no_recursion
         requires self.capacity > 0 && (self.tail -% self.head) <= self.capacity
-        ensures  result <= self.capacity
+        ensures result <= self.capacity
     } {
         self.capacity -% (self.tail -% self.head)
     }
@@ -130,14 +130,16 @@ pub struct ByteRing {
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
         requires (self.tail -% self.head) <= self.capacity
         requires length <= source.count && length <= 1_000_000
-        ensures  result <= length && result <= self.capacity
+        ensures result <= length && result <= self.capacity
     } {
         let free: usize = self.capacity -% (self.tail -% self.head)
         let take: usize = length <= free ? length : free
         let mask: usize = self.capacity -% 1
         for index in 0..take {
             let slotIndex: usize = (self.tail +% index) & mask
-            if slotIndex < buffer.count && index < source.count { buffer[slotIndex] = source[index] }
+            if slotIndex < buffer.count && index < source.count {
+                buffer[slotIndex] = source[index]
+            }
         }
         self.tail = self.tail +% take
         take
@@ -150,14 +152,16 @@ pub struct ByteRing {
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= buffer.count
         requires (self.tail -% self.head) <= self.capacity
         requires length <= destination.count && length <= 1_000_000
-        ensures  result <= length && result <= self.capacity
+        ensures result <= length && result <= self.capacity
     } {
         let availableCount: usize = self.tail -% self.head
         let take: usize = length <= availableCount ? length : availableCount
         let mask: usize = self.capacity -% 1
         for index in 0..take {
             let slotIndex: usize = (self.head +% index) & mask
-            if slotIndex < buffer.count && index < destination.count { destination[index] = buffer[slotIndex] }
+            if slotIndex < buffer.count && index < destination.count {
+                destination[index] = buffer[slotIndex]
+            }
         }
         self.head = self.head +% take
         take

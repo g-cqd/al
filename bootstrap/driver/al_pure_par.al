@@ -7,8 +7,8 @@
 /// on shard cache hits, spawns POSIX pthreads for cache misses, and links via raw `/usr/bin/ld`!
 mod bootstrap.driver.al_pure_par
 
-use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_cache
+use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_llvm
 
 native fun dlsym(_ handle: Str, _ symbol: Str) -> Str
@@ -189,14 +189,20 @@ pub struct PurePar {
         let scOnln: i32 = Target.os == .linux ? 84 : 58
         let coresRaw: i64 = sysconf(scOnln)
         var k: usize = coresRaw > 1 && coresRaw < 16 ? (coresRaw as usize) : 4
-        if k > 8 { k = 8 }
-        if k > fileCount { k = fileCount }
+        if k > 8 {
+            k = 8
+        }
+        if k > fileCount {
+            k = fileCount
+        }
         k < 2 ? 1 : k
     }
 
     private static fun partitionByWeight(_ binMeta: Span<u32>, fileCount: usize, numShards: usize, bounds: inout Span<u32>) {
         var totalW: u64 = 0
-        for i in 0..fileCount { totalW = totalW +% (binMeta[i *% 2 +% 1] as u64) }
+        for i in 0..fileCount {
+            totalW = totalW +% (binMeta[i *% 2 +% 1] as u64)
+        }
         bounds[0] = 0
         var acc: u64 = 0
         var s: usize = 1
@@ -208,7 +214,9 @@ pub struct PurePar {
                 s = s +% 1
             }
         }
-        for r in s..=numShards { bounds[r] = fileCount as u32 }
+        for r in s..=numShards {
+            bounds[r] = fileCount as u32
+        }
     }
 
     private static fun fillTask(
@@ -222,7 +230,9 @@ pub struct PurePar {
         tasks[base +% 4] = shardMode as u64
         tasks[base +% 5] = optLevel as u64
         tasks[base +% 6] = totalTests as u64
-        for j in 0..7 { tasks[base +% 7 +% j] = sharedPtrs[j] }
+        for j in 0..7 {
+            tasks[base +% 7 +% j] = sharedPtrs[j]
+        }
         tasks[base +% 14] = objPathAddr
         tasks[base +% 15] = 99
     }
@@ -233,7 +243,9 @@ pub struct PurePar {
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         var firstMiss: usize = 999
         for s in 0..numShards {
-            if shardState[s] != 0 { continue }
+            if shardState[s] != 0 {
+                continue
+            }
             if firstMiss == 999 {
                 firstMiss = s
                 continue
@@ -248,10 +260,16 @@ pub struct PurePar {
         }
         var anyErr: i32 = 0
         for s in 0..numShards {
-            if shardState[s] != 0 { continue }
-            if s != firstMiss { let _pj: i32 = pthread_join(threads[s], nullPtr) }
+            if shardState[s] != 0 {
+                continue
+            }
+            if s != firstMiss {
+                let _pj: i32 = pthread_join(threads[s], nullPtr)
+            }
             let rc: i32 = tasks[s *% 16 +% 15] as i32
-            if anyErr == 0 && rc != 0 { anyErr = rc }
+            if anyErr == 0 && rc != 0 {
+                anyErr = rc
+            }
         }
         anyErr
     }
@@ -296,11 +314,15 @@ pub struct PurePar {
                 hcfg[5] = bounds[s +% 1]
                 PurePar.computeShardHash(hcfg, order, srcPool, srcMeta, binPool, binMeta, apiH, inout shH)
                 PurePar.writeCachedPath(cacheDir, h0: shH[0], h1: shH[1], inout pathBuf, at: pOff)
-            } else { PurePar.writeTempShardPath(outExe, shardIdx: s, inout pathBuf, at: pOff) }
+            } else {
+                PurePar.writeTempShardPath(outExe, shardIdx: s, inout pathBuf, at: pOff)
+            }
             let objSlice: Span<u8> = pathBuf[pOff..(pOff +% 512)]
             objPtrs[s] = unsafe { UnsafeRawBuffer.pointerToU64(objSlice.ptr) }
             shardState[s] = (hasCache && PureCache.verifyCachedObject(objSlice.ptr)) ? 1 : 0
-            if shardState[s] != 0 { hits = hits +% 1 }
+            if shardState[s] != 0 {
+                hits = hits +% 1
+            }
         }
         hits
     }
@@ -310,12 +332,16 @@ pub struct PurePar {
         _ bounds: Span<u32>, _ shardState: Span<u8>, _ sharedPtrs: Span<u64>, _ objPtrs: Span<u64>, _ workerFn: Str
     ) -> i32 {
         for s in 0..numShards {
-            if shardState[s] == 0 { let _ul: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[s]) }) }
+            if shardState[s] == 0 {
+                let _ul: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[s]) })
+            }
         }
         let err: i32 = PurePar.compileMissingShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, bounds, shardState, sharedPtrs, objPtrs, workerFn)
         if err == 0 && hasCache {
             for s in 0..numShards {
-                if shardState[s] == 0 { let _ws: bool = PureCache.writeObjectSidecar(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[s]) }) }
+                if shardState[s] == 0 {
+                    let _ws: bool = PureCache.writeObjectSidecar(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[s]) })
+                }
             }
         }
         err
@@ -337,7 +363,9 @@ pub struct PurePar {
         var hasCache: bool = unsafe { UnsafeRawBuffer.stringByte(cacheDir, at: 0) } != 0
         if hasCache {
             let _mk: i32 = mkdir(cacheDir, 448)
-            if !PureCache.isSafeCacheDirectory(cacheDir) { hasCache = false }
+            if !PureCache.isSafeCacheDirectory(cacheDir) {
+                hasCache = false
+            }
         }
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
         var bounds: Span<u32> = Span<u32>(stack: 16)
@@ -345,7 +373,9 @@ pub struct PurePar {
         let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)) }, 40_960) }
         var apiH: Span<u64> = Span<u64>(stack: 2)
         var hcfg: Span<u32> = Span<u32>(stack: 8)
-        if hasCache { PurePar.hashApiTable(syms, inout apiH) }
+        if hasCache {
+            PurePar.hashApiTable(syms, inout apiH)
+        }
         var sharedPtrs: Span<u64> = Span<u64>(stack: 8)
         sharedPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
         sharedPtrs[1] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
@@ -362,12 +392,16 @@ pub struct PurePar {
         hcfg[3] = fileCount as u32
         let hits: u32 = PurePar.prepareShardPaths(numShards: numShards, hasCache: hasCache, outExe, cacheDir, bounds, sharedPtrs, inout hcfg, apiH, inout pathBuf, inout objPtrs, inout shardState)
         let anyErr: i32 = (hits as usize) < numShards
-            ? PurePar.compileAndStampShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, bounds, shardState, sharedPtrs, objPtrs, workerFn)
-            : 0
+        ? PurePar.compileAndStampShards(numShards: numShards, optLevel: optLevel, fileCount: fileCount, totalTests: totalTests, hasCache: hasCache, bounds, shardState, sharedPtrs, objPtrs, workerFn)
+        : 0
         cacheStats[0] = hits
         cacheStats[1] = numShards as u32
         let lrc: i32 = anyErr == 0 ? PureLlvm.linkMachOMulti(objPtrs, objCount: numShards, outExe) : anyErr
-        if !hasCache { for s in 0..numShards { let _u: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[s]) }) } }
+        if !hasCache {
+            for s in 0..numShards {
+                let _u: i32 = unlink(unsafe { UnsafeRawBuffer.u64ToPointer(objPtrs[s]) })
+            }
+        }
         lrc
     }
 }

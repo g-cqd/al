@@ -13,7 +13,9 @@ pub struct C11RtEmit {
         var i: usize = 0
         for i < 512 limit 512 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             C11Buf.putB(inout out, inout cur, b)
             i = i +% 1
         }

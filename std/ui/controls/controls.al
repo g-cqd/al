@@ -6,15 +6,15 @@
 /// - `SidebarItem`, `Toolbar`, `ListRow`, `KeyValueRow`, `Banner`, `EmptyState`, `AlertDialog`
 mod al.std.ui.controls.controls
 
-use al.std.ui.core.arena
-use al.std.ui.controls.components
-use al.std.ui.dsl.dsl
+use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.ui.controls.components
+use al.std.ui.core.arena
 use al.std.ui.core.interaction
 use al.std.ui.core.paint
-use al.std.graphics.render.render
 use al.std.ui.core.theme
+use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
 /// GPU-clipped vertical scroll viewport with automatic wheel routing and macOS overlay scrollbar thumb.
@@ -47,12 +47,16 @@ pub fun ScrollView(
             HStack(spacing: 0.0) {
                 Spacer()
                 VStack(spacing: 0.0) {
-                    if topWeight > 0.002 { Spacer().flex(topWeight) }
+                    if topWeight > 0.002 {
+                        Spacer().flex(topWeight)
+                    }
                     HStack(spacing: 0.0) {}
                         .flex(thumbFrac)
                         .background(theme.mutedText, cornerRadius: 3.0)
                         .opacity(0.55)
-                    if botWeight > 0.002 { Spacer().flex(botWeight) }
+                    if botWeight > 0.002 {
+                        Spacer().flex(botWeight)
+                    }
                 }
                     .padding(horizontal: 3.0, vertical: 6.0)
                     .frame(width: 11.0)
@@ -211,7 +215,9 @@ pub fun AlertDialog(
     onCancel: () -> void,
     onConfirm: () -> void
 ) {
-    if !isPresented { return }
+    if !isPresented {
+        return
+    }
     ZStack(alignment: .center) {
         HStack(spacing: 0.0) {}.background(theme.scrim)
         VStack(spacing: 14.0) {

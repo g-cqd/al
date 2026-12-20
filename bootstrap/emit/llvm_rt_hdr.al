@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` LLVM IR Module Header & Runtime Helper Emission (SH22/SH23).
 ///
 /// Emits `%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`, error globals,
@@ -5,19 +6,23 @@
 /// and generic indirect C-ABI trampolines `UnsafeRawBuffer__call0..call7` for direct `dlopen`/`dlsym`.
 mod bootstrap.emit.llvm_rt_hdr
 
-use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.emit.c11_buf
 use bootstrap.emit.llvm_ir_ty
+use bootstrap.parser.cursor
 
 /// Emits the complete module header and internal runtime helpers into the LLVM IR output buffer.
 pub struct LlvmRtHeader {
     private static fun putS(_ s: Str, out: inout Span<u8>, cur: inout Span<u32>) {
-        if cur.count == 0 { return }
+        if cur.count == 0 {
+            return
+        }
         var p: usize = cur[0] as usize
         for i in 0..4096 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             if p < out.count {
                 out[p] = b
                 p = p +% 1
@@ -91,40 +96,58 @@ pub struct LlvmRtHeader {
         let ml: usize = tokenLength(mt)
         if ml >= 2 && tokenOffset(mt) +% ml -% 1 < src.count {
             let b: u8 = src[tokenOffset(mt) +% ml -% 1]
-            if b == 52 { return LlvmTy.spanU64() }
-            if b == 50 { return LlvmTy.spanU32() }
+            if b == 52 {
+                return LlvmTy.spanU64()
+            }
+            if b == 50 {
+                return LlvmTy.spanU32()
+            }
         }
         LlvmTy.spanU8()
     }
 
     private static fun firstByteOf(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u8 {
-        if (tokIdx as usize) >= tokens.count { return 0 }
+        if (tokIdx as usize) >= tokens.count {
+            return 0
+        }
         let off: usize = tokenOffset(tokens[tokIdx as usize])
         off < src.count ? src[off] : 0
     }
 
     /// Whether token `ot` names the raw-buffer namespace: `UnsafeRawBuffer`, or its old spelling `UnsafeRawBuffer`.
     private static fun isRawBufferNamespace(_ src: Span<u8>, _ ot: u64, firstByte: u8) -> bool {
-        if firstByte == 85 { return AstArena.tokenIsLongWord(src, ot, 0x6152656661736E55, 0x72656666754277, len: 15) }
+        if firstByte == 85 {
+            return AstArena.tokenIsLongWord(src, ot, 0x6152656661736E55, 0x72656666754277, len: 15)
+        }
         firstByte == 82 && AstArena.tokenIsWord(src, ot, 0x667542776152, len: 6)
     }
 
     private static fun isHeapFreeOrMunmap(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> bool {
-        if (mtok as usize) >= tokens.count { return false }
+        if (mtok as usize) >= tokens.count {
+            return false
+        }
         let tok: u64 = tokens[mtok as usize]
-        if AstArena.tokenIsWord(src, tok, 0x65657266, len: 4) { return true }
+        if AstArena.tokenIsWord(src, tok, 0x65657266, len: 4) {
+            return true
+        }
         let off: usize = tokenOffset(tok)
         tokenLength(tok) >= 6 && off +% 1 < src.count && src[off] == 109 && src[off +% 1] == 117
     }
 
     private static fun classifySimdNamespace(_ src: Span<u8>, _ ot: u64) -> u32 {
-        if AstArena.tokenIsWord(src, ot, 0x3631646D6953, len: 6) { return 7 }
-        if AstArena.tokenIsWord(src, ot, 0x34646D6953, len: 5) { return 8 }
+        if AstArena.tokenIsWord(src, ot, 0x3631646D6953, len: 6) {
+            return 7
+        }
+        if AstArena.tokenIsWord(src, ot, 0x34646D6953, len: 5) {
+            return 8
+        }
         AstArena.tokenIsWord(src, ot, 0x32646D6953, len: 5) ? 9 : 0
     }
 
     private static fun classifyRtNamespace(_ src: Span<u8>, _ ot: u64, firstByte: u8) -> u32 {
-        if LlvmRtHeader.isRawBufferNamespace(src, ot, firstByte: firstByte) { return 1 }
+        if LlvmRtHeader.isRawBufferNamespace(src, ot, firstByte: firstByte) {
+            return 1
+        }
         switch firstByte {
             case 72 { AstArena.tokenIsWord(src, ot, 0x66754270616548, len: 7) ? 2 : 0 }
             case 67 { tokenLength(ot) == 12 ? 5 : 0 }
@@ -138,11 +161,17 @@ pub struct LlvmRtHeader {
 
     /// Identifies built-in runtime namespaces (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`).
     pub static fun builtinRtKind(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, mtok: u32) -> u32 {
-        if ownerToken == 0xFFFF_FFFF || (ownerToken as usize) >= tokens.count { return 0 }
+        if ownerToken == 0xFFFF_FFFF || (ownerToken as usize) >= tokens.count {
+            return 0
+        }
         let ot: u64 = tokens[ownerToken as usize]
         let ns: u32 = LlvmRtHeader.classifyRtNamespace(src, ot, firstByte: LlvmRtHeader.firstByteOf(src, tokens, ownerToken))
-        if ns == 1 { return LlvmRtHeader.firstByteOf(src, tokens, mtok) == 117 ? 4 : 1 }
-        if ns == 2 { return LlvmRtHeader.isHeapFreeOrMunmap(src, tokens, mtok) ? 3 : 2 }
+        if ns == 1 {
+            return LlvmRtHeader.firstByteOf(src, tokens, mtok) == 117 ? 4 : 1
+        }
+        if ns == 2 {
+            return LlvmRtHeader.isHeapFreeOrMunmap(src, tokens, mtok) ? 3 : 2
+        }
         ns
     }
 
@@ -151,9 +180,15 @@ pub struct LlvmRtHeader {
         let mo: usize = tokenOffset(mt)
         let ml: usize = tokenLength(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 101 || m0 == 119 { return 0 }
-        if m0 == 105 { return 1 }
-        if m0 == 98 { return ml == 7 ? 4 : 5 }
+        if m0 == 101 || m0 == 119 {
+            return 0
+        }
+        if m0 == 105 {
+            return 1
+        }
+        if m0 == 98 {
+            return ml == 7 ? 4 : 5
+        }
         let last: u8 = ml > 0 && mo +% ml -% 1 < src.count ? src[mo +% ml -% 1] : 0
         last == 56 ? 2 : (last == 50 ? 4 : 5)
     }
@@ -163,14 +198,22 @@ pub struct LlvmRtHeader {
     }
 
     private static fun isRawbufU64FirstArg(_ src: Span<u8>, _ mt: u64, m0: u8) -> bool {
-        if m0 == 102 || m0 == 114 || m0 == 116 { return true }
-        if m0 == 108 { return LlvmRtHeader.isLoadSimd16(src, mt) }
+        if m0 == 102 || m0 == 114 || m0 == 116 {
+            return true
+        }
+        if m0 == 108 {
+            return LlvmRtHeader.isLoadSimd16(src, mt)
+        }
         AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5)
     }
 
     private static fun rawbufReturnA(_ src: Span<u8>, _ mt: u64) -> u32 {
-        if AstArena.tokenIsLongWord(src, mt, 0x745363696D6F7461, 0x65726F, len: 11) { return 0 }
-        if AstArena.tokenIsLongWord(src, mt, 0x6F4C63696D6F7461, 0x6461, len: 10) { return LlvmTy.i64().id }
+        if AstArena.tokenIsLongWord(src, mt, 0x745363696D6F7461, 0x65726F, len: 11) {
+            return 0
+        }
+        if AstArena.tokenIsLongWord(src, mt, 0x6F4C63696D6F7461, 0x6461, len: 10) {
+            return LlvmTy.i64().id
+        }
         AstArena.tokenIsWord(src, mt, 0x636F6C6C61, len: 5) ? LlvmTy.i64().id : LlvmTy.pointerType().id
     }
 
@@ -191,7 +234,9 @@ pub struct LlvmRtHeader {
 
     private static fun simd16ReturnId(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> u32 {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
-        if m0 == 97 { return LlvmTy.i1().id }
+        if m0 == 97 {
+            return LlvmTy.i1().id
+        }
         if m0 == 109 {
             let tok: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
             return AstArena.tokenIsWord(src, tok, 0x656B616D, len: 4) ? LlvmTy.simd16().id : LlvmTy.i32().id
@@ -201,15 +246,21 @@ pub struct LlvmRtHeader {
 
     private static fun simd16ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
-        if m0 == 115 || m0 == 109 { return LlvmTy.i8() }
-        if m0 == 108 { return argIdx == 0 ? LlvmTy.spanU8() : LlvmTy.i64() }
+        if m0 == 115 || m0 == 109 {
+            return LlvmTy.i8()
+        }
+        if m0 == 108 {
+            return argIdx == 0 ? LlvmTy.spanU8() : LlvmTy.i64()
+        }
         LlvmTy.simd16()
     }
 
     private static fun ctParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let retId: u32 = LlvmRtHeader.ctReturnId(src, tokens, mtok)
         if retId == 2 || retId == 4 || retId == 5 {
-            if LlvmRtHeader.firstByteOf(src, tokens, mtok) == 115 && argIdx == 0 { return LlvmTy.i1() }
+            if LlvmRtHeader.firstByteOf(src, tokens, mtok) == 115 && argIdx == 0 {
+                return LlvmTy.i1()
+            }
             return LlvmTy.fromIdentifier(retId)
         }
         LlvmTy.fromIdentifier(fallbackId)
@@ -217,20 +268,30 @@ pub struct LlvmRtHeader {
 
     private static fun simd4ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
-        if m0 == 109 { return LlvmTy.i32() }
-        if m0 == 108 { return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64() }
+        if m0 == 109 {
+            return LlvmTy.i32()
+        }
+        if m0 == 108 {
+            return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64()
+        }
         LlvmTy.simd4()
     }
 
     private static fun simd2ParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         let m0: u8 = LlvmRtHeader.firstByteOf(src, tokens, mtok)
-        if m0 == 109 || m0 == 115 { return LlvmTy.i64() }
-        if m0 == 108 { return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64() }
+        if m0 == 109 || m0 == 115 {
+            return LlvmTy.i64()
+        }
+        if m0 == 108 {
+            return argIdx == 0 ? LlvmTy.fromIdentifier(fallbackId) : LlvmTy.i64()
+        }
         LlvmTy.simd2()
     }
 
     private static fun rawbufParamType(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32, argIdx: usize) -> LlvmTy {
-        if argIdx != 0 { return LlvmTy.i64() }
+        if argIdx != 0 {
+            return LlvmTy.i64()
+        }
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
@@ -247,15 +308,25 @@ pub struct LlvmRtHeader {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if m0 == 118 || m0 == 100 || m0 == 115 { return 0 }
-        if AstArena.tokenIsLongWord(src, mt, 0x74616F6C4667736D, 0x30, len: 9) { return LlvmTy.f64().id }
+        if m0 == 118 || m0 == 100 || m0 == 115 {
+            return 0
+        }
+        if AstArena.tokenIsLongWord(src, mt, 0x74616F6C4667736D, 0x30, len: 9) {
+            return LlvmTy.f64().id
+        }
         LlvmRtHeader.isObjCVoidMsg(src, mt) ? 0 : LlvmTy.i64().id
     }
 
     private static fun isObjCFloatArg(_ src: Span<u8>, _ mt: u64, m0: u8, argIdx: usize) -> bool {
-        if argIdx < 2 || argIdx > 5 { return false }
-        if m0 == 118 && tokenLength(mt) >= 9 { return true }
-        if AstArena.tokenIsWord(src, mt, 0x337463655267736D, len: 8) { return true }
+        if argIdx < 2 || argIdx > 5 {
+            return false
+        }
+        if m0 == 118 && tokenLength(mt) >= 9 {
+            return true
+        }
+        if AstArena.tokenIsWord(src, mt, 0x337463655267736D, len: 8) {
+            return true
+        }
         argIdx == 2 && AstArena.tokenIsLongWord(src, mt, 0x466874695767736D, 0x3174616F6C, len: 13)
     }
 
@@ -269,7 +340,9 @@ pub struct LlvmRtHeader {
     }
 
     private static fun objcParamType1(_ src: Span<u8>, _ mt: u64, m0: u8) -> LlvmTy {
-        if m0 == 109 || m0 == 118 { return LlvmTy.pointerType() }
+        if m0 == 109 || m0 == 118 {
+            return LlvmTy.pointerType()
+        }
         LlvmRtHeader.isObjCSetBytes(src, mt) ? LlvmTy.i32() : LlvmTy.i64()
     }
 
@@ -277,9 +350,15 @@ pub struct LlvmRtHeader {
         let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
         let mo: usize = tokenOffset(mt)
         let m0: u8 = mo < src.count ? src[mo] : 0
-        if argIdx == 0 { return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType() : LlvmTy.i64() }
-        if argIdx == 1 { return LlvmRtHeader.objcParamType1(src, mt, m0: m0) }
-        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 { return LlvmTy.userObject() }
+        if argIdx == 0 {
+            return LlvmRtHeader.isObjCPtrArg0(src, mt) ? LlvmTy.pointerType() : LlvmTy.i64()
+        }
+        if argIdx == 1 {
+            return LlvmRtHeader.objcParamType1(src, mt, m0: m0)
+        }
+        if argIdx == 2 && m0 == 115 && tokenLength(mt) == 19 {
+            return LlvmTy.userObject()
+        }
         LlvmRtHeader.isObjCFloatArg(src, mt, m0: m0, argIdx: argIdx) ? LlvmTy.f64() : LlvmTy.i64()
     }
 
@@ -324,7 +403,9 @@ pub struct LlvmRtHeader {
 
     /// Returns `true` when `callee` is `reflect.declassify` or `reflect.endorse`.
     pub static fun isReflectCallee(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
-        if AstArena.nodeKind(ast, callee) != AstKind.member() { return false }
+        if AstArena.nodeKind(ast, callee) != AstKind.member() {
+            return false
+        }
         let btok: u32 = AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
         return (btok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[btok as usize], 0x7463656C666572, len: 7)
     }

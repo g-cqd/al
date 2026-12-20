@@ -138,7 +138,9 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 64 <= out.count
     } {
-        for i in 0..64 { out[offset + i] = 0 }
+        for i in 0..64 {
+            out[offset + i] = 0
+        }
     }
 
     /// Encodes a 64-byte `IORING_OP_NOP` SQE into `out[offset..offset + 64)`.
@@ -227,8 +229,12 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires entries <= ownership.count && ownership.count <= 65_536
     } {
-        if (bid as usize) >= entries { return false }
-        if ownership[bid as usize] != 1 { return false }
+        if (bid as usize) >= entries {
+            return false
+        }
+        if ownership[bid as usize] != 1 {
+            return false
+        }
         ownership[bid as usize] = 0
         true
     }
@@ -249,8 +255,12 @@ pub struct IOURingCodec: Sendable {
         requires entries <= ownership.count && ownership.count <= 65_536
         requires slotIndex < entries && slotIndex * 16 + 16 <= ringOut.count && ringOut.count <= 1_048_576
     } {
-        if (bid as usize) >= entries { return false }
-        if ownership[bid as usize] != 0 { return false }
+        if (bid as usize) >= entries {
+            return false
+        }
+        if ownership[bid as usize] != 0 {
+            return false
+        }
         let off: usize = slotIndex * 16
         let _a: usize = Endian.storeLE64(inout ringOut, at: off, addr)
         let _l: usize = Endian.storeLE32(inout ringOut, at: off + 8, length)
@@ -276,7 +286,9 @@ test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-aro
     let wrapReady: u32 = IOURingCodec.cqReadyCount(cqHead: 0xFFFF_FFFF, cqTail: 3)
     // PBUF_RING ownership state machine: kernel(1) -> user(0) -> kernel(1); double-recycle rejected
     var own = Span<u8>(capacity: 8)
-    for i in 0..8 { own[i] = 1 }
+    for i in 0..8 {
+        own[i] = 1
+    }
     var pbufRing = Span<u8>(capacity: 128)
     let bid: u32 = IOURingCodec.cqeBufferID(cqe.flags)
     let take1: bool = IOURingCodec.pbufTakeFromCQE(inout own, entries: 8, bid: bid)

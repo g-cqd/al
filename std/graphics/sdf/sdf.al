@@ -104,7 +104,9 @@ pub struct CornerSDF: Sendable {
         let mx: f32 = FloatMath.max(qx, 0.0)
         let my: f32 = FloatMath.max(qy, 0.0)
         let maxAxis: f32 = FloatMath.max(mx, my)
-        if maxAxis <= 0.0 { return FloatMath.min(FloatMath.max(qx, qy), 0.0) - r }
+        if maxAxis <= 0.0 {
+            return FloatMath.min(FloatMath.max(qx, qy), 0.0) - r
+        }
         let u: f32 = mx / maxAxis
         let v: f32 = my / maxAxis
         if FloatMath.abs(p - 2.0) < 0.001 {
@@ -157,14 +159,22 @@ pub struct CornerSDF: Sendable {
     /// ```
     pub static fun appleContinuous(_ px: f32, _ py: f32, _ halfWidth: f32, _ halfHeight: f32, _ radius: f32) -> f32 {
         let r: f32 = FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(halfWidth, halfHeight))
-        if r <= 0.0001 { return CornerSDF.circular(px, py, halfWidth, halfHeight, 0.0) }
+        if r <= 0.0001 {
+            return CornerSDF.circular(px, py, halfWidth, halfHeight, 0.0)
+        }
         let ax: f32 = (halfWidth - FloatMath.abs(px)) / r
         let ay: f32 = (halfHeight - FloatMath.abs(py)) / r
         let lx: f32 = FloatMath.min(1.528665, halfWidth / r)
         let ly: f32 = FloatMath.min(1.528665, halfHeight / r)
-        if ax >= lx && ay >= ly { return (0.0 - FloatMath.min(ax, ay)) * r }
-        if ax >= lx && ay <= 0.0 { return (0.0 - ay) * r }
-        if ay >= ly && ax <= 0.0 { return (0.0 - ax) * r }
+        if ax >= lx && ay >= ly {
+            return (0.0 - FloatMath.min(ax, ay)) * r
+        }
+        if ax >= lx && ay <= 0.0 {
+            return (0.0 - ay) * r
+        }
+        if ay >= ly && ax <= 0.0 {
+            return (0.0 - ax) * r
+        }
         CornerSDF.appleCornerDistance(ax: ax, ay: ay, lx: lx, ly: ly) * r
     }
 

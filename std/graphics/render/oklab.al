@@ -88,7 +88,9 @@ pub struct OKLab: Sendable {
 
     private static fun cbrt(_ x: f32) -> f32 {
         let s: f32 = FloatMath.sanitize(x, fallback: 0.0)
-        if FloatMath.abs(s) < 0.000_000_1 { return 0.0 }
+        if FloatMath.abs(s) < 0.000_000_1 {
+            return 0.0
+        }
         let mag: f32 = FloatMath.pow(FloatMath.abs(s), 1.0 / 3.0)
         s < 0.0 ? (0.0 - mag) : mag
     }
@@ -189,13 +191,17 @@ pub struct OKLCH: Sendable {
     /// ```
     pub fun gamutMappedRGB(alpha: f32 = 1.0) -> ColorRGB {
         let direct: OKLab = self.toOKLab()
-        if direct.inSRGBGamut() { return direct.toRGB(alpha: alpha) }
+        if direct.inSRGBGamut() {
+            return direct.toRGB(alpha: alpha)
+        }
         var lo: f32 = 0.0
         var hi: f32 = self.c
         for _ in 0..16 {
             let mid: f32 = 0.5 * (lo + hi)
             let cand: OKLab = OKLCH(l: self.l, c: mid, h: self.h).toOKLab()
-            if cand.inSRGBGamut() { lo = mid } else { hi = mid }
+            if cand.inSRGBGamut() { lo = mid } else {
+                hi = mid
+            }
         }
         OKLCH(l: self.l, c: lo, h: self.h).toOKLab().toRGB(alpha: alpha)
     }

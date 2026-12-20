@@ -86,7 +86,6 @@ pub struct TapeDepth {
     }
 }
 
-
 test "TapeSlot pack/unpack round-trips scalars and containers" {
     let scalar: u64 = TapeSlot.packScalar(4, offset: 123_456, length: 789, flags: 1)
     let container: u64 = TapeSlot.packContainer(5, count: 3, next: 99)

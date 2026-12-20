@@ -25,7 +25,9 @@ pub struct HTMLSanitizer: Sendable {
         for a in 0..cnt {
             let aName: u64 = doc.slot(tok +% 2 +% ((a as u32) *% 2))
             let aVal: u64 = doc.slot(tok +% 3 +% ((a as u32) *% 2))
-            if !HTMLRules.isAllowedAttribute(doc, aName, onTag: nameSlot) { continue }
+            if !HTMLRules.isAllowedAttribute(doc, aName, onTag: nameSlot) {
+                continue
+            }
             if HTMLRules.isURLAttribute(doc, aName)
                 && !HTMLRules.isSafeURL(doc, aVal, allowDataImages: allowDataImages) { continue }
             if HTMLRules.isSrcsetAttribute(doc, aName)
@@ -42,7 +44,9 @@ pub struct HTMLSanitizer: Sendable {
     private static fun findDirectBody(_ doc: MarkupDocument, _ tree: MarkupTree, parent: u32) -> u32 {
         var sub: u32 = tree.firstChild(parent)
         for _ in 0..4096 {
-            if sub == MarkupNodeID.none { break }
+            if sub == MarkupNodeID.none {
+                break
+            }
             if tree.kind(sub) == MarkupNodeKind.element
                 && tree.namespace(sub) == MarkupNamespace.html
                 && doc.rangeEqualsLower(doc.elementNameSlot(tree.tokenSlot(sub)), "body") {
@@ -55,15 +59,21 @@ pub struct HTMLSanitizer: Sendable {
 
     private static fun findTopLevelBody(_ doc: MarkupDocument, _ tree: MarkupTree) -> u32 {
         let direct: u32 = HTMLSanitizer.findDirectBody(doc, tree, parent: 0)
-        if direct != MarkupNodeID.none { return direct }
+        if direct != MarkupNodeID.none {
+            return direct
+        }
         var child: u32 = tree.firstChild(0)
         for _ in 0..4096 {
-            if child == MarkupNodeID.none { break }
+            if child == MarkupNodeID.none {
+                break
+            }
             if tree.kind(child) == MarkupNodeKind.element
                 && tree.namespace(child) == MarkupNamespace.html
                 && doc.rangeEqualsLower(doc.elementNameSlot(tree.tokenSlot(child)), "html") {
                 let b: u32 = HTMLSanitizer.findDirectBody(doc, tree, parent: child)
-                if b != MarkupNodeID.none { return b }
+                if b != MarkupNodeID.none {
+                    return b
+                }
             }
             child = tree.nextSibling(child)
         }
@@ -75,10 +85,14 @@ pub struct HTMLSanitizer: Sendable {
         untilDepth: u32, into out: MarkupBuffer
     ) {
         for _ in 0..256 {
-            if top == 0 || top > 256 { break }
+            if top == 0 || top > 256 {
+                break
+            }
             let idx: usize = top - 1
             let openNode: u32 = stack[idx]
-            if tree.depth(openNode) < untilDepth { break }
+            if tree.depth(openNode) < untilDepth {
+                break
+            }
             top = idx
             out.pushStr("</")
             out.pushLowerRange(doc, doc.elementNameSlot(tree.tokenSlot(openNode)))
@@ -95,7 +109,9 @@ pub struct HTMLSanitizer: Sendable {
             out.pushEscapedText(doc, doc.slot(tree.tokenSlot(cur)))
             return tree.nextPreorder(after: cur, within: root)
         }
-        if k != MarkupNodeKind.element { return tree.nextAfterSubtree(skipping: cur, within: root) }
+        if k != MarkupNodeKind.element {
+            return tree.nextAfterSubtree(skipping: cur, within: root)
+        }
         let tok: u32 = tree.tokenSlot(cur)
         let nameSlot: u64 = doc.elementNameSlot(tok)
         if tree.namespace(cur) != MarkupNamespace.html || HTMLRules.isDropSubtreeTag(doc, nameSlot) {
@@ -119,12 +135,16 @@ pub struct HTMLSanitizer: Sendable {
         let root: u32 = body != MarkupNodeID.none ? body : 0
         let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
         let out: MarkupBuffer = MarkupBuffer.create(capacity: estCap)
-        if !tree.isValid() || !out.isValid() { return out }
+        if !tree.isValid() || !out.isValid() {
+            return out
+        }
         var closeStack: Span<u32> = Span<u32>(stack: 256)
         var closeTop: usize = 0
         var cur: u32 = tree.firstChild(root)
         for _ in 0..1_048_576 {
-            if cur == MarkupNodeID.none { break }
+            if cur == MarkupNodeID.none {
+                break
+            }
             HTMLSanitizer.closeUnwound(doc, tree, closeStack, inout closeTop, untilDepth: tree.depth(cur), into: out)
             cur = HTMLSanitizer.visitNode(
                 doc, tree, cur: cur, root: root, allowDataImages: allowDataImages,
@@ -132,7 +152,9 @@ pub struct HTMLSanitizer: Sendable {
             )
         }
         HTMLSanitizer.closeUnwound(doc, tree, closeStack, inout closeTop, untilDepth: 0, into: out)
-        if out.didOverflow() { out.clear() }
+        if out.didOverflow() {
+            out.clear()
+        }
         out
     }
 

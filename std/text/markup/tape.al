@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Shared flat-tape primitives, XML 1.0 §2.2 character validation, and entity decoding
 /// (`al.std.text.markup.tape`) — ported and improved from `AemiHTML` / `AemiXML` (`TapeRange`,
 /// `XMLReader+Lexing`, `validateXML10Source`) into zero-object flat-tape `al`!
@@ -110,33 +111,49 @@ pub struct MarkupCodec: Sendable {
 
     private static fun utf8Seq3(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
     spec { effects unsafe } {
-        if pos +% 2 >= len { return 0 }
+        if pos +% 2 >= len {
+            return 0
+        }
         let b1: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)
         let b2: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 2)
-        if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 { return 0 }
-        if (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0) { return 0 }
+        if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 {
+            return 0
+        }
+        if (b0 == 0xE0 && b1 < 0xA0) || (b0 == 0xED && b1 >= 0xA0) {
+            return 0
+        }
         (b0 == 0xEF && b1 == 0xBF && b2 >= 0xBE) ? 0 : 3
     }
 
     private static fun utf8Seq4(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
     spec { effects unsafe } {
-        if pos +% 3 >= len { return 0 }
+        if pos +% 3 >= len {
+            return 0
+        }
         let b1: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)
         let b2: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 2)
         let b3: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 3)
-        if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 { return 0 }
+        if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 {
+            return 0
+        }
         ((b0 == 0xF0 && b1 < 0x90) || (b0 == 0xF4 && b1 >= 0x90)) ? 0 : 4
     }
 
     private static fun utf8SeqLen(_ ptr: u64, pos: u64, len: u64) -> u64
     spec { effects unsafe } {
         let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-        if b0 < 0x80 { return 1 }
+        if b0 < 0x80 {
+            return 1
+        }
         if b0 >= 0xC2 && b0 <= 0xDF {
             return (pos +% 1 < len && (UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1) & 0xC0) == 0x80) ? 2 : 0
         }
-        if b0 >= 0xE0 && b0 <= 0xEF { return MarkupCodec.utf8Seq3(ptr, pos: pos, len: len, b0: b0) }
-        if b0 >= 0xF0 && b0 <= 0xF4 { return MarkupCodec.utf8Seq4(ptr, pos: pos, len: len, b0: b0) }
+        if b0 >= 0xE0 && b0 <= 0xEF {
+            return MarkupCodec.utf8Seq3(ptr, pos: pos, len: len, b0: b0)
+        }
+        if b0 >= 0xF0 && b0 <= 0xF4 {
+            return MarkupCodec.utf8Seq4(ptr, pos: pos, len: len, b0: b0)
+        }
         0
     }
 
@@ -148,18 +165,26 @@ pub struct MarkupCodec: Sendable {
         var j: u64 = start
         for j < len limit 16_777_216 {
             let next: u64 = ByteScan.findControlOrNonASCII(ptr, from: j, to: len)
-            if next >= len { return }
+            if next >= len {
+                return
+            }
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: next)
             if b < 0x80 {
-                if b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D { throw .illegalCharacter(next as u32) }
+                if b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D {
+                    throw .illegalCharacter(next as u32)
+                }
                 j = next +% 1
             } else {
                 let seq: u64 = MarkupCodec.utf8SeqLen(ptr, pos: next, len: len)
-                if seq == 0 { throw .illegalCharacter(next as u32) }
+                if seq == 0 {
+                    throw .illegalCharacter(next as u32)
+                }
                 j = next +% seq
             }
         }
-        if j < len { throw .capacityExceeded(j as u32) }
+        if j < len {
+            throw .capacityExceeded(j as u32)
+        }
     }
 
     /// Checks whether raw slice `ptr[start..end]` equals static string `lit` (case-sensitive).
@@ -168,8 +193,12 @@ pub struct MarkupCodec: Sendable {
         let len: u64 = end -% start
         for i in 0..64 {
             let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
-            if b == 0 { return (i as u64) == len }
-            if (i as u64) >= len || UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64)) != b { return false }
+            if b == 0 {
+                return (i as u64) == len
+            }
+            if (i as u64) >= len || UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64)) != b {
+                return false
+            }
         }
         false
     }
@@ -180,20 +209,34 @@ pub struct MarkupCodec: Sendable {
         let len: u64 = end -% start
         for i in 0..64 {
             let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
-            if b == 0 { return (i as u64) == len }
-            if (i as u64) >= len { return false }
+            if b == 0 {
+                return (i as u64) == len
+            }
+            if (i as u64) >= len {
+                return false
+            }
             let r: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64))
             let low: u8 = (r >= 65 && r <= 90) ? (r + 32) : r
-            if low != b { return false }
+            if low != b {
+                return false
+            }
         }
         false
     }
 
     private static fun digitVal(_ b: u8, hex: bool) -> u32 {
-        if b >= 48 && b <= 57 { return (b - 48) as u32 }
-        if !hex { return 99 }
-        if b >= 65 && b <= 70 { return (b - 55) as u32 }
-        if b >= 97 && b <= 102 { return (b - 87) as u32 }
+        if b >= 48 && b <= 57 {
+            return (b - 48) as u32
+        }
+        if !hex {
+            return 99
+        }
+        if b >= 65 && b <= 70 {
+            return (b - 55) as u32
+        }
+        if b >= 97 && b <= 102 {
+            return (b - 87) as u32
+        }
         99
     }
 
@@ -210,7 +253,9 @@ pub struct MarkupCodec: Sendable {
     spec { effects unsafe } {
         var pos: u64 = start
         for pos < end limit 64 {
-            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != 48 { break }
+            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != 48 {
+                break
+            }
             pos = pos +% 1
         }
         pos
@@ -218,18 +263,26 @@ pub struct MarkupCodec: Sendable {
 
     private static fun parseCharRefCode(_ ptr: u64, start: u64, end: u64, strict: bool) -> u32
     spec { effects unsafe } {
-        if start >= end { return 0 }
+        if start >= end {
+            return 0
+        }
         let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start)
         let hex: bool = strict ? (b0 == 120) : (b0 == 120 || b0 == 88)
         var pos: u64 = MarkupCodec.skipZeros(ptr, from: hex ? (start +% 1) : start, end: end)
-        if pos >= end || (end -% pos) > 8 { return 0 }
+        if pos >= end || (end -% pos) > 8 {
+            return 0
+        }
         let base: u32 = hex ? 16 : 10
         var acc: u32 = 0
         for pos < end limit 8 {
             let d: u32 = MarkupCodec.digitVal(UnsafeRawBuffer.load<u8>(ptr, at: pos), hex: hex)
-            if d >= base { return 0 }
+            if d >= base {
+                return 0
+            }
             acc = acc *% base +% d
-            if acc > 0x10_FFFF { return 0 }
+            if acc > 0x10_FFFF {
+                return 0
+            }
             pos = pos +% 1
         }
         MarkupCodec.isAllowedXMLChar(acc) ? acc : 0
@@ -238,27 +291,35 @@ pub struct MarkupCodec: Sendable {
     private static fun emitUTF8(_ dst: u64, pos: inout u64, cap: u64, cp: u32) -> bool
     spec { effects unsafe } {
         if cp < 0x80 {
-            if pos >= cap { return false }
+            if pos >= cap {
+                return false
+            }
             UnsafeRawBuffer.store<u8>(dst, at: pos, cp as u8)
             pos = pos +% 1
             return true
         }
         if cp < 0x800 {
-            if pos +% 2 > cap { return false }
+            if pos +% 2 > cap {
+                return false
+            }
             UnsafeRawBuffer.store<u8>(dst, at: pos, (0xC0 | (cp >> 6)) as u8)
             UnsafeRawBuffer.store<u8>(dst, at: pos +% 1, (0x80 | (cp & 0x3F)) as u8)
             pos = pos +% 2
             return true
         }
         if cp < 0x1_0000 {
-            if pos +% 3 > cap { return false }
+            if pos +% 3 > cap {
+                return false
+            }
             UnsafeRawBuffer.store<u8>(dst, at: pos, (0xE0 | (cp >> 12)) as u8)
             UnsafeRawBuffer.store<u8>(dst, at: pos +% 1, (0x80 | ((cp >> 6) & 0x3F)) as u8)
             UnsafeRawBuffer.store<u8>(dst, at: pos +% 2, (0x80 | (cp & 0x3F)) as u8)
             pos = pos +% 3
             return true
         }
-        if pos +% 4 > cap { return false }
+        if pos +% 4 > cap {
+            return false
+        }
         UnsafeRawBuffer.store<u8>(dst, at: pos, (0xF0 | (cp >> 18)) as u8)
         UnsafeRawBuffer.store<u8>(dst, at: pos +% 1, (0x80 | ((cp >> 12) & 0x3F)) as u8)
         UnsafeRawBuffer.store<u8>(dst, at: pos +% 2, (0x80 | ((cp >> 6) & 0x3F)) as u8)
@@ -287,9 +348,13 @@ pub struct MarkupCodec: Sendable {
             cp = MarkupCodec.parseCharRefCode(src, start: start +% 1, end: end, strict: strict)
         }
         if cp == 0 {
-            if strict { throw .undefinedEntity(start as u32) }
+            if strict {
+                throw .undefinedEntity(start as u32)
+            }
             cp = 0xFFFD
         }
-        if !MarkupCodec.emitUTF8(dst, inout pos, cap: cap, cp: cp) { throw .capacityExceeded(start as u32) }
+        if !MarkupCodec.emitUTF8(dst, inout pos, cap: cap, cp: cp) {
+            throw .capacityExceeded(start as u32)
+        }
     }
 }

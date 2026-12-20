@@ -11,7 +11,9 @@ pub struct OpenTypeName: Sendable {
         let step: u64 = isUTF16 ? 2 : 1
         var written: u32 = 0
         for i in 0..count {
-            if written + 1 >= maxOut { break }
+            if written + 1 >= maxOut {
+                break
+            }
             let at: u64 = off +% (i as u64) *% step
             let code: u32 = isUTF16 ? BigEndian.readU16(buf, len, at) : BigEndian.readU8(buf, len, at)
             if code >= 32 && code < 127 {
@@ -27,12 +29,16 @@ pub struct OpenTypeName: Sendable {
         pid == 3 && (eid == 1 || eid == 10) && lid == 0x0409
     }
 
-    private static fun isFallbackRec(_ pid: u32, _ eid: u32) -> bool { pid == 0 || (pid == 1 && eid == 0) }
+    private static fun isFallbackRec(_ pid: u32, _ eid: u32) -> bool {
+        pid == 0 || (pid == 1 && eid == 0)
+    }
 
     /// Reads OpenType `name` record `nameID` into NUL-terminated `dst[0..maxOut]`; returns byte length.
     pub static fun readNameID(_ buf: u64, _ len: u64, nameOff: u64, nameID: u32, dst: u64, maxOut: u32) -> u32
     spec { effects unsafe } {
-        if nameOff == 0 || maxOut < 2 { return 0 }
+        if nameOff == 0 || maxOut < 2 {
+            return 0
+        }
         let count: u32 = BigEndian.readU16(buf, len, nameOff +% 2)
         let strBase: u64 = nameOff +% (BigEndian.readU16(buf, len, nameOff +% 4) as u64)
         var fbOff: u64 = 0
@@ -40,7 +46,9 @@ pub struct OpenTypeName: Sendable {
         var fbU16: bool = false
         for i in 0..(count <= 256 ? (count as usize) : 256) {
             let rec: u64 = nameOff +% 6 +% (i as u64) *% 12
-            if BigEndian.readU16(buf, len, rec +% 6) != nameID { continue }
+            if BigEndian.readU16(buf, len, rec +% 6) != nameID {
+                continue
+            }
             let pid: u32 = BigEndian.readU16(buf, len, rec)
             let eid: u32 = BigEndian.readU16(buf, len, rec +% 2)
             let nLen: u32 = BigEndian.readU16(buf, len, rec +% 8)

@@ -104,24 +104,42 @@ pub fun hitButton(size: Size, x: f32, y: f32) -> i32 {
     let cardW: f32 = FloatMath.min(width - 64.0, 560.0)
     let cardX: f32 = (width - cardW) * 0.5
     let buttonY: f32 = (height - 300.0) * 0.5 + 210.0
-    if Rect(x: cardX + 28.0, y: buttonY, width: 110.0, height: 48.0).contains(x: x, y: y) { return 1 }
-    if Rect(x: cardX + 154.0, y: buttonY, width: 110.0, height: 48.0).contains(x: x, y: y) { return 2 }
-    if Rect(x: cardX + 280.0, y: buttonY, width: 148.0, height: 48.0).contains(x: x, y: y) { return 3 }
+    if Rect(x: cardX + 28.0, y: buttonY, width: 110.0, height: 48.0).contains(x: x, y: y) {
+        return 1
+    }
+    if Rect(x: cardX + 154.0, y: buttonY, width: 110.0, height: 48.0).contains(x: x, y: y) {
+        return 2
+    }
+    if Rect(x: cardX + 280.0, y: buttonY, width: 148.0, height: 48.0).contains(x: x, y: y) {
+        return 3
+    }
     0
 }
 
 pub fun applyCounterAction(action: i32, current: i64) -> i64 {
-    if action == 1 && current > 0 { return current - 1 }
-    if action == 2 && current < 10 { return current + 1 }
-    if action == 3 { return 0 }
+    if action == 1 && current > 0 {
+        return current - 1
+    }
+    if action == 2 && current < 10 {
+        return current + 1
+    }
+    if action == 3 {
+        return 0
+    }
     current
 }
 
 pub fun eventAction(event: UIEvent, size: Size) -> i32 {
-    if event.kind == EventKind.pointerDown { return hitButton(size: size, x: event.x, y: event.y) }
+    if event.kind == EventKind.pointerDown {
+        return hitButton(size: size, x: event.x, y: event.y)
+    }
     if event.kind == EventKind.keyDown {
-        if event.keyCode == KeyCode.minus { return 1 }
-        if event.keyCode == KeyCode.equal { return 2 }
+        if event.keyCode == KeyCode.minus {
+            return 1
+        }
+        if event.keyCode == KeyCode.equal {
+            return 2
+        }
     }
     0
 }
@@ -132,7 +150,9 @@ pub fun isCloseEvent(event: UIEvent) -> bool {
 }
 
 pub fun springTargetFor(counter: i64) -> f32 {
-    if counter == 0 { return 0.04 }
+    if counter == 0 {
+        return 0.04
+    }
     (counter as f32) * 0.1
 }
 
@@ -144,7 +164,9 @@ spec { effects io<window> } {
         displayList.release()
         window.close()
     }
-    if !window.isValid() { return 1 }
+    if !window.isValid() {
+        return 1
+    }
 
     var counter: i64 = 4
     var barSpring: Spring = Spring(SpringParameters.response(0.32, dampingFraction: 0.78), from: 0.05, to: 0.4)
@@ -157,7 +179,9 @@ spec { effects io<window> } {
         let animating: bool = !barSpring.isSettled(tolerance: 0.0005)
         var event: UIEvent = window.waitEvent(timeoutSeconds: animating ? 0.008 : 0.25)
         for _ in 0..32 {
-            if event.kind == EventKind.none { break }
+            if event.kind == EventKind.none {
+                break
+            }
             needsDraw = true
             if isCloseEvent(event: event) {
                 running = false

@@ -1,4 +1,4 @@
-// style:disable:file lint cyclomatic_complexity -- RFC 6901 JSON Pointer & exact Int64 decoder; split tracked
+// style:disable:file lint cyclomatic_complexity file_length -- RFC 6901 JSON Pointer & exact Int64 decoder; multiline formatted
 /// Navigation over a parsed `JSONTape`: object members by decoded key (the last duplicate wins), array elements, RFC 6901 JSON
 /// Pointer resolution and exact integer conversion. Port of AemiJSON's `JSON.member`/`element`, `JSONPointer` and
 /// `JSONNumber.parseInteger`, with the same results on every input (differentially tested).
@@ -33,19 +33,31 @@ pub struct JSONQuery: Sendable {
     } {
         let start: usize = TapeSlot.low(keySlot) as usize
         let length: usize = TapeSlot.length(keySlot) as usize
-        if start > buf.count || length > buf.count - start { return 0 }
+        if start > buf.count || length > buf.count - start {
+            return 0
+        }
         if TapeSlot.flags(keySlot) == 0 {
-            if length != tokenLength { return 0 }
+            if length != tokenLength {
+                return 0
+            }
             for i in 0..length {
-                if buf[start + i] != token[i] { return 0 }
+                if buf[start + i] != token[i] {
+                    return 0
+                }
             }
             return 1
         }
         let decoded: usize = JSONString.unescape(buf, start: start, end: start + length, inout scratch)
-        if decoded > scratch.count { return 2 }
-        if decoded != tokenLength { return 0 }
+        if decoded > scratch.count {
+            return 2
+        }
+        if decoded != tokenLength {
+            return 0
+        }
         for i in 0..decoded {
-            if scratch[i] != token[i] { return 0 }
+            if scratch[i] != token[i] {
+                return 0
+            }
         }
         1
     }
@@ -59,17 +71,27 @@ pub struct JSONQuery: Sendable {
         requires tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
         ensures result == 4_294_967_295 || result < tape.count
     } {
-        if object >= tape.count { return JSONQuery.none }
+        if object >= tape.count {
+            return JSONQuery.none
+        }
         let head: u64 = tape[object]
-        if TapeSlot.tag(head) != 5 { return JSONQuery.none }
+        if TapeSlot.tag(head) != 5 {
+            return JSONQuery.none
+        }
         let count: usize = TapeSlot.aux(head) as usize
         var i: usize = object + 1
         var found: usize = JSONQuery.none
         for _ in 0..count invariant i <= tape.count && (found == 4_294_967_295 || found < tape.count) {
-            if i + 1 >= tape.count { return found }
-            if JSONQuery.keyEquals(buf, tape[i], token, tokenLength, inout scratch) == 1 { found = i + 1 }
+            if i + 1 >= tape.count {
+                return found
+            }
+            if JSONQuery.keyEquals(buf, tape[i], token, tokenLength, inout scratch) == 1 {
+                found = i + 1
+            }
             let following: usize = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
-            if following > tape.count || following <= i { return found }
+            if following > tape.count || following <= i {
+                return found
+            }
             i = following
         }
         found
@@ -82,19 +104,31 @@ pub struct JSONQuery: Sendable {
         requires tape.count <= 1_000_000
         ensures result == 4_294_967_295 || result < tape.count
     } {
-        if array >= tape.count { return JSONQuery.none }
+        if array >= tape.count {
+            return JSONQuery.none
+        }
         let head: u64 = tape[array]
-        if TapeSlot.tag(head) != 6 { return JSONQuery.none }
+        if TapeSlot.tag(head) != 6 {
+            return JSONQuery.none
+        }
         let count: usize = TapeSlot.aux(head) as usize
-        if index >= count { return JSONQuery.none }
+        if index >= count {
+            return JSONQuery.none
+        }
         var i: usize = array + 1
         for _ in 0..index invariant i <= tape.count {
-            if i >= tape.count { return JSONQuery.none }
+            if i >= tape.count {
+                return JSONQuery.none
+            }
             let following: usize = TapeSlot.next(after: i as u64, tape[i]) as usize
-            if following > tape.count || following <= i { return JSONQuery.none }
+            if following > tape.count || following <= i {
+                return JSONQuery.none
+            }
             i = following
         }
-        if i >= tape.count { return JSONQuery.none }
+        if i >= tape.count {
+            return JSONQuery.none
+        }
         i
     }
 
@@ -104,14 +138,24 @@ pub struct JSONQuery: Sendable {
         effects no_alloc, no_recursion
         requires length <= token.count && token.count <= 1_000_000_000
     } {
-        if length == 0 { return JSONQuery.none }
-        if token[0] == 48 { return length == 1 ? 0 : JSONQuery.none }
-        if token[0] < 49 || token[0] > 57 { return JSONQuery.none }
+        if length == 0 {
+            return JSONQuery.none
+        }
+        if token[0] == 48 {
+            return length == 1 ? 0 : JSONQuery.none
+        }
+        if token[0] < 49 || token[0] > 57 {
+            return JSONQuery.none
+        }
         var v: usize = 0
         for i in 0..length invariant v <= 4_294_967_295 && i <= length {
             let c: u8 = token[i]
-            if c < 48 || c > 57 { return JSONQuery.none }
-            if v >= 429_496_729 { return JSONQuery.none }  // beyond any tape index (keeps v * 10 + 9 below 2^32)
+            if c < 48 || c > 57 {
+                return JSONQuery.none
+            }
+            if v >= 429_496_729 { // beyond any tape index (keeps v * 10 + 9 below 2^32)
+                return JSONQuery.none
+            }
             v = v * 10 + ((c - 48) as usize)
         }
         v
@@ -120,15 +164,22 @@ pub struct JSONQuery: Sendable {
     /// Resolves the RFC 6901 pointer `pointer[0..pointerLength)` from the root (tape index 0). Returns `(status << 32) | tapeIndex`.
     /// `scratch` is split in two halves: one for the unescaped reference token, one for decoding object keys; either half too small
     /// for a token or key gives `JSONQueryStatus.scratchTooSmall`.
+    // style:disable:next lint function_body_length -- multiline formatted
     pub static fun pointer(_ buf: Span<u8>, _ tape: Span<u64>, _ pointer: Span<u8>, length pointerLength: usize, scratch: inout Span<u8>) -> u64
     spec {
         effects no_alloc, no_recursion
         requires pointerLength <= pointer.count && pointer.count <= 1_000_000_000 && buf.count <= 1_000_000_000
         requires tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
-        if tape.count == 0 { return ((JSONQueryStatus.notFound as u64) << 32) }
-        if pointerLength == 0 { return 0 }
-        if pointer[0] != 47 { return ((JSONQueryStatus.invalidSyntax as u64) << 32) }
+        if tape.count == 0 {
+            return ((JSONQueryStatus.notFound as u64) << 32)
+        }
+        if pointerLength == 0 {
+            return 0
+        }
+        if pointer[0] != 47 {
+            return ((JSONQueryStatus.invalidSyntax as u64) << 32)
+        }
         let half: usize = scratch.count / 2
         var tokenBuf: Span<u8> = scratch[0..half]
         var keyBuf: Span<u8> = scratch[half..scratch.count]
@@ -137,11 +188,15 @@ pub struct JSONQuery: Sendable {
         for _ in 0..(pointerLength + 1) invariant position >= 1 && position <= pointerLength + 1 && node <= tape.count {
             // one reference token: pointer[position .. end), unescaped `~1` -> `/`, `~0` -> `~` (other `~x` stay as written)
             var end: usize = position
-            for end < pointerLength && pointer[end] != 47 invariant end >= position && end <= pointerLength limit pointerLength - end + 1 { end = end + 1 }
+            for end < pointerLength && pointer[end] != 47 invariant end >= position && end <= pointerLength limit pointerLength - end + 1 {
+                end = end + 1
+            }
             var length: usize = 0
             var i: usize = position
             for i < end invariant i >= position && i <= end && length <= tokenBuf.count limit end - i + 1 {
-                if length >= tokenBuf.count { return ((JSONQueryStatus.scratchTooSmall as u64) << 32) }
+                if length >= tokenBuf.count {
+                    return ((JSONQueryStatus.scratchTooSmall as u64) << 32)
+                }
                 let c: u8 = pointer[i]
                 if c == 126 && i + 1 < end && pointer[i + 1] == 49 {
                     tokenBuf[length] = 47
@@ -155,7 +210,9 @@ pub struct JSONQuery: Sendable {
                 }
                 length = length + 1
             }
-            if node >= tape.count { return ((JSONQueryStatus.notFound as u64) << 32) }
+            if node >= tape.count {
+                return ((JSONQueryStatus.notFound as u64) << 32)
+            }
             let kind: u64 = TapeSlot.tag(tape[node])
             var next: usize = JSONQuery.none
             if kind == 5 {
@@ -166,22 +223,36 @@ pub struct JSONQuery: Sendable {
                     let count: usize = TapeSlot.aux(tape[node]) as usize
                     var k: usize = node + 1
                     for _ in 0..count invariant k <= tape.count {
-                        if k + 1 >= tape.count { break }
+                        if k + 1 >= tape.count {
+                            break
+                        }
                         let keySlot: u64 = tape[k]
-                        if TapeSlot.flags(keySlot) != 0 && (TapeSlot.length(keySlot) as usize) > keyBuf.count { tooBig = true }
+                        if TapeSlot.flags(keySlot) != 0 && (TapeSlot.length(keySlot) as usize) > keyBuf.count {
+                            tooBig = true
+                        }
                         let following: usize = TapeSlot.next(after: (k + 1) as u64, tape[k + 1]) as usize
-                        if following > tape.count || following <= k { break }
+                        if following > tape.count || following <= k {
+                            break
+                        }
                         k = following
                     }
-                    if tooBig { return ((JSONQueryStatus.scratchTooSmall as u64) << 32) }
+                    if tooBig {
+                        return ((JSONQueryStatus.scratchTooSmall as u64) << 32)
+                    }
                 }
             } else if kind == 6 {
                 let index: usize = JSONQuery.arrayIndex(tokenBuf, length)
-                if index != JSONQuery.none { next = JSONQuery.element(tape, array: node, index: index) }
+                if index != JSONQuery.none {
+                    next = JSONQuery.element(tape, array: node, index: index)
+                }
             }
-            if next == JSONQuery.none { return ((JSONQueryStatus.notFound as u64) << 32) }
+            if next == JSONQuery.none {
+                return ((JSONQueryStatus.notFound as u64) << 32)
+            }
             node = next
-            if end >= pointerLength { return (node as u64) }
+            if end >= pointerLength {
+                return (node as u64)
+            }
             position = end + 1
         }
         (node as u64)
@@ -194,13 +265,21 @@ pub struct JSONQuery: Sendable {
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
         ensures result <= 3
     } {
-        if index >= tape.count { return 1 }
+        if index >= tape.count {
+            return 1
+        }
         let slot: u64 = tape[index]
-        if TapeSlot.tag(slot) != 3 { return 1 }
-        if TapeSlot.flags(slot) != 1 { return 2 }
+        if TapeSlot.tag(slot) != 3 {
+            return 1
+        }
+        if TapeSlot.flags(slot) != 1 {
+            return 2
+        }
         let start: usize = TapeSlot.low(slot) as usize
         let length: usize = TapeSlot.length(slot) as usize
-        if start > buf.count || length > buf.count - start || length == 0 { return 1 }
+        if start > buf.count || length > buf.count - start || length == 0 {
+            return 1
+        }
         var i: usize = 0
         var negative: bool = false
         if buf[start] == 45 {
@@ -210,10 +289,16 @@ pub struct JSONQuery: Sendable {
         var magnitude: u64 = 0
         for k in i..length invariant magnitude <= 9_223_372_036_854_775_808 {
             let c: u8 = buf[start + k]
-            if c < 48 || c > 57 { return 1 }
+            if c < 48 || c > 57 {
+                return 1
+            }
             let d: u64 = (c - 48) as u64
-            if magnitude > 922_337_203_685_477_580 { return 3 }
-            if magnitude == 922_337_203_685_477_580 && (negative ? d > 8 : d > 7) { return 3 }
+            if magnitude > 922_337_203_685_477_580 {
+                return 3
+            }
+            if magnitude == 922_337_203_685_477_580 && (negative ? d > 8 : d > 7) {
+                return 3
+            }
             magnitude = magnitude * 10 + d
         }
         0
@@ -225,11 +310,15 @@ pub struct JSONQuery: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
     } {
-        if index >= tape.count { return 0 }
+        if index >= tape.count {
+            return 0
+        }
         let slot: u64 = tape[index]
         let start: usize = TapeSlot.low(slot) as usize
         let length: usize = TapeSlot.length(slot) as usize
-        if start > buf.count || length > buf.count - start || length == 0 { return 0 }
+        if start > buf.count || length > buf.count - start || length == 0 {
+            return 0
+        }
         var negative: bool = false
         var i: usize = 0
         if buf[start] == 45 {
@@ -239,15 +328,23 @@ pub struct JSONQuery: Sendable {
         var magnitude: u64 = 0
         for k in i..length {
             let c: u8 = buf[start + k]
-            if c < 48 || c > 57 { return 0 }
-            if magnitude > 922_337_203_685_477_580 { return 0 }
+            if c < 48 || c > 57 {
+                return 0
+            }
+            if magnitude > 922_337_203_685_477_580 {
+                return 0
+            }
             magnitude = magnitude * 10 + ((c - 48) as u64)
         }
         if negative {
-            if magnitude == 9_223_372_036_854_775_808 { return -9_223_372_036_854_775_807 - 1 }
+            if magnitude == 9_223_372_036_854_775_808 {
+                return -9_223_372_036_854_775_807 - 1
+            }
             return 0 - (magnitude as i64)
         }
-        if magnitude > 9_223_372_036_854_775_807 { return 0 }
+        if magnitude > 9_223_372_036_854_775_807 {
+            return 0
+        }
         magnitude as i64
     }
 }

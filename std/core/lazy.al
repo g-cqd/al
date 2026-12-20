@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Formally verified, zero-allocation lazy initialization primitives (`LazyState`, `LazyCell`, `OnceLock`).
 ///
 /// Designed as the safe systems alternative to Swift's `lazy var` (which hides `mutating fun` mutation
@@ -79,10 +80,10 @@ pub struct LazyState: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires cur <= 3
-        ensures  result <= 3
-        ensures  cur != 0 || result == 1
-        ensures  cur != 2 || result == 2
-        ensures  cur != 3 || result == 3
+        ensures result <= 3
+        ensures cur != 0 || result == 1
+        ensures cur != 2 || result == 2
+        ensures cur != 3 || result == 3
     } {
         cur == 0 ? 1 : cur
     }
@@ -122,9 +123,15 @@ pub struct LazyCell {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.state == 2 { return self.value }
-        if self.state == 1 { throw LazyError.ReentrantInit }
-        if self.state == 3 { throw LazyError.Poisoned }
+        if self.state == 2 {
+            return self.value
+        }
+        if self.state == 1 {
+            throw LazyError.ReentrantInit
+        }
+        if self.state == 3 {
+            throw LazyError.Poisoned
+        }
         throw LazyError.Uninitialized
     }
 
@@ -134,9 +141,15 @@ pub struct LazyCell {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.state == 2 { throw LazyError.AlreadyInitialized }
-        if self.state == 1 { throw LazyError.ReentrantInit }
-        if self.state == 3 { throw LazyError.Poisoned }
+        if self.state == 2 {
+            throw LazyError.AlreadyInitialized
+        }
+        if self.state == 1 {
+            throw LazyError.ReentrantInit
+        }
+        if self.state == 3 {
+            throw LazyError.Poisoned
+        }
         self.state = 1
     }
 
@@ -146,9 +159,15 @@ pub struct LazyCell {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.state == 2 { throw LazyError.AlreadyInitialized }
-        if self.state == 3 { throw LazyError.Poisoned }
-        if self.state != 1 { throw LazyError.Uninitialized }
+        if self.state == 2 {
+            throw LazyError.AlreadyInitialized
+        }
+        if self.state == 3 {
+            throw LazyError.Poisoned
+        }
+        if self.state != 1 {
+            throw LazyError.Uninitialized
+        }
         self.value = val
         self.state = 2
     }
@@ -170,9 +189,15 @@ pub struct LazyCell {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.state == 2 { return self.value }
-        if self.state == 1 { throw LazyError.ReentrantInit }
-        if self.state == 3 { throw LazyError.Poisoned }
+        if self.state == 2 {
+            return self.value
+        }
+        if self.state == 1 {
+            throw LazyError.ReentrantInit
+        }
+        if self.state == 3 {
+            throw LazyError.Poisoned
+        }
         self.value = val
         self.state = 2
         val
@@ -209,7 +234,9 @@ pub struct OnceLock {
     /// @req(LAZY-003)
     pub fun tryGet() throws(LazyError) -> u64
     spec { effects no_alloc, no_recursion } {
-        if self.state != 2 { throw LazyError.Uninitialized }
+        if self.state != 2 {
+            throw LazyError.Uninitialized
+        }
         self.value
     }
 
@@ -227,7 +254,9 @@ pub struct OnceLock {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.state != 0 { throw LazyError.AlreadyInitialized }
+        if self.state != 0 {
+            throw LazyError.AlreadyInitialized
+        }
         self.value = val
         self.state = 2
     }
@@ -238,7 +267,9 @@ pub struct OnceLock {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.state != 2 { throw LazyError.Uninitialized }
+        if self.state != 2 {
+            throw LazyError.Uninitialized
+        }
         self.value
     }
 }

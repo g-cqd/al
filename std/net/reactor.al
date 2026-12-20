@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` Darwin `kqueue(2)` multi-connection event reactor (`KqueueReactor`) (`proven`).
 proven mod al.std.net.reactor
 
@@ -50,7 +51,9 @@ pub struct Reactor: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= buffer.count
     } {
-        for index in 0..8 { buffer[offset + index] = ((value >> ((index as u64) * 8)) & 0xFF) as u8 }
+        for index in 0..8 {
+            buffer[offset + index] = ((value >> ((index as u64) * 8)) & 0xFF) as u8
+        }
     }
 
     private static fun readU64(_ buffer: Span<u8>, at offset: usize) -> u64
@@ -59,7 +62,9 @@ pub struct Reactor: Sendable {
         requires offset <= 1_000_000 && offset + 8 <= buffer.count
     } {
         var accumulator: u64 = 0
-        for index in 0..8 { accumulator = accumulator | ((buffer[offset + index] as u64) << ((index as u64) * 8)) }
+        for index in 0..8 {
+            accumulator = accumulator | ((buffer[offset + index] as u64) << ((index as u64) * 8))
+        }
         accumulator
     }
 
@@ -69,7 +74,9 @@ pub struct Reactor: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 999_900 && offset + 32 <= buffer.count && fileDescriptor >= 0
     } {
-        for index in 0..32 { buffer[offset + index] = 0 }
+        for index in 0..32 {
+            buffer[offset + index] = 0
+        }
         Reactor.writeU64(inout buffer, at: offset, fileDescriptor as u64)
         buffer[offset + 8] = (filter & 0xFF) as u8
         buffer[offset + 9] = ((filter >> 8) & 0xFF) as u8
@@ -149,7 +156,9 @@ pub struct Reactor: Sendable {
         requires boundPortOutput.count >= 1
     } {
         let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
-        if fileDescriptor < 0 { throw .socketFailed }
+        if fileDescriptor < 0 {
+            throw .socketFailed
+        }
         let _reuseAddress: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soReuseAddress, value: 1)
         let _reusePort: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soReusePort, value: 1)
         let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soNoSIGPIPE, value: 1)
@@ -170,7 +179,9 @@ pub struct Reactor: Sendable {
     spec { effects no_alloc, no_recursion } {
         var peerAddress = Span<u8>(capacity: 16)
         let clientFileDescriptor: i32 = POSIXNet.acceptPeer(listenFileDescriptor, inout peerAddress)
-        if clientFileDescriptor >= 0 { POSIXNet.tuneTCPFileDescriptor(clientFileDescriptor) }
+        if clientFileDescriptor >= 0 {
+            POSIXNet.tuneTCPFileDescriptor(clientFileDescriptor)
+        }
         clientFileDescriptor
     }
 
@@ -178,7 +189,9 @@ pub struct Reactor: Sendable {
     pub static fun connectLoopback(port: u16) throws(ReactorError) -> i32
     spec { effects no_alloc, no_recursion } {
         let fileDescriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
-        if fileDescriptor < 0 { throw .socketFailed }
+        if fileDescriptor < 0 {
+            throw .socketFailed
+        }
         if POSIXNet.connectLoopbackFileDescriptor(fileDescriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(fileDescriptor)
             throw .connectFailed
@@ -229,14 +242,20 @@ pub linear struct KqueueReactor: Releasable {
     let kqueueDescriptor: i32
 
     /// Returns the underlying OS `kqueue(2)` file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.kqueueDescriptor } { self.kqueueDescriptor }
+    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.kqueueDescriptor } {
+        self.kqueueDescriptor
+    }
 
     /// Creates a new OS `kqueue(2)` descriptor, throwing [[ReactorError.kqueueFailed]] on failure.
     pub init() throws(ReactorError)
     spec { effects no_alloc, no_recursion } {
-        if Target.os == .linux { throw .kqueueFailed }
+        if Target.os == .linux {
+            throw .kqueueFailed
+        }
         let descriptor: i32 = kqueue()
-        if descriptor < 0 { throw .kqueueFailed }
+        if descriptor < 0 {
+            throw .kqueueFailed
+        }
         KqueueReactor(kqueueDescriptor: descriptor)
     }
 
@@ -245,13 +264,17 @@ pub linear struct KqueueReactor: Releasable {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
-        if Target.os == .linux { throw .keventFailed }
+        if Target.os == .linux {
+            throw .keventFailed
+        }
         var change = Span<u8>(capacity: 32)
         var empty = Span<u8>(capacity: 32)
         var timespec = Span<u8>(capacity: 16)
         Reactor.encodeKevent(inout change, at: 0, fileDescriptor: fileDescriptor, filter: filter, flags: flags, userData: userData)
         Reactor.encodeTimespecMilliseconds(inout timespec, milliseconds: 0)
-        if kevent(self.kqueueDescriptor, change, 1, inout empty, 0, timespec) < 0 { throw .keventFailed }
+        if kevent(self.kqueueDescriptor, change, 1, inout empty, 0, timespec) < 0 {
+            throw .keventFailed
+        }
     }
 
     /// Registers `EVFILT_READ` interest for `fileDescriptor` tagged with `userData`.
@@ -286,14 +309,20 @@ pub linear struct KqueueReactor: Releasable {
     spec {
         effects no_alloc, no_recursion
     } {
-        if Target.os == .linux { throw .keventFailed }
+        if Target.os == .linux {
+            throw .keventFailed
+        }
         let chOk: bool = changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
         let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
-        if !chOk || !evOk { throw .keventFailed }
+        if !chOk || !evOk {
+            throw .keventFailed
+        }
         var timespec = Span<u8>(capacity: 16)
         Reactor.encodeTimespecMilliseconds(inout timespec, milliseconds: timeoutMilliseconds)
         let readyCount: i32 = kevent(self.kqueueDescriptor, changes, changeCount, inout events, maximumEvents, timespec)
-        if readyCount < 0 { throw .keventFailed }
+        if readyCount < 0 {
+            throw .keventFailed
+        }
         readyCount
     }
 
@@ -313,21 +342,29 @@ pub linear struct KqueueReactor: Releasable {
 }
 
 test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
-    if Target.os == .linux { return true }
+    if Target.os == .linux {
+        return true
+    }
     var succeeded: bool = false
     do {
         let reactor: KqueueReactor = try KqueueReactor()
         var boundPort = Span<u32>(capacity: 1)
         let listenFileDescriptor: i32 = try Reactor.listenLoopback(port: 0, backlog: 64, inout boundPort)
-        defer { Reactor.closeFileDescriptor(listenFileDescriptor) }
+        defer {
+            Reactor.closeFileDescriptor(listenFileDescriptor)
+        }
         if listenFileDescriptor >= 0 {
             try reactor.registerRead(fileDescriptor: listenFileDescriptor, userData: 100)
             let clientFileDescriptor: i32 = try Reactor.connectLoopback(port: boundPort[0] as u16)
-            defer { Reactor.closeFileDescriptor(clientFileDescriptor) }
+            defer {
+                Reactor.closeFileDescriptor(clientFileDescriptor)
+            }
             var events = Span<u8>(capacity: 256)
             let acceptReady: i32 = try reactor.poll(inout events, maximumEvents: 8, timeoutMilliseconds: 500)
             let serverFileDescriptor: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
-            defer { Reactor.closeFileDescriptor(serverFileDescriptor) }
+            defer {
+                Reactor.closeFileDescriptor(serverFileDescriptor)
+            }
             if acceptReady >= 1 && Reactor.eventUserData(events, index: 0) == 100 && serverFileDescriptor >= 0 {
                 try reactor.registerRead(fileDescriptor: serverFileDescriptor, userData: 200)
                 let payload: Span<u8> = "PING"

@@ -3,16 +3,16 @@ mod al.std.io.posix
 
 /// Typed POSIX I/O error mapped from `errno`.
 pub enum POSIXError: i32 {
-    case notFound      = 2
-    case interrupted    = 4
-    case ioFailure     = 5
-    case invalidFileDescriptor         = 9
-    case wouldBlock    = 35
-    case permission     = 13
+    case notFound = 2
+    case interrupted = 4
+    case ioFailure = 5
+    case invalidFileDescriptor = 9
+    case wouldBlock = 35
+    case permission = 13
     case alreadyExists = 17
-    case invalidArgument    = 22
-    case brokenPipe    = 32
-    case unknown        = 255
+    case invalidArgument = 22
+    case brokenPipe = 32
+    case unknown = 255
 
     /// Maps a raw Darwin `errno` integer to a typed `POSIXError` tag.
     pub static fun fromErrno(_ code: i32) -> i32
@@ -61,8 +61,8 @@ pub struct Posix: Sendable {
     pub static fun boundedChunk(_ remaining: usize, maximumChunk: usize) -> usize
     spec {
         requires maximumChunk > 0
-        ensures  result <= remaining
-        ensures  result <= maximumChunk
+        ensures result <= remaining
+        ensures result <= maximumChunk
     } {
         remaining < maximumChunk ? remaining : maximumChunk
     }

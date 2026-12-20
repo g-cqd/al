@@ -4,30 +4,30 @@
 /// indexes its symbols into `SemaTable`, and emits both forward prototypes and C11 definitions.
 mod bootstrap.driver.al1_driver
 
-use bootstrap.lexer.token
-use bootstrap.lexer.scanners
-use bootstrap.lexer.lexer
-use bootstrap.parser.cursor
 use bootstrap.ast.arena
 use bootstrap.ast.parse_expr
-use bootstrap.ast.parse_stmt
 use bootstrap.ast.parse_mod
-use bootstrap.sema.symbols
-use bootstrap.emit.c11_buf
-use bootstrap.emit.c11_rt
-use bootstrap.emit.c11_expr
-use bootstrap.emit.c11_stmt
+use bootstrap.ast.parse_stmt
 use bootstrap.emit.c11_ast
-use bootstrap.emit.llvm_ir_ty
-use bootstrap.emit.llvm_builder
-use bootstrap.emit.llvm_render
-use bootstrap.emit.llvm_lower_expr
+use bootstrap.emit.c11_buf
+use bootstrap.emit.c11_expr
+use bootstrap.emit.c11_rt
+use bootstrap.emit.c11_stmt
 use bootstrap.emit.llvm_ast
 use bootstrap.emit.llvm_bin
-use bootstrap.graph.scc
+use bootstrap.emit.llvm_builder
+use bootstrap.emit.llvm_ir_ty
+use bootstrap.emit.llvm_lower_expr
+use bootstrap.emit.llvm_render
 use bootstrap.graph.imports
-use bootstrap.verify.sat_rup
+use bootstrap.graph.scc
+use bootstrap.lexer.lexer
+use bootstrap.lexer.scanners
+use bootstrap.lexer.token
+use bootstrap.parser.cursor
+use bootstrap.sema.symbols
 use bootstrap.verify.checker
+use bootstrap.verify.sat_rup
 
 /// Stage-1 pure-`al` single-parse compiler driver (`al1`).
 pub struct Al1Driver {
@@ -44,9 +44,13 @@ pub struct Al1Driver {
         symbolState: inout Span<u32>
     ) -> u32 {
         let tn: usize = al_lex_tokenize(src, inout toks, inout scratch)
-        if tn == 0 { return 0 }
+        if tn == 0 {
+            return 0
+        }
         let root: u32 = AstModParser.parseModule(src, toks, inout ast, inout extra, inout st)
-        if st.count >= 4 && st[3] != 0 { return 0 }
+        if st.count >= 4 && st[3] != 0 {
+            return 0
+        }
         SemaTable.preRegisterModuleTypes(src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, inout syms, inout symbolState)
         root
     }
@@ -65,9 +69,13 @@ pub struct Al1Driver {
         symbolState: inout Span<u32>
     ) -> u32 {
         let tn: usize = al_lex_tokenize(src, inout toks, inout scratch)
-        if tn == 0 { return 0 }
+        if tn == 0 {
+            return 0
+        }
         let root: u32 = AstModParser.parseModule(src, toks, inout ast, inout extra, inout st)
-        if st.count >= 4 && st[3] != 0 { return 0 }
+        if st.count >= 4 && st[3] != 0 {
+            return 0
+        }
         let _sc: u32 = SemaTable.indexModule(
             src, toks, ast, extra, moduleRoot: root, fileIdentifier: fileIdentifier, inout syms, inout symbolState
         )
@@ -87,7 +95,9 @@ pub struct Al1Driver {
         bodyOutput: inout Span<u8>,
         bcur: inout Span<u32>
     ) {
-        if moduleRoot == 0 { return }
+        if moduleRoot == 0 {
+            return
+        }
         C11AstEmit.emitModulePass(
             src, toks, ast, extra, moduleRoot: moduleRoot, prototypeOnly: true, inout prototypeOutput, inout pcur
         )

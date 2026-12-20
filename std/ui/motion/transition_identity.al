@@ -1,11 +1,12 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Cross-frame structural & explicit view identity and zero-allocation double-buffered
 /// geometry snapshots (`al.std.ui.motion.transition_identity`) — primary type `TransitionStore`.
 mod al.std.ui.motion.transition_identity
 
-use al.std.math.float_math
-use al.std.math.geometry
 use al.std.graphics.render.render
 use al.std.graphics.sdf.sdf
+use al.std.math.float_math
+use al.std.math.geometry
 
 /// Stable 64-bit transition identity combining explicit (`matchedGeometry`) and structural tree paths.
 pub struct TransitionID: Sendable {
@@ -26,7 +27,9 @@ pub struct TransitionID: Sendable {
 
     /// Derives a non-zero explicit identity for `matchedGeometry(id:in:)` across structural branches.
     pub static fun explicit(namespaceId: u64, itemId: u64) -> TransitionID {
-        if itemId == 0 { return TransitionID(raw: 0) }
+        if itemId == 0 {
+            return TransitionID(raw: 0)
+        }
         let h1: u64 = (namespaceId ^ 0x9E37_79B9_7F4A_7C15) *% 1_099_511_628_211
         let h2: u64 = (h1 ^ itemId) *% 1_099_511_628_211
         let mixed: u64 = (h2 ^ (h2 >> 29)) | 0x8000_0000_0000_0000
@@ -35,7 +38,9 @@ pub struct TransitionID: Sendable {
 
     /// Resolves effective identity: explicit `matchedGeometry` ID takes precedence over structural path.
     pub static fun resolve(explicitId: u64, structuralId: u64) -> TransitionID {
-        if explicitId != 0 { return TransitionID(raw: explicitId) }
+        if explicitId != 0 {
+            return TransitionID(raw: explicitId)
+        }
         TransitionID(raw: structuralId)
     }
 
@@ -110,13 +115,27 @@ pub linear struct TransitionStore {
         effects no_alloc, no_recursion
         ensures result >= 32 && result <= 4096
     } {
-        if requested <= 32 { return 32 }
-        if requested <= 64 { return 64 }
-        if requested <= 128 { return 128 }
-        if requested <= 256 { return 256 }
-        if requested <= 512 { return 512 }
-        if requested <= 1024 { return 1024 }
-        if requested <= 2048 { return 2048 }
+        if requested <= 32 {
+            return 32
+        }
+        if requested <= 64 {
+            return 64
+        }
+        if requested <= 128 {
+            return 128
+        }
+        if requested <= 256 {
+            return 256
+        }
+        if requested <= 512 {
+            return 512
+        }
+        if requested <= 1024 {
+            return 1024
+        }
+        if requested <= 2048 {
+            return 2048
+        }
         4096
     }
 
@@ -142,15 +161,21 @@ pub linear struct TransitionStore {
 
     /// Releases both pre-allocated SoA banks.
     pub consuming fun release() {
-        if self.bank0 != 0 { unsafe { UnsafeRawBuffer.free(self.bank0) } }
-        if self.bank1 != 0 { unsafe { UnsafeRawBuffer.free(self.bank1) } }
+        if self.bank0 != 0 {
+            unsafe { UnsafeRawBuffer.free(self.bank0) }
+        }
+        if self.bank1 != 0 {
+            unsafe { UnsafeRawBuffer.free(self.bank1) }
+        }
     }
 
     private fun currentBuf() -> u64 { self.activeBank == 0 ? self.bank0 : self.bank1 }
     private fun previousBuf() -> u64 { self.activeBank == 0 ? self.bank1 : self.bank0 }
 
     private static fun zeroGenerations(_ buf: u64, _ cap: u32) spec { effects unsafe } {
-        if buf == 0 { return }
+        if buf == 0 {
+            return
+        }
         var i: u32 = 0
         for i < cap limit 4096 {
             UnsafeRawBuffer.store<u32>(buf, at: ((i as u64) * 16) + 4, 0)
@@ -222,9 +247,13 @@ pub linear struct TransitionStore {
 
     /// Records `snapshot` into the current frame bank (`O(1)` average, zero allocations).
     pub mutating fun record(snapshot: GeometrySnapshot) -> bool {
-        if snapshot.id == 0 { return false }
+        if snapshot.id == 0 {
+            return false
+        }
         let buf: u64 = self.currentBuf()
-        if buf == 0 { return false }
+        if buf == 0 {
+            return false
+        }
         let start: u32 = ((snapshot.id ^ (snapshot.id >> 17)) as u32) & self.mask
         var probe: u32 = 0
         for probe < 16 limit 16 {
@@ -240,13 +269,17 @@ pub linear struct TransitionStore {
     }
 
     private static fun lookupInBank(_ buf: u64, targetGen: u32, id: u64, mask: u32) -> GeometrySnapshot spec { effects unsafe } {
-        if buf == 0 || id == 0 || targetGen == 0 { return GeometrySnapshot.empty() }
+        if buf == 0 || id == 0 || targetGen == 0 {
+            return GeometrySnapshot.empty()
+        }
         let start: u32 = ((id ^ (id >> 17)) as u32) & mask
         var probe: u32 = 0
         for probe < 16 limit 16 {
             let slot: u32 = (start + probe) & mask
             let gen: u32 = UnsafeRawBuffer.load<u32>(buf, at: ((slot as u64) * 16) + 4)
-            if gen != targetGen { return GeometrySnapshot.empty() }
+            if gen != targetGen {
+                return GeometrySnapshot.empty()
+            }
             if TransitionStore.readId(buf, slot: slot) == id {
                 return TransitionStore.readSlot(buf, slot: slot)
             }
@@ -257,7 +290,9 @@ pub linear struct TransitionStore {
 
     /// Looks up the previous frame's snapshot for `id` (`GeometrySnapshot.empty()` if newly inserted).
     pub fun previous(id: u64) -> GeometrySnapshot {
-        if self.generation <= 1 { return GeometrySnapshot.empty() }
+        if self.generation <= 1 {
+            return GeometrySnapshot.empty()
+        }
         unsafe { TransitionStore.lookupInBank(self.previousBuf(), targetGen: self.generation - 1, id: id, mask: self.mask) }
     }
 
@@ -270,7 +305,9 @@ pub linear struct TransitionStore {
     pub fun matchedSource(namespaceId: u64, itemId: u64) -> GeometrySnapshot {
         let mid: u64 = TransitionID.explicit(namespaceId: namespaceId, itemId: itemId).raw
         let cur: GeometrySnapshot = self.current(id: mid)
-        if cur.isValid() { return cur }
+        if cur.isValid() {
+            return cur
+        }
         self.previous(id: mid)
     }
 }
@@ -294,13 +331,13 @@ suite "al.std.ui.motion.transition_identity cross-frame store" {
         )
         let ok1: bool = store.record(snapshot: snap1)
         let ok2: bool = store.record(snapshot: GeometrySnapshot.create(
-            id: exp.raw,
-            frame: Rect(x: 200.0, y: 80.0, width: 60.0, height: 60.0),
-            radius: 30.0,
-            cornerCurve: CornerCurve.circular(),
-            opacity: 0.9,
-            shapeKind: 1,
-            symbolHash: 0x1234
+                id: exp.raw,
+                frame: Rect(x: 200.0, y: 80.0, width: 60.0, height: 60.0),
+                radius: 30.0,
+                cornerCurve: CornerCurve.circular(),
+                opacity: 0.9,
+                shapeKind: 1,
+                symbolHash: 0x1234
         ))
 
         // Advance to frame 2: frame 1 entries become previous(), current() starts clean.

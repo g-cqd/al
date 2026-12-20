@@ -24,10 +24,18 @@ use al.std.ui.window.window
 use examples.calc_engine
 
 private fun opSymbol(_ op: u32) -> Str {
-    if op == 1 { return "+" }
-    if op == 2 { return "−" }
-    if op == 3 { return "×" }
-    if op == 4 { return "÷" }
+    if op == 1 {
+        return "+"
+    }
+    if op == 2 {
+        return "−"
+    }
+    if op == 3 {
+        return "×"
+    }
+    if op == 4 {
+        return "÷"
+    }
     ""
 }
 
@@ -53,7 +61,9 @@ private fun opButton(_ label: Str, opCode: u32, action: i32, engine: inout CalcE
     let active: bool = opCode != 0 && engine.pendingOp == opCode && !engine.entering
     let btn: View = Button(label) {
         engine.press(action)
-        if action == 15 { pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 1.0, to: 0.0) }
+        if action == 15 {
+            pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 1.0, to: 0.0)
+        }
     }
         .font(size: 28.0)
         .frame(width: 0.0)
@@ -149,9 +159,15 @@ private fun calculatorBody(engine: inout CalcEngine, pulse: inout Spring, glow: 
 pub fun mapKeyToAction(_ code: u32, modifiers: u32) -> i32 {
     let shift: bool = (modifiers & 0x2_0000) != 0
     let cmd: bool = (modifiers & 0x10_0000) != 0
-    if cmd && (code == 12 || code == 13) { return -2 }
-    if code == 24 { return shift ? 11 : 15 }
-    if code == 28 && shift { return 13 }
+    if cmd && (code == 12 || code == 13) {
+        return -2
+    }
+    if code == 24 {
+        return shift ? 11 : 15
+    }
+    if code == 28 && shift {
+        return 13
+    }
     let table: Span<i32> = [
         -1, -1, -1, -1, -1, -1, -1, 13, 16, -1, -1, -1, -1, -1, -1, -1,
         -1, -1, 1, 2, 3, 4, 6, 5, -1, 9, 7, 12, 8, 0, -1, -1,
@@ -172,7 +188,9 @@ private fun handleEvent(
     pressedID: inout u32,
     triggeredID: inout u32
 ) -> bool {
-    if event.kind == EventKind.windowClosed { return false }
+    if event.kind == EventKind.windowClosed {
+        return false
+    }
     if event.kind == EventKind.pointerMoved {
         hoveredID = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
     } else if event.kind == EventKind.pointerDown {
@@ -180,15 +198,21 @@ private fun handleEvent(
         hoveredID = pressedID
     } else if event.kind == EventKind.pointerUp {
         let upHit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
-        if pressedID != 0 && upHit == pressedID { triggeredID = pressedID }
+        if pressedID != 0 && upHit == pressedID {
+            triggeredID = pressedID
+        }
         pressedID = 0
         hoveredID = upHit
     } else if event.kind == EventKind.keyDown {
         let act: i32 = mapKeyToAction(event.keyCode, modifiers: event.modifiers)
-        if act == -2 { return false }
+        if act == -2 {
+            return false
+        }
         if act >= 0 {
             engine.press(act)
-            if act == 15 { pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 1.0, to: 0.0) }
+            if act == 15 {
+                pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 1.0, to: 0.0)
+            }
         }
     }
     true
@@ -231,12 +255,16 @@ spec { effects io<window> } {
         scene.release()
         window.close()
     }
-    if !window.isValid() { return 1 }
+    if !window.isValid() {
+        return 1
+    }
 
     let fontData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let fontFace: FontFace = do { try FontFace.parse(consume fontData) } catch _ { return 1 }
     let fontAtlas: FontAtlas = FontAtlas(consume fontFace, width: 1024, height: 1024)
-    defer { fontAtlas.release() }
+    defer {
+        fontAtlas.release()
+    }
     let _fontReady: bool = window.setFontAtlas(fontAtlas)
     scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
 
@@ -257,12 +285,16 @@ spec { effects io<window> } {
             )
         }
         for _ in 0..32 {
-            if event.kind == EventKind.none { break }
+            if event.kind == EventKind.none {
+                break
+            }
             needsDraw = true
             running = handleEvent(
                 event: event, scene: scene, inout engine, inout pulse, inout hoveredID, inout pressedID, inout triggeredID
             )
-            if !running { break }
+            if !running {
+                break
+            }
             event = window.pollEvent()
         }
         if animating || needsDraw {

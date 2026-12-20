@@ -9,7 +9,7 @@ pub struct RupChecker {
     spec {
         effects no_alloc, no_recursion
         requires lit >= 2 && lit < 1_000_000
-        ensures  (result ^ 1) == lit
+        ensures (result ^ 1) == lit
     } {
         lit ^ 1
     }
@@ -22,11 +22,17 @@ pub struct RupChecker {
         ensures result <= 2
     } {
         let v: usize = (lit >> 1) as usize
-        if v >= assign.count { return 0 }
+        if v >= assign.count {
+            return 0
+        }
         let a: u8 = assign[v]
-        if a == 0 { return 0 }
+        if a == 0 {
+            return 0
+        }
         let isNeg: bool = (lit & 1) != 0
-        if isNeg { return a == 1 ? 2 : 1 }
+        if isNeg {
+            return a == 1 ? 2 : 1
+        }
         a <= 2 ? a : 0
     }
 
@@ -56,14 +62,16 @@ pub struct RupChecker {
     spec {
         effects no_alloc, no_recursion
         requires tLength.count >= 1 && nextPosition.count >= 1 && cnfLength <= 1_000_000_000
-        ensures  result <= 2
+        ensures result <= 2
     } {
         var i: usize = pos
         var sat: bool = false
         var undefCount: u32 = 0
         var unitLiteral: u32 = 0
         for _lit in 0..cnfLength {
-            if i >= cnfLength || i >= cnf.count || cnf[i] == 0 { break }
+            if i >= cnfLength || i >= cnf.count || cnf[i] == 0 {
+                break
+            }
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.literalValue(assign, l)
             if v == 1 { sat = true } else if v == 0 {
@@ -73,8 +81,12 @@ pub struct RupChecker {
             i = i +% 1
         }
         nextPosition[0] = (i +% 1) as u32
-        if sat { return 0 }
-        if undefCount == 0 { return 1 }
+        if sat {
+            return 0
+        }
+        if undefCount == 0 {
+            return 1
+        }
         if undefCount == 1 {
             RupChecker.setLiteralTrue(inout assign, inout trail, inout tLength, unitLiteral)
             return 2
@@ -89,20 +101,28 @@ pub struct RupChecker {
     spec {
         effects no_alloc, no_recursion
         requires tLength.count >= 1 && cnfLength <= 1_000_000_000
-        ensures  result <= 1
+        ensures result <= 1
     } {
         var nextPosition: Span<u32> = Span<u32>(stack: 2)
         var changed: bool = true
         for _pass in 0..4096 {
-            if !changed { break }
+            if !changed {
+                break
+            }
             changed = false
             var i: usize = 0
             for _cl in 0..cnfLength {
-                if i >= cnfLength { break }
+                if i >= cnfLength {
+                    break
+                }
                 let r: u32 = RupChecker.propagateClause(cnf, cnfLength: cnfLength, pos: i, inout assign, inout trail, inout tLength, inout nextPosition)
                 i = nextPosition[0] as usize
-                if r == 1 { return 1 }
-                if r == 2 { changed = true }
+                if r == 1 {
+                    return 1
+                }
+                if r == 2 {
+                    changed = true
+                }
             }
         }
         0
@@ -116,11 +136,15 @@ pub struct RupChecker {
         var n: usize = tLength[0] as usize
         let m: usize = mark as usize
         for _u in 0..4096 {
-            if n <= m { break }
+            if n <= m {
+                break
+            }
             n = n -% 1
             if n < trail.count {
                 let v: usize = trail[n] as usize
-                if v < assign.count { assign[v] = 0 }
+                if v < assign.count {
+                    assign[v] = 0
+                }
             }
         }
         tLength[0] = mark
@@ -130,11 +154,13 @@ pub struct RupChecker {
     spec {
         effects no_alloc, no_recursion
         requires proofLength <= 1_000_000_000 && start <= proofLength
-        ensures  result >= start && result <= proofLength
+        ensures result >= start && result <= proofLength
     } {
         var pi: usize = start
         for _sk in 0..proofLength invariant pi >= start && pi <= proofLength {
-            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 { return pi }
+            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
+                return pi
+            }
             pi = pi + 1
         }
         pi
@@ -155,14 +181,16 @@ pub struct RupChecker {
         effects no_alloc, no_recursion
         requires currentCNFLength <= 1_000_000_000 && proofLength <= 1_000_000_000
         requires start <= proofLength && tLength.count >= 1 && res.count >= 2
-        ensures  result >= start && result <= proofLength
+        ensures result >= start && result <= proofLength
     } {
         let mark: u32 = tLength[0]
         var pi: usize = start
         var literalCount: usize = 0
         var trivial: bool = false
         for _l in 0..proofLength invariant pi >= start && pi <= proofLength {
-            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 { break }
+            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
+                break
+            }
             let nl: u32 = proof[pi] ^ 1
             if RupChecker.literalValue(assign, nl) == 2 {
                 trivial = true
@@ -186,7 +214,7 @@ pub struct RupChecker {
     spec {
         effects no_alloc, no_recursion
         requires currentCNFLength <= 1_000_000_000 && cnf.count <= 1_000_000_000 && start <= end
-        ensures  result <= 1_000_000_000
+        ensures result <= 1_000_000_000
     } {
         var cur: usize = currentCNFLength
         for k in start..end invariant cur <= 1_000_000_000 {
@@ -216,22 +244,32 @@ pub struct RupChecker {
         var tLength: Span<u32> = Span<u32>(stack: 2)
         var stepResult: Span<u32> = Span<u32>(stack: 2)
         tLength[0] = 0
-        if numberVariables >= 512 { return false }
+        if numberVariables >= 512 {
+            return false
+        }
         var currentCNFLength: usize = origLength
         var pi: usize = 0
         for _step in 0..proofLength invariant currentCNFLength <= 1_000_000_000 && pi <= proofLength {
-            if pi >= proofLength { break }
+            if pi >= proofLength {
+                break
+            }
             let stepStart: usize = pi
             pi = RupChecker.verifyStep(
                 inout cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
                 inout assign, inout trail, inout tLength, inout stepResult
             )
-            if stepResult[0] == 0 { return false }
-            if stepResult[1] == 0 { return true }
+            if stepResult[0] == 0 {
+                return false
+            }
+            if stepResult[1] == 0 {
+                return true
+            }
             currentCNFLength = RupChecker.appendLemma(
                 inout cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
             )
-            if pi < proofLength { pi = pi + 1 } else { break }
+            if pi < proofLength { pi = pi + 1 } else {
+                break
+            }
         }
         false
     }

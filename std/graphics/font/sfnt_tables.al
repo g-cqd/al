@@ -23,7 +23,9 @@ pub struct BigEndian: Sendable {
     /// Reads a big-endian `u16` at `offset` (returns `0` if out of range).
     pub static fun readU16(_ buffer: u64, _ length: u64, _ offset: u64) -> u32
     spec { effects unsafe } {
-        if !BigEndian.fits(offset, 2, length) { return 0 }
+        if !BigEndian.fits(offset, 2, length) {
+            return 0
+        }
         let hi: u32 = UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32
         let lo: u32 = UnsafeRawBuffer.load<u8>(buffer, at: offset + 1) as u32
         (hi << 8) | lo
@@ -39,7 +41,9 @@ pub struct BigEndian: Sendable {
     /// Reads a big-endian `u32` at `offset` (returns `0` if out of range).
     pub static fun readU32(_ buffer: u64, _ length: u64, _ offset: u64) -> u32
     spec { effects unsafe } {
-        if !BigEndian.fits(offset, 4, length) { return 0 }
+        if !BigEndian.fits(offset, 4, length) {
+            return 0
+        }
         (BigEndian.readU16(buffer, length, offset) << 16) | BigEndian.readU16(buffer, length, offset + 2)
     }
 }
@@ -50,13 +54,17 @@ pub struct FontTables: Sendable {
     pub static fun find(_ buffer: u64, _ length: u64, tag: u32) throws(FontError) -> u64
     spec { effects unsafe } {
         let count: usize = BigEndian.readU16(buffer, length, 4) as usize
-        if !BigEndian.fits(12, 8, length) || (count as u64) *% 16 > length -% 12 { throw .truncated }
+        if !BigEndian.fits(12, 8, length) || (count as u64) *% 16 > length -% 12 {
+            throw .truncated
+        }
         for index in 0..count {
             let rec: u64 = 12 +% (index as u64) *% 16
             if BigEndian.readU32(buffer, length, rec) == tag {
                 let off: u64 = BigEndian.readU32(buffer, length, rec +% 8) as u64
                 let ln: u64 = BigEndian.readU32(buffer, length, rec +% 12) as u64
-                if off > length || ln > length -% off { throw .truncated }
+                if off > length || ln > length -% off {
+                    throw .truncated
+                }
                 return (off << 32) | ln
             }
         }
@@ -79,9 +87,15 @@ pub struct FontTables: Sendable {
             let pid: u32 = BigEndian.readU16(buffer, length, rec)
             let eid: u32 = BigEndian.readU16(buffer, length, rec +% 2)
             let sub: u64 = cmap +% (BigEndian.readU32(buffer, length, rec +% 4) as u64)
-            if sub >= length || BigEndian.readU16(buffer, length, sub) != format { continue }
-            if pid == 0 || (pid == 3 && (eid == 1 || eid == 10)) { return sub }
-            if pid == 3 && eid == 0 && symFallback == 0 { symFallback = sub }
+            if sub >= length || BigEndian.readU16(buffer, length, sub) != format {
+                continue
+            }
+            if pid == 0 || (pid == 3 && (eid == 1 || eid == 10)) {
+                return sub
+            }
+            if pid == 3 && eid == 0 && symFallback == 0 {
+                symFallback = sub
+            }
         }
         symFallback
     }
@@ -89,16 +103,24 @@ pub struct FontTables: Sendable {
     /// Locates a horizontal legacy `kern` format-0 subtable payload offset (`0` if absent).
     pub static fun findKern0(_ buffer: u64, _ length: u64, kern: u64) -> u64
     spec { effects unsafe } {
-        if kern == 0 { return 0 }
+        if kern == 0 {
+            return 0
+        }
         let nTables: u32 = BigEndian.readU16(buffer, length, kern +% 2)
         let lim: usize = nTables <= 16 ? (nTables as usize) : 16
         var pos: u64 = kern +% 4
         for _ in 0..lim {
-            if !BigEndian.fits(pos, 6, length) { break }
+            if !BigEndian.fits(pos, 6, length) {
+                break
+            }
             let subLen: u64 = BigEndian.readU16(buffer, length, pos +% 2) as u64
             let cov: u32 = BigEndian.readU16(buffer, length, pos +% 4)
-            if (cov & 0xFF00) == 0 && (cov & 1) != 0 { return pos +% 6 }
-            if subLen < 6 { break }
+            if (cov & 0xFF00) == 0 && (cov & 1) != 0 {
+                return pos +% 6
+            }
+            if subLen < 6 {
+                break
+            }
             pos = pos +% subLen
         }
         0

@@ -1,11 +1,12 @@
+// style:disable:file lint file_length -- multiline formatted
 /// RFC 6902 JSON Patch validator & RFC 7396 JSON Merge Patch engine over `JSONTape` + `JSONTapeWriter`.
 /// Proven, bounds-contracted, zero-heap document transformation and deep structural equality.
 proven mod al.std.encoding.json.patch
 
 use al.std.core.bytes
 use al.std.core.tape
-use al.std.encoding.json.json
 use al.std.encoding.json.builder
+use al.std.encoding.json.json
 use al.std.encoding.json.number
 use al.std.encoding.json.query
 
@@ -41,13 +42,21 @@ pub struct JSONPatch: Sendable {
         let aLen: usize = TapeSlot.length(aSlot) as usize
         let bStart: usize = TapeSlot.low(bSlot) as usize
         let bLen: usize = TapeSlot.length(bSlot) as usize
-        if aStart > aBuf.count || aLen > aBuf.count - aStart { return false }
-        if bStart > bBuf.count || bLen > bBuf.count - bStart { return false }
+        if aStart > aBuf.count || aLen > aBuf.count - aStart {
+            return false
+        }
+        if bStart > bBuf.count || bLen > bBuf.count - bStart {
+            return false
+        }
         let na: usize = JSONString.unescape(aBuf, start: aStart, end: aStart + aLen, inout sa)
         let nb: usize = JSONString.unescape(bBuf, start: bStart, end: bStart + bLen, inout sb)
-        if na > sa.count || nb > sb.count || na != nb { return false }
+        if na > sa.count || nb > sb.count || na != nb {
+            return false
+        }
         for i in 0..na {
-            if sa[i] != sb[i] { return false }
+            if sa[i] != sb[i] {
+                return false
+            }
         }
         true
     }
@@ -64,16 +73,26 @@ pub struct JSONPatch: Sendable {
     } {
         let ta: u64 = TapeSlot.tag(aSlot)
         let tb: u64 = TapeSlot.tag(bSlot)
-        if ta != tb { return false }
-        if ta <= 2 { return true }
-        if ta == 4 { return JSONPatch.unescapedEquals(aBuf, aSlot: aSlot, bBuf, bSlot: bSlot, inout scratch) }
+        if ta != tb {
+            return false
+        }
+        if ta <= 2 {
+            return true
+        }
+        if ta == 4 {
+            return JSONPatch.unescapedEquals(aBuf, aSlot: aSlot, bBuf, bSlot: bSlot, inout scratch)
+        }
         if ta == 3 {
             let aStart: usize = TapeSlot.low(aSlot) as usize
             let aLen: usize = TapeSlot.length(aSlot) as usize
             let bStart: usize = TapeSlot.low(bSlot) as usize
             let bLen: usize = TapeSlot.length(bSlot) as usize
-            if aStart > aBuf.count || aLen > aBuf.count - aStart { return false }
-            if bStart > bBuf.count || bLen > bBuf.count - bStart { return false }
+            if aStart > aBuf.count || aLen > aBuf.count - aStart {
+                return false
+            }
+            if bStart > bBuf.count || bLen > bBuf.count - bStart {
+                return false
+            }
             return JSONNumber.equals(aBuf, aStart: aStart, aEnd: aStart + aLen, bBuf, bStart: bStart, bEnd: bStart + bLen)
         }
         false
@@ -93,14 +112,20 @@ pub struct JSONPatch: Sendable {
     } {
         let s: usize = TapeSlot.low(slot) as usize
         let n: usize = TapeSlot.length(slot) as usize
-        if s > buf.count || n > buf.count - s { return out.count + 1 }
+        if s > buf.count || n > buf.count - s {
+            return out.count + 1
+        }
         if TapeSlot.tag(slot) == 3 {
-            if cursor > out.count || n > out.count - cursor { return out.count + 1 }
+            if cursor > out.count || n > out.count - cursor {
+                return out.count + 1
+            }
             let copied: usize = Bytes.copy(buf, from: s, inout out, at: cursor, count: n)
             return copied == n ? (cursor + copied) : (out.count + 1)
         }
         let dec: usize = JSONString.unescape(buf, start: s, end: s + n, inout scratch)
-        if dec > scratch.count { return out.count + 1 }
+        if dec > scratch.count {
+            return out.count + 1
+        }
         JSONBuilder.string(inout out, at: cursor, scratch, length: dec)
     }
 
@@ -120,10 +145,18 @@ pub struct JSONPatch: Sendable {
     } {
         let slot: u64 = tape[node]
         let tag: u64 = TapeSlot.tag(slot)
-        if tag == 0 { return JSONBuilder.nullValue(inout out, at: cursor) }
-        if tag == 1 { return JSONBuilder.boolean(inout out, at: cursor, false) }
-        if tag == 2 { return JSONBuilder.boolean(inout out, at: cursor, true) }
-        if tag == 3 || tag == 4 { return JSONPatch.copyNumberOrString(buf, slot: slot, inout out, at: cursor, inout scratch) }
+        if tag == 0 {
+            return JSONBuilder.nullValue(inout out, at: cursor)
+        }
+        if tag == 1 {
+            return JSONBuilder.boolean(inout out, at: cursor, false)
+        }
+        if tag == 2 {
+            return JSONBuilder.boolean(inout out, at: cursor, true)
+        }
+        if tag == 3 || tag == 4 {
+            return JSONPatch.copyNumberOrString(buf, slot: slot, inout out, at: cursor, inout scratch)
+        }
         out.count + 1
     }
 
@@ -145,7 +178,9 @@ pub struct JSONPatch: Sendable {
         o = JSONBuilder.string(inout out, at: o, keyBuf, length: keyLen)
         o = JSONBuilder.byte(inout out, at: o, 58)
         o = JSONPatch.copySubtreeRaw(valBuf, valTape, node: valNode, inout out, at: o, inout subBuf)
-        if o <= out.count { firstFlag[0] = 1 }
+        if o <= out.count {
+            firstFlag[0] = 1
+        }
         o > out.count ? (out.count + 1) : o
     }
 
@@ -157,7 +192,9 @@ pub struct JSONPatch: Sendable {
     } {
         let s: usize = TapeSlot.low(slot) as usize
         let n: usize = TapeSlot.length(slot) as usize
-        if s > buf.count || n > buf.count - s { return out.count + 1 }
+        if s > buf.count || n > buf.count - s {
+            return out.count + 1
+        }
         JSONString.unescape(buf, start: s, end: s + n, inout out)
     }
 
@@ -183,15 +220,23 @@ pub struct JSONPatch: Sendable {
         var o: usize = cursor
         var k: usize = targetObj + 1
         for _ in 0..count invariant k <= targetTape.count && o <= out.count + 1 {
-            if k + 1 >= targetTape.count { break }
+            if k + 1 >= targetTape.count {
+                break
+            }
             let kLen: usize = JSONPatch.decodeSlotKey(targetBuf, slot: targetTape[k], inout keyBuf)
-            if kLen > keyBuf.count { return out.count + 1 }
+            if kLen > keyBuf.count {
+                return out.count + 1
+            }
             if JSONQuery.member(patchBuf, patchTape, object: patchObj, keyBuf, length: kLen, inout subBuf) == JSONQuery.none {
                 o = JSONPatch.emitMemberPair(keyBuf, keyLen: kLen, targetBuf, targetTape, valNode: k + 1, inout out, at: o, inout subBuf, inout firstFlag)
-                if o > out.count { return out.count + 1 }
+                if o > out.count {
+                    return out.count + 1
+                }
             }
             let next: usize = TapeSlot.next(after: (k + 1) as u64, targetTape[k + 1]) as usize
-            if next > targetTape.count || next <= k { break }
+            if next > targetTape.count || next <= k {
+                break
+            }
             k = next
         }
         o > out.count ? (out.count + 1) : o
@@ -216,15 +261,23 @@ pub struct JSONPatch: Sendable {
         var o: usize = cursor
         var k: usize = patchObj + 1
         for _ in 0..count invariant k <= patchTape.count && o <= out.count + 1 {
-            if k + 1 >= patchTape.count { break }
+            if k + 1 >= patchTape.count {
+                break
+            }
             if TapeSlot.tag(patchTape[k + 1]) != 0 {
                 let kLen: usize = JSONPatch.decodeSlotKey(patchBuf, slot: patchTape[k], inout keyBuf)
-                if kLen > keyBuf.count { return out.count + 1 }
+                if kLen > keyBuf.count {
+                    return out.count + 1
+                }
                 o = JSONPatch.emitMemberPair(keyBuf, keyLen: kLen, patchBuf, patchTape, valNode: k + 1, inout out, at: o, inout subBuf, inout firstFlag)
-                if o > out.count { return out.count + 1 }
+                if o > out.count {
+                    return out.count + 1
+                }
             }
             let next: usize = TapeSlot.next(after: (k + 1) as u64, patchTape[k + 1]) as usize
-            if next > patchTape.count || next <= k { break }
+            if next > patchTape.count || next <= k {
+                break
+            }
             k = next
         }
         o > out.count ? (out.count + 1) : o
@@ -246,7 +299,9 @@ pub struct JSONPatch: Sendable {
         requires out.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if patchCount == 0 { return out.count + 1 }
+        if patchCount == 0 {
+            return out.count + 1
+        }
         if TapeSlot.tag(patchTape[0]) != 5 {
             return JSONPatch.copySubtreeRaw(patchBuf, patchTape, node: 0, inout out, at: 0, inout scratch)
         }
@@ -255,10 +310,14 @@ pub struct JSONPatch: Sendable {
         firstFlag[0] = 0
         if targetCount > 0 && TapeSlot.tag(targetTape[0]) == 5 {
             o = JSONPatch.emitTargetRemainder(targetBuf, targetTape, targetObj: 0, patchBuf, patchTape, patchObj: 0, inout out, at: o, inout scratch, inout firstFlag)
-            if o > out.count { return out.count + 1 }
+            if o > out.count {
+                return out.count + 1
+            }
         }
         o = JSONPatch.emitPatchAdditions(patchBuf, patchTape, patchObj: 0, inout out, at: o, inout scratch, inout firstFlag)
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         JSONBuilder.byte(inout out, at: o, 125)
     }
 
@@ -278,13 +337,21 @@ pub struct JSONPatch: Sendable {
     } {
         let q: u64 = JSONQuery.pointer(docBuf, docTape, path, length: pathLength, inout scratch)
         let qStatus: u32 = (q >> 32) as u32
-        if qStatus == JSONQueryStatus.invalidSyntax { return JSONPatchStatus.invalidOperation }
-        if qStatus == JSONQueryStatus.scratchTooSmall { return JSONPatchStatus.bufferTooSmall }
-        if qStatus != JSONQueryStatus.ok { return JSONPatchStatus.pathNotFound }
+        if qStatus == JSONQueryStatus.invalidSyntax {
+            return JSONPatchStatus.invalidOperation
+        }
+        if qStatus == JSONQueryStatus.scratchTooSmall {
+            return JSONPatchStatus.bufferTooSmall
+        }
+        if qStatus != JSONQueryStatus.ok {
+            return JSONPatchStatus.pathNotFound
+        }
         let node: usize = (q & 0xFFFF_FFFF) as usize
-        if node >= docTape.count { return JSONPatchStatus.pathNotFound }
+        if node >= docTape.count {
+            return JSONPatchStatus.pathNotFound
+        }
         JSONPatch.scalarsEqual(docBuf, aSlot: docTape[node], expectedBuf, bSlot: expectedTape[0], inout scratch)
-            ? JSONPatchStatus.ok : JSONPatchStatus.testFailed
+        ? JSONPatchStatus.ok : JSONPatchStatus.testFailed
     }
 }
 

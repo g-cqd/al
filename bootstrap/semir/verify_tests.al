@@ -1,13 +1,13 @@
 /// Formally verified pure-`al` test suite for `SH-4` 4-tier `SemIR` verifier (`proven`).
 proven mod bootstrap.semir.verify_tests
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
-use bootstrap.semir.verify_tnum
+use bootstrap.semir.types
 use bootstrap.semir.verify_facts
-use bootstrap.semir.verify_pentagon
 use bootstrap.semir.verify_lrat
 use bootstrap.semir.verify_pass
+use bootstrap.semir.verify_pentagon
+use bootstrap.semir.verify_tnum
 
 /// Verifies CGO 2022 `tnumAdd`/`tnumSub` alignment preservation, `tnumMeet` empty detection, and narrowing.
 pub fun testTnumDomain() -> bool
@@ -68,7 +68,9 @@ spec {
     // UNSAT CNF: C1 = (x1) [2, 0], C2 = (~x1) [3, 0]
     var cnf: Span<u32> = Span<u32>(stack: 32)
     var offsets: Span<u32> = Span<u32>(stack: 16)
-    for k in 0..16 { offsets[k] = 0xFFFF_FFFF }
+    for k in 0..16 {
+        offsets[k] = 0xFFFF_FFFF
+    }
     cnf[0] = 2
     cnf[1] = 0
     offsets[1] = 0

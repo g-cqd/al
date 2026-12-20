@@ -29,9 +29,13 @@ pub struct AlStyleConfig {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo != pat.count { return false }
+        if hi - lo != pat.count {
+            return false
+        }
         for i in 0..pat.count {
-            if src[lo + i] != pat[i] { return false }
+            if src[lo + i] != pat[i] {
+                return false
+            }
         }
         true
     }
@@ -49,7 +53,9 @@ pub struct AlStyleConfig {
                 let d: u32 = (c - 48) as u32
                 acc = acc <= 100_000 ? acc * 10 + d : 1_000_000
                 i += 1
-            } else { break }
+            } else {
+                break
+            }
         }
         acc
     }
@@ -59,7 +65,9 @@ pub struct AlStyleConfig {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo >= 4 && src[lo] == 116 && src[lo + 1] == 114 && src[lo + 2] == 117 && src[lo + 3] == 101 { return true }
+        if hi - lo >= 4 && src[lo] == 116 && src[lo + 1] == 114 && src[lo + 2] == 117 && src[lo + 3] == 101 {
+            return true
+        }
         hi - lo >= 1 && src[lo] == 49
     }
 
@@ -77,7 +85,9 @@ pub struct AlStyleConfig {
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "indent_width") {
-            if val >= 1 && val <= 8 { cfg[0] = val }
+            if val >= 1 && val <= 8 {
+                cfg[0] = val
+            }
             return true
         }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "line_length") {
@@ -120,7 +130,9 @@ pub struct AlStyleConfig {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && kLo <= kHi && kHi <= src.count && cfg.count >= 16
     } {
-        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, inout cfg) { return }
+        if AlStyleConfig.applyFormatBoolKey(src, kLo, kHi, bVal: bVal, inout cfg) {
+            return
+        }
         if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "check_indentation") {
             AlStyleConfig.setFlagBit(inout cfg, bit: 32, enabled: bVal)
             return
@@ -137,7 +149,9 @@ pub struct AlStyleConfig {
             cfg[10] = bVal ? 1 : 0
             return
         }
-        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "require_public_docs") { cfg[11] = bVal ? 1 : 0 }
+        if AlStyleConfig.keyEquals(src, from: kLo, to: kHi, "require_public_docs") {
+            cfg[11] = bVal ? 1 : 0
+        }
     }
 
     private static fun applyFormatBoolKey(_ src: Span<u8>, _ kLo: usize, _ kHi: usize, bVal: bool, cfg: inout Span<u32>) -> bool
@@ -174,10 +188,12 @@ pub struct AlStyleConfig {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i < hi && src[i] != target invariant i >= lo && i <= hi limit hi - i { i += 1 }
+        for i < hi && src[i] != target invariant i >= lo && i <= hi limit hi - i {
+            i += 1
+        }
         i
     }
 
@@ -189,12 +205,18 @@ pub struct AlStyleConfig {
         let hashAt: usize = AlStyleConfig.findChar(src, from: lo, to: hi, target: 35)
         let tLo: usize = FormatHelpers.trimStart(src, from: lo, to: hashAt)
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: hashAt)
-        if tLo >= tHi || src[tLo] == 91 { return }
+        if tLo >= tHi || src[tLo] == 91 {
+            return
+        }
         let eqAt: usize = AlStyleConfig.findChar(src, from: tLo, to: tHi, target: 61)
-        if eqAt >= tHi { return }
+        if eqAt >= tHi {
+            return
+        }
         let kHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: eqAt)
         let vLo: usize = FormatHelpers.trimStart(src, from: eqAt + 1, to: tHi)
-        if kHi <= tLo || vLo >= tHi { return }
+        if kHi <= tLo || vLo >= tHi {
+            return
+        }
         let uVal: u32 = AlStyleConfig.parseUint(src, from: vLo, to: tHi)
         if !AlStyleConfig.applyIntKey(src, tLo, kHi, val: uVal, inout cfg) {
             AlStyleConfig.applyBoolKey(src, tLo, kHi, bVal: AlStyleConfig.parseBool(src, from: vLo, to: tHi), inout cfg)

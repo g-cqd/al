@@ -13,7 +13,7 @@ pub protocol ComputeDevice {
     static fun alignPage(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
-        ensures  result >= bytes
+        ensures result >= bytes
     }
 }
 
@@ -48,8 +48,8 @@ pub struct Metal: ComputeDevice, Sendable {
     pub static fun alignPage(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
-        ensures  result >= bytes
-        ensures  (result & 16383) == 0
+        ensures result >= bytes
+        ensures (result & 16383) == 0
     } {
         (bytes + 16383) & (~16383)
     }
@@ -58,8 +58,8 @@ pub struct Metal: ComputeDevice, Sendable {
     pub static fun threadgroupsFor(_ elementCount: u32, threadsPerGroup: u32) -> u32
     spec {
         requires threadsPerGroup >= 1 && threadsPerGroup <= 1024
-        ensures  elementCount == 0 ==> result == 0
-        ensures  elementCount > 0 ==> result >= 1
+        ensures elementCount == 0 ==> result == 0
+        ensures elementCount > 0 ==> result >= 1
     } {
         elementCount == 0 ? 0 : (((elementCount - 1) / threadsPerGroup) + 1)
     }
@@ -227,8 +227,8 @@ pub struct CPUReferenceDevice: ComputeDevice {
     pub static fun alignPage(_ bytes: usize) -> usize
     spec {
         requires bytes <= 0xFFFF0000
-        ensures  result >= bytes
-        ensures  (result & 127) == 0
+        ensures result >= bytes
+        ensures (result & 127) == 0
     } {
         (bytes + 127) & (~127)
     }
@@ -247,8 +247,8 @@ pub struct CPUReferenceDevice: ComputeDevice {
     pub mutating fun recordDispatch() -> u32
     spec {
         requires self.dispatches < 0xFFFFFFFF
-        ensures  result == self.dispatches
-        ensures  result >= 1
+        ensures result == self.dispatches
+        ensures result >= 1
     } {
         self.dispatches += 1
         self.dispatches
@@ -281,17 +281,23 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
     }
 
     serialized throws test "Pure-al Metal dispatches 1,048,576-element vec_add_u32 via linear MetalDevice + throws(MetalError)" {
-        if !Metal.supportsLiveCompute() { return true }
+        if !Metal.supportsLiveCompute() {
+            return true
+        }
         try Metal.runVectorAddU32(count: 1_048_576, threadsPerGroup: 256)
     }
 
     serialized throws test "Pure-al Metal dispatches 2D tiled 128x128 mat_add_2d via linear MetalDevice + throws(MetalError)" {
-        if !Metal.supportsLiveCompute() { return true }
+        if !Metal.supportsLiveCompute() {
+            return true
+        }
         try Metal.runTiledMatAddU32(rows: 128, cols: 128, tile: 16)
     }
 
     serialized throws test "Pure-al Metal dispatches 2D shared-memory tiled 64x64 f32 FMA GEMM on Apple Silicon GPU" {
-        if !Metal.supportsLiveCompute() { return true }
+        if !Metal.supportsLiveCompute() {
+            return true
+        }
         try Metal.runTiledGemmF32(n: 64, tile: 16)
     }
 }

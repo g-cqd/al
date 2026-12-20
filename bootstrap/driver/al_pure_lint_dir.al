@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` `// style:...` directive filter for `al-pure lint` (honors `-- <reason>` suppressions).
 ///
 /// Mirrors `Sources/AlLint/AlLintDirectives.swift`: tracks multiline `"""` strings & nested `/* */`
@@ -14,8 +15,12 @@ pub struct PureLintDir {
         var i: usize = 0
         for i < 64 limit 64 {
             let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) }
-            if pb == 0 { return true }
-            if lo +% i >= hi || src[lo +% i] != pb { return false }
+            if pb == 0 {
+                return true
+            }
+            if lo +% i >= hi || src[lo +% i] != pb {
+                return false
+            }
             i = i +% 1
         }
         false
@@ -25,8 +30,12 @@ pub struct PureLintDir {
         var i: usize = 0
         for i < 64 limit 64 {
             let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(pat, at: i as u64) }
-            if pb == 0 { return lo +% i == hi }
-            if lo +% i >= hi || src[lo +% i] != pb { return false }
+            if pb == 0 {
+                return lo +% i == hi
+            }
+            if lo +% i >= hi || src[lo +% i] != pb {
+                return false
+            }
             i = i +% 1
         }
         false
@@ -36,14 +45,18 @@ pub struct PureLintDir {
 
     private static fun trimLeft(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && PureLintDir.isSpace(src[i]) limit 4096 { i = i +% 1 }
+        for i < hi && PureLintDir.isSpace(src[i]) limit 4096 {
+            i = i +% 1
+        }
         i
     }
 
     private static fun findReasonSplit(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
         for i +% 1 < hi limit 4096 {
-            if src[i] == 45 && src[i +% 1] == 45 && (i == lo || PureLintDir.isSpace(src[i -% 1])) { return i }
+            if src[i] == 45 && src[i +% 1] == 45 && (i == lo || PureLintDir.isSpace(src[i -% 1])) {
+                return i
+            }
             i = i +% 1
         }
         hi
@@ -71,25 +84,43 @@ pub struct PureLintDir {
     }
 
     private static fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
-        if PureLintDir.wordEq(src, from: lo, to: hi, "all") || PureLintDir.wordEq(src, from: lo, to: hi, "lint") { return 63 }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "file_length") { return 1 }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "redundant_total") { return 2 }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "parameter_count") { return 4 }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "function_body_length") || PureLintDir.wordEq(src, from: lo, to: hi, "function_length") { return 8 }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "cyclomatic_complexity") { return 16 }
-        if PureLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || PureLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") { return 32 }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "all") || PureLintDir.wordEq(src, from: lo, to: hi, "lint") {
+            return 63
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "file_length") {
+            return 1
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "redundant_total") {
+            return 2
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "parameter_count") {
+            return 4
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "function_body_length") || PureLintDir.wordEq(src, from: lo, to: hi, "function_length") {
+            return 8
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "cyclomatic_complexity") {
+            return 16
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || PureLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") {
+            return 32
+        }
         0
     }
 
     private static fun skipRuleSep(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && (PureLintDir.isSpace(src[i]) || src[i] == 44) limit 256 { i = i +% 1 }
+        for i < hi && (PureLintDir.isSpace(src[i]) || src[i] == 44) limit 256 {
+            i = i +% 1
+        }
         i
     }
 
     private static fun scanRuleWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize {
         var i: usize = lo
-        for i < hi && !PureLintDir.isSpace(src[i]) && src[i] != 44 limit 128 { i = i +% 1 }
+        for i < hi && !PureLintDir.isSpace(src[i]) && src[i] != 44 limit 128 {
+            i = i +% 1
+        }
         i
     }
 
@@ -100,15 +131,21 @@ pub struct PureLintDir {
         var sawAnyToken: bool = false
         for i < reasonAt limit 256 {
             i = PureLintDir.skipRuleSep(src, from: i, to: reasonAt)
-            if i >= reasonAt { break }
+            if i >= reasonAt {
+                break
+            }
             let start: usize = i
             i = PureLintDir.scanRuleWord(src, from: i, to: reasonAt)
             sawAnyToken = true
             if PureLintDir.wordEq(src, from: start, to: i, "lint") {
-                if !sawSpecific { mask = 63 }
+                if !sawSpecific {
+                    mask = 63
+                }
             } else if !PureLintDir.isStyleOnlyRule(src, from: start, to: i) {
                 let bit: u64 = PureLintDir.ruleMaskForWord(src, from: start, to: i)
-                if bit == 0 { return 0 }
+                if bit == 0 {
+                    return 0
+                }
                 mask = sawSpecific ? (mask | bit) : bit
                 sawSpecific = true
             }
@@ -117,39 +154,65 @@ pub struct PureLintDir {
     }
 
     private static fun parseVerb(_ src: Span<u8>, at p: usize, to hi: usize) -> u64 {
-        if PureLintDir.startsWith(src, at: p, to: hi, "disable") { return 2 }
-        if PureLintDir.startsWith(src, at: p, to: hi, "ignore") { return 1 }
-        if PureLintDir.startsWith(src, at: p, to: hi, "enable") { return 3 }
+        if PureLintDir.startsWith(src, at: p, to: hi, "disable") {
+            return 2
+        }
+        if PureLintDir.startsWith(src, at: p, to: hi, "ignore") {
+            return 1
+        }
+        if PureLintDir.startsWith(src, at: p, to: hi, "enable") {
+            return 3
+        }
         0
     }
 
     private static fun parseScope(_ src: Span<u8>, at rest: usize, to hi: usize, verb: u64) -> u64 {
-        if rest >= hi || src[rest] != 58 { return verb == 1 ? 2 : 1 }
-        if PureLintDir.startsWith(src, at: rest, to: hi, ":file") { return 3 }
-        if PureLintDir.startsWith(src, at: rest, to: hi, ":next") { return 2 }
-        if PureLintDir.startsWith(src, at: rest, to: hi, ":this") { return 4 }
+        if rest >= hi || src[rest] != 58 {
+            return verb == 1 ? 2 : 1
+        }
+        if PureLintDir.startsWith(src, at: rest, to: hi, ":file") {
+            return 3
+        }
+        if PureLintDir.startsWith(src, at: rest, to: hi, ":next") {
+            return 2
+        }
+        if PureLintDir.startsWith(src, at: rest, to: hi, ":this") {
+            return 4
+        }
         0
     }
 
     private static fun parseDirectiveBody(_ src: Span<u8>, from rest: usize, to lineHi: usize, verb: u64, scope: u64) -> u64 {
-        if rest < lineHi && !PureLintDir.isSpace(src[rest]) { return 0 }
+        if rest < lineHi && !PureLintDir.isSpace(src[rest]) {
+            return 0
+        }
         let rAt: usize = PureLintDir.findReasonSplit(src, from: rest, to: lineHi)
         let hasReason: bool = rAt +% 2 < lineHi && PureLintDir.trimLeft(src, from: rAt +% 2, to: lineHi) < lineHi
-        if verb != 3 && !hasReason { return 0 }
+        if verb != 3 && !hasReason {
+            return 0
+        }
         let mask: u64 = PureLintDir.parseRuleMask(src, from: rest, to: rAt)
         mask == 0 ? 0 : (mask | (verb << 16) | (scope << 24))
     }
 
     private static fun parseLineDirective(_ src: Span<u8>, from cmtAt: usize, to lineHi: usize) -> u64 {
-        if cmtAt +% 8 >= lineHi || src[cmtAt] != 47 || src[cmtAt +% 1] != 47 { return 0 }
+        if cmtAt +% 8 >= lineHi || src[cmtAt] != 47 || src[cmtAt +% 1] != 47 {
+            return 0
+        }
         let c: usize = PureLintDir.trimLeft(src, from: cmtAt +% 2, to: lineHi)
-        if !PureLintDir.startsWith(src, at: c, to: lineHi, "style:") { return 0 }
+        if !PureLintDir.startsWith(src, at: c, to: lineHi, "style:") {
+            return 0
+        }
         let p: usize = c +% 6
         let verb: u64 = PureLintDir.parseVerb(src, at: p, to: lineHi)
-        if verb == 0 { return 0 }
+        if verb == 0 {
+            return 0
+        }
         let afterVerb: usize = p +% (verb == 2 ? 7 : 6)
         let scope: u64 = PureLintDir.parseScope(src, at: afterVerb, to: lineHi, verb: verb)
-        if scope == 0 { return 0 }
+        if scope == 0 {
+            return 0
+        }
         let rest: usize = (afterVerb < lineHi && src[afterVerb] == 58) ? (afterVerb +% 5) : afterVerb
         PureLintDir.parseDirectiveBody(src, from: rest, to: lineHi, verb: verb, scope: scope)
     }
@@ -157,9 +220,15 @@ pub struct PureLintDir {
     private static fun scanSingleString(_ src: Span<u8>, from start: usize, to hi: usize) -> usize {
         var i: usize = start
         for i < hi limit 4096 {
-            if src[i] == 92 && i +% 1 < hi { i = i +% 2 }
-            else if src[i] == 34 { return i +% 1 }
-            else { i = i +% 1 }
+            if src[i] == 92 && i +% 1 < hi {
+                i = i +% 2
+            }
+            else if src[i] == 34 {
+                return i +% 1
+            }
+            else {
+                i = i +% 1
+            }
         }
         hi
     }
@@ -210,7 +279,9 @@ pub struct PureLintDir {
                 sawCode = true
                 i = PureLintDir.scanSingleString(src, from: i +% 1, to: hi)
             } else {
-                if !PureLintDir.isSpace(src[i]) { sawCode = true }
+                if !PureLintDir.isSpace(src[i]) {
+                    sawCode = true
+                }
                 i = i +% 1
             }
         }
@@ -225,13 +296,21 @@ pub struct PureLintDir {
             let m: u64 = d & 63
             let v: u64 = (d >> 16) & 7
             let sc: u64 = (d >> 24) & 7
-            if v == 3 { state[0] = state[0] & (63 ^ m) }
-            else if sc == 2 { state[1] = m }
-            else if sc == 1 || sc == 3 { state[0] = state[0] | m }
+            if v == 3 {
+                state[0] = state[0] & (63 ^ m)
+            }
+            else if sc == 2 {
+                state[1] = m
+            }
+            else if sc == 1 || sc == 3 {
+                state[0] = state[0] | m
+            }
             return
         }
         let trimmed: usize = PureLintDir.trimLeft(src, from: lineStart, to: pos)
-        if trimmed == pos || cmtAt < pos { state[1] = prevNext }
+        if trimmed == pos || cmtAt < pos {
+            state[1] = prevNext
+        }
     }
 
     private static fun isLineFunctionSuppressed(_ src: Span<u8>, targetByte: usize, ruleBit: u64) -> bool {
@@ -242,10 +321,14 @@ pub struct PureLintDir {
         for pos <= src.count limit 2_097_152 {
             if pos == src.count || src[pos] == 10 {
                 let curSup: u64 = state[0] | state[1]
-                if targetByte >= lineStart && targetByte <= pos { return (curSup & ruleBit) != 0 }
+                if targetByte >= lineStart && targetByte <= pos {
+                    return (curSup & ruleBit) != 0
+                }
                 let cmtAt: usize = PureLintDir.scanLineComment(src, from: lineStart, to: pos, inout lex)
                 PureLintDir.stepFunctionMask(src, lineStart: lineStart, pos: pos, cmtAt: cmtAt, inout state)
-                if pos == src.count { break }
+                if pos == src.count {
+                    break
+                }
                 lineStart = pos +% 1
             }
             pos = pos +% 1
@@ -266,10 +349,16 @@ pub struct PureLintDir {
                     let m: u64 = d & 63
                     let v: u64 = (d >> 16) & 7
                     let sc: u64 = (d >> 24) & 7
-                    if v == 3 { sup = sup & (63 ^ m) }
-                    else if sc == 3 { sup = sup | m }
+                    if v == 3 {
+                        sup = sup & (63 ^ m)
+                    }
+                    else if sc == 3 {
+                        sup = sup | m
+                    }
                 }
-                if pos == src.count { break }
+                if pos == src.count {
+                    break
+                }
                 lineStart = pos +% 1
             }
             pos = pos +% 1
@@ -286,8 +375,12 @@ pub struct PureLintDir {
             if tokenKind(tokens[i]) == 4 && !isNative {
                 let fm: u64 = SelfHostLinter.auditFunctionWith(src, tokens, at: i, maximumFunctionLines: maxFnLines, maximumComplexity: maxComplexity, checkTotal: checkTotal)
                 let off: usize = tokenOffset(tokens[i])
-                if (fm & 8) != 0 && !PureLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 8) { fnMask = fnMask | 8 }
-                if (fm & 16) != 0 && !PureLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 16) { fnMask = fnMask | 16 }
+                if (fm & 8) != 0 && !PureLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 8) {
+                    fnMask = fnMask | 8
+                }
+                if (fm & 16) != 0 && !PureLintDir.isLineFunctionSuppressed(src, targetByte: off, ruleBit: 16) {
+                    fnMask = fnMask | 16
+                }
             }
         }
         fnMask
@@ -299,10 +392,14 @@ pub struct PureLintDir {
         maxFileLines: usize, maxFnLines: usize, maxComplexity: usize, checkTotal: bool
     ) -> u64 {
         let raw: u64 = al_lint_module_with_limits(src, tokens, maxFileLines, maxFnLines, maxComplexity, checkTotal)
-        if raw == 0 { return 0 }
+        if raw == 0 {
+            return 0
+        }
         let fileSup: u64 = PureLintDir.fileSuppressedMask(src)
         let mask: u64 = raw & (63 ^ fileSup)
-        if (mask & 24) == 0 { return mask }
+        if (mask & 24) == 0 {
+            return mask
+        }
         let fnMask: u64 = PureLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
         (mask & (63 ^ 24)) | (fnMask & (63 ^ fileSup))
     }

@@ -14,10 +14,18 @@ pub struct SemProofFacts {
         effects no_alloc, no_recursion
         ensures result == 0 || result == 8 || result == 16 || result == 32 || result == 64
     } {
-        if typeID == SemType.typeU8() || typeID == SemType.typeI8() { return 8 }
-        if typeID == SemType.typeU16() || typeID == SemType.typeI16() { return 16 }
-        if typeID == SemType.typeU32() || typeID == SemType.typeI32() { return 32 }
-        if typeID == SemType.typeU64() || typeID == SemType.typeI64() || typeID == SemType.typeUsize() { return 64 }
+        if typeID == SemType.typeU8() || typeID == SemType.typeI8() {
+            return 8
+        }
+        if typeID == SemType.typeU16() || typeID == SemType.typeI16() {
+            return 16
+        }
+        if typeID == SemType.typeU32() || typeID == SemType.typeI32() {
+            return 32
+        }
+        if typeID == SemType.typeU64() || typeID == SemType.typeI64() || typeID == SemType.typeUsize() {
+            return 64
+        }
         0
     }
 
@@ -34,10 +42,18 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
     } {
-        if bw == 8 { return 0xFF }
-        if bw == 16 { return 0xFFFF }
-        if bw == 32 { return 0xFFFF_FFFF }
-        if bw == 64 { return 0xFFFF_FFFF_FFFF_FFFF }
+        if bw == 8 {
+            return 0xFF
+        }
+        if bw == 16 {
+            return 0xFFFF
+        }
+        if bw == 32 {
+            return 0xFFFF_FFFF
+        }
+        if bw == 64 {
+            return 0xFFFF_FFFF_FFFF_FFFF
+        }
         0
     }
 
@@ -46,10 +62,18 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
     } {
-        if bw == 8 { return 0x7F }
-        if bw == 16 { return 0x7FFF }
-        if bw == 32 { return 0x7FFF_FFFF }
-        if bw == 64 { return 0x7FFF_FFFF_FFFF_FFFF }
+        if bw == 8 {
+            return 0x7F
+        }
+        if bw == 16 {
+            return 0x7FFF
+        }
+        if bw == 32 {
+            return 0x7FFF_FFFF
+        }
+        if bw == 64 {
+            return 0x7FFF_FFFF_FFFF_FFFF
+        }
         0
     }
 
@@ -60,7 +84,9 @@ pub struct SemProofFacts {
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
     } {
         let uMax: u64 = SemProofFacts.uMaxForWidth(bw)
-        if uMax == 0 { return false }
+        if uMax == 0 {
+            return false
+        }
         let hiA: u64 = slots[(a * 4) + 1]
         let hiB: u64 = slots[(b * 4) + 1]
         hiA <= uMax && hiB <= uMax && hiA <= (uMax - hiB)
@@ -73,7 +99,9 @@ pub struct SemProofFacts {
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
     } {
         let uMax: u64 = SemProofFacts.uMaxForWidth(bw)
-        if uMax == 0 { return false }
+        if uMax == 0 {
+            return false
+        }
         slots[(a * 4) + 1] <= uMax && slots[(b * 4) + 1] <= uMax && slots[a * 4] >= slots[(b * 4) + 1]
     }
 
@@ -84,11 +112,17 @@ pub struct SemProofFacts {
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
     } {
         let uMax: u64 = SemProofFacts.uMaxForWidth(bw)
-        if uMax == 0 { return false }
+        if uMax == 0 {
+            return false
+        }
         let hiA: u64 = slots[(a * 4) + 1]
         let hiB: u64 = slots[(b * 4) + 1]
-        if hiA > uMax || hiB > uMax { return false }
-        if hiA == 0 || hiB == 0 { return true }
+        if hiA > uMax || hiB > uMax {
+            return false
+        }
+        if hiA == 0 || hiB == 0 {
+            return true
+        }
         hiA <= (uMax / hiB)
     }
 
@@ -109,7 +143,9 @@ pub struct SemProofFacts {
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
     } {
         let sMax: u64 = SemProofFacts.sMaxForWidth(bw)
-        if sMax == 0 { return false }
+        if sMax == 0 {
+            return false
+        }
         let hiA: u64 = slots[(a * 4) + 1]
         let hiB: u64 = slots[(b * 4) + 1]
         hiA <= sMax && hiB <= sMax && hiA <= (sMax - hiB)
@@ -132,11 +168,17 @@ pub struct SemProofFacts {
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
     } {
         let sMax: u64 = SemProofFacts.sMaxForWidth(bw)
-        if sMax == 0 { return false }
+        if sMax == 0 {
+            return false
+        }
         let hiA: u64 = slots[(a * 4) + 1]
         let hiB: u64 = slots[(b * 4) + 1]
-        if hiA > sMax || hiB > sMax { return false }
-        if hiA == 0 || hiB == 0 { return true }
+        if hiA > sMax || hiB > sMax {
+            return false
+        }
+        if hiA == 0 || hiB == 0 {
+            return true
+        }
         hiA <= (sMax / hiB)
     }
 
@@ -145,7 +187,7 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
-        ensures  result == (((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & (slots[(b * 4) + 2] | slots[(b * 4) + 3])) == 0)
+        ensures result == (((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & (slots[(b * 4) + 2] | slots[(b * 4) + 3])) == 0)
     } {
         let mayA: u64 = slots[(a * 4) + 2] | slots[(a * 4) + 3]
         let mayB: u64 = slots[(b * 4) + 2] | slots[(b * 4) + 3]
@@ -157,7 +199,7 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && (a * 4) + 4 <= slots.count
-        ensures  result == (slots[a * 4] >= 1 || slots[(a * 4) + 2] != 0)
+        ensures result == (slots[a * 4] >= 1 || slots[(a * 4) + 2] != 0)
     } {
         slots[a * 4] >= 1 || slots[(a * 4) + 2] != 0
     }
@@ -167,7 +209,7 @@ pub struct SemProofFacts {
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && (a * 4) + 4 <= slots.count
-        ensures  result == (((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & 15) == 0)
+        ensures result == (((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & 15) == 0)
     } {
         ((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & 15) == 0
     }
@@ -179,8 +221,12 @@ pub struct SemProofFacts {
         requires a < 250_000 && (a * 4) + 4 <= slots.count
     } {
         let uMax: u64 = SemProofFacts.uMaxForWidth(bw)
-        if uMax == 0 || shiftBits >= (bw as u64) { return false }
-        if shiftBits == 0 { return true }
+        if uMax == 0 || shiftBits >= (bw as u64) {
+            return false
+        }
+        if shiftBits == 0 {
+            return true
+        }
         let lowMask: u64 = ((1 as u64) << shiftBits) - 1
         ((slots[(a * 4) + 2] | slots[(a * 4) + 3]) & lowMask) == 0
     }
@@ -192,9 +238,13 @@ pub struct SemProofFacts {
         effects no_alloc, no_recursion
         ensures !result || (lo <= hi && (bitWidth == 8 || bitWidth == 16 || bitWidth == 32 || bitWidth == 64))
     } {
-        if lo > hi { return false }
+        if lo > hi {
+            return false
+        }
         let maxVal: u64 = SemProofFacts.uMaxForWidth(bitWidth)
-        if maxVal == 0 || hi > maxVal { return false }
+        if maxVal == 0 || hi > maxVal {
+            return false
+        }
         !(lo == 0 && hi == maxVal)
     }
 
@@ -204,7 +254,9 @@ pub struct SemProofFacts {
         effects no_alloc, no_recursion
     } {
         let maxVal: u64 = SemProofFacts.uMaxForWidth(bitWidth)
-        if maxVal == 0 { return 0 }
+        if maxVal == 0 {
+            return 0
+        }
         hi == maxVal ? 0 : (hi +% 1)
     }
 
@@ -216,7 +268,9 @@ pub struct SemProofFacts {
         requires id < 250_000 && (id * 4) + 4 <= slots.count
     } {
         let uMax: u64 = SemProofFacts.uMaxForWidth(bw)
-        if uMax == 0 || bw == 64 { return }
+        if uMax == 0 || bw == 64 {
+            return
+        }
         let base: usize = id * 4
         let lo: u64 = slots[base]
         let hi: u64 = slots[base + 1]

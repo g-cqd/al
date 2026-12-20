@@ -44,7 +44,9 @@ pub struct UIAppLoop: Sendable {
             needsDraw = true
         } else if event.kind == EventKind.pointerUp {
             let upHit: u32 = UISceneEngine.hitTest(scene, x: event.x, y: event.y)
-            if pressedID != 0 && upHit == pressedID { triggeredID = pressedID }
+            if pressedID != 0 && upHit == pressedID {
+                triggeredID = pressedID
+            }
             pressedID = 0
             hoveredID = upHit
             needsDraw = true
@@ -97,13 +99,19 @@ pub struct UIAppLoop: Sendable {
     ) -> bool {
         var event: UIEvent = firstEvent
         for _ in 0..32 {
-            if event.kind == EventKind.none { return true }
-            if event.kind == EventKind.windowClosed { return false }
+            if event.kind == EventKind.none {
+                return true
+            }
+            if event.kind == EventKind.windowClosed {
+                return false
+            }
             if event.kind == EventKind.keyDown {
                 let keep: bool = UIAppLoop.handleKeyEvent(
                     scene: scene, code: event.keyCode, mods: event.modifiers, inout needsDraw, onKey: onKey
                 )
-                if !keep { return false }
+                if !keep {
+                    return false
+                }
             } else {
                 UIAppLoop.dispatchPointer(
                     event: event, scene: scene, inout hoveredID, inout pressedID, inout triggeredID, inout needsDraw
@@ -215,7 +223,9 @@ pub struct UIAppLoop: Sendable {
             if running && (animating || needsDraw) {
                 let dt: f32 = pacer.beginFrame(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
                 animating = onTick(dt)
-                if !animating { pacer.enterIdle() }
+                if !animating {
+                    pacer.enterIdle()
+                }
                 UIAppLoop.renderFrameWithAtlas(
                     surface, scene, dl, atlas, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     inout triggeredID, inout lastHash, synchronous: false, body
@@ -261,7 +271,9 @@ pub struct UIAppLoop: Sendable {
             if running && (animating || needsDraw) {
                 let dt: f32 = pacer.beginFrame(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
                 animating = onTick(dt)
-                if !animating { pacer.enterIdle() }
+                if !animating {
+                    pacer.enterIdle()
+                }
                 UIAppLoop.renderFrameBitmap(
                     surface, scene, dl, clearRGBA: clearRGBA, hoveredID: hoveredID, pressedID: pressedID,
                     inout triggeredID, inout lastHash, synchronous: false, body

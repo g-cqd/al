@@ -9,10 +9,10 @@
 ///   `al run examples/ui_declarative_app.al`
 mod examples.ui_declarative_app
 
-use al.std.ui.dsl.app
 use al.std.ui.controls.components
-use al.std.ui.dsl.dsl
 use al.std.ui.core.theme
+use al.std.ui.dsl.app
+use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
 private fun overviewTab(

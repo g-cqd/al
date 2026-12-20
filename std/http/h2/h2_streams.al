@@ -72,11 +72,15 @@ pub struct HTTP2StreamTable {
     spec {
         effects no_alloc, no_recursion
         requires self.capacity >= 1 && self.capacity <= 1024 && self.capacity <= streamIds.count
-        ensures  result <= self.capacity
+        ensures result <= self.capacity
     } {
-        if streamId == 0 { return self.capacity }
+        if streamId == 0 {
+            return self.capacity
+        }
         for i in 0..self.capacity {
-            if streamIds[i] == streamId { return i }
+            if streamIds[i] == streamId {
+                return i
+            }
         }
         self.capacity
     }
@@ -168,7 +172,9 @@ pub struct HTTP2StreamTable {
             } else {
                 states[slot] = HTTP2StreamState.closed
                 streamIds[slot] = 0
-                if self.activeCount > 0 { self.activeCount = self.activeCount -% 1 }
+                if self.activeCount > 0 {
+                    self.activeCount = self.activeCount -% 1
+                }
             }
         }
         HTTP2StreamResult(ok: true, slot: slot, errorCode: 0, isConnectionError: false)
@@ -247,10 +253,14 @@ pub struct HTTP2StreamTable {
         requires self.capacity <= streamIds.count && self.capacity <= states.count
     } {
         let slot: usize = self.findSlot(streamIds, streamId: streamId)
-        if slot >= self.capacity { return false }
+        if slot >= self.capacity {
+            return false
+        }
         streamIds[slot] = 0
         states[slot] = HTTP2StreamState.closed
-        if self.activeCount > 0 { self.activeCount = self.activeCount -% 1 }
+        if self.activeCount > 0 {
+            self.activeCount = self.activeCount -% 1
+        }
         true
     }
 
@@ -267,7 +277,7 @@ pub struct HTTP2StreamTable {
         effects no_alloc, no_recursion
         requires self.capacity >= 1 && self.capacity <= 1024 && self.capacity <= streamIds.count
         requires self.capacity <= sendWindows.count && self.capacity <= urgencies.count && self.capacity <= hasPendingData.count
-        ensures  result <= self.capacity
+        ensures result <= self.capacity
     } {
         let start: usize = cursorSlot < self.capacity ? cursorSlot : 0
         for step in 0..self.capacity {
@@ -275,7 +285,9 @@ pub struct HTTP2StreamTable {
             let idx: usize = sum >= self.capacity ? (sum -% self.capacity) : sum
             if HTTP2StreamTable.isRunnable(streamIds[idx], sendWindows[idx], hasPendingData[idx]) {
                 let u: u8 = urgencies[idx] <= 7 ? urgencies[idx] : 7
-                if u == bestUrgency { return idx }
+                if u == bestUrgency {
+                    return idx
+                }
             }
         }
         self.capacity
@@ -294,7 +306,7 @@ pub struct HTTP2StreamTable {
         requires self.capacity >= 1 && self.capacity <= 1024
         requires self.capacity <= streamIds.count && self.capacity <= sendWindows.count
         requires self.capacity <= urgencies.count && self.capacity <= hasPendingData.count
-        ensures  result <= self.capacity
+        ensures result <= self.capacity
     } {
         var mask: u8 = 0
         for i in 0..self.capacity {
@@ -303,7 +315,9 @@ pub struct HTTP2StreamTable {
                 mask = mask | ((1 as u8) << u)
             }
         }
-        if mask == 0 { return self.capacity }
+        if mask == 0 {
+            return self.capacity
+        }
         self.findUrgentSlot(streamIds, sendWindows, urgencies, hasPendingData, bestUrgency: HTTP2Codec.pickHighestUrgency(mask), cursorSlot: cursorSlot)
     }
 }

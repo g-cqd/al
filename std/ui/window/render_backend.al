@@ -73,10 +73,18 @@ pub struct RenderPolicy: Sendable {
     ///     && RenderPolicy.select(RenderBackend.hybridAdaptive, workload: snap) == RenderBackend.cpuSoftware
     /// ```
     pub static fun select(_ requested: u32, workload: RenderWorkload) -> u32 {
-        if requested == RenderBackend.metalGPU { return RenderBackend.metalGPU }
-        if requested == RenderBackend.cpuSoftware { return RenderBackend.cpuSoftware }
-        if workload.needsPixelReadback { return RenderBackend.cpuSoftware }
-        if workload.lowMemoryMode && !workload.isAnimating { return RenderBackend.cpuSoftware }
+        if requested == RenderBackend.metalGPU {
+            return RenderBackend.metalGPU
+        }
+        if requested == RenderBackend.cpuSoftware {
+            return RenderBackend.cpuSoftware
+        }
+        if workload.needsPixelReadback {
+            return RenderBackend.cpuSoftware
+        }
+        if workload.lowMemoryMode && !workload.isAnimating {
+            return RenderBackend.cpuSoftware
+        }
         if workload.isAnimating || workload.commandCount >= 96 || workload.pixelArea >= 1_200_000 {
             return RenderBackend.metalGPU
         }
@@ -113,7 +121,9 @@ pub linear struct RenderSurface {
             styleMask: styleMask, transparentTitlebar: transparentTitlebar
         )
         let bd: WindowBackdropHost = WindowBackdropHost()
-        if gw.isValid() { unsafe { bd.apply(style, nsWindow: unsafe { gw.rawNSWindow() }, contentLayer: unsafe { gw.rawMetalLayer() }) } }
+        if gw.isValid() {
+            unsafe { bd.apply(style, nsWindow: unsafe { gw.rawNSWindow() }, contentLayer: unsafe { gw.rawMetalLayer() }) }
+        }
         RenderSurface(backend: resolved, gpuWindow: gw, cpuWindow: CPUWindow.invalidHandle(), backdrop: bd)
     }
 
@@ -163,7 +173,9 @@ pub linear struct RenderSurface {
 
     /// Synchronizes newly rasterized glyphs in `atlas` to the Metal GPU (zero-cost no-op on pure CPU).
     pub fun syncFontAtlas(_ atlas: FontAtlas) {
-        if self.backend != RenderBackend.cpuSoftware { self.gpuWindow.syncFontAtlas(atlas) }
+        if self.backend != RenderBackend.cpuSoftware {
+            self.gpuWindow.syncFontAtlas(atlas)
+        }
     }
 
     /// Presents a `DisplayList` through whichever backend is active (`Metal GPU` OR `Pure-CPU Framebuffer`)!

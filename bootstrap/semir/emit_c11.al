@@ -8,8 +8,8 @@
 ///   `opBranch`, `opCondBr`, `opDeferEdge`, `opAsyncSpawn`, `opAsyncJoin`, `opRet`, `opThrow`).
 proven mod bootstrap.semir.emit_c11
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.types
 
 /// Formally verified `SemIR` -> strict C11 byte emitter (`proven`).
 pub struct SemC11Emit {
@@ -20,7 +20,9 @@ pub struct SemC11Emit {
         requires out.count <= 2_000_000 && cur.count >= 1 && n <= 8
     } {
         var p: usize = cur[0] as usize
-        if p > out.count { return }
+        if p > out.count {
+            return
+        }
         for i in 0..n invariant p <= out.count {
             if p < out.count {
                 out[p] = ((word >> ((i * 8) as u64)) & 0xFF) as u8
@@ -50,7 +52,9 @@ pub struct SemC11Emit {
         }
         for i in 0..cnt {
             let idx: usize = cnt - 1 - i
-            if idx < digits.count { SemC11Emit.putWord(inout out, inout cur, digits[idx] as u64, len: 1) }
+            if idx < digits.count {
+                SemC11Emit.putWord(inout out, inout cur, digits[idx] as u64, len: 1)
+            }
         }
     }
 
@@ -60,7 +64,7 @@ pub struct SemC11Emit {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        SemC11Emit.putWord(inout out, inout cur, 118, len: 1)  // 'v'
+        SemC11Emit.putWord(inout out, inout cur, 118, len: 1) // 'v'
         SemC11Emit.putU32(inout out, inout cur, id)
     }
 
@@ -71,26 +75,26 @@ pub struct SemC11Emit {
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
         if typeID == SemType.typeBool() {
-            SemC11Emit.putWord(inout out, inout cur, 0x206C6F6F622020, len: 7)  // "  bool "
+            SemC11Emit.putWord(inout out, inout cur, 0x206C6F6F622020, len: 7) // "  bool "
             return
         }
         if typeID == SemType.typeI32() {
-            SemC11Emit.putWord(inout out, inout cur, 0x203233692020, len: 6)  // "  i32 "
+            SemC11Emit.putWord(inout out, inout cur, 0x203233692020, len: 6) // "  i32 "
             return
         }
         if typeID == SemType.typeI64() {
-            SemC11Emit.putWord(inout out, inout cur, 0x203436692020, len: 6)  // "  i64 "
+            SemC11Emit.putWord(inout out, inout cur, 0x203436692020, len: 6) // "  i64 "
             return
         }
         if typeID == SemType.typeU32() {
-            SemC11Emit.putWord(inout out, inout cur, 0x203233752020, len: 6)  // "  u32 "
+            SemC11Emit.putWord(inout out, inout cur, 0x203233752020, len: 6) // "  u32 "
             return
         }
         if typeID == SemType.typeU8() {
-            SemC11Emit.putWord(inout out, inout cur, 0x2038752020, len: 5)  // "  u8 "
+            SemC11Emit.putWord(inout out, inout cur, 0x2038752020, len: 5) // "  u8 "
             return
         }
-        SemC11Emit.putWord(inout out, inout cur, 0x203436752020, len: 6)  // "  u64 "
+        SemC11Emit.putWord(inout out, inout cur, 0x203436752020, len: 6) // "  u64 "
     }
 
     private static fun emitArithStmt(
@@ -106,28 +110,28 @@ pub struct SemC11Emit {
     spec {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         SemC11Emit.putTypePrefix(inout out, inout cur, typeID)
         SemC11Emit.putVreg(inout out, inout cur, dst)
-        SemC11Emit.putWord(inout out, inout cur, 0x203D20, len: 3)  // " = "
+        SemC11Emit.putWord(inout out, inout cur, 0x203D20, len: 3) // " = "
         if isProven || op == SemOp.opAddWrap() {
             SemC11Emit.putVreg(inout out, inout cur, a)
             let opWord: u64 = (op == SemOp.opAddChecked() || op == SemOp.opAddWrap())
-                ? 0x202B20
-                : (op == SemOp.opSubChecked() ? 0x202D20 : 0x202A20)
+            ? 0x202B20
+            : (op == SemOp.opSubChecked() ? 0x202D20 : 0x202A20)
             SemC11Emit.putWord(inout out, inout cur, opWord, len: 3)
             SemC11Emit.putVreg(inout out, inout cur, b)
             SemC11Emit.putWord(inout out, inout cur, 0x0A3B, len: 2)
             return 0
         }
-        SemC11Emit.putWord(inout out, inout cur, 0x5F6B635F6C61, len: 6)  // "al_ck_"
+        SemC11Emit.putWord(inout out, inout cur, 0x5F6B635F6C61, len: 6) // "al_ck_"
         let isSigned: bool = typeID == SemType.typeI8() || typeID == SemType.typeI16()
             || typeID == SemType.typeI32() || typeID == SemType.typeI64()
-        SemC11Emit.putWord(inout out, inout cur, isSigned ? 115 : 117, len: 1)  // 's' or 'u'
+        SemC11Emit.putWord(inout out, inout cur, isSigned ? 115 : 117, len: 1) // 's' or 'u'
         let fnWord: u64 = op == SemOp.opAddChecked()
-            ? 0x28646461
-            : (op == SemOp.opSubChecked() ? 0x28627573 : 0x286C756D)
+        ? 0x28646461
+        : (op == SemOp.opSubChecked() ? 0x28627573 : 0x286C756D)
         SemC11Emit.putWord(inout out, inout cur, fnWord, len: 4)
         SemC11Emit.putVreg(inout out, inout cur, a)
         SemC11Emit.putWord(inout out, inout cur, 0x202C, len: 2)
@@ -149,11 +153,11 @@ pub struct SemC11Emit {
     spec {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
             let checked: bool = op == SemOp.opStoreSpan() && (flags & SemOp.flagBoundsProven()) == 0
-            SemC11Emit.putWord(inout out, inout cur, 0x5F6C612020, len: 5)  // "  al_"
+            SemC11Emit.putWord(inout out, inout cur, 0x5F6C612020, len: 5) // "  al_"
             SemC11Emit.putWord(inout out, inout cur, checked ? 0x2874735F6B63 : 0x287473, len: checked ? 6 : 3)
             SemC11Emit.putVreg(inout out, inout cur, a)
             SemC11Emit.putWord(inout out, inout cur, 0x202C, len: 2)
@@ -165,7 +169,7 @@ pub struct SemC11Emit {
         SemC11Emit.putVreg(inout out, inout cur, dst)
         SemC11Emit.putWord(inout out, inout cur, 0x203D20, len: 3)
         if op == SemOp.opLoadField() {
-            SemC11Emit.putWord(inout out, inout cur, 0x28646C665F6C61, len: 7)  // "al_fld("
+            SemC11Emit.putWord(inout out, inout cur, 0x28646C665F6C61, len: 7) // "al_fld("
             SemC11Emit.putVreg(inout out, inout cur, a)
             SemC11Emit.putWord(inout out, inout cur, 0x202C, len: 2)
             SemC11Emit.putU32(inout out, inout cur, b)
@@ -214,12 +218,16 @@ pub struct SemC11Emit {
             SemC11Emit.putTypePrefix(inout out, inout cur, typeID)
             SemC11Emit.putVreg(inout out, inout cur, dst)
             SemC11Emit.putWord(inout out, inout cur, 0x203D20, len: 3)
-            if op == SemOp.opConst() { SemC11Emit.putU32(inout out, inout cur, a) }
+            if op == SemOp.opConst() {
+                SemC11Emit.putU32(inout out, inout cur, a)
+            }
             else if op == SemOp.opParam() {
                 SemC11Emit.putWord(inout out, inout cur, 112, len: 1)
                 SemC11Emit.putU32(inout out, inout cur, a)
             }
-            else { SemC11Emit.putVreg(inout out, inout cur, a) }
+            else {
+                SemC11Emit.putVreg(inout out, inout cur, a)
+            }
             SemC11Emit.putWord(inout out, inout cur, 0x0A3B, len: 2)
             return
         }
@@ -231,7 +239,7 @@ pub struct SemC11Emit {
             return
         }
         // Calls, releases, defer edges, async spawn/join, branches: emit structured C11 helper call.
-        SemC11Emit.putWord(inout out, inout cur, 0x706F5F6C612020, len: 7)  // "  al_op"
+        SemC11Emit.putWord(inout out, inout cur, 0x706F5F6C612020, len: 7) // "  al_op"
         SemC11Emit.putU32(inout out, inout cur, op as u32)
         SemC11Emit.putWord(inout out, inout cur, 40, len: 1)
         SemC11Emit.putU32(inout out, inout cur, a)
@@ -250,7 +258,7 @@ pub struct SemC11Emit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && id < 250_000
         requires out.count <= 2_000_000 && cur.count >= 1
-        ensures  result <= 1
+        ensures result <= 1
     } {
         let w0: u64 = SemInstBuf.readWord0(words, id: id as u32)
         let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
@@ -289,7 +297,7 @@ pub struct SemC11Emit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 65_536
         requires out.count <= 2_000_000 && cur.count >= 1
-        ensures  result <= instCount
+        ensures result <= instCount
     } {
         var runtimeChecks: usize = 0
         for i in 0..instCount invariant runtimeChecks <= i {

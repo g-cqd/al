@@ -46,23 +46,29 @@ pub struct SemLratChecker {
     spec {
         effects no_alloc, no_recursion
         requires trailLength.count >= 1 && cnf.count <= 1_000_000
-        ensures  result <= 2
+        ensures result <= 2
     } {
         var i: usize = offset
         var undefCount: u32 = 0
         var unitLit: u32 = 0
         for _step in 0..4096 {
-            if i >= cnf.count || cnf[i] == 0 { break }
+            if i >= cnf.count || cnf[i] == 0 {
+                break
+            }
             let l: u32 = cnf[i]
             let v: u8 = RupChecker.literalValue(assign, l)
-            if v == 1 { return 0 }
+            if v == 1 {
+                return 0
+            }
             if v == 0 {
                 undefCount = undefCount +% 1
                 unitLit = l
             }
             i = i +% 1
         }
-        if undefCount == 0 { return 1 }
+        if undefCount == 0 {
+            return 1
+        }
         if undefCount == 1 {
             SemLratChecker.assignLit(inout assign, inout trail, inout trailLength, unitLit)
             return 2
@@ -78,11 +84,15 @@ pub struct SemLratChecker {
         var n: usize = trailLength[0] as usize
         let m: usize = mark as usize
         for _u in 0..4096 {
-            if n <= m { break }
+            if n <= m {
+                break
+            }
             n = n -% 1
             if n < trail.count {
                 let v: usize = trail[n] as usize
-                if v < assign.count { assign[v] = 0 }
+                if v < assign.count {
+                    assign[v] = 0
+                }
             }
         }
         trailLength[0] = mark
@@ -100,13 +110,15 @@ pub struct SemLratChecker {
     spec {
         effects no_alloc, no_recursion
         requires proofLength <= 1_000_000 && start <= proofLength && trailLength.count >= 1 && outInfo.count >= 2
-        ensures  result >= start && result <= proofLength
+        ensures result >= start && result <= proofLength
     } {
         var pi: usize = start
         var litCount: u32 = 0
         var trivial: u32 = 0
         for _l in 0..4096 invariant pi >= start && pi <= proofLength {
-            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 { break }
+            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
+                break
+            }
             let nl: u32 = proof[pi] ^ 1
             if RupChecker.literalValue(assign, nl) == 2 {
                 trivial = 1
@@ -132,11 +144,15 @@ pub struct SemLratChecker {
     spec {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && trailLength.count >= 1
-        ensures  result <= 2
+        ensures result <= 2
     } {
-        if cid >= clauseOffsets.count { return 0 }
+        if cid >= clauseOffsets.count {
+            return 0
+        }
         let off: u32 = clauseOffsets[cid]
-        if off == 0xFFFF_FFFF || (off as usize) >= cnf.count { return 0 }
+        if off == 0xFFFF_FFFF || (off as usize) >= cnf.count {
+            return 0
+        }
         SemLratChecker.checkHintClause(cnf, offset: off as usize, inout assign, inout trail, inout trailLength)
     }
 
@@ -155,19 +171,23 @@ pub struct SemLratChecker {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && proofLength <= 1_000_000 && hintStart <= proofLength
         requires trailLength.count >= 1 && outConflict.count >= 1
-        ensures  result >= hintStart && result <= proofLength
+        ensures result >= hintStart && result <= proofLength
     } {
         var pi: usize = hintStart
         var conflict: u32 = 0
         for _h in 0..4096 invariant pi >= hintStart && pi <= proofLength {
-            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 { break }
+            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
+                break
+            }
             let cid: usize = proof[pi] as usize
             pi = pi + 1
             if conflict == 0 {
                 let r: u32 = SemLratChecker.evalHintByCid(
                     cnf, clauseOffsets, cid: cid, inout assign, inout trail, inout trailLength
                 )
-                if r == 1 { conflict = 1 }
+                if r == 1 {
+                    conflict = 1
+                }
                 else if r == 0 {
                     outConflict[0] = 0
                     return pi
@@ -190,7 +210,7 @@ pub struct SemLratChecker {
     spec {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && cnfCursor <= 1_000_000 && litStart <= litEnd
-        ensures  result <= 1_000_000
+        ensures result <= 1_000_000
     } {
         var cur: usize = cnfCursor
         if newCid < clauseOffsets.count && cur < cnf.count {
@@ -223,7 +243,9 @@ pub struct SemLratChecker {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && origCnfLength <= 1_000_000 && proofLength <= 1_000_000
     } {
-        if numVariables >= 512 { return false }
+        if numVariables >= 512 {
+            return false
+        }
         var assign: Span<u8> = Span<u8>(stack: 512)
         var trail: Span<u32> = Span<u32>(stack: 512)
         var trailLength: Span<u32> = Span<u32>(stack: 2)
@@ -234,7 +256,9 @@ pub struct SemLratChecker {
         var pi: usize = 0
 
         for _step in 0..proofLength invariant pi <= proofLength && cnfCur <= 1_000_000 {
-            if pi >= proofLength || pi >= proof.count { break }
+            if pi >= proofLength || pi >= proof.count {
+                break
+            }
             let newCid: usize = proof[pi] as usize
             pi = pi + 1
             let litStart: usize = pi
@@ -248,8 +272,12 @@ pub struct SemLratChecker {
                 inout assign, inout trail, inout trailLength, inout conflictOut
             )
             SemLratChecker.unwindAssign(inout assign, trail, inout trailLength, to: mark)
-            if litInfo[1] == 0 && conflictOut[0] == 0 { return false }
-            if litInfo[0] == 0 { return true }
+            if litInfo[1] == 0 && conflictOut[0] == 0 {
+                return false
+            }
+            if litInfo[0] == 0 {
+                return true
+            }
             cnfCur = SemLratChecker.appendDerivedClause(
                 inout cnf, inout clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
             )

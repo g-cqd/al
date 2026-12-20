@@ -25,10 +25,16 @@ pub struct ProtoIndex: Sendable {
             let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
             return n == 0 ? limit + 1 : position + n
         }
-        if wireType == WireType.fixed64 { return position + 8 <= limit ? position + 8 : limit + 1 }
-        if wireType == WireType.fixed32 { return position + 4 <= limit ? position + 4 : limit + 1 }
+        if wireType == WireType.fixed64 {
+            return position + 8 <= limit ? position + 8 : limit + 1
+        }
+        if wireType == WireType.fixed32 {
+            return position + 4 <= limit ? position + 4 : limit + 1
+        }
         let span: u64 = ProtoWire.payloadSpan(buf, at: position, end: limit)
-        if (span >> 32) > (position as u64) { return (span & 0xFFFF_FFFF) as usize }
+        if (span >> 32) > (position as u64) {
+            return (span & 0xFFFF_FFFF) as usize
+        }
         limit + 1
     }
 
@@ -40,7 +46,9 @@ pub struct ProtoIndex: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && stack.count >= maxDepth && maxDepth <= 1_000_000 && depth <= maxDepth
     } {
-        if depth >= maxDepth { return ((WireStatus.depthExceeded as u64) << 32) | (start as u64) }
+        if depth >= maxDepth {
+            return ((WireStatus.depthExceeded as u64) << 32) | (start as u64)
+        }
         let room: usize = maxDepth - depth
         var open: usize = 1
         stack[0] = opened
@@ -49,24 +57,36 @@ pub struct ProtoIndex: Sendable {
             let tagOffset: usize = position
             let packed: u64 = ProtoWire.readTagPacked(buf, at: position, end: limit)
             let tagStatus: u32 = (packed >> 48) as u32
-            if tagStatus != WireStatus.ok { return ((tagStatus as u64) << 32) | (tagOffset as u64) }
+            if tagStatus != WireStatus.ok {
+                return ((tagStatus as u64) << 32) | (tagOffset as u64)
+            }
             let tagNumber: u32 = (packed & 0xFFFF_FFFF) as u32
             let tagWire: u8 = ((packed >> 32) & 0xFF) as u8
             position = position + (((packed >> 40) & 0xFF) as usize)
             if tagWire == WireType.startGroup {
-                if open >= room { return ((WireStatus.depthExceeded as u64) << 32) | (tagOffset as u64) }
+                if open >= room {
+                    return ((WireStatus.depthExceeded as u64) << 32) | (tagOffset as u64)
+                }
                 stack[open] = tagNumber
                 open = open + 1
             } else if tagWire == WireType.endGroup {
-                if stack[open - 1] != tagNumber { return ((WireStatus.endGroupMismatch as u64) << 32) | (tagOffset as u64) }
+                if stack[open - 1] != tagNumber {
+                    return ((WireStatus.endGroupMismatch as u64) << 32) | (tagOffset as u64)
+                }
                 open = open - 1
-                if open == 0 { return ((WireStatus.ok as u64) << 32) | (tagOffset as u64) }
+                if open == 0 {
+                    return ((WireStatus.ok as u64) << 32) | (tagOffset as u64)
+                }
             } else {
                 let next: usize = ProtoIndex.skipBody(buf, wireType: tagWire, at: position, end: limit)
-                if next > limit { return ((WireStatus.truncated as u64) << 32) | (tagOffset as u64) }
+                if next > limit {
+                    return ((WireStatus.truncated as u64) << 32) | (tagOffset as u64)
+                }
                 position = next
             }
-            if position >= limit { return ((WireStatus.truncated as u64) << 32) | (position as u64) }
+            if position >= limit {
+                return ((WireStatus.truncated as u64) << 32) | (position as u64)
+            }
         }
         ((WireStatus.truncated as u64) << 32) | (position as u64)
     }
@@ -74,6 +94,7 @@ pub struct ProtoIndex: Sendable {
     /// Indexes `buf[start..end)` as one message into `entries` (4 words per field, in wire order, repeated fields repeated).
     /// Returns `(status << 32) | entryCount`. Refuses malformed varints/tags, unterminated or mismatched groups, groups nested deeper than
     /// `maxDepth`, a stray end-group tag, and input with more fields than `entries.count / 4`.
+    // style:disable:next lint function_body_length -- multiline formatted
     pub static fun index(_ buf: Span<u8>, start: usize, end limit: usize, entries: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize) -> u64
     spec {
         effects no_alloc, no_recursion
@@ -84,57 +105,81 @@ pub struct ProtoIndex: Sendable {
         var count: usize = 0
         var base: usize = 0
         for k in 0..(limit - start) + 1 invariant position >= start && position <= limit && base <= entries.count && count <= k {
-            if position >= limit { return ((WireStatus.ok as u64) << 32) | (count as u64) }
+            if position >= limit {
+                return ((WireStatus.ok as u64) << 32) | (count as u64)
+            }
             let tagOffset: usize = position
             let packed: u64 = ProtoWire.readTagPacked(buf, at: position, end: limit)
             let tagStatus: u32 = (packed >> 48) as u32
-            if tagStatus != WireStatus.ok { return ((tagStatus as u64) << 32) | (count as u64) }
+            if tagStatus != WireStatus.ok {
+                return ((tagStatus as u64) << 32) | (count as u64)
+            }
             let tagNumber: u32 = (packed & 0xFFFF_FFFF) as u32
             let tagWire: u8 = ((packed >> 32) & 0xFF) as u8
             position = position + (((packed >> 40) & 0xFF) as usize)
             var value: u64 = 0
             var payloadFrom: u64 = 0
             var payloadTo: u64 = 0
-            if tagWire == WireType.endGroup { return ((WireStatus.unexpectedEndGroup as u64) << 32) | (count as u64) }
+            if tagWire == WireType.endGroup {
+                return ((WireStatus.unexpectedEndGroup as u64) << 32) | (count as u64)
+            }
             if tagWire == WireType.startGroup {
                 let extent: u64 = ProtoIndex.groupExtent(buf, opened: tagNumber, start: position, end: limit, depth: 0, maxDepth: maxDepth, inout stack)
                 let status: u32 = (extent >> 32) as u32
-                if status != WireStatus.ok { return ((status as u64) << 32) | (count as u64) }
+                if status != WireStatus.ok {
+                    return ((status as u64) << 32) | (count as u64)
+                }
                 let endTag: usize = (extent & 0xFFFF_FFFF) as usize
-                if endTag < position || endTag > limit { return ((WireStatus.truncated as u64) << 32) | (count as u64) }
+                if endTag < position || endTag > limit {
+                    return ((WireStatus.truncated as u64) << 32) | (count as u64)
+                }
                 payloadFrom = position as u64
                 payloadTo = endTag as u64
                 let closing: u64 = ProtoWire.readTagPacked(buf, at: endTag, end: limit)
-                if (closing >> 48) != 0 { return ((WireStatus.truncated as u64) << 32) | (count as u64) }
+                if (closing >> 48) != 0 {
+                    return ((WireStatus.truncated as u64) << 32) | (count as u64)
+                }
                 position = endTag + (((closing >> 40) & 0xFF) as usize)
             } else if tagWire == WireType.varint {
                 let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
-                if n == 0 { return ((ProtoWire.readVarint(buf, at: position, end: limit).status as u64) << 32) | (count as u64) }
+                if n == 0 {
+                    return ((ProtoWire.readVarint(buf, at: position, end: limit).status as u64) << 32) | (count as u64)
+                }
                 value = ProtoWire.varintValue(buf, at: position, length: n)
                 position = position + n
             } else if tagWire == WireType.fixed64 {
-                if position + 8 > limit { return ((WireStatus.truncated as u64) << 32) | (count as u64) }
+                if position + 8 > limit {
+                    return ((WireStatus.truncated as u64) << 32) | (count as u64)
+                }
                 value = Endian.loadLE64(buf, at: position)
                 position = position + 8
             } else if tagWire == WireType.fixed32 {
-                if position + 4 > limit { return ((WireStatus.truncated as u64) << 32) | (count as u64) }
+                if position + 4 > limit {
+                    return ((WireStatus.truncated as u64) << 32) | (count as u64)
+                }
                 value = Endian.loadLE32(buf, at: position) as u64
                 position = position + 4
             } else {
                 let span: u64 = ProtoWire.payloadSpan(buf, at: position, end: limit)
-                if (span >> 32) <= (position as u64) { return ((WireStatus.lengthOutOfBounds as u64) << 32) | (count as u64) }
+                if (span >> 32) <= (position as u64) {
+                    return ((WireStatus.lengthOutOfBounds as u64) << 32) | (count as u64)
+                }
                 payloadFrom = span >> 32
                 payloadTo = span & 0xFFFF_FFFF
                 position = (span & 0xFFFF_FFFF) as usize
             }
-            if base + 4 > entries.count { return ((WireStatus.indexFull as u64) << 32) | (count as u64) }
+            if base + 4 > entries.count {
+                return ((WireStatus.indexFull as u64) << 32) | (count as u64)
+            }
             entries[base] = (tagNumber as u64) | ((tagWire as u64) << 32)
             entries[base + 1] = value
             entries[base + 2] = payloadFrom
             entries[base + 3] = payloadTo
             count = count + 1
             base = base + 4
-            if tagOffset >= position { return ((WireStatus.truncated as u64) << 32) | (count as u64) }
+            if tagOffset >= position {
+                return ((WireStatus.truncated as u64) << 32) | (count as u64)
+            }
         }
         ((WireStatus.ok as u64) << 32) | (count as u64)
     }
@@ -143,7 +188,7 @@ pub struct ProtoIndex: Sendable {
 test "ProtoIndex indexes every wire type, repeated fields and a group, in wire order" {
     // 1: varint 150 | 2: "testing" | 3: fixed32 | 4: fixed64 | 5: group{1: varint 1} | 1: varint 1 (repeated)
     let msg: Span<u8> = [0x08, 0x96, 0x01, 0x12, 0x07, 0x74, 0x65, 0x73, 0x74, 0x69, 0x6E, 0x67, 0x1D, 0x01, 0x02, 0x03, 0x04,
-                         0x21, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x2B, 0x08, 0x01, 0x2C, 0x08, 0x01]
+        0x21, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x2B, 0x08, 0x01, 0x2C, 0x08, 0x01]
     var entries = Span<u64>(capacity: 64)
     var stack = Span<u32>(capacity: 8)
     let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, inout entries, inout stack, maxDepth: 4)

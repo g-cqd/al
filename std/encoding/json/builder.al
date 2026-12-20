@@ -15,8 +15,12 @@ pub struct JSONBuilder: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count || literal.count > out.count - cursor { return out.count + 1 }
-        for i in 0..literal.count { out[cursor + i] = literal[i] }
+        if cursor > out.count || literal.count > out.count - cursor {
+            return out.count + 1
+        }
+        for i in 0..literal.count {
+            out[cursor + i] = literal[i]
+        }
         cursor + literal.count
     }
 
@@ -27,7 +31,9 @@ pub struct JSONBuilder: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor >= out.count { return out.count + 1 }
+        if cursor >= out.count {
+            return out.count + 1
+        }
         out[cursor] = value
         cursor + 1
     }
@@ -40,9 +46,13 @@ pub struct JSONBuilder: Sendable {
         ensures result <= out.count + 1
     } {
         var o: usize = JSONBuilder.byte(inout out, at: cursor, 34)
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         o = JSONString.appendEscaped(inout out, at: o, src, length: n)
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         JSONBuilder.byte(inout out, at: o, 34)
     }
 
@@ -65,7 +75,9 @@ pub struct JSONBuilder: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count { return out.count + 1 }
+        if cursor > out.count {
+            return out.count + 1
+        }
         let next: usize = Bytes.putDecimal(inout out, at: cursor, value)
         next == cursor ? (out.count + 1) : next
     }
@@ -77,9 +89,13 @@ pub struct JSONBuilder: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if value >= 0 { return JSONBuilder.uint64(inout out, at: cursor, value as u64) }
+        if value >= 0 {
+            return JSONBuilder.uint64(inout out, at: cursor, value as u64)
+        }
         var o: usize = JSONBuilder.byte(inout out, at: cursor, 45)
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         let mag: u64 = value == (-9_223_372_036_854_775_807 - 1) ? 9_223_372_036_854_775_808 : ((0 - value) as u64)
         JSONBuilder.uint64(inout out, at: o, mag)
     }
@@ -91,7 +107,9 @@ pub struct JSONBuilder: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if value { return JSONBuilder.raw(inout out, at: cursor, "true") }
+        if value {
+            return JSONBuilder.raw(inout out, at: cursor, "true")
+        }
         JSONBuilder.raw(inout out, at: cursor, "false")
     }
 
@@ -113,8 +131,12 @@ pub struct JSONBuilder: Sendable {
         ensures result <= out.count + 1
     } {
         let spaces: usize = depth * 2
-        if cursor > out.count || spaces > out.count - cursor { return out.count + 1 }
-        for i in 0..spaces { out[cursor + i] = 32 }
+        if cursor > out.count || spaces > out.count - cursor {
+            return out.count + 1
+        }
+        for i in 0..spaces {
+            out[cursor + i] = 32
+        }
         cursor + spaces
     }
 
@@ -126,12 +148,20 @@ pub struct JSONBuilder: Sendable {
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
         var s: usize = start
-        for s < limit && (buf[s] == 10 || buf[s] == 13) invariant s >= start && s <= limit limit limit - s + 1 { s = s + 1 }
-        if s >= limit { return 0 }
+        for s < limit && (buf[s] == 10 || buf[s] == 13) invariant s >= start && s <= limit limit limit - s + 1 {
+            s = s + 1
+        }
+        if s >= limit {
+            return 0
+        }
         var e: usize = s
-        for e < limit && buf[e] != 10 invariant e >= s && e <= limit limit limit - e + 1 { e = e + 1 }
+        for e < limit && buf[e] != 10 invariant e >= s && e <= limit limit limit - e + 1 {
+            e = e + 1
+        }
         var trimmed: usize = e
-        if trimmed > s && buf[trimmed - 1] == 13 { trimmed = trimmed - 1 }
+        if trimmed > s && buf[trimmed - 1] == 13 {
+            trimmed = trimmed - 1
+        }
         ((s as u64) << 32) | (trimmed as u64)
     }
 }

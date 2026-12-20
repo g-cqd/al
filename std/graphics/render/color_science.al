@@ -46,12 +46,20 @@ pub struct ColorMix: Sendable {
     private static fun adjustArc(h1: inout f32, h2: inout f32, longer: bool) {
         let diff: f32 = h2 - h1
         if !longer {
-            if diff > 180.0 { h1 = h1 + 360.0 }
-            else if diff < -180.0 { h2 = h2 + 360.0 }
+            if diff > 180.0 {
+                h1 = h1 + 360.0
+            }
+            else if diff < -180.0 {
+                h2 = h2 + 360.0
+            }
             return
         }
-        if diff > 0.0 && diff < 180.0 { h1 = h1 + 360.0 }
-        else if diff > -180.0 && diff <= 0.0 { h2 = h2 + 360.0 }
+        if diff > 0.0 && diff < 180.0 {
+            h1 = h1 + 360.0
+        }
+        else if diff > -180.0 && diff <= 0.0 {
+            h2 = h2 + 360.0
+        }
     }
 
     private static fun adjustHue(h1: inout f32, h2: inout f32, method: u32) {
@@ -67,9 +75,15 @@ pub struct ColorMix: Sendable {
     private static fun interpolateHue(c1: OKLCH, c2: OKLCH, t: f32, method: u32) -> f32 {
         let a1: bool = c1.c < 0.000_01
         let a2: bool = c2.c < 0.000_01
-        if a1 && a2 { return 0.0 }
-        if a1 { return c2.h }
-        if a2 { return c1.h }
+        if a1 && a2 {
+            return 0.0
+        }
+        if a1 {
+            return c2.h
+        }
+        if a2 {
+            return c1.h
+        }
         var h1: f32 = c1.h
         var h2: f32 = c2.h
         ColorMix.adjustHue(inout h1, inout h2, method: method)
@@ -118,7 +132,9 @@ pub struct ColorMix: Sendable {
         let p1: f32 = FloatMath.clamp(FloatMath.sanitize(firstPercent, fallback: 50.0), lower: 0.0, upper: 100.0)
         let p2: f32 = FloatMath.clamp(FloatMath.sanitize(secondPercent, fallback: 50.0), lower: 0.0, upper: 100.0)
         let sum: f32 = p1 + p2
-        if sum <= 0.000_01 { return ColorRGB.rgb(0.0, 0.0, 0.0, a: 0.0) }
+        if sum <= 0.000_01 {
+            return ColorRGB.rgb(0.0, 0.0, 0.0, a: 0.0)
+        }
         let w1: f32 = p1 / sum
         let w2: f32 = p2 / sum
         let alphaMult: f32 = sum < 100.0 ? (sum / 100.0) : 1.0
@@ -126,7 +142,9 @@ pub struct ColorMix: Sendable {
         let wa2: f32 = second.a * w2
         let interpA: f32 = wa1 + wa2
         let finalA: f32 = FloatMath.clamp(interpA * alphaMult, lower: 0.0, upper: 1.0)
-        if interpA <= 0.000_001 { return ColorRGB.rgb(0.0, 0.0, 0.0, a: 0.0) }
+        if interpA <= 0.000_001 {
+            return ColorRGB.rgb(0.0, 0.0, 0.0, a: 0.0)
+        }
         let invA: f32 = 1.0 / interpA
         if space == ColorSpace.srgb {
             return ColorRGB.rgb(
@@ -196,7 +214,9 @@ pub struct ColorContrast: Sendable {
     pub static fun apca(text: ColorRGB, background: ColorRGB) -> f32 {
         let txtY: f32 = ColorContrast.apcaLuminance(text)
         let bgY: f32 = ColorContrast.apcaLuminance(background)
-        if FloatMath.abs(bgY - txtY) < 0.0005 { return 0.0 }
+        if FloatMath.abs(bgY - txtY) < 0.0005 {
+            return 0.0
+        }
         if bgY > txtY {
             let sapc: f32 = (FloatMath.pow(bgY, 0.56) - FloatMath.pow(txtY, 0.57)) * 1.14
             return sapc < 0.1 ? (0.0 as f32) : ((sapc - 0.027) * 100.0)

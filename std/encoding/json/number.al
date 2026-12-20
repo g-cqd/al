@@ -18,7 +18,9 @@ pub struct JSONNumber: Sendable {
         }
         var mag: i64 = 0
         for p < limit && buf[p] >= 48 && buf[p] <= 57 invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
-            if mag < 100_000 { mag = mag * 10 + ((buf[p] - 48) as i64) }
+            if mag < 100_000 {
+                mag = mag * 10 + ((buf[p] - 48) as i64)
+            }
             p = p + 1
         }
         neg ? (0 - mag) : mag
@@ -39,8 +41,12 @@ pub struct JSONNumber: Sendable {
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
             } else {
-                if e < 1_000_000_000 { e = e + 1 }
-                if d != 0 { trunc = 1 }
+                if e < 1_000_000_000 {
+                    e = e + 1
+                }
+                if d != 0 {
+                    trunc = 1
+                }
             }
             p = p + 1
         }
@@ -64,7 +70,9 @@ pub struct JSONNumber: Sendable {
             let d: i64 = (buf[p] - 48) as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
-                if e > -1_000_000_000 { e = e - 1 }
+                if e > -1_000_000_000 {
+                    e = e - 1
+                }
             } else if d != 0 {
                 trunc = 1
             }
@@ -91,9 +99,13 @@ pub struct JSONNumber: Sendable {
         var m: i64 = mantissa
         var e: i64 = exp
         for _ in 0..20 {
-            if m % 10 != 0 { break }
+            if m % 10 != 0 {
+                break
+            }
             m = m / 10
-            if e < 1_000_000_000 { e = e + 1 }
+            if e < 1_000_000_000 {
+                e = e + 1
+            }
         }
         out[0] = neg
         out[1] = m
@@ -106,7 +118,9 @@ pub struct JSONNumber: Sendable {
         effects no_alloc, no_recursion
         requires parsed >= -1_000_000 && parsed <= 1_000_000
     } {
-        if base > -1_000_000_000 && base < 1_000_000_000 { return base + parsed }
+        if base > -1_000_000_000 && base < 1_000_000_000 {
+            return base + parsed
+        }
         base
     }
 
@@ -117,7 +131,9 @@ pub struct JSONNumber: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && out.count >= 4
     } {
-        if start >= limit { return false }
+        if start >= limit {
+            return false
+        }
         let neg: i64 = buf[start] == 45 ? 1 : 0
         var state = Span<i64>(capacity: 3)
         state[0] = 0
@@ -144,8 +160,12 @@ pub struct JSONNumber: Sendable {
     } {
         var a = Span<i64>(capacity: 4)
         var b = Span<i64>(capacity: 4)
-        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, inout a) { return false }
-        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, inout b) { return false }
+        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, inout a) {
+            return false
+        }
+        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, inout b) {
+            return false
+        }
         a[0] == b[0] && a[1] == b[1] && a[2] == b[2] && a[3] == 0 && b[3] == 0
     }
 
@@ -158,9 +178,13 @@ pub struct JSONNumber: Sendable {
         var t: i64 = m
         var d: i64 = 0
         for _ in 0..20 invariant d >= 0 && d <= 20 {
-            if t <= 0 { break }
+            if t <= 0 {
+                break
+            }
             t = t / 10
-            if d < 20 { d = d + 1 }
+            if d < 20 {
+                d = d + 1
+            }
         }
         d < 0 ? 0 : (d > 20 ? 20 : d)
     }
@@ -173,7 +197,9 @@ pub struct JSONNumber: Sendable {
         var v: i64 = value
         var d: i64 = current
         for _ in 0..20 invariant v >= 0 && d >= 0 && d <= 20 {
-            if d >= target || v >= 99_999_999_999_999_999 { break }
+            if d >= target || v >= 99_999_999_999_999_999 {
+                break
+            }
             v = v * 10
             d = d + 1
         }
@@ -186,8 +212,12 @@ pub struct JSONNumber: Sendable {
         requires d1 >= 0 && d1 <= 20 && d2 >= 0 && d2 <= 20
         ensures result >= -1 && result <= 1
     } {
-        if e1 <= -2_000_000_000 || e1 >= 2_000_000_000 { return 0 }
-        if e2 <= -2_000_000_000 || e2 >= 2_000_000_000 { return 0 }
+        if e1 <= -2_000_000_000 || e1 >= 2_000_000_000 {
+            return 0
+        }
+        if e2 <= -2_000_000_000 || e2 >= 2_000_000_000 {
+            return 0
+        }
         let o1: i64 = e1 + d1
         let o2: i64 = e2 + d2
         o1 < o2 ? -1 : (o1 > o2 ? 1 : 0)
@@ -199,13 +229,21 @@ pub struct JSONNumber: Sendable {
         requires m1 >= 0 && m2 >= 0
         ensures result >= -1 && result <= 1
     } {
-        if m1 == 0 && m2 == 0 { return 0 }
-        if m1 == 0 { return -1 }
-        if m2 == 0 { return 1 }
+        if m1 == 0 && m2 == 0 {
+            return 0
+        }
+        if m1 == 0 {
+            return -1
+        }
+        if m2 == 0 {
+            return 1
+        }
         let d1: i64 = JSONNumber.digitCount(m1)
         let d2: i64 = JSONNumber.digitCount(m2)
         let od: i32 = JSONNumber.orderDiff(e1, d1, e2, d2)
-        if od != 0 { return od }
+        if od != 0 {
+            return od
+        }
         let a: i64 = JSONNumber.scaleToDigits(m1, from: d1, to: d2)
         let b: i64 = JSONNumber.scaleToDigits(m2, from: d2, to: d1)
         a < b ? -1 : (a > b ? 1 : 0)
@@ -221,14 +259,24 @@ pub struct JSONNumber: Sendable {
     } {
         var a = Span<i64>(capacity: 4)
         var b = Span<i64>(capacity: 4)
-        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, inout a) { return 0 }
-        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, inout b) { return 0 }
-        if a[1] <= 0 && b[1] <= 0 { return 0 }
-        if a[0] != b[0] { return a[0] == 1 ? -1 : 1 }
+        if !JSONNumber.decompose(aBuf, start: aStart, end: aEnd, inout a) {
+            return 0
+        }
+        if !JSONNumber.decompose(bBuf, start: bStart, end: bEnd, inout b) {
+            return 0
+        }
+        if a[1] <= 0 && b[1] <= 0 {
+            return 0
+        }
+        if a[0] != b[0] {
+            return a[0] == 1 ? -1 : 1
+        }
         let m1: i64 = a[1] >= 0 ? a[1] : 0
         let m2: i64 = b[1] >= 0 ? b[1] : 0
         let cmp: i32 = JSONNumber.compareMagnitudes(m1, a[2], m2, b[2])
-        if a[0] == 1 { return cmp < 0 ? 1 : (cmp > 0 ? -1 : 0) }
+        if a[0] == 1 {
+            return cmp < 0 ? 1 : (cmp > 0 ? -1 : 0)
+        }
         cmp
     }
 }

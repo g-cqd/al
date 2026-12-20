@@ -2,15 +2,17 @@
 /// primary type `FontDraw`.
 mod al.std.graphics.font.font_draw
 
-use al.std.math.float_math
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
 use al.std.graphics.render.render
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.text.utf8_decoder
 
 /// 1:1 Retina pixel-snapped TrueType text & glyph renderer for `DisplayList` supporting dual `FontAtlas` slots.
 pub struct FontDraw: Sendable {
-    private static fun snap(_ v: f32, scale: f32) -> f32 { FloatMath.floor(v * scale + 0.5) / scale }
+    private static fun snap(_ v: f32, scale: f32) -> f32 {
+        FloatMath.floor(v * scale + 0.5) / scale
+    }
 
     private static fun pxSize(_ fontSize: f32, scale: f32) -> u32 {
         FloatMath.clamp(FloatMath.floor(fontSize * scale + 0.5), lower: 8.0, upper: 256.0) as u32
@@ -24,7 +26,9 @@ pub struct FontDraw: Sendable {
         let px: u32 = FontDraw.pxSize(fontSize, scale: scale)
         let invS: f32 = 1.0 / FloatMath.max(scale, 1.0)
         let g: BakedGlyph = atlas.glyph(codePoint: cp, pixelSize: px, fontSlot: fontSlot)
-        if g.pixelWidth == 0 || g.pixelHeight == 0 { return }
+        if g.pixelWidth == 0 || g.pixelHeight == 0 {
+            return
+        }
         let gw: f32 = (g.pixelWidth as f32) * invS
         let gh: f32 = (g.pixelHeight as f32) * invS
         let gx: f32 = FontDraw.snap(box.x + (box.width - gw) * 0.5, scale: scale)
@@ -51,12 +55,16 @@ pub struct FontDraw: Sendable {
         var penX: f32 = x
         for pos < lim limit 512 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
-            if sc.byteLength == 0 { break }
+            if sc.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 penX = penX + unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
             }
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
-            if (penX - x) + g.advance * invS > maxWidth { break }
+            if (penX - x) + g.advance * invS > maxWidth {
+                break
+            }
             if g.pixelWidth > 0 && g.pixelHeight > 0 {
                 let gx: f32 = FontDraw.snap(penX + g.bearingX * invS, scale: scale)
                 let gy: f32 = FontDraw.snap(base - g.bearingY * invS, scale: scale)
@@ -83,7 +91,9 @@ pub struct FontDraw: Sendable {
         var n: usize = 0
         for i in 0..256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             buf[i] = b
             n = i + 1
         }
@@ -92,7 +102,9 @@ pub struct FontDraw: Sendable {
 
     /// Formats a Unicode scalar value as `"U+XXXX"` (or `"U+XXXXX"`) into `out`; returns byte count.
     pub static fun formatCodePoint(_ cp: u32, out: inout Span<u8>) -> usize {
-        if out.count < 8 { return 0 }
+        if out.count < 8 {
+            return 0
+        }
         out[0] = 85
         out[1] = 43
         let digits: usize = cp > 0xFFFF ? 5 : 4
@@ -106,7 +118,9 @@ pub struct FontDraw: Sendable {
 
     /// Formats an unsigned integer `value` into decimal ASCII inside `out`; returns byte count.
     pub static fun formatU32(_ value: u32, out: inout Span<u8>) -> usize {
-        if out.count == 0 { return 0 }
+        if out.count == 0 {
+            return 0
+        }
         if value == 0 {
             out[0] = 48
             return 1
@@ -120,7 +134,9 @@ pub struct FontDraw: Sendable {
             n += 1
         }
         let lim: usize = n < out.count ? n : out.count
-        for i in 0..lim { out[i] = rev[n - 1 - i] }
+        for i in 0..lim {
+            out[i] = rev[n - 1 - i]
+        }
         lim
     }
 }

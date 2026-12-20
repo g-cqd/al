@@ -13,13 +13,19 @@ native fun close(_ fd: i32) -> i32
 pub fun main() -> i32 {
     let banner: Span<u8> = "SH21 pure-al native CLI: ZERO Swift, ZERO C, ZERO clang!\n"
     let wrote: i64 = write(1, banner.ptr, banner.count)
-    if wrote != (banner.count as i64) { return 1 }
+    if wrote != (banner.count as i64) {
+        return 1
+    }
 
     let fd: i32 = open("bootstrap/tests/sh21_pure_al_native_cli.al", 0, 0)
-    if fd < 0 { return 2 }
+    if fd < 0 {
+        return 2
+    }
     var buf: Span<u8> = Span<u8>(stack: 64)
     let n: i64 = read(fd, buf.ptr, buf.count)
     let _c: i32 = close(fd)
-    if n < 3 || buf[0] != 47 || buf[1] != 47 || buf[2] != 47 { return 3 }
+    if n < 3 || buf[0] != 47 || buf[1] != 47 || buf[2] != 47 {
+        return 3
+    }
     0
 }

@@ -31,7 +31,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires n >= 1 && n < 32
-        ensures  result == ((x >> n) | (x << (32 - n)))
+        ensures result == ((x >> n) | (x << (32 - n)))
     } {
         (x >> n) | (x << (32 - n))
     }
@@ -181,7 +181,9 @@ pub struct SHA256: CryptographicDigest, Sendable {
         requires h.count >= 8 && block.count >= 64 && k.count >= 64
     } {
         var w = Span<u32>(capacity: 64)
-        for i in 0..16 { w[i] = SHA256.loadBE32(block, at: i * 4) }
+        for i in 0..16 {
+            w[i] = SHA256.loadBE32(block, at: i * 4)
+        }
         for i in 16..64 {
             let w15: u32 = w[i - 15]
             let w2: u32 = w[i - 2]
@@ -233,16 +235,24 @@ pub struct SHA256: CryptographicDigest, Sendable {
         requires h.count >= 8 && k.count >= 64
     } {
         var blk = Span<u8>(capacity: 64)
-        for i in 0..64 { blk[i] = 0 }
+        for i in 0..64 {
+            blk[i] = 0
+        }
         let rem: usize = totalLength - startOffset
-        if rem >= 64 { return }
+        if rem >= 64 {
+            return
+        }
         for i in 0..rem {
-            if startOffset + i < msg.count { blk[i] = msg[startOffset + i] }
+            if startOffset + i < msg.count {
+                blk[i] = msg[startOffset + i]
+            }
         }
         blk[rem] = 0x80
         if rem >= 56 {
             SHA256.compressBlock(inout h, blk, k)
-            for i in 0..64 { blk[i] = 0 }
+            for i in 0..64 {
+                blk[i] = 0
+            }
         }
         let bitLength: u64 = (totalLength as u64) *% 8
         SHA256.storeBE32(inout blk, at: 56, ((bitLength >> 32) & 0xFFFFFFFF) as u32)
@@ -270,13 +280,17 @@ pub struct SHA256: CryptographicDigest, Sendable {
         var off: usize = 0
         for off + 64 <= totalLength limit totalLength - off invariant off <= totalLength {
             for i in 0..64 {
-                if off + i < msg.count { blk[i] = msg[off + i] }
+                if off + i < msg.count {
+                    blk[i] = msg[off + i]
+                }
             }
             SHA256.compressBlock(inout h, blk, k)
             off += 64
         }
         SHA256.padAndFinalize(msg, totalLength: totalLength, startOffset: off, inout h, k)
-        for i in 0..8 { SHA256.storeBE32(inout out, at: i * 4, h[i]) }
+        for i in 0..8 {
+            SHA256.storeBE32(inout out, at: i * 4, h[i])
+        }
         ConstantTime.wipe(inout blk)
         ConstantTime.wipe(inout h)
     }
@@ -439,7 +453,9 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         var msg = Span<u8>(capacity: 56)
         // "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
         let s: Str = "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq"
-        for i in 0..56 { msg[i] = unsafe { UnsafeRawBuffer.stringByte(s, at: i) } }
+        for i in 0..56 {
+            msg[i] = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
+        }
         var digest = Span<u8>(capacity: 32)
         SHA256.hash(msg, len: 56, inout digest)
         digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61

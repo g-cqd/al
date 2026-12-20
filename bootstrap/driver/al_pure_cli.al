@@ -5,13 +5,13 @@
 mod bootstrap.driver.al_pure_cli
 
 use bootstrap.checker.check
-use bootstrap.lint.linter
-use bootstrap.semir.pipeline
 use bootstrap.driver.al1_driver
 use bootstrap.driver.al_pure_fs
 use bootstrap.driver.al_pure_lint_dir
 use bootstrap.driver.al_pure_llvm
 use bootstrap.driver.al_pure_par
+use bootstrap.lint.linter
+use bootstrap.semir.pipeline
 
 /// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct PureCli {
@@ -254,9 +254,15 @@ pub struct PureCli {
             let aC: usize = fileMeta[mBase +% 3] as usize
             let eO: usize = fileMeta[mBase +% 4] as usize
             let eC: usize = fileMeta[mBase +% 5] as usize
-            if rep.count >= 8 { rep[7] = idx as u32 }
-            if isVerify { let _v: u32 = al1_verify_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout rep) }
-            else { let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout rep) }
+            if rep.count >= 8 {
+                rep[7] = idx as u32
+            }
+            if isVerify {
+                let _v: u32 = al1_verify_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout rep)
+            }
+            else {
+                let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout rep)
+            }
         }
         PureFS.printStr(isVerify ? "al-pure-verify: " : "al-pure-check: ")
         PureFS.printU32(fileCount as u32)
@@ -281,7 +287,9 @@ pub struct PureCli {
     }
 
     private static fun printBuildBanner(modeCode: u32, fileCount: usize, _ outPath: Str, optLevel: u32, _ cacheStats: Span<u32>, t0: u64) {
-        if modeCode != 6 && modeCode != 7 { return }
+        if modeCode != 6 && modeCode != 7 {
+            return
+        }
         PureFS.printStr(modeCode == 6 ? "al-pure-build-obj (ZERO Swift/C/text/clang): " : "al-pure-build (ZERO Swift/C/text/clang, parallel LLVMBuild* + ld_prime): ")
         PureFS.printU32(fileCount as u32)
         PureFS.printStr(" files -> ")
@@ -350,7 +358,9 @@ pub struct PureCli {
         } else {
             rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
-        if rc == 0 { PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0) }
+        if rc == 0 {
+            PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0)
+        }
         binPool.deallocate()
         rc
     }
@@ -363,7 +373,9 @@ pub struct PureCli {
         var bcur: Span<u32> = Span<u32>(stack: 32)
         let symCnt: u32 = fileMeta[4103]
         var totalBytes: u64 = 0
-        for idx in 0..fileCount { totalBytes = totalBytes +% (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64) }
+        for idx in 0..fileCount {
+            totalBytes = totalBytes +% (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64)
+        }
         let t0: u64 = PureFS.nowNs()
         var wordsSink: u64 = 0
         for _iter in 0..100 {
@@ -404,7 +416,9 @@ pub struct PureCli {
         ownerTok: u32, fnNode: u32, start: u32, len: u32, fnMap: inout Span<u64>
     ) {
         let mOff: usize = AstArena.nodeA(ast, fnNode) as usize
-        if mOff +% 1 >= ext.count { return }
+        if mOff +% 1 >= ext.count {
+            return
+        }
         let pOff: usize = ext[mOff] as usize
         let pCnt: u32 = ext[mOff +% 1]
         let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok)
@@ -458,12 +472,12 @@ pub struct PureCli {
         }
         let len: u32 = fnCur[0] -% start
         let rawH: u64 = ovTag != 0
-            ? SemaTable.overloadQualHash(
-                src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok),
-                nameToken: fnTok, pCount: pCnt as u32,
-                allLblHash: SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: pCnt)
-            )
-            : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
+        ? SemaTable.overloadQualHash(
+            src, toks, ownerPrefix: SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok),
+            nameToken: fnTok, pCount: pCnt as u32,
+            allLblHash: SemaTable.paramLabelsHash16(src, toks, ast, ext, pOffset: pOff, pCount: pCnt)
+        )
+        : SemaTable.qualHash(src, toks, ownerToken: ownerTok, nameToken: fnTok)
         let key: u64 = (rawH & 0xFFFF_FFFF_FFFF) | 0x0001_0000_0000_0000
         PureCli.putFnMapEntry(key: key, start: start, len: len, inout fnMap)
         if ovTag != 0 {
@@ -481,7 +495,9 @@ pub struct PureCli {
         let dOff: usize = AstArena.nodeA(ast, modRoot) as usize
         let dCnt: usize = AstArena.nodeB(ast, modRoot) as usize
         for di in 0..dCnt {
-            if dOff +% di >= ext.count { break }
+            if dOff +% di >= ext.count {
+                break
+            }
             let d: u32 = ext[dOff +% di]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
@@ -572,7 +588,9 @@ pub struct PureCli {
         if !isC11 {
             PureCli.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, inout fnMap, inout fnBuf, inout bcur)
         }
-        if isC11 { al_emit_c11_prelude(inout pout, inout pcur) }
+        if isC11 {
+            al_emit_c11_prelude(inout pout, inout pcur)
+        }
         for idx in 0..fileCount {
             let fi: usize = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -584,7 +602,9 @@ pub struct PureCli {
             let aC: usize = fileMeta[mBase +% 3] as usize
             let eO: usize = fileMeta[mBase +% 4] as usize
             let eC: usize = fileMeta[mBase +% 5] as usize
-            if isC11 { al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], inout pout, inout pcur, inout bout, inout bcur) }
+            if isC11 {
+                al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], inout pout, inout pcur, inout bout, inout bcur)
+            }
             else {
                 bcur[11] = idx as u32
                 let _em: usize = al1_emit_llvm(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], inout bout, inout bcur)
@@ -619,13 +639,27 @@ pub struct PureCli {
         fileMeta[4104] = optFlags
         var rc: i32 = 3
         if ok {
-            if modeCode == 10 { rc = PureCli.runLint(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta) }
-            else if modeCode == 2 || modeCode == 3 { rc = PureCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) }
-            else if PureCli.isCodegenMode(modeCode) && PureCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) != 0 { rc = 4 }
-            else if modeCode == 4 || modeCode == 5 { rc = PureCli.runEmitText(t0: t0, isC11: modeCode == 5, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
-            else if modeCode == 11 { rc = PureCli.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms) }
-            else if modeCode == 12 || modeCode == 13 { rc = PureCli.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta) }
-            else { rc = PureCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta) }
+            if modeCode == 10 {
+                rc = PureCli.runLint(t0: t0, optFlags: optFlags, fileCount: fileCount, order, pathPool, pathOffs, srcPool, srcMeta, tokPool, fileMeta)
+            }
+            else if modeCode == 2 || modeCode == 3 {
+                rc = PureCli.runCheckOrVerify(t0: t0, isVerify: modeCode == 3, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0])
+            }
+            else if PureCli.isCodegenMode(modeCode) && PureCli.checkErrorCount(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, symCnt: symSt[0]) != 0 {
+                rc = 4
+            }
+            else if modeCode == 4 || modeCode == 5 {
+                rc = PureCli.runEmitText(t0: t0, isC11: modeCode == 5, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
+            }
+            else if modeCode == 11 {
+                rc = PureCli.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
+            }
+            else if modeCode == 12 || modeCode == 13 {
+                rc = PureCli.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+            }
+            else {
+                rc = PureCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
+            }
         }
         tokPool.deallocate()
         astPool.deallocate()
@@ -636,40 +670,84 @@ pub struct PureCli {
     }
 
     private static fun parseExecMode(_ modeStr: Str) -> u32 {
-        if PureFS.strEquals(modeStr, "build-obj") { return 6 }
-        if PureFS.strEquals(modeStr, "build") { return 7 }
-        if PureFS.strEquals(modeStr, "test") || PureFS.strEquals(modeStr, "jit") { return 8 }
-        if PureFS.strEquals(modeStr, "run") { return 9 }
-        if PureFS.strEquals(modeStr, "lint") { return 10 }
-        if PureFS.strEquals(modeStr, "bench") { return 11 }
-        if PureFS.strEquals(modeStr, "audit") { return 12 }
+        if PureFS.strEquals(modeStr, "build-obj") {
+            return 6
+        }
+        if PureFS.strEquals(modeStr, "build") {
+            return 7
+        }
+        if PureFS.strEquals(modeStr, "test") || PureFS.strEquals(modeStr, "jit") {
+            return 8
+        }
+        if PureFS.strEquals(modeStr, "run") {
+            return 9
+        }
+        if PureFS.strEquals(modeStr, "lint") {
+            return 10
+        }
+        if PureFS.strEquals(modeStr, "bench") {
+            return 11
+        }
+        if PureFS.strEquals(modeStr, "audit") {
+            return 12
+        }
         PureFS.strEquals(modeStr, "doc") ? 13 : 0
     }
     private static fun parseMode(_ modeStr: Str) -> u32 {
-        if PureFS.strEquals(modeStr, "resolve") { return 1 }
-        if PureFS.strEquals(modeStr, "check") { return 2 }
-        if PureFS.strEquals(modeStr, "verify") { return 3 }
-        if PureFS.strEquals(modeStr, "emit-llvm") { return 4 }
-        if PureFS.strEquals(modeStr, "emit-c") { return 5 }
+        if PureFS.strEquals(modeStr, "resolve") {
+            return 1
+        }
+        if PureFS.strEquals(modeStr, "check") {
+            return 2
+        }
+        if PureFS.strEquals(modeStr, "verify") {
+            return 3
+        }
+        if PureFS.strEquals(modeStr, "emit-llvm") {
+            return 4
+        }
+        if PureFS.strEquals(modeStr, "emit-c") {
+            return 5
+        }
         PureCli.parseExecMode(modeStr)
     }
     private static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "-O0") { return (curFlags & 248) | 0 }
-        if PureFS.strEquals(arg, "-O1") { return (curFlags & 248) | 1 }
-        if PureFS.strEquals(arg, "-O2") { return (curFlags & 248) | 2 }
-        if PureFS.strEquals(arg, "-O3") { return (curFlags & 248) | 3 }
-        if PureFS.strEquals(arg, "--single-thread") { return curFlags | 8 }
-        if PureFS.strEquals(arg, "--allow-legacy-naming") { return curFlags | 16 }
-        if PureFS.strEquals(arg, "--certify-rup") { return curFlags | 128 }
+        if PureFS.strEquals(arg, "-O0") {
+            return (curFlags & 248) | 0
+        }
+        if PureFS.strEquals(arg, "-O1") {
+            return (curFlags & 248) | 1
+        }
+        if PureFS.strEquals(arg, "-O2") {
+            return (curFlags & 248) | 2
+        }
+        if PureFS.strEquals(arg, "-O3") {
+            return (curFlags & 248) | 3
+        }
+        if PureFS.strEquals(arg, "--single-thread") {
+            return curFlags | 8
+        }
+        if PureFS.strEquals(arg, "--allow-legacy-naming") {
+            return curFlags | 16
+        }
+        if PureFS.strEquals(arg, "--certify-rup") {
+            return curFlags | 128
+        }
         curFlags
     }
     private static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 31
-        if PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64") { return base | 32 }
-        if PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm") { return base | 64 }
+        if PureFS.strEquals(val, "x86_64") || PureFS.strEquals(val, "x64") {
+            return base | 32
+        }
+        if PureFS.strEquals(val, "wasm32") || PureFS.strEquals(val, "wasm") {
+            return base | 64
+        }
         base
     }
-    private static fun kindForMode(_ modeCode: u32) -> u32 { modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3)) }
+    private static fun kindForMode(_ modeCode: u32) -> u32 {
+        modeCode == 6 ? 0 : (modeCode == 7 ? 1 : (modeCode == 8 ? 2 : 3))
+    }
 
     private static fun isAutoDefault(_ modeCode: u32) -> u64 {
         modeCode == 1 || modeCode == 2 || modeCode == 3 ? 1 : 0
@@ -737,8 +815,8 @@ pub struct PureCli {
         var srcMeta: Span<u32> = Span<u32>(stack: 1024)
         var order: Span<u32> = Span<u32>(stack: 512)
         let nFiles: usize = parsed[0] != 0
-            ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, inout pathPool, inout pathOffs, inout srcPool, inout srcMeta, inout order)
-            : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, inout pathPool, inout pathOffs, inout srcPool, inout srcMeta, inout order)
+        ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, inout pathPool, inout pathOffs, inout srcPool, inout srcMeta, inout order)
+        : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, inout pathPool, inout pathOffs, inout srcPool, inout srcMeta, inout order)
         if nFiles == 0 {
             pathPool.deallocate()
             srcPool.deallocate()

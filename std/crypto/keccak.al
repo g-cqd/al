@@ -101,10 +101,14 @@ pub struct Keccak: CryptographicDigest, Sendable {
         effects no_alloc, no_recursion
         requires a.count >= 25 && b.count >= 25 && c.count >= 5
     } {
-        for x in 0..5 { c[x] = a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20] }
+        for x in 0..5 {
+            c[x] = a[x] ^ a[x + 5] ^ a[x + 10] ^ a[x + 15] ^ a[x + 20]
+        }
         for x in 0..5 {
             let d: u64 = c[(x + 4) % 5] ^ Keccak.rotl(c[(x + 1) % 5], 1)
-            for y in 0..5 { a[x + 5 * y] = a[x + 5 * y] ^ d }
+            for y in 0..5 {
+                a[x + 5 * y] = a[x + 5 * y] ^ d
+            }
         }
         for x in 0..5 {
             for y in 0..5 {
@@ -128,7 +132,9 @@ pub struct Keccak: CryptographicDigest, Sendable {
     } {
         var b = Span<u64>(capacity: 25)
         var c = Span<u64>(capacity: 5)
-        for i in 0..24 { Keccak.round(inout a, inout b, inout c, rc: Keccak.roundConstant(i)) }
+        for i in 0..24 {
+            Keccak.round(inout a, inout b, inout c, rc: Keccak.roundConstant(i))
+        }
         ConstantTime.wipe(inout b)
         ConstantTime.wipe(inout c)
     }
@@ -161,7 +167,9 @@ pub struct Keccak: CryptographicDigest, Sendable {
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
         var a = Span<u64>(capacity: 25)
-        for i in 0..25 { a[i] = 0 }
+        for i in 0..25 {
+            a[i] = 0
+        }
         var pos: usize = 0
         for i in 0..count invariant pos < rate {
             Keccak.xorByte(inout a, at: pos, msg[i])
@@ -180,9 +188,13 @@ pub struct Keccak: CryptographicDigest, Sendable {
         limit outputLength - o {
             let left: usize = outputLength - o
             let take: usize = left < rate ? left : rate
-            for j in 0..take { out[o + j] = Keccak.stateByte(a, at: j) }
+            for j in 0..take {
+                out[o + j] = Keccak.stateByte(a, at: j)
+            }
             o += take
-            if o < outputLength { Keccak.permute(inout a) }
+            if o < outputLength {
+                Keccak.permute(inout a)
+            }
         }
         ConstantTime.wipe(inout a)
     }
@@ -240,9 +252,13 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
 
     test "SHA3-256 across rate boundaries (136, 200 and 300 bytes)" {
         var a3 = Span<u8>(capacity: 200)
-        for i in 0..200 { a3[i] = 0xa3 }
+        for i in 0..200 {
+            a3[i] = 0xa3
+        }
         var pat = Span<u8>(capacity: 300)
-        for i in 0..300 { pat[i] = ((i * 7 + 3) & 0xff) as u8 }
+        for i in 0..300 {
+            pat[i] = ((i * 7 + 3) & 0xff) as u8
+        }
         var d200 = Span<u8>(capacity: 32)
         var d136 = Span<u8>(capacity: 32)
         var d300 = Span<u8>(capacity: 32)
@@ -270,7 +286,9 @@ suite "FIPS 202 SHA-3 and SHAKE known answers" {
         Keccak.shake128(empty, len: 0, inout s128, outputLength: 32)
         Keccak.shake256(empty, len: 0, inout s256, outputLength: 64)
         var pat = Span<u8>(capacity: 300)
-        for i in 0..300 { pat[i] = ((i * 7 + 3) & 0xff) as u8 }
+        for i in 0..300 {
+            pat[i] = ((i * 7 + 3) & 0xff) as u8
+        }
         var long = Span<u8>(capacity: 200)
         Keccak.shake128(pat, len: 300, inout long, outputLength: 200)
         // 7f9c2ba4...66ef26, 46b9dd2b...b7c4be, e1fe170e...b8a3c5ea

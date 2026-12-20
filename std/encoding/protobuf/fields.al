@@ -22,7 +22,9 @@ pub struct ProtoFields: Sendable {
     } {
         var found: usize = ProtoFields.none
         for i in 0..count invariant found == 4_294_967_295 || found < count {
-            if (entries[i * 4] & 0xFFFF_FFFF) == (number as u64) { found = i }
+            if (entries[i * 4] & 0xFFFF_FFFF) == (number as u64) {
+                found = i
+            }
         }
         found
     }
@@ -66,13 +68,17 @@ pub struct ProtoFields: Sendable {
         var position: usize = start
         var count: usize = 0
         for _ in 0..(limit - start) + 1 invariant position >= start && position <= limit && count <= out.count {
-            if position >= limit { return (count as u64) }
+            if position >= limit {
+                return (count as u64)
+            }
             let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
             if n == 0 {
                 let status: u32 = ProtoWire.readVarint(buf, at: position, end: limit).status
                 return ((status as u64) << 32) | (count as u64)
             }
-            if count >= out.count { return ((WireStatus.indexFull as u64) << 32) | (count as u64) }
+            if count >= out.count {
+                return ((WireStatus.indexFull as u64) << 32) | (count as u64)
+            }
             out[count] = ProtoWire.varintValue(buf, at: position, length: n)
             count = count + 1
             position = position + n
@@ -89,9 +95,13 @@ pub struct ProtoFields: Sendable {
         ensures (result & 0xFFFF_FFFF) <= (out.count as u64)
     } {
         let bytes: usize = limit - start
-        if bytes % width != 0 { return (WireStatus.truncated as u64) << 32 }
+        if bytes % width != 0 {
+            return (WireStatus.truncated as u64) << 32
+        }
         let words: usize = bytes / width
-        if words > out.count { return (WireStatus.indexFull as u64) << 32 }
+        if words > out.count {
+            return (WireStatus.indexFull as u64) << 32
+        }
         for i in 0..words invariant i <= out.count {
             let at: usize = start + i * width
             out[i] = width == 4 ? (Endian.loadLE32(buf, at: at) as u64) : Endian.loadLE64(buf, at: at)

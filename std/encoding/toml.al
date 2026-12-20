@@ -49,7 +49,9 @@ pub struct TOML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -60,7 +62,9 @@ pub struct TOML: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 { e = e - 1 }
+        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 {
+            e = e - 1
+        }
         e
     }
 
@@ -71,7 +75,9 @@ pub struct TOML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -86,13 +92,19 @@ pub struct TOML: Sendable {
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if inQuote == 0 {
-                if c == 35 { return TOML.trimRightWS(buf, start: start, end: p) }
-                if c == 34 || c == 39 { inQuote = c }
+                if c == 35 {
+                    return TOML.trimRightWS(buf, start: start, end: p)
+                }
+                if c == 34 || c == 39 {
+                    inQuote = c
+                }
                 p = p + 1
             } else if inQuote == 34 && c == 92 && p + 1 < limit {
                 p = p + 2
             } else {
-                if c == inQuote { inQuote = 0 }
+                if c == inQuote {
+                    inQuote = 0
+                }
                 p = p + 1
             }
         }
@@ -106,11 +118,17 @@ pub struct TOML: Sendable {
     } {
         let isArray: bool = start + 1 < end && buf[start + 1] == 91
         let openLen: usize = isArray ? 2 : 1
-        if end < start + openLen * 2 || buf[end - 1] != 93 { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
-        if isArray && buf[end - 2] != 93 { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        if end < start + openLen * 2 || buf[end - 1] != 93 {
+            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        }
+        if isArray && buf[end - 2] != 93 {
+            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        }
         let ks: usize = TOML.skipWS(buf, from: start + openLen, end: end - openLen)
         let ke: usize = TOML.trimRightWS(buf, start: ks, end: end - openLen)
-        if ks >= ke { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        if ks >= ke {
+            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        }
         TOMLEntry(
             kind: isArray ? TOMLLineKind.arrayTable : TOMLLineKind.table,
             keyStart: ks,
@@ -130,14 +148,22 @@ pub struct TOML: Sendable {
         var inQuote: u8 = 0
         for eq < end invariant eq >= start && eq <= end limit end - eq + 1 {
             let c: u8 = buf[eq]
-            if inQuote == 0 && c == 61 { break }
-            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote { inQuote = 0 }
+            if inQuote == 0 && c == 61 {
+                break
+            }
+            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote {
+                inQuote = 0
+            }
             eq = eq + 1
         }
-        if eq >= end { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        if eq >= end {
+            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        }
         let ke: usize = TOML.trimRightWS(buf, start: start, end: eq)
         let vs: usize = TOML.skipWS(buf, from: eq + 1, end: end)
-        if start >= ke || vs >= end { return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine) }
+        if start >= ke || vs >= end {
+            return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
+        }
         TOMLEntry(kind: TOMLLineKind.keyValue, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: end, nextOffset: nextLine)
     }
 
@@ -154,7 +180,9 @@ pub struct TOML: Sendable {
             let s: usize = TOML.skipWS(buf, from: p, end: eol)
             let e: usize = TOML.stripComment(buf, from: s, end: eol)
             if s < e {
-                if buf[s] == 91 { return TOML.parseTableHeader(buf, start: s, end: e, nextLine: nextLine) }
+                if buf[s] == 91 {
+                    return TOML.parseTableHeader(buf, start: s, end: e, nextLine: nextLine)
+                }
                 return TOML.parseKeyValue(buf, start: s, end: e, nextLine: nextLine)
             }
             p = nextLine

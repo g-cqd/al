@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Unified flat-tape XML 1.0 & HTML5-subset parser (`al.std.text.markup.parser`) —
 /// ported and improved from `AemiXML.XMLReader` + `AemiHTML.HTMLTokenizer` on `Simd16<u8>` `ByteScan`.
 mod al.std.text.markup.parser
@@ -16,7 +17,9 @@ struct MarkupTagReader {
         pos = pos +% 2
         let targetSlot: u64 = try MarkupLexer.readName(st, inout pos)
         let endIdx: u64 = st.findBytes(from: pos, "?>")
-        if endIdx == 0xFFFF_FFFF_FFFF_FFFF { throw .unterminated(start as u32) }
+        if endIdx == 0xFFFF_FFFF_FFFF_FFFF {
+            throw .unterminated(start as u32)
+        }
         let _sp: bool = st.skipSpaces(inout pos)
         let dataStart: u64 = pos <= endIdx ? pos : endIdx
         pos = endIdx +% 2
@@ -43,7 +46,9 @@ struct MarkupTagReader {
         let start: u64 = pos
         if st.matches(at: pos, "<!--") {
             let endIdx: u64 = st.findBytes(from: pos +% 4, "--")
-            if endIdx == 0xFFFF_FFFF_FFFF_FFFF { throw .unterminated(start as u32) }
+            if endIdx == 0xFFFF_FFFF_FFFF_FFFF {
+                throw .unterminated(start as u32)
+            }
             if endIdx +% 2 >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: endIdx +% 2) != 62 {
                 throw .expected(endIdx as u32)
             }
@@ -55,9 +60,13 @@ struct MarkupTagReader {
             pos = endIdx +% 3
             return
         }
-        if st.opts.strictXML && st.depth() == 0 { throw .textOutsideRoot(start as u32) }
+        if st.opts.strictXML && st.depth() == 0 {
+            throw .textOutsideRoot(start as u32)
+        }
         let endIdx: u64 = st.findBytes(from: pos +% 9, "]]>")
-        if endIdx == 0xFFFF_FFFF_FFFF_FFFF { throw .unterminated(start as u32) }
+        if endIdx == 0xFFFF_FFFF_FFFF_FFFF {
+            throw .unterminated(start as u32)
+        }
         let cdLen: u32 = (endIdx -% (pos +% 9)) as u32
         let cd: u64 = TapeSlot.packRange(
             tag: MarkupTag.cdata(), offset: (pos +% 9) as u32, length: cdLen, inScratch: false
@@ -76,7 +85,9 @@ struct MarkupTagReader {
             }
             return
         }
-        if pos <= tStart { return }
+        if pos <= tStart {
+            return
+        }
         let tSlot: u64 = try MarkupLexer.decodeRange(
             st, doc, tag: MarkupTag.text(), start: tStart, end: pos, isAttr: false
         )
@@ -97,7 +108,9 @@ pub struct MarkupParser: Sendable {
         _ st: MarkupParseState, _ doc: MarkupDocument, headerIdx: u32, attrCnt: u32, aName: u64
     ) throws(MarkupError)
     spec { effects unsafe } {
-        if !st.opts.strictXML { return }
+        if !st.opts.strictXML {
+            return
+        }
         let aStart: u64 = TapeSlot.low(aName) as u64
         let aEnd: u64 = aStart +% (TapeSlot.rangeLength(aName) as u64)
         for prev in 0..(attrCnt as usize) {
@@ -133,7 +146,9 @@ pub struct MarkupParser: Sendable {
         var attrCnt: u32 = 0
         for pos < st.len limit 512 {
             let spaced: bool = st.skipSpaces(inout pos)
-            if pos >= st.len { throw .unterminated(start as u32) }
+            if pos >= st.len {
+                throw .unterminated(start as u32)
+            }
             let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
             if b == 62 {
                 pos = pos +% 1
@@ -144,8 +159,12 @@ pub struct MarkupParser: Sendable {
                 selfClosing = true
                 return attrCnt
             }
-            if st.opts.strictXML && !spaced { throw .expected(pos as u32) }
-            if attrCnt >= st.opts.maxAttributes || attrCnt >= 256 { throw .tooManyAttributes(pos as u32) }
+            if st.opts.strictXML && !spaced {
+                throw .expected(pos as u32)
+            }
+            if attrCnt >= st.opts.maxAttributes || attrCnt >= 256 {
+                throw .tooManyAttributes(pos as u32)
+            }
             try MarkupParser.readOneAttr(st, doc, headerIdx: headerIdx, attrCnt: attrCnt, inout pos)
             attrCnt = attrCnt +% 1
         }
@@ -175,8 +194,12 @@ pub struct MarkupParser: Sendable {
         pos = pos +% 1
         let nameSlot: u64 = try MarkupLexer.readName(st, inout pos)
         let d: u32 = st.depth()
-        if st.opts.strictXML && d == 0 && st.sawRoot() { throw .secondRoot(start as u32) }
-        if d >= st.opts.maxDepth || d >= 256 { throw .tooDeep(start as u32) }
+        if st.opts.strictXML && d == 0 && st.sawRoot() {
+            throw .secondRoot(start as u32)
+        }
+        if d >= st.opts.maxDepth || d >= 256 {
+            throw .tooDeep(start as u32)
+        }
         let headerIdx: u32 = try doc.pushSlot(0)
         let _n: u32 = try doc.pushSlot(nameSlot)
         var selfClosing: bool = false
@@ -185,7 +208,9 @@ pub struct MarkupParser: Sendable {
         )
         if !st.opts.strictXML {
             let inForeign: bool = HTMLRules.inForeignStack(ptr: st.ptr, openStack: st.openStack, depth: st.depth())
-            if !inForeign { selfClosing = HTMLRules.isVoidTag(doc, nameSlot) }
+            if !inForeign {
+                selfClosing = HTMLRules.isVoidTag(doc, nameSlot)
+            }
         }
         let aux: u32 = (attrCnt & 0x0FFF) | (selfClosing ? 0x1000 : 0)
         doc.setSlot(at: headerIdx, TapeSlot.pack(tag: MarkupTag.startElement(), aux: aux, low: doc.slotCount()))
@@ -199,14 +224,18 @@ pub struct MarkupParser: Sendable {
         pos = pos +% 2
         let nameSlot: u64 = try MarkupLexer.readName(st, inout pos)
         let _sp: bool = st.skipSpaces(inout pos)
-        if pos >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 62 { throw .expected(pos as u32) }
+        if pos >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 62 {
+            throw .expected(pos as u32)
+        }
         pos = pos +% 1
         let d: u32 = st.depth()
         let nOff: u64 = TapeSlot.low(nameSlot) as u64
         let nEnd: u64 = nOff +% (TapeSlot.rangeLength(nameSlot) as u64)
         let topOpen: u64 = d > 0 ? UnsafeRawBuffer.load<u64>(st.openStack, at: (d - 1) as u64) : 0
         if d == 0 || !st.sameSlice(topOpen, startB: nOff, endB: nEnd) {
-            if st.opts.strictXML { throw .mismatchedEndTag(start as u32) }
+            if st.opts.strictXML {
+                throw .mismatchedEndTag(start as u32)
+            }
             st.unwindHTMLOpenStack(startB: nOff, endB: nEnd)
         } else {
             st.setDepth(d - 1)
@@ -235,32 +264,52 @@ pub struct MarkupParser: Sendable {
     spec { effects unsafe } {
         var pos: u64 = startPos
         for pos < st.len limit 1_048_576 {
-            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 60 { try MarkupTagReader.readTextRun(st, doc, inout pos) }
-            else { try MarkupParser.stepMarkup(st, doc, inout pos) }
+            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 60 {
+                try MarkupTagReader.readTextRun(st, doc, inout pos)
+            }
+            else {
+                try MarkupParser.stepMarkup(st, doc, inout pos)
+            }
         }
-        if pos < st.len { throw .capacityExceeded(pos as u32) }
+        if pos < st.len {
+            throw .capacityExceeded(pos as u32)
+        }
         pos
     }
 
     private static fun parseInto(_ doc: MarkupDocument, ptr: u64, len: u64, options: MarkupOptions) throws(MarkupError)
     spec { effects unsafe } {
-        if !doc.isValid() { throw .capacityExceeded(0) }
+        if !doc.isValid() {
+            throw .capacityExceeded(0)
+        }
         let startPos: u64 = MarkupTagReader.bomSkip(ptr: ptr, len: len)
-        if options.strictXML { try MarkupCodec.validateXML10(ptr, start: startPos, len: len) }
+        if options.strictXML {
+            try MarkupCodec.validateXML10(ptr, start: startPos, len: len)
+        }
         let openBuf: u64 = UnsafeRawBuffer.alloc(bytes: 256 * 8)
         let varsBuf: u64 = UnsafeRawBuffer.alloc(bytes: 16)
         defer {
-            if varsBuf != 0 { UnsafeRawBuffer.free(varsBuf) }
-            if openBuf != 0 { UnsafeRawBuffer.free(openBuf) }
+            if varsBuf != 0 {
+                UnsafeRawBuffer.free(varsBuf)
+            }
+            if openBuf != 0 {
+                UnsafeRawBuffer.free(openBuf)
+            }
         }
-        if openBuf == 0 || varsBuf == 0 { throw .capacityExceeded(0) }
+        if openBuf == 0 || varsBuf == 0 {
+            throw .capacityExceeded(0)
+        }
         UnsafeRawBuffer.store<u64>(varsBuf, at: 0, 0)
         let st: MarkupParseState = MarkupParseState(
             ptr: ptr, len: len, opts: options, openStack: openBuf, stateVars: varsBuf
         )
         let endPos: u64 = try MarkupParser.runLoop(st, doc, startPos: startPos)
-        if options.strictXML && !st.sawRoot() { throw .noRoot(endPos as u32) }
-        if options.strictXML && st.depth() > 0 { throw .unclosedElement(endPos as u32) }
+        if options.strictXML && !st.sawRoot() {
+            throw .noRoot(endPos as u32)
+        }
+        if options.strictXML && st.depth() > 0 {
+            throw .unclosedElement(endPos as u32)
+        }
     }
 
     /// Parses borrowed UTF-8 bytes `ptr[0..length]` into a linear `MarkupDocument`.
@@ -268,7 +317,9 @@ pub struct MarkupParser: Sendable {
         _ ptr: u64, length: u64, options: MarkupOptions = MarkupOptions.xmlStrict()
     ) throws(MarkupError) -> MarkupDocument
     spec { effects unsafe } {
-        if ptr == 0 { throw .noRoot(0) }
+        if ptr == 0 {
+            throw .noRoot(0)
+        }
         let doc: MarkupDocument = MarkupDocument.create(source: ptr, sourceLen: length, ownsSource: false)
         do {
             try MarkupParser.parseInto(doc, ptr: ptr, len: length, options: options)
@@ -292,12 +343,18 @@ pub struct MarkupParser: Sendable {
     ) throws(MarkupError) -> MarkupDocument {
         var len: u64 = 0
         for i in 0..16_777_216 {
-            if unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) } == 0 { break }
+            if unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) } == 0 {
+                break
+            }
             len = len +% 1
         }
-        if unsafe { UnsafeRawBuffer.stringByte(source, at: len) } != 0 { throw .capacityExceeded(len as u32) }
+        if unsafe { UnsafeRawBuffer.stringByte(source, at: len) } != 0 {
+            throw .capacityExceeded(len as u32)
+        }
         let copyBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: len +% 1) }
-        if copyBuf == 0 { throw .capacityExceeded(0) }
+        if copyBuf == 0 {
+            throw .capacityExceeded(0)
+        }
         for i in 0..(len as usize) {
             unsafe { UnsafeRawBuffer.store<u8>(copyBuf, at: i as u64, unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) }) }
         }

@@ -31,7 +31,7 @@ pub struct MLKEMNTT: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires base < 3329 && exp < 256
-        ensures  result < 3329
+        ensures result < 3329
     } {
         var acc: u32 = 1
         var cur: u32 = base
@@ -55,7 +55,7 @@ pub struct MLKEMNTT: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
-        ensures  result <= 128
+        ensures result <= 128
     } {
         var k: usize = kStart
         var start: usize = 0
@@ -88,7 +88,7 @@ pub struct MLKEMNTT: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires f.count >= 256 && zetas.count >= 128 && half >= 2 && half <= 128 && kStart <= 128
-        ensures  result <= 128
+        ensures result <= 128
     } {
         var k: usize = kStart
         var start: usize = 0
@@ -124,7 +124,9 @@ pub struct MLKEMNTT: Sendable {
         requires f.count >= 256
     } {
         var zetas = Span<u32>(capacity: 128)
-        for i in 0..128 { zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32)) }
+        for i in 0..128 {
+            zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32))
+        }
         var k: usize = 1
         k = MLKEMNTT.nttLayer(inout f, zetas, half: 128, kStart: k)
         k = MLKEMNTT.nttLayer(inout f, zetas, half: 64, kStart: k)
@@ -143,7 +145,9 @@ pub struct MLKEMNTT: Sendable {
         requires f.count >= 256
     } {
         var zetas = Span<u32>(capacity: 128)
-        for i in 0..128 { zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32)) }
+        for i in 0..128 {
+            zetas[i] = MLKEMNTT.powerModuloQ(17, exp: MLKEMNTT.bitReverse7(i as u32))
+        }
         var k: usize = 128
         k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 2, kStart: k)
         k = MLKEMNTT.inverseNTTLayer(inout f, zetas, half: 4, kStart: k)
@@ -199,7 +203,9 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         MLKEMNTT.inverseNTT(inout work)
         var roundTripValid: bool = true
         for i in 0..256 {
-            if work[i] != orig[i] { roundTripValid = false }
+            if work[i] != orig[i] {
+                roundTripValid = false
+            }
         }
 
         // Exact negacyclic product: (1 + 2X)(3 + 4X + X^255) = 1 + 10X + 8X^2 + X^255 mod (X^256 + 1)
@@ -223,7 +229,9 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
 
         var zerosValid: bool = true
         for i in 3..255 {
-            if c[i] != 0 { zerosValid = false }
+            if c[i] != 0 {
+                zerosValid = false
+            }
         }
         MLKEMNTT.bitReverse7(1) == 64 && MLKEMNTT.powerModuloQ(17, exp: 128) == 3328
             && roundTripValid && c[0] == 1 && c[1] == 10 && c[2] == 8 && c[255] == 1 && zerosValid

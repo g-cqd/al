@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// On-demand LLVM C-API Objective-C & Apple Silicon Metal runtime bridge (`ObjC.*`).
 ///
 /// Emits `internal` `ObjC__*` helpers lazily ONLY when a module calls `ObjC.*`, keeping non-ObjC
@@ -10,12 +11,24 @@ native fun dlopen(_ path: Str, _ mode: i32) -> Str
 
 /// Lazily generates exact AAPCS64 `objc_msgSend` / Metal / HFA LLVM IR helpers via libLLVM C-API.
 pub struct PureCapiObjC {
-    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
-    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
-    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
-    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
-    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
-    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) } }
+    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) }
+    }
+    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) }
+    }
+    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) }
+    }
+    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) }
+    }
+    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) }
+    }
+    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) }
+    }
 
     private static fun ensureExt(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, fty: u64) -> u64 {
         let ex: u64 = PureCapiObjC.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(name) })
@@ -41,7 +54,9 @@ pub struct PureCapiObjC {
     }
     private static fun strConst(_ api: Span<u64>, _ ct: Span<u64>, _ gname: Str, _ text: Str, len: u64) -> u64 {
         let ex: u64 = PureCapiObjC.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(gname) })
-        if ex != 0 { return ex }
+        if ex != 0 {
+            return ex
+        }
         let cstr: u64 = PureCapiObjC.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(text) }, len, 0)
         let g: u64 = PureCapiObjC.c3(api[27], ct[18], PureCapiObjC.c2(api[23], ct[2], len +% 1), unsafe { UnsafeRawBuffer.pointerToU64(gname) })
         let _i: u64 = PureCapiObjC.c2(api[28], g, cstr)
@@ -141,7 +156,9 @@ pub struct PureCapiObjC {
         let f: u64 = PureCapiObjC.startFn(api, ct, ob: ob, name, fty: PureCapiObjC.c4(api[13], fnRet, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, nArgs, 0))
         ca[0] = PureCapiObjC.c4(api[49], ob, PureCapiObjC.c2(api[5], f, 0), ct[6], em)
         ca[1] = PureCapiObjC.buildSel(api, ct, ob: ob, selStrPtr: PureCapiObjC.c2(api[5], f, 1))
-        for i in 0..nExtra { ca[2 +% i] = PureCapiObjC.c2(api[5], f, (2 +% i) as u64) }
+        for i in 0..nExtra {
+            ca[2 +% i] = PureCapiObjC.c2(api[5], f, (2 +% i) as u64)
+        }
         let res: u64 = PureCapiObjC.c6(api[57], ob, PureCapiObjC.c4(api[13], callRet, unsafe { UnsafeRawBuffer.pointerToU64(cp.ptr) }, nArgs, 0), PureCapiObjC.ensureMsgSend(api, ct), unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, nArgs, em)
         let _r: u64 = retMode == 0 ? PureCapiObjC.c1(api[56], ob) : PureCapiObjC.c2(api[55], ob, retMode == 1 ? res : PureCapiObjC.c4(api[48], ob, res, ct[5], em))
         f
@@ -195,7 +212,9 @@ pub struct PureCapiObjC {
         let f: u64 = PureCapiObjC.startFn(api, ct, ob: ob, name, fty: PureCapiObjC.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 9, 0))
         ca[0] = PureCapiObjC.c4(api[49], ob, PureCapiObjC.c2(api[5], f, 0), ct[6], em)
         ca[1] = PureCapiObjC.buildSel(api, ct, ob: ob, selStrPtr: PureCapiObjC.c2(api[5], f, 1))
-        for i in 2..9 { ca[i] = PureCapiObjC.c2(api[5], f, i as u64) }
+        for i in 2..9 {
+            ca[i] = PureCapiObjC.c2(api[5], f, i as u64)
+        }
         let p: u64 = PureCapiObjC.c6(api[57], ob, PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(cp.ptr) }, 9, 0), PureCapiObjC.ensureMsgSend(api, ct), unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 9, em)
         let _r: u64 = PureCapiObjC.c2(api[55], ob, PureCapiObjC.c4(api[48], ob, p, ct[5], em))
         f
@@ -218,14 +237,18 @@ pub struct PureCapiObjC {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let nArgs: u64 = is2D ? 5 : 3
         var ps: Span<u64> = Span<u64>(stack: 6)
-        for i in 0..5 { ps[i] = ct[5] }
+        for i in 0..5 {
+            ps[i] = ct[5]
+        }
         let f: u64 = PureCapiObjC.startFn(api, ct, ob: ob, name, fty: PureCapiObjC.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, nArgs, 0))
         let one: u64 = PureCapiObjC.c3(api[24], ct[5], 1, 0)
         let gBuf: u64 = PureCapiObjC.storeMtlSize(api, ct, ob: ob, x: PureCapiObjC.c2(api[5], f, 1), y: is2D ? PureCapiObjC.c2(api[5], f, 2) : one)
         let tBuf: u64 = PureCapiObjC.storeMtlSize(api, ct, ob: ob, x: PureCapiObjC.c2(api[5], f, is2D ? 3 : 2), y: is2D ? PureCapiObjC.c2(api[5], f, 4) : one)
         var cp: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
-        for i in 0..4 { cp[i] = ct[6] }
+        for i in 0..4 {
+            cp[i] = ct[6]
+        }
         ca[0] = PureCapiObjC.c4(api[49], ob, PureCapiObjC.c2(api[5], f, 0), ct[6], em)
         ca[1] = PureCapiObjC.buildSel(api, ct, ob: ob, selStrPtr: PureCapiObjC.strConst(api, ct, "__al_oc_disp", "dispatchThreadgroups:threadsPerThreadgroup:", len: 43))
         ca[2] = gBuf
@@ -306,29 +329,67 @@ pub struct PureCapiObjC {
     }
 
     private static fun dispatchMsgName(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
-        if PureFS.strEquals(name, "ObjC__msg0") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: false, retMode: 2) }
-        if PureFS.strEquals(name, "ObjC__msg1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: false, retMode: 2) }
-        if PureFS.strEquals(name, "ObjC__msg2") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: false, retMode: 2) }
-        if PureFS.strEquals(name, "ObjC__msg3") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 3, isFloat: false, retMode: 2) }
-        if PureFS.strEquals(name, "ObjC__msg4") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 4, isFloat: false, retMode: 2) }
-        if PureFS.strEquals(name, "ObjC__void0") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: false, retMode: 0) }
-        if PureFS.strEquals(name, "ObjC__void1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: false, retMode: 0) }
-        if PureFS.strEquals(name, "ObjC__void2") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: false, retMode: 0) }
-        if PureFS.strEquals(name, "ObjC__void3") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 3, isFloat: false, retMode: 0) }
+        if PureFS.strEquals(name, "ObjC__msg0") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: false, retMode: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__msg1") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: false, retMode: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__msg2") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: false, retMode: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__msg3") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 3, isFloat: false, retMode: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__msg4") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 4, isFloat: false, retMode: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__void0") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: false, retMode: 0)
+        }
+        if PureFS.strEquals(name, "ObjC__void1") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: false, retMode: 0)
+        }
+        if PureFS.strEquals(name, "ObjC__void2") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: false, retMode: 0)
+        }
+        if PureFS.strEquals(name, "ObjC__void3") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 3, isFloat: false, retMode: 0)
+        }
         0
     }
 
     private static fun dispatchFpAndMetal(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
-        if PureFS.strEquals(name, "ObjC__msgFloat0") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: true, retMode: 1) }
-        if PureFS.strEquals(name, "ObjC__msgWithFloat1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: true, retMode: 2) }
-        if PureFS.strEquals(name, "ObjC__voidFloat1") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: true, retMode: 0) }
-        if PureFS.strEquals(name, "ObjC__voidFloat2") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: true, retMode: 0) }
-        if PureFS.strEquals(name, "ObjC__voidFloat4") { return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 4, isFloat: true, retMode: 0) }
-        if PureFS.strEquals(name, "ObjC__msgRect3") { return PureCapiObjC.defMsgRect3(api, ct, ob: ob, name) }
-        if PureFS.strEquals(name, "ObjC__msgPoint0") { return PureCapiObjC.defHfaOut(api, ct, ob: ob, name, lanes: 2) }
-        if PureFS.strEquals(name, "ObjC__msgRect0") { return PureCapiObjC.defHfaOut(api, ct, ob: ob, name, lanes: 4) }
-        if PureFS.strEquals(name, "ObjC__dispatch1D") { return PureCapiObjC.defMetalDispatch(api, ct, ob: ob, name, is2D: false) }
-        if PureFS.strEquals(name, "ObjC__dispatch2D") { return PureCapiObjC.defMetalDispatch(api, ct, ob: ob, name, is2D: true) }
+        if PureFS.strEquals(name, "ObjC__msgFloat0") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 0, isFloat: true, retMode: 1)
+        }
+        if PureFS.strEquals(name, "ObjC__msgWithFloat1") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: true, retMode: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__voidFloat1") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 1, isFloat: true, retMode: 0)
+        }
+        if PureFS.strEquals(name, "ObjC__voidFloat2") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 2, isFloat: true, retMode: 0)
+        }
+        if PureFS.strEquals(name, "ObjC__voidFloat4") {
+            return PureCapiObjC.defMsgSend(api, ct, ob: ob, name, nExtra: 4, isFloat: true, retMode: 0)
+        }
+        if PureFS.strEquals(name, "ObjC__msgRect3") {
+            return PureCapiObjC.defMsgRect3(api, ct, ob: ob, name)
+        }
+        if PureFS.strEquals(name, "ObjC__msgPoint0") {
+            return PureCapiObjC.defHfaOut(api, ct, ob: ob, name, lanes: 2)
+        }
+        if PureFS.strEquals(name, "ObjC__msgRect0") {
+            return PureCapiObjC.defHfaOut(api, ct, ob: ob, name, lanes: 4)
+        }
+        if PureFS.strEquals(name, "ObjC__dispatch1D") {
+            return PureCapiObjC.defMetalDispatch(api, ct, ob: ob, name, is2D: false)
+        }
+        if PureFS.strEquals(name, "ObjC__dispatch2D") {
+            return PureCapiObjC.defMetalDispatch(api, ct, ob: ob, name, is2D: true)
+        }
         PureCapiObjC.defMetalMisc(api, ct, ob: ob, name)
     }
 
@@ -338,8 +399,12 @@ pub struct PureCapiObjC {
         let _mtl: Str = dlopen("/System/Library/Frameworks/Metal.framework/Metal", 9)
         let ob: u64 = PureCapiObjC.c1(api[1], ct[17])
         var fnVal: u64 = PureCapiObjC.defCore(api, ct, ob: ob, name)
-        if fnVal == 0 { fnVal = PureCapiObjC.dispatchMsgName(api, ct, ob: ob, name) }
-        if fnVal == 0 { fnVal = PureCapiObjC.dispatchFpAndMetal(api, ct, ob: ob, name) }
+        if fnVal == 0 {
+            fnVal = PureCapiObjC.dispatchMsgName(api, ct, ob: ob, name)
+        }
+        if fnVal == 0 {
+            fnVal = PureCapiObjC.dispatchFpAndMetal(api, ct, ob: ob, name)
+        }
         let _d: u64 = PureCapiObjC.c1(api[2], ob)
         fnVal
     }

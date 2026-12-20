@@ -30,7 +30,7 @@ pub struct Argon2: Sendable {
     spec {
         requires lanes >= 1 && lanes < 0x01000000
         requires memoryKib >= 8 * lanes
-        ensures  (result & 3) == 0
+        ensures (result & 3) == 0
     } {
         (memoryKib / (4 * lanes)) * 4
     }
@@ -93,8 +93,12 @@ pub struct Argon2: Sendable {
     }
 
     private static fun permuteBlock(z: inout Span<u64>) {
-        for row in 0..8 { Argon2.permuteStripe(inout z, base: row * 16, s: 2) }
-        for col in 0..8 { Argon2.permuteStripe(inout z, base: col * 2, s: 16) }
+        for row in 0..8 {
+            Argon2.permuteStripe(inout z, base: row * 16, s: 2)
+        }
+        for col in 0..8 {
+            Argon2.permuteStripe(inout z, base: col * 2, s: 16)
+        }
     }
 
     private static fun compressBlockWithScratch(
@@ -125,9 +129,13 @@ pub struct Argon2: Sendable {
 
     private static fun compressZeroBlock(dst: inout Span<u64>, _ src: Span<u64>) {
         var z = Span<u64>(capacity: 128)
-        for k in 0..64 { Simd2<u64>.load(src, at: k * 2).store(inout z, at: k * 2) }
+        for k in 0..64 {
+            Simd2<u64>.load(src, at: k * 2).store(inout z, at: k * 2)
+        }
         Argon2.permuteBlock(inout z)
-        for k in 0..64 { Simd2<u64>.load(z, at: k * 2).xor(Simd2<u64>.load(src, at: k * 2)).store(inout dst, at: k * 2) }
+        for k in 0..64 {
+            Simd2<u64>.load(z, at: k * 2).xor(Simd2<u64>.load(src, at: k * 2)).store(inout dst, at: k * 2)
+        }
         ConstantTime.wipe(inout z)
     }
 
@@ -155,22 +163,30 @@ pub struct Argon2: Sendable {
         address: inout Span<u64>, input: inout Span<u64>, scratch: inout Span<u64>,
         lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, lane: u32
     ) {
-        for i in 0..128 { input[i] = 0 }
+        for i in 0..128 {
+            input[i] = 0
+        }
         input[0] = pass as u64
         input[1] = lane as u64
         input[2] = slice as u64
         input[3] = (lanes as u64) * (laneLength as u64)
         input[4] = passes as u64
         input[5] = variant as u64
-        if pass == 0 && slice == 0 { Argon2.nextAddresses(inout address, inout input, inout scratch) }
+        if pass == 0 && slice == 0 {
+            Argon2.nextAddresses(inout address, inout input, inout scratch)
+        }
     }
 
     private static fun nextPseudo(
         _ mem: Span<u64>, laneBase: usize, prev: u32, idx: u32, independent: bool,
         address: inout Span<u64>, input: inout Span<u64>, scratch: inout Span<u64>
     ) -> u64 {
-        if !independent { return mem[(laneBase + (prev as usize)) * 128] }
-        if (idx & 127) == 0 { Argon2.nextAddresses(inout address, inout input, inout scratch) }
+        if !independent {
+            return mem[(laneBase + (prev as usize)) * 128]
+        }
+        if (idx & 127) == 0 {
+            Argon2.nextAddresses(inout address, inout input, inout scratch)
+        }
         address[(idx & 127) as usize]
     }
 
@@ -220,7 +236,9 @@ pub struct Argon2: Sendable {
     private static fun variableHash(_ input: Span<u8>, inLength: usize, out: inout Span<u8>, targetLength: usize) {
         var prefixed = Span<u8>(heap: inLength + 4)
         Argon2.writeLE32(inout prefixed, at: 0, targetLength as u32)
-        for i in 0..inLength { prefixed[4 + i] = input[i] }
+        for i in 0..inLength {
+            prefixed[4 + i] = input[i]
+        }
         if targetLength <= 64 {
             Blake2b.hash(prefixed, count: inLength + 4, inout out, digestLength: targetLength)
             ConstantTime.wipe(inout prefixed)
@@ -230,17 +248,25 @@ pub struct Argon2: Sendable {
         var nxt = Span<u8>(capacity: 64)
         Blake2b.hash(prefixed, count: inLength + 4, inout cur, digestLength: 64)
         ConstantTime.wipe(inout prefixed)
-        for i in 0..32 { out[i] = cur[i] }
+        for i in 0..32 {
+            out[i] = cur[i]
+        }
         var pos: usize = 32
         for (targetLength - pos) > 64 limit targetLength - pos {
             Blake2b.hash(cur, count: 64, inout nxt, digestLength: 64)
-            for i in 0..32 { out[pos + i] = nxt[i] }
-            for i in 0..64 { cur[i] = nxt[i] }
+            for i in 0..32 {
+                out[pos + i] = nxt[i]
+            }
+            for i in 0..64 {
+                cur[i] = nxt[i]
+            }
             pos += 32
         }
         let tail: usize = targetLength - pos
         Blake2b.hash(cur, count: 64, inout nxt, digestLength: tail)
-        for i in 0..tail { out[pos + i] = nxt[i] }
+        for i in 0..tail {
+            out[pos + i] = nxt[i]
+        }
         ConstantTime.wipe(inout cur)
         ConstantTime.wipe(inout nxt)
     }
@@ -260,19 +286,27 @@ pub struct Argon2: Sendable {
         var p: usize = 24
         Argon2.writeLE32(inout buf, at: p, pwd.count as u32)
         p += 4
-        for i in 0..pwd.count { buf[p + i] = pwd[i] }
+        for i in 0..pwd.count {
+            buf[p + i] = pwd[i]
+        }
         p += pwd.count
         Argon2.writeLE32(inout buf, at: p, salt.count as u32)
         p += 4
-        for i in 0..salt.count { buf[p + i] = salt[i] }
+        for i in 0..salt.count {
+            buf[p + i] = salt[i]
+        }
         p += salt.count
         Argon2.writeLE32(inout buf, at: p, secret.count as u32)
         p += 4
-        for i in 0..secret.count { buf[p + i] = secret[i] }
+        for i in 0..secret.count {
+            buf[p + i] = secret[i]
+        }
         p += secret.count
         Argon2.writeLE32(inout buf, at: p, ad.count as u32)
         p += 4
-        for i in 0..ad.count { buf[p + i] = ad[i] }
+        for i in 0..ad.count {
+            buf[p + i] = ad[i]
+        }
         Blake2b.hash(buf, count: total, inout seedOut, digestLength: 64)
         ConstantTime.wipe(inout buf)
     }
@@ -280,7 +314,9 @@ pub struct Argon2: Sendable {
     private static fun seedInitialBlocks(mem: inout Span<u64>, _ seed: Span<u8>, lanes: u32, laneLength: u32) {
         var inp = Span<u8>(capacity: 72)
         var blk = Span<u8>(capacity: 1024)
-        for i in 0..64 { inp[i] = seed[i] }
+        for i in 0..64 {
+            inp[i] = seed[i]
+        }
         for lane in 0..(lanes as usize) {
             for col in 0..2 {
                 Argon2.writeLE32(inout inp, at: 64, col as u32)
@@ -289,7 +325,9 @@ pub struct Argon2: Sendable {
                 let base: usize = (lane * (laneLength as usize) + col) * 128
                 for w in 0..128 {
                     var word: u64 = 0
-                    for b in 0..8 { word = word | ((blk[w * 8 + b] as u64) << ((b as u64) * 8)) }
+                    for b in 0..8 {
+                        word = word | ((blk[w * 8 + b] as u64) << ((b as u64) * 8))
+                    }
                     mem[base + w] = word
                 }
             }
@@ -322,12 +360,16 @@ pub struct Argon2: Sendable {
 
     private static fun finalizeTag(_ mem: Span<u64>, lanes: u32, laneLength: u32, tagOut: inout Span<u8>) {
         var lastBytes = Span<u8>(capacity: 1024)
-        for i in 0..1024 { lastBytes[i] = 0 }
+        for i in 0..1024 {
+            lastBytes[i] = 0
+        }
         for lane in 0..(lanes as usize) {
             let base: usize = (lane * (laneLength as usize) + (laneLength as usize) - 1) * 128
             for w in 0..128 {
                 let word: u64 = mem[base + w]
-                for b in 0..8 { lastBytes[w * 8 + b] = lastBytes[w * 8 + b] ^ (((word >> ((b as u64) * 8)) & 0xFF) as u8) }
+                for b in 0..8 {
+                    lastBytes[w * 8 + b] = lastBytes[w * 8 + b] ^ (((word >> ((b as u64) * 8)) & 0xFF) as u8)
+                }
             }
         }
         Argon2.variableHash(lastBytes, inLength: 1024, inout tagOut, targetLength: tagOut.count)
@@ -381,10 +423,18 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         var salt = Span<u8>(capacity: 16)
         var sec = Span<u8>(capacity: 8)
         var ad = Span<u8>(capacity: 12)
-        for i in 0..32 { pwd[i] = 1 }
-        for i in 0..16 { salt[i] = 2 }
-        for i in 0..8 { sec[i] = 3 }
-        for i in 0..12 { ad[i] = 4 }
+        for i in 0..32 {
+            pwd[i] = 1
+        }
+        for i in 0..16 {
+            salt[i] = 2
+        }
+        for i in 0..8 {
+            sec[i] = 3
+        }
+        for i in 0..12 {
+            ad[i] = 4
+        }
         var tag1 = Span<u8>(capacity: 32)
         var tag4 = Span<u8>(capacity: 32)
         let rc1: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 1, inout tag1)
@@ -400,10 +450,18 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         var salt = Span<u8>(capacity: 16)
         var sec = Span<u8>(capacity: 8)
         var ad = Span<u8>(capacity: 12)
-        for i in 0..32 { pwd[i] = 1 }
-        for i in 0..16 { salt[i] = 2 }
-        for i in 0..8 { sec[i] = 3 }
-        for i in 0..12 { ad[i] = 4 }
+        for i in 0..32 {
+            pwd[i] = 1
+        }
+        for i in 0..16 {
+            salt[i] = 2
+        }
+        for i in 0..8 {
+            sec[i] = 3
+        }
+        for i in 0..12 {
+            ad[i] = 4
+        }
         var tagD = Span<u8>(capacity: 32)
         var tagI = Span<u8>(capacity: 32)
         let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, inout tagD)

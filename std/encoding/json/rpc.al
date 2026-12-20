@@ -4,8 +4,8 @@ proven mod al.std.encoding.json.rpc
 
 use al.std.core.bytes
 use al.std.core.tape
-use al.std.encoding.json.json
 use al.std.encoding.json.builder
+use al.std.encoding.json.json
 use al.std.encoding.json.query
 
 /// Standard JSON-RPC 2.0 / LSP error codes (identical to `AemiJSONRPC.JSONRPCError`).
@@ -64,11 +64,17 @@ pub struct JSONRPC: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
-        if node >= tape.count || TapeSlot.tag(tape[node]) != 4 { return false }
+        if node >= tape.count || TapeSlot.tag(tape[node]) != 4 {
+            return false
+        }
         let start: usize = TapeSlot.low(tape[node]) as usize
         let len: usize = TapeSlot.length(tape[node]) as usize
-        if start > buf.count || len > buf.count - start { return false }
-        if TapeSlot.flags(tape[node]) == 0 { return Bytes.equals(buf, at: start, len: len, "2.0") }
+        if start > buf.count || len > buf.count - start {
+            return false
+        }
+        if TapeSlot.flags(tape[node]) == 0 {
+            return Bytes.equals(buf, at: start, len: len, "2.0")
+        }
         let dec: usize = JSONString.unescape(buf, start: start, end: start + len, inout scratch)
         dec <= scratch.count && Bytes.equals(scratch, at: 0, len: dec, "2.0")
     }
@@ -78,9 +84,13 @@ pub struct JSONRPC: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000
     } {
-        if node >= tape.count { return false }
+        if node >= tape.count {
+            return false
+        }
         let tag: u64 = TapeSlot.tag(tape[node])
-        if tag == 4 { return true }
+        if tag == 4 {
+            return true
+        }
         tag == 3 && JSONQuery.integerStatus(buf, tape, index: node) == 0
     }
 
@@ -95,16 +105,22 @@ pub struct JSONRPC: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
-        if methodNode >= tape.count || TapeSlot.tag(tape[methodNode]) != 4 { return JSONRPC.invalidEnvelope() }
+        if methodNode >= tape.count || TapeSlot.tag(tape[methodNode]) != 4 {
+            return JSONRPC.invalidEnvelope()
+        }
         let paramsNode: usize = JSONQuery.member(buf, tape, object: 0, "params", length: 6, inout scratch)
         if paramsNode != JSONRPC.absent && paramsNode < tape.count {
             let ptag: u64 = TapeSlot.tag(tape[paramsNode])
-            if ptag != 5 && ptag != 6 { return JSONRPC.invalidEnvelope() }
+            if ptag != 5 && ptag != 6 {
+                return JSONRPC.invalidEnvelope()
+            }
         }
         if idNode == JSONRPC.absent {
             return JSONRPCEnvelope(kind: JSONRPCKind.notification, idNode: JSONRPC.absent, methodNode: methodNode, payloadNode: paramsNode)
         }
-        if !JSONRPC.isValidID(buf, tape, node: idNode) { return JSONRPC.invalidEnvelope() }
+        if !JSONRPC.isValidID(buf, tape, node: idNode) {
+            return JSONRPC.invalidEnvelope()
+        }
         JSONRPCEnvelope(kind: JSONRPCKind.request, idNode: idNode, methodNode: methodNode, payloadNode: paramsNode)
     }
 
@@ -118,12 +134,18 @@ pub struct JSONRPC: Sendable {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000 && scratch.count <= 1_000_000_000
     } {
-        if idNode == JSONRPC.absent { return JSONRPC.invalidEnvelope() }
+        if idNode == JSONRPC.absent {
+            return JSONRPC.invalidEnvelope()
+        }
         let idTag: u64 = idNode < tape.count ? TapeSlot.tag(tape[idNode]) : 15
-        if idTag != 0 && !JSONRPC.isValidID(buf, tape, node: idNode) { return JSONRPC.invalidEnvelope() }
+        if idTag != 0 && !JSONRPC.isValidID(buf, tape, node: idNode) {
+            return JSONRPC.invalidEnvelope()
+        }
         let resNode: usize = JSONQuery.member(buf, tape, object: 0, "result", length: 6, inout scratch)
         let errNode: usize = JSONQuery.member(buf, tape, object: 0, "error", length: 5, inout scratch)
-        if resNode != JSONRPC.absent && errNode != JSONRPC.absent { return JSONRPC.invalidEnvelope() }
+        if resNode != JSONRPC.absent && errNode != JSONRPC.absent {
+            return JSONRPC.invalidEnvelope()
+        }
         if resNode != JSONRPC.absent {
             return JSONRPCEnvelope(kind: JSONRPCKind.resultResponse, idNode: idNode, methodNode: JSONRPC.absent, payloadNode: resNode)
         }
@@ -139,9 +161,13 @@ pub struct JSONRPC: Sendable {
         effects no_alloc, no_recursion
         requires count <= tape.count && tape.count <= 1_000_000 && buf.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
     } {
-        if count == 0 || TapeSlot.tag(tape[0]) != 5 { return JSONRPC.invalidEnvelope() }
+        if count == 0 || TapeSlot.tag(tape[0]) != 5 {
+            return JSONRPC.invalidEnvelope()
+        }
         let ver: usize = JSONQuery.member(buf, tape, object: 0, "jsonrpc", length: 7, inout scratch)
-        if !JSONRPC.isValidVersion(buf, tape, node: ver, inout scratch) { return JSONRPC.invalidEnvelope() }
+        if !JSONRPC.isValidVersion(buf, tape, node: ver, inout scratch) {
+            return JSONRPC.invalidEnvelope()
+        }
         let idNode: usize = JSONQuery.member(buf, tape, object: 0, "id", length: 2, inout scratch)
         let methodNode: usize = JSONQuery.member(buf, tape, object: 0, "method", length: 6, inout scratch)
         if methodNode != JSONRPC.absent {
@@ -177,7 +203,9 @@ pub struct JSONRPC: Sendable {
         var o: usize = JSONBuilder.raw(inout out, at: 0, "Content-Length: ")
         o = JSONBuilder.uint64(inout out, at: o, bodyLen as u64)
         o = JSONBuilder.raw(inout out, at: o, "\r\n\r\n")
-        if o > out.count || bodyLen > out.count - o { return out.count + 1 }
+        if o > out.count || bodyLen > out.count - o {
+            return out.count + 1
+        }
         let copied: usize = Bytes.copy(body, from: 0, inout out, at: o, count: bodyLen)
         copied == bodyLen ? (o + copied) : (out.count + 1)
     }

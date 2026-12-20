@@ -1,7 +1,7 @@
 proven mod al.std.crypto.hmac
 
-use al.std.crypto.sha256
 use al.std.crypto.constant_time
+use al.std.crypto.sha256
 
 /// FIPS 198-1 / RFC 2104 HMAC-SHA256 keyed message authentication code in pure `al`
 /// (`effects no_alloc, no_recursion`, constant-time tag verification, zero dynamic allocation).
@@ -42,29 +42,41 @@ pub struct HMACSHA256: CryptographicDigest, Sendable {
         requires out.count >= 32
     } {
         var k0 = Span<u8>(capacity: 64)
-        for i in 0..64 { k0[i] = 0 }
+        for i in 0..64 {
+            k0[i] = 0
+        }
         if klen > 64 {
             SHA256.hash(key, len: klen, inout k0)
         } else {
             for i in 0..klen {
-                if i < k0.count { k0[i] = key[i] }
+                if i < k0.count {
+                    k0[i] = key[i]
+                }
             }
         }
 
         // Inner hash: SHA256((K0 ^ 0x36) || msg)
         var innerBuffer = Span<u8>(capacity: 512)
-        for i in 0..64 { innerBuffer[i] = k0[i] ^ 0x36 }
+        for i in 0..64 {
+            innerBuffer[i] = k0[i] ^ 0x36
+        }
         for i in 0..mlen {
-            if 64 + i < innerBuffer.count { innerBuffer[64 + i] = msg[i] }
+            if 64 + i < innerBuffer.count {
+                innerBuffer[64 + i] = msg[i]
+            }
         }
         var innerDigest = Span<u8>(capacity: 32)
         SHA256.hash(innerBuffer, len: 64 + mlen, inout innerDigest)
 
         // Outer hash: SHA256((K0 ^ 0x5c) || inner_digest)
         var outerBuffer = Span<u8>(capacity: 96)
-        for i in 0..64 { outerBuffer[i] = k0[i] ^ 0x5c }
+        for i in 0..64 {
+            outerBuffer[i] = k0[i] ^ 0x5c
+        }
         for i in 0..32 {
-            if 64 + i < outerBuffer.count { outerBuffer[64 + i] = innerDigest[i] }
+            if 64 + i < outerBuffer.count {
+                outerBuffer[64 + i] = innerDigest[i]
+            }
         }
         SHA256.hash(outerBuffer, len: 96, inout out)
 

@@ -1,11 +1,11 @@
 /// Formally verified pure-`al` test suite for `SH-3` `SemIR` safety checkers (`proven`).
 proven mod bootstrap.semir.check_tests
 
-use bootstrap.semir.types
-use bootstrap.semir.inst
+use bootstrap.semir.check_effects
 use bootstrap.semir.check_ifc
 use bootstrap.semir.check_ownership
-use bootstrap.semir.check_effects
+use bootstrap.semir.inst
+use bootstrap.semir.types
 
 /// Verifies IFC positive pass plus negative rejection of secret laundering, secret branch, and untrusted flow.
 pub fun testIfcChecker() -> bool
@@ -196,7 +196,9 @@ spec {
     let e1: u32 = SemEffectCheck.checkModuleEffects(
         fnCount: 3, rowPtr, colIdx, decl, direct, inout actual, inout indeg, inout visited, inout topo, inout diag
     )
-    if e1 != SemEffectCheck.diagNoAllocViolated() || diag[1] != 0 { return false }
+    if e1 != SemEffectCheck.diagNoAllocViolated() || diag[1] != 0 {
+        return false
+    }
 
     // Case 2: fn 2 uses io<0>, fn 0 doesn't declare io<0> -> diagUndeclaredIo (4)
     decl[0] = 0
@@ -208,7 +210,9 @@ spec {
     let e2: u32 = SemEffectCheck.checkModuleEffects(
         fnCount: 3, rowPtr, colIdx, decl, direct, inout actual, inout indeg, inout visited, inout topo, inout diag
     )
-    if e2 != SemEffectCheck.diagUndeclaredIo() || diag[1] != 0 { return false }
+    if e2 != SemEffectCheck.diagUndeclaredIo() || diag[1] != 0 {
+        return false
+    }
 
     // Case 3: cycle 0 -> 1 -> 2 -> 0 with fn 0 declaring `no_recursion` -> diagNoRecursionViolated (2)
     rowPtr[3] = 3

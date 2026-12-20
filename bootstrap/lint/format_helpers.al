@@ -24,7 +24,9 @@ pub struct FormatHelpers {
         requires pos <= 1_000_000_000
         ensures result == pos + 1
     } {
-        if pos < out.count { out[pos] = b }
+        if pos < out.count {
+            out[pos] = b
+        }
         pos + 1
     }
 
@@ -37,7 +39,9 @@ pub struct FormatHelpers {
     } {
         var p: usize = pos
         for _i in 0..count {
-            if p < out.count { out[p] = 32 }
+            if p < out.count {
+                out[p] = 32
+            }
             p = p +% 1
         }
         pos + count
@@ -48,11 +52,13 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count && pos <= 1_000_000_000
-        ensures  result == pos + (hi - lo)
+        ensures result == pos + (hi - lo)
     } {
         var p: usize = pos
         for i in lo..hi {
-            if p < out.count { out[p] = src[i] }
+            if p < out.count {
+                out[p] = src[i]
+            }
             p = p +% 1
         }
         pos + (hi - lo)
@@ -63,10 +69,12 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var i: usize = lo
-        for i < hi && FormatHelpers.isHorizSpace(src[i]) invariant i >= lo && i <= hi limit hi - i { i += 1 }
+        for i < hi && FormatHelpers.isHorizSpace(src[i]) invariant i >= lo && i <= hi limit hi - i {
+            i += 1
+        }
         i
     }
 
@@ -75,11 +83,11 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var e: usize = hi
         for e > lo && (src[e - 1] == 32 || src[e - 1] == 9 || src[e - 1] == 13)
-            invariant e >= lo && e <= hi limit e - lo
+        invariant e >= lo && e <= hi limit e - lo
         { e -= 1 }
         e
     }
@@ -103,10 +111,16 @@ pub struct FormatHelpers {
         let lenB: usize = bHi - bLo
         let lim: usize = lenA < lenB ? lenA : lenB
         for i in 0..lim {
-            if src[aLo + i] < src[bLo + i] { return -1 }
-            if src[aLo + i] > src[bLo + i] { return 1 }
+            if src[aLo + i] < src[bLo + i] {
+                return -1
+            }
+            if src[aLo + i] > src[bLo + i] {
+                return 1
+            }
         }
-        if lenA < lenB { return -1 }
+        if lenA < lenB {
+            return -1
+        }
         lenA > lenB ? 1 : 0
     }
 
@@ -116,16 +130,22 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo < hi && hi <= src.count
-        ensures  result > lo && result <= hi
+        ensures result > lo && result <= hi
     } {
         let q: u8 = src[lo]
         var i: usize = lo + 1
         var esc: bool = false
         for i < hi invariant i >= lo + 1 && i <= hi limit hi - i {
             let c: u8 = src[i]
-            if esc { esc = false }
-            else if c == 92 { esc = true }
-            else if c == q { return i + 1 }
+            if esc {
+                esc = false
+            }
+            else if c == 92 {
+                esc = true
+            }
+            else if c == q {
+                return i + 1
+            }
             i += 1
         }
         hi
@@ -137,11 +157,13 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && hi <= src.count && lo <= hi && hi - lo >= 3
-        ensures  result > lo && result <= hi
+        ensures result > lo && result <= hi
     } {
         var i: usize = lo + 3
         for i + 2 < hi invariant i >= lo + 3 && i <= hi limit hi - i {
-            if src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34 { return i + 3 }
+            if src[i] == 34 && src[i + 1] == 34 && src[i + 2] == 34 {
+                return i + 3
+            }
             i += 1
         }
         hi
@@ -153,7 +175,7 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && hi <= src.count && lo <= hi && hi - lo >= 2
-        ensures  result > lo && result <= hi
+        ensures result > lo && result <= hi
     } {
         var depth: usize = 1
         var i: usize = lo + 2
@@ -161,13 +183,19 @@ pub struct FormatHelpers {
             let c0: u8 = src[i]
             let c1: u8 = src[i + 1]
             if c0 == 47 && c1 == 42 {
-                if depth < 64 { depth += 1 }
+                if depth < 64 {
+                    depth += 1
+                }
                 i += 2
             } else if c0 == 42 && c1 == 47 {
-                if depth <= 1 { return i + 2 }
+                if depth <= 1 {
+                    return i + 2
+                }
                 depth -= 1
                 i += 2
-            } else { i += 1 }
+            } else {
+                i += 1
+            }
         }
         hi
     }
@@ -178,7 +206,7 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count
-        ensures  result >= i && result <= hi
+        ensures result >= i && result <= hi
     } {
         let c: u8 = src[i]
         if c == 34 {
@@ -187,7 +215,9 @@ pub struct FormatHelpers {
             }
             return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
         }
-        if c == 39 { return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi) }
+        if c == 39 {
+            return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
+        }
         if c == 47 && hi - i >= 2 && src[i + 1] == 42 {
             return FormatHelpers.scanBlockCommentInline(src, from: i, to: hi)
         }
@@ -220,14 +250,18 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count && bcSlot < st.count
-        ensures  result > i && result <= hi
+        ensures result > i && result <= hi
     } {
         if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 47, 42) {
-            if st[bcSlot] < 64 { st[bcSlot] = st[bcSlot] + 1 }
+            if st[bcSlot] < 64 {
+                st[bcSlot] = st[bcSlot] + 1
+            }
             return i + 2
         }
         if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 42, 47) {
-            if st[bcSlot] > 0 { st[bcSlot] = st[bcSlot] - 1 }
+            if st[bcSlot] > 0 {
+                st[bcSlot] = st[bcSlot] - 1
+            }
             return i + 2
         }
         i + 1
@@ -244,9 +278,11 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count && tqSlot < st.count && bcSlot < st.count
-        ensures  result > i && result <= hi
+        ensures result > i && result <= hi
     } {
-        if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 47, 47) { return hi }
+        if FormatHelpers.isTwoBytesAt(src, at: i, to: hi, 47, 47) {
+            return hi
+        }
         if FormatHelpers.isTripleAt(src, at: i, to: hi) {
             st[tqSlot] = 1
             return i + 3
@@ -256,7 +292,9 @@ pub struct FormatHelpers {
             return i + 2
         }
         let c: u8 = src[i]
-        if c == 34 || c == 39 { return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi) }
+        if c == 34 || c == 39 {
+            return FormatHelpers.scanQuotedLiteral(src, from: i, to: hi)
+        }
         i + 1
     }
 
@@ -281,7 +319,9 @@ pub struct FormatHelpers {
                 if FormatHelpers.isTripleAt(src, at: i, to: hi) {
                     st[tqSlot] = 0
                     i += 3
-                } else { i += 1 }
+                } else {
+                    i += 1
+                }
             } else if st[bcSlot] != 0 {
                 i = FormatHelpers.stepMultilineInBlock(src, at: i, to: hi, inout st, bcSlot: bcSlot)
             } else {
@@ -299,9 +339,15 @@ pub struct FormatHelpers {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i { i = nxt }
-            else if src[i] == 59 { return true }
-            else { i += 1 }
+            if nxt > i {
+                i = nxt
+            }
+            else if src[i] == 59 {
+                return true
+            }
+            else {
+                i += 1
+            }
         }
         false
     }
@@ -311,14 +357,20 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i { i = nxt }
-            else if src[i] == 47 && i + 1 < hi && src[i + 1] == 47 { return i }
-            else { i += 1 }
+            if nxt > i {
+                i = nxt
+            }
+            else if src[i] == 47 && i + 1 < hi && src[i + 1] == 47 {
+                return i
+            }
+            else {
+                i += 1
+            }
         }
         hi
     }
@@ -328,10 +380,12 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
-        ensures  result <= hi - lo
+        ensures result <= hi - lo
     } {
         var i: usize = lo
-        for i < hi && (src[i] == 125 || src[i] == 41 || src[i] == 93) invariant i >= lo && i <= hi limit hi - i { i += 1 }
+        for i < hi && (src[i] == 125 || src[i] == 41 || src[i] == 93) invariant i >= lo && i <= hi limit hi - i {
+            i += 1
+        }
         i - lo
     }
 
@@ -341,10 +395,14 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo < 2 { return false }
+        if hi - lo < 2 {
+            return false
+        }
         let c0: u8 = src[lo]
         let c1: u8 = src[lo + 1]
-        if (c0 == 38 && c1 == 38) || (c0 == 124 && c1 == 124) { return true }
+        if (c0 == 38 && c1 == 38) || (c0 == 124 && c1 == 124) {
+            return true
+        }
         c0 == 46 && c1 != 46 && FormatHelpers.isWordByte(c1)
     }
 
@@ -354,10 +412,16 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && i <= hi && hi <= src.count
     } {
-        if hi - i < 7 || src[i] != 45 || src[i + 1] != 62 { return false }
+        if hi - i < 7 || src[i] != 45 || src[i + 1] != 62 {
+            return false
+        }
         let s: usize = FormatHelpers.trimStart(src, from: i + 2, to: hi)
-        if hi - s < 4 { return false }
-        if src[s] != 118 || src[s + 1] != 111 || src[s + 2] != 105 || src[s + 3] != 100 { return false }
+        if hi - s < 4 {
+            return false
+        }
+        if src[s] != 118 || src[s + 1] != 111 || src[s + 2] != 105 || src[s + 3] != 100 {
+            return false
+        }
         s + 4 == hi || !FormatHelpers.isWordByte(src[s + 4])
     }
 
@@ -366,9 +430,11 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && i < hi && hi <= src.count
-        ensures  result > i && result <= hi
+        ensures result > i && result <= hi
     } {
-        if !FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) { return i + 1 }
+        if !FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) {
+            return i + 1
+        }
         let s: usize = FormatHelpers.trimStart(src, from: i + 2, to: hi)
         s + 4 <= hi ? s + 4 : hi
     }
@@ -378,7 +444,9 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
     } {
-        if hi - i < 4 || src[i] != b0 || src[i + 1] != b1 || src[i + 2] != b2 || src[i + 3] != b3 { return false }
+        if hi - i < 4 || src[i] != b0 || src[i + 1] != b1 || src[i + 2] != b2 || src[i + 3] != b3 {
+            return false
+        }
         i + 4 == hi || !FormatHelpers.isWordByte(src[i + 4])
     }
 
@@ -387,7 +455,9 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i <= hi && hi <= src.count
     } {
-        if hi - i < 5 || src[i] != 119 || src[i + 1] != 104 || src[i + 2] != 101 || src[i + 3] != 114 || src[i + 4] != 101 { return false }
+        if hi - i < 5 || src[i] != 119 || src[i + 1] != 104 || src[i + 2] != 101 || src[i + 3] != 114 || src[i + 4] != 101 {
+            return false
+        }
         i + 5 == hi || !FormatHelpers.isWordByte(src[i + 5])
     }
 
@@ -396,7 +466,9 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && after <= hi && hi <= src.count
     } {
-        if after >= hi || src[after] == 123 { return true }
+        if after >= hi || src[after] == 123 {
+            return true
+        }
         FormatHelpers.isWord4At(src, at: after, to: hi, 115, 112, 101, 99) || FormatHelpers.isWord5Where(src, at: after, to: hi)
     }
 
@@ -407,11 +479,13 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= k && k < limitIdx && limitIdx <= src.count && st.count >= 3
-        ensures  result > k && result <= limitIdx
+        ensures result > k && result <= limitIdx
     } {
         let c: u8 = src[k]
         if c == 60 && k > lo && FormatHelpers.isWordByte(src[k - 1]) {
-            if st[1] < 16 { st[1] = st[1] + 1 }
+            if st[1] < 16 {
+                st[1] = st[1] + 1
+            }
         } else if c == 62 && st[1] > 0 {
             st[1] = st[1] - 1
         } else if FormatHelpers.isScopeResetByte(c) {
@@ -431,18 +505,24 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= k && k < limitIdx && limitIdx <= src.count && st.count >= 3
-        ensures  result > k && result <= limitIdx
+        ensures result > k && result <= limitIdx
     } {
         let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: k, to: limitIdx)
-        if nxt > k { return nxt }
+        if nxt > k {
+            return nxt
+        }
         let c: u8 = src[k]
         if c == 40 || c == 91 {
-            if st[0] < 64 { st[0] = st[0] + 1 }
+            if st[0] < 64 {
+                st[0] = st[0] + 1
+            }
             st[1] = 0
             return k + 1
         }
         if c == 41 || c == 93 {
-            if st[0] > 0 { st[0] = st[0] - 1 }
+            if st[0] > 0 {
+                st[0] = st[0] - 1
+            }
             return k + 1
         }
         st[0] != 0 ? k + 1 : FormatHelpers.stepVoidPrefixTopLevel(src, lo: lo, at: k, to: limitIdx, inout st)
@@ -456,11 +536,17 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= i && i < hi && hi <= src.count
     } {
-        if !FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) { return false }
+        if !FormatHelpers.isRedundantVoidAt(src, at: i, to: hi) {
+            return false
+        }
         let endVoid: usize = FormatHelpers.skipRedundantVoid(src, at: i, to: hi)
         let after: usize = FormatHelpers.trimStart(src, from: endVoid, to: hi)
-        if !FormatHelpers.isVoidReturnFollower(src, at: after, to: hi) { return false }
-        if startParenDepth == 0 && lo < i && src[lo] == 40 { return false }
+        if !FormatHelpers.isVoidReturnFollower(src, at: after, to: hi) {
+            return false
+        }
+        if startParenDepth == 0 && lo < i && src[lo] == 40 {
+            return false
+        }
         var st: Span<usize> = [startParenDepth <= 64 ? startParenDepth : 64, 0, 0]
         var k: usize = lo
         for k < i invariant k >= lo && k <= i limit i - k {
@@ -471,7 +557,9 @@ pub struct FormatHelpers {
 
     private static fun shouldSpaceBrace(_ prev: u8, _ next: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if prev == 0 || prev == 32 || prev == 40 || prev == 91 || prev == 123 { return false }
+        if prev == 0 || prev == 32 || prev == 40 || prev == 91 || prev == 123 {
+            return false
+        }
         next != 125 || prev != 123
     }
 
@@ -482,10 +570,12 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && i <= hi && hi <= src.count && pos <= 1_000_000_000
-        ensures  result >= pos && result <= pos + 1
+        ensures result >= pos && result <= pos + 1
     } {
         let nxt: usize = FormatHelpers.trimStart(src, from: i, to: hi)
-        if nxt >= hi || prev == 0 || prev == 40 || prev == 91 || prev == 32 { return pos }
+        if nxt >= hi || prev == 0 || prev == 40 || prev == 91 || prev == 32 {
+            return pos
+        }
         FormatHelpers.shouldDropSpace(src[nxt]) ? pos : FormatHelpers.emitByte(inout out, at: pos, 32)
     }
 
@@ -510,8 +600,14 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo != pat.count { return false }
-        for i in 0..pat.count { if src[lo + i] != pat[i] { return false } }
+        if hi - lo != pat.count {
+            return false
+        }
+        for i in 0..pat.count {
+            if src[lo + i] != pat[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -520,8 +616,14 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo < pat.count { return false }
-        for i in 0..pat.count { if src[lo + i] != pat[i] { return false } }
+        if hi - lo < pat.count {
+            return false
+        }
+        for i in 0..pat.count {
+            if src[lo + i] != pat[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -533,13 +635,25 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if FormatHelpers.equalsLit(src, from: lo, to: hi, "nonisolated") { return true }
-        if FormatHelpers.equalsLit(src, from: lo, to: hi, "concurrent") { return true }
-        if FormatHelpers.equalsLit(src, from: lo, to: hi, "serialized") { return true }
-        if FormatHelpers.equalsLit(src, from: lo, to: hi, "observable") { return true }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "nonisolated") {
+            return true
+        }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "concurrent") {
+            return true
+        }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "serialized") {
+            return true
+        }
+        if FormatHelpers.equalsLit(src, from: lo, to: hi, "observable") {
+            return true
+        }
         if hi > lo && src[hi - 1] == 41 {
-            if FormatHelpers.startsWithLitBytes(src, from: lo, to: hi, "target(") { return true }
-            if FormatHelpers.startsWithLitBytes(src, from: lo, to: hi, "isolated(") { return true }
+            if FormatHelpers.startsWithLitBytes(src, from: lo, to: hi, "target(") {
+                return true
+            }
+            if FormatHelpers.startsWithLitBytes(src, from: lo, to: hi, "isolated(") {
+                return true
+            }
         }
         false
     }
@@ -553,7 +667,9 @@ pub struct FormatHelpers {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count
     } {
-        if src[i] != 44 { return false }
+        if src[i] != 44 {
+            return false
+        }
         let nxt: usize = FormatHelpers.trimStart(src, from: i + 1, to: hi)
         nxt < hi && (src[nxt] == 41 || src[nxt] == 93 || src[nxt] == 125)
     }
@@ -567,9 +683,15 @@ pub struct FormatHelpers {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i { i = nxt }
-            else if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) { return true }
-            else { i += 1 }
+            if nxt > i {
+                i = nxt
+            }
+            else if FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) {
+                return true
+            }
+            else {
+                i += 1
+            }
         }
         false
     }
@@ -578,16 +700,22 @@ pub struct FormatHelpers {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && i < hi && hi <= src.count && startPos <= 999_999_990
-        ensures  result >= startPos && result <= startPos + 2
+        ensures result >= startPos && result <= startPos + 2
     } {
-        if stripComma && FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) { return startPos }
+        if stripComma && FormatHelpers.isTrailingCommaBeforeClose(src, at: i, to: hi) {
+            return startPos
+        }
         let c: u8 = src[i]
         var pos: usize = startPos
         let nb: u8 = i + 1 < hi ? src[i + 1] : 0
-        if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) { pos = FormatHelpers.emitByte(inout out, at: pos, 32) }
+        if c == 123 && FormatHelpers.shouldSpaceBrace(prev, nb) {
+            pos = FormatHelpers.emitByte(inout out, at: pos, 32)
+        }
         pos = FormatHelpers.emitByte(inout out, at: pos, c)
         let addAfterComma: bool = c == 44 && i + 1 < hi && !FormatHelpers.isHorizSpace(nb) && nb != 41 && nb != 93 && nb != 125
-        if addAfterComma { pos = FormatHelpers.emitByte(inout out, at: pos, 32) }
+        if addAfterComma {
+            pos = FormatHelpers.emitByte(inout out, at: pos, 32)
+        }
         pos
     }
 
@@ -641,7 +769,9 @@ pub struct FormatHelpers {
                 i = endSkip
             } else if FormatHelpers.isHorizSpace(src[i]) {
                 let np: usize = FormatHelpers.emitSpacedSpace(src, at: i, to: hi, prev: prev, inout out, at: pos)
-                if np > pos { prev = 32 }
+                if np > pos {
+                    prev = 32
+                }
                 pos = FormatHelpers.clampPos(np)
                 i = FormatHelpers.trimStart(src, from: i + 1, to: hi)
             } else if FormatHelpers.shouldStripVoid(src, from: lo, at: i, to: hi, enabled: stripVoid, startParenDepth: startParen) {
@@ -731,7 +861,9 @@ pub struct FormatHelpers {
             let isDup: bool = hasPrev && FormatHelpers.compareRanges(src, pLo, pHi, lo, hi) == 0
             if !isDup && pos <= 500_000_000 {
                 pos = FormatHelpers.emitSpacedCode(src, from: lo, to: hi, inout out, at: pos, codeFlags: 0)
-                if pos <= 1_000_000_000 { pos = FormatHelpers.emitByte(inout out, at: pos, 10) }
+                if pos <= 1_000_000_000 {
+                    pos = FormatHelpers.emitByte(inout out, at: pos, 10)
+                }
                 prevLo = lo
                 prevHi = hi
                 hasPrev = true

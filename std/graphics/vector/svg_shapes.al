@@ -15,7 +15,9 @@ pub struct SVGShapes: Sendable {
 
     /// Emits a 4-cubic closed ellipse contour (`rx`, `ry`) centered at `(cx, cy)`.
     pub static fun emitEllipse(_ out: VectorOutline, _ xf: SVGMatrix, cx: f32, cy: f32, rx: f32, ry: f32) {
-        if rx <= 0.0 || ry <= 0.0 { return }
+        if rx <= 0.0 || ry <= 0.0 {
+            return
+        }
         let kx: f32 = rx * 0.5522848
         let ky: f32 = ry * 0.5522848
         let c0: u32 = out.pointCount()
@@ -37,7 +39,9 @@ pub struct SVGShapes: Sendable {
 
     /// Emits a closed rectangle contour `(x, y, w, h)`.
     pub static fun emitRect(_ out: VectorOutline, _ xf: SVGMatrix, x: f32, y: f32, w: f32, h: f32) {
-        if w <= 0.0 || h <= 0.0 { return }
+        if w <= 0.0 || h <= 0.0 {
+            return
+        }
         let c0: u32 = out.pointCount()
         SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         SVGShapes.pushPt(out, xf, x: x + w, y: y, tag: VectorPointTag.onCurve)
@@ -56,10 +60,14 @@ pub struct SVGShapes: Sendable {
             var okY: bool = false
             let x: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout okX)
             let y: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout okY)
-            if !okX || !okY { break }
+            if !okX || !okY {
+                break
+            }
             SVGShapes.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         }
         let n: u32 = out.pointCount() -% c0
-        if n >= 2 { let _c: u32 = out.pushContour(firstPoint: c0, pointCount: n, isClosed: closed) }
+        if n >= 2 {
+            let _c: u32 = out.pushContour(firstPoint: c0, pointCount: n, isClosed: closed)
+        }
     }
 }

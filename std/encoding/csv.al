@@ -52,7 +52,9 @@ pub struct CSV: Sendable {
             let c: u8 = buf[p]
             if c == 34 {
                 if p + 1 < limit && buf[p + 1] == 34 {
-                    if o >= out.count { return CSV.failField(CSVStatus.bufferTooSmall, next: p) }
+                    if o >= out.count {
+                        return CSV.failField(CSVStatus.bufferTooSmall, next: p)
+                    }
                     out[o] = 34
                     o = o + 1
                     p = p + 2
@@ -60,7 +62,9 @@ pub struct CSV: Sendable {
                     return CSV.finishAfterQuote(buf, at: p + 1, end: limit, delimiter: delimiter, written: o)
                 }
             } else {
-                if o >= out.count { return CSV.failField(CSVStatus.bufferTooSmall, next: p) }
+                if o >= out.count {
+                    return CSV.failField(CSVStatus.bufferTooSmall, next: p)
+                }
                 out[o] = c
                 o = o + 1
                 p = p + 1
@@ -74,9 +78,15 @@ pub struct CSV: Sendable {
         effects no_alloc, no_recursion
         requires p <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
-        if p >= limit { return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: limit) }
-        if buf[p] == delimiter { return CSVField(status: CSVStatus.field, length: written, nextOffset: p + 1) }
-        if buf[p] == 10 { return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 1) }
+        if p >= limit {
+            return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: limit)
+        }
+        if buf[p] == delimiter {
+            return CSVField(status: CSVStatus.field, length: written, nextOffset: p + 1)
+        }
+        if buf[p] == 10 {
+            return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 1)
+        }
         if buf[p] == 13 && p + 1 < limit && buf[p + 1] == 10 {
             return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 2)
         }
@@ -98,14 +108,22 @@ pub struct CSV: Sendable {
         var o: usize = 0
         for p < limit invariant p >= start && p <= limit && o <= out.count limit limit - p + 1 {
             let c: u8 = buf[p]
-            if c == 34 { return CSV.failField(CSVStatus.invalidQuote, next: p) }
-            if c == delimiter { return CSVField(status: CSVStatus.field, length: o, nextOffset: p + 1) }
-            if c == 10 { return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: p + 1) }
+            if c == 34 {
+                return CSV.failField(CSVStatus.invalidQuote, next: p)
+            }
+            if c == delimiter {
+                return CSVField(status: CSVStatus.field, length: o, nextOffset: p + 1)
+            }
+            if c == 10 {
+                return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: p + 1)
+            }
             if c == 13 {
                 let next: usize = (p + 1 < limit && buf[p + 1] == 10) ? (p + 2) : (p + 1)
                 return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: next)
             }
-            if o >= out.count { return CSV.failField(CSVStatus.bufferTooSmall, next: p) }
+            if o >= out.count {
+                return CSV.failField(CSVStatus.bufferTooSmall, next: p)
+            }
             out[o] = c
             o = o + 1
             p = p + 1
@@ -125,8 +143,12 @@ pub struct CSV: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && out.count <= 1_000_000_000
     } {
-        if start >= limit { return CSV.failField(CSVStatus.eof, next: limit) }
-        if buf[start] == 34 { return CSV.parseQuoted(buf, from: start, end: limit, delimiter: delimiter, inout out) }
+        if start >= limit {
+            return CSV.failField(CSVStatus.eof, next: limit)
+        }
+        if buf[start] == 34 {
+            return CSV.parseQuoted(buf, from: start, end: limit, delimiter: delimiter, inout out)
+        }
         CSV.parseUnquoted(buf, from: start, end: limit, delimiter: delimiter, inout out)
     }
 
@@ -137,7 +159,9 @@ pub struct CSV: Sendable {
     } {
         for i in 0..n {
             let c: u8 = src[i]
-            if c == delimiter || c == 34 || c == 10 || c == 13 { return true }
+            if c == delimiter || c == 34 || c == 10 || c == 13 {
+                return true
+            }
         }
         false
     }
@@ -150,30 +174,42 @@ pub struct CSV: Sendable {
         requires n <= src.count && src.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count { return out.count + 1 }
+        if cursor > out.count {
+            return out.count + 1
+        }
         if !CSV.needsQuoting(src, length: n, delimiter: delimiter) {
-            if n > out.count - cursor { return out.count + 1 }
+            if n > out.count - cursor {
+                return out.count + 1
+            }
             let copied: usize = Bytes.copy(src, from: 0, inout out, at: cursor, count: n)
             return copied == n ? (cursor + copied) : (out.count + 1)
         }
         var o: usize = cursor
-        if o >= out.count { return out.count + 1 }
+        if o >= out.count {
+            return out.count + 1
+        }
         out[o] = 34
         o = o + 1
         for i in 0..n invariant o <= out.count {
             let c: u8 = src[i]
             if c == 34 {
-                if o + 2 > out.count { return out.count + 1 }
+                if o + 2 > out.count {
+                    return out.count + 1
+                }
                 out[o] = 34
                 out[o + 1] = 34
                 o = o + 2
             } else {
-                if o >= out.count { return out.count + 1 }
+                if o >= out.count {
+                    return out.count + 1
+                }
                 out[o] = c
                 o = o + 1
             }
         }
-        if o >= out.count { return out.count + 1 }
+        if o >= out.count {
+            return out.count + 1
+        }
         out[o] = 34
         o + 1
     }

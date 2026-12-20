@@ -54,7 +54,9 @@ pub struct TLS13RecordLayer: Sendable {
     } {
         let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256
         let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256
-        if (!isAES && !isCC) || contentType == 0 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) { return 0 }
+        if (!isAES && !isCC) || contentType == 0 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) {
+            return 0
+        }
         let innerLen: usize = ptLen +% 1
         let cipherLen: usize = innerLen +% 16
         outRecord[0] = TLS13Constants.contentApplicationData
@@ -68,8 +70,12 @@ pub struct TLS13RecordLayer: Sendable {
         var tag = Span<u8>(capacity: 16)
         var nonce = Span<u8>(capacity: 12)
         var aad = Span<u8>(capacity: 5)
-        for i in 0..5 { aad[i] = outRecord[i] }
-        for i in 0..ptLen { inner[i] = plaintext[i] }
+        for i in 0..5 {
+            aad[i] = outRecord[i]
+        }
+        for i in 0..ptLen {
+            inner[i] = plaintext[i]
+        }
         inner[ptLen] = contentType
         TLS13Schedule.buildRecordNonce(iv12, seq: seq, inout nonce)
 
@@ -78,8 +84,12 @@ pub struct TLS13RecordLayer: Sendable {
         } else {
             ChaCha20Poly1305.seal(key, nonce, aad, aadLen: 5, inner, plaintextLen: innerLen, inout ct, inout tag)
         }
-        for i in 0..innerLen { outRecord[5 +% i] = ct[i] }
-        for i in 0..16 { outRecord[5 +% innerLen +% i] = tag[i] }
+        for i in 0..innerLen {
+            outRecord[5 +% i] = ct[i]
+        }
+        for i in 0..16 {
+            outRecord[5 +% innerLen +% i] = tag[i]
+        }
         ConstantTime.wipe(inout inner)
         ConstantTime.wipe(inout nonce)
         5 +% cipherLen
@@ -109,7 +119,9 @@ pub struct TLS13RecordLayer: Sendable {
             let keep: bool = valid && (i as u64) < realLen
             plaintextOut[i] = inner[i] & (ConstantTime.select(keep, mask, 0) as u8)
         }
-        if !valid { return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0) }
+        if !valid {
+            return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
+        }
         TLS13RecordOpenResult(ok: true, contentType: realType as u8, plaintextLength: realLen as usize)
     }
 
@@ -118,10 +130,14 @@ pub struct TLS13RecordLayer: Sendable {
         effects no_alloc, no_recursion
         requires recordLen <= record.count && recordLen <= 16_645
     } {
-        if recordLen < 22 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) { return 0 }
+        if recordLen < 22 || TLS13Schedule.needsKeyUpdate(seq: seq, isAESGCM: isAES) {
+            return 0
+        }
         let okHead: bool = record[0] == TLS13Constants.contentApplicationData && record[1] == 0x03 && record[2] == 0x03
         let wireLen: usize = (((record[3] as usize) << 8) | (record[4] as usize))
-        if !okHead || wireLen < 17 || wireLen > 16_640 || 5 +% wireLen != recordLen { return 0 }
+        if !okHead || wireLen < 17 || wireLen > 16_640 || 5 +% wireLen != recordLen {
+            return 0
+        }
         wireLen -% 16
     }
 
@@ -138,7 +154,9 @@ pub struct TLS13RecordLayer: Sendable {
     } {
         let isAES: bool = cipherSuite == TLS13Constants.aes128GcmSha256
         let isCC: bool = cipherSuite == TLS13Constants.chacha20Poly1305Sha256
-        if !isAES && !isCC { return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0) }
+        if !isAES && !isCC {
+            return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
+        }
         let innerLen: usize = TLS13RecordLayer.validateRecordHeader(record, recordLen: recordLen, seq: seq, isAES: isAES)
         if innerLen == 0 || innerLen > 16_624 || 5 +% innerLen +% 16 > record.count {
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
@@ -148,17 +166,25 @@ pub struct TLS13RecordLayer: Sendable {
         var tag = Span<u8>(capacity: 16)
         var inner = Span<u8>(stack: 16_624)
         var nonce = Span<u8>(capacity: 12)
-        for i in 0..5 { aad[i] = record[i] }
-        for i in 0..innerLen { ct[i] = record[5 +% i] }
-        for i in 0..16 { tag[i] = record[5 +% innerLen +% i] }
+        for i in 0..5 {
+            aad[i] = record[i]
+        }
+        for i in 0..innerLen {
+            ct[i] = record[5 +% i]
+        }
+        for i in 0..16 {
+            tag[i] = record[5 +% innerLen +% i]
+        }
         TLS13Schedule.buildRecordNonce(iv12, seq: seq, inout nonce)
 
         let authOk: bool = isAES
-            ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, inout inner)
-            : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, inout inner)
+        ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, inout inner)
+        : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, inout inner)
         ConstantTime.wipe(inout nonce)
         if !authOk {
-            for i in 0..innerLen { plaintextOut[i] = 0 }
+            for i in 0..innerLen {
+                plaintextOut[i] = 0
+            }
             ConstantTime.wipe(inout inner)
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
         }
@@ -171,8 +197,12 @@ pub struct TLS13RecordLayer: Sendable {
 test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records, rejects tampering and bad suites" {
     var key = Span<u8>(capacity: 32)
     var iv = Span<u8>(capacity: 12)
-    for i in 0..32 { key[i] = (i +% 3) as u8 }
-    for i in 0..12 { iv[i] = (i +% 7) as u8 }
+    for i in 0..32 {
+        key[i] = (i +% 3) as u8
+    }
+    for i in 0..12 {
+        iv[i] = (i +% 7) as u8
+    }
     var rec = Span<u8>(capacity: 256)
     var ptOut = Span<u8>(capacity: 16_624)
     let msg: Span<u8> = "GET /record HTTP/1.1\r\n"
@@ -190,4 +220,3 @@ test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records
 
     aesLen > 0 && aesOk && ccOpen.ok && ccOpen.plaintextLength == msg.count && !wrongSeq.ok && !tampered.ok && badSuite == 0
 }
-

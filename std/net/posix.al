@@ -45,9 +45,11 @@ pub struct POSIXNet: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 16
-        ensures  address[4] == 127 && address[7] == 1
+        ensures address[4] == 127 && address[7] == 1
     } {
-        for index in 0..16 { address[index] = 0 }
+        for index in 0..16 {
+            address[index] = 0
+        }
         if Target.os == .linux {
             address[0] = 2
             address[1] = 0
@@ -93,7 +95,9 @@ pub struct POSIXNet: Sendable {
     /// Applies `TCP_NODELAY` (and `SO_NOSIGPIPE` on Darwin) to an accepted or connected TCP socket.
     pub static fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
-        if fileDescriptor < 0 { return }
+        if fileDescriptor < 0 {
+            return
+        }
         let _noDelay: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.ipProtoTCP, option: POSIXNet.tcpNoDelay, value: 1)
         if Target.os != .linux {
             let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soNoSIGPIPE, value: 1)
@@ -129,7 +133,9 @@ pub struct POSIXNet: Sendable {
         effects no_alloc, no_recursion
         requires peerAddress.count >= 16
     } {
-        if peerAddress.count < 16 { return -1 }
+        if peerAddress.count < 16 {
+            return -1
+        }
         var peerLength: Span<u32> = [16]
         accept(listenFileDescriptor, inout peerAddress, inout peerLength)
     }
@@ -140,7 +146,9 @@ pub struct POSIXNet: Sendable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count { return -1 }
+        if length > buffer.count {
+            return -1
+        }
         send(fileDescriptor, buffer, length, 0)
     }
 
@@ -150,7 +158,9 @@ pub struct POSIXNet: Sendable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count { return -1 }
+        if length > buffer.count {
+            return -1
+        }
         send(fileDescriptor, buffer, length, POSIXNet.messageDontWait)
     }
 
@@ -160,7 +170,9 @@ pub struct POSIXNet: Sendable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count { return -1 }
+        if length > buffer.count {
+            return -1
+        }
         recv(fileDescriptor, inout buffer, length, 0)
     }
 
@@ -170,20 +182,26 @@ pub struct POSIXNet: Sendable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count { return -1 }
+        if length > buffer.count {
+            return -1
+        }
         recv(fileDescriptor, inout buffer, length, POSIXNet.messageDontWait)
     }
 
     /// Half-closes the write side (`SHUT_WR = 1`) for RFC 9112 §9.6 graceful tear-down.
     pub static fun shutdownWrite(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
-        if fileDescriptor >= 0 { let _status: i32 = shutdown(fileDescriptor, 1) }
+        if fileDescriptor >= 0 {
+            let _status: i32 = shutdown(fileDescriptor, 1)
+        }
     }
 
     /// Closes a raw socket file descriptor safely.
     pub static fun closeFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
-        if fileDescriptor >= 0 { let _status: i32 = close(fileDescriptor) }
+        if fileDescriptor >= 0 {
+            let _status: i32 = close(fileDescriptor)
+        }
     }
 }
 

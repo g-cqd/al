@@ -22,11 +22,17 @@ pub struct QUICWire: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires v <= 4_611_686_018_427_387_903
-        ensures  result == 1 || result == 2 || result == 4 || result == 8
+        ensures result == 1 || result == 2 || result == 4 || result == 8
     } {
-        if v <= 63 { return 1 }
-        if v <= 16_383 { return 2 }
-        if v <= 1_073_741_823 { return 4 }
+        if v <= 63 {
+            return 1
+        }
+        if v <= 16_383 {
+            return 2
+        }
+        if v <= 1_073_741_823 {
+            return 4
+        }
         8
     }
 
@@ -35,7 +41,7 @@ pub struct QUICWire: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= out.count && v <= 4_611_686_018_427_387_903
-        ensures  result == 1 || result == 2 || result == 4 || result == 8
+        ensures result == 1 || result == 2 || result == 4 || result == 8
     } {
         if v <= 63 {
             out[offset] = v as u8
@@ -70,29 +76,37 @@ pub struct QUICWire: Sendable {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
     } {
-        if offset >= limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
+        if offset >= limit {
+            return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0)
+        }
         let b0: u8 = buffer[offset]
         let tag: u8 = b0 >> 6
         let top6: u64 = (b0 & 0x3F) as u64
         switch tag {
             case 0 { return QUICVariableIntegerResult(ok: true, value: top6, consumed: 1) }
             case 1 {
-                if offset +% 2 > limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
+                if offset +% 2 > limit {
+                    return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0)
+                }
                 let v: u64 = (top6 << 8) | (buffer[offset + 1] as u64)
                 return QUICVariableIntegerResult(ok: true, value: v, consumed: 2)
             }
             case 2 {
-                if offset +% 4 > limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
+                if offset +% 4 > limit {
+                    return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0)
+                }
                 let v: u64 = (top6 << 24) | ((buffer[offset + 1] as u64) << 16) |
-                    ((buffer[offset + 2] as u64) << 8) | (buffer[offset + 3] as u64)
+                ((buffer[offset + 2] as u64) << 8) | (buffer[offset + 3] as u64)
                 return QUICVariableIntegerResult(ok: true, value: v, consumed: 4)
             }
             default {
-                if offset +% 8 > limit { return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0) }
+                if offset +% 8 > limit {
+                    return QUICVariableIntegerResult(ok: false, value: 0, consumed: 0)
+                }
                 let highWord: u64 = (top6 << 56) | ((buffer[offset + 1] as u64) << 48) |
-                    ((buffer[offset + 2] as u64) << 40) | ((buffer[offset + 3] as u64) << 32)
+                ((buffer[offset + 2] as u64) << 40) | ((buffer[offset + 3] as u64) << 32)
                 let lowWord: u64 = ((buffer[offset + 4] as u64) << 24) | ((buffer[offset + 5] as u64) << 16) |
-                    ((buffer[offset + 6] as u64) << 8) | (buffer[offset + 7] as u64)
+                ((buffer[offset + 6] as u64) << 8) | (buffer[offset + 7] as u64)
                 return QUICVariableIntegerResult(ok: true, value: highWord | lowWord, consumed: 8)
             }
         }
@@ -110,12 +124,16 @@ pub struct QUICWire: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires bytesReceived <= 1_000_000_000_000 && want <= 1_000_000_000_000
-        ensures  result <= want
-        ensures  addressValidated || (bytesSent >= bytesReceived * 3 ? result == 0 : result <= (bytesReceived * 3) - bytesSent)
+        ensures result <= want
+        ensures addressValidated || (bytesSent >= bytesReceived * 3 ? result == 0 : result <= (bytesReceived * 3) - bytesSent)
     } {
-        if addressValidated { return want }
+        if addressValidated {
+            return want
+        }
         let capacity: u64 = bytesReceived * 3
-        if bytesSent >= capacity { return 0 }
+        if bytesSent >= capacity {
+            return 0
+        }
         let remaining: u64 = capacity - bytesSent
         want <= remaining ? want : remaining
     }

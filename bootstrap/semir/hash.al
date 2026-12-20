@@ -98,7 +98,9 @@ pub struct SemHash {
         let cap: usize = words.count >> 1
         for k in 0..instCount {
             let idx: usize = startInst + k
-            if idx >= cap { break }
+            if idx >= cap {
+                break
+            }
             let base: usize = idx << 1
             SemHash.absorbWord(inout outDigest, words[base])
             SemHash.absorbWord(inout outDigest, words[base + 1])
@@ -110,7 +112,7 @@ pub struct SemHash {
     spec {
         effects no_alloc, no_recursion
         requires lhs.count >= 2 && rhs.count >= 2
-        ensures  result == (lhs[0] == rhs[0] && lhs[1] == rhs[1])
+        ensures result == (lhs[0] == rhs[0] && lhs[1] == rhs[1])
     } {
         lhs[0] == rhs[0] && lhs[1] == rhs[1]
     }

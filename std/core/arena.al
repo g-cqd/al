@@ -1,8 +1,8 @@
 /// Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown.
 proven mod al.std.core.arena
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 
 /// Branded region bump allocator (`BumpArena`) and zero-copy handle (`Rooted<T>`).
 ///
@@ -27,8 +27,8 @@ pub struct BumpArena {
     pub static fun alignWords(_ words: usize) -> usize
     spec {
         requires words <= 1_000_000_000
-        ensures  result >= words
-        ensures  (result & 7) == 0
+        ensures result >= words
+        ensures (result & 7) == 0
     } {
         (words + 7) & (~7)
     }
@@ -37,7 +37,7 @@ pub struct BumpArena {
     pub static fun remainingWords(_ capacity: usize, used: usize) -> usize
     spec {
         requires used <= capacity
-        ensures  result == capacity - used
+        ensures result == capacity - used
     } {
         capacity - used
     }
@@ -46,7 +46,7 @@ pub struct BumpArena {
     pub static fun canAllocate(_ capacity: usize, used: usize, words: usize) -> bool
     spec {
         requires used <= capacity
-        ensures  result == (words <= capacity - used)
+        ensures result == (words <= capacity - used)
     } {
         words <= capacity - used
     }
@@ -71,11 +71,15 @@ pub struct BumpArena {
     pub mutating fun alloc(words: usize) -> usize
     spec {
         requires self.cursor <= self.capacityWords
-        ensures  result <= self.capacityWords
+        ensures result <= self.capacityWords
     } {
-        if words > 1_000_000_000 { return self.capacityWords }
+        if words > 1_000_000_000 {
+            return self.capacityWords
+        }
         let aligned: usize = BumpArena.alignWords(words)
-        if aligned > self.capacityWords - self.cursor { return self.capacityWords }
+        if aligned > self.capacityWords - self.cursor {
+            return self.capacityWords
+        }
         let start: usize = self.cursor
         self.cursor += aligned
         start

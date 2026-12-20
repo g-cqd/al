@@ -68,9 +68,13 @@ pub struct SWAR: Sendable {
     /// Returns byte index (`0..7`) of the lowest set lane in a non-zero SWAR mask (`8` if zero).
     pub static fun firstLane(_ mask: u64) -> u64 {
         let lo: u32 = (mask & 0xFFFF_FFFF) as u32
-        if lo != 0 { return (Bits.trailingZeros32(lo) >> 3) as u64 }
+        if lo != 0 {
+            return (Bits.trailingZeros32(lo) >> 3) as u64
+        }
         let hi: u32 = (mask >> 32) as u32
-        if hi != 0 { return (4 +% (Bits.trailingZeros32(hi) >> 3)) as u64 }
+        if hi != 0 {
+            return (4 +% (Bits.trailingZeros32(hi) >> 3)) as u64
+        }
         8
     }
 }
@@ -82,18 +86,26 @@ pub struct ByteScan: Sendable {
     /// Uses overflow-free `end -% p >= 16` and never silently skips past loop cap (returns `p` on cap).
     pub static fun findByte(_ ptr: u64, from start: u64, to end: u64, needle: u8) -> u64
     spec { effects unsafe } {
-        if ptr == 0 || start >= end { return end }
+        if ptr == 0 || start >= end {
+            return end
+        }
         var p: u64 = start
         let vn: Simd16<u8> = Simd16<u8>.splat(needle)
         for end -% p >= 16 limit 16_777_216 {
             let chunk: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let m: u32 = chunk.eq_mask(vn).movemask()
-            if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
+            if m != 0 {
+                return p +% (Bits.trailingZeros32(m) as u64)
+            }
             p = p +% 16
         }
-        if end -% p >= 16 { return p }
+        if end -% p >= 16 {
+            return p
+        }
         for p < end limit 16 {
-            if UnsafeRawBuffer.load<u8>(ptr, at: p) == needle { return p }
+            if UnsafeRawBuffer.load<u8>(ptr, at: p) == needle {
+                return p
+            }
             p = p +% 1
         }
         end
@@ -102,20 +114,28 @@ pub struct ByteScan: Sendable {
     /// Finds the first offset `>= start` in `ptr[start..end)` equal to `n0` or `n1`, or `end` if absent.
     pub static fun findAny2(_ ptr: u64, from start: u64, to end: u64, _ n0: u8, _ n1: u8) -> u64
     spec { effects unsafe } {
-        if ptr == 0 || start >= end { return end }
+        if ptr == 0 || start >= end {
+            return end
+        }
         var p: u64 = start
         let v0: Simd16<u8> = Simd16<u8>.splat(n0)
         let v1: Simd16<u8> = Simd16<u8>.splat(n1)
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let m: u32 = (c.eq_mask(v0) | c.eq_mask(v1)).movemask()
-            if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
+            if m != 0 {
+                return p +% (Bits.trailingZeros32(m) as u64)
+            }
             p = p +% 16
         }
-        if end -% p >= 16 { return p }
+        if end -% p >= 16 {
+            return p
+        }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
-            if b == n0 || b == n1 { return p }
+            if b == n0 || b == n1 {
+                return p
+            }
             p = p +% 1
         }
         end
@@ -125,7 +145,9 @@ pub struct ByteScan: Sendable {
     /// Powers zero-copy XML/HTML/SVG text & attribute fast-path scans (`&`, `\r`, `\n`, `\t`, `]` / `<`).
     pub static fun findAny4(_ ptr: u64, from start: u64, to end: u64, _ n0: u8, _ n1: u8, _ n2: u8, _ n3: u8) -> u64
     spec { effects unsafe } {
-        if ptr == 0 || start >= end { return end }
+        if ptr == 0 || start >= end {
+            return end
+        }
         var p: u64 = start
         let v0: Simd16<u8> = Simd16<u8>.splat(n0)
         let v1: Simd16<u8> = Simd16<u8>.splat(n1)
@@ -135,13 +157,19 @@ pub struct ByteScan: Sendable {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let hit: Simd16<u8> = c.eq_mask(v0) | c.eq_mask(v1) | c.eq_mask(v2) | c.eq_mask(v3)
             let m: u32 = hit.movemask()
-            if m != 0 { return p +% (Bits.trailingZeros32(m) as u64) }
+            if m != 0 {
+                return p +% (Bits.trailingZeros32(m) as u64)
+            }
             p = p +% 16
         }
-        if end -% p >= 16 { return p }
+        if end -% p >= 16 {
+            return p
+        }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
-            if b == n0 || b == n1 || b == n2 || b == n3 { return p }
+            if b == n0 || b == n1 || b == n2 || b == n3 {
+                return p
+            }
             p = p +% 1
         }
         end
@@ -151,7 +179,9 @@ pub struct ByteScan: Sendable {
     /// Never silently skips past an un-scanned tail (returns exact scan cursor `p` on cap).
     pub static fun skipSpaces(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
-        if ptr == 0 || start >= end { return start }
+        if ptr == 0 || start >= end {
+            return start
+        }
         var p: u64 = start
         let vSP: Simd16<u8> = Simd16<u8>.splat(0x20)
         let vHT: Simd16<u8> = Simd16<u8>.splat(0x09)
@@ -161,13 +191,19 @@ pub struct ByteScan: Sendable {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let wsMask: u32 = (c.eq_mask(vSP) | c.eq_mask(vHT) | c.eq_mask(vLF) | c.eq_mask(vCR)).movemask()
             let nonWs: u32 = (wsMask ^ 0xFFFF) & 0xFFFF
-            if nonWs != 0 { return p +% (Bits.trailingZeros32(nonWs) as u64) }
+            if nonWs != 0 {
+                return p +% (Bits.trailingZeros32(nonWs) as u64)
+            }
             p = p +% 16
         }
-        if end -% p >= 16 { return p }
+        if end -% p >= 16 {
+            return p
+        }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
-            if b != 0x20 && b != 0x09 && b != 0x0A && b != 0x0D { return p }
+            if b != 0x20 && b != 0x09 && b != 0x0A && b != 0x0D {
+                return p
+            }
             p = p +% 1
         }
         end
@@ -179,7 +215,9 @@ pub struct ByteScan: Sendable {
     /// Used by `MarkupCodec.validateXML10` to validate pure-ASCII XML/SVG at ~16 bytes/cycle!
     pub static fun findControlOrNonASCII(_ ptr: u64, from start: u64, to end: u64) -> u64
     spec { effects unsafe } {
-        if ptr == 0 || start >= end { return end }
+        if ptr == 0 || start >= end {
+            return end
+        }
         var p: u64 = start
         let v20: Simd16<u8> = Simd16<u8>.splat(0x20)
         let v60: Simd16<u8> = Simd16<u8>.splat(0x60)
@@ -188,13 +226,19 @@ pub struct ByteScan: Sendable {
             // Byte `b` is printable ASCII (`0x20..0x7F`) iff `(b -% 0x20) < 0x60`,
             // i.e. `min(b -% 0x20, 0x60) != 0x60`. Single horizontal `umaxv` per 16 bytes!
             let badMask: u32 = c.sub(v20).min(v60).eq_mask(v60).movemask()
-            if badMask != 0 { return p +% (Bits.trailingZeros32(badMask) as u64) }
+            if badMask != 0 {
+                return p +% (Bits.trailingZeros32(badMask) as u64)
+            }
             p = p +% 16
         }
-        if end -% p >= 16 { return p }
+        if end -% p >= 16 {
+            return p
+        }
         for p < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
-            if b < 0x20 || b >= 0x80 { return p }
+            if b < 0x20 || b >= 0x80 {
+                return p
+            }
             p = p +% 1
         }
         end
@@ -204,9 +248,15 @@ pub struct ByteScan: Sendable {
 suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
     test "Simd16 findByte, findAny4, skipSpaces, findControlOrNonASCII, and SWAR match exact offsets" {
         let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 96) }
-        defer { unsafe { UnsafeRawBuffer.free(buf) } }
-        for i in 0..96 { unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 65) } }
-        for i in 0..20 { unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 32) } }
+        defer {
+            unsafe { UnsafeRawBuffer.free(buf) }
+        }
+        for i in 0..96 {
+            unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 65) }
+        }
+        for i in 0..20 {
+            unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 32) }
+        }
         unsafe { UnsafeRawBuffer.store<u8>(buf, at: 37, 60) }
         unsafe { UnsafeRawBuffer.store<u8>(buf, at: 53, 38) }
         unsafe { UnsafeRawBuffer.store<u8>(buf, at: 79, 0x07) }

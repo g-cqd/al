@@ -1,8 +1,8 @@
 /// Verified IPv4 packing/unpacking (`IPv4Address`) and big-endian network port encoding (`SocketAddressV4`).
 mod al.std.net.addr
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 
 /// Network IPv4 address (`u32` host-order octets) & FormalSAT-proven byte-order conversions.
 pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
@@ -15,7 +15,9 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
 
     /// Initializes [[IPv4Address]] directly from a 4-octet array literal (`let lo: IPv4Address = [127, 0, 0, 1]`).
     pub init(arrayLiteral octets: Span<u64>) {
-        if octets.count < 4 { return IPv4Address(raw: 0) }
+        if octets.count < 4 {
+            return IPv4Address(raw: 0)
+        }
         IPv4Address(raw: IPv4Address.pack(octets[0] as u8, octets[1] as u8, octets[2] as u8, octets[3] as u8))
     }
 

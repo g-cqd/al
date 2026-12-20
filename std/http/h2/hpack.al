@@ -29,7 +29,9 @@ pub struct HPACK: Sendable {
         requires offset <= limit && limit <= buffer.count && limit <= 1_000_000
         requires prefixBits >= 1 && prefixBits <= 8
     } {
-        if offset >= limit { return HPACKIntegerResult(ok: false, value: 0, consumed: 0) }
+        if offset >= limit {
+            return HPACKIntegerResult(ok: false, value: 0, consumed: 0)
+        }
         let mask: u8 = prefixBits == 8 ? 0xFF : (((1 as u32) << (prefixBits as u32)) -% 1) as u8
         let first: u64 = (buffer[offset] & mask) as u64
         if first < (mask as u64) {
@@ -70,7 +72,7 @@ pub struct HPACK: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= out.count
         requires prefixBits >= 1 && prefixBits <= 8 && value <= 268_435_455
-        ensures  result >= 1 && result <= 6
+        ensures result >= 1 && result <= 6
     } {
         let mask: u8 = prefixBits == 8 ? 0xFF : (((1 as u32) << (prefixBits as u32)) -% 1) as u8
         let highFlags: u8 = prefixByte & (~mask)
@@ -97,7 +99,7 @@ pub struct HPACK: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires nameLength <= 65_536 && valueLength <= 65_536
-        ensures  result == nameLength + valueLength + 32
+        ensures result == nameLength + valueLength + 32
     } {
         nameLength + valueLength + 32
     }
@@ -121,7 +123,7 @@ pub struct HPACKDynamicTable {
     spec {
         effects no_alloc, no_recursion
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0 && maximumBytes <= 1_048_576
-        ensures  result.head == 0 && result.tail == 0 && result.usedBytes == 0
+        ensures result.head == 0 && result.tail == 0 && result.usedBytes == 0
     } {
         HPACKDynamicTable(head: 0, tail: 0, capacity: capacity, usedBytes: 0, maximumBytes: maximumBytes)
     }
@@ -133,20 +135,26 @@ pub struct HPACKDynamicTable {
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= sizes.count
         requires (self.tail -% self.head) <= self.capacity && self.usedBytes <= 1_048_576
         requires needed <= 1_048_576 && self.maximumBytes <= 1_048_576
-        ensures  self.usedBytes <= self.maximumBytes
+        ensures self.usedBytes <= self.maximumBytes
     } {
         var usedByteCount: u32 = self.usedBytes
         var headIndex: usize = self.head
         let maximumSteps: usize = self.tail -% self.head
         for _ in 0..maximumSteps {
-            if headIndex == self.tail { break }
-            if (usedByteCount as u64) +% (needed as u64) <= (self.maximumBytes as u64) { break }
+            if headIndex == self.tail {
+                break
+            }
+            if (usedByteCount as u64) +% (needed as u64) <= (self.maximumBytes as u64) {
+                break
+            }
             let slot: usize = RingMath.slot(headIndex, capacity: self.capacity)
             let entrySize: u32 = sizes[slot]
             usedByteCount = entrySize <= usedByteCount ? (usedByteCount -% entrySize) : 0
             headIndex = headIndex +% 1
         }
-        if headIndex == self.tail { usedByteCount = 0 }
+        if headIndex == self.tail {
+            usedByteCount = 0
+        }
         self.usedBytes = usedByteCount <= self.maximumBytes ? usedByteCount : self.maximumBytes
         self.head = headIndex
     }
@@ -158,7 +166,7 @@ pub struct HPACKDynamicTable {
         requires self.capacity > 0 && (self.capacity & (self.capacity -% 1)) == 0 && self.capacity <= sizes.count
         requires (self.tail -% self.head) <= self.capacity && self.usedBytes <= self.maximumBytes
         requires entrySize <= 1_048_576 && self.maximumBytes <= 1_048_576
-        ensures  self.usedBytes <= self.maximumBytes
+        ensures self.usedBytes <= self.maximumBytes
     } {
         if entrySize > self.maximumBytes {
             self.head = self.tail
@@ -166,7 +174,9 @@ pub struct HPACKDynamicTable {
             return false
         }
         self.evictFor(sizes, needed: entrySize)
-        if self.usedBytes > self.maximumBytes { self.usedBytes = self.maximumBytes }
+        if self.usedBytes > self.maximumBytes {
+            self.usedBytes = self.maximumBytes
+        }
         if (self.tail -% self.head) >= self.capacity {
             let slot: usize = RingMath.slot(self.head, capacity: self.capacity)
             let old: u32 = sizes[slot]

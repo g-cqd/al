@@ -12,34 +12,62 @@
 ///   `al run examples/ui_workspace_app.al`
 mod examples.ui_workspace_app
 
-use al.std.ui.dsl.app
 use al.std.ui.controls.components
 use al.std.ui.controls.controls
-use al.std.ui.dsl.dsl
-use al.std.ui.window.platform
 use al.std.ui.controls.text_field
 use al.std.ui.core.theme
+use al.std.ui.dsl.app
+use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
+use al.std.ui.window.platform
 
 private fun noteTitle(_ i: i32) -> Str {
-    if i == 0 { return "macOS Metal + CoreAnimation Pipeline" }
-    if i == 1 { return "4-Bin Subpixel Glyph Quantization" }
-    if i == 2 { return "OpenType GPOS Kerning Engine" }
-    if i == 3 { return "Linux Wayland + Vulkan Surface Contract" }
-    if i == 4 { return "Zed GPUI 3-Phase Layout & Prepaint" }
-    if i == 5 { return "Coffee / Iced Declarative Architecture" }
-    if i == 6 { return "Zero-Alloc Flat SoA Scene Arena" }
+    if i == 0 {
+        return "macOS Metal + CoreAnimation Pipeline"
+    }
+    if i == 1 {
+        return "4-Bin Subpixel Glyph Quantization"
+    }
+    if i == 2 {
+        return "OpenType GPOS Kerning Engine"
+    }
+    if i == 3 {
+        return "Linux Wayland + Vulkan Surface Contract"
+    }
+    if i == 4 {
+        return "Zed GPUI 3-Phase Layout & Prepaint"
+    }
+    if i == 5 {
+        return "Coffee / Iced Declarative Architecture"
+    }
+    if i == 6 {
+        return "Zero-Alloc Flat SoA Scene Arena"
+    }
     "Deterministic Linear Resource Teardown"
 }
 
 private fun noteSubtitle(_ i: i32) -> Str {
-    if i == 0 { return "presentsWithTransaction synchronous live resize" }
-    if i == 1 { return "0.00 / 0.25 / 0.50 / 0.75px CoreGraphics rhythm" }
-    if i == 2 { return "LookupType 2 & 9 PairPos Format 1 & 2" }
-    if i == 3 { return "xdg-shell + wp_fractional_scale_v1 + DisplayList" }
-    if i == 4 { return "6 instanced SDF primitives + ContentMask scissor" }
-    if i == 5 { return "One-call UIApp.runSpec + zero boilerplate" }
-    if i == 6 { return "O(N) iterative layout, 0 heap allocs/frame" }
+    if i == 0 {
+        return "presentsWithTransaction synchronous live resize"
+    }
+    if i == 1 {
+        return "0.00 / 0.25 / 0.50 / 0.75px CoreGraphics rhythm"
+    }
+    if i == 2 {
+        return "LookupType 2 & 9 PairPos Format 1 & 2"
+    }
+    if i == 3 {
+        return "xdg-shell + wp_fractional_scale_v1 + DisplayList"
+    }
+    if i == 4 {
+        return "6 instanced SDF primitives + ContentMask scissor"
+    }
+    if i == 5 {
+        return "One-call UIApp.runSpec + zero boilerplate"
+    }
+    if i == 6 {
+        return "O(N) iterative layout, 0 heap allocs/frame"
+    }
     "Compile-time proven defer release on all paths"
 }
 
@@ -50,7 +78,9 @@ private fun noteMatches(_ query: TextBuffer, _ idx: i32) -> bool {
 private fun notesScrollList(theme: UITheme, query: TextBuffer, selected: inout i32, scrollY: inout f32) {
     var matches: i64 = 0
     for i in 0..8 {
-        if noteMatches(query, i as i32) { matches += 1 }
+        if noteMatches(query, i as i32) {
+            matches += 1
+        }
     }
     if matches == 0 {
         EmptyState(
@@ -98,7 +128,9 @@ private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, showRe
 pub fun main() -> i32
 spec { effects io<window> } {
     let query: TextBuffer = TextBuffer(capacity: 128)
-    defer { query.release() }
+    defer {
+        query.release()
+    }
     var darkMode: bool = true
     var section: i32 = 0
     var selected: i32 = 0

@@ -7,9 +7,9 @@
 mod al.std.ui.dsl.kit_bridge
 
 use al.std.math.float_math
-use al.std.ui.dsl.environment
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
+use al.std.ui.dsl.environment
 use al.std.ui.window.platform_kit
 
 /// Strongly-typed AppKit / NSKit / UIKit platform service bridge.
@@ -38,32 +38,42 @@ pub struct NativeKit: Sendable {
 
     /// Sets the active pointer cursor via image- & signature-verified AppKit `NSCursor` (macOS only).
     pub static fun setCursor(_ cursor: PointerCursor) -> bool {
-        if Target.os != .macOS { return false }
+        if Target.os != .macOS {
+            return false
+        }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSCursor", image: .appKit)
         let obj: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: NativeKit.cursorSelector(cursor)) }
-        if obj.isNull() { return false }
+        if obj.isNull() {
+            return false
+        }
         unsafe { obj.callVoid("set") }
         true
     }
 
     /// Triggers tactile haptic feedback via image-verified AppKit `NSHapticFeedbackManager` (macOS).
     pub static fun performHaptic(_ style: HapticStyle) -> bool {
-        if Target.os != .macOS { return false }
+        if Target.os != .macOS {
+            return false
+        }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSHapticFeedbackManager", image: .appKit)
         let performer: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "defaultPerformer") }
-        if performer.isNull() { return false }
+        if performer.isNull() {
+            return false
+        }
         unsafe { performer.callVoid2UInt(
-            "performFeedbackPattern:performanceTime:",
-            NativeKit.appKitHapticPattern(style),
-            1
-        ) }
+                "performFeedbackPattern:performanceTime:",
+                NativeKit.appKitHapticPattern(style),
+                1
+            ) }
         true
     }
 
     private static fun workspaceFlag(_ selector: Str) -> bool {
-        if Target.os != .macOS { return false }
+        if Target.os != .macOS {
+            return false
+        }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSWorkspace", image: .appKit)
         let ws: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "sharedWorkspace") }
@@ -92,11 +102,15 @@ pub struct NativeKit: Sendable {
 
     /// Queries the live Retina backing scale factor from `NSScreen.mainScreen` (`1.0..4.0`, default `2.0`).
     pub static fun mainDisplayScale() -> f32 {
-        if Target.os != .macOS { return 2.0 }
+        if Target.os != .macOS {
+            return 2.0
+        }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
         let screen: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "mainScreen") }
-        if screen.isNull() { return 2.0 }
+        if screen.isNull() {
+            return 2.0
+        }
         if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 100) } {
             return 2.0
         }
@@ -106,11 +120,15 @@ pub struct NativeKit: Sendable {
 
     /// Queries the live display maximum refresh rate (e.g., `120 Hz` ProMotion or `60 Hz`) from `NSScreen.mainScreen`.
     pub static fun mainDisplayRefreshRateHz() -> f32 {
-        if Target.os != .macOS { return 60.0 }
+        if Target.os != .macOS {
+            return 60.0
+        }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSScreen", image: .appKit)
         let screen: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "mainScreen") }
-        if screen.isNull() { return 60.0 }
+        if screen.isNull() {
+            return 60.0
+        }
         if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "maximumFramesPerSecond", isClassMethod: false, expectedArgs: 0, expectedReturn: 113) } {
             return 60.0
         }
@@ -133,11 +151,11 @@ pub struct NativeKit: Sendable {
         base
             .withDisplay(scale: displayScale, refreshRateHz: refreshRateHz, gamut: .displayP3)
             .withAccessibility(
-                reducedMotion: NativeKit.isReduceMotionEnabled(),
-                reduceTransparency: NativeKit.isReduceTransparencyEnabled(),
-                increaseContrast: NativeKit.isIncreaseContrastEnabled(),
-                differentiateWithoutColor: NativeKit.isDifferentiateWithoutColorEnabled()
-            )
+            reducedMotion: NativeKit.isReduceMotionEnabled(),
+            reduceTransparency: NativeKit.isReduceTransparencyEnabled(),
+            increaseContrast: NativeKit.isIncreaseContrastEnabled(),
+            differentiateWithoutColor: NativeKit.isDifferentiateWithoutColorEnabled()
+        )
     }
 
     /// Captures live system accessibility PLUS live `NSScreen` Retina scale & ProMotion refresh rate.
@@ -151,15 +169,21 @@ pub struct NativeKit: Sendable {
 
     /// Copies UTF-8 text to the macOS general clipboard (`NSPasteboard.generalPasteboard`).
     pub static fun copyToClipboard(_ text: Str) -> bool {
-        if Target.os != .macOS { return false }
+        if Target.os != .macOS {
+            return false
+        }
         let _pool: AutoreleaseScope = unsafe { AutoreleaseScope.push() }
         let cls: ObjCClass = ObjCRuntime.lookupClass("NSPasteboard", image: .appKit)
         let pb: ObjCObject = unsafe { ObjCRuntime.classObjectIfSupported(cls, selector: "generalPasteboard") }
-        if pb.isNull() { return false }
+        if pb.isNull() {
+            return false
+        }
         let _chg: u64 = unsafe { pb.callUInt64("clearContents") }
         let nsText: ObjCObject = unsafe { ObjCRuntime.nsString(text) }
         let nsType: ObjCObject = unsafe { ObjCRuntime.nsString("public.utf8-plain-text") }
-        if nsText.isNull() || nsType.isNull() { return false }
+        if nsText.isNull() || nsType.isNull() {
+            return false
+        }
         unsafe { pb.callBool2("setString:forType:", nsText, nsType) }
     }
 }

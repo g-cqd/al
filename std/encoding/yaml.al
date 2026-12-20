@@ -53,7 +53,9 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -64,7 +66,9 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 { e = e - 1 }
+        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 {
+            e = e - 1
+        }
         e
     }
 
@@ -82,7 +86,9 @@ pub struct YAML: Sendable {
                 if c == 35 && (p == start || buf[p - 1] == 32 || buf[p - 1] == 9) {
                     return YAML.trimRight(buf, start: start, end: p)
                 }
-                if c == 34 || c == 39 { inQuote = c }
+                if c == 34 || c == 39 {
+                    inQuote = c
+                }
             } else if c == inQuote {
                 inQuote = 0
             }
@@ -101,8 +107,12 @@ pub struct YAML: Sendable {
         var inQuote: u8 = 0
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if inQuote == 0 && c == 58 && (p + 1 == limit || buf[p + 1] == 32 || buf[p + 1] == 9) { return p }
-            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote { inQuote = 0 }
+            if inQuote == 0 && c == 58 && (p + 1 == limit || buf[p + 1] == 32 || buf[p + 1] == 9) {
+                return p
+            }
+            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote {
+                inQuote = 0
+            }
             p = p + 1
         }
         limit
@@ -156,10 +166,16 @@ pub struct YAML: Sendable {
             let eol: usize = YAML.lineEnd(buf, from: p, end: limit)
             let nextLine: usize = eol < limit ? (eol + 1) : limit
             var s: usize = p
-            for s < eol && buf[s] == 32 invariant s >= p && s <= eol limit eol - s + 1 { s = s + 1 }
-            if s < eol && buf[s] == 9 { return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine) }
+            for s < eol && buf[s] == 32 invariant s >= p && s <= eol limit eol - s + 1 {
+                s = s + 1
+            }
+            if s < eol && buf[s] == 9 {
+                return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine)
+            }
             let e: usize = YAML.stripComment(buf, from: s, end: eol)
-            if s < e { return YAML.classifyLine(buf, start: s, end: e, indent: s - p, nextLine: nextLine) }
+            if s < e {
+                return YAML.classifyLine(buf, start: s, end: e, indent: s - p, nextLine: nextLine)
+            }
             p = nextLine
         }
         YAML.emptyEntry(YAMLLineKind.eof, indent: 0, next: limit)

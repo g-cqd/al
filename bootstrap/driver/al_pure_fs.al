@@ -18,7 +18,9 @@ pub struct PureFS {
     /// Returns byte count of NUL-terminated `Str` (`UnsafeRawBuffer.str_byte`).
     pub static fun strLength(_ text: Str) -> usize {
         var n: usize = 0
-        for unsafe { UnsafeRawBuffer.stringByte(text, at: n as u64) } != 0 limit 4096 { n = n +% 1 }
+        for unsafe { UnsafeRawBuffer.stringByte(text, at: n as u64) } != 0 limit 4096 {
+            n = n +% 1
+        }
         n
     }
 
@@ -28,8 +30,12 @@ pub struct PureFS {
         for i < 4096 limit 4096 {
             let ba: u8 = unsafe { UnsafeRawBuffer.stringByte(a, at: i as u64) }
             let bb: u8 = unsafe { UnsafeRawBuffer.stringByte(b, at: i as u64) }
-            if ba != bb { return false }
-            if ba == 0 { return true }
+            if ba != bb {
+                return false
+            }
+            if ba == 0 {
+                return true
+            }
             i = i +% 1
         }
         true
@@ -42,7 +48,9 @@ pub struct PureFS {
             let chunk: Span<u8> = buf[written..byteCount]
             let n: i64 = write(fd, chunk.ptr, chunk.count)
             let nu: u64 = n as u64
-            if nu == 0 || nu >= 0x8000_0000_0000_0000 { return false }
+            if nu == 0 || nu >= 0x8000_0000_0000_0000 {
+                return false
+            }
             written = written +% (nu as usize)
         }
         true
@@ -70,9 +78,13 @@ pub struct PureFS {
             v = q
             n = n +% 1
         }
-        if n > 12 { n = 12 }
+        if n > 12 {
+            n = 12
+        }
         for i in 0..n {
-            if i < digits.count && n -% 1 -% i < rev.count { digits[i] = rev[n -% 1 -% i] }
+            if i < digits.count && n -% 1 -% i < rev.count {
+                digits[i] = rev[n -% 1 -% i]
+            }
         }
         let _w1: i64 = write(1, digits.ptr, n)
     }
@@ -81,7 +93,9 @@ pub struct PureFS {
     pub static fun nowNs() -> u64 {
         var ts: Span<u64> = Span<u64>(stack: 2)
         let cid: i32 = Target.os == .linux ? 1 : 8
-        if clock_gettime(cid, ts.ptr) != 0 { return 0 }
+        if clock_gettime(cid, ts.ptr) != 0 {
+            return 0
+        }
         (ts[0] *% 1_000_000_000) +% ts[1]
     }
 
@@ -92,7 +106,9 @@ pub struct PureFS {
         let frac: u32 = (hundredths -% ((whole as u64) *% 100)) as u32
         PureFS.printU32(whole)
         PureFS.printStr(".")
-        if frac < 10 { PureFS.printStr("0") }
+        if frac < 10 {
+            PureFS.printStr("0")
+        }
         PureFS.printU32(frac)
         PureFS.printStr(" ms")
     }
@@ -117,7 +133,9 @@ pub struct PureFS {
     /// Reads an entire file at `path` into `pool[offset...]`; returns bytes read or `0xFFFF_FFFF` on error.
     pub static fun readFileInto(_ path: Str, pool: inout Span<u8>, at offset: usize) -> usize {
         let fd: i32 = open(path, 0, 0)
-        if (fd as u32) >= 0x8000_0000 { return 0xFFFF_FFFF }
+        if (fd as u32) >= 0x8000_0000 {
+            return 0xFFFF_FFFF
+        }
         var total: usize = 0
         for offset +% total < pool.count limit 65536 {
             let avail: usize = pool.count -% (offset +% total)
@@ -125,7 +143,9 @@ pub struct PureFS {
             let dst: Span<u8> = pool[(offset +% total)..(offset +% total +% want)]
             let n: i64 = read(fd, dst.ptr, dst.count)
             let nu: u64 = n as u64
-            if nu == 0 || nu >= 0x8000_0000_0000_0000 { break }
+            if nu == 0 || nu >= 0x8000_0000_0000_0000 {
+                break
+            }
             total = total +% (nu as usize)
         }
         let _c: i32 = close(fd)
@@ -135,7 +155,9 @@ pub struct PureFS {
     /// Writes `data[0..byteCount]` to `path` (creating/truncating with mode 0644).
     pub static fun writeFile(_ path: Str, _ data: Span<u8>, byteCount: usize) -> bool {
         let fd: i32 = creat(path, 420)
-        if (fd as u32) >= 0x8000_0000 { return false }
+        if (fd as u32) >= 0x8000_0000 {
+            return false
+        }
         let ok: bool = PureFS.writeAll(fd: fd, data, byteCount: byteCount)
         let _c: i32 = close(fd)
         ok
@@ -144,7 +166,9 @@ pub struct PureFS {
     /// Writes two contiguous buffers (`partA` + `partB`) to `path`.
     pub static fun writeFilePair(_ path: Str, _ partA: Span<u8>, countA: usize, _ partB: Span<u8>, countB: usize) -> bool {
         let fd: i32 = creat(path, 420)
-        if (fd as u32) >= 0x8000_0000 { return false }
+        if (fd as u32) >= 0x8000_0000 {
+            return false
+        }
         let okA: bool = PureFS.writeAll(fd: fd, partA, byteCount: countA)
         let okB: bool = okA && PureFS.writeAll(fd: fd, partB, byteCount: countB)
         let _c: i32 = close(fd)
@@ -159,7 +183,9 @@ pub struct PureFS {
                 p = p +% 1
             }
         }
-        if p < dst.count { dst[p] = 0 }
+        if p < dst.count {
+            dst[p] = 0
+        }
         // Support directory umbrella modules (`std/time/mod.al`): if `<path>.al` does not exist, try `<path>/mod.al`.
         let fd: i32 = open(dst.ptr, 0, 0)
         if (fd as u32) < 0x8000_0000 {
@@ -187,9 +213,13 @@ pub struct PureFS {
         for i in 0..n {
             let off: usize = pathOffs[i] as usize
             let existing: Span<u8> = pathPool[off..pathPool.count]
-            if PureFS.strEquals(existing.ptr, candidate) { return i }
+            if PureFS.strEquals(existing.ptr, candidate) {
+                return i
+            }
         }
-        if n >= pathOffs.count { return 0xFFFF_FFFF }
+        if n >= pathOffs.count {
+            return 0xFFFF_FFFF
+        }
         let pOff: usize = counts[1] as usize
         pathOffs[n] = pOff as u32
         counts[1] = PureFS.copyStr(candidate, inout pathPool, at: pOff) as u32
@@ -210,7 +240,9 @@ pub struct PureFS {
         var cand: Span<u8> = Span<u8>(stack: 256)
         for p < ilen limit 128 {
             var e: usize = p
-            for e < ilen && impBuf[e] != 10 limit 256 { e = e +% 1 }
+            for e < ilen && impBuf[e] != 10 limit 256 {
+                e = e +% 1
+            }
             if e > p {
                 let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, inout cand)
                 let depIdx: usize = PureFS.findOrAddPath(cand.ptr, inout pathPool, inout pathOffs, inout counts)
@@ -234,11 +266,17 @@ pub struct PureFS {
         var visited: Span<u8> = Span<u8>(stack: 512)
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
-            if u +% 1 < rowPtr.count { rowPtr[u +% 1] = rowPtr[u +% 1] +% 1 }
+            if u +% 1 < rowPtr.count {
+                rowPtr[u +% 1] = rowPtr[u +% 1] +% 1
+            }
         }
-        for i in 0..nodeCount { rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i] }
+        for i in 0..nodeCount {
+            rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i]
+        }
         var cur: Span<u32> = Span<u32>(stack: 512)
-        for i in 0..nodeCount { cur[i] = rowPtr[i] }
+        for i in 0..nodeCount {
+            cur[i] = rowPtr[i]
+        }
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
             let pos: usize = cur[u] as usize

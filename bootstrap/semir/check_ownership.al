@@ -15,8 +15,8 @@
 /// - `5`: `opAsyncSpawn` captures a `local` or `linear` (non-Sendable / mutable) value
 proven mod bootstrap.semir.check_ownership
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.types
 
 /// Single-pass linear-resource, non-escaping `local`, and structured-concurrency capture verifier (`proven`).
 pub struct SemOwnCheck {
@@ -49,10 +49,12 @@ pub struct SemOwnCheck {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && lim <= (words.count >> 1)
-        ensures  result <= 15
+        ensures result <= 15
     } {
         let idx: usize = id as usize
-        if idx >= lim { return 0 }
+        if idx >= lim {
+            return 0
+        }
         SemInstBuf.unpackQualifiers(words[idx << 1])
     }
 
@@ -71,7 +73,9 @@ pub struct SemOwnCheck {
         requires lim <= linearState.count && lim <= 1_000_000
     } {
         for k in 0..lim {
-            if linearState[k] == 1 { return true }
+            if linearState[k] == 1 {
+                return true
+            }
         }
         false
     }
@@ -79,7 +83,7 @@ pub struct SemOwnCheck {
     private static fun skipsOperandUseCheck(_ op: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         op == SemOp.opConst() || op == SemOp.opParam() || op == SemOp.opBranch()
-        || op == SemOp.opMove() || op == SemOp.opRelease() || op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin()
+            || op == SemOp.opMove() || op == SemOp.opRelease() || op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin()
     }
 
     private static fun hasSecondOperand(_ op: u8) -> bool
@@ -97,10 +101,14 @@ pub struct SemOwnCheck {
     spec {
         effects no_alloc, no_recursion
         requires lim <= linearState.count
-        ensures  result <= 1
+        ensures result <= 1
     } {
-        if SemOwnCheck.skipsOperandUseCheck(op) { return 0 }
-        if SemOwnCheck.isConsumed(linearState, lim: lim, id: arg0) { return SemOwnCheck.diagUseAfterMove() }
+        if SemOwnCheck.skipsOperandUseCheck(op) {
+            return 0
+        }
+        if SemOwnCheck.isConsumed(linearState, lim: lim, id: arg0) {
+            return SemOwnCheck.diagUseAfterMove()
+        }
         if SemOwnCheck.hasSecondOperand(op) && SemOwnCheck.isConsumed(linearState, lim: lim, id: arg1) {
             return SemOwnCheck.diagUseAfterMove()
         }
@@ -118,11 +126,13 @@ pub struct SemOwnCheck {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && lim <= (words.count >> 1) && instQual <= 15
-        ensures  result == 0 || result == 4 || result == 5
+        ensures result == 0 || result == 4 || result == 5
     } {
         if op == SemOp.opRet() {
             let retQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg0)
-            if (retQ & SemType.qualLocal()) != 0 { return SemOwnCheck.diagLocalEscape() }
+            if (retQ & SemType.qualLocal()) != 0 {
+                return SemOwnCheck.diagLocalEscape()
+            }
         }
         if op == SemOp.opStoreField() {
             let valQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg1)
@@ -133,7 +143,9 @@ pub struct SemOwnCheck {
         if op == SemOp.opAsyncSpawn() {
             let capQ: u8 = SemOwnCheck.readQual(words, lim: lim, id: arg1)
             let forbidden: u8 = SemType.qualLocal() | SemType.qualLinear()
-            if (capQ & forbidden) != 0 { return SemOwnCheck.diagConcurrentCapture() }
+            if (capQ & forbidden) != 0 {
+                return SemOwnCheck.diagConcurrentCapture()
+            }
         }
         0
     }
@@ -147,17 +159,25 @@ pub struct SemOwnCheck {
     spec {
         effects no_alloc, no_recursion
         requires lim <= linearState.count
-        ensures  result == 0 || result == 2
+        ensures result == 0 || result == 2
     } {
         let target: usize = arg0 as usize
-        if target >= lim { return 0 }
+        if target >= lim {
+            return 0
+        }
         if op == SemOp.opMove() || op == SemOp.opRelease() {
-            if linearState[target] == 2 { return SemOwnCheck.diagDoubleConsume() }
-            if linearState[target] == 1 || linearState[target] == 3 { linearState[target] = 2 }
+            if linearState[target] == 2 {
+                return SemOwnCheck.diagDoubleConsume()
+            }
+            if linearState[target] == 1 || linearState[target] == 3 {
+                linearState[target] = 2
+            }
             return 0
         }
         if op == SemOp.opDeferEdge() || op == SemOp.opAsyncJoin() {
-            if linearState[target] == 1 { linearState[target] = 3 }
+            if linearState[target] == 1 {
+                linearState[target] = 3
+            }
         }
         0
     }
@@ -166,9 +186,11 @@ pub struct SemOwnCheck {
     spec {
         effects no_alloc, no_recursion
         requires lim <= linearState.count && lim <= 1_000_000
-        ensures  result == 0 || result == 3
+        ensures result == 0 || result == 3
     } {
-        if !SemOp.isFunctionExit(op) { return 0 }
+        if !SemOp.isFunctionExit(op) {
+            return 0
+        }
         if op == SemOp.opRet() && (arg0 as usize) < lim && linearState[arg0 as usize] == 1 {
             linearState[arg0 as usize] = 2
         }
@@ -185,7 +207,7 @@ pub struct SemOwnCheck {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && lim <= (words.count >> 1) && lim <= linearState.count
         requires i < lim && lim <= 1_000_000
-        ensures  result <= 5
+        ensures result <= 5
     } {
         let base: usize = i << 1
         let w0: u64 = words[base]
@@ -199,15 +221,21 @@ pub struct SemOwnCheck {
             linearState[i] = 1
         }
         let uam: u32 = SemOwnCheck.checkConsumedOperands(linearState, lim: lim, op: op, arg0: arg0, arg1: arg1)
-        if uam != 0 { return uam }
+        if uam != 0 {
+            return uam
+        }
 
         let esc: u32 = SemOwnCheck.checkLocalAndAsyncRules(
             words, lim: lim, op: op, instQual: instQual, arg0: arg0, arg1: arg1
         )
-        if esc != 0 { return esc }
+        if esc != 0 {
+            return esc
+        }
 
         let cons: u32 = SemOwnCheck.applyConsumeOrCleanup(inout linearState, lim: lim, op: op, arg0: arg0)
-        if cons != 0 { return cons }
+        if cons != 0 {
+            return cons
+        }
 
         SemOwnCheck.checkExitLeaks(inout linearState, lim: lim, op: op, arg0: arg0)
     }
@@ -224,14 +252,16 @@ pub struct SemOwnCheck {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000
         requires diagOut.count >= 2 && linearState.count <= 1_000_000
-        ensures  result <= 5
+        ensures result <= 5
     } {
         diagOut[0] = 0
         diagOut[1] = 0
         let cap: usize = words.count >> 1
         let lim0: usize = instCount <= cap ? instCount : cap
         let lim: usize = lim0 <= linearState.count ? lim0 : linearState.count
-        for k in 0..lim { linearState[k] = 0 }
+        for k in 0..lim {
+            linearState[k] = 0
+        }
 
         for i in 0..lim {
             let err: u32 = SemOwnCheck.checkInstStep(words, lim: lim, at: i, inout linearState)

@@ -12,7 +12,9 @@ pub struct Clock: Sendable {
     spec { effects no_alloc, no_recursion } {
         var ts = Span<u64>(capacity: 2)
         let clockId: i32 = Target.os == .linux ? 1 : 8
-        if clock_gettime(clockId, inout ts) != 0 { return 0 }
+        if clock_gettime(clockId, inout ts) != 0 {
+            return 0
+        }
         (ts[0] *% 1_000_000_000) +% ts[1]
     }
 
@@ -79,7 +81,7 @@ pub struct Clock: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires seconds <= 253_402_300_799 && output.count >= 29
-        ensures  result == 29
+        ensures result == 29
     } {
         let days: u64 = seconds / 86_400
         let remaining: u32 = (seconds % 86_400) as u32
@@ -116,7 +118,9 @@ pub struct Clock: Sendable {
         output[22] = 58
         Clock.writeTwoDigits(inout output, at: 23, second)
         let suffix: Span<u8> = " GMT"
-        for index in 0..4 { output[25 + index] = suffix[index] }
+        for index in 0..4 {
+            output[25 + index] = suffix[index]
+        }
         29
     }
 }
@@ -126,13 +130,21 @@ test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactl
     let epochLength: usize = Clock.formatIMFFixdate(0, inout epochBuffer)
     let expectedEpoch: Span<u8> = "Thu, 01 Jan 1970 00:00:00 GMT"
     var epochMatches: bool = epochLength == 29
-    for index in 0..29 { if epochBuffer[index] != expectedEpoch[index] { epochMatches = false } }
+    for index in 0..29 {
+        if epochBuffer[index] != expectedEpoch[index] {
+            epochMatches = false
+        }
+    }
 
     var sampleBuffer = Span<u8>(capacity: 32)
     let sampleLength: usize = Clock.formatIMFFixdate(784_111_777, inout sampleBuffer)
     let expectedSample: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     var sampleMatches: bool = sampleLength == 29
-    for index in 0..29 { if sampleBuffer[index] != expectedSample[index] { sampleMatches = false } }
+    for index in 0..29 {
+        if sampleBuffer[index] != expectedSample[index] {
+            sampleMatches = false
+        }
+    }
 
     let firstTimestamp: u64 = Clock.nowNanoseconds()
     let secondTimestamp: u64 = Clock.nowNanoseconds()

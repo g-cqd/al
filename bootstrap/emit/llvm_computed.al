@@ -7,9 +7,9 @@
 mod bootstrap.emit.llvm_computed
 
 use bootstrap.abi.wire
-use bootstrap.sema.symbols
-use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_builder
+use bootstrap.emit.llvm_ir_ty
+use bootstrap.sema.symbols
 
 /// Getter / setter resolution and call emission for computed properties.
 pub struct LlvmComputedOps {

@@ -75,8 +75,8 @@ pub struct AstArena {
     spec {
         effects no_alloc, no_recursion
         requires kind < 65_536 && aux < 65_536
-        ensures  (result & 0xFFFF) == kind
-        ensures  ((result >> 16) & 0xFFFF) == aux
+        ensures (result & 0xFFFF) == kind
+        ensures ((result >> 16) & 0xFFFF) == aux
     } {
         (kind & 0xFFFF) | ((aux & 0xFFFF) << 16)
     }
@@ -108,7 +108,9 @@ pub struct AstArena {
 
     /// Initializes parser state (`node_cnt = 1` so node ID `0` is reserved as `NONE`).
     pub static fun initializeState(st: inout Span<u32>) {
-        if st.count < 8 { return }
+        if st.count < 8 {
+            return
+        }
         st[0] = 0
         st[1] = 1
         st[2] = 0
@@ -121,10 +123,14 @@ pub struct AstArena {
 
     /// Allocates one AST node in `ast` and returns its 1-based node ID (`0` if full).
     pub static fun alloc(ast: inout Span<u32>, st: inout Span<u32>, kind: u32, aux: u32, tok: u32, a: u32, b: u32) -> u32 {
-        if st.count < 4 { return 0 }
+        if st.count < 4 {
+            return 0
+        }
         let id: u32 = st[1]
         let base: usize = (id as usize) *% 4
-        if base +% 3 >= ast.count { return 0 }
+        if base +% 3 >= ast.count {
+            return 0
+        }
         ast[base] = (kind & 0xFFFF) | ((aux & 0xFFFF) << 16)
         ast[base +% 1] = tok
         ast[base +% 2] = a
@@ -144,7 +150,9 @@ pub struct AstArena {
 
     /// Appends one `u32` child ID into `extra` and increments `st[2]`.
     pub static fun pushExtra(extra: inout Span<u32>, st: inout Span<u32>, _ val: u32) {
-        if st.count < 4 { return }
+        if st.count < 4 {
+            return
+        }
         let idx: usize = st[2] as usize
         if idx < extra.count {
             extra[idx] = val
@@ -154,7 +162,9 @@ pub struct AstArena {
 
     /// Copies `tmp[0..len]` contiguously into `extra` and returns the starting offset in `extra`.
     pub static fun commitList(extra: inout Span<u32>, st: inout Span<u32>, _ tmp: Span<u32>, count: usize) -> u32 {
-        if st.count < 4 { return 0 }
+        if st.count < 4 {
+            return 0
+        }
         let start: u32 = st[2]
         let hi: usize = count <= tmp.count ? count : tmp.count
         for i in 0..hi {
@@ -177,22 +187,32 @@ pub struct AstArena {
 
     /// Advances cursor by 1 and returns the previous token index.
     pub static fun bump(_ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
-        if st.count < 4 { return 0 }
+        if st.count < 4 {
+            return 0
+        }
         let pos: u32 = st[0]
-        if (pos as usize) < tokens.count { st[0] = pos +% 1 }
+        if (pos as usize) < tokens.count {
+            st[0] = pos +% 1
+        }
         pos
     }
 
     /// Records the first parse error position (`tok_idx + 1`).
     pub static fun fail(st: inout Span<u32>) {
-        if st.count >= 4 && st[3] == 0 { st[3] = st[0] +% 1 }
+        if st.count >= 4 && st[3] == 0 {
+            st[3] = st[0] +% 1
+        }
     }
 
     /// Compares token slice against a little-endian packed ASCII word (`<= 8` bytes).
     pub static fun tokenIsWord(_ src: Span<u8>, _ tok: u64, _ word: u64, len: usize) -> bool {
-        if tokenKind(tok) != 25 || tokenLength(tok) != len { return false }
+        if tokenKind(tok) != 25 || tokenLength(tok) != len {
+            return false
+        }
         let off: usize = tokenOffset(tok)
-        if off +% len > src.count { return false }
+        if off +% len > src.count {
+            return false
+        }
         var acc: u64 = 0
         for i in 0..len {
             acc = acc | ((src[off +% i] as u64) << ((i *% 8) as u64))
@@ -203,9 +223,13 @@ pub struct AstArena {
     /// Whether identifier token `tok` spells the 9-16 byte word packed little-endian into `low` (bytes 0-7) and
     /// `high` (bytes 8 onward).
     pub static fun tokenIsLongWord(_ src: Span<u8>, _ tok: u64, _ low: u64, _ high: u64, len: usize) -> bool {
-        if len <= 8 || len > 16 || tokenKind(tok) != 25 || tokenLength(tok) != len { return false }
+        if len <= 8 || len > 16 || tokenKind(tok) != 25 || tokenLength(tok) != len {
+            return false
+        }
         let off: usize = tokenOffset(tok)
-        if off +% len > src.count { return false }
+        if off +% len > src.count {
+            return false
+        }
         var lo: u64 = 0
         var hi: u64 = 0
         for i in 0..8 {

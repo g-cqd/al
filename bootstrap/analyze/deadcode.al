@@ -18,12 +18,14 @@ pub struct DeadCodeKernel {
     spec {
         effects no_alloc, no_recursion
         requires u < n && n <= 65_536 && n + 1 <= rowOffsets.count && n <= queue.count && n <= status.count && tailInput <= n
-        ensures  result <= n
+        ensures result <= n
     } {
         var tail: usize = tailInput
         let lo: usize = rowOffsets[u] as usize
         let hi: usize = rowOffsets[u + 1] as usize
-        if lo > hi || hi > columnIndices.count { return tail }
+        if lo > hi || hi > columnIndices.count {
+            return tail
+        }
         for e in lo..hi invariant tail <= n {
             let v: usize = columnIndices[e] as usize
             if v < n && status[v] < level && tail < n {
@@ -59,7 +61,9 @@ pub struct DeadCodeKernel {
         }
         var head: usize = 0
         for _ in 0..n invariant tail <= n {
-            if head >= tail { break }
+            if head >= tail {
+                break
+            }
             let u: usize = queue[head] as usize
             head = head + 1
             if u < n {
@@ -84,14 +88,18 @@ pub struct DeadCodeKernel {
     spec {
         effects no_alloc, no_recursion
         requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= rootFlags.count && n <= queue.count && n <= status.count
-        ensures  result <= n
+        ensures result <= n
     } {
-        for i in 0..n { status[i] = 0 }
+        for i in 0..n {
+            status[i] = 0
+        }
         let _p: usize = DeadCodeKernel.breadthFirstMark(n: n, rowOffsets, columnIndices, rootFlags, mask: 1, level: 2, inout queue, inout status)
         let _t: usize = DeadCodeKernel.breadthFirstMark(n: n, rowOffsets, columnIndices, rootFlags, mask: 2, level: 1, inout queue, inout status)
         var deadCount: usize = 0
         for i in 0..n invariant deadCount <= i {
-            if status[i] == 0 { deadCount = deadCount + 1 }
+            if status[i] == 0 {
+                deadCount = deadCount + 1
+            }
         }
         deadCount
     }
@@ -118,13 +126,19 @@ pub struct DeadCodeKernel {
         var head: usize = 0
         var tail: usize = 1
         for _ in 0..n invariant tail <= n {
-            if head >= tail || head >= n { break }
+            if head >= tail || head >= n {
+                break
+            }
             let u: usize = queue[head] as usize
             head = head + 1
-            if u >= n { continue }
+            if u >= n {
+                continue
+            }
             let lo: usize = rowOffsets[u] as usize
             let hi: usize = rowOffsets[u + 1] as usize
-            if lo > hi || hi > columnIndices.count { continue }
+            if lo > hi || hi > columnIndices.count {
+                continue
+            }
             for e in lo..hi invariant tail <= n {
                 let v: usize = columnIndices[e] as usize
                 if v < n && status[v] == targetStatus && groupRoots[v] == nil && tail < n {
@@ -143,15 +157,23 @@ pub struct DeadCodeKernel {
         effects no_alloc, no_recursion
         requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count && n <= inDegree.count
     } {
-        for i in 0..n { inDegree[i] = 0 }
+        for i in 0..n {
+            inDegree[i] = 0
+        }
         for u in 0..n {
-            if status[u] != targetStatus { continue }
+            if status[u] != targetStatus {
+                continue
+            }
             let lo: usize = rowOffsets[u] as usize
             let hi: usize = rowOffsets[u + 1] as usize
-            if lo > hi || hi > columnIndices.count { continue }
+            if lo > hi || hi > columnIndices.count {
+                continue
+            }
             for e in lo..hi {
                 let v: usize = columnIndices[e] as usize
-                if v < n && v != u && status[v] == targetStatus { inDegree[v] = inDegree[v] +% 1 }
+                if v < n && v != u && status[v] == targetStatus {
+                    inDegree[v] = inDegree[v] +% 1
+                }
             }
         }
     }
@@ -171,10 +193,12 @@ pub struct DeadCodeKernel {
         effects no_alloc, no_recursion
         requires n <= 65_536 && n + 1 <= rowOffsets.count && n <= status.count
         requires n <= inDegree.count && n <= queue.count && n <= groupRoots.count
-        ensures  result <= n
+        ensures result <= n
     } {
         let nil: u32 = DeadCodeKernel.none()
-        for i in 0..n { groupRoots[i] = nil }
+        for i in 0..n {
+            groupRoots[i] = nil
+        }
         DeadCodeKernel.computeSubgraphInDegree(n: n, rowOffsets, columnIndices, status, targetStatus: targetStatus, inout inDegree)
         var roots: usize = 0
         for i in 0..n invariant roots <= n {

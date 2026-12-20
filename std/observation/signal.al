@@ -198,7 +198,9 @@ pub struct ReactiveEngine: Sendable {
         requires count <= ops.count && count <= dependencyA.count && count <= dependencyB.count
         requires count <= vals.count && count <= states.count && count <= 1024
     } {
-        if sourceIdentifier >= count || ops[sourceIdentifier] != 0 { throw ReactiveError.InvalidNode }
+        if sourceIdentifier >= count || ops[sourceIdentifier] != 0 {
+            throw ReactiveError.InvalidNode
+        }
         if !SignalFlags.shouldPropagate(oldValue: vals[sourceIdentifier], newValue: newValue) {
             return false
         }
@@ -238,7 +240,7 @@ pub struct ReactiveEngine: Sendable {
         effects no_alloc, no_recursion
         requires count <= ops.count && count <= dependencyA.count && count <= dependencyB.count
         requires count <= ks.count && count <= vals.count && count <= states.count && count <= 1024
-        ensures  result <= count
+        ensures result <= count
     } {
         var evals: usize = 0
         var i: usize = 0

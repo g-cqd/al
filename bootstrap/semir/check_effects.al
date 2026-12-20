@@ -46,7 +46,7 @@ pub struct SemEffectCheck {
     spec {
         effects no_alloc, no_recursion
         requires capIndex < 24
-        ensures  result != 0
+        ensures result != 0
     } {
         1 << (8 + capIndex)
     }
@@ -90,10 +90,14 @@ pub struct SemEffectCheck {
     } {
         var changed: bool = false
         for u in 0..fnCount {
-            if u + 1 >= rowPtr.count { continue }
+            if u + 1 >= rowPtr.count {
+                continue
+            }
             let start: usize = rowPtr[u] as usize
             let end: usize = rowPtr[u + 1] as usize
-            if start > end || end > colIdx.count { continue }
+            if start > end || end > colIdx.count {
+                continue
+            }
             for e in start..end {
                 let v: usize = colIdx[e] as usize
                 if v < fnCount {
@@ -121,11 +125,17 @@ pub struct SemEffectCheck {
         effects no_alloc, no_recursion
         requires u < fnCount && fnCount <= 4_096 && fnCount <= declaredEffects.count
     } {
-        if (declaredEffects[u] & SemEffectCheck.effConstantTime()) == 0 { return false }
-        if u + 1 >= rowPtr.count { return false }
+        if (declaredEffects[u] & SemEffectCheck.effConstantTime()) == 0 {
+            return false
+        }
+        if u + 1 >= rowPtr.count {
+            return false
+        }
         let start: usize = rowPtr[u] as usize
         let end: usize = rowPtr[u + 1] as usize
-        if start > end || end > colIdx.count { return false }
+        if start > end || end > colIdx.count {
+            return false
+        }
         for e in start..end {
             let v: usize = colIdx[e] as usize
             if v < fnCount && (declaredEffects[v] & SemEffectCheck.effConstantTime()) == 0 {
@@ -162,7 +172,9 @@ pub struct SemEffectCheck {
         if (actualIo & ~declIo) != 0 {
             return SemEffectCheck.diagUndeclaredIo()
         }
-        if ctViolated { return SemEffectCheck.diagNonConstantTimeCall() }
+        if ctViolated {
+            return SemEffectCheck.diagNonConstantTimeCall()
+        }
         0
     }
 
@@ -187,14 +199,18 @@ pub struct SemEffectCheck {
         requires fnCount <= 4_096 && diagOut.count >= 2
         requires fnCount <= declaredEffects.count && fnCount <= directEffects.count && fnCount <= actualEffects.count
         requires fnCount <= indeg.count && fnCount <= visited.count && fnCount <= topoOrder.count
-        ensures  result <= 5
+        ensures result <= 5
     } {
         diagOut[0] = 0
         diagOut[1] = 0
-        for u in 0..fnCount { actualEffects[u] = directEffects[u] }
+        for u in 0..fnCount {
+            actualEffects[u] = directEffects[u]
+        }
 
         for _pass in 0..fnCount {
-            if !SemEffectCheck.propagateStep(fnCount: fnCount, rowPtr, colIdx, inout actualEffects) { break }
+            if !SemEffectCheck.propagateStep(fnCount: fnCount, rowPtr, colIdx, inout actualEffects) {
+                break
+            }
         }
 
         let sorted: usize = SelfHostGraph.kahnTopoSort(

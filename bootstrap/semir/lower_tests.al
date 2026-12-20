@@ -1,11 +1,11 @@
 /// Pure-`al` end-to-end integration tests for SH-2: AST -> iterative `SemIR` lowering -> IFC/Ownership -> 4-Tier Verifier!
 proven mod bootstrap.semir.lower_tests
 
-use bootstrap.semir.types
-use bootstrap.semir.inst
-use bootstrap.semir.lower_expr
-use bootstrap.semir.lower_ast
 use bootstrap.semir.check_ifc
+use bootstrap.semir.inst
+use bootstrap.semir.lower_ast
+use bootstrap.semir.lower_expr
+use bootstrap.semir.types
 use bootstrap.semir.verify_pass
 
 pub struct SemLowerTestHelpers {
@@ -15,9 +15,13 @@ pub struct SemLowerTestHelpers {
         requires ast.count <= 2_000_000 && count.count >= 1
     } {
         let id: u32 = count[0]
-        if id >= 500_000 { return 0 }
+        if id >= 500_000 {
+            return 0
+        }
         let base: usize = (id as usize) << 2
-        if base + 3 >= ast.count { return 0 }
+        if base + 3 >= ast.count {
+            return 0
+        }
         ast[base] = (kind & 0xFFFF) | ((aux & 0xFFFF) << 16)
         ast[base + 1] = tok
         ast[base + 2] = a

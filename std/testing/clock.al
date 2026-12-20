@@ -1,10 +1,10 @@
 /// Monotonic instant & clock protocols (`Instant`, `ClockSource`, `ControllableClock`), `SystemClock`, and deterministic zero-sleep `TestClock`.
 mod al.std.testing.clock
 
-use al.std.core.ops
-use al.std.core.literals
 use al.std.concurrency.atomic
 use al.std.concurrency.sync
+use al.std.core.literals
+use al.std.core.ops
 
 /// Protocol describing a monotonic instant unit (`InstantProtocol` / legacy `Instant` alias).
 /// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
@@ -36,7 +36,7 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     pub init(integerLiteral raw: i64)
     spec {
         requires raw >= 0
-        ensures  result.rawNanoseconds == raw as u64
+        ensures result.rawNanoseconds == raw as u64
     } { Nanoseconds(rawNanoseconds: raw as u64) }
 
     /// Exact equality (`a == b`, derived `a != b`).
@@ -63,7 +63,7 @@ extend Nanoseconds {
     pub static fun fromMilliseconds(_ ms: u64) -> u64
     spec {
         requires ms <= 1_000_000_000
-        ensures  result == ms * 1_000_000
+        ensures result == ms * 1_000_000
     } {
         ms * 1_000_000
     }
@@ -139,7 +139,7 @@ pub struct TestClock: ControllableClock {
     pub static fun sleeperCount(_ liveTotal: usize, untracked: usize) -> usize
     spec {
         requires untracked <= liveTotal
-        ensures  result == liveTotal - untracked
+        ensures result == liveTotal - untracked
     } {
         liveTotal - untracked
     }
@@ -156,7 +156,7 @@ pub struct TestClock: ControllableClock {
     pub static fun registrationsMet(_ current: u64, after mark: u64, count: u64) -> bool
     spec {
         requires mark <= current
-        ensures  result == ((current - mark) >= count)
+        ensures result == ((current - mark) >= count)
     } {
         (current - mark) >= count
     }
@@ -207,7 +207,7 @@ pub struct TestClock: ControllableClock {
     pub fun activeSleepers() -> usize
     spec {
         requires self.untrackedSleepers <= self.liveSleepers
-        ensures  result == self.liveSleepers - self.untrackedSleepers
+        ensures result == self.liveSleepers - self.untrackedSleepers
     } {
         TestClock.sleeperCount(self.liveSleepers, untracked: self.untrackedSleepers)
     }

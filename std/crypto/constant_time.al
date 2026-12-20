@@ -20,7 +20,7 @@ pub struct ConstantTime: Sendable {
     /// Runs under hardware `PSTATE.DIT` with a compiler optimization barrier on every byte and ARM64 `CSDB`.
     pub static fun equal(_ a: Span<secret u8>, _ b: Span<secret u8>) -> secret bool
     spec {
-        effects  constant_time
+        effects constant_time
         requires a.count == b.count
     } {
         var diff: secret u32 = 0
@@ -45,7 +45,7 @@ pub struct ConstantTime: Sendable {
     /// ```
     pub static fun equalBytes(_ a: Span<u8>, _ b: Span<u8>) -> bool
     spec {
-        effects  constant_time
+        effects constant_time
         requires a.count == b.count
     } {
         var diff: u32 = 0
@@ -89,7 +89,9 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         ConstantTime.wipe(inout b)
         var wiped: bool = true
         for i in 0..32 {
-            if a[i] != 0 || b[i] != 0 { wiped = false }
+            if a[i] != 0 || b[i] != 0 {
+                wiped = false
+            }
         }
         eq1 && secretEquals && !eq2 && wiped
     }

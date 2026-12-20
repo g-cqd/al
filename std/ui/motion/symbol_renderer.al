@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Zero-allocation live renderer wiring `VectorOutline` (SVG, Variable Fonts, SF Symbols),
 /// `SymbolOutlineBridge` (`Replace`, `MagicReplace`, `DrawOn`/`DrawOff`), and `ShapeMorph`
 /// (parametric SDF morph, field blend, `smoothMin` liquid merge/split) directly onto `Framebuffer`
@@ -53,7 +54,9 @@ pub linear struct SymbolRenderer {
     /// Releases the reusable scratch buffers and `R8` coverage tile cleanly.
     pub consuming fun release() {
         self.scratch.release()
-        if self.tileBuf != 0 { unsafe { UnsafeRawBuffer.free(self.tileBuf) } }
+        if self.tileBuf != 0 {
+            unsafe { UnsafeRawBuffer.free(self.tileBuf) }
+        }
     }
 
     /// Returns `true` when the internal coverage tile allocated cleanly.
@@ -61,9 +64,9 @@ pub linear struct SymbolRenderer {
 
     private static fun resolveLayerColor(_ layer: VectorLayer, fallbackRGBA: u32, opacityScale: f32) -> u32 {
         let base: u32 = (layer.tintRole == VectorTintRole.customRGBA && (layer.colorRGBA & 255) > 0)
-            ? layer.colorRGBA : fallbackRGBA
+        ? layer.colorRGBA : fallbackRGBA
         let op: f32 = FloatMath.clamp(FloatMath.sanitize(opacityScale, fallback: 1.0), lower: 0.0, upper: 1.0)
-            * FloatMath.clamp(FloatMath.sanitize(layer.opacity, fallback: 1.0), lower: 0.0, upper: 1.0)
+        * FloatMath.clamp(FloatMath.sanitize(layer.opacity, fallback: 1.0), lower: 0.0, upper: 1.0)
         let alpha: u32 = FloatMath.roundToInt32(FloatMath.clamp(((base & 255) as f32) * op, lower: 0.0, upper: 255.0)) as u32
         (base & 0xFFFF_FF00) | (alpha & 255)
     }
@@ -71,8 +74,12 @@ pub linear struct SymbolRenderer {
     private static fun blendOver(_ dst: u32, src: u32, cov: u32) -> u32 {
         let c: u32 = cov & 255
         let srcA: u32 = ((src & 255) * c + 127) / 255
-        if srcA == 0 { return dst }
-        if srcA >= 255 { return (src & 0xFFFF_FF00) | 255 }
+        if srcA == 0 {
+            return dst
+        }
+        if srcA >= 255 {
+            return (src & 0xFFFF_FF00) | 255
+        }
         let outRed: u32 = Color8.blend(source: (src >> 24) & 255, destination: (dst >> 24) & 255, alpha: srcA)
         let outGreen: u32 = Color8.blend(source: (src >> 16) & 255, destination: (dst >> 16) & 255, alpha: srcA)
         let outBlue: u32 = Color8.blend(source: (src >> 8) & 255, destination: (dst >> 8) & 255, alpha: srcA)
@@ -82,13 +89,17 @@ pub linear struct SymbolRenderer {
 
     private fun clearTile(width: u32, height: u32) spec { effects unsafe } {
         let total: u64 = (width as u64) * (height as u64)
-        for i in 0..(total as usize) { UnsafeRawBuffer.store<u8>(self.tileBuf, at: i as u64, 0) }
+        for i in 0..(total as usize) {
+            UnsafeRawBuffer.store<u8>(self.tileBuf, at: i as u64, 0)
+        }
     }
 
     private fun compositeTile(
         tileW: u32, tileH: u32, dstX: i32, dstY: i32, colorRGBA: u32, into fb: Framebuffer
     ) -> u64 spec { effects unsafe } {
-        if (colorRGBA & 255) == 0 { return 0 }
+        if (colorRGBA & 255) == 0 {
+            return 0
+        }
         var shaded: u64 = 0
         for row in 0..(tileH as usize) {
             let py: i32 = dstY + (row as i32)
@@ -152,8 +163,12 @@ pub linear struct SymbolRenderer {
         _ outline: VectorOutline, layerIdx: u32, pose: LayerTransitionPose,
         destRect: Rect, colorRGBA: u32, into fb: Framebuffer
     ) -> u64 {
-        if self.tileBuf == 0 || layerIdx >= outline.layerCount() { return 0 }
-        if pose.opacity <= 0.001 || pose.scale <= 0.001 { return 0 }
+        if self.tileBuf == 0 || layerIdx >= outline.layerCount() {
+            return 0
+        }
+        if pose.opacity <= 0.001 || pose.scale <= 0.001 {
+            return 0
+        }
         let tileW: u32 = FloatMath.clamp(FloatMath.ceil(destRect.width) + 2.0, lower: 1.0, upper: self.maxTileSize as f32) as u32
         let tileH: u32 = FloatMath.clamp(FloatMath.ceil(destRect.height) + 2.0, lower: 1.0, upper: self.maxTileSize as f32) as u32
         let effScale: f32 = SymbolRenderer.computeOutlineScale(outline, destRect) * pose.scale
@@ -162,8 +177,8 @@ pub linear struct SymbolRenderer {
         let srcCY: f32 = (m.minY + m.maxY) * 0.5
         let ox: f32 = (tileW as f32) * 0.5 - srcCX * effScale + pose.offsetX
         let oy: f32 = m.yUp
-            ? ((tileH as f32) * 0.5 + srcCY * effScale + pose.offsetY)
-            : ((tileH as f32) * 0.5 - srcCY * effScale + pose.offsetY)
+        ? ((tileH as f32) * 0.5 + srcCY * effScale + pose.offsetY)
+        : ((tileH as f32) * 0.5 - srcCY * effScale + pose.offsetY)
         let layer: VectorLayer = outline.layer(layerIdx)
         let tx: TileTransform = TileTransform(
             scale: effScale, ox: ox, oy: oy, tileW: tileW, tileH: tileH,
@@ -178,12 +193,14 @@ pub linear struct SymbolRenderer {
             return unsafe { self.rasterAndCompositeTrimmed(outline, layer, pose: pose, tx: tx, into: fb) }
         }
         let edges: u32 = unsafe { VectorFlattener.flattenLayer(outline, self.scratch, layerIdx: layerIdx, scale: tx.scale, ox: tx.ox, oy: tx.oy) }
-        if edges == 0 { return 0 }
+        if edges == 0 {
+            return 0
+        }
         unsafe { self.clearTile(width: tx.tileW, height: tx.tileH) }
         unsafe { VectorRasterizer.rasterizeR8(
-            self.scratch, edgeCount: edges, dstPtr: self.tileBuf,
-            width: tx.tileW, height: tx.tileH, fillRule: layer.fillRule
-        ) }
+                self.scratch, edgeCount: edges, dstPtr: self.tileBuf,
+                width: tx.tileW, height: tx.tileH, fillRule: layer.fillRule
+            ) }
         unsafe { self.compositeTile(tileW: tx.tileW, tileH: tx.tileH, dstX: tx.dstX, dstY: tx.dstY, colorRGBA: tx.effColor, into: fb) }
     }
 

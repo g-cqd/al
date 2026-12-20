@@ -24,9 +24,15 @@ pub struct ASCII: Sendable {
         effects no_alloc, no_recursion
         ensures result <= 15
     } {
-        if c >= 48 && c <= 57 { return (c - 48) as u32 }
-        if c >= 65 && c <= 70 { return (c - 55) as u32 }
-        if c >= 97 && c <= 102 { return (c - 87) as u32 }
+        if c >= 48 && c <= 57 {
+            return (c - 48) as u32
+        }
+        if c >= 65 && c <= 70 {
+            return (c - 55) as u32
+        }
+        if c >= 97 && c <= 102 {
+            return (c - 87) as u32
+        }
         0
     }
 
@@ -51,7 +57,9 @@ pub struct ASCII: Sendable {
         effects no_alloc, no_recursion
         ensures (c >= 65 && c <= 90) ? result == c + 32 : result == c
     } {
-        if c >= 65 && c <= 90 { return c + 32 }
+        if c >= 65 && c <= 90 {
+            return c + 32
+        }
         c
     }
 
@@ -76,10 +84,16 @@ pub struct ASCII: Sendable {
         effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && count <= 1_000_000_000 && buf.count <= 1_000_000_000
     } {
-        if count != lowerLiteral.count { return false }
-        if position + count > buf.count { return false }
+        if count != lowerLiteral.count {
+            return false
+        }
+        if position + count > buf.count {
+            return false
+        }
         for i in 0..count {
-            if ASCII.lower(buf[position + i]) != lowerLiteral[i] { return false }
+            if ASCII.lower(buf[position + i]) != lowerLiteral[i] {
+                return false
+            }
         }
         true
     }
@@ -88,7 +102,9 @@ pub struct ASCII: Sendable {
 test "ASCII classification, hex values and case-insensitive compare" {
     let hex: Span<u8> = "09afAF"
     var ok: bool = true
-    for i in 0..hex.count { ok = ok && ASCII.isHexDigit(hex[i]) }
+    for i in 0..hex.count {
+        ok = ok && ASCII.isHexDigit(hex[i])
+    }
     ok = ok && !ASCII.isHexDigit(71) && !ASCII.isHexDigit(47) && !ASCII.isHexDigit(58)
     ok = ok && ASCII.hexValue(57) == 9 && ASCII.hexValue(97) == 10 && ASCII.hexValue(70) == 15
     ok = ok && ASCII.lower(65) == 97 && ASCII.lower(91) == 91 && ASCII.lower(64) == 64

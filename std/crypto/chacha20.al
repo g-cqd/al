@@ -42,7 +42,7 @@ pub struct ChaCha20: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires n >= 1 && n < 32
-        ensures  result == ((x << n) | (x >> (32 - n)))
+        ensures result == ((x << n) | (x >> (32 - n)))
     } {
         (x << n) | (x >> (32 - n))
     }
@@ -107,10 +107,16 @@ pub struct ChaCha20: Sendable {
         initializeState[1] = 0x3320646e
         initializeState[2] = 0x79622d32
         initializeState[3] = 0x6b206574
-        for i in 0..8 { initializeState[4 + i] = ChaCha20.loadLE32(key, at: i * 4) }
+        for i in 0..8 {
+            initializeState[4 + i] = ChaCha20.loadLE32(key, at: i * 4)
+        }
         initializeState[12] = counter
-        for i in 0..3 { initializeState[13 + i] = ChaCha20.loadLE32(nonce, at: i * 4) }
-        for i in 0..16 { work[i] = initializeState[i] }
+        for i in 0..3 {
+            initializeState[13 + i] = ChaCha20.loadLE32(nonce, at: i * 4)
+        }
+        for i in 0..16 {
+            work[i] = initializeState[i]
+        }
 
         // 10 double rounds = 20 ChaCha rounds
         for _r in 0..10 {
@@ -405,7 +411,9 @@ pub struct ChaCha20: Sendable {
             ChaCha20.blockSimd(key, counter: ctr, nonce, inout ks)
             let rem: usize = n - off
             for i in 0..rem {
-                if off + i < input.count && off + i < out.count && i < 64 { out[off + i] = input[off + i] ^ ks[i] }
+                if off + i < input.count && off + i < out.count && i < 64 {
+                    out[off + i] = input[off + i] ^ ks[i]
+                }
             }
             ConstantTime.wipe(inout ks)
         }
@@ -415,9 +423,13 @@ pub struct ChaCha20: Sendable {
 suite "RFC 8439 ChaCha20 Official Test Vector" {
     test "RFC 8439 §2.3.2 ChaCha20 block matches 0x10, 0xf1, 0xe7, 0xe4 ... 0x3c, 0x4e" {
         var key = Span<u8>(capacity: 32)
-        for i in 0..32 { key[i] = i as u8 }
+        for i in 0..32 {
+            key[i] = i as u8
+        }
         var nonce = Span<u8>(capacity: 12)
-        for i in 0..12 { nonce[i] = 0 }
+        for i in 0..12 {
+            nonce[i] = 0
+        }
         nonce[3] = 0x09
         nonce[7] = 0x4a
         var out = Span<u8>(capacity: 64)
@@ -430,18 +442,26 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
 
     test "ChaCha20.xor_stream encrypts and decrypts multi-block plaintext losslessly" {
         var key = Span<u8>(capacity: 32)
-        for i in 0..32 { key[i] = (i +% 1) as u8 }
+        for i in 0..32 {
+            key[i] = (i +% 1) as u8
+        }
         var nonce = Span<u8>(capacity: 12)
-        for i in 0..12 { nonce[i] = (i +% 7) as u8 }
+        for i in 0..12 {
+            nonce[i] = (i +% 7) as u8
+        }
         var plain = Span<u8>(capacity: 96)
         var cipher = Span<u8>(capacity: 96)
         var roundtrip = Span<u8>(capacity: 96)
-        for i in 0..96 { plain[i] = ((i *% 3) +% 11) as u8 }
+        for i in 0..96 {
+            plain[i] = ((i *% 3) +% 11) as u8
+        }
         ChaCha20.xorStream(key, counter: 1, nonce, plain, len: 96, inout cipher)
         ChaCha20.xorStream(key, counter: 1, nonce, cipher, len: 96, inout roundtrip)
         var ok: bool = cipher[0] != plain[0]
         for i in 0..96 {
-            if roundtrip[i] != plain[i] { ok = false }
+            if roundtrip[i] != plain[i] {
+                ok = false
+            }
         }
         ok
     }

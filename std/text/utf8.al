@@ -25,17 +25,29 @@ pub struct UTF8: Sendable {
 
     private static fun isValidThreeByte(_ first: u8, _ second: u8, _ third: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) { return false }
-        if first == 0xE0 { return second >= 0xA0 }
-        if first == 0xED { return second <= 0x9F }
+        if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) {
+            return false
+        }
+        if first == 0xE0 {
+            return second >= 0xA0
+        }
+        if first == 0xED {
+            return second <= 0x9F
+        }
         first >= 0xE1 && first <= 0xEF
     }
 
     private static fun isValidFourByte(_ first: u8, _ second: u8, _ third: u8, _ fourth: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) || !UTF8.isContinuation(fourth) { return false }
-        if first == 0xF0 { return second >= 0x90 }
-        if first == 0xF4 { return second <= 0x8F }
+        if !UTF8.isContinuation(second) || !UTF8.isContinuation(third) || !UTF8.isContinuation(fourth) {
+            return false
+        }
+        if first == 0xF0 {
+            return second >= 0x90
+        }
+        if first == 0xF4 {
+            return second <= 0x8F
+        }
         first >= 0xF1 && first <= 0xF3
     }
 
@@ -47,13 +59,21 @@ pub struct UTF8: Sendable {
         ensures result <= bytes.count && result <= maximumBytes
     } {
         let capacity: usize = maximumBytes <= bytes.count ? maximumBytes : bytes.count
-        if capacity == 0 || capacity == bytes.count { return capacity }
-        if !UTF8.isContinuation(bytes[capacity]) { return capacity }
+        if capacity == 0 || capacity == bytes.count {
+            return capacity
+        }
+        if !UTF8.isContinuation(bytes[capacity]) {
+            return capacity
+        }
         var position: usize = capacity
         for _ in 0..4 invariant position <= capacity {
-            if position == 0 { return 0 }
+            if position == 0 {
+                return 0
+            }
             position = position - 1
-            if !UTF8.isContinuation(bytes[position]) { return position }
+            if !UTF8.isContinuation(bytes[position]) {
+                return position
+            }
         }
         0
     }
@@ -84,7 +104,9 @@ pub struct UTF8: Sendable {
         ensures result <= 4
     } {
         let first: u8 = bytes[index]
-        if first < 0x80 { return 1 }
+        if first < 0x80 {
+            return 1
+        }
         if first >= 0xC2 && first <= 0xDF {
             return (index + 1 < bytes.count && UTF8.isValidTwoByte(first, bytes[index + 1])) ? 2 : 0
         }
@@ -98,9 +120,15 @@ pub struct UTF8: Sendable {
         requires index <= bytes.count
         ensures result <= index
     } {
-        if index > 0 && bytes[index - 1] >= 0xC0 { return index - 1 }
-        if index >= 2 && bytes[index - 2] >= 0xE0 { return index - 2 }
-        if index >= 3 && bytes[index - 3] >= 0xF0 { return index - 3 }
+        if index > 0 && bytes[index - 1] >= 0xC0 {
+            return index - 1
+        }
+        if index >= 2 && bytes[index - 2] >= 0xE0 {
+            return index - 2
+        }
+        if index >= 3 && bytes[index - 3] >= 0xF0 {
+            return index - 3
+        }
         index
     }
 
@@ -116,7 +144,9 @@ pub struct UTF8: Sendable {
         invariant index <= count
         limit count - index {
             let step: usize = UTF8.validSequenceLength(bytes, at: index)
-            if step == 0 || step > count - index { return false }
+            if step == 0 || step > count - index {
+                return false
+            }
             index += step
         }
         true
@@ -181,12 +211,18 @@ pub struct UTF8: Sendable {
         invariant index <= count
         limit 4 {
             let step: usize = UTF8.validSequenceLength(bytes, at: index)
-            if step == 0 || step > count - index { return false }
+            if step == 0 || step > count - index {
+                return false
+            }
             index += step
         }
-        if index < 3 { return true }
+        if index < 3 {
+            return true
+        }
         let afterSimd: usize = UTF8.validateSimdBlocks(bytes, from: index)
-        if afterSimd > count { return false }
+        if afterSimd > count {
+            return false
+        }
         UTF8.validateScalarTail(bytes, from: UTF8.rewindIncomplete(bytes, at: afterSimd))
     }
 }

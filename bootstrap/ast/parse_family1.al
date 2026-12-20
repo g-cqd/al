@@ -9,17 +9,23 @@
 mod bootstrap.ast.parse_family1
 
 use bootstrap.abi.wire
+use bootstrap.ast.arena
 use bootstrap.lexer.token
 use bootstrap.parser.cursor
-use bootstrap.ast.arena
 
 /// Token classification and receiver synthesis for Family 1 member declarations.
 pub struct AstFamily1 {
-    pub static fun isSelfWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x666C6573, len: 4) }
+    pub static fun isSelfWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x666C6573, len: 4)
+    }
 
-    pub static fun isStaticWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x636974617473, len: 6) }
+    pub static fun isStaticWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x636974617473, len: 6)
+    }
 
-    pub static fun isMutatingWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x676E69746174756D, len: 8) }
+    pub static fun isMutatingWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x676E69746174756D, len: 8)
+    }
 
     pub static fun isConsumingWord(_ src: Span<u8>, _ tok: u64) -> bool {
         AstArena.tokenIsLongWord(src, tok, 0x6E696D75736E6F63, 0x67, len: 9)
@@ -29,24 +35,38 @@ pub struct AstFamily1 {
         AstArena.tokenIsLongWord(src, tok, 0x6E69776F72726F62, 0x67, len: 9)
     }
 
-    pub static fun isInoutWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x74756F6E69, len: 5) }
+    pub static fun isInoutWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x74756F6E69, len: 5)
+    }
 
-    pub static fun isConsumeWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x656D75736E6F63, len: 7) }
+    pub static fun isConsumeWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x656D75736E6F63, len: 7)
+    }
 
-    pub static fun isMoveWord(_ src: Span<u8>, _ tok: u64) -> bool { AstArena.tokenIsWord(src, tok, 0x65766F6D, len: 4) }
+    pub static fun isMoveWord(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x65766F6D, len: 4)
+    }
 
     /// Returns the receiver mode introduced by a member modifier word (`3` mutating, `2` consuming, `0` none).
     pub static fun receiverModifierMode(_ src: Span<u8>, _ tok: u64) -> u32 {
-        if AstFamily1.isMutatingWord(src, tok) { return 3 }
+        if AstFamily1.isMutatingWord(src, tok) {
+            return 3
+        }
         AstFamily1.isConsumingWord(src, tok) ? 2 : 0
     }
 
     /// Classifies a parameter-mode word in type position (`x: inout T`): `1` exclusive, `2` borrowed, `3` owned, `0` none.
     /// Only a word followed by an identifier type name counts, so parameters typed `inout`-like names never misparse.
     pub static fun typePositionMode(_ src: Span<u8>, _ tok: u64, next: u64) -> u32 {
-        if tokenKind(next) != 25 { return 0 }
-        if tokenKind(tok) == 13 || AstFamily1.isInoutWord(src, tok) { return 1 }
-        if AstFamily1.isMoveWord(src, tok) || AstFamily1.isConsumingWord(src, tok) { return 3 }
+        if tokenKind(next) != 25 {
+            return 0
+        }
+        if tokenKind(tok) == 13 || AstFamily1.isInoutWord(src, tok) {
+            return 1
+        }
+        if AstFamily1.isMoveWord(src, tok) || AstFamily1.isConsumingWord(src, tok) {
+            return 3
+        }
         AstFamily1.isBorrowingWord(src, tok) ? 2 : 0
     }
 
@@ -60,8 +80,12 @@ pub struct AstFamily1 {
     /// (before the parameter name; the name `self` is the implicit receiver and is never written).
     pub static fun isLegacyParameterStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let t: u64 = AstArena.cur(tokens, st)
-        if AstFamily1.isSelfWord(src, t) { return true }
-        if tokenKind(t) == 13 { return true }
+        if AstFamily1.isSelfWord(src, t) {
+            return true
+        }
+        if tokenKind(t) == 13 {
+            return true
+        }
         AstFamily1.isMoveWord(src, t) && tokenKind(AstArena.peek(tokens, st, 1)) == 25 && tokenKind(AstArena.peek(tokens, st, 2)) == 41
     }
 
@@ -78,9 +102,13 @@ pub struct AstFamily1 {
 
     /// Returns `true` iff the parameter list at the cursor (`(`) starts with an explicit `self` receiver.
     pub static fun hasExplicitSelf(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
-        if tokenKind(AstArena.cur(tokens, st)) != 35 { return false }
+        if tokenKind(AstArena.cur(tokens, st)) != 35 {
+            return false
+        }
         let p1: u64 = AstArena.peek(tokens, st, 1)
-        if AstFamily1.isSelfWord(src, p1) { return true }
+        if AstFamily1.isSelfWord(src, p1) {
+            return true
+        }
         let isModifier: bool = tokenKind(p1) == 13 || AstFamily1.isMoveWord(src, p1)
         isModifier && AstFamily1.isSelfWord(src, AstArena.peek(tokens, st, 2))
     }
@@ -92,7 +120,9 @@ pub struct AstFamily1 {
     /// Returns `true` iff the cursor is at a prefix lowered as a pass-through wrapper: `try`, `await`, `move`, `consume x`.
     pub static fun isPrefixPassthrough(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         let t: u64 = AstArena.cur(tokens, st)
-        if AstArena.tokenIsWord(src, t, 0x797274, len: 3) || AstArena.tokenIsWord(src, t, 0x7469617761, len: 5) { return true }
+        if AstArena.tokenIsWord(src, t, 0x797274, len: 3) || AstArena.tokenIsWord(src, t, 0x7469617761, len: 5) {
+            return true
+        }
         AstFamily1.isConsumeOperator(src, tokens, st)
     }
 
@@ -104,8 +134,12 @@ pub struct AstFamily1 {
     /// or a sibling `fun` (a `-> fun(...)` function-pointer return type is not a sibling).
     private static fun endsMemberScan(_ tokens: Span<u64>, _ i: usize, depth: u32) -> bool {
         let k: u8 = tokenKind(tokens[i])
-        if k == 0 { return true }
-        if depth != 0 { return false }
+        if k == 0 {
+            return true
+        }
+        if depth != 0 {
+            return false
+        }
         k == 34 || (k == 4 && !(i > 0 && tokenKind(tokens[i -% 1]) == 72))
     }
 
@@ -117,15 +151,23 @@ pub struct AstFamily1 {
         var inSpec: bool = false
         var i: usize = from as usize
         for i < tokens.count limit tokens.count {
-            if AstFamily1.endsMemberScan(tokens, i, depth: depth) { return 0xFFFF_FFFF }
+            if AstFamily1.endsMemberScan(tokens, i, depth: depth) {
+                return 0xFFFF_FFFF
+            }
             let k: u8 = tokenKind(tokens[i])
-            if AstArena.tokenIsWord(src, tokens[i], word, len: len) { return i as u32 }
+            if AstArena.tokenIsWord(src, tokens[i], word, len: len) {
+                return i as u32
+            }
             if AstFamily1.isOpenKind(k) {
-                if depth == 0 && k == 33 { inSpec = i > 0 && AstFamily1.isSpecWord(src, tokens, i -% 1) }
+                if depth == 0 && k == 33 {
+                    inSpec = i > 0 && AstFamily1.isSpecWord(src, tokens, i -% 1)
+                }
                 depth = depth +% 1
             } else if AstFamily1.isCloseKind(k) {
                 depth = depth -% 1
-                if depth == 0 && k == 34 && !inSpec { return 0xFFFF_FFFF }
+                if depth == 0 && k == 34 && !inSpec {
+                    return 0xFFFF_FFFF
+                }
             }
             i = i +% 1
         }
@@ -146,9 +188,15 @@ pub struct AstFamily1 {
     /// the type must be followed by `{` on the same line, before any `=` or line break.
     pub static fun isComputedVarStart(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>) -> bool {
         var o: usize = 0
-        if tokenKind(AstArena.peek(tokens, st, o)) == 3 { o = o +% 1 }
-        if AstArena.tokenIsWord(src, AstArena.peek(tokens, st, o), 0x65746176697270, len: 7) { o = o +% 1 }
-        if tokenKind(AstArena.peek(tokens, st, o)) != 12 || tokenKind(AstArena.peek(tokens, st, o +% 2)) != 41 { return false }
+        if tokenKind(AstArena.peek(tokens, st, o)) == 3 {
+            o = o +% 1
+        }
+        if AstArena.tokenIsWord(src, AstArena.peek(tokens, st, o), 0x65746176697270, len: 7) {
+            o = o +% 1
+        }
+        if tokenKind(AstArena.peek(tokens, st, o)) != 12 || tokenKind(AstArena.peek(tokens, st, o +% 2)) != 41 {
+            return false
+        }
         AstFamily1.typeEndsInBrace(tokens, st, from: o +% 3)
     }
 
@@ -156,8 +204,12 @@ pub struct AstFamily1 {
         for j in 0..64 {
             let t: u64 = AstArena.peek(tokens, st, from +% j)
             let k: u8 = tokenKind(t)
-            if k == 0 || k == 47 || (j > 0 && tokenNewline(t)) { return false }
-            if k == 33 { return j > 0 }
+            if k == 0 || k == 47 || (j > 0 && tokenNewline(t)) {
+                return false
+            }
+            if k == 33 {
+                return j > 0
+            }
         }
         false
     }
@@ -178,12 +230,18 @@ pub struct AstFamily1 {
         let explicit: bool = AstFamily1.hasExplicitSelf(src, tokens, st)
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
         selfBox[0] = selfTok
-        if explicit { AstArena.fail(inout st) }
+        if explicit {
+            AstArena.fail(inout st)
+        }
         if isStatic {
-            if selfTok != 0xFFFF_FFFF { AstArena.fail(inout st) }
+            if selfTok != 0xFFFF_FFFF {
+                AstArena.fail(inout st)
+            }
             return 0
         }
-        if selfMode >= 2 { return selfMode }
+        if selfMode >= 2 {
+            return selfMode
+        }
         // Every non-static member of a type receives `self`, whether or not its body names it.
         selfMode == 1 ? 2 : 0
     }

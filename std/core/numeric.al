@@ -5,8 +5,8 @@
 /// zero-overhead arithmetic/bit-manipulation/math methods on `u32`, `u64`, `i64`, and `f64`.
 proven mod al.std.core.numeric
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 
 /// A type with values that support addition, subtraction, and an additive identity (`zero`).
 pub protocol AdditiveArithmetic: Equatable {
@@ -122,12 +122,14 @@ extend u32: FixedWidthInteger, UnsignedInteger {
     pub fun byteSwapped() -> u32
     spec { effects no_alloc, no_recursion } {
         ((self & 0x0000_00FF) << 24) | ((self & 0x0000_FF00) << 8)
-            | ((self >> 8) & 0x0000_FF00) | ((self >> 24) & 0x0000_00FF)
+        | ((self >> 8) & 0x0000_FF00) | ((self >> 24) & 0x0000_00FF)
     }
     /// Returns the number of leading zero bits (`0..32`).
     pub fun leadingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
-        if self == 0 { return 32 }
+        if self == 0 {
+            return 32
+        }
         var x: u32 = self
         var n: u32 = 0
         if (x & 0xFFFF_0000) == 0 {
@@ -146,13 +148,17 @@ extend u32: FixedWidthInteger, UnsignedInteger {
             n = n +% 2
             x = x << 2
         }
-        if (x & 0x8000_0000) == 0 { n = n +% 1 }
+        if (x & 0x8000_0000) == 0 {
+            n = n +% 1
+        }
         n
     }
     /// Returns the number of trailing zero bits (`0..32`).
     pub fun trailingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
-        if self == 0 { return 32 }
+        if self == 0 {
+            return 32
+        }
         var x: u32 = self
         var n: u32 = 0
         if (x & 0x0000_FFFF) == 0 {
@@ -171,7 +177,9 @@ extend u32: FixedWidthInteger, UnsignedInteger {
             n = n +% 2
             x = x >> 2
         }
-        if (x & 0x0000_0001) == 0 { n = n +% 1 }
+        if (x & 0x0000_0001) == 0 {
+            n = n +% 1
+        }
         n
     }
     /// Returns the Hamming weight (number of set `1` bits, `0..32`).
@@ -213,14 +221,18 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     pub fun leadingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         let hi: u32 = ((self >> 32) & 0xFFFF_FFFF) as u32
-        if hi != 0 { return hi.leadingZeroBitCount() }
+        if hi != 0 {
+            return hi.leadingZeroBitCount()
+        }
         32 +% ((self & 0xFFFF_FFFF) as u32).leadingZeroBitCount()
     }
     /// Returns the number of trailing zero bits (`0..64`).
     pub fun trailingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         let lo: u32 = (self & 0xFFFF_FFFF) as u32
-        if lo != 0 { return lo.trailingZeroBitCount() }
+        if lo != 0 {
+            return lo.trailingZeroBitCount()
+        }
         32 +% (((self >> 32) & 0xFFFF_FFFF) as u32).trailingZeroBitCount()
     }
     /// Returns the Hamming weight (number of set `1` bits, `0..64`).

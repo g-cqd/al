@@ -40,12 +40,24 @@ pub linear struct GlyphRasterScratch {
 
     /// Releases all scratch allocations cleanly.
     pub consuming fun release() {
-        if self.ptX != 0 { unsafe { UnsafeRawBuffer.free(self.ptX) } }
-        if self.ptY != 0 { unsafe { UnsafeRawBuffer.free(self.ptY) } }
-        if self.ptFlags != 0 { unsafe { UnsafeRawBuffer.free(self.ptFlags) } }
-        if self.endPts != 0 { unsafe { UnsafeRawBuffer.free(self.endPts) } }
-        if self.edges != 0 { unsafe { UnsafeRawBuffer.free(self.edges) } }
-        if self.scanCov != 0 { unsafe { UnsafeRawBuffer.free(self.scanCov) } }
+        if self.ptX != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ptX) }
+        }
+        if self.ptY != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ptY) }
+        }
+        if self.ptFlags != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ptFlags) }
+        }
+        if self.endPts != 0 {
+            unsafe { UnsafeRawBuffer.free(self.endPts) }
+        }
+        if self.edges != 0 {
+            unsafe { UnsafeRawBuffer.free(self.edges) }
+        }
+        if self.scanCov != 0 {
+            unsafe { UnsafeRawBuffer.free(self.scanCov) }
+        }
     }
 
     /// Borrows pre-allocated persistent scratch buffers (`effects unsafe`, paired with `forget`).
@@ -54,7 +66,9 @@ pub linear struct GlyphRasterScratch {
     }
 
     /// Consumes a borrowed `GlyphRasterScratch` without freeing (`effects unsafe`).
-    pub consuming fun forget() spec { effects unsafe } { let _p: u64 = self.ptX }
+    pub consuming fun forget() spec { effects unsafe } {
+        let _p: u64 = self.ptX
+    }
     /// Raw decoded X-coordinate buffer (`effects unsafe`).
     pub fun rawPtX() -> u64 spec { effects unsafe } { self.ptX }
     /// Raw decoded Y-coordinate buffer (`effects unsafe`).

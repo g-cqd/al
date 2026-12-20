@@ -15,11 +15,15 @@ use al.std.ui.motion.symbol_transition
 pub struct SymbolOutlineBridge: Sendable {
     /// Computes total authored centerline stroke length for `layerIdx` in `outline` (`0.0` if fill-only).
     pub static fun layerStrokeLength(_ outline: VectorOutline, layerIdx: u32) -> f32 {
-        if layerIdx >= outline.layerCount() { return 0.0 }
+        if layerIdx >= outline.layerCount() {
+            return 0.0
+        }
         let layer: VectorLayer = outline.layer(layerIdx)
         let first: u32 = layer.centerlineCount > 0 ? layer.centerlineFirst : layer.firstContour
         let count: u32 = layer.centerlineCount > 0 ? layer.centerlineCount : layer.contourCount
-        if layer.renderRole == VectorRenderRole.fill && layer.centerlineCount == 0 { return 0.0 }
+        if layer.renderRole == VectorRenderRole.fill && layer.centerlineCount == 0 {
+            return 0.0
+        }
         var total: f32 = 0.0
         for i in 0..(count as usize) {
             let c: VectorContour = outline.contour(first +% (i as u32))
@@ -56,7 +60,9 @@ pub struct SymbolOutlineBridge: Sendable {
         var maxGrp: u32 = 0
         for i in 0..lc {
             let grp: u32 = outline.layer(i as u32).motionGroup as u32
-            if grp > maxGrp { maxGrp = grp }
+            if grp > maxGrp {
+                maxGrp = grp
+            }
         }
         maxGrp +% 1
     }

@@ -13,10 +13,16 @@ pub struct Bytes: Sendable {
         effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && count <= 1_000_000_000 && buf.count <= 1_000_000_000
     } {
-        if count != literal.count { return false }
-        if position + count > buf.count { return false }
+        if count != literal.count {
+            return false
+        }
+        if position + count > buf.count {
+            return false
+        }
         for i in 0..count {
-            if buf[position + i] != literal[i] { return false }
+            if buf[position + i] != literal[i] {
+                return false
+            }
         }
         true
     }
@@ -27,10 +33,16 @@ pub struct Bytes: Sendable {
         effects no_alloc, no_recursion
         requires position <= 1_000_000_000 && count <= 1_000_000_000 && buf.count <= 1_000_000_000
     } {
-        if count < literal.count { return false }
-        if position + literal.count > buf.count { return false }
+        if count < literal.count {
+            return false
+        }
+        if position + literal.count > buf.count {
+            return false
+        }
         for i in 0..literal.count {
-            if buf[position + i] != literal[i] { return false }
+            if buf[position + i] != literal[i] {
+                return false
+            }
         }
         true
     }
@@ -44,7 +56,9 @@ pub struct Bytes: Sendable {
     } {
         var i: usize = position
         for i < position + count invariant i >= position && i <= position + count limit position + count - i {
-            if buf[i] == needle { return i }
+            if buf[i] == needle {
+                return i
+            }
             i = i + 1
         }
         position + count
@@ -60,10 +74,16 @@ pub struct Bytes: Sendable {
         requires source.count <= 1_000_000_000 && destination.count <= 1_000_000_000
         ensures result <= wanted
     } {
-        if start > source.count || position > destination.count { return 0 }
+        if start > source.count || position > destination.count {
+            return 0
+        }
         var n: usize = wanted
-        if n > source.count - start { n = source.count - start }
-        if n > destination.count - position { n = destination.count - position }
+        if n > source.count - start {
+            n = source.count - start
+        }
+        if n > destination.count - position {
+            n = destination.count - position
+        }
         var i: usize = 0
         for i + 32 <= n invariant i <= n && start + n <= source.count && position + n <= destination.count limit n - i + 1 {
             let w0: u64 = Endian.loadLE64(source, at: start + i)
@@ -95,8 +115,12 @@ pub struct Bytes: Sendable {
         requires position <= out.count && out.count <= 1_000_000_000 && literal.count <= 1_000_000_000
         ensures result >= position && result <= out.count
     } {
-        if position + literal.count > out.count { return position }
-        for i in 0..literal.count { out[position + i] = literal[i] }
+        if position + literal.count > out.count {
+            return position
+        }
+        for i in 0..literal.count {
+            out[position + i] = literal[i]
+        }
         position + literal.count
     }
 
@@ -108,7 +132,9 @@ pub struct Bytes: Sendable {
         requires position <= out.count && out.count <= 1_000_000_000
         ensures result >= position && result <= out.count
     } {
-        if position + 20 > out.count { return position }
+        if position + 20 > out.count {
+            return position
+        }
         if value == 0 {
             out[position] = 48
             return position + 1
@@ -116,11 +142,15 @@ pub struct Bytes: Sendable {
         var digits: usize = 0
         var t: u64 = value
         for j in 0..20 invariant digits <= j {
-            if t == 0 { break }
+            if t == 0 {
+                break
+            }
             digits = digits + 1
             t = t / 10
         }
-        if digits == 0 || digits > 20 { return position }
+        if digits == 0 || digits > 20 {
+            return position
+        }
         var y: u64 = value
         for k in 0..digits {
             let index: usize = position + (digits - 1 - k)
@@ -138,15 +168,23 @@ pub struct Bytes: Sendable {
         requires position <= 1_000_000_000 && count <= 1_000_000_000 && position + count <= buf.count && buf.count <= 1_000_000_000
         ensures result <= 2
     } {
-        if count == 0 { return 1 }
+        if count == 0 {
+            return 1
+        }
         var overflow: bool = false
         var v: u64 = 0
         for i in 0..count invariant v <= 18_446_744_073_709_551_615 {
             let c: u8 = buf[position + i]
-            if c < 48 || c > 57 { return 1 }
+            if c < 48 || c > 57 {
+                return 1
+            }
             let d: u64 = (c - 48) as u64
-            if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) { overflow = true }
-            if !overflow { v = v * 10 + d }
+            if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) {
+                overflow = true
+            }
+            if !overflow {
+                v = v * 10 + d
+            }
         }
         overflow ? 2 : 0
     }
@@ -160,9 +198,13 @@ pub struct Bytes: Sendable {
         var v: u64 = 0
         for i in 0..count invariant v <= 18_446_744_073_709_551_615 {
             let c: u8 = buf[position + i]
-            if c < 48 || c > 57 { return 0 }
+            if c < 48 || c > 57 {
+                return 0
+            }
             let d: u64 = (c - 48) as u64
-            if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) { return 0 }
+            if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) {
+                return 0
+            }
             v = v * 10 + d
         }
         v
@@ -192,10 +234,14 @@ test "Bytes compares, appends and converts decimals with exact bounds" {
 
 test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and never writes past the destination" {
     var src = Span<u8>(capacity: 40)
-    for i in 0..40 { src[i] = (i as u8) + 1 }
+    for i in 0..40 {
+        src[i] = (i as u8) + 1
+    }
     var dst = Span<u8>(capacity: 40)
     var ok: bool = Bytes.copy(src, from: 3, inout dst, at: 5, count: 21) == 21
-    for i in 0..21 { ok = ok && dst[5 + i] == src[3 + i] }
+    for i in 0..21 {
+        ok = ok && dst[5 + i] == src[3 + i]
+    }
     ok = ok && dst[4] == 0 && dst[26] == 0
     ok = ok && Bytes.copy(src, from: 30, inout dst, at: 0, count: 100) == 10
     ok = ok && Bytes.copy(src, from: 0, inout dst, at: 35, count: 100) == 5 && dst[39] == 5
@@ -203,7 +249,9 @@ test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and
     for len in 0..20 {
         var d2 = Span<u8>(capacity: 24)
         ok = ok && Bytes.copy(src, from: 1, inout d2, at: 2, count: len) == len
-        for k in 0..len { ok = ok && d2[2 + k] == src[1 + k] }
+        for k in 0..len {
+            ok = ok && d2[2 + k] == src[1 + k]
+        }
         ok = ok && d2[2 + len] == 0 && d2[1] == 0
     }
     ok

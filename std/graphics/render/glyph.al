@@ -13,10 +13,18 @@ pub struct BuiltinFont5x7: Sendable {
     /// Returns the 35-bit 5x7 bitmap for ASCII byte `byte` (rows 0..6, 5 bits/row).
     pub static fun bitmap(_ byte: u8) -> u64 {
         let upper: u8 = (byte >= 97 && byte <= 122) ? (byte - 32) : byte
-        if upper <= 47 { return BuiltinFont5x7.punctuationLow(upper) }
-        if upper <= 64 { return BuiltinFont5x7.digitsAndMid(upper) }
-        if upper <= 78 { return BuiltinFont5x7.lettersAM(upper) }
-        if upper <= 90 { return BuiltinFont5x7.lettersNZ(upper) }
+        if upper <= 47 {
+            return BuiltinFont5x7.punctuationLow(upper)
+        }
+        if upper <= 64 {
+            return BuiltinFont5x7.digitsAndMid(upper)
+        }
+        if upper <= 78 {
+            return BuiltinFont5x7.lettersAM(upper)
+        }
+        if upper <= 90 {
+            return BuiltinFont5x7.lettersNZ(upper)
+        }
         BuiltinFont5x7.punctuationHigh(upper)
     }
 
@@ -114,11 +122,17 @@ pub struct GlyphAtlas: Sendable {
 
     /// Safe 128x64 RGBA8 glyph atlas population into a bounds-checked `Span<u32>` (`count >= 8192`).
     pub static fun populateRGBA8(pixels: inout Span<u32>) {
-        if pixels.count < 8192 { return }
-        for index in 0..8192 { pixels[index] = 0 }
+        if pixels.count < 8192 {
+            return
+        }
+        for index in 0..8192 {
+            pixels[index] = 0
+        }
         for codePoint in 32..127 {
             let bits: u64 = BuiltinFont5x7.bitmap(codePoint as u8)
-            if bits == 0 { continue }
+            if bits == 0 {
+                continue
+            }
             let cellX: usize = ((codePoint as usize) & 15) * 8
             let cellY: usize = ((codePoint as usize) >> 4) * 8
             for row in 0..7 {
@@ -126,7 +140,9 @@ pub struct GlyphAtlas: Sendable {
                     let bitIndex: u64 = (6 - (row as u64)) * 5 + (4 - (column as u64))
                     if ((bits >> bitIndex) & 1) != 0 {
                         let pixelIndex: usize = (cellY + row) * 128 + (cellX + column)
-                        if pixelIndex < pixels.count { pixels[pixelIndex] = 0xFFFF_FFFF }
+                        if pixelIndex < pixels.count {
+                            pixels[pixelIndex] = 0xFFFF_FFFF
+                        }
                     }
                 }
             }
@@ -136,11 +152,17 @@ pub struct GlyphAtlas: Sendable {
     /// Raw-pointer variant for Metal shared buffer upload (`destinationPointer` must point to `>= 32768` writable bytes).
     pub static fun populateRGBA8Raw(destinationPointer: u64)
     spec { effects unsafe } {
-        if destinationPointer == 0 { return }
-        for index in 0..8192 { UnsafeRawBuffer.store<u32>(destinationPointer, at: index as u64, 0) }
+        if destinationPointer == 0 {
+            return
+        }
+        for index in 0..8192 {
+            UnsafeRawBuffer.store<u32>(destinationPointer, at: index as u64, 0)
+        }
         for codePoint in 32..127 {
             let bits: u64 = BuiltinFont5x7.bitmap(codePoint as u8)
-            if bits == 0 { continue }
+            if bits == 0 {
+                continue
+            }
             let cellX: u64 = ((codePoint as u64) & 15) * 8
             let cellY: u64 = ((codePoint as u64) >> 4) * 8
             for row in 0..7 {
@@ -164,7 +186,9 @@ pub struct GlyphAtlas: Sendable {
         let advance: f32 = 6.0 * clampedScale
         for index in 0..256 {
             let byte: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: index as u64) }
-            if byte == 0 { break }
+            if byte == 0 {
+                break
+            }
             if byte > 32 && byte < 127 {
                 let atlasX: u32 = ((byte as u32) & 15) * 8
                 let atlasY: u32 = ((byte as u32) >> 4) * 8

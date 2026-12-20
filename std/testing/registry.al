@@ -22,8 +22,8 @@ pub struct ContinuationRegistry<Key, Value> {
     pub static fun countedLive(_ liveTotal: usize, uncounted: usize) -> usize
     spec {
         requires uncounted <= liveTotal
-        ensures  result == liveTotal - uncounted
-        ensures  result <= liveTotal
+        ensures result == liveTotal - uncounted
+        ensures result <= liveTotal
     } {
         liveTotal - uncounted
     }
@@ -32,7 +32,7 @@ pub struct ContinuationRegistry<Key, Value> {
     pub static fun staleSlots(_ storedSlots: usize, liveTotal: usize) -> usize
     spec {
         requires liveTotal <= storedSlots
-        ensures  result == storedSlots - liveTotal
+        ensures result == storedSlots - liveTotal
     } {
         storedSlots - liveTotal
     }
@@ -43,7 +43,7 @@ pub struct ContinuationRegistry<Key, Value> {
     spec {
         requires liveTotal <= storedSlots
         requires storedSlots <= 0x3FFFFFFF
-        ensures  result == (storedSlots >= 32 && (storedSlots - liveTotal) > liveTotal)
+        ensures result == (storedSlots >= 32 && (storedSlots - liveTotal) > liveTotal)
     } {
         storedSlots >= 32 && (storedSlots - liveTotal) > liveTotal
     }

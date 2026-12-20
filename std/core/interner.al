@@ -33,7 +33,9 @@ pub struct StringInterner: Sendable {
         effects no_alloc, no_recursion
         requires slots.count <= 1_000_000 && state.count >= 2
     } {
-        for i in 0..slots.count { slots[i] = StringInterner.emptySlot }
+        for i in 0..slots.count {
+            slots[i] = StringInterner.emptySlot
+        }
         state[0] = 0
         state[1] = 0
     }
@@ -43,9 +45,13 @@ pub struct StringInterner: Sendable {
         effects no_alloc, no_recursion
         requires slab.count <= 1_000_000_000 && start <= key.count && len <= key.count - start && key.count <= 1_000_000_000
     } {
-        if slabLen != len || slabOff > slab.count || len > slab.count - slabOff { return false }
+        if slabLen != len || slabOff > slab.count || len > slab.count - slabOff {
+            return false
+        }
         for i in 0..len {
-            if slab[slabOff + i] != key[start + i] { return false }
+            if slab[slabOff + i] != key[start + i] {
+                return false
+            }
         }
         true
     }
@@ -66,7 +72,9 @@ pub struct StringInterner: Sendable {
         requires start <= key.count && len <= key.count - start && key.count <= 1_000_000_000
     } {
         let cap: usize = slots.count / 2
-        if cap == 0 || len >= 0xFFFF_FFFF { return StringInterner.full }
+        if cap == 0 || len >= 0xFFFF_FFFF {
+            return StringInterner.full
+        }
         let h: u64 = StringInterner.fnv1a(key, at: start, length: len)
         let first: usize = (h % (cap as u64)) as usize
         for probe in 0..cap {
@@ -75,13 +83,19 @@ pub struct StringInterner: Sendable {
             let storedLen: u64 = slots[base + 1]
             if storedLen == StringInterner.emptySlot {
                 let used: usize = state[0]
-                if used > slab.count || len > slab.count - used { return StringInterner.full }
+                if used > slab.count || len > slab.count - used {
+                    return StringInterner.full
+                }
                 let copied: usize = Bytes.copy(key, from: start, inout slab, at: used, count: len)
-                if copied != len { return StringInterner.full }
+                if copied != len {
+                    return StringInterner.full
+                }
                 slots[base] = used as u64
                 slots[base + 1] = len as u64
                 state[0] = used + len
-                if state[1] < cap { state[1] = state[1] + 1 }
+                if state[1] < cap {
+                    state[1] = state[1] + 1
+                }
                 return bucket
             }
             if StringInterner.slabMatches(slab, slabOff: slots[base] as usize, slabLen: storedLen as usize, key, at: start, length: len) {
@@ -112,16 +126,24 @@ pub struct ScratchPool: Sendable {
         ensures result <= capacity + 1
     } {
         let cur: usize = state[0]
-        if cur > capacity { return capacity + 1 }
+        if cur > capacity {
+            return capacity + 1
+        }
         let mask: usize = align - 1
         let low: usize = cur & mask
         let pad: usize = low == 0 ? 0 : (align - low)
-        if pad > capacity - cur { return capacity + 1 }
+        if pad > capacity - cur {
+            return capacity + 1
+        }
         let aligned: usize = cur + pad
-        if bytes > capacity - aligned { return capacity + 1 }
+        if bytes > capacity - aligned {
+            return capacity + 1
+        }
         let next: usize = aligned + bytes
         state[0] = next
-        if next > state[1] { state[1] = next }
+        if next > state[1] {
+            state[1] = next
+        }
         aligned
     }
 }

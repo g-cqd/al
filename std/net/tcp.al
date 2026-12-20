@@ -33,7 +33,9 @@ pub linear struct TCPStream: Releasable {
     let peerPort: u16
 
     /// Returns the underlying OS socket file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } {
+        self.fileDescriptor
+    }
 
     /// Returns the remote peer TCP port associated with this stream.
     pub fun port() -> u16 spec { ensures result == self.peerPort } { self.peerPort }
@@ -41,7 +43,9 @@ pub linear struct TCPStream: Releasable {
     /// Connects a new linear [[TCPStream]] to `127.0.0.1:port`.
     pub static fun connectLoopback(port: u16) throws(NetError) -> TCPStream {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
-        if descriptor < 0 { throw .socketFailed }
+        if descriptor < 0 {
+            throw .socketFailed
+        }
         if POSIXNet.connectLoopbackFileDescriptor(descriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(descriptor)
             throw .connectFailed
@@ -57,27 +61,39 @@ pub linear struct TCPStream: Releasable {
     /// Sends `length` bytes from `data` over this TCP stream (strictly bounds-checked against `data.count`).
     pub fun sendString(_ data: Span<u8>, length: usize) throws(NetError) -> i64
     spec { effects no_alloc, no_recursion } {
-        if length > data.count { throw .sendFailed }
+        if length > data.count {
+            throw .sendFailed
+        }
         let written: i64 = POSIXNet.sendSpan(self.fileDescriptor, data, length: length)
-        if written != (length as i64) { throw .sendFailed }
+        if written != (length as i64) {
+            throw .sendFailed
+        }
         written
     }
 
     /// Sends `length` bytes from a byte `Span<u8>` over this TCP stream.
     pub fun sendBytes(_ data: Span<u8>, length: usize) throws(NetError) -> i64
     spec { effects no_alloc, no_recursion } {
-        if length > data.count { throw .sendFailed }
+        if length > data.count {
+            throw .sendFailed
+        }
         let written: i64 = POSIXNet.sendSpan(self.fileDescriptor, data, length: length)
-        if written != (length as i64) { throw .sendFailed }
+        if written != (length as i64) {
+            throw .sendFailed
+        }
         written
     }
 
     /// Receives up to `length` bytes into `buffer`.
     pub fun receiveInto(buffer: inout Span<u8>, length: usize) throws(NetError) -> i64
     spec { effects no_alloc, no_recursion } {
-        if length > buffer.count { throw .receiveFailed }
+        if length > buffer.count {
+            throw .receiveFailed
+        }
         let received: i64 = POSIXNet.receiveSpan(self.fileDescriptor, inout buffer, length: length)
-        if received < 0 { throw .receiveFailed }
+        if received < 0 {
+            throw .receiveFailed
+        }
         received
     }
 
@@ -91,7 +107,9 @@ pub linear struct TCPListener: Releasable {
     let localPort: u16
 
     /// Returns the underlying listening OS socket file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } {
+        self.fileDescriptor
+    }
 
     /// Returns the local TCP port bound to this listener.
     pub fun port() -> u16 spec { ensures result == self.localPort } { self.localPort }
@@ -99,7 +117,9 @@ pub linear struct TCPListener: Releasable {
     /// Binds and listens on `127.0.0.1:port` (`port == 0` assigns an ephemeral OS port).
     pub static fun bindLoopback(port: u16, backlog: i32) throws(NetError) -> TCPListener {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
-        if descriptor < 0 { throw .socketFailed }
+        if descriptor < 0 {
+            throw .socketFailed
+        }
         let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket, option: POSIXNet.soReuseAddress, value: 1)
         if POSIXNet.bindLoopbackFileDescriptor(descriptor, port: port) != 0 {
             POSIXNet.closeFileDescriptor(descriptor)
@@ -115,10 +135,14 @@ pub linear struct TCPListener: Releasable {
     /// Waits for an incoming connection and accepts a linear [[TCPStream]].
     pub fun acceptStream() throws(NetError) -> TCPStream {
         let ready: bool = try TCP.waitReadableFileDescriptor(self.fileDescriptor)
-        if !ready { throw .acceptFailed }
+        if !ready {
+            throw .acceptFailed
+        }
         var peerAddress = Span<u8>(capacity: 16)
         let serverFileDescriptor: i32 = POSIXNet.acceptPeer(self.fileDescriptor, inout peerAddress)
-        if serverFileDescriptor < 0 { throw .acceptFailed }
+        if serverFileDescriptor < 0 {
+            throw .acceptFailed
+        }
         TCPStream(fileDescriptor: serverFileDescriptor, peerPort: POSIXNet.decodePort(peerAddress))
     }
 
@@ -150,7 +174,9 @@ pub struct TCP: SocketTransport, Sendable {
     /// Waits for `fileDescriptor` to become readable via portable POSIX `poll(2)` (1-second timeout).
     pub static fun waitReadableFileDescriptor(_ fileDescriptor: i32) throws(NetError) -> bool {
         var pollDescriptor = Span<u8>(capacity: 8)
-        for index in 0..8 { pollDescriptor[index] = 0 }
+        for index in 0..8 {
+            pollDescriptor[index] = 0
+        }
         let descriptorBits: u32 = fileDescriptor as u32
         pollDescriptor[0] = (descriptorBits & 0xFF) as u8
         pollDescriptor[1] = ((descriptorBits >> 8) & 0xFF) as u8
@@ -158,7 +184,9 @@ pub struct TCP: SocketTransport, Sendable {
         pollDescriptor[3] = ((descriptorBits >> 24) & 0xFF) as u8
         pollDescriptor[4] = 1
         let ready: i32 = poll(inout pollDescriptor, 1, 1000)
-        if ready < 0 { throw .kqueueFailed }
+        if ready < 0 {
+            throw .kqueueFailed
+        }
         ready > 0
     }
 
@@ -196,7 +224,7 @@ pub struct FakeTransport: SocketTransport {
     pub mutating fun recordConnect() -> u32
     spec {
         requires self.connectCount < 0xFFFFFFFF
-        ensures  result == self.connectCount && result >= 1
+        ensures result == self.connectCount && result >= 1
     } {
         self.connectCount += 1
         self.connectCount

@@ -27,9 +27,13 @@ pub struct InvariantRel {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         fnNode: u32, fhL: u32, fhR: u32, op: u32
     ) -> bool {
-        if fnNode == 0 || (AstArena.nodeAux(ast, fnNode) & 512) == 0 { return false }
+        if fnNode == 0 || (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
+            return false
+        }
         let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
-        if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 { return false }
+        if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
+            return false
+        }
         let specNode: u32 = extra[metaOff +% 3]
         let cOff: usize = AstArena.nodeA(ast, specNode) as usize
         let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
@@ -44,7 +48,9 @@ pub struct InvariantRel {
     private static fun reqContainsFieldRel(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, fhL: u32, fhR: u32, op: u32, depth: u32
     ) -> bool {
-        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary() { return false }
+        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary() {
+            return false
+        }
         let rop: u32 = AstArena.nodeAux(ast, req)
         if rop == 66 {
             return InvariantRel.reqContainsFieldRel(src, tokens, ast, req: AstArena.nodeA(ast, req), fhL: fhL, fhR: fhR, op: op, depth: depth +% 1)
@@ -56,7 +62,9 @@ pub struct InvariantRel {
     }
 
     private static fun isConstBitAndZero(_ aV: Span<u64>, _ bV: Span<u64>) -> bool {
-        if ((aV[2] & 3) == 0 && aV[0] == 0 && aV[1] == 0) || ((bV[2] & 3) == 0 && bV[0] == 0 && bV[1] == 0) { return true }
+        if ((aV[2] & 3) == 0 && aV[0] == 0 && aV[1] == 0) || ((bV[2] & 3) == 0 && bV[0] == 0 && bV[1] == 0) {
+            return true
+        }
         (aV[2] & 3) == 0 && aV[0] == aV[1] && (bV[2] & 3) == 0 && bV[0] == bV[1] && (aV[0] & bV[0]) == 0
     }
 
@@ -66,20 +74,30 @@ pub struct InvariantRel {
         lhs: u32, rhs: u32, _ env: Span<u64>
     ) -> bool {
         var rLit: Span<u64> = Span<u64>(stack: 2)
-        if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, inout rLit) || rLit[0] != 0 { return false }
-        if AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 { return false }
+        if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, inout rLit) || rLit[0] != 0 {
+            return false
+        }
+        if AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
+            return false
+        }
         var aV: Span<u64> = Span<u64>(stack: 4)
         var bV: Span<u64> = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, lhs), env, inout aV, depth: 0)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeB(ast, lhs), env, inout bV, depth: 0)
-        if InvariantRel.isConstBitAndZero(aV, bV) { return true }
+        if InvariantRel.isConstBitAndZero(aV, bV) {
+            return true
+        }
         let fnNode: u32 = env[2] as u32
-        if fnNode != 0 && InvariantRel.isDisjointBitmaskPreserved(src, tokens, ast, extra, fnNode: fnNode, targetLhs: lhs) { return true }
+        if fnNode != 0 && InvariantRel.isDisjointBitmaskPreserved(src, tokens, ast, extra, fnNode: fnNode, targetLhs: lhs) {
+            return true
+        }
         InvariantRel.fnRequiresMatchesPred(src, tokens, ast, extra, fnNode: fnNode, targetLhs: lhs)
     }
 
     private static fun isOrPairMatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, subA: u32, fhA: u32, fhB: u32) -> bool {
-        if AstArena.nodeKind(ast, subA) != AstKind.binary() || AstArena.nodeAux(ast, subA) != 67 { return false }
+        if AstArena.nodeKind(ast, subA) != AstKind.binary() || AstArena.nodeAux(ast, subA) != 67 {
+            return false
+        }
         let rFhA: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, subA))
         let rFhB: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeB(ast, subA))
         (rFhA == fhA && rFhB == fhB) || (rFhA == fhB && rFhB == fhA)
@@ -88,13 +106,21 @@ pub struct InvariantRel {
     private static fun reqMatchesDisjoint(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, fhA: u32, fhB: u32
     ) -> bool {
-        if AstArena.nodeKind(ast, req) != AstKind.binary() { return false }
+        if AstArena.nodeKind(ast, req) != AstKind.binary() {
+            return false
+        }
         let rop: u32 = AstArena.nodeAux(ast, req)
-        if rop != 48 && rop != 49 { return false }
+        if rop != 48 && rop != 49 {
+            return false
+        }
         let rLhs: u32 = AstArena.nodeA(ast, req)
-        if AstArena.nodeKind(ast, rLhs) != AstKind.binary() || AstArena.nodeAux(ast, rLhs) != 65 { return false }
+        if AstArena.nodeKind(ast, rLhs) != AstKind.binary() || AstArena.nodeAux(ast, rLhs) != 65 {
+            return false
+        }
         let subA: u32 = AstArena.nodeA(ast, rLhs)
-        if InvariantRel.isOrPairMatch(src, tokens, ast, subA: subA, fhA: fhA, fhB: fhB) { return true }
+        if InvariantRel.isOrPairMatch(src, tokens, ast, subA: subA, fhA: fhA, fhB: fhB) {
+            return true
+        }
         let rFhSingle: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: subA)
         rFhSingle == fhA || rFhSingle == fhB
     }
@@ -104,9 +130,13 @@ pub struct InvariantRel {
     ) -> bool {
         let fhA: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, targetLhs))
         let fhB: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeB(ast, targetLhs))
-        if fhA == 0 || fhB == 0 || fhA == fhB || (AstArena.nodeAux(ast, fnNode) & 512) == 0 { return false }
+        if fhA == 0 || fhB == 0 || fhA == fhB || (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
+            return false
+        }
         let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
-        if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 { return false }
+        if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
+            return false
+        }
         let specNode: u32 = extra[metaOff +% 3]
         let cOff: usize = AstArena.nodeA(ast, specNode) as usize
         let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
@@ -135,20 +165,30 @@ pub struct InvariantRel {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, targetLhs: u32
     ) -> bool {
         var rLit: Span<u64> = Span<u64>(stack: 2)
-        if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, req), inout rLit) || rLit[0] != 0 { return false }
+        if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, req), inout rLit) || rLit[0] != 0 {
+            return false
+        }
         let rLhs: u32 = AstArena.nodeA(ast, req)
-        if AstArena.nodeKind(ast, rLhs) != AstKind.binary() || AstArena.nodeAux(ast, rLhs) != 65 { return false }
+        if AstArena.nodeKind(ast, rLhs) != AstKind.binary() || AstArena.nodeAux(ast, rLhs) != 65 {
+            return false
+        }
         let fh: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, targetLhs))
         let pNode: u32 = AstArena.nodeA(ast, rLhs)
-        if fh == 0 || AstArena.nodeKind(ast, pNode) != AstKind.ident() { return false }
-        if InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, pNode)) != fh { return false }
+        if fh == 0 || AstArena.nodeKind(ast, pNode) != AstKind.ident() {
+            return false
+        }
+        if InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, pNode)) != fh {
+            return false
+        }
         InvariantRel.isMaskMatch(src, tokens, ast, tRhs: AstArena.nodeB(ast, targetLhs), rRhs: AstArena.nodeB(ast, rLhs))
     }
 
     private static fun exprMatchesRequireBitAndZero(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, targetLhs: u32, depth: u32
     ) -> bool {
-        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary() { return false }
+        if req == 0 || depth > 6 || AstArena.nodeKind(ast, req) != AstKind.binary() {
+            return false
+        }
         let op: u32 = AstArena.nodeAux(ast, req)
         if op == 66 {
             return InvariantRel.exprMatchesRequireBitAndZero(src, tokens, ast, req: AstArena.nodeA(ast, req), targetLhs: targetLhs, depth: depth +% 1)
@@ -160,9 +200,13 @@ pub struct InvariantRel {
     private static fun fnRequiresMatchesPred(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, targetLhs: u32
     ) -> bool {
-        if fnNode == 0 || (AstArena.nodeAux(ast, fnNode) & 512) == 0 { return false }
+        if fnNode == 0 || (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
+            return false
+        }
         let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
-        if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 { return false }
+        if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
+            return false
+        }
         let specNode: u32 = extra[metaOff +% 3]
         let cOff: usize = AstArena.nodeA(ast, specNode) as usize
         let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
@@ -190,13 +234,19 @@ pub struct InvariantRel {
     pub static fun verifyLinearDiffEq(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, _ env: Span<u64>
     ) -> bool {
-        if op != 48 || AstArena.nodeKind(ast, rhs) != AstKind.binary() { return false }
+        if op != 48 || AstArena.nodeKind(ast, rhs) != AstKind.binary() {
+            return false
+        }
         let rop: u32 = AstArena.nodeAux(ast, rhs)
-        if rop != 53 && rop != 58 { return false }
+        if rop != 53 && rop != 58 {
+            return false
+        }
         let fhL: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         let fhR: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, rhs))
         var oneLit: Span<u64> = Span<u64>(stack: 2)
-        if fhL == 0 || fhR == 0 || !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), inout oneLit) || oneLit[0] != 1 { return false }
+        if fhL == 0 || fhR == 0 || !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), inout oneLit) || oneLit[0] != 1 {
+            return false
+        }
         let b1: usize = InvariantEnv.findField(env, k: fhL)
         let b2: usize = InvariantEnv.findField(env, k: fhR)
         b1 != 0xFFFF_FFFF && b2 != 0xFFFF_FFFF && InvariantRel.isExactShiftedByOne(env, b1: b1, b2: b2)

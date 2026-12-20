@@ -25,7 +25,9 @@ pub struct SemPentagon {
         effects no_alloc, no_recursion
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
-        if a >= 64 || b >= 64 || a == b { return }
+        if a >= 64 || b >= 64 || a == b {
+            return
+        }
         let bit: u64 = 1 << (b as u64)
         ltRows[a] = ltRows[a] | bit
         leRows[a] = leRows[a] | bit
@@ -37,7 +39,9 @@ pub struct SemPentagon {
         effects no_alloc, no_recursion
         requires leRows.count >= 64
     } {
-        if a >= 64 || b >= 64 { return }
+        if a >= 64 || b >= 64 {
+            return
+        }
         leRows[a] = leRows[a] | (1 << (b as u64))
     }
 
@@ -47,7 +51,9 @@ pub struct SemPentagon {
         effects no_alloc, no_recursion
         requires leRows.count >= 64
     } {
-        if start >= 64 { return 0 }
+        if start >= 64 {
+            return 0
+        }
         var reached: u64 = (1 << (start as u64)) | leRows[start]
         for _step in 0..64 {
             var next: u64 = reached
@@ -56,7 +62,9 @@ pub struct SemPentagon {
                     next = next | leRows[u]
                 }
             }
-            if next == reached { return reached }
+            if next == reached {
+                return reached
+            }
             reached = next
         }
         reached
@@ -68,8 +76,12 @@ pub struct SemPentagon {
         effects no_alloc, no_recursion
         requires leRows.count >= 64
     } {
-        if a >= 64 || b >= 64 { return false }
-        if a == b { return true }
+        if a >= 64 || b >= 64 {
+            return false
+        }
+        if a == b {
+            return true
+        }
         let reached: u64 = SemPentagon.reachableLe(leRows, from: a)
         let targetBit: u64 = 1 << (b as u64)
         let masked: u64 = reached & targetBit
@@ -83,7 +95,9 @@ pub struct SemPentagon {
         effects no_alloc, no_recursion
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
-        if a >= 64 || b >= 64 || a == b { return false }
+        if a >= 64 || b >= 64 || a == b {
+            return false
+        }
         let targetBit: u64 = 1 << (b as u64)
         let pre: u64 = SemPentagon.reachableLe(leRows, from: a)
         var strictlyAfter: u64 = 0
@@ -92,7 +106,9 @@ pub struct SemPentagon {
                 strictlyAfter = strictlyAfter | ltRows[u]
             }
         }
-        if (strictlyAfter & targetBit) != 0 { return true }
+        if (strictlyAfter & targetBit) != 0 {
+            return true
+        }
         // Close strictlyAfter under <= edges: (a <= u < v <= b) ==> a < b
         for _step in 0..64 {
             var next: u64 = strictlyAfter
@@ -101,8 +117,12 @@ pub struct SemPentagon {
                     next = next | leRows[v]
                 }
             }
-            if (next & targetBit) != 0 { return true }
-            if next == strictlyAfter { return false }
+            if (next & targetBit) != 0 {
+                return true
+            }
+            if next == strictlyAfter {
+                return false
+            }
             strictlyAfter = next
         }
         false

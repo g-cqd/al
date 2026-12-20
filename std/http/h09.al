@@ -24,10 +24,12 @@ pub struct HTTP09: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires limit <= buffer.count && limit <= 1_000_000
-        ensures  result <= limit
+        ensures result <= limit
     } {
         for i in 0..limit {
-            if buffer[i] == 10 { return i }
+            if buffer[i] == 10 {
+                return i
+            }
         }
         limit
     }
@@ -39,7 +41,9 @@ pub struct HTTP09: Sendable {
     } {
         for j in 0..n {
             let b: u8 = buffer[offset + j]
-            if b <= 32 || b >= 127 { return false }
+            if b <= 32 || b >= 127 {
+                return false
+            }
         }
         true
     }
@@ -85,13 +89,15 @@ pub struct HTTP09: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires plen <= path.count && plen <= 8_192 && plen + 6 <= out.count
-        ensures  result == plen + 6
+        ensures result == plen + 6
     } {
         out[0] = 71
         out[1] = 69
         out[2] = 84
         out[3] = 32 // "GET "
-        for i in 0..plen { out[4 + i] = path[i] }
+        for i in 0..plen {
+            out[4 + i] = path[i]
+        }
         out[4 + plen] = 13 // '\r'
         out[5 + plen] = 10 // '\n'
         plen + 6
@@ -102,9 +108,11 @@ pub struct HTTP09: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires bodyLength <= body.count && bodyLength <= out.count && bodyLength <= 1_000_000
-        ensures  result == bodyLength
+        ensures result == bodyLength
     } {
-        for i in 0..bodyLength { out[i] = body[i] }
+        for i in 0..bodyLength {
+            out[i] = body[i]
+        }
         bodyLength
     }
 }

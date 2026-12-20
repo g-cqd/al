@@ -28,7 +28,7 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
-        ensures  result < 3329
+        ensures result < 3329
     } {
         let s: u32 = a + b
         let ge: bool = s >= 3329
@@ -42,7 +42,7 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
-        ensures  result < 3329
+        ensures result < 3329
     } {
         let lt: bool = a < b
         ConstantTime.select(lt, (a +% 3329) -% b, a -% b)
@@ -56,7 +56,7 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x < 11_082_241
-        ensures  result < 3329
+        ensures result < 3329
     } {
         let t: u32 = ((x >> 8) * 20158) >> 18
         let r: u32 = x -% (t *% 3329)
@@ -71,7 +71,7 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329
-        ensures  result < 3329
+        ensures result < 3329
     } {
         MLKEM.barrettReduce(a * b)
     }
@@ -83,7 +83,7 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329 && zeta < 3329
-        ensures  result < 3329
+        ensures result < 3329
     } {
         let zb: u32 = MLKEM.multiplyModuloQ(zeta, b)
         MLKEM.addModuloQ(a, zb)
@@ -96,7 +96,7 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires a < 3329 && b < 3329 && zeta < 3329
-        ensures  result < 3329
+        ensures result < 3329
     } {
         let zb: u32 = MLKEM.multiplyModuloQ(zeta, b)
         MLKEM.subtractModuloQ(a, zb)
@@ -110,8 +110,8 @@ pub struct MLKEM: Sendable {
     spec {
         effects constant_time, no_alloc, no_recursion
         requires x < 3329
-        ensures  result <= 1
-        ensures  result == ((x >= 833 && x <= 2496) ? 1 : 0)
+        ensures result <= 1
+        ensures result == ((x >= 833 && x <= 2496) ? 1 : 0)
     } {
         let inMiddle: bool = x >= 833 && x <= 2496
         ConstantTime.select<u32>(inMiddle, 1, 0)
@@ -171,7 +171,9 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
         MLKEM.polySubtract(psum, pb, inout back)
         var polyValid: bool = true
         for i in 0..256 {
-            if back[i] != pa[i] { polyValid = false }
+            if back[i] != pa[i] {
+                polyValid = false
+            }
         }
         MLKEM.modulusQ() == 3329 && MLKEM.ringDegree() == 256
             && a == 171 && s == 3129 && m == 3 && hi == 1071 && lo == 929

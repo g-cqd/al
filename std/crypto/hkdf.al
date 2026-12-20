@@ -1,8 +1,8 @@
 /// RFC 5869 HKDF-SHA256 & RFC 8446 / RFC 9001 TLS 1.3 / QUIC `HKDF-Expand-Label` (`proven`, zero heap).
 proven mod al.std.crypto.hkdf
 
-use al.std.crypto.hmac
 use al.std.crypto.constant_time
+use al.std.crypto.hmac
 
 /// RFC 5869 HKDF-SHA256 key derivation (`extract`, `expand`, and TLS 1.3 / QUIC `expandLabel`).
 pub struct HKDFSHA256: Sendable {
@@ -21,7 +21,9 @@ pub struct HKDFSHA256: Sendable {
     } {
         if saltLength == 0 {
             var zeroSalt = Span<u8>(capacity: 32)
-            for index in 0..32 { zeroSalt[index] = 0 }
+            for index in 0..32 {
+                zeroSalt[index] = 0
+            }
             HMACSHA256.mac(zeroSalt, keyLength: 32, inputKeyMaterial, messageLength: inputKeyMaterialLength, inout pseudorandomKey)
         } else {
             HMACSHA256.mac(salt, keyLength: saltLength, inputKeyMaterial, messageLength: inputKeyMaterialLength, inout pseudorandomKey)
@@ -43,11 +45,15 @@ pub struct HKDFSHA256: Sendable {
         var message = Span<u8>(capacity: 320)
         var messageLength: usize = 0
         if hasPrevious {
-            for index in 0..32 { message[index] = previousBlock[index] }
+            for index in 0..32 {
+                message[index] = previousBlock[index]
+            }
             messageLength = 32
         }
         for index in 0..infoLength {
-            if messageLength +% index < message.count { message[messageLength +% index] = info[index] }
+            if messageLength +% index < message.count {
+                message[messageLength +% index] = info[index]
+            }
         }
         messageLength = messageLength +% infoLength
         if messageLength < message.count {
@@ -85,9 +91,13 @@ pub struct HKDFSHA256: Sendable {
             let remaining: usize = outputLength -% produced
             let take: usize = remaining <= 32 ? remaining : 32
             for index in 0..take {
-                if produced +% index < outputKeyMaterial.count { outputKeyMaterial[produced +% index] = currentBlock[index] }
+                if produced +% index < outputKeyMaterial.count {
+                    outputKeyMaterial[produced +% index] = currentBlock[index]
+                }
             }
-            for index in 0..32 { previousBlock[index] = currentBlock[index] }
+            for index in 0..32 {
+                previousBlock[index] = currentBlock[index]
+            }
             produced = produced +% take
             counter = counter +% 1
         }
@@ -115,14 +125,22 @@ pub struct HKDFSHA256: Sendable {
         let fullLabelLength: usize = 6 +% labelLength
         info[2] = (fullLabelLength & 0xFF) as u8
         let prefix: Span<u8> = "tls13 "
-        for index in 0..6 { info[3 + index] = prefix[index] }
+        for index in 0..6 {
+            info[3 + index] = prefix[index]
+        }
         for index in 0..labelLength {
-            if 9 +% index < info.count { info[9 +% index] = label[index] }
+            if 9 +% index < info.count {
+                info[9 +% index] = label[index]
+            }
         }
         let contextPosition: usize = 9 +% labelLength
-        if contextPosition < info.count { info[contextPosition] = (contextLength & 0xFF) as u8 }
+        if contextPosition < info.count {
+            info[contextPosition] = (contextLength & 0xFF) as u8
+        }
         for index in 0..contextLength {
-            if contextPosition +% 1 +% index < info.count { info[contextPosition +% 1 +% index] = context[index] }
+            if contextPosition +% 1 +% index < info.count {
+                info[contextPosition +% 1 +% index] = context[index]
+            }
         }
         let infoLength: usize = contextPosition +% 1 +% contextLength
         if infoLength <= 256 {
@@ -134,11 +152,17 @@ pub struct HKDFSHA256: Sendable {
 
 test "HKDFSHA256 matches official RFC 5869 Test Case 1 byte-for-byte" {
     var inputKeyMaterial = Span<u8>(capacity: 22)
-    for index in 0..22 { inputKeyMaterial[index] = 0x0B }
+    for index in 0..22 {
+        inputKeyMaterial[index] = 0x0B
+    }
     var salt = Span<u8>(capacity: 13)
-    for index in 0..13 { salt[index] = index as u8 }
+    for index in 0..13 {
+        salt[index] = index as u8
+    }
     var info = Span<u8>(capacity: 10)
-    for index in 0..10 { info[index] = (0xF0 +% index) as u8 }
+    for index in 0..10 {
+        info[index] = (0xF0 +% index) as u8
+    }
 
     var pseudorandomKey = Span<u8>(capacity: 32)
     HKDFSHA256.extract(salt, saltLength: 13, inputKeyMaterial, inputKeyMaterialLength: 22, inout pseudorandomKey)

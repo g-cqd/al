@@ -48,23 +48,33 @@ pub struct WireStatus: Sendable {
 
 /// A varint read: `status` is `WireStatus.ok` or the reason, `consumed` the bytes taken.
 pub struct VarintResult: Sendable {
+    /// Decode status code (`WireStatus.ok` on success).
     pub let status: u32
+    /// Decoded unsigned 64-bit varint value.
     pub let value: u64
+    /// Number of input bytes consumed (`1..10`).
     pub let consumed: usize
 }
 
 /// A tag read: field number, wire type and the bytes the tag took.
 pub struct TagResult: Sendable {
+    /// Decode status code (`WireStatus.ok` on success).
     pub let status: u32
+    /// Protobuf field number (`1..maximumFieldNumber`).
     pub let number: u32
+    /// Three-bit wire type tag (`0..5`).
     pub let wireType: u8
+    /// Number of input bytes consumed by the tag varint.
     pub let consumed: usize
 }
 
 /// A length-delimited payload located in the buffer: `[start, end)`; when not `ok` the range is empty at the field position.
 pub struct PayloadRange: Sendable {
+    /// `true` when the length-delimited payload fits cleanly within the buffer.
     pub let ok: bool
+    /// Inclusive starting byte offset of the payload.
     pub let start: usize
+    /// Exclusive ending byte offset of the payload.
     pub let end: usize
 }
 
@@ -82,15 +92,33 @@ pub struct ProtoWire: Sendable {
         ensures result >= 1 && result <= 10
     } {
         var size: usize = 1
-        if value >= 0x80 { size = 2 }
-        if value >= 0x4000 { size = 3 }
-        if value >= 0x20_0000 { size = 4 }
-        if value >= 0x1000_0000 { size = 5 }
-        if value >= 0x8_0000_0000 { size = 6 }
-        if value >= 0x400_0000_0000 { size = 7 }
-        if value >= 0x2_0000_0000_0000 { size = 8 }
-        if value >= 0x100_0000_0000_0000 { size = 9 }
-        if value >= 0x8000_0000_0000_0000 { size = 10 }
+        if value >= 0x80 {
+            size = 2
+        }
+        if value >= 0x4000 {
+            size = 3
+        }
+        if value >= 0x20_0000 {
+            size = 4
+        }
+        if value >= 0x1000_0000 {
+            size = 5
+        }
+        if value >= 0x8_0000_0000 {
+            size = 6
+        }
+        if value >= 0x400_0000_0000 {
+            size = 7
+        }
+        if value >= 0x2_0000_0000_0000 {
+            size = 8
+        }
+        if value >= 0x100_0000_0000_0000 {
+            size = 9
+        }
+        if value >= 0x8000_0000_0000_0000 {
+            size = 10
+        }
         size
     }
 
@@ -102,7 +130,9 @@ pub struct ProtoWire: Sendable {
         ensures result >= position && result <= out.count
     } {
         let size: usize = ProtoWire.varintSize(value)
-        if position + size > out.count { return position }
+        if position + size > out.count {
+            return position
+        }
         var rest: u64 = value
         for i in 0..size {
             let low: u8 = (rest & 0x7F) as u8
@@ -121,10 +151,16 @@ pub struct ProtoWire: Sendable {
         ensures result <= 10 && position + result <= limit
     } {
         for i in 0..10 {
-            if position + i >= limit { return 0 }
+            if position + i >= limit {
+                return 0
+            }
             let byte: u8 = buf[position + i]
-            if i == 9 { return byte > 1 ? 0 : 10 }
-            if byte < 0x80 { return i + 1 }
+            if i == 9 {
+                return byte > 1 ? 0 : 10
+            }
+            if byte < 0x80 {
+                return i + 1
+            }
         }
         0
     }
@@ -193,7 +229,9 @@ pub struct ProtoWire: Sendable {
         requires position <= out.count && out.count <= 1_000_000_000
         ensures result >= position && result <= out.count
     } {
-        if number == 0 || number > ProtoWire.maximumFieldNumber || wireType > 5 { return position }
+        if number == 0 || number > ProtoWire.maximumFieldNumber || wireType > 5 {
+            return position
+        }
         ProtoWire.putVarint(inout out, at: position, (((number as u64) << 3) | (wireType as u64)))
     }
 
@@ -212,11 +250,17 @@ pub struct ProtoWire: Sendable {
             return status << 48
         }
         let raw: u64 = ProtoWire.varintValue(buf, at: position, length: n)
-        if n > 5 || raw > 0xFFFF_FFFF { return (WireStatus.invalidTag as u64) << 48 }
+        if n > 5 || raw > 0xFFFF_FFFF {
+            return (WireStatus.invalidTag as u64) << 48
+        }
         let number: u64 = raw >> 3
-        if number == 0 { return (WireStatus.invalidTag as u64) << 48 }
+        if number == 0 {
+            return (WireStatus.invalidTag as u64) << 48
+        }
         let wire: u64 = raw & 7
-        if wire > 5 { return (WireStatus.invalidWireType as u64) << 48 }
+        if wire > 5 {
+            return (WireStatus.invalidWireType as u64) << 48
+        }
         ((n as u64) << 40) | (wire << 32) | number
     }
 
@@ -239,7 +283,9 @@ pub struct ProtoWire: Sendable {
         requires position <= out.count && out.count <= 1_000_000_000
         ensures result >= position && result <= out.count
     } {
-        if position + 4 > out.count { return position }
+        if position + 4 > out.count {
+            return position
+        }
         Endian.storeLE32(inout out, at: position, value)
     }
 
@@ -250,7 +296,9 @@ pub struct ProtoWire: Sendable {
         requires position <= out.count && out.count <= 1_000_000_000
         ensures result >= position && result <= out.count
     } {
-        if position + 8 > out.count { return position }
+        if position + 8 > out.count {
+            return position
+        }
         Endian.storeLE64(inout out, at: position, value)
     }
 
@@ -266,10 +314,14 @@ pub struct ProtoWire: Sendable {
         ensures (result >> 32) >= (position as u64) && (result >> 32) <= (result & 0xFFFF_FFFF) && (result & 0xFFFF_FFFF) <= (limit as u64)
     } {
         let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
-        if n == 0 { return ((position as u64) << 32) | (position as u64) }
+        if n == 0 {
+            return ((position as u64) << 32) | (position as u64)
+        }
         let length: u64 = ProtoWire.varintValue(buf, at: position, length: n)
         let start: usize = position + n
-        if length > ((limit - start) as u64) { return ((position as u64) << 32) | (position as u64) }
+        if length > ((limit - start) as u64) {
+            return ((position as u64) << 32) | (position as u64)
+        }
         ((start as u64) << 32) | ((start as u64) + length)
     }
 
@@ -282,10 +334,14 @@ pub struct ProtoWire: Sendable {
         ensures position <= result.start && result.start <= result.end && result.end <= limit
     } {
         let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
-        if n == 0 { return PayloadRange(ok: false, start: position, end: position) }
+        if n == 0 {
+            return PayloadRange(ok: false, start: position, end: position)
+        }
         let length: u64 = ProtoWire.varintValue(buf, at: position, length: n)
         let start: usize = position + n
-        if length > ((limit - start) as u64) { return PayloadRange(ok: false, start: position, end: position) }
+        if length > ((limit - start) as u64) {
+            return PayloadRange(ok: false, start: position, end: position)
+        }
         PayloadRange(ok: true, start: start, end: start + (length as usize))
     }
 
@@ -297,10 +353,16 @@ pub struct ProtoWire: Sendable {
         ensures result >= position && result <= out.count
     } {
         let afterTag: usize = ProtoWire.putTag(inout out, at: position, number: number, wireType: WireType.lengthDelimited)
-        if afterTag == position { return position }
+        if afterTag == position {
+            return position
+        }
         let afterLength: usize = ProtoWire.putVarint(inout out, at: afterTag, n as u64)
-        if afterLength == afterTag || afterLength + n > out.count { return position }
-        for i in 0..n { out[afterLength + i] = payload[i] }
+        if afterLength == afterTag || afterLength + n > out.count {
+            return position
+        }
+        for i in 0..n {
+            out[afterLength + i] = payload[i]
+        }
         afterLength + n
     }
 }

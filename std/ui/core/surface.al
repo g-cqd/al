@@ -6,14 +6,14 @@
 /// Linux Wayland `wl_shm` clients and deterministic pixel-accurate headless UI verification!
 mod al.std.ui.core.surface
 
-use al.std.ui.core.arena
-use al.std.ui.dsl.dsl
-use al.std.math.float_math
-use al.std.math.geometry
-use al.std.ui.core.paint
-use al.std.ui.window.platform
 use al.std.graphics.render.raster
 use al.std.graphics.render.render
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.arena
+use al.std.ui.core.paint
+use al.std.ui.dsl.dsl
+use al.std.ui.window.platform
 
 /// Pixel conversion helpers for Linux Wayland `wl_shm` (`WL_SHM_FORMAT_ARGB8888` / `XRGB8888`).
 pub struct WaylandPixelFormat: Sendable {
@@ -70,7 +70,9 @@ pub linear struct SoftwareSurface {
 
     /// Releases all backing buffers deterministically (`defer { surface.release() }`).
     pub consuming fun release() {
-        if self.state != 0 { unsafe { UnsafeRawBuffer.free(self.state) } }
+        if self.state != 0 {
+            unsafe { UnsafeRawBuffer.free(self.state) }
+        }
         self.framebuffer.release()
         self.displayList.release()
         self.scene.release()
@@ -117,7 +119,9 @@ pub linear struct SoftwareSurface {
 
     /// Exports `maxPixels` pixels starting at `(0, 0)` into a Wayland `wl_shm` `ARGB8888` destination span.
     pub fun copyWaylandARGBRow(y: u32, dst: inout Span<u32>) -> usize {
-        if y >= self.framebuffer.height { return 0 }
+        if y >= self.framebuffer.height {
+            return 0
+        }
         let count: usize = (self.framebuffer.width as usize) < dst.count
         ? (self.framebuffer.width as usize)
         : dst.count

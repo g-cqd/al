@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Flat SoA `DisplayList` (16 x 32-bit words per command) and unified macOS/iOS Metal MSL shader (`UIShader`).
 ///
 /// `DisplayList` is declared `linear` so `AlCheck` enforces deterministic release (`defer { displayList.release() }`)
@@ -35,11 +36,17 @@ spec {
     effects unsafe
     requires count <= 1_000_000_000 && stride <= 65_536
 } {
-    if count == 0 || stride == 0 { return 0 }
-    if count > 1_000_000_000 || stride > 65_536 { UnsafeRawBuffer.trap() }
+    if count == 0 || stride == 0 {
+        return 0
+    }
+    if count > 1_000_000_000 || stride > 65_536 {
+        UnsafeRawBuffer.trap()
+    }
     let bytes: u64 = count * stride
     let pointer: u64 = UnsafeRawBuffer.alloc(bytes: bytes)
-    if pointer == 0 { UnsafeRawBuffer.trap() }
+    if pointer == 0 {
+        UnsafeRawBuffer.trap()
+    }
     pointer
 }
 
@@ -69,9 +76,15 @@ pub linear struct DisplayList {
 
     /// Consumes and frees all backing allocations.
     pub consuming fun release() {
-        if self.buffer != 0 { unsafe { UnsafeRawBuffer.free(self.buffer) } }
-        if self.clips != 0 { unsafe { UnsafeRawBuffer.free(self.clips) } }
-        if self.metadata != 0 { unsafe { UnsafeRawBuffer.free(self.metadata) } }
+        if self.buffer != 0 {
+            unsafe { UnsafeRawBuffer.free(self.buffer) }
+        }
+        if self.clips != 0 {
+            unsafe { UnsafeRawBuffer.free(self.clips) }
+        }
+        if self.metadata != 0 {
+            unsafe { UnsafeRawBuffer.free(self.metadata) }
+        }
     }
 
     /// Raw command buffer address (borrowed; valid until `release()`).
@@ -81,10 +94,14 @@ pub linear struct DisplayList {
     pub fun capacity() -> u32 { self.maxCapacity }
 
     /// Number of recorded commands.
-    pub fun count() -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 0) } }
+    pub fun count() -> u32 {
+        unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 0) }
+    }
 
     /// Current clip stack depth (`0..32`).
-    pub fun clipDepth() -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 1) } }
+    pub fun clipDepth() -> u32 {
+        unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 1) }
+    }
 
     /// Fast 64-bit FNV-1a fingerprint over all recorded GPU commands (for identical-frame GPU skip).
     pub fun contentHash() -> u64 {
@@ -165,7 +182,9 @@ pub linear struct DisplayList {
     ) -> bool {
         let n: u32 = self.count()
         let clip: Rect = self.currentClip()
-        if n >= self.maxCapacity || clip.width <= 0.0 || clip.height <= 0.0 { return false }
+        if n >= self.maxCapacity || clip.width <= 0.0 || clip.height <= 0.0 {
+            return false
+        }
         let base: u64 = (n as u64) *% 16
         let rx: f32 = FloatMath.sanitize(rect.x, fallback: 0.0)
         let ry: f32 = FloatMath.sanitize(rect.y, fallback: 0.0)
@@ -194,7 +213,9 @@ pub linear struct DisplayList {
     /// Sets `aux` (word 13) and `atlas` (word 14) on the most recently recorded command.
     pub fun setLastGlyphMetadata(aux: u32, atlas: u32) {
         let n: u32 = self.count()
-        if n == 0 { return }
+        if n == 0 {
+            return
+        }
         let base: u64 = ((n - 1) as u64) *% 16
         unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 13, aux) }
         unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 14, atlas) }
@@ -204,7 +225,9 @@ pub linear struct DisplayList {
     /// custom Lp `exponent` (`[1.0, 32.0]`) on the most recently recorded shape command.
     pub fun setLastCornerCurve(mode: u32, exponent: f32 = 4.0) {
         let n: u32 = self.count()
-        if n == 0 { return }
+        if n == 0 {
+            return
+        }
         let base: u64 = ((n - 1) as u64) *% 16
         let safeExp: f32 = FloatMath.clamp(FloatMath.sanitize(exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
         unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 13, mode) }
@@ -213,42 +236,54 @@ pub linear struct DisplayList {
 
     /// Records a solid or circular-rounded rectangle fill command.
     pub fun rect(_ rect: Rect, color: u32, radius: f32 = 0.0) -> bool {
-        if !self.pushRaw(op: 1, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) { return false }
+        if !self.pushRaw(op: 1, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) {
+            return false
+        }
         self.setLastCornerCurve(mode: 1, exponent: 2.0)
         true
     }
 
     /// Records an Apple continuous-corner squircle fill command.
     pub fun squircle(_ rect: Rect, color: u32, radius: f32) -> bool {
-        if !self.pushRaw(op: 2, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) { return false }
+        if !self.pushRaw(op: 2, rect: rect, color0: color, color1: 0, radius: radius, parameter: 0.0) {
+            return false
+        }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records a stroked continuous-corner border command of `width` logical points.
     pub fun border(_ rect: Rect, color: u32, radius: f32, width: f32) -> bool {
-        if !self.pushRaw(op: 3, rect: rect, color0: color, color1: 0, radius: radius, parameter: width) { return false }
+        if !self.pushRaw(op: 3, rect: rect, color0: color, color1: 0, radius: radius, parameter: width) {
+            return false
+        }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records an analytical rounded drop-shadow command with blur radius `blur`.
     pub fun shadow(_ rect: Rect, color: u32, radius: f32, blur: f32) -> bool {
-        if !self.pushRaw(op: 4, rect: rect, color0: color, color1: 0, radius: radius, parameter: blur) { return false }
+        if !self.pushRaw(op: 4, rect: rect, color0: color, color1: 0, radius: radius, parameter: blur) {
+            return false
+        }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records a vertical linear gradient fill from `top` to `bottom`.
     pub fun gradient(_ rect: Rect, top: u32, bottom: u32, radius: f32 = 0.0) -> bool {
-        if !self.pushRaw(op: 5, rect: rect, color0: top, color1: bottom, radius: radius, parameter: 0.0) { return false }
+        if !self.pushRaw(op: 5, rect: rect, color0: top, color1: bottom, radius: radius, parameter: 0.0) {
+            return false
+        }
         self.setLastCornerCurve(mode: 0, exponent: 4.0)
         true
     }
 
     /// Records a textured glyph quad sampling `(atlasX, atlasY, sourceWidth, sourceHeight)` tinted by `color`.
     pub fun glyph(_ rect: Rect, color: u32, atlasX: u32, atlasY: u32, sourceWidth: u32, sourceHeight: u32) -> bool {
-        if !self.pushRaw(op: 6, rect: rect, color0: color, color1: 0, radius: 0.0, parameter: 0.0) { return false }
+        if !self.pushRaw(op: 6, rect: rect, color0: color, color1: 0, radius: 0.0, parameter: 0.0) {
+            return false
+        }
         self.setLastGlyphMetadata(aux: (sourceWidth << 16) | (sourceHeight & 0xFFFF), atlas: (atlasX << 16) | (atlasY & 0xFFFF))
         true
     }

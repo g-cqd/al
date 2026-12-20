@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` OpenType `gvar` glyph variation decoder with full OpenType IUP emitting directly
 /// into `VectorOutline` (`al.std.graphics.font.font_var_glyph`).
 mod al.std.graphics.font.font_var_glyph
@@ -30,12 +31,24 @@ struct GlyphPointWork {
     }
 
     fun freeAll() {
-        if self.ends != 0 { unsafe { UnsafeRawBuffer.free(self.ends) } }
-        if self.flags != 0 { unsafe { UnsafeRawBuffer.free(self.flags) } }
-        if self.accY != 0 { unsafe { UnsafeRawBuffer.free(self.accY) } }
-        if self.accX != 0 { unsafe { UnsafeRawBuffer.free(self.accX) } }
-        if self.origY != 0 { unsafe { UnsafeRawBuffer.free(self.origY) } }
-        if self.origX != 0 { unsafe { UnsafeRawBuffer.free(self.origX) } }
+        if self.ends != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ends) }
+        }
+        if self.flags != 0 {
+            unsafe { UnsafeRawBuffer.free(self.flags) }
+        }
+        if self.accY != 0 {
+            unsafe { UnsafeRawBuffer.free(self.accY) }
+        }
+        if self.accX != 0 {
+            unsafe { UnsafeRawBuffer.free(self.accX) }
+        }
+        if self.origY != 0 {
+            unsafe { UnsafeRawBuffer.free(self.origY) }
+        }
+        if self.origX != 0 {
+            unsafe { UnsafeRawBuffer.free(self.origX) }
+        }
     }
 }
 
@@ -68,25 +81,43 @@ struct GvarExecutor {
 
     fun freeAll()
     spec { effects unsafe } {
-        if self.touched != 0 { UnsafeRawBuffer.free(self.touched) }
-        if self.tmpDY != 0 { UnsafeRawBuffer.free(self.tmpDY) }
-        if self.tmpDX != 0 { UnsafeRawBuffer.free(self.tmpDX) }
-        if self.rawDY != 0 { UnsafeRawBuffer.free(self.rawDY) }
-        if self.rawDX != 0 { UnsafeRawBuffer.free(self.rawDX) }
-        if self.privPts != 0 { UnsafeRawBuffer.free(self.privPts) }
-        if self.sharedPts != 0 { UnsafeRawBuffer.free(self.sharedPts) }
+        if self.touched != 0 {
+            UnsafeRawBuffer.free(self.touched)
+        }
+        if self.tmpDY != 0 {
+            UnsafeRawBuffer.free(self.tmpDY)
+        }
+        if self.tmpDX != 0 {
+            UnsafeRawBuffer.free(self.tmpDX)
+        }
+        if self.rawDY != 0 {
+            UnsafeRawBuffer.free(self.rawDY)
+        }
+        if self.rawDX != 0 {
+            UnsafeRawBuffer.free(self.rawDX)
+        }
+        if self.privPts != 0 {
+            UnsafeRawBuffer.free(self.privPts)
+        }
+        if self.sharedPts != 0 {
+            UnsafeRawBuffer.free(self.sharedPts)
+        }
     }
 
     static fun decodeSimpleGlyf(_ buf: u64, _ len: u64, gOff: u64, numC: u32, work: GlyphPointWork) -> u32
     spec { effects unsafe } {
-        if numC == 0 || numC > 256 || !GvarKernel.inRange(gOff +% 10, (numC as u64) *% 2, len) { return 0 }
+        if numC == 0 || numC > 256 || !GvarKernel.inRange(gOff +% 10, (numC as u64) *% 2, len) {
+            return 0
+        }
         for c in 0..(numC as usize) {
             let e: u16 = BigEndian.readU16(buf, len, gOff +% 10 +% (c as u64) *% 2) as u16
             UnsafeRawBuffer.store<u16>(work.ends, at: c as u64, e)
         }
         let nPts: u32 = (UnsafeRawBuffer.load<u16>(work.ends, at: (numC - 1) as u64) as u32) +% 1
         let instOff: u64 = gOff +% 10 +% (numC as u64) *% 2
-        if nPts == 0 || nPts > 2048 || !BigEndian.fits(instOff, 2, len) { return 0 }
+        if nPts == 0 || nPts > 2048 || !BigEndian.fits(instOff, 2, len) {
+            return 0
+        }
         var pos: u64 = instOff +% 2 +% (BigEndian.readU16(buf, len, instOff) as u64)
         GlyfDecoder.decodeGlyfFlags(buf, len, inout pos, nPts: nPts, flags: work.flags)
         GlyfDecoder.decodeGlyfAxis(buf, len, inout pos, nPts: nPts, flags: work.flags, outArr: work.origX, bits: 0x1002)
@@ -159,13 +190,19 @@ struct GvarExecutor {
         let inter: bool = (tIdx & 0x4000) != 0
         let priv: bool = (tIdx & 0x2000) != 0
         let peakOff: u64 = emb ? hdrPos : (sl.sharedOff +% ((tIdx & 0x0FFF) as u64) *% (sl.axisCnt as u64) *% 2)
-        if emb { hdrPos = hdrPos +% (sl.axisCnt as u64) *% 2 }
+        if emb {
+            hdrPos = hdrPos +% (sl.axisCnt as u64) *% 2
+        }
         let interOff: u64 = hdrPos
-        if inter { hdrPos = hdrPos +% (sl.axisCnt as u64) *% 4 }
+        if inter {
+            hdrPos = hdrPos +% (sl.axisCnt as u64) *% 4
+        }
         let dStart: u64 = serPos
         let dEnd: u64 = dStart +% dSz <= sl.gdEnd ? (dStart +% dSz) : sl.gdEnd
         serPos = dEnd
-        if !emb && (tIdx & 0x0FFF) >= sl.sharedCnt { return }
+        if !emb && (tIdx & 0x0FFF) >= sl.sharedCnt {
+            return
+        }
         let sc: f32 = GvarKernel.tupleScalar(
             sl.buf, sl.len, peakOff: peakOff, interOff: interOff, hasInter: inter,
             axisCount: sl.axisCnt, coords: coords, coordCount: coordCount
@@ -182,7 +219,9 @@ pub struct VariableGlyphOutline: Sendable {
         _ sl: GvarSlice, gd: u64, tvRaw: u32, serInit: u64, work: GlyphPointWork, coords: Span<f32>, coordCount: u32
     )
     spec { effects unsafe } {
-        if work.nPts > 2048 { return } // keeps `tp` small: allocateZeroed `requires` holds locally
+        if work.nPts > 2048 { // keeps `tp` small: allocateZeroed `requires` holds locally
+            return
+        }
         let tvCnt: u32 = tvRaw & 0x0FFF
         var serPos: u64 = serInit
         let tp: u32 = work.nPts +% 4
@@ -192,8 +231,12 @@ pub struct VariableGlyphOutline: Sendable {
             tmpDX: allocateZeroed(tp as u64, stride: 4), tmpDY: allocateZeroed(tp as u64, stride: 4),
             touched: allocateZeroed(tp as u64, stride: 1), totalPts: tp
         )
-        defer { ws.freeAll() }
-        if !ws.isAllocated() { return }
+        defer {
+            ws.freeAll()
+        }
+        if !ws.isAllocated() {
+            return
+        }
         let shCnt: u32 = (tvRaw & 0x8000) != 0
         ? GvarKernel.decodePackedPoints(
             sl.buf, sl.len, inout serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
@@ -205,7 +248,9 @@ pub struct VariableGlyphOutline: Sendable {
         )
         var hdrPos: u64 = gd +% 4
         for _ in 0..(tvCnt as usize) {
-            if hdrPos +% 4 > sl.gdEnd { break }
+            if hdrPos +% 4 > sl.gdEnd {
+                break
+            }
             ws.stepTupleHeader(active, inout hdrPos, inout serPos, work: work, coords: coords, coordCount: coordCount)
         }
     }
@@ -228,22 +273,30 @@ pub struct VariableGlyphOutline: Sendable {
         let len: u64 = face.length
         let gvar: u64 = FontTables.optional(buf, len, tag: 0x6776_6172)
         let go: u64 = gvar >> 32
-        if gvar == 0 || work.nPts == 0 || !GvarKernel.inRange(go, 20, len) { return }
+        if gvar == 0 || work.nPts == 0 || !GvarKernel.inRange(go, 20, len) {
+            return
+        }
         let axisCnt: u32 = BigEndian.readU16(buf, len, go +% 4)
         let sharedCnt: u32 = BigEndian.readU16(buf, len, go +% 6)
         let sharedOff: u64 = go +% (BigEndian.readU32(buf, len, go +% 8) as u64)
         let is32: bool = (BigEndian.readU16(buf, len, go +% 14) & 1) != 0
         let dataBase: u64 = go +% (BigEndian.readU32(buf, len, go +% 16) as u64)
-        if glyphID >= BigEndian.readU16(buf, len, go +% 12) || axisCnt == 0 || axisCnt > 16 { return }
+        if glyphID >= BigEndian.readU16(buf, len, go +% 12) || axisCnt == 0 || axisCnt > 16 {
+            return
+        }
         let span: u64 = VariableGlyphOutline.readGlyphSpan(buf, len, go: go, glyphID: glyphID, is32: is32)
         let gStart: u64 = span >> 32
         let gEnd: u64 = span & 0xFFFF_FFFF
-        if span == 0 || dataBase +% gEnd > len { return }
+        if span == 0 || dataBase +% gEnd > len {
+            return
+        }
         let gd: u64 = dataBase +% gStart
         let gdEnd: u64 = dataBase +% gEnd
         let tvRaw: u32 = BigEndian.readU16(buf, len, gd)
         let serInit: u64 = gd +% (BigEndian.readU16(buf, len, gd +% 2) as u64)
-        if (tvRaw & 0x0FFF) == 0 || serInit > gdEnd { return }
+        if (tvRaw & 0x0FFF) == 0 || serInit > gdEnd {
+            return
+        }
         let sl: GvarSlice = GvarSlice(
             buf: buf, len: len, gdEnd: gdEnd, sharedOff: sharedOff,
             axisCnt: axisCnt, sharedCnt: sharedCnt, shPtCnt: 0
@@ -283,18 +336,28 @@ pub struct VariableGlyphOutline: Sendable {
         let len: u64 = face.length
         let range: u64 = face.glyphByteRange(glyphID)
         let gOff: u64 = range >> 32
-        if (range & 0xFFFF_FFFF) < 10 || !GvarKernel.inRange(gOff, 10, len) { return false }
+        if (range & 0xFFFF_FFFF) < 10 || !GvarKernel.inRange(gOff, 10, len) {
+            return false
+        }
         let numC: i32 = unsafe { BigEndian.readI16(buf, len, gOff) }
-        if numC <= 0 || numC > 256 { return false }
+        if numC <= 0 || numC > 256 {
+            return false
+        }
         let work0: GlyphPointWork = GlyphPointWork(
             origX: unsafe { allocateZeroed(2048, stride: 4) }, origY: unsafe { allocateZeroed(2048, stride: 4) },
             accX: unsafe { allocateZeroed(2048, stride: 4) }, accY: unsafe { allocateZeroed(2048, stride: 4) },
             flags: unsafe { allocateZeroed(2048, stride: 1) }, ends: unsafe { allocateZeroed(256, stride: 2) }, nPts: 0, numC: numC as u32
         )
-        defer { work0.freeAll() }
-        if !work0.isAllocated() { return false }
+        defer {
+            work0.freeAll()
+        }
+        if !work0.isAllocated() {
+            return false
+        }
         let nPts: u32 = unsafe { GvarExecutor.decodeSimpleGlyf(buf, len, gOff: gOff, numC: numC as u32, work: work0) }
-        if nPts == 0 { return false }
+        if nPts == 0 {
+            return false
+        }
         let work: GlyphPointWork = GlyphPointWork(
             origX: work0.origX, origY: work0.origY, accX: work0.accX, accY: work0.accY,
             flags: work0.flags, ends: work0.ends, nPts: nPts, numC: numC as u32
@@ -324,7 +387,9 @@ suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
         let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return false }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wi: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
-        if nAxes == 0 || wi < 0 { return false }
+        if nAxes == 0 || wi < 0 {
+            return false
+        }
         var cL = Span<f32>(stack: 4)
         var cB = Span<f32>(stack: 4)
         cL[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 100.0)

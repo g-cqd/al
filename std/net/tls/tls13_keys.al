@@ -33,7 +33,9 @@ pub struct TLS13KeySchedule: Sendable {
         requires earlySecret32.count >= 32
     } {
         var zeros = Span<u8>(capacity: 32)
-        for i in 0..32 { zeros[i] = 0 }
+        for i in 0..32 {
+            zeros[i] = 0
+        }
         HKDFSHA256.extract(zeros, saltLength: 32, zeros, inputKeyMaterialLength: 32, inout earlySecret32)
     }
 
@@ -67,7 +69,9 @@ pub struct TLS13KeySchedule: Sendable {
         SHA256.hash(emptyIn, len: 0, inout emptyHash)
         var derived = Span<u8>(capacity: 32)
         var zeros = Span<u8>(capacity: 32)
-        for i in 0..32 { zeros[i] = 0 }
+        for i in 0..32 {
+            zeros[i] = 0
+        }
         TLS13KeySchedule.deriveSecret(handshakeSecret32, "derived", labelLength: 7, emptyHash, inout derived)
         HKDFSHA256.extract(derived, saltLength: 32, zeros, inputKeyMaterialLength: 32, inout masterSecret32)
         ConstantTime.wipe(inout derived)
@@ -133,7 +137,9 @@ pub struct TLS13KeySchedule: Sendable {
         var expected = Span<u8>(capacity: 32)
         TLS13KeySchedule.computeFinishedMac(baseSecret32, transcriptHash32, inout expected)
         var peerSlice = Span<u8>(capacity: 32)
-        for i in 0..32 { peerSlice[i] = peerMac32[i] }
+        for i in 0..32 {
+            peerSlice[i] = peerMac32[i]
+        }
         let ok: bool = ConstantTime.equalBytes(expected, peerSlice)
         ConstantTime.wipe(inout expected)
         ok

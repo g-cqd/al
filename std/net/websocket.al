@@ -66,9 +66,15 @@ pub struct WebSocket: Sendable {
         effects no_alloc, no_recursion
         requires t < 80
     } {
-        if t < 20 { return ((b & c) | ((~b) & d)) +% 0x5A827999 }
-        if t < 40 { return (b ^ c ^ d) +% 0x6ED9EBA1 }
-        if t < 60 { return ((b & c) | (b & d) | (c & d)) +% 0x8F1BBCDC }
+        if t < 20 {
+            return ((b & c) | ((~b) & d)) +% 0x5A827999
+        }
+        if t < 40 {
+            return (b ^ c ^ d) +% 0x6ED9EBA1
+        }
+        if t < 60 {
+            return ((b & c) | (b & d) | (c & d)) +% 0x8F1BBCDC
+        }
         (b ^ c ^ d) +% 0xCA62C1D6
     }
 
@@ -79,13 +85,19 @@ pub struct WebSocket: Sendable {
         requires length <= 119 && length <= msg.count && digest20.count >= 20
     } {
         var padded = Span<u8>(capacity: 128)
-        for i in 0..128 { padded[i] = 0 }
-        for i in 0..length { padded[i] = msg[i] }
+        for i in 0..128 {
+            padded[i] = 0
+        }
+        for i in 0..length {
+            padded[i] = msg[i]
+        }
         padded[length] = 0x80
         let totalBlocks: usize = length < 56 ? 1 : 2
         let bitLen: u64 = (length as u64) << 3
         let lenOff: usize = (totalBlocks * 64) -% 8
-        for i in 0..8 { padded[lenOff +% i] = ((bitLen >> (((7 -% i) *% 8) as u64)) & 0xFF) as u8 }
+        for i in 0..8 {
+            padded[lenOff +% i] = ((bitLen >> (((7 -% i) *% 8) as u64)) & 0xFF) as u8
+        }
 
         var h0: u32 = 0x67452301
         var h1: u32 = 0xEFCDAB89
@@ -99,7 +111,9 @@ pub struct WebSocket: Sendable {
                 let p: usize = base +% (i * 4)
                 w[i] = ((padded[p] as u32) << 24) | ((padded[p + 1] as u32) << 16) | ((padded[p + 2] as u32) << 8) | (padded[p + 3] as u32)
             }
-            for i in 16..80 { w[i] = WebSocket.rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1) }
+            for i in 16..80 {
+                w[i] = WebSocket.rotl32(w[i - 3] ^ w[i - 8] ^ w[i - 14] ^ w[i - 16], 1)
+            }
             var a: u32 = h0
             var b: u32 = h1
             var c: u32 = h2
@@ -142,8 +156,12 @@ pub struct WebSocket: Sendable {
     } {
         let guid: Span<u8> = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         var combined = Span<u8>(capacity: 60)
-        for i in 0..24 { combined[i] = clientKey[i] }
-        for i in 0..36 { combined[24 + i] = guid[i] }
+        for i in 0..24 {
+            combined[i] = clientKey[i]
+        }
+        for i in 0..36 {
+            combined[24 + i] = guid[i]
+        }
         var sha = Span<u8>(capacity: 20)
         WebSocket.sha1Short(combined, length: 60, inout sha)
         Base64.encode(sha, len: 20, inout acceptOut28, url: false)
@@ -158,13 +176,19 @@ pub struct WebSocket: Sendable {
         effects no_alloc, no_recursion
         requires available >= 2 && available <= buf.count
     } {
-        if len7 < 126 { return len7 as u64 }
+        if len7 < 126 {
+            return len7 as u64
+        }
         if len7 == 126 {
-            if available < 4 { return 0xFFFF_FFFF_FFFF_FFFF }
+            if available < 4 {
+                return 0xFFFF_FFFF_FFFF_FFFF
+            }
             let v: u64 = ((buf[2] as u64) << 8) | (buf[3] as u64)
             return v >= 126 ? v : 0xFFFF_FFFF_FFFF_FFFF
         }
-        if available < 10 || (buf[2] & 0x80) != 0 { return 0xFFFF_FFFF_FFFF_FFFF }
+        if available < 10 || (buf[2] & 0x80) != 0 {
+            return 0xFFFF_FFFF_FFFF_FFFF
+        }
         let hi: u64 = ((buf[2] as u64) << 56) | ((buf[3] as u64) << 48) | ((buf[4] as u64) << 40) | ((buf[5] as u64) << 32)
         let lo: u64 = ((buf[6] as u64) << 24) | ((buf[7] as u64) << 16) | ((buf[8] as u64) << 8) | (buf[9] as u64)
         let v: u64 = hi | lo
@@ -178,7 +202,9 @@ pub struct WebSocket: Sendable {
 
     private static fun isValidControlPayload(opcode: u8, fin: bool, payLen: u64) -> bool
     spec { effects no_alloc, no_recursion } {
-        if opcode < 8 { return true }
+        if opcode < 8 {
+            return true
+        }
         fin && payLen <= 125 && !(opcode == WebSocketOpcode.close && payLen == 1)
     }
 
@@ -203,7 +229,9 @@ pub struct WebSocket: Sendable {
         let maskOff: usize = 2 +% (len7 < 126 ? 0 : (len7 == 126 ? 2 : 8))
         let payOff: usize = maskOff +% (masked ? 4 : 0)
         let payLen: usize = payLen64 as usize
-        if payOff +% payLen > available { return WebSocket.failFrame() }
+        if payOff +% payLen > available {
+            return WebSocket.failFrame()
+        }
         WebSocketFrame(ok: true, fin: fin, opcode: opcode, masked: masked, maskOffset: maskOff, payloadOffset: payOff, payloadLength: payLen, frameBytes: payOff +% payLen)
     }
 
@@ -243,11 +271,17 @@ pub struct WebSocket: Sendable {
             p = 4
         }
         if masked {
-            for i in 0..4 { out[p +% i] = maskKey4[i] }
+            for i in 0..4 {
+                out[p +% i] = maskKey4[i]
+            }
             p = p +% 4
-            for i in 0..payLen { out[p +% i] = payload[i] ^ maskKey4[i & 3] }
+            for i in 0..payLen {
+                out[p +% i] = payload[i] ^ maskKey4[i & 3]
+            }
         } else {
-            for i in 0..payLen { out[p +% i] = payload[i] }
+            for i in 0..payLen {
+                out[p +% i] = payload[i]
+            }
         }
         p +% payLen
     }
@@ -262,7 +296,11 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     var accept = Span<u8>(capacity: 28)
     let aLen: usize = WebSocket.computeAcceptKey(key, length: 24, inout accept)
     var acceptOk: bool = aLen == 28
-    for i in 0..28 { if accept[i] != expected[i] { acceptOk = false } }
+    for i in 0..28 {
+        if accept[i] != expected[i] {
+            acceptOk = false
+        }
+    }
 
     // Masked client->server TEXT frame round-trip
     var maskKey = Span<u8>(capacity: 4)
@@ -277,7 +315,11 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     let f: WebSocketFrame = WebSocket.decodeFrame(wire, available: wLen, expectMasked: true, maxPayload: 4096)
     WebSocket.applyMask(wire, at: f.payloadOffset, length: f.payloadLength, wire, at: f.maskOffset, inout decoded)
     var msgOk: bool = f.ok && f.fin && f.opcode == 1 && f.payloadLength == 9
-    for i in 0..9 { if decoded[i] != msg[i] { msgOk = false } }
+    for i in 0..9 {
+        if decoded[i] != msg[i] {
+            msgOk = false
+        }
+    }
 
     // Security rejections: unmasked client frame, non-zero RSV1, fragmented PING (FIN=0)
     let unmaskedRej: bool = !WebSocket.decodeFrame(wire, available: wLen, expectMasked: false, maxPayload: 4096).ok

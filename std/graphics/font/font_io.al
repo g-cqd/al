@@ -91,12 +91,20 @@ pub linear struct FontData {
     /// Memory-maps a `.ttf`/`.otf` file read-only (`PROT_READ | MAP_PRIVATE`, capped at 64 MiB).
     pub static fun load(path: Str) throws(FontError) -> FontData {
         let fd: i32 = open(path, 0, 0)
-        if fd < 0 { throw .ioFailed }
-        defer { let _c: i32 = close(fd) }
+        if fd < 0 {
+            throw .ioFailed
+        }
+        defer {
+            let _c: i32 = close(fd)
+        }
         let size: i64 = lseek(fd, 0, 2)
-        if size <= 12 || size > 67_108_864 { throw .ioFailed }
+        if size <= 12 || size > 67_108_864 {
+            throw .ioFailed
+        }
         let mapped: u64 = mmap(0, size as usize, 1, 2, fd, 0)
-        if mapped == 0 || mapped == 0xFFFF_FFFF_FFFF_FFFF { throw .ioFailed }
+        if mapped == 0 || mapped == 0xFFFF_FFFF_FFFF_FFFF {
+            throw .ioFailed
+        }
         FontData(pointer: mapped, byteCount: size as u64)
     }
 

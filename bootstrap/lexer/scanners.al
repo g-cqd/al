@@ -8,11 +8,13 @@ pub fun countHashes(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= src.count && src.count <= 1_000_000_000
-    ensures  result <= src.count - start && start + result <= src.count
+    ensures result <= src.count - start && start + result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && src[i] == 0x23 invariant i >= start && i <= n limit n - i { i += 1 }
+    for i < n && src[i] == 0x23 invariant i >= start && i <= n limit n - i {
+        i += 1
+    }
     i - start
 }
 
@@ -21,13 +23,15 @@ pub fun skipBlockComment(_ src: Span<u8>, from start: usize, nl: inout Span<u8>)
 spec {
     effects no_alloc, no_recursion
     requires start <= 1_000_000_000 && start + 2 <= src.count && src.count <= 1_000_000_000 && nl.count >= 2
-    ensures  result >= start + 2 && result <= src.count
+    ensures result >= start + 2 && result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start + 2
     var depth: usize = 1
     for i < n && depth > 0 invariant i >= start + 2 && i <= n limit n - i {
-        if src[i] == 0x0A { nl[0] = 1 }
+        if src[i] == 0x0A {
+            nl[0] = 1
+        }
         if i + 1 < n && src[i] == 0x2F && src[i + 1] == 0x2A {
             depth = depth +% 1
             i += 2
@@ -38,7 +42,9 @@ spec {
             i += 1
         }
     }
-    if depth > 0 { nl[1] = 1 }
+    if depth > 0 {
+        nl[1] = 1
+    }
     i
 }
 
@@ -49,10 +55,16 @@ spec {
     requires pos <= src.count && hashes <= src.count && src.count <= 1_000_000_000
 } {
     let needed: usize = 2 + hashes
-    if pos + needed > src.count || src[pos + 1 + hashes] != 0x28 { return false }
-    if hashes == 0 { return true }
+    if pos + needed > src.count || src[pos + 1 + hashes] != 0x28 {
+        return false
+    }
+    if hashes == 0 {
+        return true
+    }
     for h in 1..=hashes {
-        if src[pos + h] != 0x23 { return false }
+        if src[pos + h] != 0x23 {
+            return false
+        }
     }
     true
 }
@@ -62,14 +74,18 @@ pub fun skipInterpParens(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= src.count && src.count <= 1_000_000_000
-    ensures  result >= start && result <= src.count
+    ensures result >= start && result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start
     var depth: usize = 1
     for i < n && depth > 0 invariant i >= start && i <= n limit n - i {
-        if src[i] == 0x28 { depth = depth +% 1 }
-        else if src[i] == 0x29 { depth = depth -% 1 }
+        if src[i] == 0x28 {
+            depth = depth +% 1
+        }
+        else if src[i] == 0x29 {
+            depth = depth -% 1
+        }
         i += 1
     }
     i
@@ -81,12 +97,18 @@ spec {
     effects no_alloc, no_recursion
     requires pos <= src.count && qCount <= 3 && hashes <= src.count && src.count <= 1_000_000_000
 } {
-    if pos + qCount + hashes > src.count { return false }
+    if pos + qCount + hashes > src.count {
+        return false
+    }
     for q in 0..qCount {
-        if src[pos + q] != 0x22 { return false }
+        if src[pos + q] != 0x22 {
+            return false
+        }
     }
     for h in 0..hashes {
-        if src[pos + qCount + h] != 0x23 { return false }
+        if src[pos + qCount + h] != 0x23 {
+            return false
+        }
     }
     true
 }
@@ -106,7 +128,7 @@ pub fun stepStringEscape(
 spec {
     effects no_alloc, no_recursion
     requires i < src.count && hashes <= src.count && src.count <= 1_000_000_000 && meta.count >= 2
-    ensures  result > i && result <= src.count
+    ensures result > i && result <= src.count
 } {
     let n: usize = src.count
     if matchesInterp(src, at: i, hashes: hashes) {
@@ -129,14 +151,16 @@ spec {
     effects no_alloc, no_recursion
     requires start <= src.count && prefixLength <= 1 && hashes <= src.count && start + prefixLength + hashes < src.count
     requires src.count <= 1_000_000_000 && meta.count >= 2
-    ensures  result > start && result <= src.count
+    ensures result > start && result <= src.count
 } {
     let n: usize = src.count
     let q: usize = start + prefixLength + hashes
     let isTriple: bool = isTripleQuote(src, at: q)
     let qCount: usize = isTriple ? 3 : 1
     var i: usize = q + qCount
-    if i > n { return n }
+    if i > n {
+        return n
+    }
 
     for i < n invariant i > start && i <= n limit n - i {
         let ch: u8 = src[i]
@@ -148,7 +172,9 @@ spec {
             let closeEnd: usize = i + qCount + hashes
             return closeEnd <= n ? closeEnd : n
         }
-        if !isTriple && ch == 0x0A { return i }
+        if !isTriple && ch == 0x0A {
+            return i
+        }
         i += 1
     }
     i
@@ -159,7 +185,7 @@ pub fun scanCharEnd(_ src: Span<u8>, from start: usize, meta: inout Span<u8>) ->
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && meta.count >= 2
-    ensures  result > start && result <= src.count
+    ensures result > start && result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start + 1
@@ -183,11 +209,13 @@ pub fun scanHexDigits(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= src.count && src.count <= 1_000_000_000
-    ensures  result >= start && result <= src.count
+    ensures result >= start && result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (isHexDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i { i += 1 }
+    for i < n && (isHexDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+        i += 1
+    }
     i
 }
 
@@ -196,11 +224,13 @@ pub fun scanBinaryDigits(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= src.count && src.count <= 1_000_000_000
-    ensures  result >= start && result <= src.count
+    ensures result >= start && result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) invariant i >= start && i <= n limit n - i { i += 1 }
+    for i < n && (src[i] == 0x30 || src[i] == 0x31 || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+        i += 1
+    }
     i
 }
 
@@ -209,11 +239,13 @@ pub fun scanDecisionDigits(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start <= src.count && src.count <= 1_000_000_000
-    ensures  result >= start && result <= src.count
+    ensures result >= start && result <= src.count
 } {
     let n: usize = src.count
     var i: usize = start
-    for i < n && (isDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i { i += 1 }
+    for i < n && (isDigit(src[i]) || src[i] == 0x5F) invariant i >= start && i <= n limit n - i {
+        i += 1
+    }
     i
 }
 
@@ -221,13 +253,19 @@ pub fun scanRadixPrefix(_ src: Span<u8>, from start: usize) -> usize
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000
-    ensures  result == 0 || (result > start && result <= src.count)
+    ensures result == 0 || (result > start && result <= src.count)
 } {
     let n: usize = src.count
-    if src[start] != 0x30 || start + 2 > n { return 0 }
+    if src[start] != 0x30 || start + 2 > n {
+        return 0
+    }
     let next: u8 = src[start + 1]
-    if next == 0x78 || next == 0x58 { return scanHexDigits(src, from: start + 2) }
-    if next == 0x62 || next == 0x42 { return scanBinaryDigits(src, from: start + 2) }
+    if next == 0x78 || next == 0x58 {
+        return scanHexDigits(src, from: start + 2)
+    }
+    if next == 0x62 || next == 0x42 {
+        return scanBinaryDigits(src, from: start + 2)
+    }
     0
 }
 
@@ -236,12 +274,14 @@ pub fun scanNumberEnd(_ src: Span<u8>, from start: usize, kindOutput: inout Span
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && kindOutput.count >= 1
-    ensures  result > start && result <= src.count
+    ensures result > start && result <= src.count
 } {
     let n: usize = src.count
     kindOutput[0] = 26
     let radixEnd: usize = scanRadixPrefix(src, from: start)
-    if radixEnd != 0 { return radixEnd }
+    if radixEnd != 0 {
+        return radixEnd
+    }
     let i: usize = scanDecisionDigits(src, from: start + 1)
     if i + 1 < n && src[i] == 0x2E && isDigit(src[i + 1]) {
         kindOutput[0] = 27
@@ -255,7 +295,7 @@ pub fun multiCharOpcodeLength(_ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8, kindOutput
 spec {
     effects no_alloc, no_recursion
     requires kindOutput.count >= 1
-    ensures  result <= 4
+    ensures result <= 4
 } {
     let pack4: u32 = ((b0 as u32) << 24) | ((b1 as u32) << 16) | ((b2 as u32) << 8) | (b3 as u32)
     if pack4 == 0x3C3D3D3E {
@@ -272,7 +312,7 @@ spec {
             kindOutput[0] = 85
             3
         } // <@>, <+>
-        default               { 0 }
+        default { 0 }
     }
 }
 
@@ -281,7 +321,7 @@ pub fun scanOpcodeEnd(_ src: Span<u8>, from start: usize, kindOutput: inout Span
 spec {
     effects no_alloc, no_recursion
     requires start < src.count && src.count <= 1_000_000_000 && kindOutput.count >= 1
-    ensures  result > start && result <= src.count
+    ensures result > start && result <= src.count
 } {
     let n: usize = src.count
     let b0: u8 = src[start]
@@ -289,7 +329,9 @@ spec {
     let b2: u8 = start + 2 < n ? src[start + 2] : 0
     let b3: u8 = start + 3 < n ? src[start + 3] : 0
     let multi: usize = multiCharOpcodeLength(b0, b1, b2, b3, inout kindOutput)
-    if multi != 0 && start + multi <= n { return start + multi }
+    if multi != 0 && start + multi <= n {
+        return start + multi
+    }
     let two: u8 = twoCharOpcode(b0, b1)
     if two != 0 && start + 2 <= n {
         kindOutput[0] = two

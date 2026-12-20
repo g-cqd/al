@@ -26,11 +26,15 @@ pub struct HTTPProxy: Sendable {
         effects no_alloc, no_recursion
         requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000 && lower.count <= 64
     } {
-        if len != lower.count { return false }
+        if len != lower.count {
+            return false
+        }
         for i in 0..len {
             let b: u8 = buf[start + i]
             let folded: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
-            if folded != lower[i] { return false }
+            if folded != lower[i] {
+                return false
+            }
         }
         true
     }
@@ -52,7 +56,9 @@ pub struct HTTPProxy: Sendable {
         effects no_alloc, no_recursion
         requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000
     } {
-        if HTTPProxy.isHopByHopCore(buf, start: start, len: len) { return true }
+        if HTTPProxy.isHopByHopCore(buf, start: start, len: len) {
+            return true
+        }
         HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "transfer-encoding")
             || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "upgrade")
             || HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "proxy-authenticate")
@@ -65,11 +71,21 @@ pub struct HTTPProxy: Sendable {
         effects no_alloc, no_recursion
         requires start <= buf.count && len <= buf.count - start && buf.count <= 1_000_000_000
     } {
-        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "zstd") { return ContentCodingMask.zstd }
-        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "br") { return ContentCodingMask.br }
-        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "gzip") { return ContentCodingMask.gzip }
-        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "deflate") { return ContentCodingMask.deflate }
-        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "identity") { return ContentCodingMask.identity }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "zstd") {
+            return ContentCodingMask.zstd
+        }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "br") {
+            return ContentCodingMask.br
+        }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "gzip") {
+            return ContentCodingMask.gzip
+        }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "deflate") {
+            return ContentCodingMask.deflate
+        }
+        if HTTPProxy.equalsASCIIFold(buf, start: start, len: len, "identity") {
+            return ContentCodingMask.identity
+        }
         0
     }
 
@@ -80,7 +96,9 @@ pub struct HTTPProxy: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -91,7 +109,9 @@ pub struct HTTPProxy: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9) invariant e >= start && e <= limit limit e - start + 1 { e = e - 1 }
+        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9) invariant e >= start && e <= limit limit e - start + 1 {
+            e = e - 1
+        }
         e
     }
 
@@ -102,7 +122,9 @@ pub struct HTTPProxy: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 59 invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && buf[p] != 59 invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -112,9 +134,13 @@ pub struct HTTPProxy: Sendable {
         requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
     } {
         let p: usize = HTTPProxy.skipOWS(buf, from: start, end: end)
-        if p + 3 > end || (buf[p] != 113 && buf[p] != 81) || buf[p + 1] != 61 || buf[p + 2] != 48 { return false }
+        if p + 3 > end || (buf[p] != 113 && buf[p] != 81) || buf[p + 1] != 61 || buf[p + 2] != 48 {
+            return false
+        }
         for k in (p + 3)..end {
-            if buf[k] >= 49 && buf[k] <= 57 { return false }
+            if buf[k] >= 49 && buf[k] <= 57 {
+                return false
+            }
         }
         true
     }
@@ -127,7 +153,9 @@ pub struct HTTPProxy: Sendable {
         let s: usize = HTTPProxy.skipOWS(buf, from: start, end: end)
         let semi: usize = HTTPProxy.findSemicolon(buf, from: s, end: end)
         let te: usize = HTTPProxy.trimOWS(buf, start: s, end: semi)
-        if semi < end && HTTPProxy.isQZero(buf, start: semi + 1, end: end) { return 0 }
+        if semi < end && HTTPProxy.isQZero(buf, start: semi + 1, end: end) {
+            return 0
+        }
         HTTPProxy.codingBit(buf, start: s, len: te - s)
     }
 
@@ -151,10 +179,18 @@ pub struct HTTPProxy: Sendable {
     /// Picks the highest-priority content coding accepted by the client (`zstd > br > gzip > deflate > identity`).
     pub static fun negotiateEncoding(_ mask: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if (mask & ContentCodingMask.zstd) != 0 { return ContentCodingMask.zstd }
-        if (mask & ContentCodingMask.br) != 0 { return ContentCodingMask.br }
-        if (mask & ContentCodingMask.gzip) != 0 { return ContentCodingMask.gzip }
-        if (mask & ContentCodingMask.deflate) != 0 { return ContentCodingMask.deflate }
+        if (mask & ContentCodingMask.zstd) != 0 {
+            return ContentCodingMask.zstd
+        }
+        if (mask & ContentCodingMask.br) != 0 {
+            return ContentCodingMask.br
+        }
+        if (mask & ContentCodingMask.gzip) != 0 {
+            return ContentCodingMask.gzip
+        }
+        if (mask & ContentCodingMask.deflate) != 0 {
+            return ContentCodingMask.deflate
+        }
         ContentCodingMask.identity
     }
 
@@ -169,11 +205,17 @@ pub struct HTTPProxy: Sendable {
         let s: usize = HTTPProxy.skipOWS(header, from: start, end: limit)
         let semi: usize = HTTPProxy.findSemicolon(header, from: s, end: limit)
         let te: usize = HTTPProxy.trimOWS(header, start: s, end: semi)
-        if !HTTPProxy.equalsASCIIFold(header, start: s, len: te - s, expected) { return false }
+        if !HTTPProxy.equalsASCIIFold(header, start: s, len: te - s, expected) {
+            return false
+        }
         for i in semi..limit {
             let c: u8 = header[i]
-            if c < 32 && c != 9 { return false }
-            if c == 127 || c == 44 { return false }
+            if c < 32 && c != 9 {
+                return false
+            }
+            if c == 127 || c == 44 {
+                return false
+            }
         }
         true
     }
@@ -192,15 +234,23 @@ pub struct HTTPProxy: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count { return out.count + 1 }
+        if cursor > out.count {
+            return out.count + 1
+        }
         var o: usize = Bytes.put(inout out, at: cursor, "m=")
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         o = Bytes.putDecimal(inout out, at: o, methodLen)
         o = Bytes.put(inout out, at: o, ";t=")
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         o = Bytes.putDecimal(inout out, at: o, targetLen)
         o = Bytes.put(inout out, at: o, ";b=")
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         Bytes.putDecimal(inout out, at: o, bodyLen)
     }
 }

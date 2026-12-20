@@ -1,13 +1,13 @@
 /// Pure-`al` Stage-1/2 C11 declaration, struct, test & module emitter over `AstArena` (SH3/SH6).
 mod bootstrap.emit.c11_ast
 
-use bootstrap.parser.cursor
 use bootstrap.ast.arena
-use bootstrap.sema.symbols
 use bootstrap.emit.c11_buf
-use bootstrap.emit.c11_rt
 use bootstrap.emit.c11_expr
+use bootstrap.emit.c11_rt
 use bootstrap.emit.c11_stmt
+use bootstrap.parser.cursor
+use bootstrap.sema.symbols
 
 /// Module & declaration C11 emitter over `AstArena`.
 pub struct C11AstEmit {
@@ -20,14 +20,20 @@ pub struct C11AstEmit {
             return
         }
         for i in 0..pCount {
-            if i > 0 { C11Buf.putW(inout out, inout cur, 0x202C, len: 2) }
-            if pOffset +% i >= extra.count { continue }
+            if i > 0 {
+                C11Buf.putW(inout out, inout cur, 0x202C, len: 2)
+            }
+            if pOffset +% i >= extra.count {
+                continue
+            }
             let pn: u32 = extra[pOffset +% i]
             let paux: u32 = AstArena.nodeAux(ast, pn) & 3
             if paux >= 2 && ownerToken != 0xFFFF_FFFF {
                 C11Buf.putToken(src, tokens, ownerToken, inout out, inout cur)
                 C11Buf.putW(inout out, inout cur, 0x666C65732A20, len: 6) // " *self"
-                if cur.count >= 6 { cur[5] = 1 }
+                if cur.count >= 6 {
+                    cur[5] = 1
+                }
             } else {
                 let _pt: u32 = C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeA(ast, pn), inout out, inout cur)
                 C11Buf.putB(inout out, inout cur, 32)
@@ -41,7 +47,9 @@ pub struct C11AstEmit {
         functionNode: u32, ownerToken: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
         let metadataOffset: usize = AstArena.nodeA(ast, functionNode) as usize
-        if metadataOffset +% 2 >= extra.count { return 0 }
+        if metadataOffset +% 2 >= extra.count {
+            return 0
+        }
         let returnType: u32 = C11Buf.putTypeNode(src, tokens, ast, extra[metadataOffset +% 2], inout out, inout cur)
         C11Buf.putB(inout out, inout cur, 32)
         if ownerToken != 0xFFFF_FFFF {
@@ -75,7 +83,9 @@ pub struct C11AstEmit {
                 hasFields = true
             }
         }
-        if !hasFields { return }
+        if !hasFields {
+            return
+        }
         C11Buf.putW(inout out, inout cur, 0x2066656465707974, len: 8)
         C11Buf.putW(inout out, inout cur, 0x7B20746375727473, len: 8)
         C11Buf.putB(inout out, inout cur, 32)
@@ -99,10 +109,14 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         testNode: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        if cur.count < 4 { return }
+        if cur.count < 4 {
+            return
+        }
         let tid: u32 = cur[3]
         cur[3] = tid +% 1
-        if !prototypeOnly { C11Buf.putB(inout out, inout cur, 10) }
+        if !prototypeOnly {
+            C11Buf.putB(inout out, inout cur, 10)
+        }
         C11Buf.putW(inout out, inout cur, 0x5F5F206C6F6F62, len: 7)
         C11Buf.putW(inout out, inout cur, 0x747365745F6C61, len: 7)
         C11Buf.putB(inout out, inout cur, 95)
@@ -130,9 +144,11 @@ pub struct C11AstEmit {
         let cCount: usize = AstArena.nodeB(ast, enNode) as usize
         let enToken: u32 = AstArena.nodeToken(ast, enNode)
         C11Buf.putW(inout out, inout cur, 0x2066656465707974, len: 8) // "typedef "
-        C11Buf.putW(inout out, inout cur, 0x207B206D756E65, len: 7)   // "enum { "
+        C11Buf.putW(inout out, inout cur, 0x207B206D756E65, len: 7) // "enum { "
         for i in 0..cCount {
-            if i > 0 { C11Buf.putW(inout out, inout cur, 0x202C, len: 2) }
+            if i > 0 {
+                C11Buf.putW(inout out, inout cur, 0x202C, len: 2)
+            }
             if cOffset +% i < extra.count {
                 let cn: u32 = extra[cOffset +% i]
                 C11Buf.putToken(src, tokens, enToken, inout out, inout cur)
@@ -151,10 +167,14 @@ pub struct C11AstEmit {
     }
 
     private static fun seenExtern(_ src: Span<u8>, _ tokens: Span<u64>, functionToken: u32, cur: inout Span<u32>) -> bool {
-        if cur.count < 30 || (functionToken as usize) >= tokens.count { return false }
+        if cur.count < 30 || (functionToken as usize) >= tokens.count {
+            return false
+        }
         let h: u32 = (AstArena.tokenHash(src, tokens[functionToken as usize]) as u32) | 1
         for k in 10..30 {
-            if cur[k] == h { return true }
+            if cur[k] == h {
+                return true
+            }
             if cur[k] == 0 {
                 cur[k] = h
                 return false
@@ -168,7 +188,9 @@ pub struct C11AstEmit {
         functionNode: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let fnTok: u32 = AstArena.nodeToken(ast, functionNode)
-        if C11AstEmit.seenExtern(src, tokens, fnTok, inout cur) { return }
+        if C11AstEmit.seenExtern(src, tokens, fnTok, inout cur) {
+            return
+        }
         if (fnTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[fnTok as usize], 0x64697074696177, len: 7) {
             return
         }
@@ -225,13 +247,19 @@ pub struct C11AstEmit {
             }
             return
         }
-        if !prototypeOnly { C11Buf.putB(inout out, inout cur, 10) }
+        if !prototypeOnly {
+            C11Buf.putB(inout out, inout cur, 10)
+        }
         if C11AstEmit.isMainToken(src, tokens, ownerToken: ownerToken, fnTok: AstArena.nodeToken(ast, functionNode)) {
-            if !prototypeOnly { C11AstEmit.emitMainEntry(src, tokens, ast, extra, body: body, inout out, inout cur) }
+            if !prototypeOnly {
+                C11AstEmit.emitMainEntry(src, tokens, ast, extra, body: body, inout out, inout cur)
+            }
             return
         }
         let isExported: bool = ownerToken == 0xFFFF_FFFF && (AstArena.nodeAux(ast, functionNode) & 1) != 0
-        if !isExported { C11Buf.putW(inout out, inout cur, 0x204E465F4C41, len: 6) }
+        if !isExported {
+            C11Buf.putW(inout out, inout cur, 0x204E465F4C41, len: 6)
+        }
         let returnType: u32 = C11AstEmit.emitFunctionSignature(src, tokens, ast, extra, functionNode: functionNode, ownerToken: ownerToken, inout out, inout cur)
         if prototypeOnly {
             C11Buf.putW(inout out, inout cur, 0x0A3B, len: 2)
@@ -250,7 +278,9 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        if prototypeOnly { C11AstEmit.emitStructTypedef(src, tokens, ast, extra, stateNode: stateNode, inout out, inout cur) }
+        if prototypeOnly {
+            C11AstEmit.emitStructTypedef(src, tokens, ast, extra, stateNode: stateNode, inout out, inout cur)
+        }
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
         let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
         let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
@@ -269,7 +299,9 @@ pub struct C11AstEmit {
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
-            if dOffset +% i >= extra.count { break }
+            if dOffset +% i >= extra.count {
+                break
+            }
             let d: u32 = extra[dOffset +% i]
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.enumDeclaration() && prototypeOnly {

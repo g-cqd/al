@@ -100,7 +100,9 @@ pub struct FramePacer {
     pub mutating fun enterIdle() {
         self.wasIdle = true
         self.nextDeadline = 0.0
-        if self.isAdaptive() { self.activeTargetHz = 0.0 }
+        if self.isAdaptive() {
+            self.activeTargetHz = 0.0
+        }
     }
 
     private fun isAdaptive() -> bool {
@@ -133,30 +135,42 @@ pub struct FramePacer {
 
     /// Nominal interval in seconds for the current target refresh rate (`0.25 s` while idle).
     pub fun targetInterval() -> f64 {
-        if self.activeTargetHz <= 0.0 { return 0.25 }
+        if self.activeTargetHz <= 0.0 {
+            return 0.25
+        }
         1.0 / (self.activeTargetHz as f64)
     }
 
     /// Recommended event-wait timeout in seconds from monotonic timestamp `now` until `nextDeadline`.
     /// Returns `0.25 s` when `!animating` so the host thread sleeps at `0.0%` CPU.
     pub fun waitSeconds(now: f64, animating: bool) -> f64 {
-        if !animating || self.activeTargetHz <= 0.0 { return 0.25 }
+        if !animating || self.activeTargetHz <= 0.0 {
+            return 0.25
+        }
         let interval: f64 = self.targetInterval()
         let t: f64 = FramePacer.sanitizeTime(now)
-        if self.nextDeadline <= 0.0 || t <= 0.0 { return interval }
+        if self.nextDeadline <= 0.0 || t <= 0.0 {
+            return interval
+        }
         let remaining: f64 = self.nextDeadline - t
-        if remaining <= 0.0005 { return 0.0005 }
+        if remaining <= 0.0005 {
+            return 0.0005
+        }
         remaining < interval ? remaining : interval
     }
 
     private fun resolveEffectiveHz() -> f32 {
-        if self.activeTargetHz > 0.0 { return self.activeTargetHz }
+        if self.activeTargetHz > 0.0 {
+            return self.activeTargetHz
+        }
         let fallback: f32 = FramePacer.cadenceHz(maxHz: self.maxRefreshRateHz, cadence: self.cadence)
         fallback > 0.0 ? fallback : self.maxRefreshRateHz
     }
 
     private static fun computeNextDeadline(currentDeadline: f64, now: f64, nominal: f64, animating: bool) -> f64 {
-        if !animating { return 0.0 }
+        if !animating {
+            return 0.0
+        }
         let candidate: f64 = currentDeadline + nominal
         let phaseLocked: bool = currentDeadline > 0.0 && candidate > now && candidate <= now + nominal * 1.5
         phaseLocked ? candidate : (now + nominal)
@@ -171,11 +185,13 @@ pub struct FramePacer {
         let rawElapsed: f64 = discontinuous ? nominal : (t - self.lastTimestamp)
         let dt: f32 = FloatMath.clamp(rawElapsed as f32, lower: 0.001, upper: 0.05)
 
-        if !discontinuous && rawElapsed > nominal * 1.5 { self.droppedFrames += 1 }
+        if !discontinuous && rawElapsed > nominal * 1.5 {
+            self.droppedFrames += 1
+        }
         let frameMs: f32 = dt * 1000.0
         self.smoothedFrameMs = self.totalFrames == 0
-            ? frameMs
-            : (self.smoothedFrameMs * 0.85 + frameMs * 0.15)
+        ? frameMs
+        : (self.smoothedFrameMs * 0.85 + frameMs * 0.15)
         self.totalFrames += 1
         self.lastTimestamp = t
         self.wasIdle = !animating
@@ -187,7 +203,9 @@ pub struct FramePacer {
 
     /// Rolling smoothed frames-per-second derived from `smoothedFrameMs`.
     pub fun effectiveFPS() -> f32 {
-        if self.smoothedFrameMs <= 0.001 { return 0.0 }
+        if self.smoothedFrameMs <= 0.001 {
+            return 0.0
+        }
         1000.0 / self.smoothedFrameMs
     }
 }

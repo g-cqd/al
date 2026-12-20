@@ -68,7 +68,9 @@ pub struct CountIterator: IteratorProtocol {
     spec {
         effects no_alloc, no_recursion
     } {
-        if self.cursor >= self.upper { return nil }
+        if self.cursor >= self.upper {
+            return nil
+        }
         let current: u64 = self.cursor
         self.cursor = self.cursor +% 1
         current
@@ -97,11 +99,15 @@ suite "IteratorProtocol next() -> Element? & Sequence" {
     test "for-in iterates CountSequence via optional next() and handles empty sequences" {
         let seq = CountSequence(limitValue: 6)
         var sum: u64 = 0
-        for v in seq limit 16 { sum = sum +% v }
+        for v in seq limit 16 {
+            sum = sum +% v
+        }
 
         let empty = CountSequence(limitValue: 0)
         var emptyCount: u64 = 0
-        for _v in empty limit 4 { emptyCount = emptyCount +% 1 }
+        for _v in empty limit 4 {
+            emptyCount = emptyCount +% 1
+        }
 
         sum == 15 && emptyCount == 0
     }

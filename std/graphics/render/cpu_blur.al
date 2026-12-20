@@ -1,8 +1,8 @@
 /// Fast separable downsampled CPU box blur & material pre-shader (`al.std.graphics.render.cpu_blur`).
 mod al.std.graphics.render.cpu_blur
 
-use al.std.math.float_math
 use al.std.graphics.render.material
+use al.std.math.float_math
 
 /// Separable O(W*H) horizontal/vertical box blur & pre-shading helpers for `CPUMaterialRenderer`.
 pub struct CPUBlur: Sendable {
@@ -40,8 +40,8 @@ pub struct CPUBlur: Sendable {
             }
             for x in 0..(w as usize) {
                 let out: u32 = ((CPUBlur.clampU8((sR as f32) * invSpan)) << 24)
-                    | ((CPUBlur.clampU8((sG as f32) * invSpan)) << 16)
-                    | ((CPUBlur.clampU8((sB as f32) * invSpan)) << 8) | 255
+                | ((CPUBlur.clampU8((sG as f32) * invSpan)) << 16)
+                | ((CPUBlur.clampU8((sB as f32) * invSpan)) << 8) | 255
                 UnsafeRawBuffer.store<u32>(dst, at: rowOff +% (x as u64), out)
                 let pRem: u32 = UnsafeRawBuffer.load<u32>(src, at: rowOff +% (((x as i32) - rad < 0 ? 0 : (x as i32) - rad) as u64))
                 let addX: i32 = (x as i32) + rad + 1
@@ -72,8 +72,8 @@ pub struct CPUBlur: Sendable {
             }
             for y in 0..(h as usize) {
                 let out: u32 = ((CPUBlur.clampU8((sR as f32) * invSpan)) << 24)
-                    | ((CPUBlur.clampU8((sG as f32) * invSpan)) << 16)
-                    | ((CPUBlur.clampU8((sB as f32) * invSpan)) << 8) | 255
+                | ((CPUBlur.clampU8((sG as f32) * invSpan)) << 16)
+                | ((CPUBlur.clampU8((sB as f32) * invSpan)) << 8) | 255
                 UnsafeRawBuffer.store<u32>(dst, at: (y as u64) * (w as u64) +% (x as u64), out)
                 let pRem: u32 = UnsafeRawBuffer.load<u32>(src, at: (((y as i32) - rad < 0 ? 0 : (y as i32) - rad) as u64) * (w as u64) +% (x as u64))
                 let addY: i32 = (y as i32) + rad + 1
@@ -103,8 +103,8 @@ pub struct CPUBlur: Sendable {
             g = FloatMath.clamp(luma + (g - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tg
             b = FloatMath.clamp(luma + (b - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tb
             let out: u32 = ((CPUBlur.clampU8(r * 255.0)) << 24)
-                | ((CPUBlur.clampU8(g * 255.0)) << 16)
-                | ((CPUBlur.clampU8(b * 255.0)) << 8) | 255
+            | ((CPUBlur.clampU8(g * 255.0)) << 16)
+            | ((CPUBlur.clampU8(b * 255.0)) << 8) | 255
             UnsafeRawBuffer.store<u32>(buf, at: i as u64, out)
         }
     }

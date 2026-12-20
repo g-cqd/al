@@ -2,8 +2,8 @@
 /// Formally verified Stage-1 code quality, complexity & naming linter (`proven`, 0 OOB, 0 overflow).
 proven mod al.bootstrap.lint
 
-use bootstrap.parser.cursor
 use bootstrap.checker.check
+use bootstrap.parser.cursor
 
 /// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in pure `al`.
 ///
@@ -75,7 +75,9 @@ pub struct SelfHostLinter {
         let lo: usize = start <= hi ? start : hi
         var lines: usize = 1
         for i in lo..hi {
-            if src[i] == 10 { lines = lines +% 1 }
+            if src[i] == 10 {
+                lines = lines +% 1
+            }
         }
         lines
     }
@@ -95,17 +97,29 @@ pub struct SelfHostLinter {
         requires tokens.count <= 1_000_000_000 && lparenIndex <= tokens.count
     } {
         let n: usize = tokens.count
-        if lparenIndex + 1 >= n || tokenKind(tokens[lparenIndex]) != 35 { return 0 }
-        if tokenKind(tokens[lparenIndex + 1]) == 36 { return 0 }
+        if lparenIndex + 1 >= n || tokenKind(tokens[lparenIndex]) != 35 {
+            return 0
+        }
+        if tokenKind(tokens[lparenIndex + 1]) == 36 {
+            return 0
+        }
         let end: usize = ModuleChecker.skipBalanced(tokens, start: lparenIndex, openK: 35, closeK: 36)
-        if lparenIndex + 1 > end { return 0 }
+        if lparenIndex + 1 > end {
+            return 0
+        }
         var depth: usize = 0
         var params: usize = 1
         for i in (lparenIndex + 1)..end {
             let k: u8 = tokenKind(tokens[i])
-            if SelfHostLinter.isOpenDelimiter(k) { depth = depth +% 1 }
-            else if SelfHostLinter.isCloseDelimiter(k) && depth > 0 { depth = depth - 1 }
-            else if k == 39 && depth == 0 && SelfHostLinter.isTrailingComma(tokens, at: i, end: end) { params = params +% 1 }
+            if SelfHostLinter.isOpenDelimiter(k) {
+                depth = depth +% 1
+            }
+            else if SelfHostLinter.isCloseDelimiter(k) && depth > 0 {
+                depth = depth - 1
+            }
+            else if k == 39 && depth == 0 && SelfHostLinter.isTrailingComma(tokens, at: i, end: end) {
+                params = params +% 1
+            }
         }
         params
     }
@@ -120,7 +134,9 @@ pub struct SelfHostLinter {
         let lo: usize = start <= hi ? start : hi
         var score: usize = 1
         for i in lo..hi {
-            if SelfHostLinter.isBranchToken(tokenKind(tokens[i])) { score = score +% 1 }
+            if SelfHostLinter.isBranchToken(tokenKind(tokens[i])) {
+                score = score +% 1
+            }
         }
         score
     }
@@ -133,11 +149,15 @@ pub struct SelfHostLinter {
     } {
         let end: usize = ModuleChecker.skipBalanced(tokens, start: bracePosition, openK: 33, closeK: 34)
         var i: usize = bracePosition + 1
-        if i >= end { return false }
+        if i >= end {
+            return false
+        }
         for i + 1 < end invariant i >= bracePosition + 1 && i <= end limit end - i {
             let isEff: bool = isWord(src, tokens[i], expected: 0x73746365666665, expectedLength: 7)
             let isTot: bool = isWord(src, tokens[i + 1], expected: 0x6c61746f74, expectedLength: 5)
-            if isEff && isTot { return true }
+            if isEff && isTot {
+                return true
+            }
             i += 1
         }
         false
@@ -153,12 +173,16 @@ pub struct SelfHostLinter {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && bracePosition <= tokens.count
-        ensures  (result & ~24) == 0
+        ensures (result & ~24) == 0
     } {
         let n: usize = tokens.count
-        if bracePosition >= n || tokenKind(tokens[bracePosition]) != 33 { return 0 }
+        if bracePosition >= n || tokenKind(tokens[bracePosition]) != 33 {
+            return 0
+        }
         let bodyEnd: usize = ModuleChecker.skipBalanced(tokens, start: bracePosition, openK: 33, closeK: 34)
-        if bodyEnd <= bracePosition || bodyEnd > n { return 0 }
+        if bodyEnd <= bracePosition || bodyEnd > n {
+            return 0
+        }
         var mask: u64 = 0
         let bStart: usize = tokenOffset(tokens[bracePosition])
         let bEnd: usize = tokenOffset(tokens[bodyEnd - 1])
@@ -175,7 +199,7 @@ pub struct SelfHostLinter {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && pos <= tokens.count
-        ensures  result >= pos && result <= tokens.count
+        ensures result >= pos && result <= tokens.count
     } {
         let n: usize = tokens.count
         if pos + 1 < n && isWord(src, tokens[pos], expected: 0x63657073, expectedLength: 4) && tokenKind(tokens[pos + 1]) == 33 {
@@ -212,13 +236,17 @@ pub struct SelfHostLinter {
     } {
         let n: usize = tokens.count
         var mask: u64 = 0
-        if funPosition + 2 > n { return 0 }
+        if funPosition + 2 > n {
+            return 0
+        }
         var j: usize = funPosition + 2
         if j < n && tokenKind(tokens[j]) == 45 {
             j = ModuleChecker.skipBalanced(tokens, start: j, openK: 45, closeK: 46)
         }
         if j < n && tokenKind(tokens[j]) == 35 {
-            if SelfHostLinter.countParameters(tokens, at: j) > SelfHostLinter.maximumParameters() { mask = mask | 4 }
+            if SelfHostLinter.countParameters(tokens, at: j) > SelfHostLinter.maximumParameters() {
+                mask = mask | 4
+            }
             j = ModuleChecker.skipBalanced(tokens, start: j, openK: 35, closeK: 36)
         }
         j = ModuleChecker.findFunSpecOrBody(src, tokens, from: j)
@@ -240,9 +268,15 @@ pub struct SelfHostLinter {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000 && off < src.count && length >= 1 && length <= src.count - off
     } {
-        if src[off] == 95 { return true }
-        if SelfHostLinter.startsWith3(src, at: off, length: length, 97, 108, 95) { return true }
-        if SelfHostLinter.startsWith3(src, at: off, length: length, 111, 112, 95) { return true }
+        if src[off] == 95 {
+            return true
+        }
+        if SelfHostLinter.startsWith3(src, at: off, length: length, 97, 108, 95) {
+            return true
+        }
+        if SelfHostLinter.startsWith3(src, at: off, length: length, 111, 112, 95) {
+            return true
+        }
         length >= 4 && SelfHostLinter.startsWith3(src, at: off, length: length, 97, 108, 49) && src[off + 3] == 95
     }
 
@@ -253,13 +287,21 @@ pub struct SelfHostLinter {
         effects no_alloc, no_recursion
         requires src.count <= 1_000_000_000
     } {
-        if tokenKind(token) != 25 { return false }
+        if tokenKind(token) != 25 {
+            return false
+        }
         let off: usize = tokenOffset(token)
         let length: usize = tokenLength(token)
-        if length < 2 || off > src.count || length > src.count - off { return false }
-        if SelfHostLinter.isExemptPrefix(src, at: off, length: length) { return false }
+        if length < 2 || off > src.count || length > src.count - off {
+            return false
+        }
+        if SelfHostLinter.isExemptPrefix(src, at: off, length: length) {
+            return false
+        }
         for index in 1..length {
-            if src[off + index] == 95 { return true }
+            if src[off + index] == 95 {
+                return true
+            }
         }
         false
     }
@@ -271,8 +313,12 @@ pub struct SelfHostLinter {
         requires src.count <= 1_000_000_000 && tokens.count <= 1_000_000_000 && index < tokens.count
     } {
         let kind: u8 = tokenKind(tokens[index])
-        if kind != 4 && kind != 8 && kind != 11 && kind != 12 { return false }
-        if index + 1 >= tokens.count { return false }
+        if kind != 4 && kind != 8 && kind != 11 && kind != 12 {
+            return false
+        }
+        if index + 1 >= tokens.count {
+            return false
+        }
         if kind == 4 && index > 0 && isWord(src, tokens[index - 1], expected: 0x65766974616e, expectedLength: 6) {
             return false
         }

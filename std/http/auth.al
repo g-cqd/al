@@ -31,11 +31,21 @@ pub struct JWTVerifyResult: Sendable {
 pub struct HTTPAuth: Sendable {
     private static fun b64urlVal(_ c: u8) -> u32
     spec { effects no_alloc, no_recursion } {
-        if c >= 65 && c <= 90 { return (c - 65) as u32 }
-        if c >= 97 && c <= 122 { return (c - 71) as u32 }
-        if c >= 48 && c <= 57 { return (c + 4) as u32 }
-        if c == 45 { return 62 }
-        if c == 95 { return 63 }
+        if c >= 65 && c <= 90 {
+            return (c - 65) as u32
+        }
+        if c >= 97 && c <= 122 {
+            return (c - 71) as u32
+        }
+        if c >= 48 && c <= 57 {
+            return (c + 4) as u32
+        }
+        if c == 45 {
+            return 62
+        }
+        if c == 95 {
+            return 63
+        }
         255
     }
 
@@ -44,9 +54,15 @@ pub struct HTTPAuth: Sendable {
         effects no_alloc, no_recursion
         requires idx < 64
     } {
-        if idx < 26 { return (idx as u8) + 65 }
-        if idx < 52 { return ((idx - 26) as u8) + 97 }
-        if idx < 62 { return ((idx - 52) as u8) + 48 }
+        if idx < 26 {
+            return (idx as u8) + 65
+        }
+        if idx < 52 {
+            return ((idx - 26) as u8) + 97
+        }
+        if idx < 62 {
+            return ((idx - 52) as u8) + 48
+        }
         idx == 62 ? 45 : 95
     }
 
@@ -60,7 +76,9 @@ pub struct HTTPAuth: Sendable {
         var i: usize = 0
         var o: usize = 0
         for i + 3 <= n invariant i <= n && o <= out.count limit n - i + 1 {
-            if o + 4 > out.count { return out.count + 1 }
+            if o + 4 > out.count {
+                return out.count + 1
+            }
             let v: u32 = ((src[i] as u32) << 16) | ((src[i + 1] as u32) << 8) | (src[i + 2] as u32)
             out[o] = HTTPAuth.b64urlChar((v >> 18) & 63)
             out[o + 1] = HTTPAuth.b64urlChar((v >> 12) & 63)
@@ -71,14 +89,18 @@ pub struct HTTPAuth: Sendable {
         }
         let rem: usize = n - i
         if rem == 1 {
-            if o + 2 > out.count { return out.count + 1 }
+            if o + 2 > out.count {
+                return out.count + 1
+            }
             let v: u32 = (src[i] as u32) << 16
             out[o] = HTTPAuth.b64urlChar((v >> 18) & 63)
             out[o + 1] = HTTPAuth.b64urlChar((v >> 12) & 63)
             return o + 2
         }
         if rem == 2 {
-            if o + 3 > out.count { return out.count + 1 }
+            if o + 3 > out.count {
+                return out.count + 1
+            }
             let v: u32 = ((src[i] as u32) << 16) | ((src[i + 1] as u32) << 8)
             out[o] = HTTPAuth.b64urlChar((v >> 18) & 63)
             out[o + 1] = HTTPAuth.b64urlChar((v >> 12) & 63)
@@ -97,7 +119,9 @@ pub struct HTTPAuth: Sendable {
         let b: u32 = HTTPAuth.b64urlVal(src[i + 1])
         let c: u32 = HTTPAuth.b64urlVal(src[i + 2])
         let d: u32 = HTTPAuth.b64urlVal(src[i + 3])
-        if a >= 64 || b >= 64 || c >= 64 || d >= 64 { return false }
+        if a >= 64 || b >= 64 || c >= 64 || d >= 64 {
+            return false
+        }
         let v: u32 = (a << 18) | (b << 12) | (c << 6) | d
         out[o] = ((v >> 16) & 0xFF) as u8
         out[o + 1] = ((v >> 8) & 0xFF) as u8
@@ -111,18 +135,28 @@ pub struct HTTPAuth: Sendable {
         requires i <= 1_000_000_000 && rem <= 3 && i + rem <= src.count && o <= out.count && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if rem == 0 { return o }
-        if rem == 1 { return out.count + 1 }
+        if rem == 0 {
+            return o
+        }
+        if rem == 1 {
+            return out.count + 1
+        }
         let a: u32 = HTTPAuth.b64urlVal(src[i])
         let b: u32 = HTTPAuth.b64urlVal(src[i + 1])
-        if a >= 64 || b >= 64 { return out.count + 1 }
+        if a >= 64 || b >= 64 {
+            return out.count + 1
+        }
         if rem == 2 {
-            if o >= out.count { return out.count + 1 }
+            if o >= out.count {
+                return out.count + 1
+            }
             out[o] = (((a << 2) | (b >> 4)) & 0xFF) as u8
             return o + 1
         }
         let c: u32 = HTTPAuth.b64urlVal(src[i + 2])
-        if c >= 64 || o + 2 > out.count { return out.count + 1 }
+        if c >= 64 || o + 2 > out.count {
+            return out.count + 1
+        }
         let v: u32 = (a << 18) | (b << 12) | (c << 6)
         out[o] = ((v >> 16) & 0xFF) as u8
         out[o + 1] = ((v >> 8) & 0xFF) as u8
@@ -138,12 +172,18 @@ pub struct HTTPAuth: Sendable {
         ensures result <= out.count + 1
     } {
         var e: usize = limit
-        for e > start && src[e - 1] == 61 invariant e >= start && e <= limit limit e - start + 1 { e = e - 1 }
+        for e > start && src[e - 1] == 61 invariant e >= start && e <= limit limit e - start + 1 {
+            e = e - 1
+        }
         var i: usize = start
         var o: usize = 0
         for i + 4 <= e invariant i >= start && i <= e && o <= out.count limit e - i + 1 {
-            if o + 3 > out.count { return out.count + 1 }
-            if !HTTPAuth.decodeQuad(src, at: i, inout out, at: o) { return out.count + 1 }
+            if o + 3 > out.count {
+                return out.count + 1
+            }
+            if !HTTPAuth.decodeQuad(src, at: i, inout out, at: o) {
+                return out.count + 1
+            }
             i = i + 4
             o = o + 3
         }
@@ -159,7 +199,9 @@ pub struct HTTPAuth: Sendable {
         requires start <= limit && limit <= header.count && header.count <= 1_000_000_000
         ensures result <= limit + 1
     } {
-        if limit - start < 8 { return limit + 1 }
+        if limit - start < 8 {
+            return limit + 1
+        }
         let b0: u8 = header[start] | 32
         let b1: u8 = header[start + 1] | 32
         let b2: u8 = header[start + 2] | 32
@@ -179,7 +221,9 @@ pub struct HTTPAuth: Sendable {
         requires a.count >= 32 && b.count >= 32
     } {
         var diff: u8 = 0
-        for i in 0..32 { diff = diff | (a[i] ^ b[i]) }
+        for i in 0..32 {
+            diff = diff | (a[i] ^ b[i])
+        }
         diff == 0
     }
 
@@ -190,7 +234,9 @@ pub struct HTTPAuth: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 46 invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && buf[p] != 46 invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -203,7 +249,9 @@ pub struct HTTPAuth: Sendable {
         requires start <= limit && limit <= token.count && token.count <= 65_536 && secret.count <= 65_536
     } {
         let dot1: usize = HTTPAuth.findDot(token, from: start, end: limit)
-        if dot1 >= limit { return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0) }
+        if dot1 >= limit {
+            return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0)
+        }
         let dot2: usize = HTTPAuth.findDot(token, from: dot1 + 1, end: limit)
         if dot2 >= limit || dot2 == dot1 + 1 || dot2 + 1 >= limit {
             return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0)
@@ -212,14 +260,18 @@ pub struct HTTPAuth: Sendable {
             return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0)
         }
         let signingLen: usize = dot2 - start
-        if signingLen > 448 { return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0) }
+        if signingLen > 448 {
+            return JWTVerifyResult(status: JWTVerifyStatus.malformedToken, payloadStart: 0, payloadEnd: 0)
+        }
         var sigBytes = Span<u8>(capacity: 64)
         let sigLen: usize = HTTPAuth.base64URLDecode(token, start: dot2 + 1, end: limit, inout sigBytes)
         if sigLen != 32 {
             return JWTVerifyResult(status: JWTVerifyStatus.invalidSignatureEncoding, payloadStart: 0, payloadEnd: 0)
         }
         var sig32 = Span<u8>(capacity: 32)
-        for i in 0..32 { sig32[i] = sigBytes[i] }
+        for i in 0..32 {
+            sig32[i] = sigBytes[i]
+        }
         let signingInput: Span<u8> = token[start..dot2]
         if !HMACSHA256.verify(secret, keyLength: secret.count, signingInput, messageLength: signingLen, expectedTag: sig32) {
             return JWTVerifyResult(status: JWTVerifyStatus.signatureMismatch, payloadStart: 0, payloadEnd: 0)

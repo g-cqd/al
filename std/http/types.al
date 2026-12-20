@@ -52,24 +52,26 @@ pub struct HTTPMethod: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 16 && offset + n <= buffer.count
-        ensures  result <= 9
+        ensures result <= 9
     } {
-        if n < 3 || n > 7 { return 0 }
+        if n < 3 || n > 7 {
+            return 0
+        }
         var w: u64 = 0
         for i in 0..n {
             w = w | ((buffer[offset + i] as u64) << ((i *% 8) as u64))
         }
         switch w {
-            case 0x544547           { 1 } // GET
-            case 0x44414548         { 2 } // HEAD
-            case 0x54534F50         { 3 } // POST
-            case 0x545550           { 4 } // PUT
-            case 0x4554454C4544     { 5 } // DELETE
-            case 0x534E4F4954504F   { 6 } // OPTIONS
-            case 0x4843544150       { 7 } // PATCH
-            case 0x5443454E4E4F43   { 8 } // CONNECT
-            case 0x4543415254       { 9 } // TRACE
-            default                 { 0 }
+            case 0x544547 { 1 } // GET
+            case 0x44414548 { 2 } // HEAD
+            case 0x54534F50 { 3 } // POST
+            case 0x545550 { 4 } // PUT
+            case 0x4554454C4544 { 5 } // DELETE
+            case 0x534E4F4954504F { 6 } // OPTIONS
+            case 0x4843544150 { 7 } // PATCH
+            case 0x5443454E4E4F43 { 8 } // CONNECT
+            case 0x4543415254 { 9 } // TRACE
+            default { 0 }
         }
     }
 }
@@ -130,13 +132,13 @@ pub struct HTTPError: Sendable {
         ensures result >= 400 && result <= 505
     } {
         switch err {
-            case 17         { 414 } // request_line_too_long -> 414 URI Too Long
-            case 7, 8, 20   { 431 } // too_many_headers / headers_too_large / field_too_large -> 431
-            case 14         { 413 } // body_too_large -> 413 Content Too Large
-            case 3          { 505 } // unsupported_version -> 505 HTTP Version Not Supported
-            case 13, 22     { 501 } // unsupported_te / unknown method -> 501 Not Implemented (RFC 9112 §6.1, RFC 9110 §9.1)
-            case 21         { 408 } // request_timeout -> 408 Request Timeout (Slowloris)
-            default         { 400 } // fail-closed 400 Bad Request
+            case 17 { 414 } // request_line_too_long -> 414 URI Too Long
+            case 7, 8, 20 { 431 } // too_many_headers / headers_too_large / field_too_large -> 431
+            case 14 { 413 } // body_too_large -> 413 Content Too Large
+            case 3 { 505 } // unsupported_version -> 505 HTTP Version Not Supported
+            case 13, 22 { 501 } // unsupported_te / unknown method -> 501 Not Implemented (RFC 9112 §6.1, RFC 9110 §9.1)
+            case 21 { 408 } // request_timeout -> 408 Request Timeout (Slowloris)
+            default { 400 } // fail-closed 400 Bad Request
         }
     }
 }
@@ -208,7 +210,7 @@ pub struct RollingRateBudget {
     spec {
         effects no_alloc, no_recursion
         requires limitPerWindow >= 1 && windowNanoseconds >= 1
-        ensures  result.currentCount == 0 && result.previousCount == 0
+        ensures result.currentCount == 0 && result.previousCount == 0
     } {
         RollingRateBudget(
             limitPerWindow: limitPerWindow,

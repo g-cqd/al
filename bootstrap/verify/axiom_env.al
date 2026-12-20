@@ -4,19 +4,25 @@
 /// `fieldKey(hash(name), hash(field))`. `env[1]` is the conforming struct whose fields and methods are in scope.
 mod bootstrap.verify.axiom_env
 
-use bootstrap.lexer.token
 use bootstrap.ast.arena
+use bootstrap.lexer.token
 
 /// Binding-table primitives shared by `AxiomVerifier` and `ProtocolAxiomVerifier` (AX-3).
 pub struct AxiomEnv {
     /// FNV-1a hash of token `ti`.
     pub static fun hashTok(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u32 {
-        if (ti as usize) >= tokens.count { return 0 }
+        if (ti as usize) >= tokens.count {
+            return 0
+        }
         let t: u64 = tokens[ti as usize]
         let off: usize = tokenOffset(t)
         let len: usize = tokenLength(t)
         var h: u32 = 2166136261
-        for i in 0..len { if off +% i < src.count { h = (h ^ (src[off +% i] as u32)) *% 16777619 } }
+        for i in 0..len {
+            if off +% i < src.count {
+                h = (h ^ (src[off +% i] as u32)) *% 16777619
+            }
+        }
         h
     }
 
@@ -54,13 +60,17 @@ pub struct AxiomEnv {
         from: u32, to: u32, _ env: Span<u64>, dst: inout Span<u64>
     ) -> bool {
         let sNode: u32 = env[1] as u32
-        if sNode == 0 { return false }
+        if sNode == 0 {
+            return false
+        }
         let mOff: usize = AstArena.nodeA(ast, sNode) as usize
         let mCnt: usize = AstArena.nodeB(ast, sNode) as usize
         var tmp: Span<u64> = Span<u64>(stack: 1)
         var copied: bool = false
         for j in 0..mCnt {
-            if mOff +% j >= extra.count { break }
+            if mOff +% j >= extra.count {
+                break
+            }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.fieldDeclaration() {
                 let fh: u32 = AxiomEnv.hashTok(src, tokens, ti: AstArena.nodeToken(ast, m))

@@ -11,8 +11,12 @@ pub struct HPACKStaticTable: Sendable {
         requires dstOffset <= 1_000_000 && dstOffset <= dst.count
     } {
         let avail: usize = dst.count -% dstOffset
-        if src.count > avail { return HPACKHuffmanResult(ok: false, written: 0) }
-        for i in 0..src.count { dst[dstOffset +% i] = src[i] }
+        if src.count > avail {
+            return HPACKHuffmanResult(ok: false, written: 0)
+        }
+        for i in 0..src.count {
+            dst[dstOffset +% i] = src[i]
+        }
         HPACKHuffmanResult(ok: true, written: src.count)
     }
 
@@ -104,8 +108,8 @@ pub struct HPACKStaticTable: Sendable {
         requires offset <= 1_000_000 && offset <= out.count
     } {
         index <= 31
-            ? HPACKStaticTable.writeNameLow(index, inout out, at: offset)
-            : HPACKStaticTable.writeNameHigh(index, inout out, at: offset)
+        ? HPACKStaticTable.writeNameLow(index, inout out, at: offset)
+        : HPACKStaticTable.writeNameHigh(index, inout out, at: offset)
     }
 
     /// Writes the static header value for RFC 7541 Appendix A index `1..=61` into `out[offset..]`.

@@ -13,9 +13,13 @@ pub struct MiniSat {
         requires pLength.count >= 1 && depth <= 64 && proof.count <= 1_000_000_000
     } {
         let p: usize = pLength[0] as usize
-        if p > proof.count || depth + 1 > proof.count - p { return }
+        if p > proof.count || depth + 1 > proof.count - p {
+            return
+        }
         for i in 0..depth {
-            if i < decisionLiterals.count { proof[p + i] = decisionLiterals[i] ^ 1 }
+            if i < decisionLiterals.count {
+                proof[p + i] = decisionLiterals[i] ^ 1
+            }
         }
         proof[p + depth] = 0
         pLength[0] = (p + depth + 1) as u32
@@ -25,10 +29,12 @@ pub struct MiniSat {
     spec {
         effects no_alloc, no_recursion
         requires numberVariables <= 512
-        ensures  result <= numberVariables
+        ensures result <= numberVariables
     } {
         for v in 1..numberVariables + 1 {
-            if v < assign.count && assign[v] == 0 { return v }
+            if v < assign.count && assign[v] == 0 {
+                return v
+            }
         }
         0
     }
@@ -38,7 +44,9 @@ pub struct MiniSat {
         effects no_alloc, no_recursion
         requires tLength.count >= 1
     } {
-        if v < assign.count { assign[v] = val }
+        if v < assign.count {
+            assign[v] = val
+        }
         let ti: usize = tLength[0] as usize
         if ti < trail.count {
             trail[ti] = v as u32
@@ -53,9 +61,13 @@ pub struct MiniSat {
     } {
         var n: usize = tLength[0] as usize
         for _u in 0..512 {
-            if n <= (mark as usize) { break }
+            if n <= (mark as usize) {
+                break
+            }
             n = n -% 1
-            if n < trail.count && (trail[n] as usize) < assign.count { assign[trail[n] as usize] = 0 }
+            if n < trail.count && (trail[n] as usize) < assign.count {
+                assign[trail[n] as usize] = 0
+            }
         }
         tLength[0] = mark
     }
@@ -65,31 +77,43 @@ pub struct MiniSat {
         assign: inout Span<u8>, trail: inout Span<u32>, tLength: inout Span<u32>,
         decisionLiterals: inout Span<u32>, proof: inout Span<u32>, pLength: inout Span<u32>, depth: usize
     ) -> u32 {
-        if depth > 32 { return 2 }
+        if depth > 32 {
+            return 2
+        }
         if RupChecker.unitPropagate(cnf, cnfLength: cnfLength, inout assign, inout trail, inout tLength) != 0 {
             MiniSat.recordConflictClause(decisionLiterals, depth: depth, inout proof, inout pLength)
             return 0
         }
         let pick: usize = MiniSat.pickUnassigned(assign, numberVariables: numberVariables)
-        if pick == 0 { return 1 }
+        if pick == 0 {
+            return 1
+        }
 
         let mark: u32 = tLength[0]
-        if depth < decisionLiterals.count { decisionLiterals[depth] = (pick as u32) << 1 }
+        if depth < decisionLiterals.count {
+            decisionLiterals[depth] = (pick as u32) << 1
+        }
         MiniSat.pushDecision(inout assign, inout trail, inout tLength, v: pick, val: 1)
         let r1: u32 = MiniSat.dpll(
             cnf, cnfLength: cnfLength, numberVariables: numberVariables, inout assign, inout trail, inout tLength,
             inout decisionLiterals, inout proof, inout pLength, depth: depth +% 1
         )
-        if r1 != 0 { return r1 }
+        if r1 != 0 {
+            return r1
+        }
         MiniSat.unwind(inout assign, trail, inout tLength, to: mark)
 
-        if depth < decisionLiterals.count { decisionLiterals[depth] = ((pick as u32) << 1) | 1 }
+        if depth < decisionLiterals.count {
+            decisionLiterals[depth] = ((pick as u32) << 1) | 1
+        }
         MiniSat.pushDecision(inout assign, inout trail, inout tLength, v: pick, val: 2)
         let r2: u32 = MiniSat.dpll(
             cnf, cnfLength: cnfLength, numberVariables: numberVariables, inout assign, inout trail, inout tLength,
             inout decisionLiterals, inout proof, inout pLength, depth: depth +% 1
         )
-        if r2 != 0 { return r2 }
+        if r2 != 0 {
+            return r2
+        }
         MiniSat.unwind(inout assign, trail, inout tLength, to: mark)
         MiniSat.recordConflictClause(decisionLiterals, depth: depth, inout proof, inout pLength)
         0
@@ -120,7 +144,9 @@ pub struct BvVerify {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000_000
     } {
-        if n.count == 0 { return }
+        if n.count == 0 {
+            return
+        }
         let p: usize = n[0] as usize
         if p <= cnf.count && cnf.count - p >= 3 {
             cnf[p] = a
@@ -135,7 +161,9 @@ pub struct BvVerify {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000_000
     } {
-        if n.count == 0 { return }
+        if n.count == 0 {
+            return
+        }
         let p: usize = n[0] as usize
         if p <= cnf.count && cnf.count - p >= 4 {
             cnf[p] = a
@@ -167,7 +195,9 @@ pub struct BvVerify {
     private static fun proveOneLane(
         cnf: inout Span<u32>, cn: inout Span<u32>, proof: inout Span<u32>, plen: inout Span<u32>
     ) -> bool {
-        if cnf.count < 128 || cn.count < 1 || proof.count < 128 || plen.count < 1 { return false }
+        if cnf.count < 128 || cn.count < 1 || proof.count < 128 || plen.count < 1 {
+            return false
+        }
         cn[0] = 0
         BvVerify.encXor(inout cnf, inout cn, a: 1, b: 2, dst: 3)
         BvVerify.encXor(inout cnf, inout cn, a: 3, b: 2, dst: 4)
@@ -198,7 +228,9 @@ pub struct BvVerify {
         var plen: Span<u32> = Span<u32>(stack: 2)
         for lane in 0..64 {
             let _l: usize = lane
-            if !BvVerify.proveOneLane(inout cnf, inout cn, inout proof, inout plen) { allValid = false }
+            if !BvVerify.proveOneLane(inout cnf, inout cn, inout proof, inout plen) {
+                allValid = false
+            }
         }
         allValid
     }

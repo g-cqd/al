@@ -20,12 +20,16 @@ pub struct HTTP3Exchange: Sendable {
         var qPos: usize = QPACKCodec.encodePrefixZero(inout qpack, at: 0)
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(inout qpack, at: qPos, staticIndex: 17) // :method: GET
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(inout qpack, at: qPos, staticIndex: 23) // :scheme: https
-        qPos = qPos +% QPACKCodec.encodeStaticIndexed(inout qpack, at: qPos, staticIndex: 1)  // :path: /
+        qPos = qPos +% QPACKCodec.encodeStaticIndexed(inout qpack, at: qPos, staticIndex: 1) // :path: /
         let wAuth: usize = QPACKCodec.encodeStaticNameLiteral(inout qpack, at: qPos, staticIndex: 0, value: authority, useHuffman: true)
-        if wAuth == 0 || qPos +% wAuth > 384 { return 0 }
+        if wAuth == 0 || qPos +% wAuth > 384 {
+            return 0
+        }
         qPos = qPos +% wAuth
         let hBytes: usize = HTTP3Codec.encodeFrameHeader(inout out, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
-        for i in 0..qPos { out[hBytes +% i] = qpack[i] }
+        for i in 0..qPos {
+            out[hBytes +% i] = qpack[i]
+        }
         hBytes +% qPos
     }
 
@@ -40,11 +44,15 @@ pub struct HTTP3Exchange: Sendable {
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(inout qpack, at: qPos, staticIndex: 25) // :status: 200
         qPos = qPos +% QPACKCodec.encodeStaticIndexed(inout qpack, at: qPos, staticIndex: 54) // content-type: text/plain;charset=utf-8
         let hBytes: usize = HTTP3Codec.encodeFrameHeader(inout out, at: 0, frameType: HTTP3FrameType.headers, payloadLength: qPos as u64)
-        for i in 0..qPos { out[hBytes +% i] = qpack[i] }
+        for i in 0..qPos {
+            out[hBytes +% i] = qpack[i]
+        }
         var pos: usize = hBytes +% qPos
         let dBytes: usize = HTTP3Codec.encodeFrameHeader(inout out, at: pos, frameType: HTTP3FrameType.data, payloadLength: body.count as u64)
         pos = pos +% dBytes
-        for i in 0..body.count { out[pos +% i] = body[i] }
+        for i in 0..body.count {
+            out[pos +% i] = body[i]
+        }
         pos +% body.count
     }
 
@@ -55,11 +63,17 @@ pub struct HTTP3Exchange: Sendable {
         requires length <= 1500 && length <= payload.count
     } {
         let fh: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: 0, limit: length)
-        if !fh.ok || fh.frameType != HTTP3FrameType.headers || fh.headerBytes > length { return false }
+        if !fh.ok || fh.frameType != HTTP3FrameType.headers || fh.headerBytes > length {
+            return false
+        }
         let qLen: usize = fh.payloadLength as usize
-        if qLen > 1024 || fh.headerBytes +% qLen > length { return false }
+        if qLen > 1024 || fh.headerBytes +% qLen > length {
+            return false
+        }
         var qBuf = Span<u8>(capacity: 1024)
-        for i in 0..qLen { qBuf[i] = payload[fh.headerBytes +% i] }
+        for i in 0..qLen {
+            qBuf[i] = payload[fh.headerBytes +% i]
+        }
         var meta = Span<u32>(capacity: 160)
         var arena = Span<u8>(capacity: 1024)
         let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 8192, inout meta, inout arena)
@@ -69,8 +83,14 @@ pub struct HTTP3Exchange: Sendable {
     private static fun isStatusName(_ arena: Span<u8>, at nOff: usize, length nLen: usize) -> bool
     spec { effects no_alloc, no_recursion } {
         let target: Span<u8> = ":status"
-        if nLen != 7 || nOff > arena.count || 7 > arena.count -% nOff { return false }
-        for i in 0..7 { if arena[nOff +% i] != target[i] { return false } }
+        if nLen != 7 || nOff > arena.count || 7 > arena.count -% nOff {
+            return false
+        }
+        for i in 0..7 {
+            if arena[nOff +% i] != target[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -95,12 +115,18 @@ pub struct HTTP3Exchange: Sendable {
         requires length <= 1500 && length <= payload.count
     } {
         let h1: HTTP3FrameHeader = HTTP3Codec.decodeFrameHeader(payload, at: 0, limit: length)
-        if !h1.ok || h1.frameType != HTTP3FrameType.headers || h1.payloadLength > 512 || h1.headerBytes > length { return false }
+        if !h1.ok || h1.frameType != HTTP3FrameType.headers || h1.payloadLength > 512 || h1.headerBytes > length {
+            return false
+        }
         let qLen: usize = h1.payloadLength as usize
         let dataOff: usize = h1.headerBytes +% qLen
-        if dataOff > length { return false }
+        if dataOff > length {
+            return false
+        }
         var qBuf = Span<u8>(capacity: 512)
-        for i in 0..qLen { qBuf[i] = payload[h1.headerBytes +% i] }
+        for i in 0..qLen {
+            qBuf[i] = payload[h1.headerBytes +% i]
+        }
         var meta = Span<u32>(capacity: 80)
         var arena = Span<u8>(capacity: 512)
         let dec: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBuf, length: qLen, maxHeaderListSize: 4096, inout meta, inout arena)
@@ -151,7 +177,9 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     let srvOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, rxPkt, packetLen: got1 as usize, inout decPay)
     let srvSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: srvOpen.payloadLength)
     var h3ReqIn = Span<u8>(capacity: 512)
-    for i in 0..srvSf.dataLength { h3ReqIn[i] = decPay[srvSf.dataStart +% i] }
+    for i in 0..srvSf.dataLength {
+        h3ReqIn[i] = decPay[srvSf.dataStart +% i]
+    }
     let reqValid: bool = srvOpen.ok && srvSf.ok && srvSf.streamId == 0 && HTTP3Exchange.validateRequestPayload(h3ReqIn, length: srvSf.dataLength)
 
     let body: Span<u8> = "hello-h3-quic-al!"
@@ -168,7 +196,9 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     let cliOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(sKey, sIv, sHp, dcidLen: 8, rxPkt, packetLen: got2 as usize, inout decPay)
     let cliSf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPay, at: 0, limit: cliOpen.payloadLength)
     var h3RespIn = Span<u8>(capacity: 512)
-    for i in 0..cliSf.dataLength { h3RespIn[i] = decPay[cliSf.dataStart +% i] }
+    for i in 0..cliSf.dataLength {
+        h3RespIn[i] = decPay[cliSf.dataStart +% i]
+    }
     let respValid: bool = cliOpen.ok && cliSf.ok && HTTP3Exchange.verify200Response(h3RespIn, length: cliSf.dataLength, expectedBodyLength: body.count)
 
     sent1 > 0 && got1 > 0 && reqValid && sent2 > 0 && got2 > 0 && respValid

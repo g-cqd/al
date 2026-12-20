@@ -1,8 +1,8 @@
 /// Semantic umbrella module for `al.std.testing` — exposes `Expect`, `Confirmation`, `TestClock`, `EventProbe`, `AsyncLatch`, `TaskSpy`, `PropertyTest`, and `SimulationWorld`.
 safe mod al.std.testing
 
-use al.std.testing.expect
 use al.std.testing.clock
+use al.std.testing.expect
 use al.std.testing.probe
 use al.std.testing.property
 use al.std.testing.registry

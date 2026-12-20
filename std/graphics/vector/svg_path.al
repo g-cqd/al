@@ -99,8 +99,12 @@ struct SVGArcConverter {
         let vy: f32 = (0.0 - y1p - cyp) / ry
         let theta1: f32 = FloatMath.atan2(uy, ux)
         var dTheta: f32 = FloatMath.atan2(ux * vy - uy * vx, ux * vx + uy * vy)
-        if !sweep && dTheta > 0.0 { dTheta = dTheta - 6.2831853 }
-        if sweep && dTheta < 0.0 { dTheta = dTheta + 6.2831853 }
+        if !sweep && dTheta > 0.0 {
+            dTheta = dTheta - 6.2831853
+        }
+        if sweep && dTheta < 0.0 {
+            dTheta = dTheta + 6.2831853
+        }
         SVGArcConverter.emitSegments(
             out, xf, cx: cx, cy: cy, rx: rx, ry: ry, cp: cp, sp: sp, theta1: theta1, dTheta: dTheta
         )
@@ -110,18 +114,26 @@ struct SVGArcConverter {
 /// Complete W3C SVG 1.1 path data (`M/L/H/V/C/S/Q/T/A/Z`) compiler into `VectorOutline`.
 pub struct SVGPathParser: Sendable {
     private static fun finishContour(_ out: VectorOutline, _ st: PathCursor, closed: bool) {
-        if !st.hasOpen { return }
+        if !st.hasOpen {
+            return
+        }
         let cnt: u32 = out.pointCount() -% st.contourStart
-        if cnt >= 2 { let _c: u32 = out.pushContour(firstPoint: st.contourStart, pointCount: cnt, isClosed: closed) }
+        if cnt >= 2 {
+            let _c: u32 = out.pushContour(firstPoint: st.contourStart, pointCount: cnt, isClosed: closed)
+        }
     }
 
-    private static fun reflect(_ cur: f32, _ ctrl: f32, valid: bool) -> f32 { valid ? (2.0 * cur - ctrl) : cur }
+    private static fun reflect(_ cur: f32, _ ctrl: f32, valid: bool) -> f32 {
+        valid ? (2.0 * cur - ctrl) : cur
+    }
 
     private static fun readCoord(_ ptr: u64, pos: inout u64, end: u64, base: f32, rel: bool, allOK: inout bool) -> f32
     spec { effects unsafe } {
         var o: bool = false
         let v: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout o)
-        if !o { allOK = false }
+        if !o {
+            allOK = false
+        }
         v + (rel ? base : 0.0)
     }
 
@@ -142,7 +154,9 @@ pub struct SVGPathParser: Sendable {
         let c2y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
         let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
-        if !ok { return st }
+        if !ok {
+            return st
+        }
         SVGArcConverter.pushPt(out, xf, x: c1x, y: c1y, tag: VectorPointTag.cubicControl)
         SVGArcConverter.pushPt(out, xf, x: c2x, y: c2y, tag: VectorPointTag.cubicControl)
         SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
@@ -167,7 +181,9 @@ pub struct SVGPathParser: Sendable {
         : SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
         let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
-        if !ok { return st }
+        if !ok {
+            return st
+        }
         SVGArcConverter.pushPt(out, xf, x: qx, y: qy, tag: VectorPointTag.quadControl)
         SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
         PathCursor(
@@ -192,7 +208,9 @@ pub struct SVGPathParser: Sendable {
         let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
         let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
         ok = ok && f1 && f2
-        if !ok { return st }
+        if !ok {
+            return st
+        }
         SVGArcConverter.appendArc(
             out, xf, x1: st.curX, y1: st.curY, rxIn: rx, ryIn: ry, xRotDeg: rot, largeArc: la, sweep: sw, x2: x, y2: y
         )
@@ -215,7 +233,9 @@ pub struct SVGPathParser: Sendable {
             let ny: f32 = upper == 86
             ? SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
             : st.curY
-            if !ok { return st }
+            if !ok {
+                return st
+            }
             SVGArcConverter.pushPt(out, xf, x: nx, y: ny, tag: VectorPointTag.onCurve)
             return PathCursor(
                 startX: st.startX, startY: st.startY, curX: nx, curY: ny, ctrlX: nx, ctrlY: ny,
@@ -224,7 +244,9 @@ pub struct SVGPathParser: Sendable {
         }
         let x: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curX, rel: rel, inout ok)
         let y: f32 = SVGPathParser.readCoord(ptr, inout pos, end: end, base: st.curY, rel: rel, inout ok)
-        if !ok { return st }
+        if !ok {
+            return st
+        }
         if upper == 77 {
             SVGPathParser.finishContour(out, st, closed: false)
             let cStart: u32 = out.pointCount()
@@ -275,7 +297,9 @@ pub struct SVGPathParser: Sendable {
         )
         for pos < end limit 8192 {
             SVGScanner.skipSep(ptr, inout pos, end: end)
-            if pos >= end { break }
+            if pos >= end {
+                break
+            }
             let ch: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
             if (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) {
                 cmd = ch
@@ -294,9 +318,15 @@ pub struct SVGPathParser: Sendable {
             }
             var ok: bool = false
             st = SVGPathParser.dispatchCmd(ptr, inout pos, end: end, cmd: cmd, out, xf, st: st, inout ok)
-            if !ok { break }
-            if cmd == 77 { cmd = 76 }
-            if cmd == 109 { cmd = 108 }
+            if !ok {
+                break
+            }
+            if cmd == 77 {
+                cmd = 76
+            }
+            if cmd == 109 {
+                cmd = 108
+            }
         }
         SVGPathParser.finishContour(out, st, closed: false)
         out.contourCount() -% initialContours

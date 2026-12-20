@@ -9,8 +9,8 @@
 /// - `5`: illegal flow at `opRet` (return value qualifiers exceed declared `retQual`)
 proven mod bootstrap.semir.check_ifc
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.types
 
 /// Linear-time IFC & Blade constant-time verifier over packed 16-byte `SemInst` arrays (`proven`).
 pub struct SemIfcCheck {
@@ -44,11 +44,13 @@ pub struct SemIfcCheck {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000
-        ensures  result <= 15
+        ensures result <= 15
     } {
         let idx: usize = id as usize
         let cap: usize = words.count >> 1
-        if idx >= instCount || idx >= cap { return 0 }
+        if idx >= instCount || idx >= cap {
+            return 0
+        }
         SemInstBuf.unpackQualifiers(words[idx << 1])
     }
 
@@ -62,7 +64,7 @@ pub struct SemIfcCheck {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000
-        ensures  result <= 2
+        ensures result <= 2
     } {
         if op == SemOp.opCondBr() {
             let condQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg0)
@@ -92,7 +94,7 @@ pub struct SemIfcCheck {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000
         requires instQual <= 15 && retQual <= 15
-        ensures  result <= 5
+        ensures result <= 5
     } {
         if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
             let valQ: u8 = SemIfcCheck.valueQual(words, instCount: instCount, id: arg1)
@@ -121,7 +123,7 @@ pub struct SemIfcCheck {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000
         requires i < instCount && i < (words.count >> 1) && retQual <= 15
-        ensures  result <= 5
+        ensures result <= 5
     } {
         let base: usize = i << 1
         let w0: u64 = words[base]
@@ -132,7 +134,9 @@ pub struct SemIfcCheck {
         let arg1: u32 = SemInstBuf.unpackArg1(w1)
 
         let ctErr: u32 = SemIfcCheck.checkBranchOrIndex(words, instCount: instCount, op: op, arg0: arg0, arg1: arg1)
-        if ctErr != 0 { return ctErr }
+        if ctErr != 0 {
+            return ctErr
+        }
         SemIfcCheck.checkValueSinkFlow(
             words, instCount: instCount, op: op, instQual: instQual, retQual: retQual, arg0: arg0, arg1: arg1
         )
@@ -150,7 +154,7 @@ pub struct SemIfcCheck {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 1_000_000
         requires retQual <= 15 && diagOut.count >= 2
-        ensures  result <= 5
+        ensures result <= 5
     } {
         diagOut[0] = 0
         diagOut[1] = 0

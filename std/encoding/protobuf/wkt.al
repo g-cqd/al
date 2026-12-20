@@ -4,8 +4,8 @@
 proven mod al.std.encoding.protobuf.wkt
 
 use al.std.core.bytes
-use al.std.time.date
 use al.std.encoding.json.builder
+use al.std.time.date
 
 /// Parsed `google.protobuf.Timestamp` or `google.protobuf.Duration`.
 pub struct ProtoTime: Sendable {
@@ -39,7 +39,9 @@ pub struct ProtoWKT: Sendable {
         var v: i64 = 0
         for i in 0..count invariant v >= 0 && v <= 999_999_999 {
             let b: u8 = buf[start + i]
-            if b < 48 || b > 57 || v > 99_999_999 { return -1 }
+            if b < 48 || b > 57 || v > 99_999_999 {
+                return -1
+            }
             v = v * 10 + ((b - 48) as i64)
         }
         v
@@ -53,7 +55,9 @@ pub struct ProtoWKT: Sendable {
     } {
         var scaled: i64 = v
         for _ in digits..9 invariant scaled >= 0 && scaled <= 999_999_999 {
-            if scaled <= 99_999_999 { scaled = scaled * 10 }
+            if scaled <= 99_999_999 {
+                scaled = scaled * 10
+            }
         }
         scaled
     }
@@ -68,7 +72,9 @@ pub struct ProtoWKT: Sendable {
         var digits: i64 = 0
         for p < limit invariant p >= start && p <= limit && v >= 0 && v <= 999_999_999 && digits >= 0 && digits <= 10 limit limit - p + 1 {
             let b: u8 = buf[p]
-            if b < 48 || b > 57 { break }
+            if b < 48 || b > 57 {
+                break
+            }
             if digits >= 9 || v > 99_999_999 {
                 out[0] = -1
                 return p
@@ -93,7 +99,9 @@ pub struct ProtoWKT: Sendable {
         }
         var res = Span<i64>(capacity: 2)
         let p: usize = ProtoWKT.parseFractionDigits(buf, at: start + 1, end: limit, inout res)
-        if res[0] < 0 || res[0] > 999_999_999 || res[1] <= 0 || res[1] > 9 { return -1 }
+        if res[0] < 0 || res[0] > 999_999_999 || res[1] <= 0 || res[1] > 9 {
+            return -1
+        }
         nextOut[0] = p
         ProtoWKT.scaleNanos(res[0], digits: res[1] as usize)
     }
@@ -103,10 +111,14 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires start <= 1_000_000_000 && start + 6 <= buf.count && buf.count <= 1_000_000_000
     } {
-        if buf[start + 3] != 58 { return 999_999 }
+        if buf[start + 3] != 58 {
+            return 999_999
+        }
         let hh: i64 = ProtoWKT.parseFixedDigits(buf, at: start + 1, count: 2)
         let mm: i64 = ProtoWKT.parseFixedDigits(buf, at: start + 4, count: 2)
-        if hh < 0 || hh > 23 || mm < 0 || mm > 59 { return 999_999 }
+        if hh < 0 || hh > 23 || mm < 0 || mm > 59 {
+            return 999_999
+        }
         let total: i64 = (hh * 60 + mm) * 60
         negative ? (0 - total) : total
     }
@@ -116,9 +128,13 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
-        if start >= limit { return 999_999 }
+        if start >= limit {
+            return 999_999
+        }
         let c: u8 = buf[start]
-        if c == 90 || c == 122 { return start + 1 == limit ? 0 : 999_999 }
+        if c == 90 || c == 122 {
+            return start + 1 == limit ? 0 : 999_999
+        }
         if (c == 43 || c == 45) && start + 6 == limit {
             return ProtoWKT.parseSignedOffset(buf, at: start, negative: c == 45)
         }
@@ -141,7 +157,9 @@ pub struct ProtoWKT: Sendable {
         let hour: i64 = ProtoWKT.parseFixedDigits(buf, at: 11, count: 2)
         let minute: i64 = ProtoWKT.parseFixedDigits(buf, at: 14, count: 2)
         let second: i64 = ProtoWKT.parseFixedDigits(buf, at: 17, count: 2)
-        if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 { return false }
+        if hour < 0 || hour > 23 || minute < 0 || minute > 59 || second < 0 || second > 59 {
+            return false
+        }
         out[3] = hour
         out[4] = minute
         out[5] = second
@@ -153,12 +171,18 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires buf.count >= 19 && buf.count <= 1_000_000_000 && out.count >= 6
     } {
-        if !ProtoWKT.hasTimestampSeparators(buf) { return false }
+        if !ProtoWKT.hasTimestampSeparators(buf) {
+            return false
+        }
         let year: i64 = ProtoWKT.parseFixedDigits(buf, at: 0, count: 4)
         let month: i64 = ProtoWKT.parseFixedDigits(buf, at: 5, count: 2)
         let day: i64 = ProtoWKT.parseFixedDigits(buf, at: 8, count: 2)
-        if year < 1 || year > 9999 || month < 1 || month > 12 { return false }
-        if day < 1 || day > (CalendarDate.daysInMonth(year, month as u32) as i64) { return false }
+        if year < 1 || year > 9999 || month < 1 || month > 12 {
+            return false
+        }
+        if day < 1 || day > (CalendarDate.daysInMonth(year, month as u32) as i64) {
+            return false
+        }
         out[0] = year
         out[1] = month
         out[2] = day
@@ -192,9 +216,13 @@ pub struct ProtoWKT: Sendable {
     } {
         var nextPos = Span<usize>(capacity: 1)
         let nanos: i64 = ProtoWKT.parseFraction(buf, at: 19, end: n, inout nextPos)
-        if nanos < 0 || nanos > 999_999_999 || nextPos[0] >= n { return ProtoWKT.failTime() }
+        if nanos < 0 || nanos > 999_999_999 || nextPos[0] >= n {
+            return ProtoWKT.failTime()
+        }
         let tzOffset: i64 = ProtoWKT.parseTimezone(buf, at: nextPos[0], end: n)
-        if tzOffset < -86_400 || tzOffset > 86_400 { return ProtoWKT.failTime() }
+        if tzOffset < -86_400 || tzOffset > 86_400 {
+            return ProtoWKT.failTime()
+        }
         ProtoWKT.assembleTimestamp(parts, nanos: nanos as i32, tzOffset: tzOffset)
     }
 
@@ -206,9 +234,13 @@ pub struct ProtoWKT: Sendable {
         requires parts[3] >= 0 && parts[3] <= 23 && parts[4] >= 0 && parts[4] <= 59 && parts[5] >= 0 && parts[5] <= 59
     } {
         let days: i64 = CalendarDate(year: parts[0], month: parts[1] as u32, day: parts[2] as u32).toDays()
-        if days < -1_000_000 || days > 4_000_000 { return ProtoWKT.failTime() }
+        if days < -1_000_000 || days > 4_000_000 {
+            return ProtoWKT.failTime()
+        }
         let sec: i64 = days * 86_400 + (parts[3] * 3600 + parts[4] * 60 + parts[5]) - tzOffset
-        if sec < ProtoWKT.minTimestampSeconds || sec > ProtoWKT.maxTimestampSeconds { return ProtoWKT.failTime() }
+        if sec < ProtoWKT.minTimestampSeconds || sec > ProtoWKT.maxTimestampSeconds {
+            return ProtoWKT.failTime()
+        }
         ProtoTime(ok: true, seconds: sec, nanos: nanos)
     }
 
@@ -218,10 +250,16 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires n <= buf.count && buf.count <= 1_000_000_000
     } {
-        if n < 20 { return ProtoWKT.failTime() }
+        if n < 20 {
+            return ProtoWKT.failTime()
+        }
         var parts = Span<i64>(capacity: 6)
-        if !ProtoWKT.parseDateParts(buf, inout parts) { return ProtoWKT.failTime() }
-        if !ProtoWKT.isValidCivil(parts) || !ProtoWKT.isValidClock(parts) { return ProtoWKT.failTime() }
+        if !ProtoWKT.parseDateParts(buf, inout parts) {
+            return ProtoWKT.failTime()
+        }
+        if !ProtoWKT.isValidCivil(parts) || !ProtoWKT.isValidClock(parts) {
+            return ProtoWKT.failTime()
+        }
         ProtoWKT.parseTimestampValid(buf, length: n, parts)
     }
 
@@ -233,7 +271,9 @@ pub struct ProtoWKT: Sendable {
         var p: usize = start
         var whole: i64 = 0
         for p < limit && buf[p] >= 48 && buf[p] <= 57 invariant p >= start && p <= limit && whole >= 0 && whole <= 1_000_000_000_000 limit limit - p + 1 {
-            if p - start >= 12 || whole > 99_999_999_999 { return -1 }
+            if p - start >= 12 || whole > 99_999_999_999 {
+                return -1
+            }
             whole = whole * 10 + ((buf[p] - 48) as i64)
             p = p + 1
         }
@@ -247,14 +287,20 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires n <= buf.count && buf.count <= 1_000_000_000
     } {
-        if n < 2 || buf[n - 1] != 115 { return ProtoWKT.failTime() }
+        if n < 2 || buf[n - 1] != 115 {
+            return ProtoWKT.failTime()
+        }
         let end: usize = n - 1
         let neg: bool = buf[0] == 45
         var nextPos = Span<usize>(capacity: 1)
         let whole: i64 = ProtoWKT.parseWholeSeconds(buf, from: neg ? 1 : 0, end: end, inout nextPos)
-        if whole < 0 || whole > ProtoWKT.maxDurationSeconds || nextPos[0] > end { return ProtoWKT.failTime() }
+        if whole < 0 || whole > ProtoWKT.maxDurationSeconds || nextPos[0] > end {
+            return ProtoWKT.failTime()
+        }
         let nanos: i64 = ProtoWKT.parseFraction(buf, at: nextPos[0], end: end, inout nextPos)
-        if nanos < 0 || nanos > 999_999_999 || nextPos[0] != end { return ProtoWKT.failTime() }
+        if nanos < 0 || nanos > 999_999_999 || nextPos[0] != end {
+            return ProtoWKT.failTime()
+        }
         ProtoTime(ok: true, seconds: neg ? (0 - whole) : whole, nanos: (neg ? (0 - nanos) : nanos) as i32)
     }
 
@@ -265,7 +311,9 @@ pub struct ProtoWKT: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count || digits > out.count - cursor { return out.count + 1 }
+        if cursor > out.count || digits > out.count - cursor {
+            return out.count + 1
+        }
         var v: i64 = value
         for k in 0..digits invariant v >= 0 {
             let d: i64 = v % 10
@@ -281,11 +329,19 @@ pub struct ProtoWKT: Sendable {
         requires nanos >= 0 && nanos < 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if nanos == 0 { return cursor }
+        if nanos == 0 {
+            return cursor
+        }
         let o: usize = JSONBuilder.byte(inout out, at: cursor, 46)
-        if o > out.count { return out.count + 1 }
-        if nanos % 1_000_000 == 0 { return ProtoWKT.putPadded(inout out, at: o, value: (nanos / 1_000_000) as i64, digits: 3) }
-        if nanos % 1_000 == 0 { return ProtoWKT.putPadded(inout out, at: o, value: (nanos / 1_000) as i64, digits: 6) }
+        if o > out.count {
+            return out.count + 1
+        }
+        if nanos % 1_000_000 == 0 {
+            return ProtoWKT.putPadded(inout out, at: o, value: (nanos / 1_000_000) as i64, digits: 3)
+        }
+        if nanos % 1_000 == 0 {
+            return ProtoWKT.putPadded(inout out, at: o, value: (nanos / 1_000) as i64, digits: 6)
+        }
         ProtoWKT.putPadded(inout out, at: o, value: nanos as i64, digits: 9)
     }
 
@@ -322,11 +378,17 @@ pub struct ProtoWKT: Sendable {
         ymd[0] = dt.year
         ymd[1] = dt.month as i64
         ymd[2] = dt.day as i64
-        if !ProtoWKT.isValidCivil(ymd) { return out.count + 1 }
+        if !ProtoWKT.isValidCivil(ymd) {
+            return out.count + 1
+        }
         var o: usize = ProtoWKT.formatDateClock(inout out, ymd, rem: rem)
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         o = ProtoWKT.formatNanos(inout out, at: o, nanos: nanos)
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         JSONBuilder.byte(inout out, at: o, 90)
     }
 
@@ -338,11 +400,17 @@ pub struct ProtoWKT: Sendable {
         requires out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if seconds < ProtoWKT.minTimestampSeconds || seconds > ProtoWKT.maxTimestampSeconds { return out.count + 1 }
-        if nanos < 0 || nanos >= 1_000_000_000 { return out.count + 1 }
+        if seconds < ProtoWKT.minTimestampSeconds || seconds > ProtoWKT.maxTimestampSeconds {
+            return out.count + 1
+        }
+        if nanos < 0 || nanos >= 1_000_000_000 {
+            return out.count + 1
+        }
         let days: i64 = seconds >= 0 ? (seconds / 86_400) : ((seconds - 86_399) / 86_400)
         let rem: i64 = seconds - days * 86_400
-        if days < -719_468 || days > 3_000_000 || rem < 0 || rem >= 86_400 { return out.count + 1 }
+        if days < -719_468 || days > 3_000_000 || rem < 0 || rem >= 86_400 {
+            return out.count + 1
+        }
         ProtoWKT.formatCheckedTimestamp(days: days, rem: rem, nanos: nanos, inout out)
     }
 }

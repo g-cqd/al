@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Verified constant-time RFC 8439 Poly1305 MAC & ChaCha20-Poly1305 AEAD (`Poly1305`, `ChaCha20Poly1305`).
 ///
 /// SOTA Radix-2^44 (3-limb `44 + 44 + 42 = 130` bit, Moon `poly1305-donna-64` / Bernstein) constant-time
@@ -182,8 +183,12 @@ pub struct Poly1305: Sendable {
         if tailOff < count {
             var blk = Span<u8>(capacity: 16)
             let rem: usize = count - tailOff
-            for i in 0..16 { blk[i] = 0 }
-            for i in 0..rem { blk[i] = msg[tailOff + i] }
+            for i in 0..16 {
+                blk[i] = 0
+            }
+            for i in 0..rem {
+                blk[i] = msg[tailOff + i]
+            }
             blk[rem] = 1
             let tv: Simd2<u64> = Simd2<u64>.load(blk, at: 0)
             Poly1305.processWords(inout h, r, tv.lane(0), tv.lane(1), hibit: 0)
@@ -206,8 +211,12 @@ pub struct Poly1305: Sendable {
         if tailOff < length {
             var blk = Span<u8>(capacity: 16)
             let rem: usize = length - tailOff
-            for i in 0..16 { blk[i] = 0 }
-            for i in 0..rem { blk[i] = data[tailOff + i] }
+            for i in 0..16 {
+                blk[i] = 0
+            }
+            for i in 0..rem {
+                blk[i] = data[tailOff + i]
+            }
             let tv: Simd2<u64> = Simd2<u64>.load(blk, at: 0)
             Poly1305.processWords(inout h, r, tv.lane(0), tv.lane(1), hibit: (1 as u64) << 40)
             ConstantTime.wipe(inout blk)
@@ -289,7 +298,9 @@ pub struct ChaCha20Poly1305: Sendable {
             otk, aad: aad, associatedDataLength: aadN, ct: ct, ciphertextLength: constantTimeN, inout expected
         )
         var t16 = Span<u8>(capacity: 16)
-        for i in 0..16 { t16[i] = tag[i] }
+        for i in 0..16 {
+            t16[i] = tag[i]
+        }
         let ok: bool = ConstantTime.equalBytes(expected, t16)
         ChaCha20.xorStreamSimd(key, counter: 1, nonce: nonce, input: ct, len: constantTimeN, inout pt)
         for i in 0..constantTimeN {
@@ -322,7 +333,9 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
 
     test "ChaCha20-Poly1305 AEAD matches RFC 8439 §2.8.2 & rejects tampered ciphertext" {
         var key = Span<u8>(capacity: 32)
-        for i in 0..32 { key[i] = (0x80 + i) as u8 }
+        for i in 0..32 {
+            key[i] = (0x80 + i) as u8
+        }
         let nonce: Span<u8> = [0x07, 0x00, 0x00, 0x00, 0x40, 0x41, 0x42, 0x43, 0x44, 0x45, 0x46, 0x47]
         let aad: Span<u8> = [0x50, 0x51, 0x52, 0x53, 0xc0, 0xc1, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7]
         // style:ignore:next -- RFC 8439 §2.8.2 official 114-byte test plaintext

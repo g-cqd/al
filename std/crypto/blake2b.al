@@ -97,7 +97,9 @@ pub struct Blake2b: CryptographicDigest, Sendable {
     }
 
     private static fun loadBlock(_ data: Span<u8>, offset: usize, count: usize, m: inout Span<u64>) {
-        for w in 0..16 { m[w] = 0 }
+        for w in 0..16 {
+            m[w] = 0
+        }
         for i in 0..count {
             let word: usize = i >> 3
             let shift: u64 = ((i & 7) as u64) * 8
@@ -112,7 +114,9 @@ pub struct Blake2b: CryptographicDigest, Sendable {
     } {
         let ditToken: u64 = ConstantTime.beginTimingSafe()
         var state = Span<u64>(capacity: 8)
-        for i in 0..8 { state[i] = Blake2b.iv(i) }
+        for i in 0..8 {
+            state[i] = Blake2b.iv(i)
+        }
         state[0] = state[0] ^ (0x01010000 | (digestLength as u64))
 
         var m = Span<u64>(capacity: 16)
@@ -158,9 +162,13 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
         // RFC 7693 BLAKE2b-512("abc") = ba80a53f981c4d0d...d4009923
         var st = Span<u64>(capacity: 8)
         var blk = Span<u64>(capacity: 16)
-        for i in 0..8 { st[i] = Blake2b.iv(i) }
+        for i in 0..8 {
+            st[i] = Blake2b.iv(i)
+        }
         st[0] = st[0] ^ 0x01010040
-        for i in 0..16 { blk[i] = 0 }
+        for i in 0..16 {
+            blk[i] = 0
+        }
         Blake2b.compress(inout st, blk, countLow: 0, countHigh: 0, isLast: true)
         let directByte0: u8 = (st[0] & 0xFF) as u8
 

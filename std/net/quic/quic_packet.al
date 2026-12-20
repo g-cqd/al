@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// RFC 9000 / RFC 9001 QUIC v1 Packet Protection, Header Protection (AES-128-ECB),
 /// Initial Key Derivation (`RFC 9001 §5.2`) & Core Frame Codecs (`STREAM`, `CRYPTO`, `ACK`, `proven`).
 proven mod al.std.net.quic.quic_packet
@@ -113,7 +114,9 @@ pub struct QUICPacket: Sendable {
         var full = Span<u8>(capacity: 16)
         AES128GCM.expandKey(hpKey16, inout rk)
         AES128GCM.encryptBlock(rk, sample16, inout full)
-        for i in 0..5 { mask5[i] = full[i] }
+        for i in 0..5 {
+            mask5[i] = full[i]
+        }
         ConstantTime.wipe(inout rk)
         ConstantTime.wipe(inout full)
     }
@@ -131,11 +134,15 @@ pub struct QUICPacket: Sendable {
         requires dcidLen <= 20 && dcidLen <= dcid.count && payloadLen >= 4 && payloadLen <= 1400 && payloadLen <= payload.count
         requires outPacket.count >= 1 + dcidLen + 4 + payloadLen + 16
     } {
-        if QUICWire.needsKeyUpdate(packetsEncrypted: packetNumber, isAESGCM: true) { return 0 }
+        if QUICWire.needsKeyUpdate(packetsEncrypted: packetNumber, isAESGCM: true) {
+            return 0
+        }
         // First byte: Short Header (0), Fixed Bit (1), Spin (0), Reserved (00), Key Phase (0), PN Len = 4 bytes (11) -> 0x43
         let hdrLen: usize = 1 +% dcidLen +% 4
         outPacket[0] = 0x43
-        for i in 0..dcidLen { outPacket[1 +% i] = dcid[i] }
+        for i in 0..dcidLen {
+            outPacket[1 +% i] = dcid[i]
+        }
         let pnOff: usize = 1 +% dcidLen
         outPacket[pnOff] = ((packetNumber >> 24) & 0xFF) as u8
         outPacket[pnOff + 1] = ((packetNumber >> 16) & 0xFF) as u8
@@ -146,19 +153,29 @@ pub struct QUICPacket: Sendable {
         var nonce = Span<u8>(capacity: 12)
         var ct = Span<u8>(capacity: 1400)
         var tag = Span<u8>(capacity: 16)
-        for i in 0..hdrLen { aad[i] = outPacket[i] }
+        for i in 0..hdrLen {
+            aad[i] = outPacket[i]
+        }
         TLS13Schedule.buildRecordNonce(iv12, seq: packetNumber, inout nonce)
         AES128GCM.seal(key16, nonce, aad, aadLen: hdrLen, payload, ptLen: payloadLen, inout ct, inout tag)
-        for i in 0..payloadLen { outPacket[hdrLen +% i] = ct[i] }
-        for i in 0..16 { outPacket[hdrLen +% payloadLen +% i] = tag[i] }
+        for i in 0..payloadLen {
+            outPacket[hdrLen +% i] = ct[i]
+        }
+        for i in 0..16 {
+            outPacket[hdrLen +% payloadLen +% i] = tag[i]
+        }
 
         // Apply RFC 9001 §5.4.1 Header Protection using 16-byte sample at `pnOff + 4` (= `hdrLen`)
         var sample = Span<u8>(capacity: 16)
         var mask = Span<u8>(capacity: 5)
-        for i in 0..16 { sample[i] = outPacket[hdrLen +% i] }
+        for i in 0..16 {
+            sample[i] = outPacket[hdrLen +% i]
+        }
         QUICPacket.headerProtectionMask(hpKey16, sample, inout mask)
         outPacket[0] = outPacket[0] ^ (mask[0] & 0x1F)
-        for i in 0..4 { outPacket[pnOff +% i] = outPacket[pnOff +% i] ^ mask[1 +% i] }
+        for i in 0..4 {
+            outPacket[pnOff +% i] = outPacket[pnOff +% i] ^ mask[1 +% i]
+        }
         ConstantTime.wipe(inout nonce)
         hdrLen +% payloadLen +% 16
     }
@@ -182,20 +199,28 @@ pub struct QUICPacket: Sendable {
         let sampleOff: usize = pnOff +% 4
         var sample = Span<u8>(capacity: 16)
         var mask = Span<u8>(capacity: 5)
-        for i in 0..16 { sample[i] = packet[sampleOff +% i] }
+        for i in 0..16 {
+            sample[i] = packet[sampleOff +% i]
+        }
         QUICPacket.headerProtectionMask(hpKey16, sample, inout mask)
 
         let clearFirst: u8 = packet[0] ^ (mask[0] & 0x1F)
         let pnLen: usize = ((clearFirst & 0x03) as usize) +% 1
         // RFC 9000 §17.3.1: Short Header reserved bits (0x18) MUST be zero AND Key Phase bit (0x04) MUST be 0 for Phase-0 keys!
-        if (clearFirst & 0x1C) != 0 { return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0) }
+        if (clearFirst & 0x1C) != 0 {
+            return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+        }
         let hdrLen: usize = pnOff +% pnLen
-        if packetLen < hdrLen +% 16 { return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0) }
+        if packetLen < hdrLen +% 16 {
+            return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+        }
 
         var aad = Span<u8>(capacity: 25)
         var pn: u64 = 0
         aad[0] = clearFirst
-        for i in 0..dcidLen { aad[1 +% i] = packet[1 +% i] }
+        for i in 0..dcidLen {
+            aad[1 +% i] = packet[1 +% i]
+        }
         for i in 0..pnLen {
             let b: u8 = packet[pnOff +% i] ^ mask[1 +% i]
             aad[pnOff +% i] = b
@@ -206,13 +231,17 @@ pub struct QUICPacket: Sendable {
         var ct = Span<u8>(capacity: 1500)
         var tag = Span<u8>(capacity: 16)
         var nonce = Span<u8>(capacity: 12)
-        for i in 0..ctLen { ct[i] = packet[hdrLen +% i] }
-        for i in 0..16 { tag[i] = packet[hdrLen +% ctLen +% i] }
+        for i in 0..ctLen {
+            ct[i] = packet[hdrLen +% i]
+        }
+        for i in 0..16 {
+            tag[i] = packet[hdrLen +% ctLen +% i]
+        }
         TLS13Schedule.buildRecordNonce(iv12, seq: pn, inout nonce)
         let ok: bool = AES128GCM.open(key16, nonce, aad, aadLen: hdrLen, ct, ctLen: ctLen, tag, inout payloadOut)
         ConstantTime.wipe(inout nonce)
         ok ? QUICPacketOpenResult(ok: true, packetNumber: pn, payloadLength: ctLen)
-            : QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+        : QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
     }
 
     /// Encodes one RFC 9000 §19.8 `STREAM` frame (`OFF=1, LEN=1, FIN=fin`) into `out[offset..)`.
@@ -230,7 +259,9 @@ pub struct QUICPacket: Sendable {
         p = p +% QUICWire.encodeVariableInteger(inout out, at: p, streamId)
         p = p +% QUICWire.encodeVariableInteger(inout out, at: p, streamOffset)
         p = p +% QUICWire.encodeVariableInteger(inout out, at: p, dataLen as u64)
-        for i in 0..dataLen { out[p +% i] = data[i] }
+        for i in 0..dataLen {
+            out[p +% i] = data[i]
+        }
         (p +% dataLen) -% offset
     }
 
@@ -240,17 +271,25 @@ pub struct QUICPacket: Sendable {
         effects no_alloc, no_recursion
         requires offset <= limit && limit <= buf.count && limit <= 1_000_000
     } {
-        if offset >= limit { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
+        if offset >= limit {
+            return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
+        }
         let fType: u8 = buf[offset]
-        if (fType & 0xF8) != 0x08 { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
+        if (fType & 0xF8) != 0x08 {
+            return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
+        }
         var p: usize = offset +% 1
         let sid: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
-        if !sid.ok || sid.consumed > limit -% p { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
+        if !sid.ok || sid.consumed > limit -% p {
+            return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
+        }
         p = p +% sid.consumed
         var sOff: u64 = 0
         if (fType & 0x04) != 0 {
             let offR: QUICVariableIntegerResult = QUICWire.decodeVariableInteger(buf, at: p, limit: limit)
-            if !offR.ok || offR.consumed > limit -% p { return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0) }
+            if !offR.ok || offR.consumed > limit -% p {
+                return QUICStreamFrameResult(ok: false, streamId: 0, offset: 0, dataStart: 0, dataLength: 0, fin: false, consumed: 0)
+            }
             sOff = offR.value
             p = p +% offR.consumed
         }

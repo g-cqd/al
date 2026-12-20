@@ -5,8 +5,8 @@
 /// `SemInstBuf` (`bootstrap.semir.inst`), preserving exact 4-bit safety qualifier propagation.
 proven mod bootstrap.semir.lower_expr
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.types
 
 /// Canonical AST node kind codes matching `bootstrap.ast.arena.AstKind` for zero-dependency proven lowering.
 pub struct SemLowerKind {
@@ -80,7 +80,9 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000
     } {
-        if id >= 500_000 { return 0 }
+        if id >= 500_000 {
+            return 0
+        }
         let base: usize = (id as usize) << 2
         base < ast.count ? (ast[base] & 0xFFFF) : 0
     }
@@ -90,7 +92,9 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000
     } {
-        if id >= 500_000 { return 0 }
+        if id >= 500_000 {
+            return 0
+        }
         let base: usize = (id as usize) << 2
         base < ast.count ? ((ast[base] >> 16) & 0xFFFF) : 0
     }
@@ -100,7 +104,9 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000
     } {
-        if id >= 500_000 { return 0 }
+        if id >= 500_000 {
+            return 0
+        }
         let idx: usize = ((id as usize) << 2) + 1
         idx < ast.count ? ast[idx] : 0
     }
@@ -110,7 +116,9 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000
     } {
-        if id >= 500_000 { return 0 }
+        if id >= 500_000 {
+            return 0
+        }
         let idx: usize = ((id as usize) << 2) + 2
         idx < ast.count ? ast[idx] : 0
     }
@@ -120,7 +128,9 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires ast.count <= 2_000_000
     } {
-        if id >= 500_000 { return 0 }
+        if id >= 500_000 {
+            return 0
+        }
         let idx: usize = ((id as usize) << 2) + 3
         idx < ast.count ? ast[idx] : 0
     }
@@ -169,9 +179,13 @@ pub struct SemExprLower {
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
     } {
         let idx: usize = localCountOut[0] as usize
-        if idx >= 256 { return false }
+        if idx >= 256 {
+            return false
+        }
         let base: usize = idx << 1
-        if base + 1 >= locals.count { return false }
+        if base + 1 >= locals.count {
+            return false
+        }
         locals[base] = key
         locals[base + 1] = ssaID
         localCountOut[0] = (idx + 1) as u32
@@ -209,7 +223,9 @@ pub struct SemExprLower {
         if kind == SemLowerKind.ident() {
             let key: u32 = SemExprLower.readTok(ast, nodeID)
             let found: u32 = SemExprLower.lookupLocal(locals, localCount: localCount, key: key)
-            if found != 0xFFFF_FFFF { return found }
+            if found != 0xFFFF_FFFF {
+                return found
+            }
             return SemInstBuf.append(
                 inout words, inout instCount, op: SemOp.opParam(), qualifiers: 0, flags: 0,
                 typeID: SemType.typeU64(), arg0: key, arg1: 0
@@ -238,7 +254,9 @@ pub struct SemExprLower {
         let joinedQ: u8 = SemType.joinQualifiers(qL, qR)
         if kind == SemLowerKind.binary() {
             let op: u8 = SemExprLower.mapBinaryOp(SemExprLower.readAux(ast, nodeID))
-            if op == 0 { return 0xFFFF_FFFF }
+            if op == 0 {
+                return 0xFFFF_FFFF
+            }
             return SemInstBuf.append(
                 inout words, inout instCount, op: op, qualifiers: joinedQ, flags: 0,
                 typeID: SemInstBuf.unpackTypeID(w0L), arg0: lhsVal, arg1: rhsVal
@@ -356,7 +374,9 @@ pub struct SemExprLower {
         requires spBox.count >= 1 && vspBox.count >= 1 && words.count <= 2_000_000 && instCount.count >= 1
     } {
         let sp: usize = spBox[0] as usize
-        if sp == 0 || sp > 64 { return false }
+        if sp == 0 || sp > 64 {
+            return false
+        }
         let top: usize = sp - 1
         let nid: u32 = nodeStack[top]
         let st: u32 = stateStack[top]
@@ -381,7 +401,9 @@ pub struct SemExprLower {
             valStack, inout vspBox, locals, localCount: localCount, inout words, inout instCount
         )
         let curVsp: usize = vspBox[0] as usize
-        if outID == 0xFFFF_FFFF || curVsp >= 64 { return false }
+        if outID == 0xFFFF_FFFF || curVsp >= 64 {
+            return false
+        }
         valStack[curVsp] = outID
         vspBox[0] = (curVsp + 1) as u64
         true
@@ -417,7 +439,9 @@ pub struct SemExprLower {
                 inout valStack, inout spBox, inout vspBox, inout words, inout instCount
             ) { return 0xFFFF_FFFF }
         }
-        if spBox[0] != 0 { return 0xFFFF_FFFF }
+        if spBox[0] != 0 {
+            return 0xFFFF_FFFF
+        }
         vspBox[0] == 1 ? valStack[0] : 0xFFFF_FFFF
     }
 }

@@ -18,7 +18,9 @@ pub struct BlurRecipe: Sendable {
     /// Adaptive capture scale (`radius <= 8 -> 1.0`, else `clamp(4 / radius, 0.125, 1.0)`).
     pub static fun adaptiveCaptureScale(radius: f32) -> f32 {
         let r: f32 = FloatMath.sanitize(radius, fallback: 0.0)
-        if r <= 8.0 { return 1.0 }
+        if r <= 8.0 {
+            return 1.0
+        }
         FloatMath.clamp(4.0 / r, lower: 0.125, upper: 1.0)
     }
 
@@ -87,7 +89,9 @@ pub struct ClearGlassStyle: Sendable {
     /// Exact circular-arc inward backdrop refraction pull at `depth` points inside the edge:
     /// `rimDepth * (1 - sqrt(t * (2 - t)))` where `t = clamp(depth / rimHeight, 0, 1)`.
     pub fun rimPull(depth: f32) -> f32 {
-        if self.rimDepth <= 0.0 || self.rimHeight <= 0.001 || depth >= self.rimHeight { return 0.0 }
+        if self.rimDepth <= 0.0 || self.rimHeight <= 0.001 || depth >= self.rimHeight {
+            return 0.0
+        }
         let t: f32 = FloatMath.clamp(depth / self.rimHeight, lower: 0.0, upper: 1.0)
         self.rimDepth * (1.0 - FloatMath.sqrt(t * (2.0 - t)))
     }
@@ -102,7 +106,9 @@ pub struct ClearGlassStyle: Sendable {
 
     /// Directional rim specular light at `depth` points inside the edge for outward `normalY` and `backdropLuma`.
     pub fun rimLight(depth: f32, normalY: f32, backdropLuma: f32) -> f32 {
-        if self.rimEdgeStrength <= 0.0 && self.rimTailStrength <= 0.0 { return 0.0 }
+        if self.rimEdgeStrength <= 0.0 && self.rimTailStrength <= 0.0 {
+            return 0.0
+        }
         let ny: f32 = FloatMath.clamp(FloatMath.abs(normalY), lower: 0.0, upper: 1.0)
         let ny2: f32 = ny * ny
         let edgeDir: f32 = 0.25 + 0.75 * ny * FloatMath.sqrt(ny)

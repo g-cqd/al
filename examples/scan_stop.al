@@ -8,7 +8,9 @@ pub struct Bytes {
         ensures result <= buf.count
     } {
         for i in 0..buf.count {
-            if buf[i] == needle { return i }
+            if buf[i] == needle {
+                return i
+            }
         }
         buf.count
     }

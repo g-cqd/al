@@ -18,8 +18,8 @@ pub struct BoxMetrics {
 
     pub fun padding(_ axis: u32, _ length: f32) -> BoxMetrics {
         axis == PadStyle.horizontal
-            ? BoxMetrics(padH: length, padV: self.padV)
-            : BoxMetrics(padH: self.padH, padV: length)
+        ? BoxMetrics(padH: length, padV: self.padV)
+        : BoxMetrics(padH: self.padH, padV: length)
     }
 
     pub fun padding(horizontal: f32 = 0.0, vertical: f32 = 0.0) -> BoxMetrics {

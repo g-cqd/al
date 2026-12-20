@@ -28,8 +28,12 @@ pub struct Vec2 {
 
 /// Checked division throwing `MathErr.div_zero` or `MathErr.overflow`.
 pub fun safeDivide(_ a: u64, _ b: u64) throws(MathErr) -> u64 {
-    if b == 0 { throw MathErr.divideZero }
-    if a > 1_000_000 { throw MathErr.overflow }
+    if b == 0 {
+        throw MathErr.divideZero
+    }
+    if a > 1_000_000 {
+        throw MathErr.overflow
+    }
     a / b
 }
 

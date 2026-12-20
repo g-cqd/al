@@ -20,7 +20,9 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     /// Initializes a [[CivilDate]] from a 3-element array literal `[year, month, day]`.
     pub init(arrayLiteral parts: Span<u64>)
     spec { effects no_alloc, no_recursion } {
-        if parts.count < 3 { return CivilDate(year: 1970, month: 1, day: 1) }
+        if parts.count < 3 {
+            return CivilDate(year: 1970, month: 1, day: 1)
+        }
         CivilDate(year: parts[0] as i64, month: parts[1] as u32, day: parts[2] as u32)
     }
 
@@ -67,7 +69,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
         effects no_alloc, no_recursion
         requires year >= -1_000_000 && year <= 1_000_000
         requires month >= 1 && month <= 12
-        ensures  result >= 28 && result <= 31
+        ensures result >= 28 && result <= 31
     } {
         switch month {
             case 2 { CivilDate.isLeapYear(year) ? 29 : 28 }
@@ -131,7 +133,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
     spec {
         effects no_alloc, no_recursion
         requires days >= -366_000_000 && days <= 366_000_000
-        ensures  result >= 1 && result <= 7
+        ensures result >= 1 && result <= 7
     } {
         let remainder: i32 = ((days as i32) + 3) % 7
         ((remainder < 0 ? remainder + 7 : remainder) + 1) as u32
@@ -161,7 +163,9 @@ suite "Civil calendar" {
         var dayNumber: i64 = start
         for dayNumber <= end limit end - dayNumber + 1 {
             let civilDate: CivilDate = CivilDate(days: dayNumber)
-            if !civilDate.isValid() || civilDate.toDays() != dayNumber { valid = false }
+            if !civilDate.isValid() || civilDate.toDays() != dayNumber {
+                valid = false
+            }
             dayNumber += 1
         }
         valid && end - start == 292559

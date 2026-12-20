@@ -5,16 +5,16 @@
 /// allocations per frame, crisp SF Pro HIG sizing, and `NaN` hardening.
 mod al.std.ui.controls.widgets
 
-use al.std.ui.core.arena
-use al.std.ui.controls.components
-use al.std.ui.controls.controls
-use al.std.ui.dsl.dsl
+use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
-use al.std.ui.core.paint
-use al.std.graphics.render.render
+use al.std.ui.controls.components
+use al.std.ui.controls.controls
 use al.std.ui.controls.text_field
+use al.std.ui.core.arena
+use al.std.ui.core.paint
 use al.std.ui.core.theme
+use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
 /// Compact keyboard shortcut keycap pill (`KeyBadge("Cmd+K", theme: theme)`).
@@ -176,7 +176,9 @@ pub fun Toast(
     theme: UITheme = UITheme.dark(),
     onDismiss: () -> void
 ) {
-    if !isPresented { return }
+    if !isPresented {
+        return
+    }
     VStack(spacing: 0.0) {
         Spacer()
         HStack(spacing: 0.0) {
@@ -206,7 +208,9 @@ pub fun CommandPalette(
     onDismiss: () -> void,
     _ results: () -> void
 ) {
-    if !isPresented { return }
+    if !isPresented {
+        return
+    }
     ZStack(alignment: .center) {
         HStack(spacing: 0.0) {}.background(theme.scrim)
         VStack(spacing: 10.0) {

@@ -76,7 +76,9 @@ pub struct ConcentricMath: Sendable {
     pub static fun uniformRadius(outer: Rect, outerRadius: f32, inner: Rect, minRadius: f32 = 0.0) -> f32 {
         let oR: f32 = FloatMath.max(FloatMath.sanitize(outerRadius, fallback: 0.0), 0.0)
         let floorR: f32 = FloatMath.max(FloatMath.sanitize(minRadius, fallback: 0.0), 0.0)
-        if oR <= 0.0 { return ConcentricMath.clampForRect(floorR, inner) }
+        if oR <= 0.0 {
+            return ConcentricMath.clampForRect(floorR, inner)
+        }
         let dL: f32 = FloatMath.max(inner.x - outer.x, 0.0)
         let dT: f32 = FloatMath.max(inner.y - outer.y, 0.0)
         let dR: f32 = FloatMath.max(outer.maxX() - inner.maxX(), 0.0)
@@ -112,24 +114,34 @@ pub linear struct ConcentricField {
 
     /// Releases the concentric field buffers cleanly.
     pub consuming fun release() {
-        if self.data != 0 { unsafe { UnsafeRawBuffer.free(self.data) } }
-        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
+        if self.data != 0 {
+            unsafe { UnsafeRawBuffer.free(self.data) }
+        }
+        if self.meta != 0 {
+            unsafe { UnsafeRawBuffer.free(self.meta) }
+        }
     }
 
     /// Clears all published surfaces in `O(1)` at the start of a frame (zero heap allocations!).
     pub fun reset() {
-        if self.meta != 0 { unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) } }
+        if self.meta != 0 {
+            unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) }
+        }
     }
 
     /// Number of currently published concentric surfaces across all layers.
-    pub fun count() -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
+    pub fun count() -> u32 {
+        self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
+    }
 
     /// Publishes an explicit rounded surface on `layer` into the field; returns its slot index.
     pub fun publish(
         frame: Rect, radii: ConcentricRadii, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF
     ) -> u32 {
         let n: u32 = self.count()
-        if self.data == 0 || n >= self.capacity || frame.width <= 0.0 || frame.height <= 0.0 { return 0xFFFF_FFFF }
+        if self.data == 0 || n >= self.capacity || frame.width <= 0.0 || frame.height <= 0.0 {
+            return 0xFFFF_FFFF
+        }
         let b: u64 = (n as u64) * 12
         unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b, frame.x) }
         unsafe { UnsafeRawBuffer.store<f32>(self.data, at: b + 1, frame.y) }
@@ -154,7 +166,9 @@ pub linear struct ConcentricField {
 
     private fun findEnclosingSlot(inner: Rect, layer: u32, parentSlot: u32) -> u32 {
         let n: u32 = self.count()
-        if self.data == 0 || n == 0 { return 0xFFFF_FFFF }
+        if self.data == 0 || n == 0 {
+            return 0xFFFF_FFFF
+        }
         var bestSlot: u32 = 0xFFFF_FFFF
         var bestArea: f32 = 1_000_000_000_000.0
         var bestLayer: u32 = 0
@@ -162,14 +176,18 @@ pub linear struct ConcentricField {
             let b: u64 = (i as u64) * 12
             let sLayer: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.data, at: b + 8) }
             let isParent: bool = (i as u32) == parentSlot
-            if !isParent && sLayer > layer { continue }
+            if !isParent && sLayer > layer {
+                continue
+            }
             let outer: Rect = Rect(
                 x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b) },
                 y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 1) },
                 width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 2) },
                 height: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 3) }
             )
-            if !isParent && !ConcentricMath.encloses(outer: outer, inner: inner) { continue }
+            if !isParent && !ConcentricMath.encloses(outer: outer, inner: inner) {
+                continue
+            }
             let area: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 10) }
             // Prefer tighter spatial enclosure, breaking ties in favor of higher underlying layer
             if bestSlot == 0xFFFF_FFFF || area < bestArea - 1.0 || (FloatMath.abs(area - bestArea) <= 1.0 && sLayer >= bestLayer) {
@@ -186,7 +204,9 @@ pub linear struct ConcentricField {
         inner: Rect, layer: u32 = 0, parentSlot: u32 = 0xFFFF_FFFF, minRadius: f32 = 0.0, fallback: f32 = 0.0
     ) -> ConcentricRadii {
         let slot: u32 = self.findEnclosingSlot(inner: inner, layer: layer, parentSlot: parentSlot)
-        if slot == 0xFFFF_FFFF { return ConcentricRadii.uniform(ConcentricMath.clampForRect(fallback, inner)) }
+        if slot == 0xFFFF_FFFF {
+            return ConcentricRadii.uniform(ConcentricMath.clampForRect(fallback, inner))
+        }
         let b: u64 = (slot as u64) * 12
         let outer: Rect = Rect(
             x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b) }, y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 1) },
@@ -235,13 +255,17 @@ pub linear struct ConcentricField {
                 break
             }
         }
-        if !anyConcentric { return }
+        if !anyConcentric {
+            return
+        }
         let field: ConcentricField = ConcentricField(capacity: 64)
         let _w: u32 = field.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: rootW, height: rootH), radius: 12.0, layer: 0)
         for i in 0..count {
             let idx: u32 = i as u32
             let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
-            if (fl & 16) != 0 { continue }
+            if (fl & 16) != 0 {
+                continue
+            }
             let rect: Rect = Rect(
                 x: UISceneStore.loadF32(header, idx, UIColumn.frameX), y: UISceneStore.loadF32(header, idx, UIColumn.frameY),
                 width: UISceneStore.loadF32(header, idx, UIColumn.frameWidth), height: UISceneStore.loadF32(header, idx, UIColumn.frameHeight)

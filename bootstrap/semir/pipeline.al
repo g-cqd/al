@@ -11,22 +11,22 @@
 ///   7. `SemHash` (128-bit declaration signature + body digest) + `SemLlvmEmit` / `SemC11Emit`
 mod bootstrap.semir.pipeline
 
-use bootstrap.lexer.token
 use bootstrap.ast.arena
-use bootstrap.semir.types
-use bootstrap.semir.inst
-use bootstrap.semir.hash
+use bootstrap.lexer.token
 use bootstrap.semir.audit_ast
+use bootstrap.semir.check_effects
 use bootstrap.semir.check_ifc
 use bootstrap.semir.check_ownership
-use bootstrap.semir.check_effects
-use bootstrap.semir.verify_tnum
-use bootstrap.semir.verify_pentagon
-use bootstrap.semir.verify_lrat
-use bootstrap.semir.verify_pass
+use bootstrap.semir.emit_c11
 use bootstrap.semir.emit_ct_audit
 use bootstrap.semir.emit_llvm
-use bootstrap.semir.emit_c11
+use bootstrap.semir.hash
+use bootstrap.semir.inst
+use bootstrap.semir.types
+use bootstrap.semir.verify_lrat
+use bootstrap.semir.verify_pass
+use bootstrap.semir.verify_pentagon
+use bootstrap.semir.verify_tnum
 
 /// Pure-`al` unified `SemIR` checking, verification, incremental hashing, capability audit, and emission pipeline.
 pub struct SemPipeline {
@@ -34,7 +34,9 @@ pub struct SemPipeline {
     pub static fun verifyLratSelfCheck() -> bool {
         var cnf: Span<u32> = Span<u32>(stack: 16)
         var offsets: Span<u32> = Span<u32>(stack: 8)
-        for i in 0..8 { offsets[i] = 0xFFFF_FFFF }
+        for i in 0..8 {
+            offsets[i] = 0xFFFF_FFFF
+        }
         cnf[0] = 2
         cnf[1] = 0
         offsets[1] = 0
@@ -50,9 +52,15 @@ pub struct SemPipeline {
         SemLratChecker.verifyLratProof(inout cnf, origCnfLength: 4, inout offsets, proof, proofLength: 5, numVariables: 2)
     }
 
-    pub static fun extractTypeQual(_ ast: Span<u32>, typeNode: u32) -> u8 { SemAstAudit.extractTypeQual(ast, typeNode: typeNode) }
-    pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 { SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx) }
-    pub static fun recordTaint(tbl: inout Span<u32>, h: u32, m: u8) { SemAstAudit.recordTaint(inout tbl, h: h, m: m) }
+    pub static fun extractTypeQual(_ ast: Span<u32>, typeNode: u32) -> u8 {
+        SemAstAudit.extractTypeQual(ast, typeNode: typeNode)
+    }
+    pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
+        SemAstAudit.hashIdentTok(src, tokens, tokIdx: tokIdx)
+    }
+    pub static fun recordTaint(tbl: inout Span<u32>, h: u32, m: u8) {
+        SemAstAudit.recordTaint(inout tbl, h: h, m: m)
+    }
 
     pub static fun auditBlockIfc(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -70,7 +78,9 @@ pub struct SemPipeline {
         nameHash: u64,
         statsOut: inout Span<u32>
     ) -> usize {
-        if nInst == 0 || nInst > 128 { return 0 }
+        if nInst == 0 || nInst > 128 {
+            return 0
+        }
         var ifcDiag: Span<u32> = Span<u32>(stack: 4)
         let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: nInst, retQual: retQual, inout ifcDiag)
 
@@ -81,7 +91,9 @@ pub struct SemPipeline {
         var absBuf: Span<u64> = Span<u64>(stack: 512)
         var penLt: Span<u64> = Span<u64>(stack: 64)
         var penLe: Span<u64> = Span<u64>(stack: 64)
-        for s in 0..nInst { SemTnum.storeUnknown(inout absBuf, at: s) }
+        for s in 0..nInst {
+            SemTnum.storeUnknown(inout absBuf, at: s)
+        }
         SemPentagon.clear(inout penLt, inout penLe)
         let promoted: u32 = SemVerifyPass.runPass(inout words, instCount: nInst, inout absBuf, penLt, penLe)
 
@@ -121,7 +133,9 @@ pub struct SemPipeline {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
         _ fnNodes: Span<u32>, fnCount: usize
     ) -> u32 {
-        if fnCount == 0 || fnCount > 64 { return 0 }
+        if fnCount == 0 || fnCount > 64 {
+            return 0
+        }
         var fnHashes: Span<u32> = Span<u32>(stack: 64)
         var declEff: Span<u64> = Span<u64>(stack: 64)
         var dirEff: Span<u64> = Span<u64>(stack: 64)
@@ -150,7 +164,9 @@ pub struct SemPipeline {
         _ declared: Span<u64>,
         _ direct: Span<u64>
     ) -> u32 {
-        if fnCount == 0 || fnCount > 64 { return 0 }
+        if fnCount == 0 || fnCount > 64 {
+            return 0
+        }
         var actual: Span<u64> = Span<u64>(stack: 64)
         var indeg: Span<u32> = Span<u32>(stack: 64)
         var visited: Span<u8> = Span<u8>(stack: 64)
@@ -175,7 +191,9 @@ pub struct SemPipeline {
         for i in 0..n {
             let t: u64 = tokens[i]
             let k: u8 = tokenKind(t)
-            if k == 0 { break }
+            if k == 0 {
+                break
+            }
             if AstArena.tokenIsWord(src, t, 0x65766974616E, len: 6) && outCounts.count >= 1 {
                 outCounts[0] = outCounts[0] +% 1
             } else if SemPipeline.isRawBufferToken(src, t) && outCounts.count >= 2 {

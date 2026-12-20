@@ -22,30 +22,56 @@ pub linear struct UnicodeCoverage {
             let b: u32 = (cp *% 192) / 65_536
             return b < 192 ? b : 191
         }
-        if cp >= 0x10_FFFF { return 255 }
+        if cp >= 0x10_FFFF {
+            return 255
+        }
         let sup: u32 = cp -% 0x1_0000
         let b: u32 = 192 +% ((sup *% 64) / 1_048_576)
         b < 256 ? b : 255
     }
 
     private static fun blockNameHigh(_ cp: u32) -> Str {
-        if cp < 0x2200 { return "Letterlike & Arrows" }
-        if cp < 0x2400 { return "Math & Technical" }
-        if cp < 0x2700 { return "Box & Geometric" }
-        if cp < 0x3000 { return "Dingbats & Symbols" }
-        if cp < 0xE000 { return "CJK & Hangul" }
+        if cp < 0x2200 {
+            return "Letterlike & Arrows"
+        }
+        if cp < 0x2400 {
+            return "Math & Technical"
+        }
+        if cp < 0x2700 {
+            return "Box & Geometric"
+        }
+        if cp < 0x3000 {
+            return "Dingbats & Symbols"
+        }
+        if cp < 0xE000 {
+            return "CJK & Hangul"
+        }
         cp < 0x1_0000 ? "PUA & Presentation" : "Supplementary Plane"
     }
 
     /// Human-readable Unicode block name for live inspector display.
     pub static fun blockName(_ cp: u32) -> Str {
-        if cp >= 0x2100 { return UnicodeCoverage.blockNameHigh(cp) }
-        if cp < 0x0080 { return "Basic Latin" }
-        if cp < 0x0100 { return "Latin-1 Supplement" }
-        if cp < 0x0250 { return "Latin Extended" }
-        if cp < 0x0400 { return "IPA & Greek" }
-        if cp < 0x0530 { return "Cyrillic" }
-        if cp < 0x0700 { return "Hebrew & Arabic" }
+        if cp >= 0x2100 {
+            return UnicodeCoverage.blockNameHigh(cp)
+        }
+        if cp < 0x0080 {
+            return "Basic Latin"
+        }
+        if cp < 0x0100 {
+            return "Latin-1 Supplement"
+        }
+        if cp < 0x0250 {
+            return "Latin Extended"
+        }
+        if cp < 0x0400 {
+            return "IPA & Greek"
+        }
+        if cp < 0x0530 {
+            return "Cyrillic"
+        }
+        if cp < 0x0700 {
+            return "Hebrew & Arabic"
+        }
         cp < 0x2000 ? "World Scripts" : "Punctuation & Currency"
     }
 
@@ -59,7 +85,9 @@ pub linear struct UnicodeCoverage {
                 let b: u32 = UnicodeCoverage.bucketForCodePoint(c)
                 let nextD: u32 = unsafe { UnsafeRawBuffer.load<u32>(bkts, at: b as u64) } +% 1
                 unsafe { UnsafeRawBuffer.store<u32>(bkts, at: b as u64, nextD) }
-                if nextD > maxD { maxD = nextD }
+                if nextD > maxD {
+                    maxD = nextD
+                }
                 if unsafe { UnsafeRawBuffer.load<u32>(firsts, at: b as u64) } == 0xFFFF_FFFF {
                     unsafe { UnsafeRawBuffer.store<u32>(firsts, at: b as u64, total) }
                 }
@@ -85,7 +113,9 @@ pub linear struct UnicodeCoverage {
 
     /// Recomputes complete sorted Unicode coverage & 256-bucket density minimap in-place from `face`.
     pub fun reload(_ face: FontFace) {
-        if self.codePoints == 0 || self.buckets == 0 || self.bucketFirstIdx == 0 || self.meta == 0 { return }
+        if self.codePoints == 0 || self.buckets == 0 || self.bucketFirstIdx == 0 || self.meta == 0 {
+            return
+        }
         for i in 0..256 {
             unsafe { UnsafeRawBuffer.store<u32>(self.buckets, at: i as u64, 0) }
             unsafe { UnsafeRawBuffer.store<u32>(self.bucketFirstIdx, at: i as u64, 0xFFFF_FFFF) }
@@ -97,7 +127,9 @@ pub linear struct UnicodeCoverage {
         var lastValid: u32 = 0
         for i in 0..256 {
             let v: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.bucketFirstIdx, at: i as u64) }
-            if v != 0xFFFF_FFFF { lastValid = v } else { unsafe { UnsafeRawBuffer.store<u32>(self.bucketFirstIdx, at: i as u64, lastValid) } }
+            if v != 0xFFFF_FFFF { lastValid = v } else {
+                unsafe { UnsafeRawBuffer.store<u32>(self.bucketFirstIdx, at: i as u64, lastValid) }
+            }
         }
     }
 
@@ -110,17 +142,29 @@ pub linear struct UnicodeCoverage {
 
     /// Releases coverage and minimap buffers cleanly.
     pub consuming fun release() {
-        if self.codePoints != 0 { unsafe { UnsafeRawBuffer.free(self.codePoints) } }
-        if self.buckets != 0 { unsafe { UnsafeRawBuffer.free(self.buckets) } }
-        if self.bucketFirstIdx != 0 { unsafe { UnsafeRawBuffer.free(self.bucketFirstIdx) } }
-        if self.meta != 0 { unsafe { UnsafeRawBuffer.free(self.meta) } }
+        if self.codePoints != 0 {
+            unsafe { UnsafeRawBuffer.free(self.codePoints) }
+        }
+        if self.buckets != 0 {
+            unsafe { UnsafeRawBuffer.free(self.buckets) }
+        }
+        if self.bucketFirstIdx != 0 {
+            unsafe { UnsafeRawBuffer.free(self.bucketFirstIdx) }
+        }
+        if self.meta != 0 {
+            unsafe { UnsafeRawBuffer.free(self.meta) }
+        }
     }
 
     /// Total number of mapped Unicode scalar values in the active font.
-    pub fun count() -> u32 { self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } }
+    pub fun count() -> u32 {
+        self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
+    }
 
     /// Maximum mapped character density across all 256 minimap buckets (`>= 1`).
-    pub fun maxBucketDensity() -> u32 { self.meta == 0 ? 1 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) } }
+    pub fun maxBucketDensity() -> u32 {
+        self.meta == 0 ? 1 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) }
+    }
 
     /// Returns the `index`-th compatible Unicode scalar value (`0` if out of bounds).
     pub fun codePointAt(_ index: u32) -> u32 {
@@ -142,7 +186,9 @@ suite "Pure-al System Font Discovery & Full-Unicode Minimap Coverage" {
     throws test "discovers macOS Typefaces & computes full-Unicode coverage + 256-bucket minimap" {
         var hex = Span<u8>(capacity: 12)
         let hl: usize = FontDraw.formatCodePoint(0x2192, inout hex)
-        if Target.os != .macOS { return hl == 6 && hex[0] == 85 && hex[2] == 50 }
+        if Target.os != .macOS {
+            return hl == 6 && hex[0] == 85 && hex[2] == 50
+        }
         let idx: SystemFontIndex = SystemFontIndex.scanMacOS()
         let data: FontData = try idx.loadFontData(familyIdx: 0, faceIdx: 0)
         let face: FontFace = try FontFace.parse(consume data)

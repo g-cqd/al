@@ -1,14 +1,16 @@
 /// Shared SwissTable layout, alignment, control-byte, and OS-CSPRNG seed helpers for `Dictionary<K, V>`.
 mod al.std.collections.swiss_layout
 
-use al.std.crypto.siphash
 use al.std.crypto.csprng
+use al.std.crypto.siphash
 
 /// Layout and seeding utilities for 16-byte SIMD SwissTable hash maps.
 pub struct SwissLayout: Sendable {
     /// Overflow-checked allocation size (`count * stride`), returning `0` on overflow or zero stride.
     pub static fun checkedAllocBytes(_ count: usize, stride: u64) -> u64 {
-        if stride == 0 || (count as u64) > (0x1FFF_FFFF_FFFF_FFFF / stride) { return 0 }
+        if stride == 0 || (count as u64) > (0x1FFF_FFFF_FFFF_FFFF / stride) {
+            return 0
+        }
         (count as u64) * stride
     }
 
@@ -45,9 +47,13 @@ pub struct SwissLayout: Sendable {
     /// Writes `tag` at `slot` and mirrors `slot < 16` into `slot + bucketCount` for wrap-free SIMD loads (`effects unsafe`).
     pub static fun setCtrl(_ cp: u64, slot: usize, bucketCount: usize, tag: u8)
     spec { effects unsafe } {
-        if cp == 0 { return }
+        if cp == 0 {
+            return
+        }
         UnsafeRawBuffer.store<u8>(cp, at: slot as u64, tag)
-        if slot < 16 { UnsafeRawBuffer.store<u8>(cp, at: (slot +% bucketCount) as u64, tag) }
+        if slot < 16 {
+            UnsafeRawBuffer.store<u8>(cp, at: (slot +% bucketCount) as u64, tag)
+        }
     }
 
     /// Draws 16 bytes of OS CSPRNG entropy into `seedOut` (falling back to ASLR pointer mix only on OS error).

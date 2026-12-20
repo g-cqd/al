@@ -27,12 +27,16 @@ pub struct HPACKEncoder: Sendable {
             inout out, at: outOffset, prefixByte: doHuff ? 0x80 : 0x00, prefixBits: 7, value: payloadLen as u64
         )
         let dataOff: usize = outOffset +% intBytes
-        if dataOff > 1_000_000 || dataOff > out.count || payloadLen > (out.count -% dataOff) { return 0 }
+        if dataOff > 1_000_000 || dataOff > out.count || payloadLen > (out.count -% dataOff) {
+            return 0
+        }
         if doHuff {
             let er: HPACKHuffmanResult = HPACKHuffman.encode(src, at: srcOffset, length: length, inout out, at: dataOff)
             return er.ok ? (intBytes +% er.written) : 0
         }
-        for i in 0..length { out[dataOff +% i] = src[srcOffset +% i] }
+        for i in 0..length {
+            out[dataOff +% i] = src[srcOffset +% i]
+        }
         intBytes +% length
     }
 
@@ -64,7 +68,9 @@ pub struct HPACKEncoder: Sendable {
             inout out, at: offset, prefixByte: pByte, prefixBits: mode == 0 ? 6 : 4, value: nameIndex as u64
         )
         let valOff: usize = offset +% nBytes
-        if valOff > 900_000 || valOff + 8 > out.count { return 0 }
+        if valOff > 900_000 || valOff + 8 > out.count {
+            return 0
+        }
         let vBytes: usize = HPACKEncoder.encodeString(
             value, at: 0, length: value.count, useHuffman: useHuffman, inout out, at: valOff
         )
@@ -88,9 +94,13 @@ pub struct HPACKEncoder: Sendable {
         let nBytes: usize = HPACKEncoder.encodeString(
             name, at: 0, length: name.count, useHuffman: useHuffman, inout out, at: offset +% 1
         )
-        if nBytes == 0 { return 0 }
+        if nBytes == 0 {
+            return 0
+        }
         let valOff: usize = offset +% 1 +% nBytes
-        if valOff > 900_000 || valOff + 8 > out.count { return 0 }
+        if valOff > 900_000 || valOff + 8 > out.count {
+            return 0
+        }
         let vBytes: usize = HPACKEncoder.encodeString(
             value, at: 0, length: value.count, useHuffman: useHuffman, inout out, at: valOff
         )

@@ -37,7 +37,9 @@ pub struct Router: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count && wordLength <= 8
     } {
-        if n != wordLength { return false }
+        if n != wordLength {
+            return false
+        }
         var w: u64 = 0
         for i in 0..n {
             w = w | ((buffer[offset + i] as u64) << ((i *% 8) as u64))
@@ -51,7 +53,9 @@ pub struct Router: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count && plen <= 8
     } {
-        if n < plen { return false }
+        if n < plen {
+            return false
+        }
         var w: u64 = 0
         for i in 0..plen {
             w = w | ((buffer[offset + i] as u64) << ((i *% 8) as u64))
@@ -72,7 +76,7 @@ pub struct Router: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
-        ensures  result.routeIdentifier <= 4
+        ensures result.routeIdentifier <= 4
     } {
         if Router.equalsWord(buffer, offset: offset, length: n, 0x6E6F736A2F, wordLength: 5) {
             return RouteMatch(routeIdentifier: Router.json, parameterOffset: 0, parameterLength: 0)

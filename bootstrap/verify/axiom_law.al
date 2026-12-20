@@ -13,11 +13,21 @@ use bootstrap.verify.axiom_verify
 pub struct AxiomLawVerifier {
     /// Adversarial boundary vectors: `0, 1, 2, 7, 63, 255, u64.max (-1), i64.max, i64.min`.
     pub static fun edgeValue(_ idx: usize) -> u64 {
-        if idx < 3 { return idx as u64 }
-        if idx == 3 { return 7 }
-        if idx == 4 { return 63 }
-        if idx == 5 { return 255 }
-        if idx == 6 { return 0xFFFF_FFFF_FFFF_FFFF }
+        if idx < 3 {
+            return idx as u64
+        }
+        if idx == 3 {
+            return 7
+        }
+        if idx == 4 {
+            return 63
+        }
+        if idx == 5 {
+            return 255
+        }
+        if idx == 6 {
+            return 0xFFFF_FFFF_FFFF_FFFF
+        }
         idx == 7 ? 0x7FFF_FFFF_FFFF_FFFF : 0x8000_0000_0000_0000
     }
 
@@ -33,11 +43,15 @@ pub struct AxiomLawVerifier {
                 stats[1] = stats[1] +% 1
                 return
             }
-            if preV == 0 { return }
+            if preV == 0 {
+                return
+            }
         }
         stats[0] = stats[0] +% 1
         let pV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: predNode, env, depth: 0, inout ok)
-        if ok[0] == 0 || pV == 0 { stats[1] = stats[1] +% 1 }
+        if ok[0] == 0 || pV == 0 {
+            stats[1] = stats[1] +% 1
+        }
     }
 
     private static fun runGrid1(
@@ -114,18 +128,28 @@ pub struct AxiomLawVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, _ pHashes: Span<u32>, pCnt: usize, preNode: u32, predNode: u32, rep: inout Span<u32>
     ) -> u32 {
-        if predNode == 0 || pCnt == 0 || pCnt > 3 { return 1 }
+        if predNode == 0 || pCnt == 0 || pCnt > 3 {
+            return 1
+        }
         let impure: u32 = AxiomVerifier.checkPurity(ast, extra, node: preNode, depth: 0)
-            +% AxiomVerifier.checkPurity(ast, extra, node: predNode, depth: 0)
-        if impure != 0 { return 1 }
+        +% AxiomVerifier.checkPurity(ast, extra, node: predNode, depth: 0)
+        if impure != 0 {
+            return 1
+        }
         var stats: Span<u32> = Span<u32>(stack: 2)
         stats[0] = 0
         stats[1] = 0
         AxiomLawVerifier.runGrid(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, pCnt: pCnt, preNode: preNode, predNode: predNode, inout stats)
         // R1 Non-Vacuity: precondition must be satisfied by at least one point!
-        if stats[0] == 0 { return 1 }
-        if stats[1] != 0 { return stats[1] }
-        if rep.count >= 5 { rep[4] = rep[4] +% 1 }
+        if stats[0] == 0 {
+            return 1
+        }
+        if stats[1] != 0 {
+            return stats[1]
+        }
+        if rep.count >= 5 {
+            rep[4] = rep[4] +% 1
+        }
         0
     }
 }

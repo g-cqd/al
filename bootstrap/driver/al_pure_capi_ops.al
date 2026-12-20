@@ -7,19 +7,31 @@
 mod bootstrap.driver.al_pure_capi_ops
 
 use bootstrap.abi.wire
-use bootstrap.parser.cursor
-use bootstrap.driver.al_pure_fs
-use bootstrap.driver.al_pure_capi_rt
 use bootstrap.driver.al_pure_capi_objc
+use bootstrap.driver.al_pure_capi_rt
+use bootstrap.driver.al_pure_fs
+use bootstrap.parser.cursor
 
 /// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
 pub struct PureCapiOps {
-    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 { unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) } }
-    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 { unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) } }
-    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 { unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) } }
-    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 { unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) } }
-    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 { unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) } }
-    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 { unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) } }
+    private static fun c1(_ fnAddr: u64, _ a: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call1(UnsafeRawBuffer.u64ToPointer(fnAddr), a) }
+    }
+    private static fun c2(_ fnAddr: u64, _ a: u64, _ b: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b) }
+    }
+    private static fun c3(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call3(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c) }
+    }
+    private static fun c4(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call4(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d) }
+    }
+    private static fun c5(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call5(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e) }
+    }
+    private static fun c6(_ fnAddr: u64, _ a: u64, _ b: u64, _ c: u64, _ d: u64, _ e: u64, _ g: u64) -> u64 {
+        unsafe { UnsafeRawBuffer.call6(UnsafeRawBuffer.u64ToPointer(fnAddr), a, b, c, d, e, g) }
+    }
 
     private static fun tyOf(_ ct: Span<u64>, _ id: u32) -> u64 {
         switch id {
@@ -37,7 +49,9 @@ pub struct PureCapiOps {
     }
 
     private static fun copyTok(_ src: Span<u8>, _ toks: Span<u64>, ti: u32, out: inout Span<u8>, at pos: usize) -> usize {
-        if (ti as usize) >= toks.count { return pos }
+        if (ti as usize) >= toks.count {
+            return pos
+        }
         let tok: u64 = toks[ti as usize]
         let off: usize = tokenOffset(tok)
         let n: usize = tokenLength(tok)
@@ -83,7 +97,9 @@ pub struct PureCapiOps {
     }
 
     private static fun synthSimd2Name(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFA7 { return PureCapiOps.synthSimd2ExtName(nameTok) }
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFA7 {
+            return PureCapiOps.synthSimd2ExtName(nameTok)
+        }
         switch nameTok {
             case 0xFFFF_FFB0 { "Simd2__lane" }
             case 0xFFFF_FFB1 { "Simd2__add" }
@@ -150,18 +166,34 @@ pub struct PureCapiOps {
     }
 
     private static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
-        if nameTok == 0xFFFF_FF40 { return "__al_noop_fn" }
-        if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 { return PureCapiOps.synthAtomicName(nameTok) }
-        if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F { return PureCapiOps.synthModernSpellingName(nameTok) }
-        if nameTok == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
+        if nameTok == 0xFFFF_FF40 {
+            return "__al_noop_fn"
+        }
+        if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 {
+            return PureCapiOps.synthAtomicName(nameTok)
+        }
+        if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F {
+            return PureCapiOps.synthModernSpellingName(nameTok)
+        }
+        if nameTok == 0xFFFF_FF99 {
+            return "UnsafeRawBuffer__u64ToPointer"
+        }
         nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""
     }
 
     private static fun synthHeapName(_ nameTok: u32) -> Str {
-        if nameTok <= 0xFFFF_FF9A { return PureCapiOps.synthModernOrAtomicName(nameTok) }
-        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 { return PureCapiOps.synthSimd2Name(nameTok) }
-        if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE { return PureCapiOps.synthSimd16ExtName(nameTok) }
-        if nameTok >= 0xFFFF_FFD0 && nameTok <= 0xFFFF_FFDC { return PureCapiOps.synthSimd4Name(nameTok) }
+        if nameTok <= 0xFFFF_FF9A {
+            return PureCapiOps.synthModernOrAtomicName(nameTok)
+        }
+        if nameTok >= 0xFFFF_FFA0 && nameTok <= 0xFFFF_FFB9 {
+            return PureCapiOps.synthSimd2Name(nameTok)
+        }
+        if nameTok >= 0xFFFF_FFC0 && nameTok <= 0xFFFF_FFCE {
+            return PureCapiOps.synthSimd16ExtName(nameTok)
+        }
+        if nameTok >= 0xFFFF_FFD0 && nameTok <= 0xFFFF_FFDC {
+            return PureCapiOps.synthSimd4Name(nameTok)
+        }
         switch nameTok {
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }
@@ -189,8 +221,12 @@ pub struct PureCapiOps {
         let endWithNul: usize = PureFS.copyStr(prefix, inout out, at: p)
         let end: usize = endWithNul > p ? (endWithNul -% 1) : p
         if d < 10 {
-            if end < out.count { out[end] = (48 +% d) as u8 }
-            if end +% 1 < out.count { out[end +% 1] = 0 }
+            if end < out.count {
+                out[end] = (48 +% d) as u8
+            }
+            if end +% 1 < out.count {
+                out[end +% 1] = 0
+            }
             return true
         }
         if end +% 2 < out.count {
@@ -206,9 +242,13 @@ pub struct PureCapiOps {
         let end: usize = endWithNul > p ? (endWithNul -% 1) : p
         for i in 0..3 {
             let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            if end +% i < out.count { out[end +% i] = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8 }
+            if end +% i < out.count {
+                out[end +% i] = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8
+            }
         }
-        if end +% 3 < out.count { out[end +% 3] = 0 }
+        if end +% 3 < out.count {
+            out[end +% 3] = 0
+        }
         true
     }
 
@@ -225,7 +265,9 @@ pub struct PureCapiOps {
         }
         if nameTok >= 0xFFFF_FF91 && nameTok <= 0xFFFF_FF96 {
             let _co: usize = PureFS.copyStr("op_0", inout out, at: p)
-            if p +% 3 < out.count { out[p +% 3] = (48 +% (nameTok -% 0xFFFF_FF90)) as u8 }
+            if p +% 3 < out.count {
+                out[p +% 3] = (48 +% (nameTok -% 0xFFFF_FF90)) as u8
+            }
             return true
         }
         if nameTok == 0xFFFF_FF97 {
@@ -248,9 +290,13 @@ pub struct PureCapiOps {
         let end: usize = endWithNul > p ? (endWithNul -% 1) : p
         for i in 0..3 {
             let nib: u32 = (ovTag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            if end +% i < out.count { out[end +% i] = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8 }
+            if end +% i < out.count {
+                out[end +% i] = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u8
+            }
         }
-        if end +% 3 < out.count { out[end +% 3] = 0 }
+        if end +% 3 < out.count {
+            out[end +% 3] = 0
+        }
     }
 
     private static fun buildFnName(
@@ -273,13 +319,17 @@ pub struct PureCapiOps {
                 p = p +% 2
             }
         }
-        if PureCapiOps.copySyntheticMemberName(nameTok: nameTok, p: p, inout out) { return }
+        if PureCapiOps.copySyntheticMemberName(nameTok: nameTok, p: p, inout out) {
+            return
+        }
         if nameTok < 0xFFFF_0000 && (nameTok >> 20) != 0 {
             PureCapiOps.copyOverloadName(src, toks, nameTok: nameTok, pIn: p, inout out)
             return
         }
         p = PureCapiOps.copyTok(src, toks, ti: nameTok, inout out, at: p)
-        if p < out.count { out[p] = 0 }
+        if p < out.count {
+            out[p] = 0
+        }
         if renameMain && ownerTok == 0xFFFF_FFFF && PureCapiOps.isMainName(out, len: p) {
             let _c: usize = PureFS.copyStr("__al_jit_user_main", inout out, at: 0)
         }
@@ -287,11 +337,17 @@ pub struct PureCapiOps {
 
     private static fun resolveOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, enc: u32, tyId: u32) -> u64 {
         if (enc & 0xC000) == 0xC000 {
-            if tyId == 18 || tyId == 19 { return PureCapiOps.c1(api[25], PureCapiOps.tyOf(ct, tyId)) }
+            if tyId == 18 || tyId == 19 {
+                return PureCapiOps.c1(api[25], PureCapiOps.tyOf(ct, tyId))
+            }
             return PureCapiOps.c3(api[24], PureCapiOps.tyOf(ct, tyId), (enc & 0x3FFF) as u64, 0)
         }
-        if (enc & 0xC000) == 0x8000 { return PureCapiOps.c2(api[5], fnVal, (enc & 0x3FFF) as u64) }
-        if (enc as usize) < vregs.count && vregs[enc as usize] != 0 { return vregs[enc as usize] }
+        if (enc & 0xC000) == 0x8000 {
+            return PureCapiOps.c2(api[5], fnVal, (enc & 0x3FFF) as u64)
+        }
+        if (enc as usize) < vregs.count && vregs[enc as usize] != 0 {
+            return vregs[enc as usize]
+        }
         PureCapiOps.c1(api[25], PureCapiOps.tyOf(ct, tyId))
     }
 
@@ -314,21 +370,33 @@ pub struct PureCapiOps {
             v = q
             n = n +% 1
         }
-        for i in 0..n { out[5 +% i] = rev[n -% 1 -% i] }
+        for i in 0..n {
+            out[5 +% i] = rev[n -% 1 -% i]
+        }
         out[5 +% n] = 0
     }
 
     /// Byte denoted by the escape `\<nb>` in a string literal (`\n \r \t \0`; any other escaped byte stands for itself).
     private static fun decodeEscape(_ nb: u8) -> u8 {
-        if nb == 110 { return 10 }
-        if nb == 114 { return 13 }
-        if nb == 116 { return 9 }
-        if nb == 48 { return 0 }
+        if nb == 110 {
+            return 10
+        }
+        if nb == 114 {
+            return 13
+        }
+        if nb == 116 {
+            return 9
+        }
+        if nb == 48 {
+            return 0
+        }
         nb
     }
 
     private static fun makeStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, ti: u32, sid: u32) -> u64 {
-        if (ti as usize) >= toks.count { return PureCapiOps.c1(api[25], ct[6]) }
+        if (ti as usize) >= toks.count {
+            return PureCapiOps.c1(api[25], ct[6])
+        }
         let tok: u64 = toks[ti as usize]
         let off: usize = tokenOffset(tok) +% 1
         let rawLen: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
@@ -336,7 +404,9 @@ pub struct PureCapiOps {
         var n: usize = 0
         var j: usize = 0
         for j < rawLen && n +% 1 < unesc.count limit 1024 {
-            if off +% j >= src.count { break }
+            if off +% j >= src.count {
+                break
+            }
             let b: u8 = src[off +% j]
             if b == 92 && j +% 1 < rawLen && off +% j +% 1 < src.count {
                 let nb: u8 = src[off +% j +% 1]
@@ -344,8 +414,8 @@ pub struct PureCapiOps {
                 n = n +% 1
                 j = j +% 2
             } else { unesc[n] = b
-            n = n +% 1
-            j = j +% 1 }
+                n = n +% 1
+                j = j +% 1 }
         }
         var gname: Span<u8> = Span<u8>(stack: 32)
         PureCapiOps.formatStrGlobalName(sid: sid, inout gname)
@@ -365,8 +435,12 @@ pub struct PureCapiOps {
     private static fun bodyHasTrapOp(_ bin: Span<u64>, instOff: usize, instCnt: usize) -> bool {
         for k in 0..instCnt {
             let idx: usize = instOff +% (k *% 2)
-            if idx +% 1 >= bin.count { break }
-            if PureCapiOps.isTrapInst((bin[idx] & 0xFF) as u32, aux: bin[idx +% 1]) { return true }
+            if idx +% 1 >= bin.count {
+                break
+            }
+            if PureCapiOps.isTrapInst((bin[idx] & 0xFF) as u32, aux: bin[idx +% 1]) {
+                return true
+            }
         }
         false
     }
@@ -379,7 +453,9 @@ pub struct PureCapiOps {
         var seenSep: bool = false
         for i < fname.count limit 192 {
             let b: u8 = fname[i]
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             if !seenSep && b == 95 && i +% 1 < fname.count && fname[i +% 1] == 95 {
                 h = (h ^ 0x2E) *% 1_099_511_628_211
                 seenSep = true
@@ -393,7 +469,9 @@ pub struct PureCapiOps {
     }
 
     private static fun fnMapPut(_ ct: Span<u64>, _ fname: Span<u8>, fnVal: u64) {
-        if ct[31] == 0 || fnVal == 0 { return }
+        if ct[31] == 0 || fnVal == 0 {
+            return
+        }
         var fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
         let key: u64 = PureCapiOps.fnQualHash48(fname)
         PureCapiOps.fnMapPutKey(fnMap, key: key, fnVal: fnVal)
@@ -414,15 +492,21 @@ pub struct PureCapiOps {
     }
 
     private static fun fnMapGet(_ ct: Span<u64>, ot: u32, nt: u32) -> u64 {
-        if ct[31] == 0 { return 0 }
+        if ct[31] == 0 {
+            return 0
+        }
         let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(ct[31]), 8192) }
         let key: u64 = (((ot & 0xFFFF) as u64) | ((nt as u64) << 16)) | 0x0001_0000_0000_0000
         var probe: usize = (key as usize) & 4095
         for _ in 0..4096 {
             let slot: usize = probe *% 2
             let cur: u64 = fnMap[slot]
-            if cur == 0 { return 0 }
-            if cur == key { return fnMap[slot +% 1] }
+            if cur == 0 {
+                return 0
+            }
+            if cur == key {
+                return fnMap[slot +% 1]
+            }
             probe = (probe +% 1) & 4095
         }
         0
@@ -441,7 +525,9 @@ pub struct PureCapiOps {
             let w2: u64 = bin[pos +% 2]
             let w3: u64 = bin[pos +% 3]
             let w4: u64 = bin[pos +% 4]
-            if (w0 & 0xFFFF) != 0xA1F0 { break }
+            if (w0 & 0xFFFF) != 0xA1F0 {
+                break
+            }
             let flags: u32 = ((w0 >> 16) & 0xFFFF) as u32
             let retId: u32 = ((w0 >> 32) & 0xFF) as u32
             let pCnt: usize = ((w0 >> 40) & 0xFF) as usize
@@ -461,7 +547,9 @@ pub struct PureCapiOps {
             if fnVal == 0 {
                 fnVal = PureCapiOps.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
                 let isExt: bool = (flags & 4) != 0
-                if !isShard && (flags & 1) != 0 { let _sl: u64 = PureCapiOps.c2(api[6], fnVal, 8) }
+                if !isShard && (flags & 1) != 0 {
+                    let _sl: u64 = PureCapiOps.c2(api[6], fnVal, 8)
+                }
                 if !isExt {
                     let trapBit: u32 = PureCapiOps.bodyHasTrapOp(bin, instOff: pos +% 5, instCnt: instCnt) ? 8 : 0
                     PureCapiRt.attachFnAttrs(api, ct, fnVal: fnVal, flags: flags | trapBit, retId: retId, pLim: pLim, w3: w3, w4: w4)
@@ -496,15 +584,21 @@ pub struct PureCapiOps {
         let _p1: u64 = PureCapiOps.c2(api[3], b, bbBad)
         let trapTy: u64 = PureCapiOps.c4(api[13], ct[0], 0, 0, 0)
         var trapFn: u64 = PureCapiOps.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
-        if trapFn == 0 { trapFn = PureCapiOps.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") }, trapTy) }
+        if trapFn == 0 {
+            trapFn = PureCapiOps.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") }, trapTy)
+        }
         let _tc: u64 = PureCapiOps.c6(api[57], b, trapTy, trapFn, 0, 0, em)
         let _ur: u64 = PureCapiOps.c1(api[72], b)
         let _p2: u64 = PureCapiOps.c2(api[3], b, bbOk)
         // Update current logical label's exit BasicBlock (`bbs[1024 + lbl]`) so subsequent PHI nodes use `bbOk`
         // while keeping `bbs[lbl]` as the original entry block for branches targeting `lbl`!
         let curLbl: u64 = ct[29]
-        if curLbl == 0xFFFF_FFFF { ct[30] = bbOk }
-        else if (1024 +% (curLbl as usize)) < bbs.count { bbs[1024 +% (curLbl as usize)] = bbOk }
+        if curLbl == 0xFFFF_FFFF {
+            ct[30] = bbOk
+        }
+        else if (1024 +% (curLbl as usize)) < bbs.count {
+            bbs[1024 +% (curLbl as usize)] = bbOk
+        }
     }
 
     private static fun lowerGuardedDivRem(
@@ -553,13 +647,21 @@ pub struct PureCapiOps {
     ) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        if op == 21 || op == 22 || op == 54 { return PureCapiOps.c4(api[op == 21 ? 46 : (op == 54 ? 67 : 47)], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, aux as u32), ty, em) }
-        if op == 23 { return PureCapiOps.c5(api[61], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, aux as u32, 1), PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, safeTy), em) }
-        if op == 24 { return PureCapiOps.lowerCheckedGep(api, inout ct, fnVal, vregs, inout bbs, ty: ty, lhs: lhs, rhs: rhs, aux: aux) }
+        if op == 21 || op == 22 || op == 54 {
+            return PureCapiOps.c4(api[op == 21 ? 46 : (op == 54 ? 67 : 47)], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, aux as u32), ty, em)
+        }
+        if op == 23 {
+            return PureCapiOps.c5(api[61], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, aux as u32, 1), PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, safeTy), em)
+        }
+        if op == 24 {
+            return PureCapiOps.lowerCheckedGep(api, inout ct, fnVal, vregs, inout bbs, ty: ty, lhs: lhs, rhs: rhs, aux: aux)
+        }
         op == 25 ? PureCapiOps.c4(api[51], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), aux, em) : 0
     }
 
-    private static fun scalarAlign(_ tid: u32) -> u64 { (tid == 5 || tid == 6 || tid == 15) ? 8 : ((tid == 4 || tid == 14) ? 4 : (tid == 3 ? 2 : 1)) }
+    private static fun scalarAlign(_ tid: u32) -> u64 {
+        (tid == 5 || tid == 6 || tid == 15) ? 8 : ((tid == 4 || tid == 14) ? 4 : (tid == 3 ? 2 : 1))
+    }
 
     private static fun lowerMemOrCvt(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
@@ -568,14 +670,20 @@ pub struct PureCapiOps {
         let safeTy: u32 = tyId == 0 ? 5 : tyId
         let ty: u64 = PureCapiOps.tyOf(ct, safeTy)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        if op == 1 { return PureCapiOps.c3(api[24], ty, aux, 0) }
+        if op == 1 {
+            return PureCapiOps.c3(api[24], ty, aux, 0)
+        }
         if op == 2 {
             let al: u64 = PureCapiOps.c3(api[31], b, ty, em)
             let ab: u64 = PureCapiOps.scalarAlign(safeTy)
-            if ab > 1 { let _aa: u64 = PureCapiOps.c2(api[68], al, ab) }
+            if ab > 1 {
+                let _aa: u64 = PureCapiOps.c2(api[68], al, ab)
+            }
             return al
         }
-        if op == 3 { return PureCapiOps.c4(api[33], b, ty, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 6), em) }
+        if op == 3 {
+            return PureCapiOps.c4(api[33], b, ty, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 6), em)
+        }
         if op == 4 {
             let _s: u64 = PureCapiOps.c3(api[34], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, safeTy), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, 6))
             return 0
@@ -605,8 +713,12 @@ pub struct PureCapiOps {
     }
 
     private static fun isMmapOrMunmap(_ cname: Span<u8>) -> u32 {
-        if cname[0] != 109 { return 0 }
-        if cname[1] == 109 && cname[2] == 97 && cname[3] == 112 && cname[4] == 0 { return 1 }
+        if cname[0] != 109 {
+            return 0
+        }
+        if cname[1] == 109 && cname[2] == 97 && cname[3] == 112 && cname[4] == 0 {
+            return 1
+        }
         (cname[1] == 117 && cname[2] == 110 && cname[3] == 109 && cname[4] == 97 && cname[5] == 112 && cname[6] == 0) ? 2 : 0
     }
 
@@ -615,7 +727,9 @@ pub struct PureCapiOps {
     }
 
     private static fun lookupOrDefineCallee(_ api: Span<u64>, _ ct: Span<u64>, ot: u32, nt: u32, _ cname: Span<u8>) -> u64 {
-        if (ot & Wire.calleeTagMask()) == Wire.calleeTag() { return PureCapiOps.fnMapGet(ct, ot: ot, nt: nt) }
+        if (ot & Wire.calleeTagMask()) == Wire.calleeTag() {
+            return PureCapiOps.fnMapGet(ct, ot: ot, nt: nt)
+        }
         let ex: u64 = PureCapiOps.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(cname.ptr) })
         (ex == 0 && PureCapiOps.isObjCPrefix(cname)) ? PureCapiObjC.defineHelper(api, ct, cname.ptr) : ex
     }
@@ -679,7 +793,9 @@ pub struct PureCapiOps {
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, cpCnt: usize, off: usize, retTyId: u32
     ) -> u64 {
-        if off +% 2 >= cpCnt { return 0 }
+        if off +% 2 >= cpCnt {
+            return 0
+        }
         let ot: u32 = cpool[off]
         let nt: u32 = cpool[off +% 1]
         let argc: usize = cpool[off +% 2] as usize
@@ -745,20 +861,34 @@ pub struct PureCapiOps {
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
-        if op == 27 || op == 45 || op == 46 { return PureCapiOps.lowerSpanOps(api, inout ct, src, toks, fnVal, vregs, inout bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
+        if op == 27 || op == 45 || op == 46 {
+            return PureCapiOps.lowerSpanOps(api, inout ct, src, toks, fnVal, vregs, inout bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
+        }
         let b: u64 = ct[19]
         let ty: u64 = PureCapiOps.tyOf(ct, tyId)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        if op == 35 { return PureCapiOps.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs) }
-        if op == 36 { return PureCapiOps.c5(api[52], b, PureCapiOps.c1(api[26], ty), PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em) }
+        if op == 35 {
+            return PureCapiOps.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs)
+        }
+        if op == 36 {
+            return PureCapiOps.c5(api[52], b, PureCapiOps.c1(api[26], ty), PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)
+        }
         if op == 37 {
             let s0: u64 = PureCapiOps.c5(api[52], b, PureCapiOps.c1(api[26], ct[12]), PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)
             return PureCapiOps.c5(api[52], b, s0, PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, 10), 1, em)
         }
-        if op == 38 { return PureCapiOps.c4(api[51], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, tyId), rhs as u64, em) }
-        if op == 41 { return PureCapiOps.c1(api[25], ct[13]) }
-        if op == 42 { return PureCapiOps.c5(api[52], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 13), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, 5), aux, em) }
-        if op == 43 { return PureCapiOps.c4(api[51], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 13), rhs as u64, em) }
+        if op == 38 {
+            return PureCapiOps.c4(api[51], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, tyId), rhs as u64, em)
+        }
+        if op == 41 {
+            return PureCapiOps.c1(api[25], ct[13])
+        }
+        if op == 42 {
+            return PureCapiOps.c5(api[52], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 13), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, 5), aux, em)
+        }
+        if op == 43 {
+            return PureCapiOps.c4(api[51], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, 13), rhs as u64, em)
+        }
         0
     }
 
@@ -770,7 +900,9 @@ pub struct PureCapiOps {
             let _e1: u64 = PureCapiOps.c3(api[34], b, PureCapiOps.c3(api[24], ct[1], 1, 0), ct[14])
             return 0
         }
-        if aux == 1 { return PureCapiOps.c4(api[33], b, ct[1], ct[14], em) }
+        if aux == 1 {
+            return PureCapiOps.c4(api[33], b, ct[1], ct[14], em)
+        }
         if aux == 2 {
             let _e2: u64 = PureCapiOps.c3(api[34], b, PureCapiOps.c3(api[24], ct[1], 0, 0), ct[14])
             return 0
@@ -807,7 +939,9 @@ pub struct PureCapiOps {
             let _z: u64 = PureCapiOps.c2(api[55], b, PureCapiOps.c1(api[25], PureCapiOps.tyOf(ct, tyId)))
             return 0
         }
-        if op == 44 { return PureCapiOps.lowerErrOp(api, ct, fnVal, vregs, lhs: lhs, aux: aux) }
+        if op == 44 {
+            return PureCapiOps.lowerErrOp(api, ct, fnVal, vregs, lhs: lhs, aux: aux)
+        }
         0
     }
 
@@ -854,9 +988,15 @@ pub struct PureCapiOps {
                     bbs[d] = bb
                     bbs[1024 +% d] = bb
                 }
-            } else if d > maxDst && d < vregs.count { maxDst = d }
+            } else if d > maxDst && d < vregs.count {
+                maxDst = d
+            }
         }
-        for r in 0..=maxDst { if r < vregs.count { vregs[r] = 0 } }
+        for r in 0..=maxDst {
+            if r < vregs.count {
+                vregs[r] = 0
+            }
+        }
         let _pe: u64 = PureCapiOps.c2(api[3], ct[19], entryBb)
         entryBb
     }
@@ -900,7 +1040,9 @@ pub struct PureCapiOps {
     ) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        if op == 55 { return PureCapiOps.lowerFloatConst(api, ct, src, toks, tyId: tyId, tokIdx: aux as u32) }
+        if op == 55 {
+            return PureCapiOps.lowerFloatConst(api, ct, src, toks, tyId: tyId, tokIdx: aux as u32)
+        }
         if op >= 56 && op <= 60 {
             return PureCapiOps.c4(api[(22 +% op) as usize], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, tyId), PureCapiOps.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)
         }
@@ -914,8 +1056,12 @@ pub struct PureCapiOps {
         PureCapiOps.c4(api[76], b, PureCapiOps.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiOps.tyOf(ct, tyId), em)
     }
 
-    private static fun isAluOrMemOp(_ op: u32) -> bool { (op >= 1 && op <= 25) || (op >= 47 && op <= 54) }
-    private static fun isErrOrCtrlOp(_ op: u32) -> bool { (op >= 28 && op <= 32) || op == 39 || op == 44 }
+    private static fun isAluOrMemOp(_ op: u32) -> bool {
+        (op >= 1 && op <= 25) || (op >= 47 && op <= 54)
+    }
+    private static fun isErrOrCtrlOp(_ op: u32) -> bool {
+        (op >= 28 && op <= 32) || op == 39 || op == 44
+    }
 
     private static fun lowerFnRefInst(
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, aux: u64
@@ -925,7 +1071,9 @@ pub struct PureCapiOps {
         var cname: Span<u8> = Span<u8>(stack: 192)
         PureCapiOps.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, inout cname)
         let callee: u64 = PureCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
-        if callee == 0 { ct[22] = ct[22] +% 1 }
+        if callee == 0 {
+            ct[22] = ct[22] +% 1
+        }
         callee
     }
 
@@ -938,13 +1086,27 @@ pub struct PureCapiOps {
         let dst: u32 = ((iw >> 16) & 0xFFFF) as u32
         let lhs: u32 = ((iw >> 32) & 0xFFFF) as u32
         let rhs: u32 = ((iw >> 48) & 0xFFFF) as u32
-        if op == 30 { ct[29] = dst as u64 }
-        if op == 69 { return PureCapiOps.lowerFnRefInst(api, inout ct, src, toks, aux: aux) }
-        if PureCapiOps.isAluOrMemOp(op) { return PureCapiOps.lowerAluOrMem(api, inout ct, fnVal, vregs, inout bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
-        if op >= 55 && op <= 68 { return PureCapiOps.lowerFloatOp(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
-        if op == 34 { return PureCapiOps.lowerCallInst(api, inout ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize, retTyId: tyId) }
-        if PureCapiOps.isErrOrCtrlOp(op) { return PureCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux) }
-        if op != 0 { return PureCapiOps.lowerSpanOrObj(api, inout ct, src, toks, fnVal, vregs, inout bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux) }
+        if op == 30 {
+            ct[29] = dst as u64
+        }
+        if op == 69 {
+            return PureCapiOps.lowerFnRefInst(api, inout ct, src, toks, aux: aux)
+        }
+        if PureCapiOps.isAluOrMemOp(op) {
+            return PureCapiOps.lowerAluOrMem(api, inout ct, fnVal, vregs, inout bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
+        }
+        if op >= 55 && op <= 68 {
+            return PureCapiOps.lowerFloatOp(api, ct, src, toks, fnVal, vregs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
+        }
+        if op == 34 {
+            return PureCapiOps.lowerCallInst(api, inout ct, src, toks, fnVal, vregs, cpool, cpCnt: cpCnt, off: lhs as usize, retTyId: tyId)
+        }
+        if PureCapiOps.isErrOrCtrlOp(op) {
+            return PureCapiOps.lowerErrOrCtrl(api, ct, fnVal, vregs, bbs, op: op, tyId: tyId, dst: dst, lhs: lhs, rhs: rhs, aux: aux)
+        }
+        if op != 0 {
+            return PureCapiOps.lowerSpanOrObj(api, inout ct, src, toks, fnVal, vregs, inout bbs, op: op, tyId: tyId, lhs: lhs, rhs: rhs, aux: aux)
+        }
         0
     }
 
@@ -980,9 +1142,15 @@ pub struct PureCapiOps {
                     phis[pb +% 5] = aux >> 32
                     phiCnt = phiCnt +% 1
                 }
-            } else { res = PureCapiOps.lowerInst(api, inout ct, src, toks, fnVal, vregs, inout bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux) }
-            if (res != 0) && dst > 0 && (dst as usize) < vregs.count { vregs[dst as usize] = res }
-            if ct[22] != 0 { return }
+            } else {
+                res = PureCapiOps.lowerInst(api, inout ct, src, toks, fnVal, vregs, inout bbs, cpool, cpCnt: cpCnt, iw: iw, aux: aux)
+            }
+            if (res != 0) && dst > 0 && (dst as usize) < vregs.count {
+                vregs[dst as usize] = res
+            }
+            if ct[22] != 0 {
+                return
+            }
         }
         PureCapiOps.patchPhis(api, ct, fnVal, entryBb: ct[30], vregs, bbs, phis, phiCnt: phiCnt)
     }
@@ -998,7 +1166,9 @@ pub struct PureCapiOps {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]
             let w2: u64 = bin[pos +% 2]
-            if (w0 & 0xFFFF) != 0xA1F0 { break }
+            if (w0 & 0xFFFF) != 0xA1F0 {
+                break
+            }
             let flags: u32 = ((w0 >> 16) & 0xFFFF) as u32
             let testId: u32 = ((w0 >> 48) & 0xFFFF) as u32
             let ownerTok: u32 = (w1 & 0xFFFF_FFFF) as u32
@@ -1009,7 +1179,9 @@ pub struct PureCapiOps {
             if (flags & 4) == 0 {
                 PureCapiOps.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, inout fname)
                 let fnVal: u64 = PureCapiOps.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
-                if fnVal != 0 { PureCapiOps.emitOneBody(api, inout ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, inout vregs, inout bbs, inout cpool, inout phis) }
+                if fnVal != 0 {
+                    PureCapiOps.emitOneBody(api, inout ct, src, toks, bin[(pos +% 5)..bin.count], instCnt: instCnt, cpCnt: cpCnt, fnVal: fnVal, inout vregs, inout bbs, inout cpool, inout phis)
+                }
             }
             pos = pos +% 5 +% instCnt *% 2 +% cpWords
         }

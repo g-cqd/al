@@ -13,7 +13,9 @@ use bootstrap.verify.sat_rup
 pub struct RupIntervalCert {
     private static fun pushClause2(cnf: inout Span<u32>, n: inout Span<u32>, a: u32, b: u32) {
         let p: usize = n[0] as usize
-        if p +% 3 > cnf.count { return }
+        if p +% 3 > cnf.count {
+            return
+        }
         cnf[p] = a
         cnf[p +% 1] = b
         cnf[p +% 2] = 0
@@ -22,7 +24,9 @@ pub struct RupIntervalCert {
 
     private static fun pushClause3(cnf: inout Span<u32>, n: inout Span<u32>, a: u32, b: u32, c: u32) {
         let p: usize = n[0] as usize
-        if p +% 4 > cnf.count { return }
+        if p +% 4 > cnf.count {
+            return
+        }
         cnf[p] = a
         cnf[p +% 1] = b
         cnf[p +% 2] = c
@@ -32,7 +36,9 @@ pub struct RupIntervalCert {
 
     private static fun pushUnit(cnf: inout Span<u32>, n: inout Span<u32>, a: u32) {
         let p: usize = n[0] as usize
-        if p +% 2 > cnf.count { return }
+        if p +% 2 > cnf.count {
+            return
+        }
         cnf[p] = a
         cnf[p +% 1] = 0
         n[0] = (p +% 2) as u32
@@ -117,29 +123,41 @@ pub struct RupIntervalCert {
     }
 
     private static fun solveAndVerify(cnf: inout Span<u32>, origLen: usize, proof: inout Span<u32>, pLen: inout Span<u32>) -> bool {
-        if origLen == 0 || origLen > 192 || cnf.count > 192 || proof.count > 192 || pLen.count < 1 { return false }
+        if origLen == 0 || origLen > 192 || cnf.count > 192 || proof.count > 192 || pLen.count < 1 {
+            return false
+        }
         pLen[0] = 0
-        if MiniSat.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, inout proof, inout pLen) != 0 { return false }
+        if MiniSat.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, inout proof, inout pLen) != 0 {
+            return false
+        }
         let pCnt: usize = pLen[0] as usize
-        if pCnt == 0 || pCnt > 192 { return false }
+        if pCnt == 0 || pCnt > 192 {
+            return false
+        }
         RupChecker.verifyRUPProof(inout cnf, origLength: origLen, proof, proofLength: pCnt, numberVariables: 17)
     }
 
     private static fun buildAndSolve(op: u32, rLo: u32, rHi: u32, rC: u32, cnf: inout Span<u32>, n: inout Span<u32>, proof: inout Span<u32>, pLen: inout Span<u32>) -> bool {
-        if n.count < 1 { return false }
+        if n.count < 1 {
+            return false
+        }
         n[0] = 0
         let ltLo: u32 = RupIntervalCert.encodeUlt4(inout cnf, inout n, xBase: 1, bound: rLo, tmpBase: 5)
         let ltHi1: u32 = RupIntervalCert.encodeUlt4(inout cnf, inout n, xBase: 1, bound: rHi +% 1, tmpBase: 9)
         RupIntervalCert.pushUnit(inout cnf, inout n, ltLo ^ 1)
         RupIntervalCert.pushUnit(inout cnf, inout n, ltHi1)
-        if !RupIntervalCert.assertNegatedObligation(inout cnf, inout n, op: op, rC: rC) { return false }
+        if !RupIntervalCert.assertNegatedObligation(inout cnf, inout n, op: op, rC: rC) {
+            return false
+        }
         RupIntervalCert.solveAndVerify(inout cnf, origLen: n[0] as usize, inout proof, inout pLen)
     }
 
     /// Certifies via real 17-variable 4-bit bit-blasted DIMACS CNF + `MiniSat.solveWithRUP` + `RupChecker.verifyRUPProof`
     /// that EVERY integer `x` in `[xLo, xHi]` satisfies `x op c` (`op`: 45 `<`, 50 `<=`, 46 `>`, 51 `>=`, 48 `==`, 49 `!=`).
     pub static fun certifyBound(op: u32, xLo: i64, xHi: i64, c: i64) -> bool {
-        if xLo > xHi { return false }
+        if xLo > xHi {
+            return false
+        }
         var ranks: Span<u32> = Span<u32>(stack: 4)
         RupIntervalCert.mapRanks(xLo: xLo, xHi: xHi, c: c, inout ranks)
         var cnf: Span<u32> = Span<u32>(stack: 192)

@@ -2,8 +2,8 @@
 /// & RFC 8446 §7.1 HKDF-SHA256 key schedule (`proven`, zero heap, zero OpenSSL!).
 proven mod al.std.net.tls.tls13
 
-use al.std.crypto.hkdf
 use al.std.crypto.constant_time
+use al.std.crypto.hkdf
 
 /// IC3/PDR-verified RFC 8446 TLS 1.3 Server Handshake FSM:
 /// mathematically impossible to reach `app_data_before_auth` or `double_hrr`!
@@ -39,7 +39,9 @@ pub linear struct VerifiedCertVerify {
     /// Verified handshake transcript tag bound to this `CertificateVerify` witness.
     pub let transcriptTag: u64
     /// Consumes the linear `CertificateVerify` witness and returns its verified transcript tag.
-    pub consuming fun consume() -> u64 spec { effects no_alloc, no_recursion } { self.transcriptTag }
+    pub consuming fun consume() -> u64 spec { effects no_alloc, no_recursion } {
+        self.transcriptTag
+    }
 }
 
 /// Single-use `linear` cryptographic witness proving peer's `Finished` HMAC passed in constant time!
@@ -58,7 +60,9 @@ pub struct TLS13Schedule: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires iv12.count >= 12 && nonce12.count >= 12
     } {
-        for i in 0..4 { nonce12[i] = iv12[i] }
+        for i in 0..4 {
+            nonce12[i] = iv12[i]
+        }
         for j in 0..8 {
             let shift: u64 = ((7 -% j) *% 8) as u64
             let sb: u8 = ((seq >> shift) & 0xFF) as u8
@@ -97,7 +101,9 @@ pub struct TLS13Schedule: Sendable {
 
 test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 8446 nonces & consumes linear witnesses" {
     var sec = Span<u8>(capacity: 32)
-    for i in 0..32 { sec[i] = (i +% 1) as u8 }
+    for i in 0..32 {
+        sec[i] = (i +% 1) as u8
+    }
     var key32 = Span<u8>(capacity: 32)
     var iv12 = Span<u8>(capacity: 12)
     TLS13Schedule.deriveChaChaKeyAndIV(sec, inout key32, inout iv12)

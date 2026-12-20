@@ -129,8 +129,8 @@ pub struct SemType {
     spec {
         effects no_alloc, no_recursion
         requires lhs <= 15 && rhs <= 15
-        ensures  result <= 15 && result == (lhs | rhs)
-        ensures  (result & lhs) == lhs && (result & rhs) == rhs
+        ensures result <= 15 && result == (lhs | rhs)
+        ensures (result & lhs) == lhs && (result & rhs) == rhs
     } {
         lhs | rhs
     }
@@ -142,12 +142,12 @@ pub struct SemType {
     spec {
         effects no_alloc, no_recursion
         requires srcQual <= 15 && dstQual <= 15
-        ensures  result == ((srcQual & (~dstQual & 15)) != 0)
-        ensures  (srcQual == dstQual) ==> !result
-        ensures  ((srcQual & 1) != 0 && (dstQual & 1) == 0) ==> result
-        ensures  ((srcQual & 2) != 0 && (dstQual & 2) == 0) ==> result
-        ensures  ((srcQual & 4) != 0 && (dstQual & 4) == 0) ==> result
-        ensures  ((srcQual & 8) != 0 && (dstQual & 8) == 0) ==> result
+        ensures result == ((srcQual & (~dstQual & 15)) != 0)
+        ensures (srcQual == dstQual) ==> !result
+        ensures ((srcQual & 1) != 0 && (dstQual & 1) == 0) ==> result
+        ensures ((srcQual & 2) != 0 && (dstQual & 2) == 0) ==> result
+        ensures ((srcQual & 4) != 0 && (dstQual & 4) == 0) ==> result
+        ensures ((srcQual & 8) != 0 && (dstQual & 8) == 0) ==> result
     } {
         (srcQual & (~dstQual & 15)) != 0
     }
@@ -157,11 +157,11 @@ pub struct SemType {
     spec {
         effects no_alloc, no_recursion
         requires qual <= 15
-        ensures  result <= 15
-        ensures  (result & 2) == 0
-        ensures  (result & 1) == (qual & 1)
-        ensures  (result & 4) == (qual & 4)
-        ensures  (result & 8) == (qual & 8)
+        ensures result <= 15
+        ensures (result & 2) == 0
+        ensures (result & 1) == (qual & 1)
+        ensures (result & 4) == (qual & 4)
+        ensures (result & 8) == (qual & 8)
     } {
         qual & 13
     }
@@ -171,7 +171,7 @@ pub struct SemType {
     spec {
         effects no_alloc, no_recursion
         requires qual <= 15
-        ensures  result == ((qual & 1) == 0)
+        ensures result == ((qual & 1) == 0)
     } {
         (qual & 1) == 0
     }
@@ -182,10 +182,10 @@ pub struct SemType {
     spec {
         effects no_alloc, no_recursion
         requires qualifiers <= 15
-        ensures  ((result >> 56) & 0xFF) == (kind as u64)
-        ensures  ((result >> 48) & 0xFF) == (qualifiers as u64)
-        ensures  ((result >> 32) & 0xFFFF) == (aux as u64)
-        ensures  (result & 0xFFFF_FFFF) == (payload as u64)
+        ensures ((result >> 56) & 0xFF) == (kind as u64)
+        ensures ((result >> 48) & 0xFF) == (qualifiers as u64)
+        ensures ((result >> 32) & 0xFFFF) == (aux as u64)
+        ensures (result & 0xFFFF_FFFF) == (payload as u64)
     } {
         let k: u64 = (kind as u64) << 56
         let q: u64 = (qualifiers as u64) << 48
@@ -258,9 +258,13 @@ pub struct SemType {
         let rawCount: usize = countOut[0] as usize
         let used: usize = rawCount <= table.count ? rawCount : table.count
         for i in 0..used {
-            if table[i] == entry { return i as u32 }
+            if table[i] == entry {
+                return i as u32
+            }
         }
-        if used >= table.count { return 0xFFFF_FFFF }
+        if used >= table.count {
+            return 0xFFFF_FFFF
+        }
         table[used] = entry
         countOut[0] = (used + 1) as u32
         used as u32

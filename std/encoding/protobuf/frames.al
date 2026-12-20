@@ -46,12 +46,20 @@ pub struct ProtoFrames: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && maxFrameBytes <= 1_000_000_000
     } {
-        if limit - start < 5 { return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete) }
+        if limit - start < 5 {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete)
+        }
         let flag: u8 = buf[start]
-        if flag != 0 && flag != 1 { return ProtoFrames.errorFrame(ProtoFrameStatus.invalidHeader) }
+        if flag != 0 && flag != 1 {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.invalidHeader)
+        }
         let payloadLen: usize = Endian.loadBE32(buf, at: start + 1) as usize
-        if payloadLen > maxFrameBytes { return ProtoFrames.errorFrame(ProtoFrameStatus.frameTooLarge) }
-        if payloadLen > limit - (start + 5) { return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete) }
+        if payloadLen > maxFrameBytes {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.frameTooLarge)
+        }
+        if payloadLen > limit - (start + 5) {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete)
+        }
         ProtoFrame(
             status: ProtoFrameStatus.ok,
             compressed: flag == 1,
@@ -69,7 +77,9 @@ pub struct ProtoFrames: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count || out.count - cursor < 5 || payloadLen > out.count - cursor - 5 { return out.count + 1 }
+        if cursor > out.count || out.count - cursor < 5 || payloadLen > out.count - cursor - 5 {
+            return out.count + 1
+        }
         out[cursor] = compressed ? 1 : 0
         let _next: usize = Endian.storeBE32(inout out, at: cursor + 1, payloadLen as u32)
         let copied: usize = Bytes.copy(payload, from: 0, inout out, at: cursor + 5, count: payloadLen)
@@ -82,11 +92,19 @@ pub struct ProtoFrames: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && maxFrameBytes <= 1_000_000_000
     } {
-        if start >= limit { return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete) }
+        if start >= limit {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete)
+        }
         let vr: VarintResult = ProtoWire.readVarint(buf, at: start, end: limit)
-        if vr.status == WireStatus.truncated { return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete) }
-        if vr.status != WireStatus.ok { return ProtoFrames.errorFrame(ProtoFrameStatus.invalidHeader) }
-        if vr.value > (maxFrameBytes as u64) { return ProtoFrames.errorFrame(ProtoFrameStatus.frameTooLarge) }
+        if vr.status == WireStatus.truncated {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete)
+        }
+        if vr.status != WireStatus.ok {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.invalidHeader)
+        }
+        if vr.value > (maxFrameBytes as u64) {
+            return ProtoFrames.errorFrame(ProtoFrameStatus.frameTooLarge)
+        }
         let payloadLen: usize = vr.value as usize
         let hdrLen: usize = vr.consumed
         if hdrLen > limit - start || payloadLen > limit - start - hdrLen {
@@ -109,9 +127,13 @@ pub struct ProtoFrames: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count { return out.count + 1 }
+        if cursor > out.count {
+            return out.count + 1
+        }
         let afterLen: usize = ProtoWire.putVarint(inout out, at: cursor, value: payloadLen as u64)
-        if afterLen == cursor || afterLen > out.count || payloadLen > out.count - afterLen { return out.count + 1 }
+        if afterLen == cursor || afterLen > out.count || payloadLen > out.count - afterLen {
+            return out.count + 1
+        }
         let copied: usize = Bytes.copy(payload, from: 0, inout out, at: afterLen, count: payloadLen)
         copied == payloadLen ? (afterLen + copied) : (out.count + 1)
     }
@@ -125,9 +147,13 @@ pub struct ProtoFrames: Sendable {
         requires cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if cursor > out.count { return out.count + 1 }
+        if cursor > out.count {
+            return out.count + 1
+        }
         let afterTag: usize = ProtoWire.putTag(inout out, at: cursor, fieldNumber: fieldNumber, wireType: WireType.lengthDelimited)
-        if afterTag == cursor || afterTag > out.count { return out.count + 1 }
+        if afterTag == cursor || afterTag > out.count {
+            return out.count + 1
+        }
         ProtoFrames.writeDelimited(inout out, at: afterTag, body, length: bodyLen)
     }
 }

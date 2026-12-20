@@ -42,10 +42,18 @@ pub struct KeyModifiers: Sendable {
     /// into normalized `KeyModifiers`.
     pub static fun fromAppKitFlags(_ flags: u32) -> KeyModifiers {
         var bits: u32 = 0
-        if (flags & 0x02_0000) != 0 { bits = bits | 1 }
-        if (flags & 0x04_0000) != 0 { bits = bits | 2 }
-        if (flags & 0x08_0000) != 0 { bits = bits | 4 }
-        if (flags & 0x10_0000) != 0 { bits = bits | 8 }
+        if (flags & 0x02_0000) != 0 {
+            bits = bits | 1
+        }
+        if (flags & 0x04_0000) != 0 {
+            bits = bits | 2
+        }
+        if (flags & 0x08_0000) != 0 {
+            bits = bits | 4
+        }
+        if (flags & 0x10_0000) != 0 {
+            bits = bits | 8
+        }
         KeyModifiers(rawValue: bits)
     }
 }

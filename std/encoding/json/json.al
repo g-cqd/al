@@ -58,11 +58,17 @@ pub struct JSONTape {
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: p)
             let isWS: Simd16<u8> = chunk.eq_mask(vSp) | chunk.eq_mask(vTab) | chunk.eq_mask(vLf) | chunk.eq_mask(vCr)
-            if (isWS ^ vAll).any_nonzero() { break }
+            if (isWS ^ vAll).any_nonzero() {
+                break
+            }
             p += 16
         }
-        if p < start || p > end { return start }
-        for p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p { p = p + 1 }
+        if p < start || p > end {
+            return start
+        }
+        for p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p {
+            p = p + 1
+        }
         p
     }
 
@@ -82,7 +88,9 @@ pub struct JSONTape {
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: p)
             let special: Simd16<u8> = chunk.eq_mask(vQuote) | chunk.eq_mask(vSlash) | (chunk & vCtrlMask).eq_mask(vZero)
-            if special.any_nonzero() { break }
+            if special.any_nonzero() {
+                break
+            }
             p += 16
         }
         p < start ? start : (p > end ? end : p)
@@ -99,23 +107,41 @@ pub struct JSONTape {
         var escaped: u64 = 0
         for p < end invariant p >= start + 1 && p <= end && escaped <= 1 limit end - p {
             let c: u8 = buf[p]
-            if c == 34 { return (((p + 1) as u64) << 1) | escaped }
-            if c < 32 { return 0 }
+            if c == 34 {
+                return (((p + 1) as u64) << 1) | escaped
+            }
+            if c < 32 {
+                return 0
+            }
             if c == 92 {
                 escaped = 1
-                if p + 1 >= end { return 0 }
+                if p + 1 >= end {
+                    return 0
+                }
                 let e: u8 = buf[p + 1]
                 if e == 117 {
-                    if p + 5 >= end { return 0 }
-                    if !ASCII.isHexDigit(buf[p + 2]) || !ASCII.isHexDigit(buf[p + 3]) || !ASCII.isHexDigit(buf[p + 4]) || !ASCII.isHexDigit(buf[p + 5]) { return 0 }
+                    if p + 5 >= end {
+                        return 0
+                    }
+                    if !ASCII.isHexDigit(buf[p + 2]) || !ASCII.isHexDigit(buf[p + 3]) || !ASCII.isHexDigit(buf[p + 4]) || !ASCII.isHexDigit(buf[p + 5]) {
+                        return 0
+                    }
                     let unit: u32 = (ASCII.hexValue(buf[p + 2]) << 12) | (ASCII.hexValue(buf[p + 3]) << 8) | (ASCII.hexValue(buf[p + 4]) << 4) | ASCII.hexValue(buf[p + 5])
-                    if unit >= 0xDC00 && unit <= 0xDFFF { return 0 }
+                    if unit >= 0xDC00 && unit <= 0xDFFF {
+                        return 0
+                    }
                     p = p + 6
                     if unit >= 0xD800 && unit <= 0xDBFF {
-                        if p + 5 >= end || buf[p] != 92 || buf[p + 1] != 117 { return 0 }
-                        if !ASCII.isHexDigit(buf[p + 2]) || !ASCII.isHexDigit(buf[p + 3]) || !ASCII.isHexDigit(buf[p + 4]) || !ASCII.isHexDigit(buf[p + 5]) { return 0 }
+                        if p + 5 >= end || buf[p] != 92 || buf[p + 1] != 117 {
+                            return 0
+                        }
+                        if !ASCII.isHexDigit(buf[p + 2]) || !ASCII.isHexDigit(buf[p + 3]) || !ASCII.isHexDigit(buf[p + 4]) || !ASCII.isHexDigit(buf[p + 5]) {
+                            return 0
+                        }
                         let low: u32 = (ASCII.hexValue(buf[p + 2]) << 12) | (ASCII.hexValue(buf[p + 3]) << 8) | (ASCII.hexValue(buf[p + 4]) << 4) | ASCII.hexValue(buf[p + 5])
-                        if low < 0xDC00 || low > 0xDFFF { return 0 }
+                        if low < 0xDC00 || low > 0xDFFF {
+                            return 0
+                        }
                         p = p + 6
                     }
                 } else if e == 34 || e == 92 || e == 47 || e == 98 || e == 102 || e == 110 || e == 114 || e == 116 {
@@ -140,13 +166,19 @@ pub struct JSONTape {
     } {
         var p: usize = start
         var integer: u64 = 1
-        if p < end && buf[p] == 45 { p = p + 1 }
-        if p >= end { return 0 }
+        if p < end && buf[p] == 45 {
+            p = p + 1
+        }
+        if p >= end {
+            return 0
+        }
         if buf[p] == 48 {
             p = p + 1
         } else if buf[p] >= 49 && buf[p] <= 57 {
             p = p + 1
-            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p { p = p + 1 }
+            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p {
+                p = p + 1
+            }
         } else {
             return 0
         }
@@ -154,16 +186,26 @@ pub struct JSONTape {
             integer = 0
             p = p + 1
             let fractionStart: usize = p
-            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p { p = p + 1 }
-            if p == fractionStart { return 0 }
+            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p {
+                p = p + 1
+            }
+            if p == fractionStart {
+                return 0
+            }
         }
         if p < end && (buf[p] == 101 || buf[p] == 69) {
             integer = 0
             p = p + 1
-            if p < end && (buf[p] == 43 || buf[p] == 45) { p = p + 1 }
+            if p < end && (buf[p] == 43 || buf[p] == 45) {
+                p = p + 1
+            }
             let exponentStart: usize = p
-            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p { p = p + 1 }
-            if p == exponentStart { return 0 }
+            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p {
+                p = p + 1
+            }
+            if p == exponentStart {
+                return 0
+            }
         }
         ((p as u64) << 1) | integer
     }
@@ -187,7 +229,9 @@ pub struct JSONTape {
         0
     }
 
-    private static fun result(_ status: u64, _ slots: usize) -> u64 { (status << 32) | (slots as u64) }
+    private static fun result(_ status: u64, _ slots: usize) -> u64 {
+        (status << 32) | (slots as u64)
+    }
 
     /// Builds the tape for `buf[0..n)`. `stack` needs `2 * maxDepth` entries. Returns `(status << 32) | slotCount`.
     /// Status: see `JSONStatus`. The whole input must be exactly one value surrounded by optional whitespace.
@@ -198,16 +242,26 @@ pub struct JSONTape {
         requires maxDepth >= 1 && maxDepth <= 1_000_000 && stack.count <= 2_000_000_000
         ensures (result >> 32) <= 4
     } {
-        if n == 0 || n > buf.count { return JSONTape.result(JSONStatus.invalid, 0) }
-        if n > 4_294_967_295 { return JSONTape.result(JSONStatus.tooLarge, 0) }
-        if stack.count < maxDepth * 2 { return JSONTape.result(JSONStatus.tooDeep, 0) }
+        if n == 0 || n > buf.count {
+            return JSONTape.result(JSONStatus.invalid, 0)
+        }
+        if n > 4_294_967_295 {
+            return JSONTape.result(JSONStatus.tooLarge, 0)
+        }
+        if stack.count < maxDepth * 2 {
+            return JSONTape.result(JSONStatus.tooDeep, 0)
+        }
         let whole: Span<u8> = buf[0..n]
-        if !UTF8.isValid(whole) { return JSONTape.result(JSONStatus.invalid, 0) }
+        if !UTF8.isValid(whole) {
+            return JSONTape.result(JSONStatus.invalid, 0)
+        }
         var t: usize = 0
         var depth: usize = 0
         // RFC 8259 §8.1: a leading UTF-8 byte-order mark is tolerated (and skipped), as AemiJSON does.
         var pos: usize = 0
-        if n >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF { pos = 3 }
+        if n >= 3 && buf[0] == 0xEF && buf[1] == 0xBB && buf[2] == 0xBF {
+            pos = 3
+        }
         pos = JSONTape.skipWhitespace(buf, from: pos, end: n)
         // state: 0 = value, 1 = after value, 2 = key-or-close (first), 3 = key (after comma), 4 = value-or-close (array first)
         var state: u8 = 0
@@ -215,81 +269,119 @@ pub struct JSONTape {
             pos = JSONTape.skipWhitespace(buf, from: pos, end: n)
             if state == 1 {
                 if depth == 0 {
-                    if pos != n { return JSONTape.result(JSONStatus.invalid, t) }
+                    if pos != n {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     return JSONTape.result(JSONStatus.ok, t)
                 }
-                if pos >= n { return JSONTape.result(JSONStatus.invalid, t) }
+                if pos >= n {
+                    return JSONTape.result(JSONStatus.invalid, t)
+                }
                 let c: u8 = buf[pos]
                 let open: usize = stack[(depth - 1) * 2] as usize
-                if open >= tape.count { return JSONTape.result(JSONStatus.invalid, t) }
+                if open >= tape.count {
+                    return JSONTape.result(JSONStatus.invalid, t)
+                }
                 let isObject: bool = (tape[open] >> 60) == 5
                 if c == 44 {
                     pos = pos + 1
                     state = isObject ? 3 : 0
                 } else if (c == 125 && isObject) || (c == 93 && !isObject) {
                     let count: u64 = stack[(depth - 1) * 2 + 1] as u64
-                    if count > 268_435_455 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                    if count > 268_435_455 {
+                        return JSONTape.result(JSONStatus.tooLarge, t)
+                    }
                     tape[open] = TapeSlot.packContainer(tape[open] >> 60, count: count, next: t as u64)
                     depth = depth - 1
                     pos = pos + 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
-                        if stack[parent] >= 268_435_455 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                        if stack[parent] >= 268_435_455 {
+                            return JSONTape.result(JSONStatus.tooLarge, t)
+                        }
                         stack[parent] = stack[parent] + 1
                     }
                 } else {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
             } else if state == 2 || state == 3 {
-                if pos >= n { return JSONTape.result(JSONStatus.invalid, t) }
+                if pos >= n {
+                    return JSONTape.result(JSONStatus.invalid, t)
+                }
                 let c: u8 = buf[pos]
                 if state == 2 && c == 125 {
-                    if depth == 0 { return JSONTape.result(JSONStatus.invalid, t) }
+                    if depth == 0 {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     let open: usize = stack[(depth - 1) * 2] as usize
-                    if open >= tape.count { return JSONTape.result(JSONStatus.invalid, t) }
+                    if open >= tape.count {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     tape[open] = TapeSlot.packContainer(5, count: 0, next: t as u64)
                     depth = depth - 1
                     pos = pos + 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
-                        if stack[parent] >= 268_435_455 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                        if stack[parent] >= 268_435_455 {
+                            return JSONTape.result(JSONStatus.tooLarge, t)
+                        }
                         stack[parent] = stack[parent] + 1
                     }
                     state = 1
                 } else if c == 34 {
                     let scanned: u64 = JSONTape.scanString(buf, from: pos, end: n)
-                    if scanned == 0 { return JSONTape.result(JSONStatus.invalid, t) }
+                    if scanned == 0 {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     let after: usize = (scanned >> 1) as usize
-                    if t >= tape.count { return JSONTape.result(JSONStatus.tapeFull, t) }
-                    if after - pos - 2 > 67_108_863 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                    if t >= tape.count {
+                        return JSONTape.result(JSONStatus.tapeFull, t)
+                    }
+                    if after - pos - 2 > 67_108_863 {
+                        return JSONTape.result(JSONStatus.tooLarge, t)
+                    }
                     tape[t] = TapeSlot.packScalar(4, offset: (pos + 1) as u64, length: (after - pos - 2) as u64, flags: scanned & 1)
                     t = t + 1
                     pos = JSONTape.skipWhitespace(buf, from: after, end: n)
-                    if pos >= n || buf[pos] != 58 { return JSONTape.result(JSONStatus.invalid, t) }
+                    if pos >= n || buf[pos] != 58 {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     pos = pos + 1
                     state = 0
                 } else {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
             } else {
-                if pos >= n { return JSONTape.result(JSONStatus.invalid, t) }
+                if pos >= n {
+                    return JSONTape.result(JSONStatus.invalid, t)
+                }
                 let c: u8 = buf[pos]
                 if state == 4 && c == 93 {
-                    if depth == 0 { return JSONTape.result(JSONStatus.invalid, t) }
+                    if depth == 0 {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     let open: usize = stack[(depth - 1) * 2] as usize
-                    if open >= tape.count { return JSONTape.result(JSONStatus.invalid, t) }
+                    if open >= tape.count {
+                        return JSONTape.result(JSONStatus.invalid, t)
+                    }
                     tape[open] = TapeSlot.packContainer(6, count: 0, next: t as u64)
                     depth = depth - 1
                     pos = pos + 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
-                        if stack[parent] >= 268_435_455 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                        if stack[parent] >= 268_435_455 {
+                            return JSONTape.result(JSONStatus.tooLarge, t)
+                        }
                         stack[parent] = stack[parent] + 1
                     }
                     state = 1
                 } else if c == 123 || c == 91 {
-                    if TapeDepth.isExceeding(deepest: (depth + 1) as i64, limit: maxDepth as i64) { return JSONTape.result(JSONStatus.tooDeep, t) }
-                    if t >= tape.count { return JSONTape.result(JSONStatus.tapeFull, t) }
+                    if TapeDepth.isExceeding(deepest: (depth + 1) as i64, limit: maxDepth as i64) {
+                        return JSONTape.result(JSONStatus.tooDeep, t)
+                    }
+                    if t >= tape.count {
+                        return JSONTape.result(JSONStatus.tapeFull, t)
+                    }
                     let tag: u64 = c == 123 ? 5 : 6
                     tape[t] = TapeSlot.packContainer(tag, count: 0, next: 0)
                     stack[depth * 2] = t as u32
@@ -300,24 +392,36 @@ pub struct JSONTape {
                     state = c == 123 ? 2 : 4
                 } else {
                     var finished: bool = true
-                    if t >= tape.count { return JSONTape.result(JSONStatus.tapeFull, t) }
+                    if t >= tape.count {
+                        return JSONTape.result(JSONStatus.tapeFull, t)
+                    }
                     if c == 34 {
                         let scanned: u64 = JSONTape.scanString(buf, from: pos, end: n)
-                        if scanned == 0 { return JSONTape.result(JSONStatus.invalid, t) }
+                        if scanned == 0 {
+                            return JSONTape.result(JSONStatus.invalid, t)
+                        }
                         let after: usize = (scanned >> 1) as usize
-                        if after - pos - 2 > 67_108_863 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                        if after - pos - 2 > 67_108_863 {
+                            return JSONTape.result(JSONStatus.tooLarge, t)
+                        }
                         tape[t] = TapeSlot.packScalar(4, offset: (pos + 1) as u64, length: (after - pos - 2) as u64, flags: scanned & 1)
                         pos = after
                     } else if c == 45 || (c >= 48 && c <= 57) {
                         let scanned: u64 = JSONTape.scanNumber(buf, from: pos, end: n)
-                        if scanned == 0 { return JSONTape.result(JSONStatus.invalid, t) }
+                        if scanned == 0 {
+                            return JSONTape.result(JSONStatus.invalid, t)
+                        }
                         let after: usize = (scanned >> 1) as usize
-                        if after - pos > 67_108_863 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                        if after - pos > 67_108_863 {
+                            return JSONTape.result(JSONStatus.tooLarge, t)
+                        }
                         tape[t] = TapeSlot.packScalar(3, offset: pos as u64, length: (after - pos) as u64, flags: scanned & 1)
                         pos = after
                     } else {
                         let lit: u64 = JSONTape.scanLiteral(buf, from: pos, end: n)
-                        if lit == 0 { return JSONTape.result(JSONStatus.invalid, t) }
+                        if lit == 0 {
+                            return JSONTape.result(JSONStatus.invalid, t)
+                        }
                         let after: usize = (lit >> 4) as usize
                         let kindBits: u64 = lit & 0xF
                         let kind: u64 = kindBits == 8 ? 0 : kindBits
@@ -327,7 +431,9 @@ pub struct JSONTape {
                     t = t + 1
                     if depth > 0 {
                         let parent: usize = (depth - 1) * 2 + 1
-                        if stack[parent] >= 268_435_455 { return JSONTape.result(JSONStatus.tooLarge, t) }
+                        if stack[parent] >= 268_435_455 {
+                            return JSONTape.result(JSONStatus.tooLarge, t)
+                        }
                         stack[parent] = stack[parent] + 1
                     }
                     state = 1
@@ -344,25 +450,37 @@ pub struct JSONTape {
         effects no_alloc, no_recursion
         requires buf.count <= 1_000_000_000 && tape.count <= 1_000_000_000 && key.count <= 1_000_000_000
     } {
-        if object >= tape.count { return 0xFFFF_FFFF }
+        if object >= tape.count {
+            return 0xFFFF_FFFF
+        }
         let head: u64 = tape[object]
-        if (head >> 60) != 5 { return 0xFFFF_FFFF }
+        if (head >> 60) != 5 {
+            return 0xFFFF_FFFF
+        }
         let count: usize = TapeSlot.aux(head) as usize
         var i: usize = object + 1
         for _ in 0..count invariant i >= object + 1 && i <= tape.count {
-            if i + 1 >= tape.count { return 0xFFFF_FFFF }
+            if i + 1 >= tape.count {
+                return 0xFFFF_FFFF
+            }
             let k: u64 = tape[i]
             let off: usize = TapeSlot.low(k) as usize
             let len: usize = TapeSlot.length(k) as usize
             var same: bool = len == key.count && off + len <= buf.count
             if same {
                 for j in 0..len {
-                    if buf[off + j] != key[j] { same = false }
+                    if buf[off + j] != key[j] {
+                        same = false
+                    }
                 }
             }
-            if same { return i + 1 }
+            if same {
+                return i + 1
+            }
             let following: usize = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
-            if following > tape.count || following <= i { return 0xFFFF_FFFF }
+            if following > tape.count || following <= i {
+                return 0xFFFF_FFFF
+            }
             i = following
         }
         0xFFFF_FFFF
@@ -374,7 +492,9 @@ pub struct JSONTape {
         effects no_alloc, no_recursion
         ensures result <= 15 || result == 0xFF
     } {
-        if index >= tape.count { return 0xFF }
+        if index >= tape.count {
+            return 0xFF
+        }
         (tape[index] >> 60) as u8
     }
 }
@@ -433,17 +553,23 @@ pub struct JSONString {
         var o: usize = 0
         var p: usize = start
         for p < end invariant p >= start && p <= end && o <= out.count limit end - p {
-            if o + 4 > out.count { return out.count + 1 }
+            if o + 4 > out.count {
+                return out.count + 1
+            }
             let c: u8 = buf[p]
             if c != 92 {
                 out[o] = c
                 o = o + 1
                 p = p + 1
             } else {
-                if p + 1 >= end { return out.count + 1 }
+                if p + 1 >= end {
+                    return out.count + 1
+                }
                 let e: u8 = buf[p + 1]
                 if e == 117 {
-                    if p + 6 > end { return out.count + 1 }
+                    if p + 6 > end {
+                        return out.count + 1
+                    }
                     var cp: u32 = JSONString.hex4(buf, at: p + 2)
                     p = p + 6
                     if cp >= 0xD800 && cp <= 0xDBFF && p + 6 <= end && buf[p] == 92 && buf[p + 1] == 117 {
@@ -453,15 +579,27 @@ pub struct JSONString {
                             p = p + 6
                         }
                     }
-                    if cp >= 0xD800 && cp <= 0xDFFF { cp = 0xFFFD }
+                    if cp >= 0xD800 && cp <= 0xDFFF {
+                        cp = 0xFFFD
+                    }
                     o = JSONString.putUTF8(inout out, at: o, cp)
                 } else {
                     var r: u8 = e
-                    if e == 98 { r = 8 }
-                    if e == 102 { r = 12 }
-                    if e == 110 { r = 10 }
-                    if e == 114 { r = 13 }
-                    if e == 116 { r = 9 }
+                    if e == 98 {
+                        r = 8
+                    }
+                    if e == 102 {
+                        r = 12
+                    }
+                    if e == 110 {
+                        r = 10
+                    }
+                    if e == 114 {
+                        r = 13
+                    }
+                    if e == 116 {
+                        r = 9
+                    }
                     out[o] = r
                     o = o + 1
                     p = p + 2
@@ -482,7 +620,9 @@ pub struct JSONString {
         var p: usize = position
         let hexDigits: Span<u8> = "0123456789abcdef"
         for i in 0..n invariant p >= position && p <= out.count {
-            if p + 6 > out.count { return out.count + 1 }
+            if p + 6 > out.count {
+                return out.count + 1
+            }
             let c: u8 = src[i]
             if c == 34 || c == 92 {
                 out[p] = 92

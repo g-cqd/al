@@ -101,7 +101,9 @@ pub struct LockSpy: Lockable {
     ///
     /// @returns `true` iff `acquisitions == releases`.
     pub fun isBalanced() -> bool
-    spec { ensures result == (self.acquisitions == self.releases) } { self.acquisitions == self.releases }
+    spec { ensures result == (self.acquisitions == self.releases) } {
+        self.acquisitions == self.releases
+    }
 }
 
 /// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`
@@ -114,9 +116,9 @@ pub struct Semaphore {
     pub static fun tryAcquire(_ available: u32, capacity: u32) -> u32
     spec {
         requires available <= capacity
-        ensures  result <= capacity
-        ensures  available == 0 ==> result == 0
-        ensures  available > 0 ==> result == available - 1
+        ensures result <= capacity
+        ensures available == 0 ==> result == 0
+        ensures available > 0 ==> result == available - 1
     } {
         available == 0 ? 0 : (available - 1)
     }
@@ -125,9 +127,9 @@ pub struct Semaphore {
     pub static fun release(_ available: u32, capacity: u32) -> u32
     spec {
         requires available <= capacity
-        ensures  result <= capacity
-        ensures  available < capacity ==> result == available + 1
-        ensures  available == capacity ==> result == capacity
+        ensures result <= capacity
+        ensures available < capacity ==> result == available + 1
+        ensures available == capacity ==> result == capacity
     } {
         available < capacity ? (available + 1) : capacity
     }
@@ -142,7 +144,7 @@ pub struct Barrier: Sendable {
     spec {
         requires parties >= 1
         requires arrived < parties
-        ensures  result < parties
+        ensures result < parties
     } {
         let next: u32 = arrived + 1
         next == parties ? 0 : next

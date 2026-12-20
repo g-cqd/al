@@ -23,7 +23,9 @@ pub struct AppKitEvents: Sendable {
     }
 
     private static fun translateForeignPointer(nsType: u64, scratch: u64) -> UIEvent spec { effects unsafe } {
-        if nsType == 5 || nsType == 9 { return AppKitEvents.clearHoverOnce(scratch) }
+        if nsType == 5 || nsType == 9 {
+            return AppKitEvents.clearHoverOnce(scratch)
+        }
         if nsType == 2 {
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
             return UIEvent(kind: EventKind.pointerUp, x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
@@ -43,25 +45,35 @@ pub struct AppKitEvents: Sendable {
         let y: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
         let inside: bool = AppKitEvents.inContent(x, y, size)
         if nsType == 1 {
-            if !inside { return UIEvent.none() }
+            if !inside {
+                return UIEvent.none()
+            }
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
             return UIEvent.fromAppKit(EventKind.pointerDown, x: x, y: y, windowHeight: size.height)
         }
         if nsType == 5 {
-            if !inside { return AppKitEvents.clearHoverOnce(scratch) }
+            if !inside {
+                return AppKitEvents.clearHoverOnce(scratch)
+            }
             UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
             return UIEvent.fromAppKit(EventKind.pointerMoved, x: x, y: y, windowHeight: size.height)
         }
-        if nsType == 9 { return AppKitEvents.clearHoverOnce(scratch) }
+        if nsType == 9 {
+            return AppKitEvents.clearHoverOnce(scratch)
+        }
         UIEvent.fromAppKit(nsType == 2 ? EventKind.pointerUp : EventKind.pointerMoved, x: x, y: y, windowHeight: size.height)
     }
 
     private static fun translateScroll(ev: ObjCObject, win: ObjCObject, scratch: u64, size: Size) -> UIEvent spec { effects unsafe } {
-        if win.isNull() || !ev.send0("window").equals(win) { return UIEvent.none() }
+        if win.isNull() || !ev.send0("window").equals(win) {
+            return UIEvent.none()
+        }
         ev.callPoint("locationInWindow", scratch: scratch)
         let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
         let ay: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
-        if !AppKitEvents.inContent(x, ay, size) { return UIEvent.none() }
+        if !AppKitEvents.inContent(x, ay, size) {
+            return UIEvent.none()
+        }
         let rawY: f32 = ev.callDouble("scrollingDeltaY") as f32
         let precise: u32 = ev.callBool("hasPreciseScrollingDeltas") ? 1 : 0
         let phase: u32 = (ev.callUInt64("phase") & 63) as u32
@@ -81,7 +93,9 @@ pub struct AppKitEvents: Sendable {
         if nsType == 10 {
             return UIEvent.keyDown(ev.callUInt64("keyCode") as u32, modifiers: ev.callUInt64("modifierFlags") as u32)
         }
-        if nsType == 22 { return AppKitEvents.translateScroll(ev: ev, win: win, scratch: scratch, size: size) }
+        if nsType == 22 {
+            return AppKitEvents.translateScroll(ev: ev, win: win, scratch: scratch, size: size)
+        }
         UIEvent.none()
     }
 }

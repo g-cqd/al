@@ -1,14 +1,14 @@
 /// Layout & Metal `DisplayList` view renderers for `examples/ui_font_book.al`.
 mod examples.font_book_views
 
-use al.std.ui.core.concentric
-use al.std.math.float_math
 use al.std.graphics.font.font_discovery
 use al.std.graphics.font.font_draw
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
-use al.std.graphics.render.render
 use al.std.graphics.font.unicode_map
+use al.std.graphics.render.render
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.core.concentric
 
 /// Complete UI & scroll state for the System Font Book & Unicode Minimap Explorer.
 pub struct FontBookState {
@@ -46,7 +46,9 @@ pub struct FontBookLayout {
     /// Character cell pitch (width and height) in logical points.
     pub static fun cellPitch() -> f32 { 72.0 }
     /// Segmented control outer bounds inside the top toolbar.
-    pub static fun segRect(_ w: f32) -> Rect { Rect(x: FloatMath.max(w - 246.0, 264.0), y: 12.0, width: 230.0, height: 30.0) }
+    pub static fun segRect(_ w: f32) -> Rect {
+        Rect(x: FloatMath.max(w - 246.0, 264.0), y: 12.0, width: 230.0, height: 30.0)
+    }
     /// Right-edge Unicode minimap bounds (`x`, `y`, `width`, `height`) in Characters mode.
     pub static fun minimapRect(_ w: f32, _ h: f32) -> Rect {
         Rect(x: FloatMath.max(w - 104.0, 320.0), y: FontBookLayout.headerH() + 12.0, width: 92.0, height: FloatMath.max(h - FontBookLayout.headerH() - FontBookLayout.footerH() - 24.0, 120.0))
@@ -131,7 +133,9 @@ pub struct FontBookViews {
         let total: u32 = idx.familyCount()
         for off in 0..(visRows as usize) {
             let fi: u32 = first +% (off as u32)
-            if fi >= total { break }
+            if fi >= total {
+                break
+            }
             FontBookViews.paintSidebarRow(dl, atlas, cf, idx, st, fi: fi, ry: listTop + 6.0 + (fi as f32) * rh - st.sidebarScroll, sw: sw, scale: scale)
         }
         let maxS: f32 = FontBookLayout.maxSidebarScroll(idx, h)
@@ -155,7 +159,9 @@ pub struct FontBookViews {
         for i in 0..(fc <= 10 ? (fc as usize) : 10) {
             let sl: usize = idx.faceStyleName(familyIdx: st.familyIdx, faceIdx: i as u32, inout styBuf)
             let pillW: f32 = FloatMath.clamp((sl as f32) * 7.2 + 22.0, lower: 58.0, upper: 150.0)
-            if px + pillW > w - 120.0 { break }
+            if px + pillW > w - 120.0 {
+                break
+            }
             let isSel: bool = (i as u32) == st.faceIdx
             let _p: bool = dl.squircle(Rect(x: px, y: 50.0, width: pillW, height: 24.0), color: isSel ? FontBookViews.rgba(10, 132, 255, 255) : FontBookViews.rgba(38, 40, 48, 255), radius: 7.0)
             let _pt: f32 = FontDraw.drawBytes(dl, atlas, styBuf, count: sl, x: px + 10.0, baselineY: 66.0, fontSize: 11.5, rgba: isSel ? FontBookViews.rgba(255, 255, 255, 255) : FontBookViews.rgba(212, 216, 228, 255), scale: scale, fontSlot: 0, maxWidth: pillW - 14.0)
@@ -256,7 +262,9 @@ pub struct FontBookViews {
         let rowH: f32 = innerH / 256.0
         for b in 0..256 {
             let d: u32 = cov.bucketDensity(b as u32)
-            if d == 0 { continue }
+            if d == 0 {
+                continue
+            }
             let frac: f32 = FloatMath.clamp((d as f32) * invMax, lower: 0.16, upper: 1.0)
             let _bar: bool = dl.rect(Rect(x: barX, y: innerTop + (b as f32) * rowH, width: FloatMath.max(frac * maxBarW, 4.0), height: FloatMath.max(rowH + 0.7, 1.8)), color: FontBookViews.rgba(56, (120.0 + frac * 95.0) as u32, (165.0 + frac * 90.0) as u32, 235))
         }
@@ -313,7 +321,9 @@ pub struct FontBookViews {
             let cy: f32 = grid.y + 14.0 + (row as f32) * pitch - st.gridScroll
             for c in 0..(cols as usize) {
                 let idx: u32 = row *% cols +% (c as u32)
-                if idx >= n { break }
+                if idx >= n {
+                    break
+                }
                 FontBookViews.paintGlyphCell(dl, atlas, st, idx: idx, cp: cov.codePointAt(idx), cx: grid.x + 16.0 + (c as f32) * pitch, cy: cy, scale: scale)
             }
         }
@@ -341,7 +351,9 @@ pub struct FontBookViews {
             let row: i32 = FloatMath.floor((st.hoverY - grid.y - 14.0 + st.gridScroll) / pitch) as i32
             if col >= 0 && row >= 0 && (col as u32) < cols {
                 let ci: u32 = (row as u32) *% cols +% (col as u32)
-                if ci < n { return ci }
+                if ci < n {
+                    return ci
+                }
             }
         }
         st.selectedCharIdx < n ? st.selectedCharIdx : 0

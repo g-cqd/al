@@ -1,8 +1,8 @@
 /// Analytical non-zero winding scanline area-coverage rasterizer (`al.std.graphics.font.font_scanline`).
 mod al.std.graphics.font.font_scanline
 
-use al.std.math.float_math
 use al.std.graphics.font.font_scratch
+use al.std.math.float_math
 use al.std.math.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
@@ -38,14 +38,20 @@ pub struct TrueTypeRasterizer: Sendable {
 
     private static fun accumulateRow(_ scanBuf: u64, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
         // Keeps `FixedPoint.clamp`'s `lower <= upper` true locally (`maxCol = width - 1`), not only via the caller.
-        if width == 0 { return }
+        if width == 0 {
+            return
+        }
         let inv: bool = y1 < y0
         let sy0: f32 = inv ? y1 : y0
         let sy1: f32 = inv ? y0 : y1
-        if sy1 <= rowY || sy0 >= rowY + 1.0 { return }
+        if sy1 <= rowY || sy0 >= rowY + 1.0 {
+            return
+        }
         let cy0: f32 = FloatMath.max(sy0, rowY)
         let dy: f32 = FloatMath.min(sy1, rowY + 1.0) - cy0
-        if dy <= 0.00001 { return }
+        if dy <= 0.00001 {
+            return
+        }
         let sx0: f32 = inv ? x1 : x0
         let sx1: f32 = inv ? x0 : x1
         let invSpan: f32 = 1.0 / (sy1 - sy0)
@@ -58,7 +64,9 @@ pub struct TrueTypeRasterizer: Sendable {
             UnsafeRawBuffer.store<f32>(scanBuf, at: 0, UnsafeRawBuffer.load<f32>(scanBuf, at: 0) + sdy)
             return
         }
-        if xLeft >= (width as f32) { return }
+        if xLeft >= (width as f32) {
+            return
+        }
         let maxCol: i32 = (width as i32) -% 1
         TrueTypeRasterizer.accumulateSpan(
             scanBuf,
@@ -91,7 +99,9 @@ pub struct TrueTypeRasterizer: Sendable {
         let dx64: u64 = dstX as u64
         let dy64: u64 = dstY as u64
         for row in 0..(height as usize) {
-            for c in 0..w2 { UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0) }
+            for c in 0..w2 {
+                UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0)
+            }
             let rowY: f32 = row as f32
             for e in 0..(edgeCount as usize) {
                 let b: u64 = (e as u64) << 2

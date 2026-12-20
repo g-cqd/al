@@ -24,7 +24,9 @@ pub struct AES128GCM: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key16.count >= 16 && rk176.count >= 176
     } {
-        for i in 0..16 { rk176[i] = key16[i] }
+        for i in 0..16 {
+            rk176[i] = key16[i]
+        }
         let zero: Simd16<u8> = Simd16<u8>.splat(0)
         var tmp = Span<u8>(capacity: 16)
         for round in 0..10 {
@@ -84,7 +86,9 @@ pub struct AES128GCM: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000 && off + 8 <= out.count
     } {
-        for i in 0..8 { out[off + i] = ((v >> (((7 -% i) *% 8) as u64)) & 0xFF) as u8 }
+        for i in 0..8 {
+            out[off + i] = ((v >> (((7 -% i) *% 8) as u64)) & 0xFF) as u8
+        }
     }
 
     /// Constant-time `GF(2^128)` multiply (`x^128 + x^7 + x^2 + x + 1`, SP 800-38D §6.3) via
@@ -222,7 +226,9 @@ pub struct AES128GCM: Sendable {
     } {
         var zeroBlk = Span<u8>(capacity: 16)
         var hBytes = Span<u8>(capacity: 16)
-        for i in 0..16 { zeroBlk[i] = 0 }
+        for i in 0..16 {
+            zeroBlk[i] = 0
+        }
         AES128GCM.encryptBlock(rk176, zeroBlk, inout hBytes)
         var h = Span<u64>(capacity: 2)
         h[0] = AES128GCM.loadBE64(hBytes, at: 0)
@@ -254,7 +260,9 @@ pub struct AES128GCM: Sendable {
 
         var j0 = Span<u8>(capacity: 16)
         var s0 = Span<u8>(capacity: 16)
-        for i in 0..12 { j0[i] = iv12[i] }
+        for i in 0..12 {
+            j0[i] = iv12[i]
+        }
         j0[12] = 0
         j0[13] = 0
         j0[14] = 0
@@ -360,7 +368,9 @@ pub struct AES128GCM: Sendable {
         let remBlocks: usize = ((length -% baseOff) +% 15) >> 4
         var ctrBlk = Span<u8>(capacity: 16)
         var ks = Span<u8>(capacity: 16)
-        for i in 0..12 { ctrBlk[i] = iv12[i] }
+        for i in 0..12 {
+            ctrBlk[i] = iv12[i]
+        }
         for rb in 0..remBlocks {
             let off: usize = baseOff +% (rb << 4)
             let c: u32 = (((quads << 2) +% rb) as u32) +% 2
@@ -374,7 +384,9 @@ pub struct AES128GCM: Sendable {
             } else {
                 for j in 0..16 {
                     let idx: usize = off +% j
-                    if idx < length { output[idx] = input[idx] ^ ks[j] }
+                    if idx < length {
+                        output[idx] = input[idx] ^ ks[j]
+                    }
                 }
             }
         }
@@ -415,11 +427,15 @@ pub struct AES128GCM: Sendable {
         AES128GCM.expandKey(key16, inout rk)
         AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ctLen, inout expected)
         var diff: u8 = 0
-        for i in 0..16 { diff = diff | (expected[i] ^ tag16[i]) }
+        for i in 0..16 {
+            diff = diff | (expected[i] ^ tag16[i])
+        }
         let ok: bool = diff == 0
         AES128GCM.ctrCrypt(rk, iv12, ciphertext, length: ctLen, inout plaintext)
         let keepMask: u8 = ok ? 0xFF : 0x00
-        for i in 0..ctLen { plaintext[i] = plaintext[i] & keepMask }
+        for i in 0..ctLen {
+            plaintext[i] = plaintext[i] & keepMask
+        }
         ConstantTime.wipe(inout rk)
         ConstantTime.wipe(inout expected)
         ok
@@ -430,8 +446,12 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     // NIST SP 800-38D Test Case 1: K=0^128, IV=0^96, PT="", AAD="" -> Tag = 58e2fccefa7e3061367f1d57a4e7455a
     var key = Span<u8>(capacity: 16)
     var iv = Span<u8>(capacity: 12)
-    for i in 0..16 { key[i] = 0 }
-    for i in 0..12 { iv[i] = 0 }
+    for i in 0..16 {
+        key[i] = 0
+    }
+    for i in 0..12 {
+        iv[i] = 0
+    }
     var empty = Span<u8>(capacity: 16)
     var ct = Span<u8>(capacity: 16)
     var tag = Span<u8>(capacity: 16)
@@ -441,7 +461,9 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
 
     // NIST SP 800-38D Test Case 2: K=0^128, IV=0^96, PT=0^128, AAD=""
     // CT = 0388dace60b6a392f328c2b971b2fe78, Tag = ab6e47d42cec13bdf53a67b21257bddf
-    for i in 0..16 { empty[i] = 0 }
+    for i in 0..16 {
+        empty[i] = 0
+    }
     AES128GCM.seal(key, iv, empty, aadLen: 0, empty, ptLen: 16, inout ct, inout tag)
     let tc2CtOk: bool = ct[0] == 0x03 && ct[1] == 0x88 && ct[2] == 0xda && ct[15] == 0x78
     let tc2TagOk: bool = tag[0] == 0xab && tag[1] == 0x6e && tag[2] == 0x47 && tag[15] == 0xdf
@@ -450,7 +472,11 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     var ptOut = Span<u8>(capacity: 16)
     let openOk: bool = AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, inout ptOut)
     var ptZero: bool = true
-    for i in 0..16 { if ptOut[i] != 0 { ptZero = false } }
+    for i in 0..16 {
+        if ptOut[i] != 0 {
+            ptZero = false
+        }
+    }
 
     tag[15] = tag[15] ^ 1
     ptOut[0] = 0xAA

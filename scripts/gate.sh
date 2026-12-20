@@ -29,7 +29,7 @@ step_build() { swift build --scratch-path "$SCRATCH" -c "$CONFIG" --product al; 
 step_format() { swift format lint --strict -r Sources Tests Package.swift; }
 step_swiftlint() { swiftlint lint --config .swiftlint.yml --strict --quiet; }
 step_swift_test() { swift test --scratch-path "$SCRATCH" -c "$CONFIG"; }
-step_lint() { "$AL" lint bootstrap/ && "$AL" lint std/; }
+step_lint() { "$AL" format --check std/ bootstrap/ examples/ && "$AL" lint bootstrap/ && "$AL" lint std/; }
 step_std() { "$AL" test std/; }
 step_doc() { "$AL" doc std -o "$TMP/api-index.json" --check; }
 step_coverage() { "$AL" coverage std/ --no-proof-cache > /dev/null; }

@@ -7,10 +7,10 @@
 /// Zero heap allocation, zero recursion, 100% FormalSAT verified.
 proven mod bootstrap.semir.emit_llvm_text
 
-use bootstrap.semir.types
-use bootstrap.semir.inst
-use bootstrap.semir.verify_facts
 use bootstrap.semir.emit_llvm
+use bootstrap.semir.inst
+use bootstrap.semir.types
+use bootstrap.semir.verify_facts
 
 /// Zero-allocation LLVM 23 text formatter for AX-1 proof-guided instructions & `!range` metadata.
 pub struct SemLlvmText {
@@ -174,7 +174,9 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        if !SemProofFacts.isValidLlvmRange(lo: lo, hi: hi, bitWidth: bitWidth) { return false }
+        if !SemProofFacts.isValidLlvmRange(lo: lo, hi: hi, bitWidth: bitWidth) {
+            return false
+        }
         let upper: u64 = SemProofFacts.llvmRangeUpper(hi: hi, bitWidth: bitWidth)
         SemLlvmText.putByte(inout out, inout cur, 33) // '!'
         SemLlvmText.putByte(inout out, inout cur, 123) // '{'

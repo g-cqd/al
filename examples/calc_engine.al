@@ -49,10 +49,18 @@ pub struct CalcEngine {
     }
 
     private static fun evalOp(_ op: u32, _ lhs: f64, _ rhs: f64) -> f64 {
-        if op == 1 { return lhs + rhs }
-        if op == 2 { return lhs - rhs }
-        if op == 3 { return lhs * rhs }
-        if op == 4 { return rhs == 0.0 ? (0.0 / 0.0) : (lhs / rhs) }
+        if op == 1 {
+            return lhs + rhs
+        }
+        if op == 2 {
+            return lhs - rhs
+        }
+        if op == 3 {
+            return lhs * rhs
+        }
+        if op == 4 {
+            return rhs == 0.0 ? (0.0 / 0.0) : (lhs / rhs)
+        }
         rhs
     }
 
@@ -67,7 +75,9 @@ pub struct CalcEngine {
     }
 
     pub mutating fun pushDigit(_ digit: i32) {
-        if self.hasError { self.clearAll() }
+        if self.hasError {
+            self.clearAll()
+        }
         if !self.entering {
             self.value = 0.0
             self.entering = true
@@ -75,12 +85,16 @@ pub struct CalcEngine {
             self.fracDigits = 0
             self.digitCount = 0
         }
-        if self.digitCount >= 11 { return }
+        if self.digitCount >= 11 {
+            return
+        }
         let neg: bool = self.value < 0.0
         let absVal: f64 = neg ? (0.0 - self.value) : self.value
         let d: f64 = digit as f64
         if self.hasDot {
-            if self.fracDigits >= 6 { return }
+            if self.fracDigits >= 6 {
+                return
+            }
             self.fracDigits += 1
             let next: f64 = absVal + d / CalcEngine.pow10(self.fracDigits)
             self.value = neg ? (0.0 - next) : next
@@ -92,7 +106,9 @@ pub struct CalcEngine {
     }
 
     pub mutating fun pushDot() {
-        if self.hasError { self.clearAll() }
+        if self.hasError {
+            self.clearAll()
+        }
         if !self.entering {
             self.value = 0.0
             self.entering = true
@@ -112,13 +128,17 @@ pub struct CalcEngine {
             self.clearAll()
             return
         }
-        if !self.entering { return }
+        if !self.entering {
+            return
+        }
         if self.hasDot && self.fracDigits > 0 {
             self.fracDigits -= 1
             let scale: f64 = CalcEngine.pow10(self.fracDigits)
             let trunc: i64 = (self.value * scale) as i64
             self.value = (trunc as f64) / scale
-            if self.digitCount > 0 { self.digitCount -= 1 }
+            if self.digitCount > 0 {
+                self.digitCount -= 1
+            }
             return
         }
         if self.hasDot {
@@ -127,11 +147,15 @@ pub struct CalcEngine {
         }
         let trunc: i64 = (self.value as i64) / 10
         self.value = trunc as f64
-        if self.digitCount > 0 { self.digitCount -= 1 }
+        if self.digitCount > 0 {
+            self.digitCount -= 1
+        }
     }
 
     pub mutating fun applyOp(_ op: u32) {
-        if self.hasError { return }
+        if self.hasError {
+            return
+        }
         if self.pendingOp != 0 && self.entering {
             let res: f64 = CalcEngine.evalOp(self.pendingOp, self.accumulator, self.value)
             if !CalcEngine.isFinite64(res) {
@@ -151,9 +175,13 @@ pub struct CalcEngine {
     }
 
     pub mutating fun applyEquals() {
-        if self.hasError { return }
+        if self.hasError {
+            return
+        }
         let op: u32 = self.pendingOp != 0 ? self.pendingOp : self.lastOp
-        if op == 0 { return }
+        if op == 0 {
+            return
+        }
         let lhs: f64 = self.pendingOp != 0 ? self.accumulator : self.value
         let rhs: f64 = self.pendingOp != 0 ? self.value : self.lastOperand
         let res: f64 = CalcEngine.evalOp(op, lhs, rhs)
@@ -237,10 +265,16 @@ pub struct CalcFormat {
             rem = rem / 10
         }
         var fLen: usize = 6
-        for fLen > 0 && digits[fLen - 1] == 48 limit 6 { fLen -= 1 }
+        for fLen > 0 && digits[fLen - 1] == 48 limit 6 {
+            fLen -= 1
+        }
         let want: usize = minFrac > 0 ? (minFrac as usize) : 0
-        if want > fLen && want <= 6 { fLen = want }
-        if fLen == 0 && !forceDot { return start }
+        if want > fLen && want <= 6 {
+            fLen = want
+        }
+        if fLen == 0 && !forceDot {
+            return start
+        }
         var pos: usize = start
         if pos < out.count {
             out[pos] = 46
@@ -257,7 +291,9 @@ pub struct CalcFormat {
 
     /// Formats a finite `f64` into `out` (`>= 24` bytes) with clean decimal trimming.
     pub static fun format(_ number: f64, forceDot: bool, minFrac: i32, out: inout Span<u8>) -> usize {
-        if out.count < 24 { return 0 }
+        if out.count < 24 {
+            return 0
+        }
         if !CalcEngine.isFinite64(number) {
             out[0] = 69
             out[1] = 82

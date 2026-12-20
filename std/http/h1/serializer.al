@@ -5,10 +5,10 @@
 /// fast SWAR status-line emission, and zero-copy payload formatting.
 proven mod al.std.http.h1.serializer
 
-use al.std.time.clock
 use al.std.core.bytes
 use al.std.http.types
 use al.std.http.validation
+use al.std.time.clock
 
 /// Zero-allocation HTTP/1.x wire serializer (`proven`, `no_alloc`, `no_recursion`).
 pub struct HTTP1Serializer: Sendable {
@@ -17,7 +17,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires position <= 1_000_000 && n <= 8 && position + n <= out.count
-        ensures  result == position + n
+        ensures result == position + n
     } {
         for i in 0..n {
             out[position + i] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
@@ -30,7 +30,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires position <= 1_000_000 && n <= source.count && n <= 1_000_000 && position + n <= out.count
-        ensures  result == position + n
+        ensures result == position + n
     } {
         for i in 0..n {
             out[position + i] = source[i]
@@ -43,7 +43,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires position <= 1_000_000 && position + 20 <= out.count
-        ensures  result >= position + 1 && result <= position + 20
+        ensures result >= position + 1 && result <= position + 20
     } {
         if v == 0 {
             out[position] = 48
@@ -74,7 +74,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires position <= 999_900 && position + 48 <= out.count
-        ensures  result >= position && result <= position + 48
+        ensures result >= position && result <= position + 48
     } {
         var cursor: usize = 0
         if version == HTTPVersion.http10 {
@@ -157,7 +157,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires position <= 999_900 && position + 48 <= out.count
-        ensures  result >= position && result <= position + 48
+        ensures result >= position && result <= position + 48
     } {
         if kind == 1 {
             let contentType: Span<u8> = "Content-Type: application/json\r\n"
@@ -182,7 +182,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires position <= 999_800 && dateHeader.count >= 29 && position + 128 <= out.count
-        ensures  result >= position && result <= position + 128
+        ensures result >= position && result <= position + 128
     } {
         let contentLengthHeader: Span<u8> = "Content-Length: "
         let datePrefix: Span<u8> = "\r\nDate: "
@@ -214,9 +214,11 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 990_000 && dateHeader.count >= 29 && offset + 256 <= out.count
-        ensures  result >= offset && result <= offset + 256
+        ensures result >= offset && result <= offset + 256
     } {
-        if version == HTTPVersion.http09 { return offset }
+        if version == HTTPVersion.http09 {
+            return offset
+        }
         var p: usize = HTTP1Serializer.writeStatusLine(inout out, at: offset, version: version, status: status)
         p = HTTP1Serializer.writeContentType(inout out, at: p, kind: contentTypeKind)
         HTTP1Serializer.writeStandardHeaders(inout out, at: p, bodyLength: bodyLength, dateHeader, keepAlive: keepAlive)
@@ -232,7 +234,7 @@ pub struct HTTP1Serializer: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 990_000 && dateHeader.count >= 29 && offset + 256 <= out.count
-        ensures  result >= offset && result <= offset + 256
+        ensures result >= offset && result <= offset + 256
     } {
         HTTP1Serializer.writeHeadAt(
             inout out, at: offset, version: HTTPVersion.http11,
@@ -256,7 +258,7 @@ pub struct HTTP1Serializer: Sendable {
         effects no_alloc, no_recursion
         requires dateHeader.count >= 29 && bodyLength <= body.count && bodyLength <= 990_000
         requires bodyLength + 256 <= out.count
-        ensures  result <= out.count
+        ensures result <= out.count
     } {
         let p: usize = HTTP1Serializer.writeHeadAt(
             inout out, at: 0, version: version, status: status,
@@ -280,7 +282,7 @@ pub struct HTTP1Serializer: Sendable {
         requires plen <= path.count && plen <= 4_096 && hostLength <= host.count && hostLength <= 255
         requires bodyLength <= body.count && bodyLength <= 1_000_000
         requires plen + hostLength + bodyLength + 128 <= out.count
-        ensures  result <= out.count
+        ensures result <= out.count
     } {
         if !FieldValidation.isValidRequestTarget(path, offset: 0, length: plen)
             || !FieldValidation.isValidHost(host, offset: 0, length: hostLength)
@@ -291,12 +293,12 @@ pub struct HTTP1Serializer: Sendable {
         if method == HTTPMethod.post {
             p = HTTP1Serializer.writeWord(inout out, at: p, 0x2054534F50, length: 5) // "POST "
         } else {
-            p = HTTP1Serializer.writeWord(inout out, at: p, 0x20544547, length: 4)   // "GET "
+            p = HTTP1Serializer.writeWord(inout out, at: p, 0x20544547, length: 4) // "GET "
         }
         p = HTTP1Serializer.writeBytes(inout out, at: p, path, length: plen)
-        p = HTTP1Serializer.writeWord(inout out, at: p, 0x54544820, length: 4)       // " HTT"
+        p = HTTP1Serializer.writeWord(inout out, at: p, 0x54544820, length: 4) // " HTT"
         p = HTTP1Serializer.writeWord(inout out, at: p, 0x0A0D312E312F50, length: 7) // "P/1.1\r\n"
-        p = HTTP1Serializer.writeWord(inout out, at: p, 0x203A74736F48, length: 6)   // "Host: "
+        p = HTTP1Serializer.writeWord(inout out, at: p, 0x203A74736F48, length: 6) // "Host: "
         p = HTTP1Serializer.writeBytes(inout out, at: p, host, length: hostLength)
         p = HTTP1Serializer.writeWord(inout out, at: p, 0x0A0D, length: 2)
         if bodyLength > 0 {
@@ -306,7 +308,9 @@ pub struct HTTP1Serializer: Sendable {
             p = HTTP1Serializer.writeWord(inout out, at: p, 0x0A0D, length: 2)
         }
         p = HTTP1Serializer.writeWord(inout out, at: p, 0x0A0D, length: 2)
-        if bodyLength > 0 { p = HTTP1Serializer.writeBytes(inout out, at: p, body, length: bodyLength) }
+        if bodyLength > 0 {
+            p = HTTP1Serializer.writeBytes(inout out, at: p, body, length: bodyLength)
+        }
         p
     }
 }

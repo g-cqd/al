@@ -118,7 +118,9 @@ pub struct SymbolTransition {
 
     /// Advances the transition spring by `deltaTime` seconds; returns `false` once settled (`0%` CPU).
     pub mutating fun step(deltaTime: f32) -> bool {
-        if !self.active { return false }
+        if !self.active {
+            return false
+        }
         let _v: f32 = self.spring.step(deltaTime: deltaTime)
         if self.spring.isSettled(tolerance: 0.001) {
             self.active = false
@@ -282,7 +284,9 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         let vBefore: f32 = tr.spring.velocity()
         tr.interrupt(to: 0.0)
         let vAfter: f32 = tr.spring.velocity()
-        for _ in 0..150 { let _keep: bool = tr.step(deltaTime: 0.016) }
+        for _ in 0..150 {
+            let _keep: bool = tr.step(deltaTime: 0.016)
+        }
         let sdfAtRest: bool = tr.shouldUseGlyphSDF()
 
         var drawTr: SymbolTransition = SymbolTransition(

@@ -54,7 +54,7 @@ pub struct SemTnum {
     spec {
         effects no_alloc, no_recursion
         requires (vA & mA) == 0 && (vB & mB) == 0
-        ensures  (result & ((vA +% vB) & ~result)) == 0
+        ensures (result & ((vA +% vB) & ~result)) == 0
     } {
         let sm: u64 = mA +% mB
         let sv: u64 = vA +% vB
@@ -68,7 +68,7 @@ pub struct SemTnum {
     spec {
         effects no_alloc, no_recursion
         requires (vA & mA) == 0 && (vB & mB) == 0
-        ensures  (result & ((vA -% vB) & ~result)) == 0
+        ensures (result & ((vA -% vB) & ~result)) == 0
     } {
         let dv: u64 = vA -% vB
         let alpha: u64 = dv +% mA
@@ -254,7 +254,7 @@ pub struct SemTnum {
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
-        ensures  result == (slots[(a * 4) + 1] < slots[b * 4])
+        ensures result == (slots[(a * 4) + 1] < slots[b * 4])
     } {
         slots[(a * 4) + 1] < slots[b * 4]
     }
@@ -275,7 +275,7 @@ pub struct SemTnum {
     spec {
         effects no_alloc, no_recursion
         requires a < 250_000 && b < 250_000 && (a * 4) + 4 <= slots.count && (b * 4) + 4 <= slots.count
-        ensures  result == (slots[a * 4] >= slots[(b * 4) + 1])
+        ensures result == (slots[a * 4] >= slots[(b * 4) + 1])
     } {
         slots[a * 4] >= slots[(b * 4) + 1]
     }
@@ -288,8 +288,12 @@ pub struct SemTnum {
     } {
         let hiA: u64 = slots[(a * 4) + 1]
         let hiB: u64 = slots[(b * 4) + 1]
-        if hiA == 0 || hiB == 0 { return true }
-        if hiA <= 0xFFFF_FFFF && hiB <= 0xFFFF_FFFF { return true }
+        if hiA == 0 || hiB == 0 {
+            return true
+        }
+        if hiA <= 0xFFFF_FFFF && hiB <= 0xFFFF_FFFF {
+            return true
+        }
         hiA <= 0xFFFF_FFFF_FFFF_FFFF / hiB
     }
 
@@ -298,14 +302,24 @@ pub struct SemTnum {
     spec {
         effects no_alloc, no_recursion
         requires lo <= hi
-        ensures  result >= 1 && result <= 64
+        ensures result >= 1 && result <= 64
     } {
         let _l: u64 = lo
-        if hi <= 1 { return 1 }
-        if hi <= 0xFF { return 8 }
-        if hi <= 0xFFFF { return 16 }
-        if hi <= 0xFFFF_FFFF { return 32 }
-        if hi < ((1 as u64) << 52) { return 52 }
+        if hi <= 1 {
+            return 1
+        }
+        if hi <= 0xFF {
+            return 8
+        }
+        if hi <= 0xFFFF {
+            return 16
+        }
+        if hi <= 0xFFFF_FFFF {
+            return 32
+        }
+        if hi < ((1 as u64) << 52) {
+            return 52
+        }
         64
     }
 }

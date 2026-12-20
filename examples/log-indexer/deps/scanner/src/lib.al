@@ -14,7 +14,7 @@ pub struct LogScanner {
     pub static fun simdStep(remaining: usize) -> usize
     spec {
         requires remaining >= 1
-        ensures  result >= 1 && result <= 16 && result <= remaining
+        ensures result >= 1 && result <= 16 && result <= remaining
     } {
         remaining >= 16 ? 16 : remaining
     }
@@ -38,7 +38,9 @@ pub struct LogScanner {
                     continue
                 }
             }
-            if buf[i] == target { count += 1 }
+            if buf[i] == target {
+                count += 1
+            }
             i += 1
         }
         count

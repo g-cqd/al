@@ -33,7 +33,9 @@ pub struct X25519: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires off <= 24 && off + 8 <= out.count
     } {
-        for i in 0..8 { out[off + i] = ((v >> ((i *% 8) as u64)) & 0xFF) as u8 }
+        for i in 0..8 {
+            out[off + i] = ((v >> ((i *% 8) as u64)) & 0xFF) as u8
+        }
     }
 
     private static fun decodeU(_ src: Span<u8>, dst: inout Span<u64>)
@@ -419,7 +421,9 @@ pub struct X25519: Sendable {
         requires scalar32.count >= 32 && uCoord32.count >= 32 && out32.count >= 32
     } {
         var k = Span<u8>(capacity: 32)
-        for i in 0..32 { k[i] = scalar32[i] }
+        for i in 0..32 {
+            k[i] = scalar32[i]
+        }
         k[0] = k[0] & 248
         k[31] = (k[31] & 127) | 64
         // Pack clamped 256-bit scalar into 4 u64 registers so the 255-step ladder performs ZERO dynamic `k[t >> 3]`
@@ -472,7 +476,9 @@ pub struct X25519: Sendable {
         ConstantTime.wipe(inout tmp)
         ConstantTime.wipe(inout z2Inv)
         var acc: u8 = 0
-        for i in 0..32 { acc = acc | out32[i] }
+        for i in 0..32 {
+            acc = acc | out32[i]
+        }
         acc != 0
     }
 
@@ -483,7 +489,9 @@ pub struct X25519: Sendable {
         requires privateKey32.count >= 32 && pubOut32.count >= 32
     } {
         var base = Span<u8>(capacity: 32)
-        for i in 0..32 { base[i] = 0 }
+        for i in 0..32 {
+            base[i] = 0
+        }
         base[0] = 9
         X25519.scalarMult(privateKey32, base, inout pubOut32)
     }
@@ -581,7 +589,9 @@ test "X25519 matches official RFC 7748 §6.1 Alice/Bob keypair & shared secret v
     // Low-order all-zero point MUST return false (RFC 7748 §6.1)
     var zeroPt = Span<u8>(capacity: 32)
     var badOut = Span<u8>(capacity: 32)
-    for i in 0..32 { zeroPt[i] = 0 }
+    for i in 0..32 {
+        zeroPt[i] = 0
+    }
     let lowOrderRejected: bool = !X25519.scalarMult(alicePriv, zeroPt, inout badOut)
 
     okA && okB && okSA && okSB && alicePubOk && bobPubOk && sharedOk && lowOrderRejected

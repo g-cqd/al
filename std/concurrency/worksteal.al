@@ -64,7 +64,9 @@ pub struct ChaseLevDeque: Sendable {
         let cap: u64 = ring.count as u64
         let bot: u64 = bottomAtom.load()
         let top: u64 = topAtom.load()
-        if !unsafe { ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) } { return false }
+        if !unsafe { ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) } {
+            return false
+        }
         let idx: u64 = unsafe { ChaseLevDeque.slotIndex(cursor: bot, capacity: cap) }
         UnsafeRawBuffer.atomicStore(ring, at: idx, taskID)
         bottomAtom.store(bot +% 1)
@@ -87,7 +89,9 @@ pub struct ChaseLevDeque: Sendable {
         requires outTask.count >= 1
     } {
         let bot: u64 = bottomAtom.load()
-        if bot == 0 { return false }
+        if bot == 0 {
+            return false
+        }
         let nextBot: u64 = bot - 1
         // `seq_cst` decrement + `seq_cst` load of `top` prevents store-load reordering on ARM64 & x86-64!
         let _prevBot: u64 = bottomAtom.fetchSubtract(1)
@@ -129,7 +133,9 @@ pub struct ChaseLevDeque: Sendable {
     } {
         let top: u64 = topAtom.load(ordering: .sequentiallyConsistent)
         let bot: u64 = bottomAtom.load()
-        if top >= bot { return false }
+        if top >= bot {
+            return false
+        }
         let idx: u64 = unsafe { ChaseLevDeque.slotIndex(cursor: top, capacity: ring.count as u64) }
         let task: u64 = UnsafeRawBuffer.atomicLoad(ring, at: idx)
         if topAtom.compareExchange(expected: top, desired: top +% 1) {

@@ -13,7 +13,7 @@ pub enum MemoryOrder: u8 {
     pub static fun hasAcquire(_ order: u8) -> bool
     spec {
         requires order <= 4
-        ensures  result == (order == 1 || order == 3 || order == 4)
+        ensures result == (order == 1 || order == 3 || order == 4)
     } {
         order == 1 || order == 3 || order == 4
     }
@@ -22,7 +22,7 @@ pub enum MemoryOrder: u8 {
     pub static fun hasRelease(_ order: u8) -> bool
     spec {
         requires order <= 4
-        ensures  result == (order == 2 || order == 3 || order == 4)
+        ensures result == (order == 2 || order == 3 || order == 4)
     } {
         order == 2 || order == 3 || order == 4
     }

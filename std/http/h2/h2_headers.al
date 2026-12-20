@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// RFC 9113 §8.1.2 / §8.2.1 / §8.2.2 / §8.3.1 HTTP/2 Request Header Smuggling Validator (`proven`, zero heap).
 ///
 /// Enforces every RFC 9113 header-field validity & H2-to-H1 anti-smuggling invariant:
@@ -36,8 +37,14 @@ private struct HTTP2PseudoState {
 pub struct HTTP2HeaderValidator: Sendable {
     private static fun bytesEqual(_ a: Span<u8>, at aOff: usize, length aLen: usize, _ literal: Span<u8>) -> bool
     spec { effects no_alloc, no_recursion } {
-        if aLen != literal.count || aOff > a.count || aLen > (a.count -% aOff) { return false }
-        for i in 0..aLen { if a[aOff +% i] != literal[i] { return false } }
+        if aLen != literal.count || aOff > a.count || aLen > (a.count -% aOff) {
+            return false
+        }
+        for i in 0..aLen {
+            if a[aOff +% i] != literal[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -47,7 +54,9 @@ pub struct HTTP2HeaderValidator: Sendable {
             return false
         }
         for i in 0..len1 {
-            if HeaderCodec.asciiLowercase(a[off1 +% i]) != HeaderCodec.asciiLowercase(a[off2 +% i]) { return false }
+            if HeaderCodec.asciiLowercase(a[off1 +% i]) != HeaderCodec.asciiLowercase(a[off2 +% i]) {
+                return false
+            }
         }
         true
     }
@@ -60,11 +69,15 @@ pub struct HTTP2HeaderValidator: Sendable {
         if vLen > 0 {
             let first: u8 = arena[vOff]
             let last: u8 = arena[vOff +% vLen -% 1]
-            if first == 0x20 || first == 0x09 || last == 0x20 || last == 0x09 { return false }
+            if first == 0x20 || first == 0x09 || last == 0x20 || last == 0x09 {
+                return false
+            }
         }
         for i in 0..vLen {
             let b: u8 = arena[vOff +% i]
-            if (b < 0x20 && b != 0x09) || b == 0x7F { return false }
+            if (b < 0x20 && b != 0x09) || b == 0x7F {
+                return false
+            }
         }
         true
     }
@@ -74,8 +87,14 @@ pub struct HTTP2HeaderValidator: Sendable {
         effects no_alloc, no_recursion
         requires off <= 1_000_000 && n <= 65_536 && off + n <= arena.count
     } {
-        if n == 0 { return false }
-        for i in 0..n { if !HeaderCodec.isTokenCharacter(arena[off +% i]) { return false } }
+        if n == 0 {
+            return false
+        }
+        for i in 0..n {
+            if !HeaderCodec.isTokenCharacter(arena[off +% i]) {
+                return false
+            }
+        }
         true
     }
 
@@ -88,10 +107,18 @@ pub struct HTTP2HeaderValidator: Sendable {
         effects no_alloc, no_recursion
         requires off <= 1_000_000 && n <= 65_536 && off + n <= arena.count
     } {
-        if n == 0 || n > 32 { return false }
+        if n == 0 || n > 32 {
+            return false
+        }
         let c0: u8 = arena[off]
-        if !((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90)) { return false }
-        for i in 1..n { if !HTTP2HeaderValidator.isSchemeChar(arena[off +% i]) { return false } }
+        if !((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90)) {
+            return false
+        }
+        for i in 1..n {
+            if !HTTP2HeaderValidator.isSchemeChar(arena[off +% i]) {
+                return false
+            }
+        }
         true
     }
 
@@ -102,7 +129,9 @@ pub struct HTTP2HeaderValidator: Sendable {
     } {
         for i in 0..nLen {
             let b: u8 = arena[nOff +% i]
-            if (b >= 65 && b <= 90) || !HeaderCodec.isTokenCharacter(b) { return false }
+            if (b >= 65 && b <= 90) || !HeaderCodec.isTokenCharacter(b) {
+                return false
+            }
         }
         true
     }
@@ -172,8 +201,12 @@ pub struct HTTP2HeaderValidator: Sendable {
         requires nOff <= 1_000_000 && nLen <= 65_536 && nOff + nLen <= arena.count
         requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count
     } {
-        if st.seenRegular { return false }
-        if HTTP2HeaderValidator.validateMethodOrScheme(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st) { return true }
+        if st.seenRegular {
+            return false
+        }
+        if HTTP2HeaderValidator.validateMethodOrScheme(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st) {
+            return true
+        }
         HTTP2HeaderValidator.validatePathOrAuthority(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
     }
 
@@ -182,11 +215,17 @@ pub struct HTTP2HeaderValidator: Sendable {
         effects no_alloc, no_recursion
         requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count
     } {
-        if vLen > 4_096 { return false }
+        if vLen > 4_096 {
+            return false
+        }
         var parsed = Span<u64>(capacity: 1)
         parsed[0] = 0
-        if !HeaderCodec.parseContentLength(arena, offset: vOff, length: vLen, inout parsed) { return false }
-        if st.seenCL && st.contentLength != parsed[0] { return false }
+        if !HeaderCodec.parseContentLength(arena, offset: vOff, length: vLen, inout parsed) {
+            return false
+        }
+        if st.seenCL && st.contentLength != parsed[0] {
+            return false
+        }
         st.seenCL = true
         st.contentLength = parsed[0]
         true
@@ -205,7 +244,9 @@ pub struct HTTP2HeaderValidator: Sendable {
             return HTTP2HeaderValidator.validateContentLength(arena, vOff: vOff, vLen: vLen, inout st)
         }
         if HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, "host") {
-            if st.seenHost || vLen > 4_096 || !FieldValidation.isValidHost(arena, offset: vOff, length: vLen) { return false }
+            if st.seenHost || vLen > 4_096 || !FieldValidation.isValidHost(arena, offset: vOff, length: vLen) {
+                return false
+            }
             st.seenHost = true
             st.hostOff = vOff
             st.hostLen = vLen
@@ -221,17 +262,29 @@ pub struct HTTP2HeaderValidator: Sendable {
         requires vOff <= 1_000_000 && vLen <= 65_536 && vOff + vLen <= arena.count
     } {
         st.seenRegular = true
-        if !HTTP2HeaderValidator.isValidRegularName(arena, at: nOff, length: nLen) { return false }
-        if HTTP2HeaderValidator.isForbiddenConnectionHeader(arena, at: nOff, length: nLen) { return false }
+        if !HTTP2HeaderValidator.isValidRegularName(arena, at: nOff, length: nLen) {
+            return false
+        }
+        if HTTP2HeaderValidator.isForbiddenConnectionHeader(arena, at: nOff, length: nLen) {
+            return false
+        }
         HTTP2HeaderValidator.validateSpecialRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
     }
 
     private static fun validateField(_ arena: Span<u8>, nOff: usize, nLen: usize, vOff: usize, vLen: usize, st: inout HTTP2PseudoState) -> bool
     spec { effects no_alloc, no_recursion } {
-        if nLen == 0 || nOff > 1_000_000 || nLen > 65_536 || nOff + nLen > arena.count { return false }
-        if vOff > 1_000_000 || vLen > 65_536 || vOff + vLen > arena.count { return false }
-        if !HTTP2HeaderValidator.isValidValue(arena, at: vOff, length: vLen) { return false }
-        if arena[nOff] == 58 { return HTTP2HeaderValidator.validatePseudo(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st) }
+        if nLen == 0 || nOff > 1_000_000 || nLen > 65_536 || nOff + nLen > arena.count {
+            return false
+        }
+        if vOff > 1_000_000 || vLen > 65_536 || vOff + vLen > arena.count {
+            return false
+        }
+        if !HTTP2HeaderValidator.isValidValue(arena, at: vOff, length: vLen) {
+            return false
+        }
+        if arena[nOff] == 58 {
+            return HTTP2HeaderValidator.validatePseudo(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
+        }
         HTTP2HeaderValidator.validateRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, inout st)
     }
 
@@ -240,7 +293,9 @@ pub struct HTTP2HeaderValidator: Sendable {
         if st.seenAuthority && st.seenHost && !HTTP2HeaderValidator.bytesEqualCI(arena, off1: st.authOff, len1: st.authLen, off2: st.hostOff, len2: st.hostLen) {
             return false
         }
-        if st.isConnect { return st.seenMethod && st.seenAuthority && !st.seenScheme && !st.seenPath }
+        if st.isConnect {
+            return st.seenMethod && st.seenAuthority && !st.seenScheme && !st.seenPath
+        }
         st.seenMethod && st.seenScheme && st.seenPath && (!st.pathIsStar || st.isOptions)
     }
 
@@ -261,7 +316,9 @@ pub struct HTTP2HeaderValidator: Sendable {
                 arena, nOff: headerMeta[base] as usize, nLen: headerMeta[base + 1] as usize,
                 vOff: headerMeta[base + 2] as usize, vLen: headerMeta[base + 3] as usize, inout st
             )
-            if !ok { return false }
+            if !ok {
+                return false
+            }
         }
         HTTP2HeaderValidator.checkFinalPseudoState(st, arena)
     }
@@ -270,7 +327,9 @@ pub struct HTTP2HeaderValidator: Sendable {
 test "HTTP2HeaderValidator blocks TE, uppercase, SP in method/path, @ in authority, padded values & host mismatch" {
     var arena = Span<u8>(capacity: 256)
     let raw: Span<u8> = ":methodGET:schemehttps:path/:authorityexample.comhostevil.com"
-    for i in 0..raw.count { arena[i] = raw[i] }
+    for i in 0..raw.count {
+        arena[i] = raw[i]
+    }
     var meta = Span<u32>(capacity: 30)
     meta[0] = 0
     meta[1] = 7

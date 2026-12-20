@@ -77,18 +77,26 @@ pub struct UIApp: Sendable {
             scene.release()
             surface.close()
         }
-        if !surface.isValid() { return 1 }
+        if !surface.isValid() {
+            return 1
+        }
         let clearRGBA: u32 = spec.windowStyle.isOpaque() ? spec.windowStyle.tintRGBA : 0x0000_0000
         if spec.backend == RenderBackend.cpuSoftware {
             return UIAppLoop.runBitmap(surface, scene, dl, clearRGBA: clearRGBA, onKey: onKey, onTick: onTick, body)
         }
         do {
             let fontData: FontData = try FontCatalog.load(spec.font)
-            defer { fontData.release() }
+            defer {
+                fontData.release()
+            }
             let fontFace: FontFace = try FontFace.parse(fontData)
-            defer { fontFace.release() }
+            defer {
+                fontFace.release()
+            }
             let fontAtlas: FontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
-            defer { fontAtlas.release() }
+            defer {
+                fontAtlas.release()
+            }
             let _bound: bool = surface.setFontAtlas(fontAtlas)
             scene.setFontAtlas(fontAtlas, backingScale: surface.backingScale())
             return UIAppLoop.runWithAtlas(

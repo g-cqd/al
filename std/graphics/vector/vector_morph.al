@@ -77,7 +77,9 @@ pub struct VectorMorph: Sendable {
     pub static fun interpolate(
         from a: VectorOutline, to b: VectorOutline, progress t: f32, into dest: VectorOutline
     ) -> bool {
-        if !VectorMorph.isCompatible(a, b) { return false }
+        if !VectorMorph.isCompatible(a, b) {
+            return false
+        }
         let safeT: f32 = FloatMath.clamp(FloatMath.sanitize(t, fallback: 0.0), lower: -0.5, upper: 1.5)
         let u: f32 = 1.0 - safeT
         dest.clear()

@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Iterative O(N) two-sweep layout & clip engine for `al.std.ui.core.arena`'s flat SoA `UIScene`.
 ///
 /// Bottom-up measure (`nodeCount - 1 ... 0`) and top-down place & clip (`0 ..< nodeCount`),
@@ -6,9 +7,9 @@ mod al.std.ui.core.engine
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.font.text_layout
-use al.std.text.utf8_decoder
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.utf8_decoder
 use al.std.ui.core.arena
 use al.std.ui.core.concentric
 use al.std.ui.core.text_render
@@ -35,7 +36,9 @@ pub struct UISceneLayout: Sendable {
     private static fun measureTextSize(_ header: u64, _ idx: u32) -> Size
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
-        if len == 0 { return Size(width: 0.0, height: 0.0) }
+        if len == 0 {
+            return Size(width: 0.0, height: 0.0)
+        }
         let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
         let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags) & 8) != 0
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
@@ -58,7 +61,9 @@ pub struct UISceneLayout: Sendable {
         var advSum: f32 = 0.0
         for cur < lim limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(tBuf, cur, lim)
-            if dec.byteLength == 0 { break }
+            if dec.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 let k: f32 = FontAtlasStore.kerningPoints(atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: pt)
                 advSum = advSum + k + track
@@ -128,13 +133,17 @@ pub struct UISceneLayout: Sendable {
                 visible += 1
             }
             let next: u32 = UISceneStore.loadU32(header, child, UIColumn.nextSibling)
-            if next <= child && next != 0xFFFF_FFFF { break }
+            if next <= child && next != 0xFFFF_FFFF {
+                break
+            }
             child = next
         }
         if kind == UINodeKind.vStack || kind == UINodeKind.card || kind == UINodeKind.scrollView {
             return Size(width: maxCross, height: sumMain)
         }
-        if kind == UINodeKind.hStack { return Size(width: sumMain, height: maxCross) }
+        if kind == UINodeKind.hStack {
+            return Size(width: sumMain, height: maxCross)
+        }
         Size(width: maxW, height: maxH)
     }
 
@@ -149,12 +158,16 @@ pub struct UISceneLayout: Sendable {
                 let fw: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, UIColumn.flexWeight))
                 let mainCol: u64 = horizontal ? UIColumn.measuredWidth : UIColumn.measuredHeight
                 let m: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, c, mainCol))
-                if fw > 0.0 { totalFlex = FloatMath.min(totalFlex + fw, 1_000_000.0) }
+                if fw > 0.0 {
+                    totalFlex = FloatMath.min(totalFlex + fw, 1_000_000.0)
+                }
                 fixedSum = UISceneLayout.clampExtent(fixedSum + m + (vis > 0 ? sp : 0.0))
                 vis += 1
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF { break }
+            if next <= c && next != 0xFFFF_FFFF {
+                break
+            }
             c = next
         }
         Size(width: fixedSum, height: totalFlex)
@@ -210,7 +223,9 @@ pub struct UISceneLayout: Sendable {
                 cursor = UISceneLayout.clampExtent(cursor + mainExt + sp)
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF { break }
+            if next <= c && next != 0xFFFF_FFFF {
+                break
+            }
             c = next
         }
     }
@@ -236,7 +251,9 @@ pub struct UISceneLayout: Sendable {
                 UISceneStore.storeF32(header, c, UIColumn.frameHeight, h)
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF { break }
+            if next <= c && next != 0xFFFF_FFFF {
+                break
+            }
             c = next
         }
     }
@@ -281,10 +298,14 @@ pub struct UISceneLayout: Sendable {
     pub static fun layout(_ scene: UIScene, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
         let count: usize = scene.nodeCount() as usize
-        if header == 0 || count == 0 { return 0 }
+        if header == 0 || count == 0 {
+            return 0
+        }
         let rw: f32 = UISceneLayout.clampExtent(size.width)
         let rh: f32 = UISceneLayout.clampExtent(size.height)
-        for rev in 0..count { unsafe { UISceneLayout.measureNode(header, (count - 1 - rev) as u32) } }
+        for rev in 0..count {
+            unsafe { UISceneLayout.measureNode(header, (count - 1 - rev) as u32) }
+        }
         unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameX, 0.0) }
         unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameY, 0.0) }
         unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameWidth, rw) }
@@ -292,7 +313,9 @@ pub struct UISceneLayout: Sendable {
         for idx in 0..count {
             let i: u32 = idx as u32
             unsafe { UISceneLayout.computeNodeClip(header, i, rootW: rw, rootH: rh) }
-            if !unsafe { UISceneLayout.isHidden(header, i) } { unsafe { UIScenePlacer.dispatch(header, i) } }
+            if !unsafe { UISceneLayout.isHidden(header, i) } {
+                unsafe { UIScenePlacer.dispatch(header, i) }
+            }
         }
         unsafe { ConcentricField.propagateScene(header, count: count, rootW: rw, rootH: rh) }
         count as u32
@@ -318,7 +341,9 @@ pub struct UIScenePlacer: Sendable {
                 cursor = cursor + ch + sp
             }
             let next: u32 = UISceneStore.loadU32(header, c, UIColumn.nextSibling)
-            if next <= c && next != 0xFFFF_FFFF { break }
+            if next <= c && next != 0xFFFF_FFFF {
+                break
+            }
             c = next
         }
     }

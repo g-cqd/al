@@ -30,25 +30,33 @@ pub linear struct MetalBuffer: Releasable {
 
     /// Writes a 32-bit unsigned integer at element index `index` in shared Unified Memory (bounds-checked).
     pub fun writeU32(at index: usize, _ value: u32) {
-        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return }
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) {
+            return
+        }
         unsafe { ObjC.store<u32>(self.contents, at: index, value) }
     }
 
     /// Reads a 32-bit unsigned integer from element index `index` in shared Unified Memory (`0` if out of bounds).
     pub fun readU32(at index: usize) -> u32 {
-        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return 0 }
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) {
+            return 0
+        }
         unsafe { ObjC.load<u32>(self.contents, at: index) }
     }
 
     /// Writes an IEEE-754 `f32` at element index `index` in shared Unified Memory (bounds-checked).
     pub fun writeF32(at index: usize, _ value: f32) {
-        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return }
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) {
+            return
+        }
         unsafe { ObjC.store<f32>(self.contents, at: index, value) }
     }
 
     /// Reads an IEEE-754 `f32` from element index `index` in shared Unified Memory (`0.0` if out of bounds).
     pub fun readF32(at index: usize) -> f32 {
-        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) { return 0.0 }
+        if self.contents == 0 || (index as u64) >= ((self.count as u64) >> 2) {
+            return 0.0
+        }
         unsafe { ObjC.load<f32>(self.contents, at: index) }
     }
 
@@ -154,14 +162,18 @@ pub struct MetalDevice {
     /// Acquires the system default Metal GPU device, throwing `MetalError.no_device` if unavailable.
     pub static fun systemDefault() throws(MetalError) -> MetalDevice {
         let raw: u64 = unsafe { ObjC.metalDevice() }
-        if raw == 0 { throw .noDevice }
+        if raw == 0 {
+            throw .noDevice
+        }
         MetalDevice(handle: raw)
     }
 
     /// Creates a new linear `MetalQueue` on this device, throwing `MetalError.queue_creation_failed` on failure.
     pub fun newQueue() throws(MetalError) -> MetalQueue {
         let q: u64 = unsafe { ObjC.msg0(self.handle, "newCommandQueue") }
-        if q == 0 { throw .queueCreationFailed }
+        if q == 0 {
+            throw .queueCreationFailed
+        }
         MetalQueue(handle: q)
     }
 
@@ -178,7 +190,9 @@ pub struct MetalDevice {
     pub fun compilePipeline(source: Str, entry: Str) throws(MetalError) -> MetalPipeline {
         let src: u64 = unsafe { ObjC.nsstring(source) }
         let library: u64 = unsafe { ObjC.compileLibrary(self.handle, src) }
-        if library == 0 { throw .shaderCompileFailed }
+        if library == 0 {
+            throw .shaderCompileFailed
+        }
         let mtlFunction: u64 = unsafe { ObjC.msg1(library, "newFunctionWithName:", unsafe { ObjC.nsstring(entry) }) }
         if mtlFunction == 0 {
             unsafe { ObjC.void0(library, "release") }
@@ -187,15 +201,21 @@ pub struct MetalDevice {
         let pipe: u64 = unsafe { ObjC.msg2(self.handle, "newComputePipelineStateWithFunction:error:", mtlFunction, 0) }
         unsafe { ObjC.void0(mtlFunction, "release") }
         unsafe { ObjC.void0(library, "release") }
-        if pipe == 0 { throw .pipelineCreationFailed }
+        if pipe == 0 {
+            throw .pipelineCreationFailed
+        }
         MetalPipeline(handle: pipe)
     }
 
     /// Allocates a linear `storageModeShared` zero-copy Unified Memory `MetalBuffer` of `bytes` bytes.
     pub fun newSharedBuffer(bytes: usize) throws(MetalError) -> MetalBuffer {
-        if bytes == 0 { throw .bufferAllocationFailed }
+        if bytes == 0 {
+            throw .bufferAllocationFailed
+        }
         let raw: u64 = unsafe { ObjC.msg2(self.handle, "newBufferWithLength:options:", bytes as u64, 0) }
-        if raw == 0 { throw .bufferAllocationFailed }
+        if raw == 0 {
+            throw .bufferAllocationFailed
+        }
         let ptr: u64 = unsafe { ObjC.msg0(raw, "contents") }
         if ptr == 0 {
             unsafe { ObjC.void0(raw, "release") }

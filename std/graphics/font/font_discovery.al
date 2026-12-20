@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` system TrueType font discovery (`al.std.graphics.font.font_discovery`) —
 /// primary type `SystemFontIndex` (POSIX `opendir`/`readdir`/`openat` catalog grouped by Typeface family).
 mod al.std.graphics.font.font_discovery
@@ -5,8 +6,8 @@ mod al.std.graphics.font.font_discovery
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_name
-use al.std.graphics.render.render
 use al.std.graphics.font.sfnt_tables
+use al.std.graphics.render.render
 
 native fun opendir(_ path: u64) -> u64
 native fun readdir(_ dir: u64) -> u64
@@ -42,16 +43,28 @@ pub linear struct SystemFontIndex {
 
     /// Releases all index buffers cleanly.
     pub consuming fun release() {
-        if self.fonts != 0 { unsafe { UnsafeRawBuffer.free(self.fonts) } }
-        if self.families != 0 { unsafe { UnsafeRawBuffer.free(self.families) } }
-        if self.strings != 0 { unsafe { UnsafeRawBuffer.free(self.strings) } }
-        if self.counts != 0 { unsafe { UnsafeRawBuffer.free(self.counts) } }
+        if self.fonts != 0 {
+            unsafe { UnsafeRawBuffer.free(self.fonts) }
+        }
+        if self.families != 0 {
+            unsafe { UnsafeRawBuffer.free(self.families) }
+        }
+        if self.strings != 0 {
+            unsafe { UnsafeRawBuffer.free(self.strings) }
+        }
+        if self.counts != 0 {
+            unsafe { UnsafeRawBuffer.free(self.counts) }
+        }
     }
 
     /// Total number of discovered unique Typeface families.
-    pub fun familyCount() -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 1) } }
+    pub fun familyCount() -> u32 {
+        unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 1) }
+    }
     /// Total number of discovered TrueType font files across all families.
-    pub fun fontCount() -> u32 { unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 0) } }
+    pub fun fontCount() -> u32 {
+        unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 0) }
+    }
     /// Number of font styles/faces inside Typeface family `familyIdx`.
     pub fun faceCount(familyIdx: u32) -> u32 {
         familyIdx >= self.familyCount() ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.families, at: (familyIdx as u64) * 4 + 3) }
@@ -59,13 +72,17 @@ pub linear struct SystemFontIndex {
 
     /// Copies the Typeface family name into `out`; returns byte count.
     pub fun familyName(_ familyIdx: u32, out: inout Span<u8>) -> usize {
-        if familyIdx >= self.familyCount() { return 0 }
+        if familyIdx >= self.familyCount() {
+            return 0
+        }
         let b: u64 = (familyIdx as u64) * 4
         self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 1) }, inout out)
     }
 
     private fun resolveFontIndex(familyIdx: u32, faceIdx: u32) -> u32 {
-        if familyIdx >= self.familyCount() { return 0xFFFF_FFFF }
+        if familyIdx >= self.familyCount() {
+            return 0xFFFF_FFFF
+        }
         var cur: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.families, at: (familyIdx as u64) * 4 + 2) }
         var k: u32 = 0
         for cur != 0xFFFF_FFFF && k < faceIdx limit 64 {
@@ -78,7 +95,9 @@ pub linear struct SystemFontIndex {
     /// Copies the Style/Subfamily name (e.g. `"Regular"`, `"Bold"`, `"Italic"`) for `(familyIdx, faceIdx)` into `out`.
     pub fun faceStyleName(familyIdx: u32, faceIdx: u32, out: inout Span<u8>) -> usize {
         let fi: u32 = self.resolveFontIndex(familyIdx: familyIdx, faceIdx: faceIdx)
-        if fi == 0xFFFF_FFFF { return 0 }
+        if fi == 0xFFFF_FFFF {
+            return 0
+        }
         let b: u64 = (fi as u64) * 8
         self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 3) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 4) }, inout out)
     }
@@ -86,7 +105,9 @@ pub linear struct SystemFontIndex {
     /// Memory-maps the `.ttf` file for `(familyIdx, faceIdx)` as a zero-copy `FontData`.
     pub fun loadFontData(familyIdx: u32, faceIdx: u32) throws(FontError) -> FontData {
         let fi: u32 = self.resolveFontIndex(familyIdx: familyIdx, faceIdx: faceIdx)
-        if fi == 0xFFFF_FFFF { throw .ioFailed }
+        if fi == 0xFFFF_FFFF {
+            throw .ioFailed
+        }
         let pOff: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: (fi as u64) * 8) }
         try unsafe { SystemFontIndex.mmapPath(self.strings +% (pOff as u64)) }
     }
@@ -94,28 +115,42 @@ pub linear struct SystemFontIndex {
     private static fun mmapPath(_ pathPtr: u64) throws(FontError) -> FontData
     spec { effects unsafe } {
         let fd: i32 = openat(-2, pathPtr, 4, 0)
-        if fd < 0 { throw .ioFailed }
-        defer { let _c: i32 = close(fd) }
+        if fd < 0 {
+            throw .ioFailed
+        }
+        defer {
+            let _c: i32 = close(fd)
+        }
         let size: i64 = lseek(fd, 0, 2)
-        if size <= 12 || size > 67_108_864 { throw .ioFailed }
+        if size <= 12 || size > 67_108_864 {
+            throw .ioFailed
+        }
         let mapped: u64 = mmap(0, size as usize, 1, 2, fd, 0)
-        if mapped == 0 || mapped == 0xFFFF_FFFF_FFFF_FFFF { throw .ioFailed }
+        if mapped == 0 || mapped == 0xFFFF_FFFF_FFFF_FFFF {
+            throw .ioFailed
+        }
         FontData.adoptMapped(pointer: mapped, byteCount: size as u64)
     }
 
     private fun copyStr(off: u32, len: u32, out: inout Span<u8>) -> usize {
         let lim: usize = (len as usize) < out.count ? (len as usize) : out.count
-        for i in 0..lim { out[i] = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (off as u64) +% (i as u64)) } }
+        for i in 0..lim {
+            out[i] = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (off as u64) +% (i as u64)) }
+        }
         lim
     }
 
     private fun scanDirLiteral(_ dir: Str) {
         let dirBuf: u64 = unsafe { allocateZeroed(512, stride: 1) }
-        defer { unsafe { UnsafeRawBuffer.free(dirBuf) } }
+        defer {
+            unsafe { UnsafeRawBuffer.free(dirBuf) }
+        }
         var n: usize = 0
         for i in 0..255 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(dir, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             unsafe { UnsafeRawBuffer.store<u8>(dirBuf, at: i as u64, b) }
             n = i + 1
         }
@@ -124,20 +159,28 @@ pub linear struct SystemFontIndex {
 
     private fun scanUserHomeFonts() {
         let home: u64 = getenv("HOME")
-        if home == 0 { return }
+        if home == 0 {
+            return
+        }
         let dirBuf: u64 = unsafe { allocateZeroed(512, stride: 1) }
-        defer { unsafe { UnsafeRawBuffer.free(dirBuf) } }
+        defer {
+            unsafe { UnsafeRawBuffer.free(dirBuf) }
+        }
         var n: usize = 0
         for i in 0..200 {
             let b: u8 = unsafe { UnsafeRawBuffer.load<u8>(home, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             unsafe { UnsafeRawBuffer.store<u8>(dirBuf, at: n as u64, b) }
             n = n +% 1
         }
         let suf: Str = "/Library/Fonts"
         for i in 0..32 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(suf, at: i as u64) }
-            if b == 0 || n >= 254 { break }
+            if b == 0 || n >= 254 {
+                break
+            }
             unsafe { UnsafeRawBuffer.store<u8>(dirBuf, at: n as u64, b) }
             n = n +% 1
         }
@@ -146,7 +189,9 @@ pub linear struct SystemFontIndex {
 
     private static fun isTtfEntry(_ ent: u64, nLen: u32) -> bool
     spec { effects unsafe } {
-        if nLen < 5 || nLen > 240 { return false }
+        if nLen < 5 || nLen > 240 {
+            return false
+        }
         let base: u64 = 21 +% (nLen as u64) -% 4
         let e0: u8 = UnsafeRawBuffer.load<u8>(ent, at: base)
         let e1: u8 = UnsafeRawBuffer.load<u8>(ent, at: base +% 1) | 32
@@ -157,16 +202,28 @@ pub linear struct SystemFontIndex {
 
     private fun scanDirRaw(_ dirBuf: u64, len: usize) {
         let d: u64 = opendir(dirBuf)
-        if d == 0 { return }
-        defer { let _c: i32 = closedir(d) }
+        if d == 0 {
+            return
+        }
+        defer {
+            let _c: i32 = closedir(d)
+        }
         let fullBuf: u64 = unsafe { allocateZeroed(512, stride: 1) }
-        defer { unsafe { UnsafeRawBuffer.free(fullBuf) } }
+        defer {
+            unsafe { UnsafeRawBuffer.free(fullBuf) }
+        }
         for _ in 0..4096 {
             let ent: u64 = readdir(d)
-            if ent == 0 { break }
+            if ent == 0 {
+                break
+            }
             let nLen: u32 = unsafe { UnsafeRawBuffer.load<u16>(ent, at: 9) } as u32
-            if !unsafe { SystemFontIndex.isTtfEntry(ent, nLen: nLen) } { continue }
-            for i in 0..len { unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: i as u64, unsafe { UnsafeRawBuffer.load<u8>(dirBuf, at: i as u64) }) } }
+            if !unsafe { SystemFontIndex.isTtfEntry(ent, nLen: nLen) } {
+                continue
+            }
+            for i in 0..len {
+                unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: i as u64, unsafe { UnsafeRawBuffer.load<u8>(dirBuf, at: i as u64) }) }
+            }
             unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: len as u64, 47) }
             for i in 0..(nLen as usize) {
                 unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: (len + 1 + i) as u64, unsafe { UnsafeRawBuffer.load<u8>(ent, at: 21 + (i as u64)) }) }
@@ -185,20 +242,30 @@ pub linear struct SystemFontIndex {
     private static fun hasRequiredTables(_ buf: u64, _ len: u64) -> u64
     spec { effects unsafe } {
         let ver: u32 = BigEndian.readU32(buf, len, 0)
-        if ver != 0x0001_0000 && ver != 0x7472_7565 { return 0 }
-        if FontTables.optional(buf, len, tag: 0x676C_7966) == 0 || FontTables.optional(buf, len, tag: 0x636D_6170) == 0 { return 0 }
+        if ver != 0x0001_0000 && ver != 0x7472_7565 {
+            return 0
+        }
+        if FontTables.optional(buf, len, tag: 0x676C_7966) == 0 || FontTables.optional(buf, len, tag: 0x636D_6170) == 0 {
+            return 0
+        }
         FontTables.optional(buf, len, tag: 0x6E61_6D65) >> 32
     }
 
     private fun inspectAndRegister(pathPtr: u64, pathLen: u32) {
         let fCount: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 0) }
         let famOff: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 2) }
-        if fCount >= 1536 || pathLen >= 510 || famOff >= 261_200 { return }
+        if fCount >= 1536 || pathLen >= 510 || famOff >= 261_200 {
+            return
+        }
         let data: FontData = do { try unsafe { SystemFontIndex.mmapPath(pathPtr) } } catch _ { return }
         let nameOff: u64 = unsafe { SystemFontIndex.hasRequiredTables(unsafe { data.rawPointer() }, data.byteCount) }
-        if nameOff == 0 { return }
+        if nameOff == 0 {
+            return
+        }
         let famLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer() }, len: data.byteCount, nameOff: nameOff, primary: 16, fallback: 1, dstOff: famOff, maxOut: 64)
-        if famLen == 0 || famLen >= 64 || unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: famOff as u64) } == 46 { return }
+        if famLen == 0 || famLen >= 64 || unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: famOff as u64) } == 46 {
+            return
+        }
         let styleOff: u32 = famOff +% famLen +% 1
         var styleLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer() }, len: data.byteCount, nameOff: nameOff, primary: 17, fallback: 2, dstOff: styleOff, maxOut: 48)
         if styleLen == 0 || styleLen >= 48 {
@@ -216,7 +283,9 @@ pub linear struct SystemFontIndex {
 
     private fun registerFontRecord(fCount: u32, pOff: u32, famOff: u32, famLen: u32, styleOff: u32, styleLen: u32) {
         let famIdx: u32 = self.findOrInsertFamily(nameOff: famOff, nameLen: famLen)
-        if famIdx == 0xFFFF_FFFF { return }
+        if famIdx == 0xFFFF_FFFF {
+            return
+        }
         let fb: u64 = (fCount as u64) * 8
         unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb, pOff) }
         unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 1, famOff) }
@@ -235,7 +304,9 @@ pub linear struct SystemFontIndex {
         for i in 0..minL {
             let ca: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (aOff as u64) +% (i as u64)) }
             let cb: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (bOff as u64) +% (i as u64)) }
-            if ca != cb { return ca < cb ? -1 : 1 }
+            if ca != cb {
+                return ca < cb ? -1 : 1
+            }
         }
         aLen == bLen ? 0 : (aLen < bLen ? -1 : 1)
     }
@@ -256,7 +327,9 @@ pub linear struct SystemFontIndex {
                 return i as u32
             }
         }
-        if famCount >= 512 { return 0xFFFF_FFFF }
+        if famCount >= 512 {
+            return 0xFFFF_FFFF
+        }
         self.writeFamilyRow(idx: famCount, k0: nameOff, k1: nameLen, k2: 0xFFFF_FFFF, k3: 0)
         unsafe { UnsafeRawBuffer.store<u32>(self.counts, at: 1, famCount +% 1) }
         famCount
@@ -264,7 +337,9 @@ pub linear struct SystemFontIndex {
 
     private fun sortFamilies() {
         let n: u32 = self.familyCount()
-        if n < 2 { return }
+        if n < 2 {
+            return
+        }
         var i: u32 = 1
         for i < n limit 512 {
             let b: u64 = (i as u64) * 4
@@ -275,8 +350,12 @@ pub linear struct SystemFontIndex {
             var j: u32 = i
             for j > 0 limit 512 {
                 let pb: u64 = ((j - 1) as u64) * 4
-                if self.cmpStr(aOff: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb) }, aLen: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb + 1) }, bOff: k0, bLen: k1) <= 0 { break }
-                for w in 0..4 { unsafe { UnsafeRawBuffer.store<u32>(self.families, at: (j as u64) * 4 + (w as u64), unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb + (w as u64)) }) } }
+                if self.cmpStr(aOff: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb) }, aLen: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb + 1) }, bOff: k0, bLen: k1) <= 0 {
+                    break
+                }
+                for w in 0..4 {
+                    unsafe { UnsafeRawBuffer.store<u32>(self.families, at: (j as u64) * 4 + (w as u64), unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb + (w as u64)) }) }
+                }
                 j -= 1
             }
             self.writeFamilyRow(idx: j, k0: k0, k1: k1, k2: k2, k3: k3)

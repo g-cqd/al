@@ -112,9 +112,15 @@ pub struct HTTP2FrameEncoder: Sendable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length < 24 { return false }
+        if length < 24 {
+            return false
+        }
         let preface: Span<u8> = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
-        for i in 0..24 { if buffer[i] != preface[i] { return false } }
+        for i in 0..24 {
+            if buffer[i] != preface[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -126,7 +132,9 @@ pub struct HTTP2FrameEncoder: Sendable {
         ensures result == 24
     } {
         let preface: Span<u8> = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
-        for i in 0..24 { out[i] = preface[i] }
+        for i in 0..24 {
+            out[i] = preface[i]
+        }
         24
     }
 
@@ -161,10 +169,12 @@ pub struct HTTP2FrameEncoder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 17 <= out.count && dataOffset <= 1_000_000 && dataOffset + 8 <= opaqueData.count
-        ensures  result == 17
+        ensures result == 17
     } {
         HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.ping, flags: isAck ? HTTP2Flags.ack : 0, streamIdentifier: 0))
-        for i in 0..8 { out[offset +% 9 +% i] = opaqueData[dataOffset +% i] }
+        for i in 0..8 {
+            out[offset +% 9 +% i] = opaqueData[dataOffset +% i]
+        }
         17
     }
 
@@ -173,7 +183,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId <= 2_147_483_647 && increment >= 1 && increment <= 2_147_483_647
-        ensures  result == 13
+        ensures result == 13
     } {
         HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.windowUpdate, flags: 0, streamIdentifier: streamId))
         HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: increment & 0x7FFF_FFFF)
@@ -185,7 +195,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 13 <= out.count && streamId >= 1 && streamId <= 2_147_483_647
-        ensures  result == 13
+        ensures result == 13
     } {
         HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 4, frameType: HTTP2FrameType.resetStream, flags: 0, streamIdentifier: streamId))
         HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: errorCode)
@@ -197,7 +207,7 @@ pub struct HTTP2FrameEncoder: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 17 <= out.count && lastStreamId <= 2_147_483_647
-        ensures  result == 17
+        ensures result == 17
     } {
         HTTP2Codec.encodeHeader(inout out, at: offset, hdr: HTTP2FrameHeader(length: 8, frameType: HTTP2FrameType.goaway, flags: 0, streamIdentifier: 0))
         HTTP2FrameEncoder.writeBe32(inout out, at: offset + 9, value: lastStreamId & 0x7FFF_FFFF)

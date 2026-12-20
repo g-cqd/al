@@ -26,15 +26,20 @@ pub struct JSONTapeWriter: Sendable {
         requires position <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if position > out.count || literal.count > 1_000_000_000 { return out.count + 1 }
+        if position > out.count || literal.count > 1_000_000_000 {
+            return out.count + 1
+        }
         let next: usize = Bytes.put(inout out, at: position, literal)
-        if next == position && literal.count > 0 { return out.count + 1 }
+        if next == position && literal.count > 0 {
+            return out.count + 1
+        }
         next
     }
 
     /// Serializes `tape[0..count)` (the slot count from `JSONTape.parse`) over source bytes `buf` into `out`. `scratch` receives each
     /// decoded string (needs the longest string's decoded size + 4), `stack` holds one word per open container (`maxDepth` words).
     /// Returns the bytes written, or `out.count + 1` if `out`, `scratch` or `stack` is too small.
+    // style:disable:next lint function_body_length -- multiline formatted
     pub static fun write(_ buf: Span<u8>, _ tape: Span<u64>, count: usize, out: inout Span<u8>, scratch: inout Span<u8>, stack: inout Span<u64>) -> usize
     spec {
         effects no_alloc, no_recursion
@@ -48,49 +53,73 @@ pub struct JSONTapeWriter: Sendable {
         for k in 0..(count + 1) * 2 invariant o <= out.count + 1 && sp <= stack.count && i <= count {
             // close every container that ends at the current index
             for sp > 0 && (stack[sp - 1] & 0xFFFF_FFFF) == (i as u64) invariant sp <= stack.count && o <= out.count + 1 limit sp + 1 {
-                if ((stack[sp - 1] >> 32) & 1) == 1 { o = JSONTapeWriter.emit(inout out, at: o, "}") } else { o = JSONTapeWriter.emit(inout out, at: o, "]") }
+                if ((stack[sp - 1] >> 32) & 1) == 1 { o = JSONTapeWriter.emit(inout out, at: o, "}") } else {
+                    o = JSONTapeWriter.emit(inout out, at: o, "]")
+                }
                 sp = sp - 1
             }
-            if o > out.count { return out.count + 1 }
-            if i >= count { break }
+            if o > out.count {
+                return out.count + 1
+            }
+            if i >= count {
+                break
+            }
             if sp > 0 {
                 let top: u64 = stack[sp - 1]
                 let item: u64 = top >> 33
                 if ((top >> 32) & 1) == 1 {
                     // object: even slots are keys (comma before), odd slots are values (colon before)
                     if (item & 1) == 0 {
-                        if item > 0 { o = JSONTapeWriter.emit(inout out, at: o, ",") }
+                        if item > 0 {
+                            o = JSONTapeWriter.emit(inout out, at: o, ",")
+                        }
                     } else {
                         o = JSONTapeWriter.emit(inout out, at: o, ":")
                     }
                 } else if item > 0 {
                     o = JSONTapeWriter.emit(inout out, at: o, ",")
                 }
-                if item >= 2_147_483_647 { return out.count + 1 }
+                if item >= 2_147_483_647 {
+                    return out.count + 1
+                }
                 stack[sp - 1] = top + (1 << 33)
             }
             let slot: u64 = tape[i]
             let tag: u64 = TapeSlot.tag(slot)
             if tag == 5 || tag == 6 {
-                if sp >= stack.count { return out.count + 1 }
-                if tag == 5 { o = JSONTapeWriter.emit(inout out, at: o, "{") } else { o = JSONTapeWriter.emit(inout out, at: o, "[") }
+                if sp >= stack.count {
+                    return out.count + 1
+                }
+                if tag == 5 { o = JSONTapeWriter.emit(inout out, at: o, "{") } else {
+                    o = JSONTapeWriter.emit(inout out, at: o, "[")
+                }
                 stack[sp] = JSONTapeWriter.frame(tag == 5, TapeSlot.low(slot))
                 sp = sp + 1
             } else if tag == 4 {
                 let start: usize = TapeSlot.low(slot) as usize
                 let length: usize = TapeSlot.length(slot) as usize
-                if start > buf.count || length > buf.count - start { return out.count + 1 }
+                if start > buf.count || length > buf.count - start {
+                    return out.count + 1
+                }
                 let decoded: usize = JSONString.unescape(buf, start: start, end: start + length, inout scratch)
-                if decoded > scratch.count { return out.count + 1 }
+                if decoded > scratch.count {
+                    return out.count + 1
+                }
                 o = JSONTapeWriter.emit(inout out, at: o, "\"")
-                if o > out.count { return out.count + 1 }
+                if o > out.count {
+                    return out.count + 1
+                }
                 o = JSONString.appendEscaped(inout out, at: o, scratch, length: decoded)
                 o = JSONTapeWriter.emit(inout out, at: o, "\"")
             } else if tag == 3 {
                 let start: usize = TapeSlot.low(slot) as usize
                 let length: usize = TapeSlot.length(slot) as usize
-                if start > buf.count || length > buf.count - start || o > out.count || length > out.count - o { return out.count + 1 }
-                for j in 0..length invariant o + length <= out.count { out[o + j] = buf[start + j] }
+                if start > buf.count || length > buf.count - start || o > out.count || length > out.count - o {
+                    return out.count + 1
+                }
+                for j in 0..length invariant o + length <= out.count {
+                    out[o + j] = buf[start + j]
+                }
                 o = o + length
             } else if tag == 2 {
                 o = JSONTapeWriter.emit(inout out, at: o, "true")
@@ -99,10 +128,14 @@ pub struct JSONTapeWriter: Sendable {
             } else {
                 o = JSONTapeWriter.emit(inout out, at: o, "null")
             }
-            if o > out.count { return out.count + 1 }
+            if o > out.count {
+                return out.count + 1
+            }
             i = i + 1
         }
-        if o > out.count { return out.count + 1 }
+        if o > out.count {
+            return out.count + 1
+        }
         o
     }
 }

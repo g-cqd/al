@@ -4,10 +4,10 @@ mod al.std.ui.core.text_render
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.font.text_layout
-use al.std.text.utf8_decoder
 use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.text.utf8_decoder
 use al.std.ui.core.arena
 use al.std.ui.core.interaction
 
@@ -34,7 +34,9 @@ pub struct UITextWrap: Sendable {
         var textW: f32 = 0.0
         for cur < endLim limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, endLim)
-            if dec.byteLength == 0 { break }
+            if dec.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 let k: f32 = FontAtlasStore.kerningPoints(
                     style.atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: style.pt
@@ -60,7 +62,9 @@ pub struct UITextWrap: Sendable {
         var lastSpaceNext: u32 = 0xFFFF_FFFF
         for cur < endLim limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, endLim)
-            if dec.byteLength == 0 { break }
+            if dec.byteLength == 0 {
+                break
+            }
             if dec.codePoint == 10 {
                 return ((cur as u64) << 32) | ((cur +% dec.byteLength) as u64)
             }
@@ -129,7 +133,9 @@ pub struct UITextRenderer: Sendable {
     spec { effects unsafe } {
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
         let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
-        if len == 0 || atlasHdr == 0 { return 1 }
+        if len == 0 || atlasHdr == 0 {
+            return 1
+        }
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
         let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
@@ -140,7 +146,9 @@ pub struct UITextRenderer: Sendable {
             let packed: u64 = UITextWrap.nextWrapBreak(style, start: pos, endLim: endLim, maxW: maxW)
             let nxt: u32 = (packed & 0xFFFF_FFFF) as u32
             lines += 1
-            if nxt <= pos { break }
+            if nxt <= pos {
+                break
+            }
             pos = nxt
         }
         lines > 0 ? lines : 1
@@ -160,7 +168,9 @@ pub struct UITextRenderer: Sendable {
         var prevCP: u32 = 0
         for cur < lineEnd limit 256 {
             let dec: UTF8Scalar = UTF8Decoder.nextRaw(style.tBuf, cur, lineEnd)
-            if dec.byteLength == 0 { break }
+            if dec.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 let k: f32 = FontAtlasStore.kerningPoints(
                     style.atlasHdr, leftCP: prevCP, rightCP: dec.codePoint, fontSize: style.pt
@@ -248,7 +258,9 @@ pub struct UITextRenderer: Sendable {
             )
             UITextRenderer.paintLineGlyphs(dl, style, lineStart: pos, lineEnd: lEnd, startX: sx, baselineY: baseY)
             lineIdx += 1
-            if nxt <= pos { break }
+            if nxt <= pos {
+                break
+            }
             pos = nxt
         }
     }

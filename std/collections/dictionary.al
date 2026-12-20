@@ -1,11 +1,12 @@
+// style:disable:file lint file_length -- multiline formatted
 /// `Simd16<u8>` Single-Allocation SwissTable generic hash map (`Dictionary<K, V>`, sugar `[K: V]`).
 /// Single contiguous allocation `[ctrl (N+16) | pad | keys | pad | values]` with 16-way SIMD probing,
 /// `DELETED` (`0xFE`) tombstone reuse, tombstone-reclaiming rehash, and OS-CSPRNG keyed SipHash-1-3 (`Hashable`).
 mod al.std.collections.dictionary
 
-use al.std.core.ops
-use al.std.core.literals
 use al.std.collections.swiss_layout
+use al.std.core.literals
+use al.std.core.ops
 
 /// Linear `Simd16<u8>` single-allocation SwissTable hash map (`Dictionary<K, V>`, type sugar `[K: V]`).
 pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
@@ -37,19 +38,31 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         let ctrlBytes: u64 = SwissLayout.align16((bucketCount +% 16) as u64)
         let kBytes: u64 = SwissLayout.checkedAllocBytes(bucketCount, stride: unsafe { UnsafeRawBuffer.stride<K>() })
         let vBytes: u64 = SwissLayout.checkedAllocBytes(bucketCount, stride: unsafe { UnsafeRawBuffer.stride<V>() })
-        if kBytes == 0 || vBytes == 0 { return 0 }
+        if kBytes == 0 || vBytes == 0 {
+            return 0
+        }
         let kAligned: u64 = SwissLayout.align16(kBytes)
-        if kAligned < kBytes || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kAligned { return 0 }
+        if kAligned < kBytes || ctrlBytes > 0x3FFF_FFFF_FFFF_FFFF -% kAligned {
+            return 0
+        }
         let vOff: u64 = ctrlBytes +% kAligned
-        if vBytes > 0x3FFF_FFFF_FFFF_FFFF -% vOff { return 0 }
+        if vBytes > 0x3FFF_FFFF_FFFF_FFFF -% vOff {
+            return 0
+        }
         let base: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: vOff +% vBytes) }
-        if base == 0 { return 0 }
+        if base == 0 {
+            return 0
+        }
         let words: usize = (bucketCount +% 16) / 8
-        for w in 0..words { unsafe { UnsafeRawBuffer.store<u64>(base, at: w as u64, 0x8080_8080_8080_8080) } }
+        for w in 0..words {
+            unsafe { UnsafeRawBuffer.store<u64>(base, at: w as u64, 0x8080_8080_8080_8080) }
+        }
         base
     }
 
-    private static fun keysOffset(bucketCount: usize) -> u64 { SwissLayout.align16((bucketCount +% 16) as u64) }
+    private static fun keysOffset(bucketCount: usize) -> u64 {
+        SwissLayout.align16((bucketCount +% 16) as u64)
+    }
 
     private static fun valuesOffset(bucketCount: usize) -> u64 {
         let ctrlBytes: u64 = Dictionary<K, V>.keysOffset(bucketCount)
@@ -95,13 +108,17 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     /// Computes this table's keyed SipHash-1-3 hash of `key`.
-    pub fun hashOf(_ key: K) -> u64 { Dictionary<K, V>.hashKey(key, seed0: self.seed0, seed1: self.seed1) }
+    pub fun hashOf(_ key: K) -> u64 {
+        Dictionary<K, V>.hashKey(key, seed0: self.seed0, seed1: self.seed1)
+    }
 
     /// Returns the number of entries currently stored in this `Dictionary<K, V>`.
     pub fun count() -> usize spec { ensures result == self.entryCount } { self.entryCount }
 
     /// Returns `true` when this `Dictionary<K, V>` contains zero entries.
-    pub fun isEmpty() -> bool spec { ensures result == (self.entryCount == 0) } { self.entryCount == 0 }
+    pub fun isEmpty() -> bool spec { ensures result == (self.entryCount == 0) } {
+        self.entryCount == 0
+    }
 
     /// Returns the current backing bucket count (`0` until first insertion on lazy `empty()`).
     pub fun capacity() -> usize { self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1) }
@@ -118,10 +135,14 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             for matchMask != 0 limit 16 {
                 let slot: usize = (group +% SwissLayout.lowestBitIndex(matchMask)) & mask
                 let storedKey: K = unsafe { UnsafeRawBuffer.load<K>(kp, at: slot as u64) }
-                if storedKey == key { return slot }
+                if storedKey == key {
+                    return slot
+                }
                 matchMask = matchMask & (matchMask -% 1)
             }
-            if ctrl.eq_mask(emptyVec).movemask() != 0 { return bucketCount }
+            if ctrl.eq_mask(emptyVec).movemask() != 0 {
+                return bucketCount
+            }
             group = (group +% 16) & mask
         }
         bucketCount
@@ -204,12 +225,22 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     private mutating fun grow() {
         let oldCapacity: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
         let newCapacity: usize =
-            if oldCapacity < 16 { 16 }
-            else if self.entryCount *% 8 < oldCapacity *% 4 { oldCapacity }
-            else if oldCapacity >= 16_777_216 { return }
-            else { oldCapacity * 2 }
+        if oldCapacity < 16 {
+            16
+        }
+        else if self.entryCount *% 8 < oldCapacity *% 4 {
+            oldCapacity
+        }
+        else if oldCapacity >= 16_777_216 {
+            return
+        }
+        else {
+            oldCapacity * 2
+        }
         let ncp: u64 = Dictionary<K, V>.allocRawBlock(newCapacity)
-        if ncp == 0 { return }
+        if ncp == 0 {
+            return
+        }
         let nkp: u64 = ncp +% Dictionary<K, V>.keysOffset(newCapacity)
         let nvp: u64 = ncp +% Dictionary<K, V>.valuesOffset(newCapacity)
         let newMask: usize = newCapacity - 1
@@ -223,7 +254,9 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             ConstantTime.wipe(inout seed)
         }
         self.rehashInto(nkp, nvp, ncp, oldCapacity: oldCapacity, newMask: newMask, seed0: nextSeed0, seed1: nextSeed1)
-        if self.ctrlPtr != 0 { unsafe { UnsafeRawBuffer.free(self.ctrlPtr) } }
+        if self.ctrlPtr != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ctrlPtr) }
+        }
         self.ctrlPtr = ncp
         self.keysPtr = nkp
         self.valuesPtr = nvp
@@ -251,8 +284,12 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             }
         }
         let bucketCount: usize = self.ctrlPtr == 0 ? 0 : (self.bucketMask +% 1)
-        if bucketCount == 0 || (self.entryCount +% self.tombstoneCount +% 1) *% 8 >= bucketCount *% 7 { self.grow() }
-        if self.ctrlPtr == 0 { return }
+        if bucketCount == 0 || (self.entryCount +% self.tombstoneCount +% 1) *% 8 >= bucketCount *% 7 {
+            self.grow()
+        }
+        if self.ctrlPtr == 0 {
+            return
+        }
         let status: u8 = Dictionary<K, V>.insertRaw(
             self.keysPtr, self.valuesPtr, self.ctrlPtr,
             mask: self.bucketMask, seed0: self.seed0, seed1: self.seed1, key: key, value: value
@@ -261,7 +298,9 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
             self.entryCount = self.entryCount +% 1
         } else if status == 2 {
             self.entryCount = self.entryCount +% 1
-            if self.tombstoneCount > 0 { self.tombstoneCount -= 1 }
+            if self.tombstoneCount > 0 {
+                self.tombstoneCount -= 1
+            }
         }
     }
 
@@ -272,30 +311,44 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
 
     /// Looks up `key`, returning a tagged optional `V?` (`nil` when absent).
     pub fun get(_ key: K) -> V? {
-        if self.ctrlPtr == 0 { return nil }
+        if self.ctrlPtr == 0 {
+            return nil
+        }
         let slot: usize = self.lookupSlot(key)
-        if slot < (self.bucketMask +% 1) { return unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: slot as u64) } }
+        if slot < (self.bucketMask +% 1) {
+            return unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: slot as u64) }
+        }
         nil
     }
 
     /// Removes `key` if present, marking its slot `DELETED` (`0xFE`) and returning the previous value (`nil` if absent).
     pub mutating fun remove(_ key: K) -> V? {
-        if self.ctrlPtr == 0 { return nil }
+        if self.ctrlPtr == 0 {
+            return nil
+        }
         let bucketCount: usize = self.bucketMask +% 1
         let slot: usize = self.lookupSlot(key)
-        if slot >= bucketCount { return nil }
+        if slot >= bucketCount {
+            return nil
+        }
         let old: V = unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: slot as u64) }
         unsafe { SwissLayout.setCtrl(self.ctrlPtr, slot: slot, bucketCount: bucketCount, tag: 0xFE) }
-        if self.entryCount > 0 { self.entryCount -= 1 }
+        if self.entryCount > 0 {
+            self.entryCount -= 1
+        }
         self.tombstoneCount = self.tombstoneCount +% 1
         old
     }
 
     /// Looks up `key`, returning the stored value or trapping cleanly if absent.
     pub subscript(self, _ key: K) -> V {
-        if self.ctrlPtr == 0 { unsafe { UnsafeRawBuffer.trap() } }
+        if self.ctrlPtr == 0 {
+            unsafe { UnsafeRawBuffer.trap() }
+        }
         let slot: usize = self.lookupSlot(key)
-        if slot >= (self.bucketMask +% 1) { unsafe { UnsafeRawBuffer.trap() } }
+        if slot >= (self.bucketMask +% 1) {
+            unsafe { UnsafeRawBuffer.trap() }
+        }
         unsafe { UnsafeRawBuffer.load<V>(self.valuesPtr, at: slot as u64) }
     }
 
@@ -303,7 +356,11 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     pub subscript(mut self, _ key: K, _ value: V) { self.set(key, value) }
 
     /// Consumes this linear `Dictionary<K, V>` and frees the single contiguous heap allocation.
-    pub consuming fun release() { if self.ctrlPtr != 0 { unsafe { UnsafeRawBuffer.free(self.ctrlPtr) } } }
+    pub consuming fun release() {
+        if self.ctrlPtr != 0 {
+            unsafe { UnsafeRawBuffer.free(self.ctrlPtr) }
+        }
+    }
 }
 
 suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
@@ -321,7 +378,9 @@ suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
         d4[4] = 44
         d5[5] = 55
         d7[7] = 77
-        for i in 1..=50 { d6[i as u64] = (i as u64) *% 10 }
+        for i in 1..=50 {
+            d6[i as u64] = (i as u64) *% 10
+        }
         let removed25: u64? = d6.remove(25)
         let removedMissing: u64? = d6.remove(999)
         let got25: u64? = d6.get(25)

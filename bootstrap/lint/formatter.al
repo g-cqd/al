@@ -15,7 +15,9 @@ pub struct AlFormatter {
         ensures result >= lo && result <= src.count
     } {
         var i: usize = lo
-        for i < src.count && src[i] != 10 invariant i >= lo && i <= src.count limit src.count - i { i += 1 }
+        for i < src.count && src[i] != 10 invariant i >= lo && i <= src.count limit src.count - i {
+            i += 1
+        }
         i
     }
 
@@ -44,12 +46,14 @@ pub struct AlFormatter {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8
-        ensures  result <= 256
+        ensures result <= 256
     } {
         let rawDepth: usize = (state[0] <= 32 ? state[0] : 32) + (state[1] <= 32 ? state[1] : 32)
         let closes: usize = FormatHelpers.countLeadingCloses(src, from: lo, to: hi)
         var lvl: usize = closes < rawDepth ? rawDepth - closes : 0
-        if state[1] == 0 && FormatHelpers.isContinuationStart(src, from: lo, to: hi) { lvl = lvl < 32 ? lvl + 1 : 32 }
+        if state[1] == 0 && FormatHelpers.isContinuationStart(src, from: lo, to: hi) {
+            lvl = lvl < 32 ? lvl + 1 : 32
+        }
         let spaces: usize = switch indentWidth {
             case 1 { lvl }
             case 2 { lvl << 1 }
@@ -70,12 +74,20 @@ pub struct AlFormatter {
     } {
         let pb: usize = state[4]
         state[4] = 0
-        if pb == 0 || state[6] == 0 { return startPos }
-        if noBraceBlanks && (state[5] != 0 || startsClose) { return startPos }
+        if pb == 0 || state[6] == 0 {
+            return startPos
+        }
+        if noBraceBlanks && (state[5] != 0 || startsClose) {
+            return startPos
+        }
         let cap: usize = maxBlanks <= 8 ? maxBlanks : 8
         let emitCnt: usize = pb <= cap ? pb : cap
         var pos: usize = startPos
-        for _k in 0..emitCnt { if pos <= 500_000_000 { pos = FormatHelpers.emitByte(inout out, at: pos, 10) } }
+        for _k in 0..emitCnt {
+            if pos <= 500_000_000 {
+                pos = FormatHelpers.emitByte(inout out, at: pos, 10)
+            }
+        }
         pos
     }
 
@@ -85,7 +97,9 @@ pub struct AlFormatter {
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
         ensures result >= lo && result <= hi
     } {
-        if !stripSemi || hi <= lo || src[hi - 1] != 59 { return hi }
+        if !stripSemi || hi <= lo || src[hi - 1] != 59 {
+            return hi
+        }
         FormatHelpers.trimEnd(src, from: lo, to: hi - 1)
     }
 
@@ -93,10 +107,12 @@ pub struct AlFormatter {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && impStarts.count >= 64 && impEnds.count >= 64 && state.count >= 10 && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         let cnt: usize = state[7]
-        if cnt == 0 { return startPos }
+        if cnt == 0 {
+            return startPos
+        }
         state[7] = 0
         state[6] = 1
         state[5] = 0
@@ -108,7 +124,7 @@ pub struct AlFormatter {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let rawCodeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
@@ -123,9 +139,13 @@ pub struct AlFormatter {
         let cFlags: u32 = baseFlags | pDepthBits
         if codeHi > tLo {
             pos = AlFormatter.clampPos(FormatHelpers.emitSpacedCode(src, from: tLo, to: codeHi, inout out, at: pos, codeFlags: cFlags))
-            if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32)) }
+            if cmtAt < tHi {
+                pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+            }
         }
-        if cmtAt < tHi { pos = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, inout out, at: pos)) }
+        if cmtAt < tHi {
+            pos = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, inout out, at: pos))
+        }
         pos = AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
         AlFormatter.updateDepths(src, from: tLo, to: codeHi, inout state)
         state[5] = (codeHi > tLo && src[codeHi - 1] == 123) ? 1 : 0
@@ -138,7 +158,9 @@ pub struct AlFormatter {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10
     } {
-        if (flags & 1) == 0 || state[0] != 0 || state[1] != 0 || state[7] >= 64 { return false }
+        if (flags & 1) == 0 || state[0] != 0 || state[1] != 0 || state[7] >= 64 {
+            return false
+        }
         FormatHelpers.startsWithUse(src, from: tLo, to: tHi) && FormatHelpers.findLineComment(src, from: tLo, to: tHi) == tHi
     }
 
@@ -146,7 +168,7 @@ pub struct AlFormatter {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10 && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         let endIdx: usize = isTriple ? hi : FormatHelpers.trimEnd(src, from: lo, to: hi)
         var pos: usize = AlFormatter.clampPos(FormatHelpers.emitRange(src, from: lo, to: endIdx, inout out, at: startPos))
@@ -185,8 +207,12 @@ pub struct AlFormatter {
         requires src.count <= 200_000_000 && impStarts.count >= 64 && impEnds.count >= 64 && state.count >= 10 && startPos <= 500_000_000
     } {
         let pos: usize = AlFormatter.flushImportsIfAny(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos)
-        if (state[8] & 1) != 0 { return AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10)) }
-        if state[6] != 0 && state[4] < 16 { state[4] = state[4] + 1 }
+        if (state[8] & 1) != 0 {
+            return AlFormatter.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
+        }
+        if state[6] != 0 && state[4] < 16 {
+            state[4] = state[4] + 1
+        }
         pos
     }
 
@@ -201,7 +227,9 @@ pub struct AlFormatter {
         }
         let tLo: usize = FormatHelpers.trimStart(src, from: lo, to: cleanHi)
         let tHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cleanHi)
-        if tLo >= tHi { return AlFormatter.handleBlankLine(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos) }
+        if tLo >= tHi {
+            return AlFormatter.handleBlankLine(src, inout impStarts, inout impEnds, inout state, inout out, at: startPos)
+        }
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
         let effMask: u32 = AlFormatter.stepFormatDirectives(src, tLo: tLo, codeHi: codeHi, cmtAt: cmtAt, tHi: tHi, inout state)
@@ -230,7 +258,9 @@ pub struct AlFormatter {
         requires src.count <= 200_000_000 && tLo <= tHi && tHi <= src.count && state.count >= 10 && impStarts.count >= 64 && impEnds.count >= 64 && startPos <= 500_000_000
     } {
         var p: usize = startPos
-        if state[7] == 0 { p = AlFormatter.emitPendingBlanks(inout state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: false, inout out, at: p) }
+        if state[7] == 0 {
+            p = AlFormatter.emitPendingBlanks(inout state, maxBlanks: maxBlanks, noBraceBlanks: (flags & 4) != 0, startsClose: false, inout out, at: p)
+        }
         let idx: usize = state[7]
         if idx < 64 {
             impStarts[idx] = tLo as u32
@@ -247,7 +277,9 @@ pub struct AlFormatter {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cfg.count >= 16
     } {
-        if src.count == 0 { return 0 }
+        if src.count == 0 {
+            return 0
+        }
         var state: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var impStarts: Span<u32> = Span<u32>(stack: 64)
         var impEnds: Span<u32> = Span<u32>(stack: 64)

@@ -37,12 +37,16 @@ pub struct SpringParameters: Sendable {
     pub fun naturalFrequency() -> f32 { FloatMath.sqrt(self.stiffness / self.mass) }
 
     /// Returns the dimensionless damping ratio `c / (2 * sqrt(k * m))`.
-    pub fun dampingRatio() -> f32 { self.damping / (2.0 * FloatMath.sqrt(self.stiffness * self.mass)) }
+    pub fun dampingRatio() -> f32 {
+        self.damping / (2.0 * FloatMath.sqrt(self.stiffness * self.mass))
+    }
 
     /// 0 = underdamped, 1 = critically damped (`|ratio - 1| < 1e-4`), 2 = overdamped.
     pub fun regime() -> u32 {
         let ratio: f32 = self.dampingRatio()
-        if FloatMath.abs(ratio - 1.0) < 0.0001 { return 1 }
+        if FloatMath.abs(ratio - 1.0) < 0.0001 {
+            return 1
+        }
         ratio < 1.0 ? 0 : 2
     }
 }
@@ -55,8 +59,12 @@ pub struct SpringSolver: Sendable {
         let omega: f32 = parameters.naturalFrequency()
         let ratio: f32 = parameters.dampingRatio()
         let mode: u32 = parameters.regime()
-        if mode == 0 { return SpringSolver.underdamped(omega, ratio, displacement, velocity, safeTime) }
-        if mode == 1 { return SpringSolver.criticallyDamped(omega, displacement, velocity, safeTime) }
+        if mode == 0 {
+            return SpringSolver.underdamped(omega, ratio, displacement, velocity, safeTime)
+        }
+        if mode == 1 {
+            return SpringSolver.criticallyDamped(omega, displacement, velocity, safeTime)
+        }
         SpringSolver.overdamped(omega, ratio, displacement, velocity, safeTime)
     }
 
@@ -205,7 +213,9 @@ suite "al.std.ui.motion.animation analytical spring physics" {
         spring.retarget(to: 200.0)
         let velocityAfter: f32 = spring.velocity()
         let positionAfter: f32 = spring.value()
-        for _ in 0..80 { let _next: f32 = spring.step(deltaTime: 0.016) }
+        for _ in 0..80 {
+            let _next: f32 = spring.step(deltaTime: 0.016)
+        }
         positionBefore > 10.0
             && FloatMath.isApproximatelyEqual(velocityBefore, velocityAfter, tolerance: 0.01)
             && FloatMath.isApproximatelyEqual(positionBefore, positionAfter, tolerance: 0.01)

@@ -70,8 +70,12 @@ pub struct ScrollConfig: Sendable {
 
     /// Returns `true` if elastic rubber-banding is allowed for the given `maxScroll`.
     pub fun allowsBounce(maxScroll: f32) -> bool {
-        if self.scrollDisabled || self.bounceBehavior == ScrollBounceBehavior.never { return false }
-        if self.bounceBehavior == ScrollBounceBehavior.always { return true }
+        if self.scrollDisabled || self.bounceBehavior == ScrollBounceBehavior.never {
+            return false
+        }
+        if self.bounceBehavior == ScrollBounceBehavior.always {
+            return true
+        }
         maxScroll > 0.5
     }
 }
@@ -88,15 +92,21 @@ pub struct ScrollMetrics: Sendable {
     /// Range-reduced Newton-Raphson cube root for `x >= 0` (exact to `f32` precision across all magnitudes).
     pub static fun cbrt(_ x: f32) -> f32 {
         let a: f32 = FloatMath.sanitize(x, fallback: 0.0)
-        if a <= 0.0 { return 0.0 }
+        if a <= 0.0 {
+            return 0.0
+        }
         var r: f32 = 1.0
         for _ in 0..16 {
-            if r * r * r >= a { break }
+            if r * r * r >= a {
+                break
+            }
             r = r * 2.0
         }
         for _ in 0..8 {
             let r2: f32 = r * r
-            if r2 <= 0.000_000_1 { return 0.0 }
+            if r2 <= 0.000_000_1 {
+                return 0.0
+            }
             r = (2.0 * r + a / r2) * 0.333_333_34
         }
         r
@@ -114,7 +124,9 @@ pub struct ScrollMetrics: Sendable {
     /// Exact `_NSScrollingMomentumCatesCalculator` stop duration `T(v0) = cbrt(|v0| / 4000.0)` in seconds.
     pub static fun catesDuration(velocity: f32) -> f32 {
         let av: f32 = FloatMath.clamp(FloatMath.abs(FloatMath.sanitize(velocity, fallback: 0.0)), lower: 0.0, upper: 50_000.0)
-        if av < 1.0 { return 0.0 }
+        if av < 1.0 {
+            return 0.0
+        }
         ScrollMetrics.cbrt(av / 4000.0)
     }
 
@@ -123,7 +135,9 @@ pub struct ScrollMetrics: Sendable {
     pub static fun catesDisplacement(velocity: f32, elapsed: f32) -> f32 {
         let v: f32 = FloatMath.clamp(FloatMath.sanitize(velocity, fallback: 0.0), lower: -50_000.0, upper: 50_000.0)
         let tDur: f32 = ScrollMetrics.catesDuration(velocity: v)
-        if tDur <= 0.0001 { return 0.0 }
+        if tDur <= 0.0001 {
+            return 0.0
+        }
         let u: f32 = FloatMath.clamp(elapsed / tDur, lower: 0.0, upper: 1.0)
         let rem: f32 = 1.0 - u
         let rem2: f32 = rem * rem
@@ -134,7 +148,9 @@ pub struct ScrollMetrics: Sendable {
     pub static fun catesVelocity(velocity: f32, elapsed: f32) -> f32 {
         let v: f32 = FloatMath.clamp(FloatMath.sanitize(velocity, fallback: 0.0), lower: -50_000.0, upper: 50_000.0)
         let tDur: f32 = ScrollMetrics.catesDuration(velocity: v)
-        if tDur <= 0.0001 { return 0.0 }
+        if tDur <= 0.0001 {
+            return 0.0
+        }
         let rem: f32 = 1.0 - FloatMath.clamp(elapsed / tDur, lower: 0.0, upper: 1.0)
         v * rem * rem * rem
     }

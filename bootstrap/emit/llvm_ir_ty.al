@@ -10,17 +10,17 @@ pub struct LlvmTy {
     pub let id: u32
 
     pub static fun voidType() -> LlvmTy { LlvmTy(id: 0) }
-    pub static fun i1() -> LlvmTy      { LlvmTy(id: 1) }
-    pub static fun i8() -> LlvmTy      { LlvmTy(id: 2) }
-    pub static fun i16() -> LlvmTy     { LlvmTy(id: 3) }
-    pub static fun i32() -> LlvmTy     { LlvmTy(id: 4) }
-    pub static fun i64() -> LlvmTy     { LlvmTy(id: 5) }
-    pub static fun pointerType() -> LlvmTy  { LlvmTy(id: 6) }
-    pub static fun spanU8() -> LlvmTy  { LlvmTy(id: 7) }
+    pub static fun i1() -> LlvmTy { LlvmTy(id: 1) }
+    pub static fun i8() -> LlvmTy { LlvmTy(id: 2) }
+    pub static fun i16() -> LlvmTy { LlvmTy(id: 3) }
+    pub static fun i32() -> LlvmTy { LlvmTy(id: 4) }
+    pub static fun i64() -> LlvmTy { LlvmTy(id: 5) }
+    pub static fun pointerType() -> LlvmTy { LlvmTy(id: 6) }
+    pub static fun spanU8() -> LlvmTy { LlvmTy(id: 7) }
     pub static fun spanU32() -> LlvmTy { LlvmTy(id: 8) }
     pub static fun spanU64() -> LlvmTy { LlvmTy(id: 9) }
-    pub static fun llvmType() -> LlvmTy  { LlvmTy(id: 10) }
-    pub static fun llvmOpcode() -> LlvmTy  { LlvmTy(id: 11) }
+    pub static fun llvmType() -> LlvmTy { LlvmTy(id: 10) }
+    pub static fun llvmOpcode() -> LlvmTy { LlvmTy(id: 11) }
     pub static fun llvmValue() -> LlvmTy { LlvmTy(id: 12) }
     pub static fun userObject() -> LlvmTy { LlvmTy(id: 13) }
     pub static fun si32() -> LlvmTy { LlvmTy(id: 14) }
@@ -36,21 +36,33 @@ pub struct LlvmTy {
     pub static fun fromIdentifier(_ raw: u32) -> LlvmTy { LlvmTy(id: raw) }
     pub static fun isEquals(_ a: LlvmTy, _ b: LlvmTy) -> bool { a.id == b.id }
     pub static fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 || ty.id == 17 }
-    pub static fun spanF32() -> LlvmTy     { LlvmTy(id: 23) }
-    pub static fun spanF64() -> LlvmTy     { LlvmTy(id: 24) }
-    pub static fun isSpan(_ ty: LlvmTy) -> bool { (ty.id >= 7 && ty.id <= 9) || ty.id == 23 || ty.id == 24 }
+    pub static fun spanF32() -> LlvmTy { LlvmTy(id: 23) }
+    pub static fun spanF64() -> LlvmTy { LlvmTy(id: 24) }
+    pub static fun isSpan(_ ty: LlvmTy) -> bool {
+        (ty.id >= 7 && ty.id <= 9) || ty.id == 23 || ty.id == 24
+    }
     pub static fun isFloat(_ ty: LlvmTy) -> bool { ty.id == 18 || ty.id == 19 }
 
     private static fun widerPick(_ base: LlvmTy, bits: u32, isSigned: bool) -> LlvmTy {
-        if bits == 128 { return isSigned ? LlvmTy.si128() : LlvmTy.i128() }
-        if isSigned && bits == 64 { return LlvmTy.si64() }
-        if isSigned && bits == 32 { return LlvmTy.si32() }
+        if bits == 128 {
+            return isSigned ? LlvmTy.si128() : LlvmTy.i128()
+        }
+        if isSigned && bits == 64 {
+            return LlvmTy.si64()
+        }
+        if isSigned && bits == 32 {
+            return LlvmTy.si32()
+        }
         base
     }
 
     pub static fun wider(_ a: LlvmTy, _ b: LlvmTy) -> LlvmTy {
-        if a.id == 19 || b.id == 19 { return LlvmTy.f64() }
-        if a.id == 18 || b.id == 18 { return LlvmTy.f32() }
+        if a.id == 19 || b.id == 19 {
+            return LlvmTy.f64()
+        }
+        if a.id == 18 || b.id == 18 {
+            return LlvmTy.f32()
+        }
         let ba: u32 = LlvmTy.intBits(a)
         let bb: u32 = LlvmTy.intBits(b)
         let sgn: bool = LlvmTy.isSigned(a) || LlvmTy.isSigned(b)
@@ -105,11 +117,21 @@ pub struct LlvmTy {
 
     /// Returns the element `LlvmTy` of a `Span<T>`, or `LlvmTy.void_ty()` if not a span.
     pub static fun spanElement(_ ty: LlvmTy) -> LlvmTy {
-        if ty.id == 7 { return LlvmTy.i8() }
-        if ty.id == 8 { return LlvmTy.i32() }
-        if ty.id == 9 { return LlvmTy.i64() }
-        if ty.id == 23 { return LlvmTy.f32() }
-        if ty.id == 24 { return LlvmTy.f64() }
+        if ty.id == 7 {
+            return LlvmTy.i8()
+        }
+        if ty.id == 8 {
+            return LlvmTy.i32()
+        }
+        if ty.id == 9 {
+            return LlvmTy.i64()
+        }
+        if ty.id == 23 {
+            return LlvmTy.f32()
+        }
+        if ty.id == 24 {
+            return LlvmTy.f64()
+        }
         LlvmTy.voidType()
     }
 
@@ -128,75 +150,75 @@ pub struct LlvmTy {
 pub struct LlvmOp {
     pub let code: u32
 
-    pub static fun nop() -> LlvmOp         { LlvmOp(code: 0) }
-    pub static fun iconst() -> LlvmOp      { LlvmOp(code: 1) }
-    pub static fun alloca() -> LlvmOp      { LlvmOp(code: 2) }
-    pub static fun load() -> LlvmOp        { LlvmOp(code: 3) }
-    pub static fun store() -> LlvmOp       { LlvmOp(code: 4) }
-    pub static fun add() -> LlvmOp         { LlvmOp(code: 5) }
-    pub static fun sub() -> LlvmOp         { LlvmOp(code: 6) }
-    pub static fun mul() -> LlvmOp         { LlvmOp(code: 7) }
-    pub static fun udiv() -> LlvmOp        { LlvmOp(code: 8) }
-    pub static fun urem() -> LlvmOp        { LlvmOp(code: 9) }
-    pub static fun bitAnd() -> LlvmOp     { LlvmOp(code: 10) }
-    pub static fun bitOr() -> LlvmOp      { LlvmOp(code: 11) }
-    pub static fun bitXor() -> LlvmOp     { LlvmOp(code: 12) }
-    pub static fun shl() -> LlvmOp         { LlvmOp(code: 13) }
-    pub static fun lshr() -> LlvmOp        { LlvmOp(code: 14) }
-    pub static fun icmpEquals() -> LlvmOp     { LlvmOp(code: 15) }
-    pub static fun icmpNotEquals() -> LlvmOp     { LlvmOp(code: 16) }
-    pub static fun icmpUlt() -> LlvmOp    { LlvmOp(code: 17) }
-    pub static fun icmpUle() -> LlvmOp    { LlvmOp(code: 18) }
-    pub static fun icmpUgt() -> LlvmOp    { LlvmOp(code: 19) }
-    pub static fun icmpUge() -> LlvmOp    { LlvmOp(code: 20) }
-    pub static fun zext() -> LlvmOp        { LlvmOp(code: 21) }
-    pub static fun trunc() -> LlvmOp       { LlvmOp(code: 22) }
-    pub static fun selectOpcode() -> LlvmOp   { LlvmOp(code: 23) }
-    pub static fun gep() -> LlvmOp         { LlvmOp(code: 24) }
+    pub static fun nop() -> LlvmOp { LlvmOp(code: 0) }
+    pub static fun iconst() -> LlvmOp { LlvmOp(code: 1) }
+    pub static fun alloca() -> LlvmOp { LlvmOp(code: 2) }
+    pub static fun load() -> LlvmOp { LlvmOp(code: 3) }
+    pub static fun store() -> LlvmOp { LlvmOp(code: 4) }
+    pub static fun add() -> LlvmOp { LlvmOp(code: 5) }
+    pub static fun sub() -> LlvmOp { LlvmOp(code: 6) }
+    pub static fun mul() -> LlvmOp { LlvmOp(code: 7) }
+    pub static fun udiv() -> LlvmOp { LlvmOp(code: 8) }
+    pub static fun urem() -> LlvmOp { LlvmOp(code: 9) }
+    pub static fun bitAnd() -> LlvmOp { LlvmOp(code: 10) }
+    pub static fun bitOr() -> LlvmOp { LlvmOp(code: 11) }
+    pub static fun bitXor() -> LlvmOp { LlvmOp(code: 12) }
+    pub static fun shl() -> LlvmOp { LlvmOp(code: 13) }
+    pub static fun lshr() -> LlvmOp { LlvmOp(code: 14) }
+    pub static fun icmpEquals() -> LlvmOp { LlvmOp(code: 15) }
+    pub static fun icmpNotEquals() -> LlvmOp { LlvmOp(code: 16) }
+    pub static fun icmpUlt() -> LlvmOp { LlvmOp(code: 17) }
+    pub static fun icmpUle() -> LlvmOp { LlvmOp(code: 18) }
+    pub static fun icmpUgt() -> LlvmOp { LlvmOp(code: 19) }
+    pub static fun icmpUge() -> LlvmOp { LlvmOp(code: 20) }
+    pub static fun zext() -> LlvmOp { LlvmOp(code: 21) }
+    pub static fun trunc() -> LlvmOp { LlvmOp(code: 22) }
+    pub static fun selectOpcode() -> LlvmOp { LlvmOp(code: 23) }
+    pub static fun gep() -> LlvmOp { LlvmOp(code: 24) }
     pub static fun extractValue() -> LlvmOp { LlvmOp(code: 25) }
-    pub static fun stackSpan() -> LlvmOp  { LlvmOp(code: 27) }
-    pub static fun br() -> LlvmOp          { LlvmOp(code: 28) }
-    pub static fun conditionBranch() -> LlvmOp     { LlvmOp(code: 29) }
-    pub static fun label() -> LlvmOp       { LlvmOp(code: 30) }
-    pub static fun ret() -> LlvmOp         { LlvmOp(code: 31) }
-    pub static fun returnVoid() -> LlvmOp    { LlvmOp(code: 32) }
-    pub static fun parameterBind() -> LlvmOp  { LlvmOp(code: 33) }
-    pub static fun callOpcode() -> LlvmOp     { LlvmOp(code: 34) }
-    pub static fun stringLiteral() -> LlvmOp     { LlvmOp(code: 35) }
+    pub static fun stackSpan() -> LlvmOp { LlvmOp(code: 27) }
+    pub static fun br() -> LlvmOp { LlvmOp(code: 28) }
+    pub static fun conditionBranch() -> LlvmOp { LlvmOp(code: 29) }
+    pub static fun label() -> LlvmOp { LlvmOp(code: 30) }
+    pub static fun ret() -> LlvmOp { LlvmOp(code: 31) }
+    pub static fun returnVoid() -> LlvmOp { LlvmOp(code: 32) }
+    pub static fun parameterBind() -> LlvmOp { LlvmOp(code: 33) }
+    pub static fun callOpcode() -> LlvmOp { LlvmOp(code: 34) }
+    pub static fun stringLiteral() -> LlvmOp { LlvmOp(code: 35) }
     pub static fun structNew1() -> LlvmOp { LlvmOp(code: 36) }
     pub static fun structNew2() -> LlvmOp { LlvmOp(code: 37) }
-    pub static fun fieldGet() -> LlvmOp   { LlvmOp(code: 38) }
-    pub static fun returnZero() -> LlvmOp    { LlvmOp(code: 39) }
-    pub static fun phi2() -> LlvmOp        { LlvmOp(code: 40) }
-    pub static fun objectZero() -> LlvmOp    { LlvmOp(code: 41) }
-    pub static fun objectSet() -> LlvmOp     { LlvmOp(code: 42) }
-    pub static fun objectGet() -> LlvmOp     { LlvmOp(code: 43) }
-    pub static fun errorOpcode() -> LlvmOp      { LlvmOp(code: 44) }
-    pub static fun stringSpan() -> LlvmOp    { LlvmOp(code: 45) }
-    pub static fun spanSlice() -> LlvmOp  { LlvmOp(code: 46) }
-    pub static fun sdiv() -> LlvmOp       { LlvmOp(code: 47) }
-    pub static fun srem() -> LlvmOp       { LlvmOp(code: 48) }
-    pub static fun ashr() -> LlvmOp       { LlvmOp(code: 49) }
-    pub static fun icmpSlt() -> LlvmOp    { LlvmOp(code: 50) }
-    pub static fun icmpSle() -> LlvmOp    { LlvmOp(code: 51) }
-    pub static fun icmpSgt() -> LlvmOp    { LlvmOp(code: 52) }
-    pub static fun icmpSge() -> LlvmOp    { LlvmOp(code: 53) }
-    pub static fun sext() -> LlvmOp       { LlvmOp(code: 54) }
-    pub static fun fconst() -> LlvmOp     { LlvmOp(code: 55) }
-    pub static fun fadd() -> LlvmOp       { LlvmOp(code: 56) }
-    pub static fun fsub() -> LlvmOp       { LlvmOp(code: 57) }
-    pub static fun fmul() -> LlvmOp       { LlvmOp(code: 58) }
-    pub static fun fdiv() -> LlvmOp       { LlvmOp(code: 59) }
-    pub static fun frem() -> LlvmOp       { LlvmOp(code: 60) }
-    pub static fun fcmpOeq() -> LlvmOp    { LlvmOp(code: 61) }
-    pub static fun fcmpUne() -> LlvmOp    { LlvmOp(code: 62) }
-    pub static fun fcmpOlt() -> LlvmOp    { LlvmOp(code: 63) }
-    pub static fun fcmpOle() -> LlvmOp    { LlvmOp(code: 64) }
-    pub static fun fcmpOgt() -> LlvmOp    { LlvmOp(code: 65) }
-    pub static fun fcmpOge() -> LlvmOp    { LlvmOp(code: 66) }
-    pub static fun fpCast() -> LlvmOp     { LlvmOp(code: 67) }
-    pub static fun bitcast() -> LlvmOp    { LlvmOp(code: 68) }
-    pub static fun fnRef() -> LlvmOp      { LlvmOp(code: 69) }
+    pub static fun fieldGet() -> LlvmOp { LlvmOp(code: 38) }
+    pub static fun returnZero() -> LlvmOp { LlvmOp(code: 39) }
+    pub static fun phi2() -> LlvmOp { LlvmOp(code: 40) }
+    pub static fun objectZero() -> LlvmOp { LlvmOp(code: 41) }
+    pub static fun objectSet() -> LlvmOp { LlvmOp(code: 42) }
+    pub static fun objectGet() -> LlvmOp { LlvmOp(code: 43) }
+    pub static fun errorOpcode() -> LlvmOp { LlvmOp(code: 44) }
+    pub static fun stringSpan() -> LlvmOp { LlvmOp(code: 45) }
+    pub static fun spanSlice() -> LlvmOp { LlvmOp(code: 46) }
+    pub static fun sdiv() -> LlvmOp { LlvmOp(code: 47) }
+    pub static fun srem() -> LlvmOp { LlvmOp(code: 48) }
+    pub static fun ashr() -> LlvmOp { LlvmOp(code: 49) }
+    pub static fun icmpSlt() -> LlvmOp { LlvmOp(code: 50) }
+    pub static fun icmpSle() -> LlvmOp { LlvmOp(code: 51) }
+    pub static fun icmpSgt() -> LlvmOp { LlvmOp(code: 52) }
+    pub static fun icmpSge() -> LlvmOp { LlvmOp(code: 53) }
+    pub static fun sext() -> LlvmOp { LlvmOp(code: 54) }
+    pub static fun fconst() -> LlvmOp { LlvmOp(code: 55) }
+    pub static fun fadd() -> LlvmOp { LlvmOp(code: 56) }
+    pub static fun fsub() -> LlvmOp { LlvmOp(code: 57) }
+    pub static fun fmul() -> LlvmOp { LlvmOp(code: 58) }
+    pub static fun fdiv() -> LlvmOp { LlvmOp(code: 59) }
+    pub static fun frem() -> LlvmOp { LlvmOp(code: 60) }
+    pub static fun fcmpOeq() -> LlvmOp { LlvmOp(code: 61) }
+    pub static fun fcmpUne() -> LlvmOp { LlvmOp(code: 62) }
+    pub static fun fcmpOlt() -> LlvmOp { LlvmOp(code: 63) }
+    pub static fun fcmpOle() -> LlvmOp { LlvmOp(code: 64) }
+    pub static fun fcmpOgt() -> LlvmOp { LlvmOp(code: 65) }
+    pub static fun fcmpOge() -> LlvmOp { LlvmOp(code: 66) }
+    pub static fun fpCast() -> LlvmOp { LlvmOp(code: 67) }
+    pub static fun bitcast() -> LlvmOp { LlvmOp(code: 68) }
+    pub static fun fnRef() -> LlvmOp { LlvmOp(code: 69) }
 
     /// Maps an integer binary/compare op to its IEEE-754 floating-point counterpart (`56..66`).
     pub static fun floatVariant(_ op: LlvmOp) -> LlvmOp {
@@ -216,13 +238,15 @@ pub struct LlvmOp {
     }
 
     pub static fun fromCode(_ raw: u32) -> LlvmOp { LlvmOp(code: raw) }
-    pub static fun isCmp(_ op: LlvmOp) -> bool { (op.code >= 15 && op.code <= 20) || (op.code >= 50 && op.code <= 53) }
+    pub static fun isCmp(_ op: LlvmOp) -> bool {
+        (op.code >= 15 && op.code <= 20) || (op.code >= 50 && op.code <= 53)
+    }
 
     /// Upgrades unsigned division/remainder/shift/comparison opcodes to signed variants for `i32`/`i64`.
     pub static fun signedVariant(_ op: LlvmOp) -> LlvmOp {
         switch op.code {
-            case 8  { LlvmOp.sdiv() }
-            case 9  { LlvmOp.srem() }
+            case 8 { LlvmOp.sdiv() }
+            case 9 { LlvmOp.srem() }
             case 14 { LlvmOp.ashr() }
             case 17 { LlvmOp.icmpSlt() }
             case 18 { LlvmOp.icmpSle() }
@@ -267,14 +291,16 @@ pub struct LlvmVal {
 pub struct LlvmInstPack {
     pub static fun packW0(_ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32) -> u64 {
         ((op.code as u64) & 0xFF) |
-            (((ty.id as u64) & 0xFF) << 8) |
-            (((dst as u64) & 0xFFFF) << 16) |
-            (((lhs as u64) & 0xFFFF) << 32) |
-            (((rhs as u64) & 0xFFFF) << 48)
+        (((ty.id as u64) & 0xFF) << 8) |
+        (((dst as u64) & 0xFFFF) << 16) |
+        (((lhs as u64) & 0xFFFF) << 32) |
+        (((rhs as u64) & 0xFFFF) << 48)
     }
 
     pub static fun instructionOpcode(_ w0: u64) -> LlvmOp { LlvmOp.fromCode((w0 & 0xFF) as u32) }
-    pub static fun instructionType(_ w0: u64) -> LlvmTy { LlvmTy.fromIdentifier(((w0 >> 8) & 0xFF) as u32) }
+    pub static fun instructionType(_ w0: u64) -> LlvmTy {
+        LlvmTy.fromIdentifier(((w0 >> 8) & 0xFF) as u32)
+    }
     pub static fun instructionDestination(_ w0: u64) -> u32 { ((w0 >> 16) & 0xFFFF) as u32 }
     pub static fun instructionLeft(_ w0: u64) -> u32 { ((w0 >> 32) & 0xFFFF) as u32 }
     pub static fun instructionRight(_ w0: u64) -> u32 { ((w0 >> 48) & 0xFFFF) as u32 }

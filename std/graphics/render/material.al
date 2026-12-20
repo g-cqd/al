@@ -2,9 +2,9 @@
 /// primary type `SurfaceMaterial` usable across CPU (`CPUMaterialRenderer`) and GPU (`View.material`) views.
 mod al.std.graphics.render.material
 
-use al.std.math.float_math
 use al.std.graphics.render.glass_style
 use al.std.graphics.render.window_style
+use al.std.math.float_math
 
 /// Declarative component surface material style usable across CPU (`Framebuffer` / `CPUWindow`) & GPU views.
 ///
@@ -65,8 +65,8 @@ pub struct SurfaceMaterial: Sendable {
     /// macOS 26 `LiquidGlass` optical lens material (refraction + medium diffusion + crisp rim light).
     pub static fun liquidGlass(clear: bool = false, tintRGBA: u32 = 0xD8EA_FF26) -> SurfaceMaterial {
         clear
-            ? SurfaceMaterial.clearGlass(tintRGBA: tintRGBA)
-            : SurfaceMaterial(kind: 7, tintRGBA: tintRGBA, borderRGBA: 0xFFFF_FF64, blurRadius: 9.0, saturation: 1.45, rimDepth: 28.0, rimHeight: 16.0, rimLightStrength: 0.42, veilLift: 0.16, outlineStrength: 0.32)
+        ? SurfaceMaterial.clearGlass(tintRGBA: tintRGBA)
+        : SurfaceMaterial(kind: 7, tintRGBA: tintRGBA, borderRGBA: 0xFFFF_FF64, blurRadius: 9.0, saturation: 1.45, rimDepth: 28.0, rimHeight: 16.0, rimLightStrength: 0.42, veilLift: 0.16, outlineStrength: 0.32)
     }
 
     /// Wide frosted glass material (high-radius blur, neutral milk veil, subtle highlight rim).

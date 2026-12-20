@@ -51,7 +51,7 @@ pub struct CheckedMath: Sendable {
     /// @see CheckedMath.divideTwice
     pub static fun divide(_ a: u64, by b: u64) throws(MathError) -> u64
     spec {
-        ensures  result == a / b
+        ensures result == a / b
     } {
         if b == 0 {
             throw .divisionByZero
@@ -64,9 +64,15 @@ pub struct CheckedMath: Sendable {
     spec {
         requires stats.count >= 2
     } {
-        defer { stats[0] = stats[0] +% 1 }
-        defer(on_error) { stats[1] = stats[1] +% 1 }
-        if b == 0 || c == 0 { throw .divisionByZero }
+        defer {
+            stats[0] = stats[0] +% 1
+        }
+        defer(on_error) {
+            stats[1] = stats[1] +% 1
+        }
+        if b == 0 || c == 0 {
+            throw .divisionByZero
+        }
         let q1: u64 = try CheckedMath.divide(a, by: b)
         let q2: u64 = try CheckedMath.divide(q1, by: c)
         q2

@@ -9,8 +9,8 @@
 ///    secret limb values as heap pointers!).
 proven mod bootstrap.semir.emit_ct_audit
 
-use bootstrap.semir.types
 use bootstrap.semir.inst
+use bootstrap.semir.types
 use bootstrap.semir.verify_facts
 
 /// Formally verified hardware side-channel & DMP auditor over `SemIR`.
@@ -61,7 +61,7 @@ pub struct SemCtDmpAudit {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && qual <= 15
-        ensures  result <= 3
+        ensures result <= 3
     } {
         if isSpanStore {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
@@ -86,11 +86,15 @@ pub struct SemCtDmpAudit {
     } {
         if SemProofFacts.arg0IsSsa(op) {
             let q0: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
-            if !SemType.canBranchOrIndex(q0) { return true }
+            if !SemType.canBranchOrIndex(q0) {
+                return true
+            }
         }
         if SemProofFacts.arg1IsSsa(op) {
             let q1: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
-            if !SemType.canBranchOrIndex(q1) { return true }
+            if !SemType.canBranchOrIndex(q1) {
+                return true
+            }
         }
         false
     }
@@ -102,7 +106,9 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && qual <= 15
     } {
-        if (flags & SemOp.flagProofOptMask()) == 0 { return false }
+        if (flags & SemOp.flagProofOptMask()) == 0 {
+            return false
+        }
         isConstantTimeFn || !SemType.canBranchOrIndex(qual)
             || SemCtDmpAudit.hasSecretOperand(words, op: op, arg0: arg0, arg1: arg1)
     }
@@ -113,14 +119,14 @@ pub struct SemCtDmpAudit {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && qual <= 15
-        ensures  result <= 4
+        ensures result <= 4
     } {
         if op == SemOp.opLoadSpan() {
             let idxQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg1))
             let secretAccess: bool = !SemType.canBranchOrIndex(idxQ) || !SemType.canBranchOrIndex(qual)
             return secretAccess && (flags & SemOp.flagCtMasked()) == 0
-                ? SemCtDmpAudit.diagUnmaskedSecretLoad()
-                : SemCtDmpAudit.diagOk()
+            ? SemCtDmpAudit.diagUnmaskedSecretLoad()
+            : SemCtDmpAudit.diagOk()
         }
         if op == SemOp.opStoreSpan() || op == SemOp.opStoreField() {
             return SemCtDmpAudit.auditStoreDmp(
@@ -136,7 +142,7 @@ pub struct SemCtDmpAudit {
     spec {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && id < 250_000
-        ensures  result <= 4
+        ensures result <= 4
     } {
         let w0: u64 = SemInstBuf.readWord0(words, id: id as u32)
         let w1: u64 = SemInstBuf.readWord1(words, id: id as u32)
@@ -154,8 +160,8 @@ pub struct SemCtDmpAudit {
         if op == SemOp.opCondBr() {
             let condQ: u8 = SemInstBuf.unpackQualifiers(SemInstBuf.readWord0(words, id: arg0))
             return (!SemType.canBranchOrIndex(qual) || !SemType.canBranchOrIndex(condQ))
-                ? SemCtDmpAudit.diagSecretBranch()
-                : SemCtDmpAudit.diagOk()
+            ? SemCtDmpAudit.diagSecretBranch()
+            : SemCtDmpAudit.diagOk()
         }
         SemCtDmpAudit.auditMemOp(
             words, op: op, qual: qual, flags: flags, typeID: SemInstBuf.unpackTypeID(w0), arg0: arg0, arg1: arg1
@@ -175,7 +181,9 @@ pub struct SemCtDmpAudit {
         let s0: bool = SemProofFacts.arg0IsSsa(op) && a0 < i && SemProofFacts.bitTest(secBits, at: a0)
         let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
         let tainted: bool = !SemType.canBranchOrIndex(SemInstBuf.unpackQualifiers(w0)) || s0 || s1
-        if tainted { SemProofFacts.bitSet(inout secBits, at: i) }
+        if tainted {
+            SemProofFacts.bitSet(inout secBits, at: i)
+        }
         tainted
     }
 
@@ -192,10 +200,12 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 65_536
         requires diagCodes.count == diagInsts.count
-        ensures  result <= instCount
+        ensures result <= instCount
     } {
         var secBits: Span<u64> = Span<u64>(stack: 16)
-        for k in 0..16 { secBits[k] = 0 }
+        for k in 0..16 {
+            secBits[k] = 0
+        }
         var errs: usize = 0
         for i in 0..instCount invariant errs <= i {
             let tainted: bool = i < 1024 ? SemCtDmpAudit.stepTaint(inout secBits, words, at: i) : false
@@ -228,7 +238,7 @@ pub struct SemCtDmpAudit {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000 && instCount <= 65_536
         requires diagCodes.count == diagInsts.count
-        ensures  result <= instCount
+        ensures result <= instCount
     } {
         SemCtDmpAudit.auditFunctionWithCt(
             words, instCount: instCount, isConstantTimeFn: false, inout diagCodes, inout diagInsts

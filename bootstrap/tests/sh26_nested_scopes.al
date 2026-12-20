@@ -23,11 +23,11 @@ suite "Nested scopes keep outer bindings" {
             total = total +% v +% i
         }
         switch total {
-        case 11 {
-            let v: i64 = 4
-            total = total +% v
-        }
-        default { }
+            case 11 {
+                let v: i64 = 4
+                total = total +% v
+            }
+            default { }
         }
         var n: i64 = 0
         for n < 1 limit 4 {

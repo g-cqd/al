@@ -24,7 +24,7 @@ pub struct SelfHostGraph {
     spec {
         effects no_alloc, no_recursion
         requires nodeCount2 <= 1_000_000_000
-        ensures  result <= nodeCount2
+        ensures result <= nodeCount2
     } {
         for u in 0..nodeCount2 {
             if u < indeg.count && u < visited.count && visited[u] == 0 && indeg[u] == 0 {
@@ -45,10 +45,14 @@ pub struct SelfHostGraph {
         effects no_alloc, no_recursion
         requires u <= 1_000_000_000 && nodeCount2 <= 1_000_000_000
     } {
-        if u + 1 >= rowPointer.count { return }
+        if u + 1 >= rowPointer.count {
+            return
+        }
         let start: usize = rowPointer[u] as usize
         let end: usize = rowPointer[u + 1] as usize
-        if start > end || end > colIndex.count { return }
+        if start > end || end > colIndex.count {
+            return
+        }
         for e in start..end {
             let v: usize = colIndex[e] as usize
             if v < nodeCount2 && v < indeg.count && indeg[v] > 0 {
@@ -68,13 +72,19 @@ pub struct SelfHostGraph {
         requires nodeCount2 <= 1_000_000_000 && nodeCount2 <= indeg.count
     } {
         for u in 0..nodeCount2 {
-            if u + 1 >= rowPointer.count { continue }
+            if u + 1 >= rowPointer.count {
+                continue
+            }
             let start: usize = rowPointer[u] as usize
             let end: usize = rowPointer[u + 1] as usize
-            if start > end || end > colIndex.count { continue }
+            if start > end || end > colIndex.count {
+                continue
+            }
             for e in start..end {
                 let v: usize = colIndex[e] as usize
-                if v < nodeCount2 { indeg[v] = indeg[v] +% 1 }
+                if v < nodeCount2 {
+                    indeg[v] = indeg[v] +% 1
+                }
             }
         }
     }
@@ -94,9 +104,11 @@ pub struct SelfHostGraph {
     spec {
         effects no_alloc, no_recursion
         requires nodeCount2 <= 1_000_000_000
-        ensures  result <= nodeCount2 && result <= outputOrder.count
+        ensures result <= nodeCount2 && result <= outputOrder.count
     } {
-        if nodeCount2 > indeg.count || nodeCount2 > visited.count || nodeCount2 > outputOrder.count { return 0 }
+        if nodeCount2 > indeg.count || nodeCount2 > visited.count || nodeCount2 > outputOrder.count {
+            return 0
+        }
         for i in 0..nodeCount2 {
             indeg[i] = 0
             visited[i] = 0
@@ -106,7 +118,9 @@ pub struct SelfHostGraph {
         var written: usize = 0
         for step in 0..nodeCount2 invariant written <= nodeCount2 && written <= outputOrder.count {
             let nextU: usize = SelfHostGraph.popZeroIndegree(indeg, visited, nodeCount2: nodeCount2)
-            if nextU >= nodeCount2 { return written }
+            if nextU >= nodeCount2 {
+                return written
+            }
             visited[nextU] = 1
             if written < outputOrder.count && written < nodeCount2 {
                 outputOrder[written] = nextU as u32
@@ -130,7 +144,7 @@ pub fun al_graph_kahn_sort(
 spec {
     effects no_alloc, no_recursion
     requires nodeCount2 <= 1_000_000_000
-    ensures  result <= nodeCount2 && result <= outputOrder.count
+    ensures result <= nodeCount2 && result <= outputOrder.count
 } {
     SelfHostGraph.kahnTopoSort(
         nodeCount2: nodeCount2,

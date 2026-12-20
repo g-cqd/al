@@ -21,7 +21,9 @@ pub linear struct DecodedSecret {
     /// Constructs a `DecodedSecret` from a single-layer obfuscated span and `key`.
     pub static fun decode(_ encoded: Span<u8>, key: u64) -> DecodedSecret {
         let count: usize = encoded.count
-        if count == 0 || count > 65_536 { return DecodedSecret(buffer: 0, byteLength: 0) }
+        if count == 0 || count > 65_536 {
+            return DecodedSecret(buffer: 0, byteLength: 0)
+        }
         var plain = Span<u8>(capacity: count)
         ObfuscatedString.decodeLayer(encoded, inout plain, key: key)
         let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(inout plain, count: count) }
@@ -31,7 +33,9 @@ pub linear struct DecodedSecret {
     /// Constructs a `DecodedSecret` from a 2-layer obfuscated span (`key1`, `key2` in encode order).
     pub static fun decodeLayered(_ encoded: Span<u8>, key1: u64, key2: u64) -> DecodedSecret {
         let count: usize = encoded.count
-        if count == 0 || count > 65_536 { return DecodedSecret(buffer: 0, byteLength: 0) }
+        if count == 0 || count > 65_536 {
+            return DecodedSecret(buffer: 0, byteLength: 0)
+        }
         var plain = Span<u8>(capacity: count)
         ObfuscatedString.decodeLayered(encoded, inout plain, key1: key1, key2: key2)
         let ptr: u64 = unsafe { DecodedSecret.copyAndWipeSpan(inout plain, count: count) }
@@ -57,7 +61,9 @@ pub linear struct DecodedSecret {
 
     /// Returns the decoded byte at `index` (`0` if out of bounds).
     pub fun byteAt(_ index: u32) -> u8 {
-        if self.buffer == 0 || index >= self.byteLength { return 0 }
+        if self.buffer == 0 || index >= self.byteLength {
+            return 0
+        }
         unsafe { UnsafeRawBuffer.load<u8>(self.buffer, at: index as u64) }
     }
 
@@ -83,8 +89,12 @@ pub linear struct DecodedSecret {
 pub struct ObfuscatedString: Sendable {
     private static fun buildPermutation(perm: inout Span<u32>, count: usize, key: u64)
     spec { requires perm.count == count && count <= 65_536 } {
-        for i in 0..count { perm[i] = i as u32 }
-        if count <= 1 { return }
+        for i in 0..count {
+            perm[i] = i as u32
+        }
+        if count <= 1 {
+            return
+        }
         var gen: SplitMix64 = SplitMix64(seed: key ^ 0xA5A5_A5A5_A5A5_A5A5)
         var i: usize = count - 1
         for i >= 1 limit 65_536 {
@@ -95,7 +105,9 @@ pub struct ObfuscatedString: Sendable {
                 perm[i] = perm[j]
                 perm[j] = tmp
             }
-            if i == 1 { return }
+            if i == 1 {
+                return
+            }
             i -= 1
         }
     }
@@ -104,7 +116,9 @@ pub struct ObfuscatedString: Sendable {
     pub static fun encodeLayer(_ plain: Span<u8>, dst: inout Span<u8>, key: u64)
     spec { requires plain.count == dst.count && plain.count <= 65_536 } {
         let count: usize = plain.count
-        if count == 0 { return }
+        if count == 0 {
+            return
+        }
         var perm = Span<u32>(capacity: count)
         ObfuscatedString.buildPermutation(inout perm, count: count, key: key)
         var stream: SplitMix64 = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
@@ -118,7 +132,9 @@ pub struct ObfuscatedString: Sendable {
     pub static fun decodeLayer(_ encoded: Span<u8>, dst: inout Span<u8>, key: u64)
     spec { requires encoded.count == dst.count && encoded.count <= 65_536 } {
         let count: usize = encoded.count
-        if count == 0 { return }
+        if count == 0 {
+            return
+        }
         var perm = Span<u32>(capacity: count)
         ObfuscatedString.buildPermutation(inout perm, count: count, key: key)
         var stream: SplitMix64 = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
@@ -132,7 +148,9 @@ pub struct ObfuscatedString: Sendable {
     pub static fun encodeLayered(_ plain: Span<u8>, dst: inout Span<u8>, key1: u64, key2: u64)
     spec { requires plain.count == dst.count && plain.count <= 65_536 } {
         let count: usize = plain.count
-        if count == 0 { return }
+        if count == 0 {
+            return
+        }
         var mid = Span<u8>(capacity: count)
         ObfuscatedString.encodeLayer(plain, inout mid, key: key1)
         ObfuscatedString.encodeLayer(mid, inout dst, key: key2)
@@ -143,7 +161,9 @@ pub struct ObfuscatedString: Sendable {
     pub static fun decodeLayered(_ encoded: Span<u8>, dst: inout Span<u8>, key1: u64, key2: u64)
     spec { requires encoded.count == dst.count && encoded.count <= 65_536 } {
         let count: usize = encoded.count
-        if count == 0 { return }
+        if count == 0 {
+            return
+        }
         var mid = Span<u8>(capacity: count)
         ObfuscatedString.decodeLayer(encoded, inout mid, key: key2)
         ObfuscatedString.decodeLayer(mid, inout dst, key: key1)

@@ -11,7 +11,9 @@ proven mod al.bootstrap.analyze.clones
 /// Pure-`al` Suffix Array + Kasai LCP + `RepetitionRatio` clone detector (`proven`, `no_alloc`, `no_recursion`).
 pub struct CloneKernel {
     pub static fun sentinelBase() -> u32 spec { ensures result == 0x7FFF_0000 } { 0x7FFF_0000 }
-    pub static fun normalizedIdentifier() -> u32 spec { ensures result == 0x7000_0001 } { 0x7000_0001 }
+    pub static fun normalizedIdentifier() -> u32 spec { ensures result == 0x7000_0001 } {
+        0x7000_0001
+    }
     pub static fun normalizedNumber() -> u32 spec { ensures result == 0x7000_0002 } { 0x7000_0002 }
     pub static fun normalizedString() -> u32 spec { ensures result == 0x7000_0003 } { 0x7000_0003 }
 
@@ -35,9 +37,13 @@ pub struct CloneKernel {
     /// Preserves core `al` primitive/builtin identifiers during Type-2 normalization (`self`, `u8`..`u64`, `Span`, `StackBuf`).
     private static fun isPreservedIdentifier(_ src: Span<u8>, off: usize, len n: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        if n < 2 || n > 8 || off > src.count || n > src.count - off { return false }
+        if n < 2 || n > 8 || off > src.count || n > src.count - off {
+            return false
+        }
         var w: u64 = 0
-        for k in 0..n { w = w | ((src[off + k] as u64) << ((k as u64) * 8)) }
+        for k in 0..n {
+            w = w | ((src[off + k] as u64) << ((k as u64) * 8))
+        }
         switch w {
             case 0x3875, 0x363175, 0x323375, 0x343675 { true } // u8, u16, u32, u64
             case 0x3869, 0x363169, 0x323369, 0x343669 { true } // i8, i16, i32, i64
@@ -53,7 +59,7 @@ pub struct CloneKernel {
     spec {
         effects no_alloc, no_recursion
         requires count <= tokens.count && count <= outputIdentifiers.count && count <= 65_536
-        ensures  result == count
+        ensures result == count
     } {
         for i in 0..count {
             let tok: u64 = tokens[i]
@@ -63,8 +69,8 @@ pub struct CloneKernel {
             if mode == 1 {
                 if kind == 25 {
                     outputIdentifiers[i] = CloneKernel.isPreservedIdentifier(src, off: toff, len: tlen)
-                        ? CloneKernel.hashToken(src, kind: kind, off: toff, len: tlen)
-                        : CloneKernel.normalizedIdentifier()
+                    ? CloneKernel.hashToken(src, kind: kind, off: toff, len: tlen)
+                    : CloneKernel.normalizedIdentifier()
                 } else if kind == 26 || kind == 27 {
                     outputIdentifiers[i] = CloneKernel.normalizedNumber()
                 } else if kind == 28 || kind == 29 {
@@ -87,12 +93,16 @@ pub struct CloneKernel {
     } {
         let ra: u32 = rank[a]
         let rb: u32 = rank[b]
-        if ra != rb { return ra < rb }
+        if ra != rb {
+            return ra < rb
+        }
         let a2: usize = a +% step
         let b2: usize = b +% step
         let ra2: u32 = a2 < n ? rank[a2] : 0
         let rb2: u32 = b2 < n ? rank[b2] : 0
-        if ra2 != rb2 { return ra2 < rb2 }
+        if ra2 != rb2 {
+            return ra2 < rb2
+        }
         a < b
     }
 
@@ -101,9 +111,13 @@ pub struct CloneKernel {
         effects no_alloc, no_recursion
         requires n <= 65_536 && n <= ids.count
     } {
-        if pa > n || mlen > n || pa + mlen > n || pb < pa + mlen { return false }
+        if pa > n || mlen > n || pa + mlen > n || pb < pa + mlen {
+            return false
+        }
         if pa > 0 && pb > 0 && pa < n && pb < n {
-            if ids[pa - 1] == ids[pb - 1] && ids[pa - 1] < CloneKernel.sentinelBase() { return false }
+            if ids[pa - 1] == ids[pb - 1] && ids[pa - 1] < CloneKernel.sentinelBase() {
+                return false
+            }
         }
         !CloneKernel.isRepetitiveTable(ids, start: pa, len: mlen)
     }
@@ -132,7 +146,9 @@ pub struct CloneKernel {
                 r = r +% 1
             }
         }
-        for m in lo..hi { sa[m] = tmp[m] }
+        for m in lo..hi {
+            sa[m] = tmp[m]
+        }
     }
 
     /// Bottom-up iterative merge sort of `sa[0..n)` by `(rank[p], rank[p+step])` (O(N log N), 0 recursion!).
@@ -143,10 +159,14 @@ pub struct CloneKernel {
     } {
         var width: usize = 1
         for _ in 0..17 {
-            if width >= n { break }
+            if width >= n {
+                break
+            }
             var lo: usize = 0
             for _ in 0..65_536 {
-                if lo >= n { break }
+                if lo >= n {
+                    break
+                }
                 let mid: usize = lo +% width <= n ? (lo +% width) : n
                 let hi: usize = mid +% width <= n ? (mid +% width) : n
                 CloneKernel.mergeRuns(lo: lo, mid: mid, hi: hi, step: step, n: n, rank, inout sa, inout tmp)
@@ -163,7 +183,9 @@ pub struct CloneKernel {
     } {
         var classes: u32 = 1
         let s0: usize = sa[0] as usize
-        if s0 < n { tmp[s0] = 1 }
+        if s0 < n {
+            tmp[s0] = 1
+        }
         for i in 1..n {
             let prev: usize = sa[i - 1] as usize
             let cur: usize = sa[i] as usize
@@ -172,11 +194,15 @@ pub struct CloneKernel {
                 let ca: usize = cur +% step
                 let previousSecondRank: u32 = pa < n ? rank[pa] : 0
                 let currentSecondRank: u32 = ca < n ? rank[ca] : 0
-                if rank[prev] != rank[cur] || previousSecondRank != currentSecondRank { classes = classes +% 1 }
+                if rank[prev] != rank[cur] || previousSecondRank != currentSecondRank {
+                    classes = classes +% 1
+                }
                 tmp[cur] = classes
             }
         }
-        for i in 0..n { rank[i] = tmp[i] }
+        for i in 0..n {
+            rank[i] = tmp[i]
+        }
         classes
     }
 
@@ -186,17 +212,23 @@ pub struct CloneKernel {
         effects no_alloc, no_recursion
         requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count
     } {
-        if n == 0 { return }
+        if n == 0 {
+            return
+        }
         for i in 0..n {
             sa[i] = i as u32
             rank[i] = ids[i]
         }
         var step: usize = 1
         for _ in 0..17 {
-            if step >= n { break }
+            if step >= n {
+                break
+            }
             CloneKernel.mergeSortSuffixArray(n: n, step: step, rank, inout sa, inout tmp)
             let classes: u32 = CloneKernel.rerankSuffixArray(n: n, step: step, sa, inout rank, inout tmp)
-            if (classes as usize) >= n { break }
+            if (classes as usize) >= n {
+                break
+            }
             step = step *% 2
         }
     }
@@ -205,17 +237,23 @@ pub struct CloneKernel {
     spec {
         effects no_alloc, no_recursion
         requires n <= 65_536 && n <= ids.count && i < n && j < n && matchLengthInput <= n
-        ensures  result <= n
+        ensures result <= n
     } {
         var k: usize = matchLengthInput
         let sent: u32 = CloneKernel.sentinelBase()
         for _ in 0..65_536 {
-            if k >= n { break }
+            if k >= n {
+                break
+            }
             let pi: usize = i +% k
             let pj: usize = j +% k
-            if pi >= n || pj >= n { break }
+            if pi >= n || pj >= n {
+                break
+            }
             let a: u32 = ids[pi]
-            if a >= sent || a != ids[pj] { break }
+            if a >= sent || a != ids[pj] {
+                break
+            }
             k = k +% 1
         }
         k <= n ? k : n
@@ -230,7 +268,9 @@ pub struct CloneKernel {
         for i in 0..n {
             lcp[i] = 0
             let p: usize = sa[i] as usize
-            if p < n { inv[p] = i as u32 }
+            if p < n {
+                inv[p] = i as u32
+            }
         }
         var k: usize = 0
         for i in 0..n {
@@ -247,7 +287,9 @@ pub struct CloneKernel {
             let clampedMatchLength: usize = k <= n ? k : n
             k = CloneKernel.extendLongestCommonPrefix(ids, n: n, i: i, j: j, matchLengthInput: clampedMatchLength)
             lcp[r] = k as u32
-            if k > 0 { k = k -% 1 }
+            if k > 0 {
+                k = k -% 1
+            }
         }
     }
 
@@ -258,7 +300,9 @@ pub struct CloneKernel {
         effects no_alloc, no_recursion
         requires start <= 65_536 && n <= 65_536 && start + n <= ids.count
     } {
-        if n < 8 { return false }
+        if n < 8 {
+            return false
+        }
         var repeats: usize = 0
         for i in 4..n {
             let cur: u32 = ids[start + i]
@@ -288,20 +332,28 @@ pub struct CloneKernel {
         requires n <= 65_536 && n <= ids.count && n <= sa.count && n <= rank.count && n <= tmp.count && n <= lcp.count
         requires minimumTokens >= 4 && outputTriples.count >= 3
     } {
-        if n < minimumTokens *% 2 { return 0 }
+        if n < minimumTokens *% 2 {
+            return 0
+        }
         CloneKernel.buildSuffixArray(ids, n: n, inout sa, inout rank, inout tmp)
         CloneKernel.buildLongestCommonPrefix(ids, sa, n: n, inout rank, inout lcp)
         var outputPosition: usize = 0
         var outputCount: usize = 0
         for i in 0..n {
-            if outputPosition > 196_608 || outputPosition + 3 > outputTriples.count || i + 1 >= n { break }
+            if outputPosition > 196_608 || outputPosition + 3 > outputTriples.count || i + 1 >= n {
+                break
+            }
             let mlen: usize = lcp[i] as usize
-            if mlen < minimumTokens { continue }
+            if mlen < minimumTokens {
+                continue
+            }
             let firstRawPosition: usize = sa[i] as usize
             let secondRawPosition: usize = sa[i + 1] as usize
             let pa: usize = firstRawPosition <= secondRawPosition ? firstRawPosition : secondRawPosition
             let pb: usize = firstRawPosition <= secondRawPosition ? secondRawPosition : firstRawPosition
-            if !CloneKernel.isValidMaximalPair(ids, n: n, pa: pa, pb: pb, mlen: mlen) { continue }
+            if !CloneKernel.isValidMaximalPair(ids, n: n, pa: pa, pb: pb, mlen: mlen) {
+                continue
+            }
             outputTriples[outputPosition] = pa as u32
             outputTriples[outputPosition + 1] = pb as u32
             outputTriples[outputPosition + 2] = mlen as u32

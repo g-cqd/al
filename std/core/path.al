@@ -15,7 +15,9 @@ pub struct PathOps: Sendable {
     } {
         var i: usize = n
         for i > 0 invariant i <= n limit i + 1 {
-            if path[i - 1] == 47 { return i }
+            if path[i - 1] == 47 {
+                return i
+            }
             i = i - 1
         }
         0
@@ -31,7 +33,9 @@ pub struct PathOps: Sendable {
         let base: usize = PathOps.basenameStart(path, length: n)
         var i: usize = n
         for i > base + 1 invariant i <= n limit i + 1 {
-            if path[i - 1] == 46 { return i }
+            if path[i - 1] == 46 {
+                return i
+            }
             i = i - 1
         }
         n
@@ -45,9 +49,13 @@ pub struct PathOps: Sendable {
     } {
         var segStart: usize = 0
         for i in 0..(n + 1) invariant segStart <= i {
-            if i < n && path[i] == 0 { return true }
+            if i < n && path[i] == 0 {
+                return true
+            }
             if i == n || path[i] == 47 {
-                if i - segStart == 2 && path[segStart] == 46 && path[segStart + 1] == 46 { return true }
+                if i - segStart == 2 && path[segStart] == 46 && path[segStart + 1] == 46 {
+                    return true
+                }
                 segStart = i + 1
             }
         }
@@ -61,7 +69,9 @@ pub struct PathOps: Sendable {
         requires n <= path.count && path.count <= 1_000_000_000 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if n == 0 || out.count == 0 { return out.count + 1 }
+        if n == 0 || out.count == 0 {
+            return out.count + 1
+        }
         let abs: bool = path[0] == 47
         var o: usize = 0
         if abs {
@@ -70,11 +80,15 @@ pub struct PathOps: Sendable {
         }
         var segStart: usize = 0
         for i in 0..(n + 1) invariant segStart <= i && o <= out.count {
-            if i < n && path[i] == 0 { return out.count + 1 }
+            if i < n && path[i] == 0 {
+                return out.count + 1
+            }
             if i == n || path[i] == 47 {
                 let segLen: usize = i - segStart
                 o = PathOps.applySegment(path, segStart: segStart, segLen: segLen, abs: abs, inout out, at: o)
-                if o > out.count { return out.count + 1 }
+                if o > out.count {
+                    return out.count + 1
+                }
                 segStart = i + 1
             }
         }
@@ -92,9 +106,13 @@ pub struct PathOps: Sendable {
         ensures result <= out.count + 1
     } {
         let floor: usize = abs ? 1 : 0
-        if o <= floor { return out.count + 1 }
+        if o <= floor {
+            return out.count + 1
+        }
         var p: usize = o
-        for p > floor && out[p - 1] != 47 invariant p >= floor && p <= o limit p - floor + 1 { p = p - 1 }
+        for p > floor && out[p - 1] != 47 invariant p >= floor && p <= o limit p - floor + 1 {
+            p = p - 1
+        }
         p > floor ? (p - 1) : floor
     }
 
@@ -105,17 +123,23 @@ pub struct PathOps: Sendable {
         requires o <= out.count && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if segLen == 0 || (segLen == 1 && path[segStart] == 46) { return o }
+        if segLen == 0 || (segLen == 1 && path[segStart] == 46) {
+            return o
+        }
         if segLen == 2 && path[segStart] == 46 && path[segStart + 1] == 46 {
             return PathOps.popSegment(out, at: o, abs: abs)
         }
         var cur: usize = o
         if cur > 0 && out[cur - 1] != 47 {
-            if cur >= out.count { return out.count + 1 }
+            if cur >= out.count {
+                return out.count + 1
+            }
             out[cur] = 47
             cur = cur + 1
         }
-        if segLen > out.count - cur { return out.count + 1 }
+        if segLen > out.count - cur {
+            return out.count + 1
+        }
         let copied: usize = Bytes.copy(path, from: segStart, inout out, at: cur, count: segLen)
         copied == segLen ? (cur + copied) : (out.count + 1)
     }
@@ -127,8 +151,12 @@ pub struct PathOps: Sendable {
         effects no_alloc, no_recursion
         requires aLen <= a.count && a.count <= 1_000_000 && bLen <= b.count && b.count <= 1_000_000 && row.count <= 1_000_000
     } {
-        if bLen + 1 > row.count { return 0xFFFF_FFFF }
-        for j in 0..(bLen + 1) { row[j] = j as u32 }
+        if bLen + 1 > row.count {
+            return 0xFFFF_FFFF
+        }
+        for j in 0..(bLen + 1) {
+            row[j] = j as u32
+        }
         for i in 0..aLen {
             var diag: u32 = row[0]
             row[0] = (i + 1) as u32
@@ -139,7 +167,9 @@ pub struct PathOps: Sendable {
                 let ins: u32 = row[j] +% 1
                 let sub: u32 = diag +% cost
                 var best: u32 = del < ins ? del : ins
-                if sub < best { best = sub }
+                if sub < best {
+                    best = sub
+                }
                 row[j + 1] = best
                 diag = old
             }

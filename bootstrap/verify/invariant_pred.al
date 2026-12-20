@@ -18,11 +18,13 @@ pub struct InvariantPred {
         let rhs: u32 = AstArena.nodeB(ast, exprN)
         if op == 66 {
             return InvariantPred.applyPredBound(src, tokens, ast, exprN: lhs, depth: depth +% 1, inout env, inout edges)
-                +% InvariantPred.applyPredBound(src, tokens, ast, exprN: rhs, depth: depth +% 1, inout env, inout edges)
+            +% InvariantPred.applyPredBound(src, tokens, ast, exprN: rhs, depth: depth +% 1, inout env, inout edges)
         }
         let fhL: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         let fhR: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: rhs)
-        if fhL != 0 && fhR != 0 { return InvariantEnv.recordFieldRel(inout edges, fhL: fhL, fhR: fhR, op: op) }
+        if fhL != 0 && fhR != 0 {
+            return InvariantEnv.recordFieldRel(inout edges, fhL: fhL, fhR: fhR, op: op)
+        }
         var tmp: Span<u64> = Span<u64>(stack: 2)
         let fh: u32 = InvariantEnv.extractFieldConstCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, inout tmp)
         fh != 0 ? InvariantEnv.narrowByOp(inout env, fh: fh, op: tmp[1] as u32, c: tmp[0] as i64) : 0
@@ -32,9 +34,13 @@ pub struct InvariantPred {
     pub static fun applyPredBound(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, exprN: u32, depth: u32, env: inout Span<u64>, edges: inout Span<u32>
     ) -> u32 {
-        if exprN == 0 || depth > 12 { return 0 }
+        if exprN == 0 || depth > 12 {
+            return 0
+        }
         let k: u32 = AstArena.nodeKind(ast, exprN)
-        if k == AstKind.boolLiteral() { return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0 }
+        if k == AstKind.boolLiteral() {
+            return AstArena.nodeAux(ast, exprN) == 0 ? 1 : 0
+        }
         if k == AstKind.unary() {
             let sub: u32 = AstArena.nodeA(ast, exprN)
             return (AstArena.nodeKind(ast, sub) == AstKind.boolLiteral() && AstArena.nodeAux(ast, sub) == 1) ? 1 : 0
@@ -44,12 +50,18 @@ pub struct InvariantPred {
 
     private static fun verifyConstPred(fh: u32, op: u32, c: i64, _ env: Span<u64>, rep: inout Span<u32>) -> u32 {
         let b: usize = InvariantEnv.findField(env, k: fh)
-        if b == 0xFFFF_FFFF || b +% 3 >= env.count { return 1 }
+        if b == 0xFFFF_FFFF || b +% 3 >= env.count {
+            return 1
+        }
         let lo: i64 = env[b +% 1] as i64
         let hi: i64 = env[b +% 2] as i64
         let ub: u64 = env[b +% 3]
-        if !InvariantEnv.isBoundProven(lo: lo, hi: hi, ub: ub, op: op, c: c) { return 1 }
-        if (ub & 3) == 0 && RupIntervalCert.certifyBound(op: op, xLo: lo, xHi: hi, c: c) && rep.count >= 4 { rep[3] = rep[3] +% 1 }
+        if !InvariantEnv.isBoundProven(lo: lo, hi: hi, ub: ub, op: op, c: c) {
+            return 1
+        }
+        if (ub & 3) == 0 && RupIntervalCert.certifyBound(op: op, xLo: lo, xHi: hi, c: c) && rep.count >= 4 {
+            rep[3] = rep[3] +% 1
+        }
         0
     }
 
@@ -61,7 +73,9 @@ pub struct InvariantPred {
         }
         let b1: usize = InvariantEnv.findField(env, k: fhL)
         let b2: usize = InvariantEnv.findField(env, k: fhR)
-        if b1 == 0xFFFF_FFFF || b2 == 0xFFFF_FFFF { return false }
+        if b1 == 0xFFFF_FFFF || b2 == 0xFFFF_FFFF {
+            return false
+        }
         InvariantEnv.isRelBoundProven(env, b1: b1, b2: b2, op: op) || (op == 50 && InvariantRel.isZeroLeNonNeg(env, b1: b1, b2: b2))
     }
 
@@ -71,12 +85,20 @@ pub struct InvariantPred {
     ) -> u32 {
         var tmp: Span<u64> = Span<u64>(stack: 2)
         let fh: u32 = InvariantEnv.extractFieldConstCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, inout tmp)
-        if fh != 0 { return InvariantPred.verifyConstPred(fh: fh, op: tmp[1] as u32, c: tmp[0] as i64, env, inout rep) }
+        if fh != 0 {
+            return InvariantPred.verifyConstPred(fh: fh, op: tmp[1] as u32, c: tmp[0] as i64, env, inout rep)
+        }
         let fhL: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         let fhR: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: rhs)
-        if fhL != 0 && fhR != 0 && InvariantPred.isFieldPairProven(src, tokens, ast, extra, op: op, fhL: fhL, fhR: fhR, env) { return 0 }
-        if op == 48 && InvariantRel.isBitwiseEqZeroProven(src, tokens, ast, extra, lhs: lhs, rhs: rhs, env) { return 0 }
-        if InvariantRel.verifyLinearDiffEq(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, env) { return 0 }
+        if fhL != 0 && fhR != 0 && InvariantPred.isFieldPairProven(src, tokens, ast, extra, op: op, fhL: fhL, fhR: fhR, env) {
+            return 0
+        }
+        if op == 48 && InvariantRel.isBitwiseEqZeroProven(src, tokens, ast, extra, lhs: lhs, rhs: rhs, env) {
+            return 0
+        }
+        if InvariantRel.verifyLinearDiffEq(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, env) {
+            return 0
+        }
         var lv: Span<u64> = Span<u64>(stack: 4)
         var rv: Span<u64> = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: lhs, env, inout lv, depth: 0)
@@ -88,18 +110,26 @@ pub struct InvariantPred {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         exprN: u32, depth: u32, _ env: Span<u64>, _ mutatedFields: Span<u32>, rep: inout Span<u32>
     ) -> u32 {
-        if exprN == 0 || depth > 12 { return 1 }
+        if exprN == 0 || depth > 12 {
+            return 1
+        }
         let k: u32 = AstArena.nodeKind(ast, exprN)
-        if k == AstKind.boolLiteral() { return AstArena.nodeAux(ast, exprN) == 1 ? 0 : 1 }
-        if k != AstKind.binary() { return 1 }
+        if k == AstKind.boolLiteral() {
+            return AstArena.nodeAux(ast, exprN) == 1 ? 0 : 1
+        }
+        if k != AstKind.binary() {
+            return 1
+        }
         let op: u32 = AstArena.nodeAux(ast, exprN)
         let lhs: u32 = AstArena.nodeA(ast, exprN)
         let rhs: u32 = AstArena.nodeB(ast, exprN)
         if op == 66 {
             return InvariantPred.verifyPredAgainstEnv(src, tokens, ast, extra, exprN: lhs, depth: depth +% 1, env, mutatedFields, inout rep)
-                +% InvariantPred.verifyPredAgainstEnv(src, tokens, ast, extra, exprN: rhs, depth: depth +% 1, env, mutatedFields, inout rep)
+            +% InvariantPred.verifyPredAgainstEnv(src, tokens, ast, extra, exprN: rhs, depth: depth +% 1, env, mutatedFields, inout rep)
         }
-        if mutatedFields.count > 33 && mutatedFields[33] == 0 && !InvariantScan.predMentionsMutated(src, tokens, ast, extra, node: exprN, depth: 0, mutatedFields) { return 0 }
+        if mutatedFields.count > 33 && mutatedFields[33] == 0 && !InvariantScan.predMentionsMutated(src, tokens, ast, extra, node: exprN, depth: 0, mutatedFields) {
+            return 0
+        }
         InvariantPred.verifyRelOrConstPred(src, tokens, ast, extra, op: op, lhs: lhs, rhs: rhs, env, inout rep)
     }
 
@@ -112,7 +142,9 @@ pub struct InvariantPred {
         let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
         var errs: u32 = 0
         for j2 in 0..mCnt {
-            if mOff +% j2 >= extra.count { break }
+            if mOff +% j2 >= extra.count {
+                break
+            }
             let invM: u32 = extra[mOff +% j2]
             if AstArena.nodeKind(ast, invM) == AstKind.invariantDeclaration() {
                 let pOff: usize = AstArena.nodeA(ast, invM) as usize
@@ -136,7 +168,9 @@ pub struct InvariantPred {
         edges[0] = 0
         var errs: u32 = 0
         for j in 0..mCnt {
-            if mOff +% j >= extra.count { break }
+            if mOff +% j >= extra.count {
+                break
+            }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.invariantDeclaration() {
                 let pOff: usize = AstArena.nodeA(ast, m) as usize

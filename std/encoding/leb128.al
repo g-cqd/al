@@ -11,7 +11,9 @@ pub struct LEB128Value: Equatable, Hashable, Sendable {
 
     /// Value equality (`a == b`, derived `a != b`).
     pub operator fun ==(self, _ other: LEB128Value) -> bool
-    spec { effects no_alloc, no_recursion } { self.value == other.value && self.length == other.length }
+    spec { effects no_alloc, no_recursion } {
+        self.value == other.value && self.length == other.length
+    }
 
     /// Feeds `(value, length)` into `hasher` (`Hashable`).
     pub fun hash(into hasher: mut Hasher)
@@ -28,7 +30,7 @@ pub struct LEB128: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires pos <= 1_000_000_000 && pos + 10 <= out.count
-        ensures  result >= 1 && result <= 10
+        ensures result >= 1 && result <= 10
     } {
         var v: u64 = value
         var n: usize = 0
@@ -54,12 +56,18 @@ pub struct LEB128: Sendable {
         var value: u64 = 0
         var n: usize = 0
         for n < 10 invariant n <= 10 limit 10 - n {
-            if pos + n >= count { throw .badLength }
+            if pos + n >= count {
+                throw .badLength
+            }
             let byte: u8 = src[pos + n]
-            if n == 9 && byte > 1 { throw .badCharacter }
+            if n == 9 && byte > 1 {
+                throw .badCharacter
+            }
             value = value | (((byte & 127) as u64) << ((7 * n) as u64))
             n += 1
-            if byte < 128 { return LEB128Value(value: value, length: n) }
+            if byte < 128 {
+                return LEB128Value(value: value, length: n)
+            }
         }
         throw .badCharacter
     }
@@ -69,7 +77,7 @@ suite "LEB128" {
     throws test "known encodings and round trips" {
         var buf = Span<u8>(capacity: 32)
         let n0: usize = LEB128.encodeU64(0, inout buf, at: 0)
-        let n1: usize = LEB128.encodeU64(624485, inout buf, at: 1)  // DWARF example: e5 8e 26
+        let n1: usize = LEB128.encodeU64(624485, inout buf, at: 1) // DWARF example: e5 8e 26
         let maximumAt: usize = 1 + n1
         let n2: usize = LEB128.encodeU64(0xFFFFFFFFFFFFFFFF, inout buf, at: maximumAt)
         let a: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: 32)
@@ -82,7 +90,9 @@ suite "LEB128" {
 
     test "truncated and oversized input is rejected" {
         var buf = Span<u8>(capacity: 12)
-        for i in 0..12 { buf[i] = 0x80 }
+        for i in 0..12 {
+            buf[i] = 0x80
+        }
         let truncated: bool = do {
             let _v: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: 3)
             false

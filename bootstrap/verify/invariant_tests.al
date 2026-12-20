@@ -1,15 +1,17 @@
 /// Self-hosted AX-2 `invariant { ... }` parser & formal verifier test suite (positive + adversarial).
 mod bootstrap.verify.invariant_tests
 
-use bootstrap.lexer.lexer
 use bootstrap.ast.arena
 use bootstrap.ast.parse_mod
+use bootstrap.lexer.lexer
 use bootstrap.verify.invariant_verify
 
 /// Helper running full pure-`al` lex -> parse -> `InvariantVerifier.verifyModuleInvariants` on `bytes`.
 pub struct InvariantTestHarness {
     pub static fun run(_ bytes: Span<u8>, rep: inout Span<u32>) -> u32 {
-        if bytes.count > 1_000_000 { return 998 }
+        if bytes.count > 1_000_000 {
+            return 998
+        }
         var toks: Span<u64> = Span<u64>(stack: 512)
         var scratch: Span<u8> = Span<u8>(stack: 16)
         let _tn: usize = al_lex_tokenize(bytes, inout toks, inout scratch)
@@ -17,14 +19,18 @@ pub struct InvariantTestHarness {
         var extra: Span<u32> = Span<u32>(stack: 512)
         var st: Span<u32> = Span<u32>(stack: 8)
         let root: u32 = AstModParser.parseModule(bytes, toks, inout ast, inout extra, inout st)
-        if st[3] != 0 || root == 0 { return 999 }
+        if st[3] != 0 || root == 0 {
+            return 999
+        }
         InvariantVerifier.verifyModuleInvariants(bytes, toks, ast, extra, moduleRoot: root, inout rep)
     }
 }
 
 test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP proofs" {
     var rep: Span<u32> = Span<u32>(stack: 8)
-    for i in 0..8 { rep[i] = 0 }
+    for i in 0..8 {
+        rep[i] = 0
+    }
     let okStruct: u32 = InvariantTestHarness.run(
         b"mod t\npub struct Ring {\n  private var head: u64\n  let cap: u64\n  invariant {\n    self.head < 64\n    self.cap <= 64\n  }\n  pub mutating fun reset() {\n    self.head = 0\n  }\n}\n",
         inout rep
@@ -38,7 +44,9 @@ test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP
 
 test "AX-2 self-host R3: pub var field in invariant is rejected" {
     var rep: Span<u32> = Span<u32>(stack: 8)
-    for i in 0..8 { rep[i] = 0 }
+    for i in 0..8 {
+        rep[i] = 0
+    }
     let errs: u32 = InvariantTestHarness.run(
         b"mod t\npub struct Leaky {\n  pub var head: u64\n  invariant { self.head < 64 }\n}\n",
         inout rep
@@ -48,7 +56,9 @@ test "AX-2 self-host R3: pub var field in invariant is rejected" {
 
 test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
     var rep: Span<u32> = Span<u32>(stack: 8)
-    for i in 0..8 { rep[i] = 0 }
+    for i in 0..8 {
+        rep[i] = 0
+    }
     let e1: u32 = InvariantTestHarness.run(
         b"mod t\npub struct Bad1 {\n  private var x: u64\n  invariant {\n    self.x < 5\n    self.x > 10\n  }\n}\n",
         inout rep
@@ -62,7 +72,9 @@ test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
 
 test "AX-2 self-host R4: mutating method violating or unprovably mutating invariant fails closed" {
     var rep: Span<u32> = Span<u32>(stack: 8)
-    for i in 0..8 { rep[i] = 0 }
+    for i in 0..8 {
+        rep[i] = 0
+    }
     let eViol: u32 = InvariantTestHarness.run(
         b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub mutating fun smash() { self.head = 99 }\n}\n",
         inout rep
@@ -92,7 +104,9 @@ test "AX-2 self-host R4: mutating method violating or unprovably mutating invari
 
 test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, inout arg, self=, i64.max, false, ctor)" {
     var rep: Span<u32> = Span<u32>(stack: 8)
-    for i in 0..8 { rep[i] = 0 }
+    for i in 0..8 {
+        rep[i] = 0
+    }
     // 1. defer ordering bypass: defer { self.x = 999 } runs AFTER self.x = 0!
     let eDefer: u32 = InvariantTestHarness.run(
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x >= 0 && self.x < 10 }\n  pub mutating fun breakViaDefer() {\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
@@ -145,7 +159,9 @@ test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, 
 
 test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow & 2-field cycle" {
     var rep: Span<u32> = Span<u32>(stack: 8)
-    for i in 0..8 { rep[i] = 0 }
+    for i in 0..8 {
+        rep[i] = 0
+    }
     // H-1: S defines `init()`, caller constructs memberwise `S(x: 999)`
     let eInitCtor: u32 = InvariantTestHarness.run(
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub init() { self.x = 0 }\n}\npub fun f() -> i32 {\n  let s: S = S(x: 999)\n  0\n}\n",

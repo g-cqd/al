@@ -1,8 +1,8 @@
 // style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 proven mod al.std.core.units
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 
 /// Ada/SPARK-style type-safe physical & constrained domain units (`Meters`, `Millimeters`,
 /// `Microseconds`, `BasisPoints`, `PortNumber`) preventing dimensional mixups at compile time
@@ -51,7 +51,7 @@ pub struct Millimeters: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     spec {
         effects no_alloc, no_recursion
         requires mm <= 1_000_000_000
-        ensures  result.value == mm
+        ensures result.value == mm
     } {
         Millimeters(value: mm)
     }
@@ -109,7 +109,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 500_000 && other.value <= 500_000
-        ensures  result.value == self.value + other.value
+        ensures result.value == self.value + other.value
     } { Meters(value: self.value + other.value) }
 
     /// Constructs a range-checked [[Meters]] quantity.
@@ -119,7 +119,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     spec {
         effects no_alloc, no_recursion
         requires m <= 1_000_000
-        ensures  result.value == m
+        ensures result.value == m
     } {
         Meters(value: m)
     }
@@ -131,7 +131,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 1_000_000
-        ensures  result.value == self.value * 1_000
+        ensures result.value == self.value * 1_000
     } {
         Millimeters(self.value * 1_000)
     }
@@ -143,7 +143,7 @@ pub struct Meters: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendable {
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 500_000 && other.value <= 500_000
-        ensures  result.value == self.value + other.value
+        ensures result.value == self.value + other.value
     } {
         Meters(value: self.value + other.value)
     }
@@ -192,7 +192,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
     spec {
         effects no_alloc, no_recursion
         requires us <= 86_400_000_000
-        ensures  result.value == us
+        ensures result.value == us
     } {
         Microseconds(value: us)
     }
@@ -204,7 +204,7 @@ pub struct Microseconds: Comparable, Hashable, ExpressibleByIntegerLiteral, Send
     spec {
         effects no_alloc, no_recursion
         requires ms <= 86_400_000
-        ensures  result.value == ms * 1_000
+        ensures result.value == ms * 1_000
     } {
         Microseconds(value: ms * 1_000)
     }
@@ -264,7 +264,7 @@ pub struct BasisPoints: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     spec {
         effects no_alloc, no_recursion
         requires self.value <= 10_000
-        ensures  result + self.value == 10_000
+        ensures result + self.value == 10_000
     } {
         10_000 - self.value
     }
@@ -324,7 +324,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendab
     spec {
         effects no_alloc, no_recursion
         requires self.value >= 1
-        ensures  result == (self.value < 1024)
+        ensures result == (self.value < 1024)
     } {
         self.value < 1024
     }
@@ -336,7 +336,7 @@ pub struct PortNumber: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendab
     spec {
         effects no_alloc, no_recursion
         requires port >= 1
-        ensures  result.value == port
+        ensures result.value == port
     } {
         PortNumber(value: port)
     }

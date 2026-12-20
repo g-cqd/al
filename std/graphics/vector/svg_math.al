@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Hardened zero-allocation SVG numeric, 2D affine transform, and color parser (`al.std.graphics.vector.svg_math`).
 mod al.std.graphics.vector.svg_math
 
@@ -19,7 +20,9 @@ pub struct SVGMatrix: Sendable {
     pub let f: f32
 
     /// Identity 2D affine matrix.
-    pub static fun identity() -> SVGMatrix { SVGMatrix(a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0) }
+    pub static fun identity() -> SVGMatrix {
+        SVGMatrix(a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0)
+    }
 
     /// Multiplies `self * rhs` (applies `rhs` first, then `self`, matching SVG transform stacking).
     pub fun concat(_ rhs: SVGMatrix) -> SVGMatrix {
@@ -34,17 +37,27 @@ pub struct SVGMatrix: Sendable {
     }
 
     /// Transforms X coordinate of `(x, y)`.
-    pub fun mapX(x: f32, y: f32) -> f32 { FloatMath.sanitize(self.a * x + self.c * y + self.e, fallback: 0.0) }
+    pub fun mapX(x: f32, y: f32) -> f32 {
+        FloatMath.sanitize(self.a * x + self.c * y + self.e, fallback: 0.0)
+    }
     /// Transforms Y coordinate of `(x, y)`.
-    pub fun mapY(x: f32, y: f32) -> f32 { FloatMath.sanitize(self.b * x + self.d * y + self.f, fallback: 0.0) }
+    pub fun mapY(x: f32, y: f32) -> f32 {
+        FloatMath.sanitize(self.b * x + self.d * y + self.f, fallback: 0.0)
+    }
 }
 
 /// Hardened SVG color and `transform="..."` attribute parser.
 pub struct SVGAttrParser: Sendable {
     private static fun hexNibble(_ b: u8) -> u32 {
-        if b >= 48 && b <= 57 { return (b - 48) as u32 }
-        if b >= 65 && b <= 70 { return (b - 55) as u32 }
-        if b >= 97 && b <= 102 { return (b - 87) as u32 }
+        if b >= 48 && b <= 57 {
+            return (b - 48) as u32
+        }
+        if b >= 65 && b <= 70 {
+            return (b - 55) as u32
+        }
+        if b >= 97 && b <= 102 {
+            return (b - 87) as u32
+        }
         0
     }
 
@@ -77,11 +90,17 @@ pub struct SVGAttrParser: Sendable {
         let len: u64 = end -% start
         for i in 0..32 {
             let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
-            if b == 0 { return (i as u64) == len }
-            if (i as u64) >= len { return false }
+            if b == 0 {
+                return (i as u64) == len
+            }
+            if (i as u64) >= len {
+                return false
+            }
             let r: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64))
             let low: u8 = (r >= 65 && r <= 90) ? (r + 32) : r
-            if low != b { return false }
+            if low != b {
+                return false
+            }
         }
         false
     }
@@ -91,7 +110,9 @@ pub struct SVGAttrParser: Sendable {
         var e: u64 = end
         for e > start limit 256 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: e -% 1)
-            if !SVGScanner.isSep(b) { break }
+            if !SVGScanner.isSep(b) {
+                break
+            }
             e = e -% 1
         }
         e
@@ -103,17 +124,29 @@ pub struct SVGAttrParser: Sendable {
         var pos: u64 = start
         SVGScanner.skipSep(ptr, inout pos, end: end)
         let stop: u64 = SVGAttrParser.trimEnd(ptr, start: pos, end: end)
-        if pos >= stop { return fallback }
+        if pos >= stop {
+            return fallback
+        }
         if UnsafeRawBuffer.load<u8>(ptr, at: pos) == 35 {
             return SVGAttrParser.parseHexColor(ptr, pos: pos +% 1, hexLen: stop -% pos -% 1, fallback: fallback)
         }
         if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "none")
             || SVGAttrParser.eqLower(ptr, start: pos, end: stop, "transparent") { return 0 }
-        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "black") { return 0x0000_00FF }
-        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "white") { return 0xFFFF_FFFF }
-        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "red") { return 0xFF00_00FF }
-        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "green") { return 0x0080_00FF }
-        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "blue") { return 0x0000_FFFF }
+        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "black") {
+            return 0x0000_00FF
+        }
+        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "white") {
+            return 0xFFFF_FFFF
+        }
+        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "red") {
+            return 0xFF00_00FF
+        }
+        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "green") {
+            return 0x0080_00FF
+        }
+        if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "blue") {
+            return 0x0000_FFFF
+        }
         if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "gray")
             || SVGAttrParser.eqLower(ptr, start: pos, end: stop, "grey") { return 0x8080_80FF }
         fallback
@@ -122,12 +155,24 @@ pub struct SVGAttrParser: Sendable {
     private static fun transformKind(_ ptr: u64, start: u64, end: u64) -> u32
     spec { effects unsafe } {
         let stop: u64 = SVGAttrParser.trimEnd(ptr, start: start, end: end)
-        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "translate") { return 1 }
-        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "scale") { return 2 }
-        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "rotate") { return 3 }
-        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "matrix") { return 4 }
-        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "skewx") { return 5 }
-        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "skewy") { return 6 }
+        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "translate") {
+            return 1
+        }
+        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "scale") {
+            return 2
+        }
+        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "rotate") {
+            return 3
+        }
+        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "matrix") {
+            return 4
+        }
+        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "skewx") {
+            return 5
+        }
+        if SVGAttrParser.eqLower(ptr, start: start, end: stop, "skewy") {
+            return 6
+        }
         0
     }
 
@@ -145,10 +190,18 @@ pub struct SVGAttrParser: Sendable {
     private static fun buildTransform(
         kind: u32, v0: f32, v1: f32, v2: f32, v3: f32, v4: f32, v5: f32, mask: u32
     ) -> SVGMatrix {
-        if kind == 1 { return SVGMatrix(a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: v0, f: (mask & 2) != 0 ? v1 : 0.0) }
-        if kind == 2 { return SVGMatrix(a: v0, b: 0.0, c: 0.0, d: (mask & 2) != 0 ? v1 : v0, e: 0.0, f: 0.0) }
-        if kind == 4 && (mask & 32) != 0 { return SVGMatrix(a: v0, b: v1, c: v2, d: v3, e: v4, f: v5) }
-        if kind == 5 || kind == 6 { return SVGAttrParser.buildSkew(isX: kind == 5, deg: v0) }
+        if kind == 1 {
+            return SVGMatrix(a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: v0, f: (mask & 2) != 0 ? v1 : 0.0)
+        }
+        if kind == 2 {
+            return SVGMatrix(a: v0, b: 0.0, c: 0.0, d: (mask & 2) != 0 ? v1 : v0, e: 0.0, f: 0.0)
+        }
+        if kind == 4 && (mask & 32) != 0 {
+            return SVGMatrix(a: v0, b: v1, c: v2, d: v3, e: v4, f: v5)
+        }
+        if kind == 5 || kind == 6 {
+            return SVGAttrParser.buildSkew(isX: kind == 5, deg: v0)
+        }
         if kind == 3 {
             let rad: f32 = v0 * 0.017453292
             let cs: f32 = FloatMath.cos(rad)
@@ -165,7 +218,9 @@ pub struct SVGAttrParser: Sendable {
     private static fun parseOneTransform(_ ptr: u64, pos: inout u64, end: u64) -> SVGMatrix
     spec { effects unsafe } {
         SVGScanner.skipSep(ptr, inout pos, end: end)
-        if pos >= end { return SVGMatrix.identity() }
+        if pos >= end {
+            return SVGMatrix.identity()
+        }
         let nameStart: u64 = pos
         var nameEnd: u64 = pos
         for pos < end limit 32 {
@@ -182,17 +237,25 @@ pub struct SVGAttrParser: Sendable {
         let v0: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
         var mask: u32 = ok ? 1 : 0
         let v1: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
-        if ok { mask = mask | 2 }
+        if ok {
+            mask = mask | 2
+        }
         let v2: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
-        if ok { mask = mask | 4 }
+        if ok {
+            mask = mask | 4
+        }
         let v3: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
         let v4: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
         let v5: f32 = SVGScanner.parseFloat(ptr, inout pos, end: end, inout ok)
-        if ok { mask = mask | 32 }
+        if ok {
+            mask = mask | 32
+        }
         for pos < end limit 32 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
             pos = pos +% 1
-            if b == 41 { break }
+            if b == 41 {
+                break
+            }
         }
         SVGAttrParser.buildTransform(kind: kind, v0: v0, v1: v1, v2: v2, v3: v3, v4: v4, v5: v5, mask: mask)
     }
@@ -204,10 +267,14 @@ pub struct SVGAttrParser: Sendable {
         var pos: u64 = start
         for _ in 0..16 {
             SVGScanner.skipSep(ptr, inout pos, end: end)
-            if pos >= end { break }
+            if pos >= end {
+                break
+            }
             let prev: u64 = pos
             acc = acc.concat(SVGAttrParser.parseOneTransform(ptr, inout pos, end: end))
-            if pos <= prev { break }
+            if pos <= prev {
+                break
+            }
         }
         acc
     }
@@ -224,7 +291,9 @@ pub struct SVGScanner: Sendable {
     pub static fun skipSep(_ ptr: u64, pos: inout u64, end: u64)
     spec { effects unsafe } {
         for pos < end limit 8192 {
-            if !SVGScanner.isSep(UnsafeRawBuffer.load<u8>(ptr, at: pos)) { break }
+            if !SVGScanner.isSep(UnsafeRawBuffer.load<u8>(ptr, at: pos)) {
+                break
+            }
             pos = pos +% 1
         }
     }
@@ -232,16 +301,22 @@ pub struct SVGScanner: Sendable {
     private static fun drainDigits(_ ptr: u64, pos: inout u64, end: u64)
     spec { effects unsafe } {
         for pos < end limit 1024 {
-            if !SVGScanner.isDigit(UnsafeRawBuffer.load<u8>(ptr, at: pos)) { break }
+            if !SVGScanner.isDigit(UnsafeRawBuffer.load<u8>(ptr, at: pos)) {
+                break
+            }
             pos = pos +% 1
         }
     }
 
     private static fun readExponent(_ ptr: u64, pos: inout u64, end: u64) -> i32
     spec { effects unsafe } {
-        if pos >= end { return 0 }
+        if pos >= end {
+            return 0
+        }
         let eb: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-        if eb != 101 && eb != 69 { return 0 }
+        if eb != 101 && eb != 69 {
+            return 0
+        }
         pos = pos +% 1
         var sign: i32 = 1
         if pos < end {
@@ -256,7 +331,9 @@ pub struct SVGScanner: Sendable {
         var expVal: i32 = 0
         for pos < end limit 8 {
             let db: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if !SVGScanner.isDigit(db) { break }
+            if !SVGScanner.isDigit(db) {
+                break
+            }
             expVal = expVal *% 10 +% ((db - 48) as i32)
             pos = pos +% 1
         }
@@ -266,13 +343,17 @@ pub struct SVGScanner: Sendable {
 
     private static fun readFraction(_ ptr: u64, pos: inout u64, end: u64, ok: inout bool) -> f32
     spec { effects unsafe } {
-        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != 46 { return 0.0 }
+        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != 46 {
+            return 0.0
+        }
         pos = pos +% 1
         var frac: f32 = 0.0
         var scale: f32 = 0.1
         for pos < end limit 16 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if !SVGScanner.isDigit(b) { break }
+            if !SVGScanner.isDigit(b) {
+                break
+            }
             frac = frac + ((b - 48) as f32) * scale
             scale = scale * 0.1
             ok = true
@@ -287,7 +368,9 @@ pub struct SVGScanner: Sendable {
     spec { effects unsafe } {
         SVGScanner.skipSep(ptr, inout pos, end: end)
         ok = false
-        if pos >= end { return 0.0 }
+        if pos >= end {
+            return 0.0
+        }
         var sign: f32 = 1.0
         let first: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
         if first == 45 {
@@ -299,14 +382,18 @@ pub struct SVGScanner: Sendable {
         var val: f32 = 0.0
         for pos < end limit 32 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if !SVGScanner.isDigit(b) { break }
+            if !SVGScanner.isDigit(b) {
+                break
+            }
             val = val * 10.0 + ((b - 48) as f32)
             ok = true
             pos = pos +% 1
         }
         SVGScanner.drainDigits(ptr, inout pos, end: end)
         val = val + SVGScanner.readFraction(ptr, inout pos, end: end, inout ok)
-        if !ok { return 0.0 }
+        if !ok {
+            return 0.0
+        }
         let exp: i32 = SVGScanner.readExponent(ptr, inout pos, end: end)
         if exp != 0 {
             let sc: f32 = FloatMath.pow(10.0, (exp < 0 ? (0 -% exp) : exp) as f32)
@@ -320,7 +407,9 @@ pub struct SVGScanner: Sendable {
     spec { effects unsafe } {
         SVGScanner.skipSep(ptr, inout pos, end: end)
         ok = false
-        if pos >= end { return false }
+        if pos >= end {
+            return false
+        }
         let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
         if b == 48 || b == 49 {
             ok = true

@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Opaque, null-checked Objective-C object, class, and linear autorelease pool handles
 /// (`al.std.platform.objc.objc_object`) — primary type `ObjCObject`.
 ///
@@ -23,14 +24,20 @@ pub linear struct AutoreleaseScope {
 
     /// Pushes a new Objective-C autorelease pool frame (`effects unsafe`; no-op on Linux).
     pub static fun push() -> AutoreleaseScope spec { effects unsafe } {
-        if Target.os == .linux { return AutoreleaseScope(token: 0) }
+        if Target.os == .linux {
+            return AutoreleaseScope(token: 0)
+        }
         AutoreleaseScope(token: ObjC.autoreleasePush())
     }
 
     /// Pops and drains the autorelease pool frame (`effects unsafe`; no-op on Linux).
     pub consuming fun pop() spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.token != 0 { ObjC.autoreleasePop(self.token) }
+        if Target.os == .linux {
+            return
+        }
+        if self.token != 0 {
+            ObjC.autoreleasePop(self.token)
+        }
     }
 
     /// Canonical `Releasable` alias so `Checker+AutoRelease` automatically pops pools in strict LIFO order.
@@ -47,7 +54,9 @@ pub linear struct AutoreleaseScope {
             return
         }
         let pool: AutoreleaseScope = AutoreleaseScope.push()
-        defer { pool.pop() }
+        defer {
+            pool.pop()
+        }
         body()
     }
 }
@@ -60,7 +69,9 @@ pub struct ObjCObject {
     pub static fun null() -> ObjCObject { ObjCObject(raw: 0) }
 
     /// Wraps a raw Objective-C pointer at FFI boundaries (`effects unsafe`).
-    pub static fun fromRaw(_ address: u64) -> ObjCObject spec { effects unsafe } { ObjCObject(raw: address) }
+    pub static fun fromRaw(_ address: u64) -> ObjCObject spec { effects unsafe } {
+        ObjCObject(raw: address)
+    }
 
     /// Extracts the raw pointer only at verified FFI boundaries (`effects unsafe`).
     pub fun rawAddress() -> u64 spec { effects unsafe } { self.raw }
@@ -76,46 +87,60 @@ pub struct ObjCObject {
 
     /// Sends a 0-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send0(_ selector: Str) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg0(self.raw, selector))
     }
 
     /// Sends a 1-object-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1(_ selector: Str, _ arg0: ObjCObject) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0.raw))
     }
 
     /// Sends a 2-object-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send2(_ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> ObjCObject
     spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg2(self.raw, selector, arg0.raw, arg1.raw))
     }
 
     /// Sends a 1-integer-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1UInt(_ selector: Str, _ arg0: u64) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0))
     }
 
     /// Sends a 2-integer-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send2UInt(_ selector: Str, _ arg0: u64, _ arg1: u64) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg2(self.raw, selector, arg0, arg1))
     }
 
     /// Sends a 3-integer-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send3UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64) -> ObjCObject
     spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg3(self.raw, selector, arg0, arg1, arg2))
     }
 
     /// Sends a 4-integer-argument message returning an `ObjCObject` (`effects unsafe`).
     pub fun send4UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64, _ arg3: u64) -> ObjCObject
     spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg4(self.raw, selector, arg0, arg1, arg2, arg3))
     }
 
@@ -123,113 +148,169 @@ pub struct ObjCObject {
     pub fun sendRect3(
         _ selector: Str, _ x: f64, _ y: f64, _ w: f64, _ h: f64, _ a: u64, _ b: u64, _ c: u64
     ) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msgRect3(self.raw, selector, x, y, w, h, a, b, c))
     }
 
     /// Sends a 0-argument message returning `bool` (`effects unsafe`).
     pub fun callBool(_ selector: Str) -> bool spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return false }
+        if Target.os == .linux || self.raw == 0 {
+            return false
+        }
         (ObjC.msg0(self.raw, selector) & 255) != 0
     }
 
     /// Sends a 2-object-argument message returning `bool` (`effects unsafe`).
     pub fun callBool2(_ selector: Str, _ arg0: ObjCObject, _ arg1: ObjCObject) -> bool
     spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return false }
+        if Target.os == .linux || self.raw == 0 {
+            return false
+        }
         (ObjC.msg2(self.raw, selector, arg0.raw, arg1.raw) & 255) != 0
     }
 
     /// Sends a 0-argument message returning an unsigned 64-bit integer (`effects unsafe`).
     pub fun callUInt64(_ selector: Str) -> u64 spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return 0 }
+        if Target.os == .linux || self.raw == 0 {
+            return 0
+        }
         ObjC.msg0(self.raw, selector)
     }
 
     /// Sends a 0-argument message returning a `f64` (`effects unsafe`).
     pub fun callDouble(_ selector: Str) -> f64 spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return 0.0 }
+        if Target.os == .linux || self.raw == 0 {
+            return 0.0
+        }
         ObjC.msgFloat0(self.raw, selector)
     }
 
     /// Sends a 0-argument message returning a 2-double `CGPoint`/`CGSize` into `scratch` (`effects unsafe`).
     pub fun callPoint(_ selector: Str, scratch: u64) spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 || scratch == 0 { return }
+        if Target.os == .linux || self.raw == 0 || scratch == 0 {
+            return
+        }
         ObjC.msgPoint0(self.raw, selector, scratch)
     }
 
     /// Sends a 0-argument message returning a 4-double `CGRect` into `scratch` (`effects unsafe`).
     pub fun callRect(_ selector: Str, scratch: u64) spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 || scratch == 0 { return }
+        if Target.os == .linux || self.raw == 0 || scratch == 0 {
+            return
+        }
         ObjC.msgRect0(self.raw, selector, scratch)
     }
 
     /// Sends a 0-argument `void` message (`effects unsafe`).
     pub fun callVoid(_ selector: Str) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void0(self.raw, selector) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void0(self.raw, selector)
+        }
     }
 
     /// Sends a 1-integer-argument `void` message (`effects unsafe`).
     pub fun callVoidUInt(_ selector: Str, _ arg0: u64) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void1(self.raw, selector, arg0) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void1(self.raw, selector, arg0)
+        }
     }
 
     /// Sends a 1-object-argument `void` message (`effects unsafe`).
     pub fun callVoidObject(_ selector: Str, _ arg0: ObjCObject) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void1(self.raw, selector, arg0.raw) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void1(self.raw, selector, arg0.raw)
+        }
     }
 
     /// Sends a 2-integer-argument `void` message (`effects unsafe`).
     pub fun callVoid2UInt(_ selector: Str, _ arg0: u64, _ arg1: u64) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void2(self.raw, selector, arg0, arg1) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void2(self.raw, selector, arg0, arg1)
+        }
     }
 
     /// Sends a 3-argument `void` message (`effects unsafe`).
     pub fun callVoid3(_ selector: Str, _ arg0: ObjCObject, _ arg1: u64, _ arg2: ObjCObject)
     spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void3(self.raw, selector, arg0.raw, arg1, arg2.raw) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void3(self.raw, selector, arg0.raw, arg1, arg2.raw)
+        }
     }
 
     /// Sends a 3-integer `void` message (`effects unsafe`, e.g., Metal `setVertexBuffer:offset:atIndex:`).
     pub fun callVoid3UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void3(self.raw, selector, arg0, arg1, arg2) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void3(self.raw, selector, arg0, arg1, arg2)
+        }
     }
 
     /// Sends a 1-double `void` message (`effects unsafe`, e.g., `setContentsScale:`).
     pub fun callVoidFloat1(_ selector: Str, _ a: f64) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.voidFloat1(self.raw, selector, a) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.voidFloat1(self.raw, selector, a)
+        }
     }
 
     /// Sends a 2-double `void` message (`effects unsafe`, e.g., `setDrawableSize:`).
     pub fun callVoidFloat2(_ selector: Str, _ a: f64, _ b: f64) spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.voidFloat2(self.raw, selector, a, b) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.voidFloat2(self.raw, selector, a, b)
+        }
     }
 
     /// Sends a 4-double `void` message (`effects unsafe`).
     pub fun callVoidRect(_ selector: Str, _ a: f64, _ b: f64, _ c: f64, _ d: f64)
     spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.voidFloat4(self.raw, selector, a, b, c, d) }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.voidFloat4(self.raw, selector, a, b, c, d)
+        }
     }
 
     /// Retains an Objective-C object (`-retain`, `effects unsafe`).
     pub fun retainObject() -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg0(self.raw, "retain"))
     }
 
     /// Releases a retained Objective-C object (`-release`, `effects unsafe`).
     pub fun releaseObject() spec { effects unsafe } {
-        if Target.os == .linux { return }
-        if self.raw != 0 { ObjC.void0(self.raw, "release") }
+        if Target.os == .linux {
+            return
+        }
+        if self.raw != 0 {
+            ObjC.void0(self.raw, "release")
+        }
     }
 }
 
@@ -241,7 +322,9 @@ pub struct ObjCClass {
     pub static fun missing() -> ObjCClass { ObjCClass(raw: 0) }
 
     /// Wraps a verified raw class pointer (`effects unsafe`).
-    pub static fun fromRaw(_ address: u64) -> ObjCClass spec { effects unsafe } { ObjCClass(raw: address) }
+    pub static fun fromRaw(_ address: u64) -> ObjCClass spec { effects unsafe } {
+        ObjCClass(raw: address)
+    }
 
     /// Extracts the raw class pointer (`effects unsafe`).
     pub fun rawAddress() -> u64 spec { effects unsafe } { self.raw }
@@ -251,40 +334,54 @@ pub struct ObjCClass {
 
     /// Allocates and default-initializes an instance (`[[cls alloc] init]`, `effects unsafe`).
     pub fun allocInit() -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         let allocated: u64 = ObjC.msg0(self.raw, "alloc")
-        if allocated == 0 { return ObjCObject.null() }
+        if allocated == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg0(allocated, "init"))
     }
 
     /// Sends a 0-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send0(_ selector: Str) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg0(self.raw, selector))
     }
 
     /// Sends a 1-integer-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1UInt(_ selector: Str, _ arg0: u64) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0))
     }
 
     /// Sends a 1-object-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send1Object(_ selector: Str, _ arg0: ObjCObject) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg1(self.raw, selector, arg0.raw))
     }
 
     /// Sends a 4-integer-argument class message returning an `ObjCObject` (`effects unsafe`).
     pub fun send4UInt(_ selector: Str, _ arg0: u64, _ arg1: u64, _ arg2: u64, _ arg3: u64) -> ObjCObject
     spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msg4(self.raw, selector, arg0, arg1, arg2, arg3))
     }
 
     /// Sends a 1-double-argument class message returning an `ObjCObject` (`effects unsafe`, e.g., `NSDate`).
     pub fun sendWithFloat1(_ selector: Str, _ value: f64) -> ObjCObject spec { effects unsafe } {
-        if Target.os == .linux || self.raw == 0 { return ObjCObject.null() }
+        if Target.os == .linux || self.raw == 0 {
+            return ObjCObject.null()
+        }
         ObjCObject(raw: ObjC.msgWithFloat1(self.raw, selector, value))
     }
 }

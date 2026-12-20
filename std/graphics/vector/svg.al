@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Hardened SVG 1.1 importer (`al.std.graphics.vector.svg`) built directly on the shared `Simd16<u8>` flat-tape
 /// `al.std.markup.{parser,document,tape}` XML/HTML/SVG engine (ported from `AemiXML` + `AemiHTML`)!
 ///
@@ -38,7 +39,9 @@ struct SVGStateStack {
 
     fun storeAt(depth: usize, _ st: SVGGroupState)
     spec { effects unsafe } {
-        if self.buf == 0 || depth >= 128 { return }
+        if self.buf == 0 || depth >= 128 {
+            return
+        }
         let b: u64 = (depth as u64) *% 16
         UnsafeRawBuffer.store<f32>(self.buf, at: b, st.transform.a)
         UnsafeRawBuffer.store<f32>(self.buf, at: b +% 1, st.transform.b)
@@ -87,7 +90,9 @@ pub struct SVGImporter: Sendable {
     private static fun attrFloat(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: f32) -> f32
     spec { effects unsafe } {
         let val: u64 = doc.findAttributeValue(tokenIdx: tok, name)
-        if val == 0 { return fallback }
+        if val == 0 {
+            return fallback
+        }
         let ptr: u64 = doc.rangeBuffer(val)
         var p: u64 = TapeSlot.low(val) as u64
         let end: u64 = p +% (TapeSlot.rangeLength(val) as u64)
@@ -99,7 +104,9 @@ pub struct SVGImporter: Sendable {
     private static fun attrColor(_ doc: MarkupDocument, tok: u32, _ name: Str, fallback: u32) -> u32
     spec { effects unsafe } {
         let val: u64 = doc.findAttributeValue(tokenIdx: tok, name)
-        if val == 0 { return fallback }
+        if val == 0 {
+            return fallback
+        }
         let ptr: u64 = doc.rangeBuffer(val)
         let s: u64 = TapeSlot.low(val) as u64
         SVGAttrParser.parseColor(ptr, start: s, end: s +% (TapeSlot.rangeLength(val) as u64), fallback: fallback)
@@ -230,7 +237,9 @@ pub struct SVGImporter: Sendable {
 
     private static fun pushLayerForShape(firstC: u32, st: SVGGroupState, into out: VectorOutline) {
         let added: u32 = out.contourCount() -% firstC
-        if added == 0 { return }
+        if added == 0 {
+            return
+        }
         let strokeOnly: bool = st.fillColor == 0 && st.strokeColor != 0
         let role: u8 = strokeOnly
         ? VectorRenderRole.drawOnCenterline
@@ -249,13 +258,17 @@ pub struct SVGImporter: Sendable {
     pub static fun importDocument(_ doc: MarkupDocument, into dest: VectorOutline) -> bool {
         dest.clear()
         let stackBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 128 * 16 * 4) }
-        if stackBuf == 0 { return false }
-        defer { unsafe { UnsafeRawBuffer.free(stackBuf) } }
+        if stackBuf == 0 {
+            return false
+        }
+        defer {
+            unsafe { UnsafeRawBuffer.free(stackBuf) }
+        }
         let stack: SVGStateStack = SVGStateStack(buf: stackBuf)
         unsafe { stack.storeAt(0, SVGGroupState(
-                transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
-                strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero, motionGroup: 0
-        )) }
+                    transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
+                    strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero, motionGroup: 0
+            )) }
         var trueDepth: usize = 0
         let totalSlots: u32 = doc.slotCount()
         var tok: u32 = 0
@@ -269,7 +282,9 @@ pub struct SVGImporter: Sendable {
                 } else if doc.rangeEquals(nameSlot, "g") {
                     let nextSt: SVGGroupState = unsafe { SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx)) }
                     trueDepth = trueDepth +% 1
-                    if trueDepth < 128 { unsafe { stack.storeAt(trueDepth, nextSt) } }
+                    if trueDepth < 128 {
+                        unsafe { stack.storeAt(trueDepth, nextSt) }
+                    }
                 } else {
                     let local: SVGGroupState = unsafe { SVGImporter.inheritState(doc, tok: tok, parent: stack.loadAt(curIdx)) }
                     let firstC: u32 = dest.contourCount()
@@ -277,10 +292,14 @@ pub struct SVGImporter: Sendable {
                     SVGImporter.pushLayerForShape(firstC: firstC, st: local, into: dest)
                 }
             } else if tag == MarkupTag.endElement() {
-                if doc.rangeEquals(doc.elementNameSlot(tok), "g") && trueDepth > 0 { trueDepth = trueDepth - 1 }
+                if doc.rangeEquals(doc.elementNameSlot(tok), "g") && trueDepth > 0 {
+                    trueDepth = trueDepth - 1
+                }
             }
             let nextTok: u32 = doc.nextToken(tok)
-            if nextTok <= tok { break }
+            if nextTok <= tok {
+                break
+            }
             tok = nextTok
         }
         dest.layerCount() > 0
@@ -322,7 +341,9 @@ suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.mark
             let s: Str = partIdx == 0 ? s1 : (partIdx == 1 ? s2 : (partIdx == 2 ? s3 : s4))
             for i in 0..200 {
                 let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-                if b == 0 { break }
+                if b == 0 {
+                    break
+                }
                 unsafe { UnsafeRawBuffer.store<u8>(buf, at: len, b) }
                 len = len +% 1
             }

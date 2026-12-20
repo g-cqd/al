@@ -50,7 +50,9 @@ pub linear struct UDPSocket: Releasable {
     let localPort: u16
 
     /// Returns the underlying OS socket file descriptor.
-    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } { self.fileDescriptor }
+    pub fun rawFileDescriptor() -> i32 spec { ensures result == self.fileDescriptor } {
+        self.fileDescriptor
+    }
 
     /// Returns the local UDP port bound to this socket.
     pub fun port() -> u16 spec { ensures result == self.localPort } { self.localPort }
@@ -59,7 +61,9 @@ pub linear struct UDPSocket: Releasable {
     pub static fun bindLoopback(port: u16, reusePort: bool) throws(UDPError) -> UDPSocket
     spec { effects no_alloc, no_recursion } {
         let descriptor: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockDatagram, protocolNumber: POSIXNet.ipProtoUDP)
-        if descriptor < 0 { throw .socketFailed }
+        if descriptor < 0 {
+            throw .socketFailed
+        }
         let _reuseAddress: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket, option: POSIXNet.soReuseAddress, value: 1)
         if reusePort {
             let _reusePort: i32 = POSIXNet.setOptionU32(descriptor, level: POSIXNet.solSocket, option: POSIXNet.soReusePort, value: 1)
@@ -77,11 +81,15 @@ pub linear struct UDPSocket: Releasable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count { throw .sendFailed }
+        if length > buffer.count {
+            throw .sendFailed
+        }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(inout destination, port: peerPort)
         let sentCount: i64 = sendto(self.fileDescriptor, buffer, length, 0, destination, 16)
-        if sentCount < 0 { throw .sendFailed }
+        if sentCount < 0 {
+            throw .sendFailed
+        }
         sentCount
     }
 
@@ -91,7 +99,9 @@ pub linear struct UDPSocket: Releasable {
         effects no_alloc, no_recursion
         requires length <= buffer.count
     } {
-        if length > buffer.count { return -1 }
+        if length > buffer.count {
+            return -1
+        }
         var destination = Span<u8>(capacity: 16)
         POSIXNet.encodeLoopback(inout destination, port: peerPort)
         sendto(self.fileDescriptor, buffer, length, POSIXNet.messageDontWait, destination, 16)
@@ -103,10 +113,14 @@ pub linear struct UDPSocket: Releasable {
         effects no_alloc, no_recursion
         requires length <= buffer.count && peerAddress.count >= 16
     } {
-        if length > buffer.count || peerAddress.count < 16 { throw .receiveFailed }
+        if length > buffer.count || peerAddress.count < 16 {
+            throw .receiveFailed
+        }
         var peerLength: Span<u32> = [16]
         let receivedCount: i64 = recvfrom(self.fileDescriptor, inout buffer, length, 0, inout peerAddress, inout peerLength)
-        if receivedCount < 0 { throw .receiveFailed }
+        if receivedCount < 0 {
+            throw .receiveFailed
+        }
         receivedCount
     }
 

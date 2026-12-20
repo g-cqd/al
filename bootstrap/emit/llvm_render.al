@@ -7,22 +7,26 @@
 mod bootstrap.emit.llvm_render
 
 use bootstrap.abi.wire
-use bootstrap.parser.cursor
 use bootstrap.emit.c11_buf
 use bootstrap.emit.llvm_ir_ty
 use bootstrap.emit.llvm_obj
 use bootstrap.emit.llvm_rt_hdr
+use bootstrap.parser.cursor
 
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRender {
     private static fun putS(_ s: Str, out: inout Span<u8>, cur: inout Span<u32>) {
-        if cur.count == 0 { return }
+        if cur.count == 0 {
+            return
+        }
         var pos: usize = cur[0] as usize
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             if pos < cap {
                 out[pos] = b
                 pos = pos +% 1
@@ -47,7 +51,9 @@ pub struct LlvmRender {
             }
             x = x / 10
         }
-        for i in 0..n { C11Buf.putB(inout out, inout cur, buf[n -% 1 -% i]) }
+        for i in 0..n {
+            C11Buf.putB(inout out, inout cur, buf[n -% 1 -% i])
+        }
     }
 
     private static fun putRegister(out: inout Span<u8>, cur: inout Span<u32>, _ r: u32) {
@@ -76,21 +82,21 @@ pub struct LlvmRender {
     /// Serializes a nominal `LlvmTy` to its exact LLVM IR type spelling via SWAR `put_w`.
     pub static fun putType(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
         switch ty.id {
-            case 0 { C11Buf.putW(inout out, inout cur, 0x64696F76, len: 4) }             // void
-            case 1 { C11Buf.putW(inout out, inout cur, 0x3169, len: 2) }                 // i1
-            case 2 { C11Buf.putW(inout out, inout cur, 0x3869, len: 2) }                 // i8
-            case 3 { C11Buf.putW(inout out, inout cur, 0x363169, len: 3) }               // i16
-            case 4, 14 { C11Buf.putW(inout out, inout cur, 0x323369, len: 3) }           // i32
-            case 5, 15 { C11Buf.putW(inout out, inout cur, 0x343669, len: 3) }           // i64
-            case 6 { C11Buf.putW(inout out, inout cur, 0x727470, len: 3) }               // ptr
+            case 0 { C11Buf.putW(inout out, inout cur, 0x64696F76, len: 4) } // void
+            case 1 { C11Buf.putW(inout out, inout cur, 0x3169, len: 2) } // i1
+            case 2 { C11Buf.putW(inout out, inout cur, 0x3869, len: 2) } // i8
+            case 3 { C11Buf.putW(inout out, inout cur, 0x363169, len: 3) } // i16
+            case 4, 14 { C11Buf.putW(inout out, inout cur, 0x323369, len: 3) } // i32
+            case 5, 15 { C11Buf.putW(inout out, inout cur, 0x343669, len: 3) } // i64
+            case 6 { C11Buf.putW(inout out, inout cur, 0x727470, len: 3) } // ptr
             case 7, 8, 9, 23, 24 { C11Buf.putW(inout out, inout cur, 0x6E6170735F6C6125, len: 8) } // %al_span
-            case 10 { C11Buf.putW(inout out, inout cur, 0x79546D766C4C25, len: 7) }      // %LlvmTy
-            case 11 { C11Buf.putW(inout out, inout cur, 0x704F6D766C4C25, len: 7) }      // %LlvmOp
-            case 12 { C11Buf.putW(inout out, inout cur, 0x6C61566D766C4C25, len: 8) }    // %LlvmVal
-            case 13 { C11Buf.putW(inout out, inout cur, 0x6A626F5F6C6125, len: 7) }      // %al_obj
-            case 16, 17 { C11Buf.putW(inout out, inout cur, 0x38323169, len: 4) }        // i128
-            case 18 { C11Buf.putW(inout out, inout cur, 0x74616F6C66, len: 5) }          // float
-            case 19 { C11Buf.putW(inout out, inout cur, 0x656C62756F64, len: 6) }        // double
+            case 10 { C11Buf.putW(inout out, inout cur, 0x79546D766C4C25, len: 7) } // %LlvmTy
+            case 11 { C11Buf.putW(inout out, inout cur, 0x704F6D766C4C25, len: 7) } // %LlvmOp
+            case 12 { C11Buf.putW(inout out, inout cur, 0x6C61566D766C4C25, len: 8) } // %LlvmVal
+            case 13 { C11Buf.putW(inout out, inout cur, 0x6A626F5F6C6125, len: 7) } // %al_obj
+            case 16, 17 { C11Buf.putW(inout out, inout cur, 0x38323169, len: 4) } // i128
+            case 18 { C11Buf.putW(inout out, inout cur, 0x74616F6C66, len: 5) } // float
+            case 19 { C11Buf.putW(inout out, inout cur, 0x656C62756F64, len: 6) } // double
             case 20 { LlvmRender.putS("<16 x i8>", inout out, inout cur) }
             case 21 { LlvmRender.putS("<4 x i32>", inout out, inout cur) }
             case 22 { LlvmRender.putS("<2 x i64>", inout out, inout cur) }
@@ -110,7 +116,9 @@ pub struct LlvmRender {
         var cnt: usize = 0
         var i: usize = 0
         for i < rawLength limit rawLength {
-            if off +% i < src.count && src[off +% i] == 92 && i +% 1 < rawLength { i = i +% 2 } else { i = i +% 1 }
+            if off +% i < src.count && src[off +% i] == 92 && i +% 1 < rawLength { i = i +% 2 } else {
+                i = i +% 1
+            }
             cnt = cnt +% 1
         }
         cnt
@@ -119,12 +127,12 @@ pub struct LlvmRender {
     private static fun emitEscapedByte(_ nb: u8, out: inout Span<u8>, cur: inout Span<u32>) {
         switch nb {
             case 110 { LlvmRender.putS("\\0A", inout out, inout cur) }
-            case 34  { LlvmRender.putS("\\22", inout out, inout cur) }
-            case 92  { LlvmRender.putS("\\5C", inout out, inout cur) }
+            case 34 { LlvmRender.putS("\\22", inout out, inout cur) }
+            case 92 { LlvmRender.putS("\\5C", inout out, inout cur) }
             case 114 { LlvmRender.putS("\\0D", inout out, inout cur) }
             case 116 { LlvmRender.putS("\\09", inout out, inout cur) }
-            case 48  { LlvmRender.putS("\\00", inout out, inout cur) }
-            default  { C11Buf.putB(inout out, inout cur, nb) }
+            case 48 { LlvmRender.putS("\\00", inout out, inout cur) }
+            default { C11Buf.putB(inout out, inout cur, nb) }
         }
     }
 
@@ -132,10 +140,14 @@ pub struct LlvmRender {
     pub static fun renderStringGlobals(_ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, instructionCount: usize, out: inout Span<u8>, cur: inout Span<u32>) {
         for k in 0..instructionCount {
             let base: usize = k *% 2
-            if base +% 1 >= ir.count { break }
+            if base +% 1 >= ir.count {
+                break
+            }
             let w0: u64 = ir[base]
             let opc: u32 = LlvmInstPack.instructionOpcode(w0).code
-            if opc != 35 && opc != 45 { continue }
+            if opc != 35 && opc != 45 {
+                continue
+            }
             let ti: u32 = LlvmInstPack.instructionLeft(w0)
             let sid: u32 = LlvmInstPack.instructionRight(w0)
             let bcnt: usize = LlvmRender.countStringBytes(src, tokens, ti)
@@ -149,12 +161,14 @@ pub struct LlvmRender {
             LlvmRender.putS(" x i8] c\"", inout out, inout cur)
             var j: usize = 0
             for j < rawLength limit rawLength {
-                if off +% j >= src.count { break }
+                if off +% j >= src.count {
+                    break
+                }
                 if src[off +% j] == 92 && j +% 1 < rawLength {
                     LlvmRender.emitEscapedByte(src[off +% j +% 1], inout out, inout cur)
                     j = j +% 2
                 } else { C11Buf.putB(inout out, inout cur, src[off +% j])
-                j = j +% 1 }
+                    j = j +% 1 }
             }
             LlvmRender.putS("\\00\"\n", inout out, inout cur)
         }
@@ -178,7 +192,9 @@ pub struct LlvmRender {
         LlvmRender.putS("  ", inout out, inout cur)
         LlvmRender.putRegister(inout out, inout cur, dst)
         LlvmRender.putS(" = ", inout out, inout cur)
-        if op.code >= 47 { LlvmRender.renderSignedOp(op.code, inout out, inout cur) }
+        if op.code >= 47 {
+            LlvmRender.renderSignedOp(op.code, inout out, inout cur)
+        }
         else {
             switch op.code {
                 case 5 { LlvmRender.putS("add ", inout out, inout cur) }
@@ -347,7 +363,9 @@ pub struct LlvmRender {
     }
 
     private static fun synthSimd2Name(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFA7 { return LlvmRender.synthSimd2ExtName(nameToken) }
+        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFA7 {
+            return LlvmRender.synthSimd2ExtName(nameToken)
+        }
         switch nameToken {
             case 0xFFFF_FFB0 { "Simd2__lane" }
             case 0xFFFF_FFB1 { "Simd2__add" }
@@ -414,18 +432,34 @@ pub struct LlvmRender {
     }
 
     private static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken == 0xFFFF_FF40 { return "__al_noop_fn" }
-        if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 { return LlvmRender.synthAtomicName(nameToken) }
-        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRender.synthModernSpellingName(nameToken) }
-        if nameToken == 0xFFFF_FF99 { return "UnsafeRawBuffer__u64ToPointer" }
+        if nameToken == 0xFFFF_FF40 {
+            return "__al_noop_fn"
+        }
+        if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {
+            return LlvmRender.synthAtomicName(nameToken)
+        }
+        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F {
+            return LlvmRender.synthModernSpellingName(nameToken)
+        }
+        if nameToken == 0xFFFF_FF99 {
+            return "UnsafeRawBuffer__u64ToPointer"
+        }
         nameToken == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""
     }
 
     private static fun synthBuiltinName(_ nameToken: u32) -> Str {
-        if nameToken <= 0xFFFF_FF9A { return LlvmRender.synthModernOrAtomicName(nameToken) }
-        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 { return LlvmRender.synthSimd2Name(nameToken) }
-        if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE { return LlvmRender.synthSimd16ExtName(nameToken) }
-        if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC { return LlvmRender.synthSimd4Name(nameToken) }
+        if nameToken <= 0xFFFF_FF9A {
+            return LlvmRender.synthModernOrAtomicName(nameToken)
+        }
+        if nameToken >= 0xFFFF_FFA0 && nameToken <= 0xFFFF_FFB9 {
+            return LlvmRender.synthSimd2Name(nameToken)
+        }
+        if nameToken >= 0xFFFF_FFC0 && nameToken <= 0xFFFF_FFCE {
+            return LlvmRender.synthSimd16ExtName(nameToken)
+        }
+        if nameToken >= 0xFFFF_FFD0 && nameToken <= 0xFFFF_FFDC {
+            return LlvmRender.synthSimd4Name(nameToken)
+        }
         switch nameToken {
             case 0xFFFF_FFE4 { "HeapBuf__mmap_u64" }
             case 0xFFFF_FFE3 { "HeapBuf__mmap" }
@@ -452,20 +486,32 @@ pub struct LlvmRender {
         } else if nameToken >= 0xFFFF_FF80 && nameToken <= 0xFFFF_FF8F {
             LlvmRender.putS("init_", inout out, inout cur)
             C11Buf.putU32(inout out, inout cur, nameToken -% 0xFFFF_FF80)
-        } else if nameToken == 0xFFFF_FFDD { LlvmRender.putS("init", inout out, inout cur) }
-        else if nameToken == 0xFFFF_FF97 { LlvmRender.putS("fromIntegerLiteral", inout out, inout cur) }
-        else if nameToken == 0xFFFF_FF98 { LlvmRender.putS("fromArrayLiteral", inout out, inout cur) }
+        } else if nameToken == 0xFFFF_FFDD {
+            LlvmRender.putS("init", inout out, inout cur)
+        }
+        else if nameToken == 0xFFFF_FF97 {
+            LlvmRender.putS("fromIntegerLiteral", inout out, inout cur)
+        }
+        else if nameToken == 0xFFFF_FF98 {
+            LlvmRender.putS("fromArrayLiteral", inout out, inout cur)
+        }
         else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
             C11Buf.putW(inout out, inout cur, 0x5F706F, len: 3)
             C11Buf.putB(inout out, inout cur, (48 +% (nameToken -% 0xFFFF_FF90)) as u8)
-        } else { C11Buf.putToken(src, tokens, nameToken, inout out, inout cur) }
+        } else {
+            C11Buf.putToken(src, tokens, nameToken, inout out, inout cur)
+        }
     }
 
     private static fun putHashedCalleeName(ownerToken: u32, nameToken: u32, out: inout Span<u8>, cur: inout Span<u32>) {
-        if cur.count < 16 { return }
+        if cur.count < 16 {
+            return
+        }
         let mAddr: u64 = (cur[12] as u64) | ((cur[13] as u64) << 32)
         let bAddr: u64 = (cur[14] as u64) | ((cur[15] as u64) << 32)
-        if mAddr == 0 || bAddr == 0 { return }
+        if mAddr == 0 || bAddr == 0 {
+            return
+        }
         let fnMap: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(mAddr), 8192) }
         let fnBuf: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(bAddr), 65_536) }
         let key: u64 = (((ownerToken & 0xFFFF) as u64) | ((nameToken as u64) << 16)) | 0x0001_0000_0000_0000
@@ -473,11 +519,17 @@ pub struct LlvmRender {
         for _ in 0..4096 {
             let slot: usize = probe *% 2
             let k: u64 = fnMap[slot]
-            if k == 0 { return }
+            if k == 0 {
+                return
+            }
             if k == key {
                 let off: usize = ((fnMap[slot +% 1] >> 16) & 0xFFFF_FFFF) as usize
                 let len: usize = (fnMap[slot +% 1] & 0xFFFF) as usize
-                for i in 0..len { if off +% i < fnBuf.count { C11Buf.putB(inout out, inout cur, fnBuf[off +% i]) } }
+                for i in 0..len {
+                    if off +% i < fnBuf.count {
+                        C11Buf.putB(inout out, inout cur, fnBuf[off +% i])
+                    }
+                }
                 return
             }
             probe = (probe +% 1) & 4095
@@ -488,7 +540,9 @@ pub struct LlvmRender {
         _ src: Span<u8>, _ tokens: Span<u64>, _ cpool: Span<u32>,
         returnType: LlvmTy, dst: u32, off: usize, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        if off +% 2 >= cpool.count { return }
+        if off +% 2 >= cpool.count {
+            return
+        }
         let ownerToken: u32 = cpool[off]
         let nameToken: u32 = cpool[off +% 1]
         let argc: usize = cpool[off +% 2] as usize
@@ -518,7 +572,9 @@ pub struct LlvmRender {
         }
         C11Buf.putB(inout out, inout cur, 40)
         for i in 0..argc {
-            if i > 0 { LlvmRender.putS(", ", inout out, inout cur) }
+            if i > 0 {
+                LlvmRender.putS(", ", inout out, inout cur)
+            }
             let slot: usize = off +% 3 +% (i *% 2)
             if slot +% 1 < cpool.count {
                 LlvmRender.putType(inout out, inout cur, LlvmTy.fromIdentifier(cpool[slot +% 1]))
@@ -590,12 +646,16 @@ pub struct LlvmRender {
     }
 
     private static fun putFloatTokenClean(_ src: Span<u8>, _ tokens: Span<u64>, ti: usize, out: inout Span<u8>, cur: inout Span<u32>) {
-        if ti >= tokens.count { return }
+        if ti >= tokens.count {
+            return
+        }
         let ftok: u64 = tokens[ti]
         let foff: usize = tokenOffset(ftok)
         let flen: usize = tokenLength(ftok)
         for fi in 0..flen {
-            if foff +% fi < src.count && src[foff +% fi] != 95 { C11Buf.putB(inout out, inout cur, src[foff +% fi]) }
+            if foff +% fi < src.count && src[foff +% fi] != 95 {
+                C11Buf.putB(inout out, inout cur, src[foff +% fi])
+            }
         }
     }
 
@@ -651,8 +711,12 @@ pub struct LlvmRender {
         }
     }
 
-    private static fun isMemOrCastOp(_ code: u32) -> bool { code <= 4 || code == 21 || code == 22 || code == 23 || code == 33 || code == 54 }
-    private static fun isBinOrCmpOp(_ code: u32) -> bool { (code >= 5 && code <= 20) || (code >= 47 && code <= 53) }
+    private static fun isMemOrCastOp(_ code: u32) -> bool {
+        code <= 4 || code == 21 || code == 22 || code == 23 || code == 33 || code == 54
+    }
+    private static fun isBinOrCmpOp(_ code: u32) -> bool {
+        (code >= 5 && code <= 20) || (code >= 47 && code <= 53)
+    }
 
     // style:disable:next lint function_body_length -- one statement per line (no ';' separators); straight-line crypto/IR kernel, split tracked
     private static fun renderFnRefOp(
@@ -784,7 +848,9 @@ pub struct LlvmRender {
     ) {
         for i in 0..instructionCount {
             let base: usize = i *% 2
-            if base +% 1 < ir.count { LlvmRender.renderOne(src, tokens, cpool, ir[base], ir[base +% 1], inout out, inout cur) }
+            if base +% 1 < ir.count {
+                LlvmRender.renderOne(src, tokens, cpool, ir[base], ir[base +% 1], inout out, inout cur)
+            }
         }
     }
 }

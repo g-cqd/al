@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Formally verified mid-line `;` statement splitter for the pure-`al` formatter (`proven`, zero alloc, zero recursion).
 proven mod al.bootstrap.lint.format_semi
 
@@ -30,10 +31,22 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires state.count >= 10
     } {
-        if c == 123 { state[0] = state[0] < 64 ? state[0] + 1 : 64 }
-        else if c == 125 { if state[0] > 0 { state[0] -= 1 } }
-        else if FormatSemi.isParenOpen(c) { state[1] = state[1] < 64 ? state[1] + 1 : 64 }
-        else if FormatSemi.isParenClose(c) { if state[1] > 0 { state[1] -= 1 } }
+        if c == 123 {
+            state[0] = state[0] < 64 ? state[0] + 1 : 64
+        }
+        else if c == 125 {
+            if state[0] > 0 {
+                state[0] -= 1
+            }
+        }
+        else if FormatSemi.isParenOpen(c) {
+            state[1] = state[1] < 64 ? state[1] + 1 : 64
+        }
+        else if FormatSemi.isParenClose(c) {
+            if state[1] > 0 {
+                state[1] -= 1
+            }
+        }
     }
 
     /// Updates `state[0]` (`braceDepth`) and `state[1]` (`parenDepth`) across `src[lo..hi)`, skipping non-code spans.
@@ -45,7 +58,9 @@ pub struct FormatSemi {
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i { i = nxt }
+            if nxt > i {
+                i = nxt
+            }
             else {
                 FormatSemi.applyDelimiterByte(src[i], inout state)
                 i += 1
@@ -58,18 +73,30 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var depth: usize = 0
         var i: usize = lo
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i { i = nxt }
+            if nxt > i {
+                i = nxt
+            }
             else {
                 let c: u8 = src[i]
-                if FormatSemi.isOpenDelim(c) { if depth < 64 { depth += 1 } }
-                else if FormatSemi.isCloseDelim(c) { if depth > 0 { depth -= 1 } }
-                else if c == 59 && depth == 0 { return i }
+                if FormatSemi.isOpenDelim(c) {
+                    if depth < 64 {
+                        depth += 1
+                    }
+                }
+                else if FormatSemi.isCloseDelim(c) {
+                    if depth > 0 {
+                        depth -= 1
+                    }
+                }
+                else if c == 59 && depth == 0 {
+                    return i
+                }
                 i += 1
             }
         }
@@ -80,21 +107,31 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && openIdx < hi && hi <= src.count && hasSemi.count >= 1
-        ensures  result > openIdx && result <= hi
+        ensures result > openIdx && result <= hi
     } {
         var bDepth: usize = 1
         var j: usize = openIdx + 1
         hasSemi[0] = 0
         for j < hi invariant j >= openIdx + 1 && j <= hi limit hi - j {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: j, to: hi)
-            if nxt > j { j = nxt }
+            if nxt > j {
+                j = nxt
+            }
             else {
                 let c: u8 = src[j]
-                if c == 123 { if bDepth < 64 { bDepth += 1 } }
+                if c == 123 {
+                    if bDepth < 64 {
+                        bDepth += 1
+                    }
+                }
                 else if c == 125 {
-                    if bDepth <= 1 { return j }
+                    if bDepth <= 1 {
+                        return j
+                    }
                     bDepth -= 1
-                } else if c == 59 { hasSemi[0] = 1 }
+                } else if c == 59 {
+                    hasSemi[0] = 1
+                }
                 j += 1
             }
         }
@@ -112,25 +149,35 @@ pub struct FormatSemi {
         var foundSemi: Span<usize> = [0]
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i { i = nxt }
+            if nxt > i {
+                i = nxt
+            }
             else {
                 let c: u8 = src[i]
                 if FormatSemi.isParenOpen(c) {
-                    if pDepth < 64 { pDepth += 1 }
+                    if pDepth < 64 {
+                        pDepth += 1
+                    }
                     i += 1
                 } else if FormatSemi.isParenClose(c) {
-                    if pDepth > 0 { pDepth -= 1 }
+                    if pDepth > 0 {
+                        pDepth -= 1
+                    }
                     i += 1
                 } else if c == 123 && pDepth == 0 {
                     let closeIdx: usize = FormatSemi.scanMatchingBraceWithSemi(src, openIdx: i, to: hi, inout foundSemi)
-                    if closeIdx >= hi { return false }
+                    if closeIdx >= hi {
+                        return false
+                    }
                     if foundSemi[0] != 0 {
                         outPair[0] = i
                         outPair[1] = closeIdx
                         return true
                     }
                     i = closeIdx + 1
-                } else { i += 1 }
+                } else {
+                    i += 1
+                }
             }
         }
         false
@@ -140,7 +187,7 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires lvl <= 32 && indentWidth >= 1 && indentWidth <= 8
-        ensures  result <= 256
+        ensures result <= 256
     } {
         let spaces: usize = switch indentWidth {
             case 1 { lvl }
@@ -158,12 +205,14 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8
-        ensures  result <= 256
+        ensures result <= 256
     } {
         let rawDepth: usize = (state[0] <= 32 ? state[0] : 32) + (state[1] <= 32 ? state[1] : 32)
         let closes: usize = (leadClose ? 1 : 0) +% (lo < hi ? FormatHelpers.countLeadingCloses(src, from: lo, to: hi) : 0)
         var lvl: usize = closes < rawDepth ? rawDepth - closes : 0
-        if !leadClose && lo < hi && state[1] == 0 && FormatHelpers.isContinuationStart(src, from: lo, to: hi) { lvl = lvl < 32 ? lvl + 1 : 32 }
+        if !leadClose && lo < hi && state[1] == 0 && FormatHelpers.isContinuationStart(src, from: lo, to: hi) {
+            lvl = lvl < 32 ? lvl + 1 : 32
+        }
         FormatSemi.scaleSpaces(lvl <= 32 ? lvl : 32, indentWidth: indentWidth)
     }
     private static fun updateSegState(_ src: Span<u8>, from lo: usize, to hi: usize, leadClose: bool, appendOpen: bool, state: inout Span<usize>)
@@ -171,9 +220,15 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && state.count >= 10
     } {
-        if leadClose && state[0] > 0 { state[0] -= 1 }
-        if lo < hi { FormatSemi.updateDepths(src, from: lo, to: hi, inout state) }
-        if appendOpen && state[0] < 64 { state[0] += 1 }
+        if leadClose && state[0] > 0 {
+            state[0] -= 1
+        }
+        if lo < hi {
+            FormatSemi.updateDepths(src, from: lo, to: hi, inout state)
+        }
+        if appendOpen && state[0] < 64 {
+            state[0] += 1
+        }
         state[5] = (appendOpen || (lo < hi && src[hi - 1] == 123)) ? 1 : 0
         state[6] = 1
     }
@@ -181,17 +236,21 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= tHi && tHi <= src.count && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         var pos: usize = startPos
         var didEmit: bool = emitted
         if appendOpen {
-            if didEmit { pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32)) }
+            if didEmit {
+                pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+            }
             pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 123))
             didEmit = true
         }
         if withCmt {
-            if didEmit { pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32)) }
+            if didEmit {
+                pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+            }
             pos = FormatSemi.clampPos(FormatHelpers.emitRange(src, from: cmtAt, to: tHi, inout out, at: pos))
         }
         FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 10))
@@ -201,20 +260,24 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && cmtAt <= tHi && tHi <= src.count
         requires state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         let leadClose: bool = (segFlags & 1) != 0
         let appendOpen: bool = (segFlags & 2) != 0
         let withCmt: bool = (segFlags & 4) != 0 && cmtAt < tHi
         let hasCode: bool = lo < hi
-        if !leadClose && !hasCode && !appendOpen && !withCmt { return startPos }
+        if !leadClose && !hasCode && !appendOpen && !withCmt {
+            return startPos
+        }
         let spaces: usize = FormatSemi.computeSegSpaces(src, from: lo, to: hi, leadClose: leadClose, state, indentWidth: indentWidth)
         var pos: usize = FormatSemi.clampPos(FormatHelpers.emitSpaces(inout out, at: startPos, count: spaces))
         var emitted: bool = false
         if leadClose {
             pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 125))
             emitted = true
-            if hasCode { pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32)) }
+            if hasCode {
+                pos = FormatSemi.clampPos(FormatHelpers.emitByte(inout out, at: pos, 32))
+            }
         }
         if hasCode {
             let segFlagsWithDepth: u32 = (cFlags & 0xFF) | (((state[1] <= 64 ? state[1] : 64) as u32) << 8)
@@ -229,7 +292,7 @@ pub struct FormatSemi {
     spec {
         effects no_alloc, no_recursion
         requires stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && sp < 32
-        ensures  result == sp + 1
+        ensures result == sp + 1
     } {
         stLo[sp] = lo
         stHi[sp] = hi
@@ -241,7 +304,7 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= semiAt && semiAt < hi && hi <= src.count
         requires stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && sp <= 30
-        ensures  result <= 32
+        ensures result <= 32
     } {
         let lLo: usize = FormatHelpers.trimStart(src, from: lo, to: semiAt)
         let lHi: usize = FormatHelpers.trimEnd(src, from: lLo, to: semiAt)
@@ -252,9 +315,15 @@ pub struct FormatSemi {
             nsp = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: rLo, hi: rHi, fl: fl & 6)
             return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lLo, hi: lHi, fl: fl & 1)
         }
-        if lLo < lHi { return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lLo, hi: lHi, fl: fl) }
-        if rLo < rHi { return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: rLo, hi: rHi, fl: fl) }
-        if (fl & 7) != 0 { return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lo, hi: lo, fl: fl) }
+        if lLo < lHi {
+            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lLo, hi: lHi, fl: fl)
+        }
+        if rLo < rHi {
+            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: rLo, hi: rHi, fl: fl)
+        }
+        if (fl & 7) != 0 {
+            return FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: lo, hi: lo, fl: fl)
+        }
         nsp
     }
     private static fun pushBraceExplosion(_ src: Span<u8>, from lo: usize, to hi: usize, fl: usize, openIdx: usize, closeIdx: usize, stLo: inout Span<usize>, stHi: inout Span<usize>, stFl: inout Span<usize>, sp: usize) -> usize
@@ -262,7 +331,7 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= openIdx && openIdx < closeIdx && closeIdx < hi && hi <= src.count
         requires stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && sp <= 29
-        ensures  result <= 32
+        ensures result <= 32
     } {
         let headLo: usize = FormatHelpers.trimStart(src, from: lo, to: openIdx)
         let headHi: usize = FormatHelpers.trimEnd(src, from: headLo, to: openIdx)
@@ -271,17 +340,23 @@ pub struct FormatSemi {
         let restLo: usize = FormatHelpers.trimStart(src, from: closeIdx + 1, to: hi)
         let restHi: usize = FormatHelpers.trimEnd(src, from: restLo, to: hi)
         var nsp: usize = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: sp, lo: restLo, hi: restHi, fl: 1 | (fl & 6))
-        if inLo < inHi { nsp = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: inLo, hi: inHi, fl: 0) }
+        if inLo < inHi {
+            nsp = FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: inLo, hi: inHi, fl: 0)
+        }
         FormatSemi.pushItem(inout stLo, inout stHi, inout stFl, at: nsp, lo: headLo, hi: headHi, fl: (fl & 1) | 2)
     }
     private static fun canExplodeBrace(_ src: Span<u8>, from lo: usize, to hi: usize, steps: usize, sp: usize, pair: inout Span<usize>) -> bool
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && pair.count >= 2
-        ensures  !result || (steps < 248 && sp <= 29 && pair[0] >= lo && pair[0] < pair[1] && pair[1] < hi)
+        ensures !result || (steps < 248 && sp <= 29 && pair[0] >= lo && pair[0] < pair[1] && pair[1] < hi)
     } {
-        if steps >= 248 || sp > 29 { return false }
-        if !FormatSemi.findBalancedSemiBrace(src, from: lo, to: hi, inout pair) { return false }
+        if steps >= 248 || sp > 29 {
+            return false
+        }
+        if !FormatSemi.findBalancedSemiBrace(src, from: lo, to: hi, inout pair) {
+            return false
+        }
         pair[0] >= lo && pair[0] < pair[1] && pair[1] < hi
     }
     private static fun drainStack(_ src: Span<u8>, _ stLo: Span<usize>, _ stHi: Span<usize>, _ stFl: Span<usize>, count: usize, cmtAt: usize, tHi: usize, state: inout Span<usize>, indentWidth: usize, cFlags: u32, out: inout Span<u8>, at startPos: usize) -> usize
@@ -289,7 +364,7 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && stLo.count >= 32 && stHi.count >= 32 && stFl.count >= 32 && count <= 32
         requires cmtAt <= tHi && tHi <= src.count && state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         var sp: usize = count
         var pos: usize = startPos
@@ -312,7 +387,7 @@ pub struct FormatSemi {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && tLo <= rawCodeHi && rawCodeHi <= cmtAt && cmtAt <= tHi && tHi <= src.count
         requires state.count >= 10 && indentWidth >= 1 && indentWidth <= 8 && startPos <= 500_000_000
-        ensures  result <= 500_000_000
+        ensures result <= 500_000_000
     } {
         var stLo: Span<usize> = Span<u64>(stack: 32)
         var stHi: Span<usize> = Span<u64>(stack: 32)

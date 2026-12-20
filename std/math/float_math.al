@@ -11,7 +11,9 @@ pub struct FloatMath: Sendable {
     pub static fun isFinite(_ value: f32) -> bool { (value - value) == 0.0 }
 
     /// Sanitizes untrusted or platform floats, replacing `NaN`/`+-Inf` with `fallback`.
-    pub static fun sanitize(_ value: f32, fallback: f32) -> f32 { FloatMath.isFinite(value) ? value : fallback }
+    pub static fun sanitize(_ value: f32, fallback: f32) -> f32 {
+        FloatMath.isFinite(value) ? value : fallback
+    }
 
     /// Absolute value.
     pub static fun abs(_ value: f32) -> f32 { value < 0.0 ? 0.0 - value : value }
@@ -24,17 +26,25 @@ pub struct FloatMath: Sendable {
 
     /// Clamps `value` into `[lower, upper]` (returns `lower` when `value` is non-finite or `upper < lower`).
     pub static fun clamp(_ value: f32, lower: f32, upper: f32) -> f32 {
-        if !FloatMath.isFinite(value) || upper < lower { return lower }
+        if !FloatMath.isFinite(value) || upper < lower {
+            return lower
+        }
         value < lower ? lower : (value > upper ? upper : value)
     }
 
     /// Linear interpolation `start + (end - start) * fraction`.
-    pub static fun lerp(_ start: f32, _ end: f32, fraction: f32) -> f32 { start + (end - start) * fraction }
+    pub static fun lerp(_ start: f32, _ end: f32, fraction: f32) -> f32 {
+        start + (end - start) * fraction
+    }
 
     /// Largest integer value `<= value` (exact for `|value| < 2^23`; returns `0.0` for non-finite inputs).
     pub static fun floor(_ value: f32) -> f32 {
-        if !FloatMath.isFinite(value) { return 0.0 }
-        if value >= 8388608.0 || value <= -8388608.0 { return value }
+        if !FloatMath.isFinite(value) {
+            return 0.0
+        }
+        if value >= 8388608.0 || value <= -8388608.0 {
+            return value
+        }
         let truncated: f32 = (value as i32) as f32
         truncated > value ? truncated - 1.0 : truncated
     }
@@ -47,15 +57,23 @@ pub struct FloatMath: Sendable {
 
     /// Round half away from zero to `i32` (saturating at `+-2^30`; returns `0` for non-finite inputs).
     pub static fun roundToInt32(_ value: f32) -> i32 {
-        if !FloatMath.isFinite(value) { return 0 }
-        if value >= 1073741824.0 { return 1073741824 }
-        if value <= -1073741824.0 { return -1073741824 }
+        if !FloatMath.isFinite(value) {
+            return 0
+        }
+        if value >= 1073741824.0 {
+            return 1073741824
+        }
+        if value <= -1073741824.0 {
+            return -1073741824
+        }
         value < 0.0 ? ((value - 0.5) as i32) : ((value + 0.5) as i32)
     }
 
     /// IEEE-754 hardware square root (`fsqrt` on ARM64 / `sqrtss` on x86-64); returns `0.0` for `<= 0` or NaN/Inf.
     pub static fun sqrt(_ value: f32) -> f32 {
-        if !FloatMath.isFinite(value) || value <= 0.0 { return 0.0 }
+        if !FloatMath.isFinite(value) || value <= 0.0 {
+            return 0.0
+        }
         Math.sqrt32(value)
     }
 
@@ -76,9 +94,15 @@ pub struct FloatMath: Sendable {
 
     /// `e^value` via range reduction `value = k * ln2 + remainder` + degree-7 polynomial.
     pub static fun exp(_ value: f32) -> f32 {
-        if !FloatMath.isFinite(value) { return 0.0 }
-        if value > 88.0 { return 1000000000000000000000000000000000000.0 }
-        if value < -87.0 { return 0.0 }
+        if !FloatMath.isFinite(value) {
+            return 0.0
+        }
+        if value > 88.0 {
+            return 1000000000000000000000000000000000000.0
+        }
+        if value < -87.0 {
+            return 0.0
+        }
         let k: i32 = FloatMath.roundToInt32(value * 1.44269504)
         let kf: f32 = k as f32
         let rem: f32 = (value - kf * 0.693145751953125) - kf * 0.00000142860677
@@ -89,11 +113,17 @@ pub struct FloatMath: Sendable {
 
     /// `sin(radians)` via range reduction into `[-pi/2, pi/2]` and odd Taylor polynomial to `x^13`.
     pub static fun sin(_ radians: f32) -> f32 {
-        if !FloatMath.isFinite(radians) { return 0.0 }
+        if !FloatMath.isFinite(radians) {
+            return 0.0
+        }
         let k: f32 = FloatMath.floor(radians * 0.15915494 + 0.5)
         var angle: f32 = (radians - k * 6.28125) - k * 0.0019353072
-        if angle > 1.5707964 { angle = 3.14159265 - angle }
-        if angle < -1.5707964 { angle = -3.14159265 - angle }
+        if angle > 1.5707964 {
+            angle = 3.14159265 - angle
+        }
+        if angle < -1.5707964 {
+            angle = -3.14159265 - angle
+        }
         let sq: f32 = angle * angle
         let high: f32 = 0.0000027557319 + sq * (-0.000000025052108 + sq * 0.00000000016059044)
         angle * (1.0 + sq * (-0.16666667 + sq * (0.008333334 + sq * (-0.0001984127 + sq * high))))
@@ -109,10 +139,14 @@ pub struct FloatMath: Sendable {
 
     /// Deterministic four-quadrant `atan2(y, x)` in `[-pi, pi]` (zero `libm` drift, NaN-safe).
     pub static fun atan2(_ y: f32, _ x: f32) -> f32 {
-        if !FloatMath.isFinite(x) || !FloatMath.isFinite(y) { return 0.0 }
+        if !FloatMath.isFinite(x) || !FloatMath.isFinite(y) {
+            return 0.0
+        }
         let ax: f32 = FloatMath.abs(x)
         let ay: f32 = FloatMath.abs(y)
-        if ax < 0.0000001 && ay < 0.0000001 { return 0.0 }
+        if ax < 0.0000001 && ay < 0.0000001 {
+            return 0.0
+        }
         let base: f32 = ax >= ay
         ? FloatMath.atanUnit(ay / ax)
         : (1.5707964 - FloatMath.atanUnit(ax / ay))
@@ -122,7 +156,9 @@ pub struct FloatMath: Sendable {
 
     /// Deterministic natural logarithm `ln(x)` for `x > 0` (range-reduced to `[sqrt(0.5), sqrt(2)]`, zero `libm`).
     pub static fun ln(_ x: f32) -> f32 {
-        if !FloatMath.isFinite(x) || x <= 0.0 { return 0.0 }
+        if !FloatMath.isFinite(x) || x <= 0.0 {
+            return 0.0
+        }
         var m: f32 = x
         var k: i32 = 0
         for m >= 1.41421356 limit 128 {
@@ -141,11 +177,21 @@ pub struct FloatMath: Sendable {
 
     /// Deterministic `pow(base, exponent)` for `base >= 0` (exact for `0`, `1`, and `exponent == 1, 2, 4`).
     pub static fun pow(_ base: f32, _ exponent: f32) -> f32 {
-        if !FloatMath.isFinite(base) || !FloatMath.isFinite(exponent) { return 0.0 }
-        if exponent == 0.0 { return 1.0 }
-        if base <= 0.0 { return 0.0 }
-        if base == 1.0 || exponent == 1.0 { return base }
-        if exponent == 2.0 { return base * base }
+        if !FloatMath.isFinite(base) || !FloatMath.isFinite(exponent) {
+            return 0.0
+        }
+        if exponent == 0.0 {
+            return 1.0
+        }
+        if base <= 0.0 {
+            return 0.0
+        }
+        if base == 1.0 || exponent == 1.0 {
+            return base
+        }
+        if exponent == 2.0 {
+            return base * base
+        }
         if exponent == 4.0 {
             let b2: f32 = base * base
             return b2 * b2

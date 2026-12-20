@@ -25,7 +25,7 @@ pub struct SupervisorBudget {
     spec {
         effects no_alloc, no_recursion
         requires maximumRestarts >= 1 && periodNanoseconds >= 1
-        ensures  result.totalRestarts == 0 && result.windowCount == 0 && !result.draining
+        ensures result.totalRestarts == 0 && result.windowCount == 0 && !result.draining
     } {
         SupervisorBudget(
             maximumRestarts: maximumRestarts,
@@ -43,7 +43,9 @@ pub struct SupervisorBudget {
         effects no_alloc, no_recursion
         requires self.periodNanoseconds >= 1 && self.maximumRestarts >= 1
     } {
-        if self.draining { return false }
+        if self.draining {
+            return false
+        }
         if nowNanoseconds >= self.windowStartNanoseconds {
             let elapsed: u64 = nowNanoseconds -% self.windowStartNanoseconds
             if elapsed >= self.periodNanoseconds {
@@ -51,7 +53,9 @@ pub struct SupervisorBudget {
                 self.windowStartNanoseconds = nowNanoseconds -% (elapsed % self.periodNanoseconds)
             }
         }
-        if self.windowCount >= self.maximumRestarts { return false }
+        if self.windowCount >= self.maximumRestarts {
+            return false
+        }
         self.windowCount = self.windowCount +% 1
         self.totalRestarts = self.totalRestarts +% 1
         true
@@ -81,7 +85,7 @@ pub struct ReactorQuantum {
     spec {
         effects no_alloc, no_recursion
         requires maximumConnections >= 1 && maximumPipelinedPerTurn >= 1
-        ensures  result.activeConnections == 0
+        ensures result.activeConnections == 0
     } {
         ReactorQuantum(
             maximumConnections: maximumConnections,
@@ -95,9 +99,11 @@ pub struct ReactorQuantum {
     spec {
         effects no_alloc, no_recursion
         requires self.activeConnections <= self.maximumConnections
-        ensures  self.activeConnections <= self.maximumConnections
+        ensures self.activeConnections <= self.maximumConnections
     } {
-        if self.activeConnections >= self.maximumConnections { return false }
+        if self.activeConnections >= self.maximumConnections {
+            return false
+        }
         self.activeConnections = self.activeConnections +% 1
         true
     }
@@ -107,9 +113,11 @@ pub struct ReactorQuantum {
     spec {
         effects no_alloc, no_recursion
         requires self.activeConnections <= self.maximumConnections
-        ensures  self.activeConnections <= self.maximumConnections
+        ensures self.activeConnections <= self.maximumConnections
     } {
-        if self.activeConnections > 0 { self.activeConnections = self.activeConnections -% 1 }
+        if self.activeConnections > 0 {
+            self.activeConnections = self.activeConnections -% 1
+        }
     }
 }
 

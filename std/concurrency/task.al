@@ -14,7 +14,7 @@ pub global actor MainActor {
     pub async static isolated(MainActor) fun tick(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFF
-        ensures  result == frame + 1
+        ensures result == frame + 1
     } {
         frame + 1
     }
@@ -27,8 +27,8 @@ pub global actor MainActor {
 
 /// Structured task lifecycle states (0=pending, 1=running, 2=completed, 3=cancelled).
 pub enum TaskState: u8 {
-    case pending   = 0
-    case running   = 1
+    case pending = 0
+    case running = 1
     case completed = 2
     case cancelled = 3
 }
@@ -48,9 +48,9 @@ pub struct Task<T> {
     pub static fun start(_ state: u8) -> u8
     spec {
         requires state <= 3
-        ensures  result <= 3
-        ensures  state == 0 ==> result == 1
-        ensures  state >= 2 ==> result == state
+        ensures result <= 3
+        ensures state == 0 ==> result == 1
+        ensures state >= 2 ==> result == state
     } {
         state == 0 ? 1 : state
     }
@@ -59,9 +59,9 @@ pub struct Task<T> {
     pub static fun cancel(_ state: u8) -> u8
     spec {
         requires state <= 3
-        ensures  result <= 3
-        ensures  state == 2 ==> result == 2
-        ensures  (state == 0 || state == 1) ==> result == 3
+        ensures result <= 3
+        ensures state == 2 ==> result == 2
+        ensures (state == 0 || state == 1) ==> result == 3
     } {
         state == 2 ? 2 : 3
     }
@@ -71,7 +71,7 @@ pub struct Task<T> {
     pub async static fun computeAndCommit(_ frame: u32) -> u32
     spec {
         requires frame < 0xFFFFFFFE
-        ensures  result == frame + 1
+        ensures result == frame + 1
     } {
         async let nextFrame: u32 = MainActor.tick(frame)
         await nextFrame
@@ -87,8 +87,8 @@ pub struct TaskGroup<T> {
     pub static fun spawn(_ inFlight: u32, maximumChildren: u32) -> u32
     spec {
         requires inFlight < maximumChildren
-        ensures  result == inFlight + 1
-        ensures  result <= maximumChildren
+        ensures result == inFlight + 1
+        ensures result <= maximumChildren
     } {
         inFlight + 1
     }

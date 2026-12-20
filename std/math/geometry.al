@@ -130,8 +130,12 @@ pub struct IntegerRect: Sendable {
 
     /// Overflow-safe union of two damage rectangles (for incremental dirty-rect tracking).
     pub fun union(_ other: IntegerRect) -> IntegerRect {
-        if self.isEmpty() { return other }
-        if other.isEmpty() { return self }
+        if self.isEmpty() {
+            return other
+        }
+        if other.isEmpty() {
+            return self
+        }
         let x0: i64 = (self.x as i64) < (other.x as i64) ? (self.x as i64) : (other.x as i64)
         let y0: i64 = (self.y as i64) < (other.y as i64) ? (self.y as i64) : (other.y as i64)
         let ax1: i64 = (self.x as i64) + (self.width as i64)

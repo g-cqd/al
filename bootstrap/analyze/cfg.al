@@ -19,16 +19,22 @@ pub struct CfgAnalysis {
         var f1: u32 = firstInput
         var f2: u32 = secondInput
         for _ in 0..4_096 {
-            if f1 == f2 || (f1 as usize) >= n || (f2 as usize) >= n { break }
+            if f1 == f2 || (f1 as usize) >= n || (f2 as usize) >= n {
+                break
+            }
             let p1: u32 = rpoPositions[f1 as usize]
             let p2: u32 = rpoPositions[f2 as usize]
             if p1 > p2 {
                 let nxt: u32 = idom[f1 as usize]
-                if nxt == f1 || (nxt as usize) >= n { break }
+                if nxt == f1 || (nxt as usize) >= n {
+                    break
+                }
                 f1 = nxt
             } else if p2 > p1 {
                 let nxt: u32 = idom[f2 as usize]
-                if nxt == f2 || (nxt as usize) >= n { break }
+                if nxt == f2 || (nxt as usize) >= n {
+                    break
+                }
                 f2 = nxt
             } else {
                 break
@@ -48,14 +54,16 @@ pub struct CfgAnalysis {
         let nil: u32 = CfgAnalysis.undef()
         let lo: usize = predecessorOffsets[b] as usize
         let hi: usize = predecessorOffsets[b + 1] as usize
-        if lo > hi || hi > predecessorColumns.count { return nil }
+        if lo > hi || hi > predecessorColumns.count {
+            return nil
+        }
         var newDominator: u32 = nil
         for e in lo..hi {
             let p: u32 = predecessorColumns[e]
             if (p as usize) < blockCount && idom[p as usize] != nil {
                 newDominator = newDominator == nil
-                    ? p
-                    : CfgAnalysis.intersect(p, newDominator, idom, rpoPositions, n: blockCount)
+                ? p
+                : CfgAnalysis.intersect(p, newDominator, idom, rpoPositions, n: blockCount)
             }
         }
         newDominator
@@ -77,11 +85,17 @@ pub struct CfgAnalysis {
         requires blockCount <= 4_096 && blockCount + 1 <= predecessorOffsets.count
         requires blockCount <= rpoOrder.count && blockCount <= rpoPositions.count && blockCount <= idom.count
     } {
-        if blockCount == 0 { return 0 }
+        if blockCount == 0 {
+            return 0
+        }
         let nil: u32 = CfgAnalysis.undef()
-        for i in 0..blockCount { idom[i] = nil }
+        for i in 0..blockCount {
+            idom[i] = nil
+        }
         let entry: u32 = rpoOrder[0]
-        if (entry as usize) < blockCount { idom[entry as usize] = entry }
+        if (entry as usize) < blockCount {
+            idom[entry as usize] = entry
+        }
 
         var iters: u32 = 0
         for _ in 0..64 {
@@ -89,7 +103,9 @@ pub struct CfgAnalysis {
             iters = iters +% 1
             for ri in 1..blockCount {
                 let b: u32 = rpoOrder[ri]
-                if (b as usize) >= blockCount { continue }
+                if (b as usize) >= blockCount {
+                    continue
+                }
                 let newDominator: u32 = CfgAnalysis.joinPredecessorDominators(
                     b: b as usize, blockCount: blockCount, predecessorOffsets, predecessorColumns, idom, rpoPositions
                 )
@@ -98,7 +114,9 @@ pub struct CfgAnalysis {
                     changed = true
                 }
             }
-            if !changed { break }
+            if !changed {
+                break
+            }
         }
         iters
     }
@@ -139,7 +157,9 @@ pub struct CfgAnalysis {
                 if lo <= hi && hi <= successorColumns.count {
                     for e in lo..hi {
                         let s: usize = successorColumns[e] as usize
-                        if s < blockCount { outMask = outMask | liveIn[s] }
+                        if s < blockCount {
+                            outMask = outMask | liveIn[s]
+                        }
                     }
                 }
                 let inMask: u64 = useMasks[b] | (outMask & (definitionMasks[b] ^ 0xFFFF_FFFF_FFFF_FFFF))
@@ -149,7 +169,9 @@ pub struct CfgAnalysis {
                     changed = true
                 }
             }
-            if !changed { break }
+            if !changed {
+                break
+            }
         }
         iters
     }
@@ -163,7 +185,9 @@ pub struct CfgAnalysis {
     } {
         let lo: usize = successorOffsets[b] as usize
         let hi: usize = successorOffsets[b + 1] as usize
-        if lo > hi || hi > successorColumns.count { return false }
+        if lo > hi || hi > successorColumns.count {
+            return false
+        }
         var changed: bool = false
         for e in lo..hi {
             let s: usize = successorColumns[e] as usize
@@ -211,11 +235,15 @@ pub struct CfgAnalysis {
                     changed = true
                 }
             }
-            if !changed { break }
+            if !changed {
+                break
+            }
         }
         var leaked: u64 = 0
         for b in 0..blockCount {
-            if exitFlags[b] != 0 { leaked = leaked | heldOut[b] }
+            if exitFlags[b] != 0 {
+                leaked = leaked | heldOut[b]
+            }
         }
         leaked
     }

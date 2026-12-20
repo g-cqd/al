@@ -10,20 +10,22 @@
 /// - `Section`, `Sheet` (deterministic Z-ordered modal overlay)
 mod al.std.ui.controls.components
 
-use al.std.ui.core.arena
-use al.std.ui.dsl.dsl
+use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.ui.core.arena
 use al.std.ui.core.paint
-use al.std.graphics.render.render
 use al.std.ui.core.theme
+use al.std.ui.dsl.dsl
 use al.std.ui.dsl.view
 
 /// Internal zero-allocation numeric formatting helpers for declarative UI components.
 pub struct ComponentFormat: Sendable {
     /// Formats signed 64-bit integer `value` into `out` (`>= 24` bytes) safely (handles `i64.min`).
     pub static fun signed64(_ value: i64, out: inout Span<u8>) -> usize {
-        if out.count < 24 { return 0 }
+        if out.count < 24 {
+            return 0
+        }
         var pos: usize = 0
         var mag: u64 = value < 0 ? (0 -% (value as u64)) : (value as u64)
         if value < 0 {
@@ -281,7 +283,9 @@ pub fun Sheet(
     onDismiss: () -> void,
     _ content: () -> void
 ) {
-    if !isPresented { return }
+    if !isPresented {
+        return
+    }
     ZStack(alignment: .center) {
         HStack(spacing: 0.0) {}.background(theme.scrim)
         VStack(spacing: 14.0) {

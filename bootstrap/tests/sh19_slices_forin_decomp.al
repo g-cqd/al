@@ -7,7 +7,9 @@ mod bootstrap.tests.sh19_slices_forin_decomp
 /// Sums every element of `xs` using `for x in xs`.
 pub fun sumSpan(_ xs: Span<u64>) -> u64 {
     var acc: u64 = 0
-    for x in xs { acc = acc +% x }
+    for x in xs {
+        acc = acc +% x
+    }
     acc
 }
 

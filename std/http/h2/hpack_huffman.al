@@ -62,8 +62,12 @@ pub struct HPACKHuffman: Sendable {
             bitBuffer = (bitBuffer << (entry & 0xFF)) | (entry >> 8)
             bitCount = bitCount +% ((entry & 0xFF) as u32)
             for _ in 0..4 {
-                if bitCount < 8 { break }
-                if written >= maxOut { return HPACKHuffmanResult(ok: false, written: 0) }
+                if bitCount < 8 {
+                    break
+                }
+                if written >= maxOut {
+                    return HPACKHuffmanResult(ok: false, written: 0)
+                }
                 bitCount = bitCount -% 8
                 let shiftAmt: u64 = bitCount < 64 ? (bitCount as u64) : 0
                 out[outOffset +% written] = ((bitBuffer >> shiftAmt) & 0xFF) as u8
@@ -71,7 +75,9 @@ pub struct HPACKHuffman: Sendable {
             }
         }
         if bitCount > 0 && bitCount < 8 {
-            if written >= maxOut { return HPACKHuffmanResult(ok: false, written: 0) }
+            if written >= maxOut {
+                return HPACKHuffmanResult(ok: false, written: 0)
+            }
             let padBits: u64 = (8 -% bitCount) as u64
             let padMask: u64 = ((1 as u64) << padBits) -% 1
             out[outOffset +% written] = (((bitBuffer << padBits) | padMask) & 0xFF) as u8
@@ -132,13 +138,19 @@ pub struct HPACKHuffman: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires bitLength >= 5 && bitLength <= 30
-        ensures  result <= 256
+        ensures result <= 256
     } {
-        if bitLength <= 6 { return HPACKHuffman.lookupShort56(code: code, bitLength: bitLength) }
-        if bitLength <= 8 { return HPACKHuffman.lookupShort78(code: code, bitLength: bitLength) }
+        if bitLength <= 6 {
+            return HPACKHuffman.lookupShort56(code: code, bitLength: bitLength)
+        }
+        if bitLength <= 8 {
+            return HPACKHuffman.lookupShort78(code: code, bitLength: bitLength)
+        }
         let target: u64 = (code << 8) | (bitLength as u64)
         for sym in 0..256 {
-            if HPACKHuffmanTable.codeEntry(sym as u8) == target { return sym as u16 }
+            if HPACKHuffmanTable.codeEntry(sym as u8) == target {
+                return sym as u16
+            }
         }
         256
     }
@@ -167,11 +179,15 @@ pub struct HPACKHuffman: Sendable {
                 let shift: u8 = (7 -% bitIdx) as u8
                 curCode = (curCode << 1) | (((byteVal >> shift) & 1) as u64)
                 curBits = curBits +% 1
-                if curBits > 30 { return HPACKHuffmanResult(ok: false, written: 0) }
+                if curBits > 30 {
+                    return HPACKHuffmanResult(ok: false, written: 0)
+                }
                 if curBits >= 5 {
                     let sym: u16 = HPACKHuffman.lookupCanonical(code: curCode, bitLength: curBits)
                     if sym < 256 {
-                        if written >= maxOut { return HPACKHuffmanResult(ok: false, written: 0) }
+                        if written >= maxOut {
+                            return HPACKHuffmanResult(ok: false, written: 0)
+                        }
                         out[outOffset +% written] = sym as u8
                         written = written +% 1
                         curCode = 0
@@ -180,10 +196,14 @@ pub struct HPACKHuffman: Sendable {
                 }
             }
         }
-        if curBits > 7 { return HPACKHuffmanResult(ok: false, written: 0) }
+        if curBits > 7 {
+            return HPACKHuffmanResult(ok: false, written: 0)
+        }
         if curBits > 0 {
             let expectedOnes: u64 = ((1 as u64) << (curBits as u64)) -% 1
-            if curCode != expectedOnes { return HPACKHuffmanResult(ok: false, written: 0) }
+            if curCode != expectedOnes {
+                return HPACKHuffmanResult(ok: false, written: 0)
+            }
         }
         HPACKHuffmanResult(ok: true, written: written)
     }
@@ -201,7 +221,11 @@ test "HPACKHuffman matches RFC 7541 Appendix C.4.1/C.4.2 vectors and rejects bad
     var decoded = Span<u8>(capacity: 32)
     let dr: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, inout decoded, at: 0)
     var roundTripOk: bool = dr.ok && dr.written == 15
-    for i in 0..15 { if decoded[i] != plain[i] { roundTripOk = false } }
+    for i in 0..15 {
+        if decoded[i] != plain[i] {
+            roundTripOk = false
+        }
+    }
 
     encoded[11] = 0xfe
     let badPad: HPACKHuffmanResult = HPACKHuffman.decode(encoded, at: 0, length: 12, inout decoded, at: 0)

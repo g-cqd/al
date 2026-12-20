@@ -1,7 +1,7 @@
 proven mod al.std.testing.simulator
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 use al.std.testing.property
 
 /// IC3-verified atomic Two-Phase Commit (2PC) distributed transaction protocol.
@@ -56,8 +56,8 @@ pub struct SimulationFaultConfig: Equatable, Sendable {
     spec {
         effects no_alloc, no_recursion
         requires rateBasisPoints <= 10_000
-        ensures  rateBasisPoints == 0 ==> result == false
-        ensures  rateBasisPoints == 10_000 ==> result == true
+        ensures rateBasisPoints == 0 ==> result == false
+        ensures rateBasisPoints == 10_000 ==> result == true
     } {
         (draw % 10_000) < (rateBasisPoints as u64)
     }
@@ -92,7 +92,7 @@ pub struct SimulationWorld {
         effects no_alloc, no_recursion
         requires self.clockNanoseconds <= 1_000_000_000_000_000
         requires stepNanoseconds <= 1_000_000_000_000
-        ensures  result >= self.clockNanoseconds
+        ensures result >= self.clockNanoseconds
     } {
         self.clockNanoseconds += stepNanoseconds
         self.clockNanoseconds
@@ -132,7 +132,9 @@ suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
             let t2: u64 = w2.tick(stepNanoseconds: 1000)
             let d1: bool = w1.tryDeliverPacket(dropBasisPoints: cfg.dropPacketBasisPoints)
             let d2: bool = w2.tryDeliverPacket(dropBasisPoints: cfg.dropPacketBasisPoints)
-            if t1 != t2 || d1 != d2 { identical = false }
+            if t1 != t2 || d1 != d2 {
+                identical = false
+            }
         }
         identical
             && w1.clockNanoseconds == 32_000

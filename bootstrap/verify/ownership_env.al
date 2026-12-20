@@ -6,8 +6,8 @@
 /// Scopes are restored by truncating the count; branch merges OR the consumed bits.
 mod bootstrap.verify.ownership_env
 
-use bootstrap.parser.cursor
 use bootstrap.ast.arena
+use bootstrap.parser.cursor
 
 native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 
@@ -34,7 +34,9 @@ pub struct OwnershipEnv {
 
     /// Records one ownership error.
     pub static fun fail(state: inout Span<u32>) {
-        if state.count >= 2 { state[1] = state[1] +% 1 }
+        if state.count >= 2 {
+            state[1] = state[1] +% 1
+        }
     }
 
     pub static fun codeImmutable() -> u32 { 1 }
@@ -107,12 +109,16 @@ pub struct OwnershipEnv {
     }
 
     private static fun writeBytes(_ src: Span<u8>, offset: usize, count: usize) {
-        if count == 0 || offset > src.count || count > src.count - offset { return }
+        if count == 0 || offset > src.count || count > src.count - offset {
+            return
+        }
         let piece: Span<u8> = src[offset..(offset + count)]
         let _w: i64 = write(2, piece.ptr, count)
     }
 
-    private static fun writeStr(_ text: Str, count: usize) { let _w: i64 = write(2, text, count) }
+    private static fun writeStr(_ text: Str, count: usize) {
+        let _w: i64 = write(2, text, count)
+    }
 
     private static fun writeU32(_ value: u32) {
         var digits: Span<u8> = Span<u8>(stack: 12)
@@ -122,18 +128,28 @@ pub struct OwnershipEnv {
             digits[9 -% n] = (48 +% (v % 10)) as u8
             v = v / 10
             n = n +% 1
-            if v == 0 { break }
+            if v == 0 {
+                break
+            }
         }
-        if n <= 10 { OwnershipEnv.writeBytes(digits, offset: 10 - n, count: n) }
+        if n <= 10 {
+            OwnershipEnv.writeBytes(digits, offset: 10 - n, count: n)
+        }
     }
 
     /// Records one ownership error at token `tok` and prints `al-pure-check: line N: message 'name'` to stderr.
     pub static fun failAt(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, code: u32, state: inout Span<u32>) {
         OwnershipEnv.fail(inout state)
-        if (tok as usize) >= tokens.count { return }
+        if (tok as usize) >= tokens.count {
+            return
+        }
         let off: usize = tokenOffset(tokens[tok as usize])
         var line: u32 = 1
-        for i in 0..(off <= src.count ? off : src.count) { if src[i] == 10 { line = line +% 1 } }
+        for i in 0..(off <= src.count ? off : src.count) {
+            if src[i] == 10 {
+                line = line +% 1
+            }
+        }
         OwnershipEnv.writeStr("al-pure-check: line ", count: 20)
         OwnershipEnv.writeU32(line)
         OwnershipEnv.writeMessage(code: code)
@@ -168,7 +184,9 @@ pub struct OwnershipEnv {
         var i: usize = state[0] as usize
         for i > 0 limit names.count {
             i = i -% 1
-            if i < names.count && names[i] == h { return i as u32 }
+            if i < names.count && names[i] == h {
+                return i as u32
+            }
         }
         OwnershipEnv.notFound()
     }
@@ -176,19 +194,25 @@ pub struct OwnershipEnv {
     /// Copies the flags of the first `count` bindings into `out`.
     pub static fun snapshot(_ flagTable: Span<u32>, count: usize, out: inout Span<u32>) {
         let n: usize = count <= out.count && count <= flagTable.count ? count : 0
-        for i in 0..n { out[i] = flagTable[i] }
+        for i in 0..n {
+            out[i] = flagTable[i]
+        }
     }
 
     /// Restores the first `count` binding flags from `saved`.
     pub static fun restore(flagTable: inout Span<u32>, count: usize, _ saved: Span<u32>) {
         let n: usize = count <= saved.count && count <= flagTable.count ? count : 0
-        for i in 0..n { flagTable[i] = saved[i] }
+        for i in 0..n {
+            flagTable[i] = saved[i]
+        }
     }
 
     /// ORs the consumed bit of `other` into the first `count` bindings (a value consumed on any path is consumed).
     pub static fun mergeConsumed(flagTable: inout Span<u32>, count: usize, _ other: Span<u32>) {
         let n: usize = count <= other.count && count <= flagTable.count ? count : 0
-        for i in 0..n { flagTable[i] = flagTable[i] | (other[i] & OwnershipEnv.consumedFlag()) }
+        for i in 0..n {
+            flagTable[i] = flagTable[i] | (other[i] & OwnershipEnv.consumedFlag())
+        }
     }
 
     /// Returns `true` iff some binding below `count` is consumed now but was not in `before` (a loop body that consumes
@@ -197,7 +221,9 @@ pub struct OwnershipEnv {
         let n: usize = count <= before.count && count <= flagTable.count ? count : 0
         for i in 0..n {
             let now: bool = (flagTable[i] & OwnershipEnv.consumedFlag()) != 0
-            if now && (before[i] & OwnershipEnv.consumedFlag()) == 0 { return true }
+            if now && (before[i] & OwnershipEnv.consumedFlag()) == 0 {
+                return true
+            }
         }
         false
     }
@@ -207,8 +233,12 @@ pub struct OwnershipEnv {
         var cur: u32 = node
         for cur != 0 limit 16 {
             let k: u32 = AstArena.nodeKind(ast, cur)
-            if k == AstKind.ident() { return cur }
-            if k != AstKind.member() && k != AstKind.index() { return 0 }
+            if k == AstKind.ident() {
+                return cur
+            }
+            if k != AstKind.member() && k != AstKind.index() {
+                return 0
+            }
             cur = AstArena.nodeA(ast, cur)
         }
         0
@@ -216,10 +246,14 @@ pub struct OwnershipEnv {
 
     /// Returns the declared or constructed type-name token for a binding (`let x: T`, `let x = T(...)`).
     pub static fun ownerToken(_ ast: Span<u32>, typeNode: u32, initNode: u32) -> u32 {
-        if typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() { return AstArena.nodeToken(ast, typeNode) }
+        if typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() {
+            return AstArena.nodeToken(ast, typeNode)
+        }
         if initNode != 0 && AstArena.nodeKind(ast, initNode) == AstKind.call() {
             let callee: u32 = AstArena.nodeA(ast, initNode)
-            if AstArena.nodeKind(ast, callee) == AstKind.ident() { return AstArena.nodeToken(ast, callee) }
+            if AstArena.nodeKind(ast, callee) == AstKind.ident() {
+                return AstArena.nodeToken(ast, callee)
+            }
             if AstArena.nodeKind(ast, callee) == AstKind.member() && AstArena.nodeKind(ast, AstArena.nodeA(ast, callee)) == AstKind.ident() {
                 return AstArena.nodeToken(ast, AstArena.nodeA(ast, callee))
             }

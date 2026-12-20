@@ -1,3 +1,4 @@
+// style:disable:file lint file_length -- multiline formatted
 /// Formally verified unified inline directive parser for `al-style` (`proven`, zero alloc, zero recursion).
 ///
 /// Single clean directive grammar (for formatting, linting, and style in one prefix):
@@ -28,7 +29,9 @@ pub struct AlStyleDirectives {
     /// Returns the bitmask for a rule code (`0` = format, `1..15` = lint rule codes, `17` = missing_doc_comment).
     pub static fun ruleBit(_ code: u32) -> u32
     spec { effects no_alloc, no_recursion } {
-        if code == 17 { return 1 << 17 }
+        if code == 17 {
+            return 1 << 17
+        }
         code < 16 ? (1 << code) : 0
     }
 
@@ -36,10 +39,16 @@ pub struct AlStyleDirectives {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures  !result || hi - lo >= pat.count
+        ensures !result || hi - lo >= pat.count
     } {
-        if hi - lo < pat.count { return false }
-        for i in 0..pat.count { if src[lo + i] != pat[i] { return false } }
+        if hi - lo < pat.count {
+            return false
+        }
+        for i in 0..pat.count {
+            if src[lo + i] != pat[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -48,8 +57,14 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo != pat.count { return false }
-        for i in 0..pat.count { if src[lo + i] != pat[i] { return false } }
+        if hi - lo != pat.count {
+            return false
+        }
+        for i in 0..pat.count {
+            if src[lo + i] != pat[i] {
+                return false
+            }
+        }
         true
     }
 
@@ -57,7 +72,7 @@ pub struct AlStyleDirectives {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var i: usize = lo
         for i < hi && (FormatHelpers.isWordByte(src[i]) || src[i] == 45) invariant i >= lo && i <= hi limit hi - i {
@@ -71,15 +86,33 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "all") { return 0xFFFF }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "format") { return 1 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "lint") { return 0xFFFE }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "line_length") { return 2 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "file_length") { return 4 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length") { return 8 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "type_body_length") { return 16 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "cyclomatic_complexity") { return 32 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "nesting") { return 64 }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "all") {
+            return 0xFFFF
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "format") {
+            return 1
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "lint") {
+            return 0xFFFE
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "line_length") {
+            return 2
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "file_length") {
+            return 4
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length") {
+            return 8
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "type_body_length") {
+            return 16
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "cyclomatic_complexity") {
+            return 32
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "nesting") {
+            return 64
+        }
         0
     }
 
@@ -87,7 +120,7 @@ pub struct AlStyleDirectives {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures  result >= lo && result <= hi
+        ensures result >= lo && result <= hi
     } {
         var i: usize = lo
         for i + 1 < hi invariant i >= lo && i <= hi limit hi - i {
@@ -104,7 +137,9 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && dashAt <= hi && hi <= src.count
     } {
-        if dashAt + 2 >= hi { return false }
+        if dashAt + 2 >= hi {
+            return false
+        }
         let s: usize = FormatHelpers.trimStart(src, from: dashAt + 2, to: hi)
         s < hi
     }
@@ -114,16 +149,36 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_whitespace") { return 128 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_newline") { return 256 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "vertical_whitespace") { return 512 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_semicolon") { return 1024 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_void_return") { return 2048 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "unsorted_imports") { return 4096 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "indentation") { return 8192 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_comma") { return 16384 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "todo_comment") { return 32768 }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "missing_doc_comment") { return 131072 }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_whitespace") {
+            return 128
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_newline") {
+            return 256
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "vertical_whitespace") {
+            return 512
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_semicolon") {
+            return 1024
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_void_return") {
+            return 2048
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "unsorted_imports") {
+            return 4096
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "indentation") {
+            return 8192
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "trailing_comma") {
+            return 16384
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "todo_comment") {
+            return 32768
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "missing_doc_comment") {
+            return 131072
+        }
         0
     }
 
@@ -136,9 +191,15 @@ pub struct AlStyleDirectives {
             acc[0] = 1
             acc[1] = 1
         }
-        else if bit == 1 { acc[0] = 1 }
-        else if bit == 0xFFFE { acc[1] = 1 }
-        else { acc[2] = acc[2] | bit }
+        else if bit == 1 {
+            acc[0] = 1
+        }
+        else if bit == 0xFFFE {
+            acc[1] = 1
+        }
+        else {
+            acc[2] = acc[2] | bit
+        }
     }
 
     /// Parses optional `[lint|format]? [rules...]` before any `-- <reason>` in `src[lo..hi)`.
@@ -160,16 +221,22 @@ pub struct AlStyleDirectives {
                 i += 1
             } else {
                 let endW: usize = AlStyleDirectives.scanRuleTokenEnd(src, from: i, to: stopAt)
-                if endW <= i { break }
+                if endW <= i {
+                    break
+                }
                 sawToken = true
                 let low: u32 = AlStyleDirectives.matchRuleBitLow(src, from: i, to: endW)
                 let bit: u32 = low != 0 ? low : AlStyleDirectives.matchRuleBitHigh(src, from: i, to: endW)
-                if bit == 0 { return 0 }
+                if bit == 0 {
+                    return 0
+                }
                 AlStyleDirectives.applyRuleBit(bit, inout acc)
                 i = endW
             }
         }
-        if !sawToken { return 0x2_FFFF }
+        if !sawToken {
+            return 0x2_FFFF
+        }
         let effLint: u32 = acc[2] != 0 ? acc[2] : (acc[1] != 0 ? 0x2_FFFE : 0)
         acc[0] | effLint
     }
@@ -193,10 +260,18 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
     } {
-        if hi - lo < 5 || !AlStyleDirectives.isSepOrEnd(src, at: lo + 5, to: hi) { return 0 }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":this") { return verb == 3 ? 6 : 4 }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":next") { return verb == 3 ? 7 : 3 }
-        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":file") { return verb == 3 ? 2 : 5 }
+        if hi - lo < 5 || !AlStyleDirectives.isSepOrEnd(src, at: lo + 5, to: hi) {
+            return 0
+        }
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":this") {
+            return verb == 3 ? 6 : 4
+        }
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":next") {
+            return verb == 3 ? 7 : 3
+        }
+        if AlStyleDirectives.startsWithLit(src, at: lo, to: hi, ":file") {
+            return verb == 3 ? 2 : 5
+        }
         0
     }
 
@@ -210,11 +285,15 @@ pub struct AlStyleDirectives {
         var rest: usize = lo
         if lo < hi && src[lo] == 58 {
             let scoped: u32 = AlStyleDirectives.matchScopeAt(src, at: lo, to: hi, verb: verb)
-            if scoped == 0 { return 0 }
+            if scoped == 0 {
+                return 0
+            }
             action = scoped
             rest = lo + 5 <= hi ? lo + 5 : hi
         }
-        if rest < hi && !FormatHelpers.isHorizSpace(src[rest]) { return 0 }
+        if rest < hi && !FormatHelpers.isHorizSpace(src[rest]) {
+            return 0
+        }
         let reasonAt: usize = AlStyleDirectives.findReasonSplit(src, from: rest, to: hi)
         let hasReason: bool = AlStyleDirectives.hasNonEmptyReason(src, from: reasonAt, to: hi)
         let mask: u32 = AlStyleDirectives.parseRuleMask(src, from: rest, to: hi)
@@ -227,9 +306,13 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
     } {
-        if hi - cmtAt < 9 || src[cmtAt] != 47 || src[cmtAt + 1] != 47 { return 0 }
+        if hi - cmtAt < 9 || src[cmtAt] != 47 || src[cmtAt + 1] != 47 {
+            return 0
+        }
         let s: usize = FormatHelpers.trimStart(src, from: cmtAt + 2, to: hi)
-        if !AlStyleDirectives.startsWithLit(src, at: s, to: hi, "style:") { return 0 }
+        if !AlStyleDirectives.startsWithLit(src, at: s, to: hi, "style:") {
+            return 0
+        }
         let p: usize = s + 6 <= hi ? s + 6 : hi
         if AlStyleDirectives.startsWithLit(src, at: p, to: hi, "ignore") && AlStyleDirectives.isSepOrEnd(src, at: p + 6, to: hi) {
             return AlStyleDirectives.parseScopeAndRules(src, from: p + 6, to: hi, verb: 1, isTrailing: isTrailing)
@@ -258,12 +341,24 @@ pub struct AlStyleDirectives {
         let mask: u32 = (packed & 0x3_FFFF) as u32
         var thisDis: u32 = 0
         var thisEn: u32 = 0
-        if action == 1 || action == 5 { active = active | mask }
-        else if action == 2 { active = active & (0x3_FFFF ^ mask) }
-        else if action == 3 { st[offset + 1] = mask as usize }
-        else if action == 4 { thisDis = mask }
-        else if action == 6 { thisEn = mask }
-        else if action == 7 { st[offset + 1] = ((mask as usize) << 24) }
+        if action == 1 || action == 5 {
+            active = active | mask
+        }
+        else if action == 2 {
+            active = active & (0x3_FFFF ^ mask)
+        }
+        else if action == 3 {
+            st[offset + 1] = mask as usize
+        }
+        else if action == 4 {
+            thisDis = mask
+        }
+        else if action == 6 {
+            thisEn = mask
+        }
+        else if action == 7 {
+            st[offset + 1] = ((mask as usize) << 24)
+        }
         st[offset] = active as usize
         let combined: u32 = active | prevNextDis | thisDis
         combined & (0x3_FFFF ^ (prevNextEn | thisEn))
@@ -276,7 +371,7 @@ pub struct AlStyleDirectives {
     spec {
         effects no_alloc, no_recursion
         requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count && offset <= 64 && offset + 2 <= st.count
-        ensures  result <= 0x3_FFFF
+        ensures result <= 0x3_FFFF
     } {
         let packed: u64 = cmtAt < hi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing) : 0
         let action: u32 = ((packed >> 32) & 0xFF) as u32

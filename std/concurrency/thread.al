@@ -33,7 +33,7 @@ pub struct WorkStealingDeque<T> {
     pub static fun slot(_ index: usize, cap: usize) -> usize
     spec {
         requires cap > 0 && (cap & (cap - 1)) == 0
-        ensures  result < cap
+        ensures result < cap
     } {
         index & (cap - 1)
     }
@@ -44,8 +44,8 @@ pub struct WorkStealingDeque<T> {
         requires workers >= 2 && workers <= 256
         requires selfIdentifier < workers
         requires attempt >= 1 && attempt < workers
-        ensures  result < workers
-        ensures  result != selfIdentifier
+        ensures result < workers
+        ensures result != selfIdentifier
     } {
         let sum: u32 = selfIdentifier + attempt
         sum >= workers ? (sum - workers) : sum

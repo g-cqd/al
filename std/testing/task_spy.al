@@ -10,7 +10,7 @@ mod al.std.testing.task_spy
 /// TaskRole.isWork(0) && !TaskRole.isWork(1) && !LiveTaskProvider.tracksHandles() && TaskSpy.tracksHandles()
 /// ```
 pub enum TaskRole: u8 {
-    case work        = 0
+    case work = 0
     case observation = 1
 
     /// Returns `true` when `role` represents bounded application `.work` (`0`).
@@ -20,7 +20,7 @@ pub enum TaskRole: u8 {
     pub static fun isWork(_ role: u8) -> bool
     spec {
         requires role <= 1
-        ensures  result == (role == 0)
+        ensures result == (role == 0)
     } {
         role == 0
     }
@@ -59,7 +59,7 @@ pub linear struct TaskSpy {
     pub static fun pendingWork(_ spawned: u64, finished: u64) -> u64
     spec {
         requires finished <= spawned
-        ensures  result == spawned - finished
+        ensures result == spawned - finished
     } {
         spawned - finished
     }
@@ -71,7 +71,7 @@ pub linear struct TaskSpy {
     spec {
         requires spawnedBefore <= spawnedAfter
         requires finished <= spawnedAfter
-        ensures  result == (spawnedBefore == spawnedAfter && finished == spawnedAfter)
+        ensures result == (spawnedBefore == spawnedAfter && finished == spawnedAfter)
     } {
         spawnedBefore == spawnedAfter && finished == spawnedAfter
     }
@@ -80,7 +80,7 @@ pub linear struct TaskSpy {
     pub static fun activeObservations(_ spawned: u64, finished: u64) -> u64
     spec {
         requires finished <= spawned
-        ensures  result == spawned - finished
+        ensures result == spawned - finished
     } {
         spawned - finished
     }

@@ -1,10 +1,10 @@
 /// Concurrent async test synchronization primitives (`EventProbe`, `AsyncGate`, `AsyncLatch`) for zero-sleep deterministic rendezvous.
 mod al.std.testing.probe
 
-use al.std.core.ops
-use al.std.core.literals
 use al.std.concurrency.atomic
 use al.std.concurrency.sync
+use al.std.core.literals
+use al.std.core.ops
 
 /// Suspend-until-count / suspend-until-predicate event probe (`EventProbe<Event>`).
 ///
@@ -53,7 +53,7 @@ pub struct EventProbe<Event> {
     pub static fun omittedEvents(_ recorded: usize, listed: usize) -> usize
     spec {
         requires listed <= recorded
-        ensures  result == recorded - listed
+        ensures result == recorded - listed
     } {
         recorded - listed
     }

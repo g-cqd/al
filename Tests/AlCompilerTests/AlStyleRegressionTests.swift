@@ -240,10 +240,10 @@ struct AlStyleRegressionTests {
         let lintOpen = try TestSupport.runProcess(binPath, ["lint", openFile.path])
         #expect(lintOpen.status == 0, "expected open dir clean without require_public_docs: \(lintOpen.stdout)")
 
-        // 2. All 10 enforced std areas pass per-directory `.al-style.toml` with 0 missing_doc_comment!
+        // 2. All 11 enforced std areas pass per-directory `.al-style.toml` with 0 missing_doc_comment!
         let cleanAreas = [
             "core", "testing", "concurrency", "platform", "io",
-            "text", "math", "reactive", "net", "http"
+            "text", "math", "observation", "encoding", "net", "http"
         ]
         let fm = FileManager.default
         for area in cleanAreas {

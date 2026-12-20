@@ -53,7 +53,9 @@ pub struct SipState {
         requires c >= 1 && c <= 8
     } {
         self.v3 = self.v3 ^ m
-        for r in 0..(c as usize) { self.round() }
+        for r in 0..(c as usize) {
+            self.round()
+        }
         self.v0 = self.v0 ^ m
     }
 
@@ -64,7 +66,9 @@ pub struct SipState {
         requires d >= 1 && d <= 8
     } {
         self.v2 = self.v2 ^ 0xff
-        for r in 0..(d as usize) { self.round() }
+        for r in 0..(d as usize) {
+            self.round()
+        }
         self.v0 ^ self.v1 ^ self.v2 ^ self.v3
     }
 }
@@ -87,7 +91,9 @@ pub struct SipHash: Sendable {
         requires off <= 1_000_000_000 && off + 8 <= buf.count
     } {
         var w: u64 = 0
-        for j in 0..8 { w = w | ((buf[off + j] as u64) << ((8 * j) as u64)) }
+        for j in 0..8 {
+            w = w | ((buf[off + j] as u64) << ((8 * j) as u64))
+        }
         w
     }
 
@@ -109,7 +115,9 @@ pub struct SipHash: Sendable {
         var last: u64 = (count as u64) << 56
         let rem: usize = count - off
         for j in 0..rem {
-            if j < 8 { last = last | ((msg[off + j] as u64) << ((8 * j) as u64)) }
+            if j < 8 {
+                last = last | ((msg[off + j] as u64) << ((8 * j) as u64))
+            }
         }
         st.absorb(last, rounds: cRounds)
         st.finish(rounds: dRounds)
@@ -148,7 +156,9 @@ pub struct SipHash: Sendable {
 suite "SipHash reference vectors" {
     test "SipHash-2-4 matches the paper and reference vectors" {
         var msg = Span<u8>(capacity: 16)
-        for i in 0..16 { msg[i] = i as u8 }
+        for i in 0..16 {
+            msg[i] = i as u8
+        }
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
         SipHash.hash24(k0: k0, k1: k1, msg, len: 0) == 0x726fdb47dd0e0e31
@@ -157,7 +167,9 @@ suite "SipHash reference vectors" {
 
     test "SipHash-1-3 matches the reference implementation" {
         var msg = Span<u8>(capacity: 16)
-        for i in 0..16 { msg[i] = i as u8 }
+        for i in 0..16 {
+            msg[i] = i as u8
+        }
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
         SipHash.hash13(k0: k0, k1: k1, msg, len: 0) == 0xabac0158050fc4dc

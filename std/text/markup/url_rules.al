@@ -11,24 +11,40 @@ pub struct URLRules: Sendable {
         let cap: usize = count <= 256 ? count : 256
         for i in 0..16 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
-            if b == 0 { return true }
-            if off > cap || i >= cap -% off { return false }
+            if b == 0 {
+                return true
+            }
+            if off > cap || i >= cap -% off {
+                return false
+            }
             let idx: usize = off +% i
-            if idx >= 256 || buf[idx] != b { return false }
+            if idx >= 256 || buf[idx] != b {
+                return false
+            }
         }
         false
     }
 
     private static fun isStdScheme(_ buf: Span<u8>, schemeLen: usize) -> bool {
-        if schemeLen == 3 { return URLRules.eqSpanPrefix(buf, from: 0, count: 3, "tel") }
-        if schemeLen == 4 { return URLRules.eqSpanPrefix(buf, from: 0, count: 4, "http") }
-        if schemeLen == 5 { return URLRules.eqSpanPrefix(buf, from: 0, count: 5, "https") }
+        if schemeLen == 3 {
+            return URLRules.eqSpanPrefix(buf, from: 0, count: 3, "tel")
+        }
+        if schemeLen == 4 {
+            return URLRules.eqSpanPrefix(buf, from: 0, count: 4, "http")
+        }
+        if schemeLen == 5 {
+            return URLRules.eqSpanPrefix(buf, from: 0, count: 5, "https")
+        }
         schemeLen == 6 && URLRules.eqSpanPrefix(buf, from: 0, count: 6, "mailto")
     }
 
     private static fun isAllowedScheme(_ buf: Span<u8>, schemeLen: usize, totalLen: usize, allowData: bool) -> bool {
-        if URLRules.isStdScheme(buf, schemeLen: schemeLen) { return true }
-        if !allowData || schemeLen != 4 || !URLRules.eqSpanPrefix(buf, from: 0, count: 4, "data") { return false }
+        if URLRules.isStdScheme(buf, schemeLen: schemeLen) {
+            return true
+        }
+        if !allowData || schemeLen != 4 || !URLRules.eqSpanPrefix(buf, from: 0, count: 4, "data") {
+            return false
+        }
         URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/png;")
             || URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/jpeg;")
             || URLRules.eqSpanPrefix(buf, from: 5, count: totalLen, "image/webp;")
@@ -45,13 +61,17 @@ pub struct URLRules: Sendable {
         for idx < end limit 65_536 {
             let b: u8 = doc.rangeByte(valSlot, at: idx)
             idx = idx +% 1
-            if b <= 0x20 || b == 0x7F { continue }
+            if b <= 0x20 || b == 0x7F {
+                continue
+            }
             let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
             if n < 256 {
                 clean[n] = low
                 n = n +% 1
             } else {
-                if low == 47 || low == 63 || low == 35 { break }
+                if low == 47 || low == 63 || low == 35 {
+                    break
+                }
                 if low == 58 {
                     sawLongColon = true
                     break
@@ -73,14 +93,24 @@ pub struct URLRules: Sendable {
         var clean: Span<u8> = Span<u8>(stack: 256)
         var sawLongColon: bool = false
         let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, inout clean, inout sawLongColon)
-        if sawLongColon { return false }
+        if sawLongColon {
+            return false
+        }
         let n: usize = rawN <= 256 ? rawN : 256
-        if n == 0 || clean[0] == 35 { return true }
-        if clean[0] == 92 { return false }
-        if clean[0] == 47 { return !(n >= 2 && URLRules.isSlash(clean[1])) }
+        if n == 0 || clean[0] == 35 {
+            return true
+        }
+        if clean[0] == 92 {
+            return false
+        }
+        if clean[0] == 47 {
+            return !(n >= 2 && URLRules.isSlash(clean[1]))
+        }
         for k in 0..n {
             let c: u8 = clean[k]
-            if URLRules.isPathDelim(c) { return k > 0 }
+            if URLRules.isPathDelim(c) {
+                return k > 0
+            }
             if c == 58 {
                 return URLRules.isAllowedScheme(clean, schemeLen: k, totalLen: n, allowData: allowDataImages)
             }
@@ -108,14 +138,20 @@ pub struct URLRules: Sendable {
         var dataCommas: u32 = URLRules.hasDataPrefix(doc, valSlot, at: pos, len: len) ? 1 : 0
         for pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
-            if URLRules.isHTMLSpace(b) { return pos }
+            if URLRules.isHTMLSpace(b) {
+                return pos
+            }
             if b == 44 {
-                if dataCommas == 0 { return pos }
+                if dataCommas == 0 {
+                    return pos
+                }
                 dataCommas = dataCommas - 1
             }
             pos = pos +% 1
         }
-        if pos < len { hitCap = true }
+        if pos < len {
+            hitCap = true
+        }
         pos
     }
 
@@ -124,18 +160,26 @@ pub struct URLRules: Sendable {
     ) -> bool {
         for pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
-            if !URLRules.isHTMLSpace(b) && b != 44 { break }
+            if !URLRules.isHTMLSpace(b) && b != 44 {
+                break
+            }
             pos = pos +% 1
         }
-        if pos >= len { return true }
+        if pos >= len {
+            return true
+        }
         let uStart: u32 = pos
         var hitCap: bool = false
         let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, inout pos, len: len, inout hitCap)
-        if hitCap { return false }
+        if hitCap {
+            return false
+        }
         for pos < len limit 4096 {
             let hit: bool = doc.rangeByte(valSlot, at: pos) == 44
             pos = pos +% 1
-            if hit { break }
+            if hit {
+                break
+            }
         }
         uEnd > uStart && URLRules.isSafeURLSlice(doc, valSlot, from: uStart, to: uEnd, allowDataImages: allowDataImages)
     }

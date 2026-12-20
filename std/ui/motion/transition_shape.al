@@ -2,11 +2,11 @@
 /// smooth-minimum liquid merge/split (`al.std.ui.motion.transition_shape`) — primary type `ShapeMorph`.
 mod al.std.ui.motion.transition_shape
 
-use al.std.ui.motion.animation
-use al.std.math.float_math
-use al.std.math.geometry
 use al.std.graphics.render.protocols
 use al.std.graphics.sdf.sdf
+use al.std.math.float_math
+use al.std.math.geometry
+use al.std.ui.motion.animation
 
 /// Overshoot-safe interpolation helpers separating linear spatial bounce from positive-domain invariants.
 pub struct MorphMath: Sendable {
@@ -35,7 +35,9 @@ pub struct MorphMath: Sendable {
     /// Polynomial smooth-minimum (`smin`) for organic liquid shape merge & split (`k == 0` is exact `min`).
     pub static fun smoothMin(_ dA: f32, _ dB: f32, k: f32) -> f32 {
         let safeK: f32 = FloatMath.max(FloatMath.sanitize(k, fallback: 0.0), 0.0)
-        if safeK <= 0.0001 { return FloatMath.min(dA, dB) }
+        if safeK <= 0.0001 {
+            return FloatMath.min(dA, dB)
+        }
         let h: f32 = FloatMath.max(safeK - FloatMath.abs(dA - dB), 0.0) / safeK
         FloatMath.min(dA, dB) - h * h * safeK * 0.25
     }
@@ -201,7 +203,9 @@ pub struct ShapeMorph {
 
     /// Advances the spring by `deltaTime` seconds and returns `true` while still animating (`false` => `0%` CPU).
     pub mutating fun step(deltaTime: f32) -> bool {
-        if !self.active { return false }
+        if !self.active {
+            return false
+        }
         let _v: f32 = self.spring.step(deltaTime: deltaTime)
         if self.spring.isSettled(tolerance: 0.001) {
             self.active = false
@@ -227,9 +231,15 @@ pub struct ShapeMorph {
 
     /// Returns `true` when `from` and `to` share an exact parametric SDF family & corner curve (no pop).
     pub fun isSameFamily() -> bool {
-        if self.from.cornerCurve.mode != self.to.cornerCurve.mode { return false }
-        if self.from.kind == 1 && !ShapeMorph.isSquare(self.from.frame) { return false }
-        if self.to.kind == 1 && !ShapeMorph.isSquare(self.to.frame) { return false }
+        if self.from.cornerCurve.mode != self.to.cornerCurve.mode {
+            return false
+        }
+        if self.from.kind == 1 && !ShapeMorph.isSquare(self.from.frame) {
+            return false
+        }
+        if self.to.kind == 1 && !ShapeMorph.isSquare(self.to.frame) {
+            return false
+        }
         (self.from.kind == self.to.kind && self.from.kind != 4)
             || (self.from.kind <= 2 && self.to.kind <= 2)
     }
@@ -274,7 +284,9 @@ suite "al.std.ui.motion.transition_shape SDF morphs, overshoot safety & settle" 
         let velBefore: f32 = crossMorph.spring.velocity()
         crossMorph.interrupt(to: 0.0)
         let velAfter: f32 = crossMorph.spring.velocity()
-        for _ in 0..120 { let _keep: bool = crossMorph.step(deltaTime: 0.016) }
+        for _ in 0..120 {
+            let _keep: bool = crossMorph.step(deltaTime: 0.016)
+        }
 
         let dMid: f32 = MorphMath.smoothMin(4.0, 4.0, k: 16.0)
         let kEnd: f32 = MorphMath.liquidBridgeRadius(progress: 1.0, maxRadius: 20.0)

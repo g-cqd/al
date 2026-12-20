@@ -2,9 +2,9 @@
 proven mod al.std.encoding
 
 use al.std.encoding.base64
-use al.std.encoding.leb128
 use al.std.encoding.csv
+use al.std.encoding.json
+use al.std.encoding.leb128
+use al.std.encoding.protobuf
 use al.std.encoding.toml
 use al.std.encoding.yaml
-use al.std.encoding.json
-use al.std.encoding.protobuf

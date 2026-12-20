@@ -6,8 +6,8 @@ mod al.std.concurrency.session
 /// IC3 proves unboundedly that `ConnectionSession` stays within valid states and
 /// can NEVER reach the `forbid`den `corrupted` state from `idle`.
 pub session ConnectionSession {
-    state idle   -> open | closed
-    state open   -> authed | closed
+    state idle -> open | closed
+    state open -> authed | closed
     state authed -> closed
     state closed
     forbid corrupted
@@ -23,8 +23,8 @@ pub enum Outcome: Sendable {
     /// Evaluates an `Outcome` exhaustively via tagged payload pattern matching.
     pub static fun unwrapOr(_ outcome: Outcome, fallback: i64) -> i64 {
         switch outcome {
-            case .empty     { fallback }
-            case .ok(val)   { val }
+            case .empty { fallback }
+            case .ok(val) { val }
             case .failed(e) { -(e as i64) }
         }
     }

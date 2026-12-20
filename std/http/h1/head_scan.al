@@ -1,8 +1,8 @@
 /// `Simd16<u8>` line scanner & RFC 9112 header-section parser (`proven`, zero heap).
 proven mod al.std.http.h1.head_scan
 
-use al.std.http.types
 use al.std.http.headers
+use al.std.http.types
 use al.std.http.validation
 
 /// Low-level SIMD CRLF scanner and zero-copy header section parser (`proven`).
@@ -12,7 +12,7 @@ pub struct HTTP1Scanner: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buffer.count && limit <= 1_000_000
-        ensures  result >= start && result <= limit
+        ensures result >= start && result <= limit
     } {
         var i: usize = start
         let lineFeedVector: Simd16<u8> = Simd16<u8>.splat(10)
@@ -25,7 +25,9 @@ pub struct HTTP1Scanner: Sendable {
             }
             i = i + 16
         }
-        if i < start || i > limit { return limit }
+        if i < start || i > limit {
+            return limit
+        }
         HTTP1Scanner.findByte(buffer, from: i, limit: limit, 10)
     }
 
@@ -34,13 +36,15 @@ pub struct HTTP1Scanner: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buffer.count && limit <= 1_000_000
-        ensures  result >= start && result <= limit
+        ensures result >= start && result <= limit
     } {
         var i: usize = start
         for i < limit
         invariant i >= start && i <= limit
         limit (limit -% i) +% 1 {
-            if buffer[i] == needle { return i }
+            if buffer[i] == needle {
+                return i
+            }
             i = i +% 1
         }
         limit
@@ -52,16 +56,22 @@ pub struct HTTP1Scanner: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 8 <= buffer.count
-        ensures  result <= 2 || result == 255
+        ensures result <= 2 || result == 255
     } {
         var w: u64 = 0
         for i in 0..8 {
             w = w | ((buffer[offset + i] as u64) << ((i *% 8) as u64))
         }
-        if (w & 0x00FF_FFFF_FFFF_FFFF) != 0x2E312F50545448 { return 255 }
+        if (w & 0x00FF_FFFF_FFFF_FFFF) != 0x2E312F50545448 {
+            return 255
+        }
         let minor: u64 = w >> 56
-        if minor == 0x30 { return HTTPVersion.http10 }
-        if minor >= 0x31 && minor <= 0x39 { return HTTPVersion.http11 }
+        if minor == 0x30 {
+            return HTTPVersion.http10
+        }
+        if minor >= 0x31 && minor <= 0x39 {
+            return HTTPVersion.http11
+        }
         255
     }
 
@@ -69,14 +79,16 @@ pub struct HTTP1Scanner: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buffer.count && end <= 1_000_000
-        ensures  result >= start && result <= end
+        ensures result >= start && result <= end
     } {
         var p: usize = start
         for p < end
         invariant p >= start && p <= end
         limit (end -% p) +% 1 {
             let b: u8 = buffer[p]
-            if b != 32 && b != 9 { return p }
+            if b != 32 && b != 9 {
+                return p
+            }
             p = p +% 1
         }
         end
@@ -86,14 +98,16 @@ pub struct HTTP1Scanner: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buffer.count && end <= 1_000_000
-        ensures  result >= start && result <= end
+        ensures result >= start && result <= end
     } {
         var e: usize = end
         for e > start
         invariant e >= start && e <= end
         limit (e -% start) +% 1 {
             let b: u8 = buffer[e - 1]
-            if b != 32 && b != 9 { return e }
+            if b != 32 && b != 9 {
+                return e
+            }
             e = e - 1
         }
         start
@@ -105,7 +119,9 @@ pub struct HTTP1Scanner: Sendable {
         requires offset <= 1_000_000 && n <= 65_536 && offset + n <= buffer.count
     } {
         for i in 0..n {
-            if !HeaderCodec.isFieldVisibleCharacter(buffer[offset + i]) { return false }
+            if !HeaderCodec.isFieldVisibleCharacter(buffer[offset + i]) {
+                return false
+            }
         }
         true
     }
@@ -123,7 +139,9 @@ pub struct HTTP1Scanner: Sendable {
     } {
         switch knownIdentifier {
             case 1 {
-                if !FieldValidation.isValidHost(buffer, offset: valueOffset, length: valueLength) { return HTTPError.invalidHost }
+                if !FieldValidation.isValidHost(buffer, offset: valueOffset, length: valueLength) {
+                    return HTTPError.invalidHost
+                }
                 metadata[1] = metadata[1] +% 1
                 metadata[7] = valueOffset as u64
                 metadata[8] = valueLength as u64
@@ -133,7 +151,9 @@ pub struct HTTP1Scanner: Sendable {
                 if !HeaderCodec.parseContentLengthList(buffer, offset: valueOffset, length: valueLength, inout parsedContentLength) {
                     return HTTPError.invalidContentLength
                 }
-                if metadata[2] > 0 && metadata[4] != parsedContentLength[0] { return HTTPError.duplicateContentLength }
+                if metadata[2] > 0 && metadata[4] != parsedContentLength[0] {
+                    return HTTPError.duplicateContentLength
+                }
                 metadata[2] = metadata[2] +% 1
                 metadata[4] = parsedContentLength[0]
             }
@@ -163,9 +183,13 @@ pub struct HTTP1Scanner: Sendable {
         effects no_alloc, no_recursion
         requires position < lineEnd && lineEnd <= buffer.count && lineEnd <= 990_000 && metadata.count >= 9
     } {
-        if buffer[position] == 32 || buffer[position] == 9 { return HTTPError.obsoleteLineFold }
+        if buffer[position] == 32 || buffer[position] == 9 {
+            return HTTPError.obsoleteLineFold
+        }
         let colon: usize = HTTP1Scanner.findByte(buffer, from: position, limit: lineEnd, 58)
-        if colon == lineEnd || colon == position { return HTTPError.invalidHeaderName }
+        if colon == lineEnd || colon == position {
+            return HTTPError.invalidHeaderName
+        }
         let nameLength: usize = colon - position
         if nameLength > 4_095 || !HeaderCodec.isValidName(buffer, offset: position, length: nameLength) {
             return HTTPError.invalidHeaderName
@@ -204,20 +228,30 @@ pub struct HTTP1Scanner: Sendable {
         invariant position >= start && position <= limit
         limit (limit -% position) +% 1 {
             let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: position, limit: limit)
-            if lineFeed == limit { return HTTPError.incomplete }
-            if lineFeed == position || buffer[lineFeed - 1] != 13 { return HTTPError.invalidHeaderValue }
+            if lineFeed == limit {
+                return HTTPError.incomplete
+            }
+            if lineFeed == position || buffer[lineFeed - 1] != 13 {
+                return HTTPError.invalidHeaderValue
+            }
             let lineEnd: usize = lineFeed - 1
             if lineEnd == position {
                 metadata[0] = headerCount as u64
                 metadata[6] = (lineFeed +% 1) as u64
                 return HTTPError.ok
             }
-            if lineEnd - position > (limits.maximumFieldBytes as usize) { return HTTPError.fieldTooLarge }
-            if headerCount >= limits.maximumHeaderCount { return HTTPError.tooManyHeaders }
+            if lineEnd - position > (limits.maximumFieldBytes as usize) {
+                return HTTPError.fieldTooLarge
+            }
+            if headerCount >= limits.maximumHeaderCount {
+                return HTTPError.tooManyHeaders
+            }
             let resultCode: u32 = HTTP1Scanner.parseSingleHeader(
                 buffer, position: position, lineEnd: lineEnd, index: headerCount, inout headersOutput, inout metadata
             )
-            if resultCode != HTTPError.ok { return resultCode }
+            if resultCode != HTTPError.ok {
+                return resultCode
+            }
             headerCount = headerCount +% 1
             position = lineFeed +% 1
         }

@@ -3,8 +3,8 @@
 proven mod al.std.encoding.protobuf.text_format
 
 use al.std.core.bytes
-use al.std.encoding.protobuf.wire
 use al.std.encoding.json.builder
+use al.std.encoding.protobuf.wire
 
 /// Protobuf text-format token kinds.
 pub struct ProtoTextTokenKind: Sendable {
@@ -72,7 +72,9 @@ pub struct ProtoTextFormat: Sendable {
         ensures result > start && result <= limit
     } {
         var p: usize = start + 1
-        for p < limit && buf[p] != 10 invariant p > start && p <= limit limit limit - p + 1 { p = p + 1 }
+        for p < limit && buf[p] != 10 invariant p > start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
         p
     }
 
@@ -88,7 +90,9 @@ pub struct ProtoTextFormat: Sendable {
                 p = p + 1
             } else if buf[p] == 35 {
                 let next: usize = ProtoTextFormat.skipLineComment(buf, from: p, end: limit)
-                if next <= p || next > limit { return limit }
+                if next <= p || next > limit {
+                    return limit
+                }
                 p = next
             } else {
                 break
@@ -106,10 +110,16 @@ pub struct ProtoTextFormat: Sendable {
         var p: usize = start + 1
         for p < limit invariant p > start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if c == 10 || c == 13 { return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: p) }
-            if c == quote { return ProtoTextToken(kind: ProtoTextTokenKind.string, start: start, end: p + 1) }
+            if c == 10 || c == 13 {
+                return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: p)
+            }
+            if c == quote {
+                return ProtoTextToken(kind: ProtoTextTokenKind.string, start: start, end: p + 1)
+            }
             if c == 92 {
-                if p + 1 >= limit { return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: limit) }
+                if p + 1 >= limit {
+                    return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: limit)
+                }
                 p = p + 2
             } else {
                 p = p + 1
@@ -120,7 +130,9 @@ pub struct ProtoTextFormat: Sendable {
 
     private static fun isNumberByte(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (c >= 48 && c <= 57) || c == 46 || c == 43 || c == 45 { return true }
+        if (c >= 48 && c <= 57) || c == 46 || c == 43 || c == 45 {
+            return true
+        }
         ProtoTextFormat.isHexOrExp(c)
     }
 
@@ -137,12 +149,16 @@ pub struct ProtoTextFormat: Sendable {
         let c: u8 = buf[p]
         if ProtoTextFormat.isIdentStart(c) {
             var e: usize = p + 1
-            for e < limit && ProtoTextFormat.isIdentContinue(buf[e]) invariant e > p && e <= limit limit limit - e + 1 { e = e + 1 }
+            for e < limit && ProtoTextFormat.isIdentContinue(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
+                e = e + 1
+            }
             return ProtoTextToken(kind: ProtoTextTokenKind.identifier, start: p, end: e)
         }
         if (c >= 48 && c <= 57) || c == 45 || c == 46 {
             var e: usize = p + 1
-            for e < limit && ProtoTextFormat.isNumberByte(buf[e]) invariant e > p && e <= limit limit limit - e + 1 { e = e + 1 }
+            for e < limit && ProtoTextFormat.isNumberByte(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
+                e = e + 1
+            }
             return ProtoTextToken(kind: ProtoTextTokenKind.number, start: p, end: e)
         }
         ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: p, end: p + 1)
@@ -155,10 +171,16 @@ pub struct ProtoTextFormat: Sendable {
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
         let p: usize = ProtoTextFormat.skipTrivia(buf, from: start, end: limit)
-        if p >= limit { return ProtoTextToken(kind: ProtoTextTokenKind.eof, start: p, end: p) }
+        if p >= limit {
+            return ProtoTextToken(kind: ProtoTextTokenKind.eof, start: p, end: p)
+        }
         let c: u8 = buf[p]
-        if ProtoTextFormat.isPunct(c) { return ProtoTextToken(kind: ProtoTextTokenKind.punctuation, start: p, end: p + 1) }
-        if c == 34 || c == 39 { return ProtoTextFormat.scanQuoted(buf, from: p, end: limit) }
+        if ProtoTextFormat.isPunct(c) {
+            return ProtoTextToken(kind: ProtoTextTokenKind.punctuation, start: p, end: p + 1)
+        }
+        if c == 34 || c == 39 {
+            return ProtoTextFormat.scanQuoted(buf, from: p, end: limit)
+        }
         ProtoTextFormat.scanIdentOrNumber(buf, from: p, end: limit)
     }
 
@@ -201,8 +223,12 @@ pub struct ProtoTextFormat: Sendable {
     private static fun isCompatibleScalar(descriptorType: u32, wireType: u8, repeated: bool) -> bool
     spec { effects no_alloc, no_recursion } {
         let packed: bool = repeated && wireType == WireType.lengthDelimited
-        if ProtoTextFormat.isFixed64Type(descriptorType) { return wireType == WireType.fixed64 || packed }
-        if ProtoTextFormat.isFixed32Type(descriptorType) { return wireType == WireType.fixed32 || packed }
+        if ProtoTextFormat.isFixed64Type(descriptorType) {
+            return wireType == WireType.fixed64 || packed
+        }
+        if ProtoTextFormat.isFixed32Type(descriptorType) {
+            return wireType == WireType.fixed32 || packed
+        }
         descriptorType >= 3 && descriptorType <= 18 && (wireType == WireType.varint || packed)
     }
 
@@ -211,8 +237,12 @@ pub struct ProtoTextFormat: Sendable {
     /// 12=bytes, 13=uint32, 14=enum, 15=sfixed32, 16=sfixed64, 17=sint32, 18=sint64). Packed repeated allows wire type 2.
     pub static fun isCompatibleWireType(descriptorType: u32, wireType: u8, repeated: bool) -> bool
     spec { effects no_alloc, no_recursion } {
-        if ProtoTextFormat.isLengthDelimitedType(descriptorType) { return wireType == WireType.lengthDelimited }
-        if descriptorType == 10 { return wireType == WireType.startGroup }
+        if ProtoTextFormat.isLengthDelimitedType(descriptorType) {
+            return wireType == WireType.lengthDelimited
+        }
+        if descriptorType == 10 {
+            return wireType == WireType.startGroup
+        }
         ProtoTextFormat.isCompatibleScalar(descriptorType: descriptorType, wireType: wireType, repeated: repeated)
     }
 }

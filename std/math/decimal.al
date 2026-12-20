@@ -1,7 +1,7 @@
 proven mod al.std.math.decimal
 
-use al.std.core.ops
 use al.std.core.literals
+use al.std.core.ops
 
 /// Rounding discipline for exact base-10 financial arithmetic (ISO 20022 / IEEE 754-2008).
 pub enum RoundingMode {
@@ -31,7 +31,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
     spec {
         effects no_alloc, no_recursion
         requires units >= -100_000_000_000 && units <= 100_000_000_000
-        ensures  result.ticks == units * 10_000
+        ensures result.ticks == units * 10_000
     } { Decimal64(ticks: units * 10_000) }
 
     /// Feeds `ticks` into `hasher` (`Hashable`).
@@ -66,7 +66,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires self.ticks >= -1_000_000_000_000_000 && self.ticks <= 1_000_000_000_000_000
         requires other.ticks >= -1_000_000_000_000_000 && other.ticks <= 1_000_000_000_000_000
-        ensures  result.ticks == self.ticks + other.ticks
+        ensures result.ticks == self.ticks + other.ticks
     } { Decimal64(ticks: self.ticks + other.ticks) }
 
     /// Exact checked subtraction operator (`a - b`).
@@ -77,7 +77,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires self.ticks >= -1_000_000_000_000_000 && self.ticks <= 1_000_000_000_000_000
         requires other.ticks >= -1_000_000_000_000_000 && other.ticks <= 1_000_000_000_000_000
-        ensures  result.ticks == self.ticks - other.ticks
+        ensures result.ticks == self.ticks - other.ticks
     } { Decimal64(ticks: self.ticks - other.ticks) }
 
     /// Decimal scale factor (`10_000` ticks per whole currency unit).
@@ -97,7 +97,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires units >= -100_000_000_000 && units <= 100_000_000_000
         requires fracTicks >= 0 && fracTicks < 10_000
-        ensures  result.ticks == units * 10_000 + fracTicks
+        ensures result.ticks == units * 10_000 + fracTicks
     } {
         Decimal64(ticks: units * 10_000 + fracTicks)
     }
@@ -119,10 +119,14 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires a >= -1_000_000_000_000_000 && a <= 1_000_000_000_000_000
         requires b >= -1_000_000_000_000_000 && b <= 1_000_000_000_000_000
-        ensures  result == a + b
+        ensures result == a + b
     } {
-        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 { throw .overflow }
-        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 { throw .overflow }
+        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 {
+            throw .overflow
+        }
+        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 {
+            throw .overflow
+        }
         a + b
     }
 
@@ -134,10 +138,14 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires a >= -1_000_000_000_000_000 && a <= 1_000_000_000_000_000
         requires b >= -1_000_000_000_000_000 && b <= 1_000_000_000_000_000
-        ensures  result == a - b
+        ensures result == a - b
     } {
-        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 { throw .overflow }
-        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 { throw .overflow }
+        if a > 1_000_000_000_000_000 || a < -1_000_000_000_000_000 {
+            throw .overflow
+        }
+        if b > 1_000_000_000_000_000 || b < -1_000_000_000_000_000 {
+            throw .overflow
+        }
         a - b
     }
 
@@ -154,8 +162,12 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         let prod: u32 = amountTicks * bps
         let q: u32 = prod / 10_000
         let rem: u32 = prod % 10_000
-        if rem > 5_000 { return q +% 1 }
-        if rem == 5_000 && (q & 1) == 1 { return q +% 1 }
+        if rem > 5_000 {
+            return q +% 1
+        }
+        if rem == 5_000 && (q & 1) == 1 {
+            return q +% 1
+        }
         q
     }
 
@@ -180,7 +192,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires parts >= 1 && parts <= 1_000
         requires totalTicks <= 1_000_000
-        ensures  result <= totalTicks
+        ensures result <= totalTicks
     } {
         totalTicks / parts
     }
@@ -193,7 +205,7 @@ pub struct Decimal64: Comparable, Hashable, ExpressibleByIntegerLiteral, Sendabl
         effects no_alloc, no_recursion
         requires parts >= 1 && parts <= 1_000
         requires totalTicks <= 1_000_000
-        ensures  result < parts
+        ensures result < parts
     } {
         totalTicks % parts
     }
@@ -225,7 +237,7 @@ pub struct LedgerPair: Sendable {
         requires amount <= self.fromBalance
         requires self.fromBalance <= 1_000_000_000_000
         requires self.toBalance <= 1_000_000_000_000
-        ensures  result == self.fromBalance + self.toBalance
+        ensures result == self.fromBalance + self.toBalance
     } {
         self.fromBalance -= amount
         self.toBalance += amount

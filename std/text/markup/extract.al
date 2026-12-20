@@ -45,9 +45,13 @@ pub struct HTMLExtractor: Sendable {
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
             if HTMLExtractor.isASCIIWhitespace(b) {
-                if hasContent { needSpace = true }
+                if hasContent {
+                    needSpace = true
+                }
             } else {
-                if needSpace && hasContent { out.pushByte(0x20) }
+                if needSpace && hasContent {
+                    out.pushByte(0x20)
+                }
                 out.pushByte(b)
                 needSpace = false
                 hasContent = true
@@ -57,7 +61,9 @@ pub struct HTMLExtractor: Sendable {
 
     private static fun emitNewlineIfNeeded(needSpace: inout bool, hasContent: bool, into out: MarkupBuffer) {
         let n: u64 = out.byteCount()
-        if hasContent && n > 0 && out.byte(at: n -% 1) != 0x0A { out.pushByte(0x0A) }
+        if hasContent && n > 0 && out.byte(at: n -% 1) != 0x0A {
+            out.pushByte(0x0A)
+        }
         needSpace = false
     }
 
@@ -66,9 +72,13 @@ pub struct HTMLExtractor: Sendable {
         needSpace: inout bool, hasContent: bool, into out: MarkupBuffer
     ) {
         for _ in 0..256 {
-            if top == 0 || top > 256 { break }
+            if top == 0 || top > 256 {
+                break
+            }
             let idx: usize = top - 1
-            if stack[idx] < untilDepth { break }
+            if stack[idx] < untilDepth {
+                break
+            }
             top = idx
             HTMLExtractor.emitNewlineIfNeeded(inout needSpace, hasContent: hasContent, into: out)
         }
@@ -86,7 +96,9 @@ pub struct HTMLExtractor: Sendable {
             )
             return tree.nextPreorder(after: cur, within: 0)
         }
-        if k != MarkupNodeKind.element { return tree.nextAfterSubtree(skipping: cur, within: 0) }
+        if k != MarkupNodeKind.element {
+            return tree.nextAfterSubtree(skipping: cur, within: 0)
+        }
         let name: u64 = doc.elementNameSlot(tree.tokenSlot(cur))
         if tree.namespace(cur) != MarkupNamespace.html || HTMLExtractor.isSkippedTag(doc, name) {
             return tree.nextAfterSubtree(skipping: cur, within: 0)
@@ -107,14 +119,18 @@ pub struct HTMLExtractor: Sendable {
         let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
         let cap: u64 = doc.sourceLength() +% (doc.scratchCount() as u64) +% 256
         let out: MarkupBuffer = MarkupBuffer.create(capacity: cap)
-        if !tree.isValid() || !out.isValid() { return out }
+        if !tree.isValid() || !out.isValid() {
+            return out
+        }
         var blockStack: Span<u32> = Span<u32>(stack: 256)
         var blockTop: usize = 0
         var needSpace: bool = false
         var hasContent: bool = false
         var cur: u32 = tree.firstChild(0)
         for _ in 0..1_048_576 {
-            if cur == MarkupNodeID.none { break }
+            if cur == MarkupNodeID.none {
+                break
+            }
             HTMLExtractor.unwindBlocks(
                 blockStack, inout blockTop, untilDepth: tree.depth(cur),
                 inout needSpace, hasContent: hasContent, into: out
@@ -124,7 +140,9 @@ pub struct HTMLExtractor: Sendable {
                 inout needSpace, inout hasContent, into: out
             )
         }
-        if out.didOverflow() { out.clear() }
+        if out.didOverflow() {
+            out.clear()
+        }
         out
     }
 

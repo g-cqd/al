@@ -1,8 +1,8 @@
 /// Internal OpenType `gvar` packed point/delta decoder and full per-contour IUP solver (`al.std.graphics.font.font_gvar_kernel`).
 mod al.std.graphics.font.font_gvar_kernel
 
-use al.std.math.float_math
 use al.std.graphics.font.sfnt_tables
+use al.std.math.float_math
 
 /// Simple `glyf` flags and delta coordinate decoder.
 pub struct GlyfDecoder: Sendable {
@@ -41,7 +41,9 @@ pub struct GlyfDecoder: Sendable {
                 let rep: u32 = BigEndian.readU8(buf, len, pos)
                 pos = pos +% 1
                 for _ in 0..(rep as usize) {
-                    if i >= nPts { break }
+                    if i >= nPts {
+                        break
+                    }
                     UnsafeRawBuffer.store<u8>(flags, at: i as u64, flg)
                     i = i +% 1
                 }
@@ -78,16 +80,22 @@ pub struct GvarKernel: Sendable {
         _ buf: u64, _ len: u64, pos: inout u64, endOff: u64, outPts: u64, maxOut: u32
     ) -> u32
     spec { effects unsafe } {
-        if pos >= endOff { return 0 }
+        if pos >= endOff {
+            return 0
+        }
         let b0: u32 = BigEndian.readU8(buf, len, pos)
         pos = pos +% 1
         var total: u32 = b0
         if (b0 & 0x80) != 0 {
-            if pos >= endOff { return 0 }
+            if pos >= endOff {
+                return 0
+            }
             total = ((b0 & 0x7F) << 8) | BigEndian.readU8(buf, len, pos)
             pos = pos +% 1
         }
-        if total == 0 { return 0 }
+        if total == 0 {
+            return 0
+        }
         var read: u32 = 0
         var prevPt: u32 = 0
         for read < total && pos < endOff limit 4096 {
@@ -96,9 +104,13 @@ pub struct GvarKernel: Sendable {
             let is16: bool = (ctrl & 0x80) != 0
             let runLen: u32 = (ctrl & 0x7F) +% 1
             for _ in 0..(runLen as usize) {
-                if read >= total { break }
+                if read >= total {
+                    break
+                }
                 prevPt = prevPt +% GvarKernel.readPointStep(buf, len, inout pos, endOff: endOff, is16: is16)
-                if read < maxOut { UnsafeRawBuffer.store<u32>(outPts, at: read as u64, prevPt) }
+                if read < maxOut {
+                    UnsafeRawBuffer.store<u32>(outPts, at: read as u64, prevPt)
+                }
                 read = read +% 1
             }
         }
@@ -107,7 +119,9 @@ pub struct GvarKernel: Sendable {
 
     private static fun readOneDelta(_ buf: u64, _ len: u64, pos: inout u64, endOff: u64, isZero: bool, is16: bool) -> i32
     spec { effects unsafe } {
-        if isZero { return 0 }
+        if isZero {
+            return 0
+        }
         if is16 {
             let v: i32 = pos +% 2 <= endOff ? BigEndian.readI16(buf, len, pos) : 0
             pos = pos +% 2
@@ -131,9 +145,13 @@ pub struct GvarKernel: Sendable {
             let isZero: bool = (ctrl & 0x80) != 0
             let is16: bool = !isZero && (ctrl & 0x40) != 0
             for _ in 0..(runLen as usize) {
-                if idx >= count { break }
+                if idx >= count {
+                    break
+                }
                 let val: i32 = GvarKernel.readOneDelta(buf, len, inout pos, endOff: endOff, isZero: isZero, is16: is16)
-                if idx < maxOut { UnsafeRawBuffer.store<i32>(outDeltas, at: idx as u64, val) }
+                if idx < maxOut {
+                    UnsafeRawBuffer.store<i32>(outDeltas, at: idx as u64, val)
+                }
                 idx = idx +% 1
             }
         }
@@ -169,7 +187,9 @@ pub struct GvarKernel: Sendable {
     spec { effects unsafe } {
         var pB: u32 = after == end ? start : (after +% 1)
         for pB != after limit 4096 {
-            if UnsafeRawBuffer.load<u8>(touched, at: pB as u64) != 0 { return pB }
+            if UnsafeRawBuffer.load<u8>(touched, at: pB as u64) != 0 {
+                return pB
+            }
             pB = pB == end ? start : (pB +% 1)
         }
         after
@@ -182,7 +202,9 @@ pub struct GvarKernel: Sendable {
         for k in 0..(n as usize) {
             let p: u32 = start +% (k as u32)
             if UnsafeRawBuffer.load<u8>(touched, at: p as u64) != 0 {
-                if firstT == 0xFFFF_FFFF { firstT = p }
+                if firstT == 0xFFFF_FFFF {
+                    firstT = p
+                }
                 count = count +% 1
             }
         }
@@ -192,15 +214,21 @@ pub struct GvarKernel: Sendable {
     /// OpenType IUP (Interpolation of Untouched Points) for one axis on contour `[start..=end]`.
     pub static fun iupContourAxis(orig: u64, delta: u64, touched: u64, start: u32, end: u32)
     spec { effects unsafe } {
-        if end < start { return }
+        if end < start {
+            return
+        }
         let n: u32 = end -% start +% 1
         let info: u64 = GvarKernel.countTouched(touched: touched, start: start, n: n)
         let firstT: u32 = (info >> 32) as u32
         let touchedCount: u32 = (info & 0xFFFF_FFFF) as u32
-        if touchedCount == 0 || touchedCount == n { return }
+        if touchedCount == 0 || touchedCount == n {
+            return
+        }
         if touchedCount == 1 {
             let dOnly: f32 = UnsafeRawBuffer.load<f32>(delta, at: firstT as u64)
-            for k in 0..(n as usize) { UnsafeRawBuffer.store<f32>(delta, at: (start +% (k as u32)) as u64, dOnly) }
+            for k in 0..(n as usize) {
+                UnsafeRawBuffer.store<f32>(delta, at: (start +% (k as u32)) as u64, dOnly)
+            }
             return
         }
         var pA: u32 = firstT
@@ -208,14 +236,22 @@ pub struct GvarKernel: Sendable {
             let pB: u32 = GvarKernel.nextTouched(touched: touched, after: pA, start: start, end: end)
             GvarKernel.interpolateSpan(orig: orig, delta: delta, pA: pA, pB: pB, start: start, end: end)
             pA = pB
-            if pB == firstT { break }
+            if pB == firstT {
+                break
+            }
         }
     }
 
     private static fun evalWeight(startC: f32, peak: f32, endC: f32, sv: f32) -> f32 {
-        if peak == 0.0 || sv == peak { return 1.0 }
-        if startC > peak || peak > endC || (startC < 0.0 && endC > 0.0) { return 1.0 }
-        if sv <= startC || sv >= endC { return 0.0 }
+        if peak == 0.0 || sv == peak {
+            return 1.0
+        }
+        if startC > peak || peak > endC || (startC < 0.0 && endC > 0.0) {
+            return 1.0
+        }
+        if sv <= startC || sv >= endC {
+            return 0.0
+        }
         sv < peak ? ((sv - startC) / (peak - startC)) : ((endC - sv) / (endC - peak))
     }
 
@@ -265,7 +301,9 @@ pub struct GvarKernel: Sendable {
                 buf, len, peakOff: peakOff, interOff: interOff, hasInter: hasInter,
                 axisCount: axisCount, a: a, v: v
             )
-            if part == 0.0 { return 0.0 }
+            if part == 0.0 {
+                return 0.0
+            }
             scalar = scalar * part
         }
         scalar

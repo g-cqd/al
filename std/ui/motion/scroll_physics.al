@@ -111,7 +111,9 @@ pub struct SmoothScrollAxis {
 
     /// Directly drags content by `delta` points (pointer/touch drag) — scrolls 1:1 immediately whenever scroll is possible!
     pub mutating fun dragBy(delta: f32, dt: f32, maxScroll: f32, viewportExtent: f32) {
-        if self.config.scrollDisabled { return }
+        if self.config.scrollDisabled {
+            return
+        }
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         self.mode = 0
         self.ignoreMomentum = false
@@ -146,7 +148,9 @@ pub struct SmoothScrollAxis {
         }
         self.mode = 0
         self.ignoreMomentum = false
-        if delta == 0.0 { return }
+        if delta == 0.0 {
+            return
+        }
         self.velocity = FloatMath.clamp(delta / dtEv, lower: -6000.0, upper: 6000.0)
         self.applyDirectDragDelta(delta: delta, hi: hi, viewportExtent: viewportExtent)
     }
@@ -156,7 +160,9 @@ pub struct SmoothScrollAxis {
             self.ignoreMomentum = false
             return
         }
-        if delta == 0.0 { return }
+        if delta == 0.0 {
+            return
+        }
         let nextP: f32 = self.position + delta
         if self.ignoreMomentum {
             if nextP >= 0.0 && nextP <= hi && self.mode == 0 {
@@ -206,7 +212,9 @@ pub struct SmoothScrollAxis {
         deltaY: f32, precise: bool, phase: u32, momentumPhase: u32,
         nowSeconds: f64, maxScroll: f32, viewportExtent: f32
     ) {
-        if self.config.scrollDisabled { return }
+        if self.config.scrollDisabled {
+            return
+        }
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         let dtEv: f32 = self.lastEventTime > 0.0
         ? FloatMath.clamp((nowSeconds - self.lastEventTime) as f32, lower: 0.004, upper: 1.0)
@@ -258,12 +266,16 @@ pub struct SmoothScrollAxis {
 
     /// Advances scroll momentum / elastic bounce-back / target glide by exact display frame `dt` seconds.
     pub mutating fun tick(dt: f32, maxScroll: f32, viewportExtent: f32) -> bool {
-        if self.mode == 0 { return false }
+        if self.mode == 0 {
+            return false
+        }
         let safeDt: f32 = FloatMath.clamp(FloatMath.sanitize(dt, fallback: 0.00833), lower: 0.001, upper: 0.05)
         let hi: f32 = FloatMath.max(maxScroll, 0.0)
         let prev: f32 = self.position
         let _ve: f32 = viewportExtent
-        if self.mode == 1 { self.tickCatesCoast(safeDt: safeDt, hi: hi) } else { self.tickSpring(safeDt: safeDt, hi: hi) }
+        if self.mode == 1 { self.tickCatesCoast(safeDt: safeDt, hi: hi) } else {
+            self.tickSpring(safeDt: safeDt, hi: hi)
+        }
         FloatMath.abs(self.position - prev) > 0.01 || self.mode != 0
     }
 }

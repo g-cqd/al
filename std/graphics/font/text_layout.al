@@ -2,10 +2,10 @@
 /// and greedy word-wrapping engine (`al.std.graphics.font.text_layout`) — primary type `TextLayout` + support `TextLine`.
 mod al.std.graphics.font.text_layout
 
-use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
+use al.std.math.float_math
 use al.std.text.utf8_decoder
 
 /// Measured wrapped line range `[byteStart ..< byteEnd)` (CoreText `CTLine` equivalent).
@@ -44,11 +44,13 @@ pub struct TextLayout: Sendable {
         var width: f32 = 0.0
         for pos < bytes.count limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
-            if sc.byteLength == 0 { break }
+            if sc.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 let k: f32 = unsafe { FontAtlasStore.kerningPoints(
-                    hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
-                ) }
+                        hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
+                    ) }
                 width = width + k + tracking
             }
             width = width + atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS
@@ -66,7 +68,9 @@ pub struct TextLayout: Sendable {
         atX: f32,
         backingScale: f32 = 2.0
     ) -> usize {
-        if atX <= 0.0 { return 0 }
+        if atX <= 0.0 {
+            return 0
+        }
         let px: u32 = TextLayout.pxForPt(fontSize, backingScale: backingScale)
         let invS: f32 = 1.0 / FloatMath.max(backingScale, 1.0)
         let hdr: u64 = unsafe { atlas.headerAddress() }
@@ -75,12 +79,16 @@ pub struct TextLayout: Sendable {
         var penX: f32 = 0.0
         for pos < bytes.count limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
-            if sc.byteLength == 0 { break }
+            if sc.byteLength == 0 {
+                break
+            }
             let kern: f32 = prevCP != 0
             ? unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize) }
             : 0.0
             let adv: f32 = atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS + kern
-            if atX < penX + adv * 0.5 { return pos }
+            if atX < penX + adv * 0.5 {
+                return pos
+            }
             penX = penX + adv
             prevCP = sc.codePoint
             pos += sc.byteLength as usize
@@ -105,11 +113,13 @@ pub struct TextLayout: Sendable {
         var penX: f32 = 0.0
         for pos < target limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
-            if sc.byteLength == 0 { break }
+            if sc.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 let k: f32 = unsafe { FontAtlasStore.kerningPoints(
-                    hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
-                ) }
+                        hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize
+                    ) }
                 penX = penX + k
             }
             penX = penX + atlas.glyph(codePoint: sc.codePoint, pixelSize: px).advance * invS
@@ -129,8 +139,8 @@ pub struct TextLayout: Sendable {
         invS: f32
     ) -> f32 {
         let kern: f32 = prevCP != 0
-            ? unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: cp, fontSize: fontSize) }
-            : 0.0
+        ? unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: cp, fontSize: fontSize) }
+        : 0.0
         atlas.glyph(codePoint: cp, pixelSize: px).advance * invS + kern
     }
 
@@ -157,7 +167,9 @@ pub struct TextLayout: Sendable {
         var spGlyphs: u32 = 0
         for pos < bytes.count limit 4096 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(bytes, at: pos)
-            if sc.byteLength == 0 { break }
+            if sc.byteLength == 0 {
+                break
+            }
             if sc.codePoint == 10 {
                 return TextLine(byteStart: start, byteEnd: pos, nextLineStart: pos + 1, width: width, glyphCount: glyphs)
             }
@@ -166,8 +178,8 @@ pub struct TextLayout: Sendable {
             )
             if glyphs > 0 && width + adv > limW {
                 return spEnd > start
-                    ? TextLine(byteStart: start, byteEnd: spEnd, nextLineStart: spNext, width: spW, glyphCount: spGlyphs)
-                    : TextLine(byteStart: start, byteEnd: pos, nextLineStart: pos, width: width, glyphCount: glyphs)
+                ? TextLine(byteStart: start, byteEnd: spEnd, nextLineStart: spNext, width: spW, glyphCount: spGlyphs)
+                : TextLine(byteStart: start, byteEnd: pos, nextLineStart: pos, width: width, glyphCount: glyphs)
             }
             if sc.codePoint == 32 {
                 spEnd = pos

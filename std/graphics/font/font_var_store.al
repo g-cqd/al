@@ -1,8 +1,8 @@
 /// Bounds-checked OpenType `ItemVariationStore` (`HVAR` / `MVAR`) evaluator (`al.std.graphics.font.font_var_store`).
 mod al.std.graphics.font.font_var_store
 
-use al.std.math.float_math
 use al.std.graphics.font.sfnt_tables
+use al.std.math.float_math
 
 /// Low-level OpenType `ItemVariationStore` (`IVS`) and `DeltaSetIndexMap` binary evaluator.
 pub struct ItemVarStore: Sendable {
@@ -19,7 +19,9 @@ pub struct ItemVarStore: Sendable {
     /// Reads a signed OpenType `Fixed 16.16` value as `f32`.
     pub static fun readFixed1616(_ buf: u64, _ len: u64, _ off: u64) -> f32
     spec { effects unsafe } {
-        if !BigEndian.fits(off, 4, len) { return 0.0 }
+        if !BigEndian.fits(off, 4, len) {
+            return 0.0
+        }
         let raw: u32 = BigEndian.readU32(buf, len, off)
         let s: i32 = raw >= 0x8000_0000 ? (((raw -% 0x8000_0000) as i32) - 0x4000_0000 - 0x4000_0000) : (raw as i32)
         (s as f32) / 65536.0
@@ -27,10 +29,18 @@ pub struct ItemVarStore: Sendable {
 
     private static fun axisWeight(startC: f32, peakC: f32, endC: f32, v: f32) -> f32 {
         let sv: f32 = FloatMath.sanitize(v, fallback: 0.0)
-        if peakC == 0.0 || sv == peakC { return 1.0 }
-        if startC > peakC || peakC > endC { return 1.0 }
-        if startC < 0.0 && endC > 0.0 { return 1.0 }
-        if sv <= startC || sv >= endC { return 0.0 }
+        if peakC == 0.0 || sv == peakC {
+            return 1.0
+        }
+        if startC > peakC || peakC > endC {
+            return 1.0
+        }
+        if startC < 0.0 && endC > 0.0 {
+            return 1.0
+        }
+        if sv <= startC || sv >= endC {
+            return 0.0
+        }
         sv < peakC ? ((sv - startC) / (peakC - startC)) : ((endC - sv) / (endC - peakC))
     }
 
@@ -40,7 +50,9 @@ pub struct ItemVarStore: Sendable {
     ) -> f32
     spec { effects unsafe } {
         let rOff: u64 = regBase +% (regIdx as u64) *% (regAxisCnt as u64) *% 6
-        if !ItemVarStore.inRange(rOff, (regAxisCnt as u64) *% 6, len) { return 0.0 }
+        if !ItemVarStore.inRange(rOff, (regAxisCnt as u64) *% 6, len) {
+            return 0.0
+        }
         var scalar: f32 = 1.0
         let lim: usize = regAxisCnt <= 16 ? (regAxisCnt as usize) : 16
         for a in 0..lim {
@@ -52,7 +64,9 @@ pub struct ItemVarStore: Sendable {
                 endC: ItemVarStore.readF2Dot14(buf, len, aOff +% 4),
                 v: v
             )
-            if w == 0.0 { return 0.0 }
+            if w == 0.0 {
+                return 0.0
+            }
             scalar = scalar * w
         }
         scalar
@@ -64,7 +78,9 @@ pub struct ItemVarStore: Sendable {
             let u: u32 = BigEndian.readU32(buf, len, cur)
             return u >= 0x8000_0000 ? (((u -% 0x8000_0000) as i32) - 0x4000_0000 - 0x4000_0000) : (u as i32)
         }
-        if isWord || longWords { return BigEndian.readI16(buf, len, cur) }
+        if isWord || longWords {
+            return BigEndian.readI16(buf, len, cur)
+        }
         let b: u32 = BigEndian.readU8(buf, len, cur)
         b >= 128 ? ((b as i32) - 256) : (b as i32)
     }
@@ -102,23 +118,33 @@ pub struct ItemVarStore: Sendable {
         coords: Span<f32>, coordCount: u32
     ) -> f32
     spec { effects unsafe } {
-        if !BigEndian.fits(subOff, 6, len) { return 0.0 }
+        if !BigEndian.fits(subOff, 6, len) {
+            return 0.0
+        }
         let itemCount: u32 = BigEndian.readU16(buf, len, subOff)
         let wordDeltaRaw: u32 = BigEndian.readU16(buf, len, subOff +% 2)
         let regIdxCount: u32 = BigEndian.readU16(buf, len, subOff +% 4)
         let longWords: bool = (wordDeltaRaw & 0x8000) != 0
         let wordCount: u32 = wordDeltaRaw & 0x7FFF
-        if innerIdx >= itemCount || regIdxCount == 0 || regIdxCount > 256 || wordCount > regIdxCount { return 0.0 }
+        if innerIdx >= itemCount || regIdxCount == 0 || regIdxCount > 256 || wordCount > regIdxCount {
+            return 0.0
+        }
         let rowBytes: u64 = longWords
         ? ((wordCount as u64) *% 4 +% ((regIdxCount -% wordCount) as u64) *% 2)
         : ((wordCount as u64) *% 2 +% ((regIdxCount -% wordCount) as u64))
         let regIdxTable: u64 = subOff +% 6
         let regIdxBytes: u64 = (regIdxCount as u64) *% 2
-        if !ItemVarStore.inRange(regIdxTable, regIdxBytes, len) { return 0.0 }
+        if !ItemVarStore.inRange(regIdxTable, regIdxBytes, len) {
+            return 0.0
+        }
         let rowOffset: u64 = (innerIdx as u64) *% rowBytes
-        if !ItemVarStore.inRange(regIdxTable +% regIdxBytes, rowOffset, len) { return 0.0 }
+        if !ItemVarStore.inRange(regIdxTable +% regIdxBytes, rowOffset, len) {
+            return 0.0
+        }
         let deltaBase: u64 = regIdxTable +% regIdxBytes +% rowOffset
-        if !ItemVarStore.inRange(deltaBase, rowBytes, len) { return 0.0 }
+        if !ItemVarStore.inRange(deltaBase, rowBytes, len) {
+            return 0.0
+        }
         let rAC: u64 = ((BigEndian.readU16(buf, len, regListOff) as u64) << 32)
         | (BigEndian.readU16(buf, len, regListOff +% 2) as u64)
         let cAL: u64 = ((regIdxCount as u64) << 32) | ((wordCount as u64) << 16) | (longWords ? 1 : 0)
@@ -133,7 +159,9 @@ pub struct ItemVarStore: Sendable {
         _ buf: u64, _ len: u64, ivsOff: u64, outerIdx: u32, innerIdx: u32, coords: Span<f32>, coordCount: u32
     ) -> f32
     spec { effects unsafe } {
-        if !BigEndian.fits(ivsOff, 8, len) || BigEndian.readU16(buf, len, ivsOff) != 1 { return 0.0 }
+        if !BigEndian.fits(ivsOff, 8, len) || BigEndian.readU16(buf, len, ivsOff) != 1 {
+            return 0.0
+        }
         let regListOff: u64 = ivsOff +% (BigEndian.readU32(buf, len, ivsOff +% 2) as u64)
         let ivdCount: u32 = BigEndian.readU16(buf, len, ivsOff +% 6)
         let dataPtrOff: u64 = ivsOff +% 8 +% (outerIdx as u64) *% 4
@@ -141,7 +169,9 @@ pub struct ItemVarStore: Sendable {
             return 0.0
         }
         let subRel: u32 = BigEndian.readU32(buf, len, dataPtrOff)
-        if subRel == 0 { return 0.0 }
+        if subRel == 0 {
+            return 0.0
+        }
         ItemVarStore.evalSubtable(
             buf, len, regListOff: regListOff, subOff: ivsOff +% (subRel as u64), innerIdx: innerIdx,
             coords: coords, coordCount: coordCount
@@ -151,17 +181,23 @@ pub struct ItemVarStore: Sendable {
     /// Decodes an OpenType `DeltaSetIndexMap` entry into `(outer << 32) | inner`.
     pub static fun mapDeltaIndex(_ buf: u64, _ len: u64, mapOff: u64, glyphID: u32) -> u64
     spec { effects unsafe } {
-        if mapOff == 0 || !BigEndian.fits(mapOff, 4, len) { return glyphID as u64 }
+        if mapOff == 0 || !BigEndian.fits(mapOff, 4, len) {
+            return glyphID as u64
+        }
         let fmt: u32 = BigEndian.readU8(buf, len, mapOff)
         let entryFmt: u32 = BigEndian.readU8(buf, len, mapOff +% 1)
         let mapCount: u32 = fmt == 0
         ? BigEndian.readU16(buf, len, mapOff +% 2)
         : (BigEndian.fits(mapOff, 6, len) ? BigEndian.readU32(buf, len, mapOff +% 2) : 0)
-        if mapCount == 0 { return 0 }
+        if mapCount == 0 {
+            return 0
+        }
         let entrySize: u64 = (((entryFmt >> 4) & 0x03) +% 1) as u64
         let idx: u32 = glyphID < mapCount ? glyphID : (mapCount - 1)
         let eOff: u64 = mapOff +% (fmt == 0 ? 4 : 6) +% (idx as u64) *% entrySize
-        if !ItemVarStore.inRange(eOff, entrySize, len) { return 0 }
+        if !ItemVarStore.inRange(eOff, entrySize, len) {
+            return 0
+        }
         var packed: u32 = 0
         for b in 0..(entrySize as usize) {
             packed = (packed << 8) | BigEndian.readU8(buf, len, eOff +% (b as u64))

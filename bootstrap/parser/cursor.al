@@ -70,7 +70,9 @@ spec {
     requires meta.count >= 6 && offset <= 1_000_000_000
 } {
     let base: usize = meta[4] as usize
-    if base >= tokens.count || offset >= tokens.count - base { return 0 }
+    if base >= tokens.count || offset >= tokens.count - base {
+        return 0
+    }
     tokens[base + offset]
 }
 
@@ -82,7 +84,9 @@ spec {
 } {
     let idx: usize = meta[4] as usize
     let tok: u64 = idx < tokens.count ? tokens[idx] : 0
-    if idx < tokens.count && idx + 1 < tokens.count { meta[4] = (idx + 1) as u64 }
+    if idx < tokens.count && idx + 1 < tokens.count {
+        meta[4] = (idx + 1) as u64
+    }
     tok
 }
 
@@ -92,7 +96,9 @@ spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6
 } {
-    if meta[3] == 0 { meta[3] = meta[4] +% 1 }
+    if meta[3] == 0 {
+        meta[3] = meta[4] +% 1
+    }
 }
 
 /// Consumes a token matching `expected` kind, or records an error at the current cursor.
@@ -116,7 +122,9 @@ spec {
     requires meta.count >= 6 && tokens.count <= 1_000_000_000
 } {
     for _step in 0..tokens.count {
-        if tokenKind(currentToken(tokens, meta)) != 40 { break }
+        if tokenKind(currentToken(tokens, meta)) != 40 {
+            break
+        }
         let _s: u64 = advanceToken(tokens, inout meta)
     }
 }
@@ -156,9 +164,13 @@ spec {
     effects no_alloc, no_recursion
     requires expectedLength <= 8 && src.count <= 1_000_000_000
 } {
-    if tokenKind(tok) != 25 || tokenLength(tok) != expectedLength { return false }
+    if tokenKind(tok) != 25 || tokenLength(tok) != expectedLength {
+        return false
+    }
     let off: usize = tokenOffset(tok)
-    if off > src.count || expectedLength > src.count - off { return false }
+    if off > src.count || expectedLength > src.count - off {
+        return false
+    }
     var packed: u64 = 0
     for k in 0..expectedLength {
         packed = packed | ((src[off + k] as u64) << ((k as u64) * 8))
@@ -172,9 +184,13 @@ spec {
     effects no_alloc, no_recursion
     requires src.count <= 1_000_000_000
 } {
-    if tokenKind(tok) != 25 || tokenLength(tok) != 9 { return false }
+    if tokenKind(tok) != 25 || tokenLength(tok) != 9 {
+        return false
+    }
     let off: usize = tokenOffset(tok)
-    if off > src.count || 9 > src.count - off { return false }
+    if off > src.count || 9 > src.count - off {
+        return false
+    }
     var p8: u64 = 0
     for k in 0..8 {
         p8 = p8 | ((src[off + k] as u64) << ((k as u64) * 8))

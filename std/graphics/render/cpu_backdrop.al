@@ -3,16 +3,16 @@
 /// analytical straight-edge rim normals, and single-eval Apple Continuous corner SDF with radial normal).
 mod al.std.graphics.render.cpu_backdrop
 
-use al.std.graphics.render.cpu_blur
-use al.std.math.float_math
 use al.std.graphics.font.font_raster
-use al.std.math.geometry
+use al.std.graphics.render.cpu_blur
 use al.std.graphics.render.glass_style
 use al.std.graphics.render.material
 use al.std.graphics.render.raster
 use al.std.graphics.render.render
 use al.std.graphics.sdf.sdf
 use al.std.graphics.sdf.signed_distance
+use al.std.math.float_math
+use al.std.math.geometry
 use al.std.text.utf8_decoder
 
 private struct SurfacePass {
@@ -41,7 +41,9 @@ private struct SurfacePass {
 /// Fast pure-CPU optical material compositor & TrueType `FontAtlas` blitter over `Framebuffer`.
 pub struct CPUMaterialRenderer: Sendable {
     private static fun sampleBilinearFast(_ buf: u64, w: u32, h: u32, x: f32, y: f32) -> u32 spec { effects unsafe } {
-        if w == 0 || h == 0 { return 0 }
+        if w == 0 || h == 0 {
+            return 0
+        }
         let fx: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: FloatMath.max((w as f32) - 1.001, 0.0))
         let fy: f32 = FloatMath.clamp(FloatMath.sanitize(y, fallback: 0.0), lower: 0.0, upper: FloatMath.max((h as f32) - 1.001, 0.0))
         let x0: u32 = fx as u32
@@ -58,7 +60,9 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun addRimLight(_ rgb: u32, rimL: f32) -> u32 {
-        if rimL <= 0.002 { return rgb }
+        if rimL <= 0.002 {
+            return rgb
+        }
         let add: u32 = CPUBlur.clampU8(rimL * 255.0)
         let r: u32 = ((rgb >> 24) & 255) +% add
         let g: u32 = ((rgb >> 16) & 255) +% add
@@ -84,7 +88,9 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun writeRimOutput(_ p: SurfacePass, x: usize, y: usize, dist: f32, nx: f32, ny: f32, off: u64, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
-        if dist > 2.0 * p.scale { return }
+        if dist > 2.0 * p.scale {
+            return
+        }
         let dstPx: u32 = UnsafeRawBuffer.load<u32>(p.fbPix, at: off)
         if dist > 0.5 {
             if mat.outlineStrength > 0.01 {
@@ -187,13 +193,17 @@ pub struct CPUMaterialRenderer: Sendable {
         _ fb: Framebuffer, rect: Rect, cornerRadius: f32, material: SurfaceMaterial,
         scale: f32 = 1.0, cornerCurve: u32 = 0
     ) {
-        if fb.width == 0 || fb.height == 0 || rect.width <= 0.0 || rect.height <= 0.0 { return }
+        if fb.width == 0 || fb.height == 0 || rect.width <= 0.0 || rect.height <= 0.0 {
+            return
+        }
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 1.0), lower: 1.0, upper: 8.0)
         let rx0: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.floor((rect.x - 3.0) * s), maxV: fb.width - 1)
         let ry0: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.floor((rect.y - 3.0) * s), maxV: fb.height - 1)
         let rx1: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.ceil((rect.maxX() + 3.0) * s), maxV: fb.width)
         let ry1: u32 = CPUMaterialRenderer.safePixelCoord(FloatMath.ceil((rect.maxY() + 3.0) * s), maxV: fb.height)
-        if rx1 <= rx0 + 2 || ry1 <= ry0 + 2 { return }
+        if rx1 <= rx0 + 2 || ry1 <= ry0 + 2 {
+            return
+        }
         let rw: u32 = rx1 - rx0
         let rh: u32 = ry1 - ry0
         let down: u32 = material.blurRadius >= 6.0 ? 4 : (material.blurRadius >= 2.0 ? 2 : 1)
@@ -226,7 +236,9 @@ pub struct CPUMaterialRenderer: Sendable {
             scale: s, curve: cornerCurve, invDown: 1.0 / (down as f32), stepX256: 256 / down,
             cornerInset: cornerIn, rimInset: FloatMath.max(FloatMath.max(material.rimHeight, 12.0) * s + 1.0, cornerIn)
         )
-        for y in 0..(rh as usize) { unsafe { CPUMaterialRenderer.compositeSurfaceRow(pass, y: y, mat: material, cg: cg) } }
+        for y in 0..(rh as usize) {
+            unsafe { CPUMaterialRenderer.compositeSurfaceRow(pass, y: y, mat: material, cg: cg) }
+        }
     }
 
     private static fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
@@ -234,12 +246,16 @@ pub struct CPUMaterialRenderer: Sendable {
         let fbW: u64 = fb.width as u64
         for row in 0..(g.pixelHeight as usize) {
             let fy: i32 = dy0 + (row as i32)
-            if fy < 0 || fy >= (fb.height as i32) { continue }
+            if fy < 0 || fy >= (fb.height as i32) {
+                continue
+            }
             let srcRow: u64 = ((g.atlasY +% (row as u32)) as u64) * (aw as u64) +% (g.atlasX as u64)
             let dstRow: u64 = (fy as u64) *% fbW
             for col in 0..(g.pixelWidth as usize) {
                 let fx: i32 = dx0 + (col as i32)
-                if fx < 0 || fx >= (fb.width as i32) { continue }
+                if fx < 0 || fx >= (fb.width as i32) {
+                    continue
+                }
                 let a8: u32 = UnsafeRawBuffer.load<u8>(atlasPix, at: srcRow +% (col as u64)) as u32
                 if a8 > 0 {
                     let off: u64 = dstRow +% (fx as u64)
@@ -263,7 +279,9 @@ pub struct CPUMaterialRenderer: Sendable {
         var n: usize = 0
         for i in 0..256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
-            if b == 0 { break }
+            if b == 0 {
+                break
+            }
             buf[i] = b
             n = i + 1
         }
@@ -272,17 +290,19 @@ pub struct CPUMaterialRenderer: Sendable {
         var penX: f32 = x
         for pos < n limit 256 {
             let sc: UTF8Scalar = UTF8Decoder.nextSpan(buf, at: pos)
-            if sc.byteLength == 0 { break }
+            if sc.byteLength == 0 {
+                break
+            }
             if prevCP != 0 {
                 penX = penX + unsafe { FontAtlasStore.kerningPoints(hdr, leftCP: prevCP, rightCP: sc.codePoint, fontSize: fontSize, fontSlot: fontSlot) }
             }
             let g: BakedGlyph = atlas.glyph(codePoint: sc.codePoint, pixelSize: px, fontSlot: fontSlot)
             if g.pixelWidth > 0 && g.pixelHeight > 0 {
                 unsafe { CPUMaterialRenderer.blitGlyphR8(
-                    fb, atlasPix: atlasPix, aw: atlas.width, g: g,
-                    dx0: FloatMath.roundToInt32(penX * s + g.bearingX),
-                    dy0: FloatMath.roundToInt32(baselineY * s - g.bearingY), rgba: rgba
-                ) }
+                        fb, atlasPix: atlasPix, aw: atlas.width, g: g,
+                        dx0: FloatMath.roundToInt32(penX * s + g.bearingX),
+                        dy0: FloatMath.roundToInt32(baselineY * s - g.bearingY), rgba: rgba
+                    ) }
             }
             penX = penX + g.advance * invS
             prevCP = sc.codePoint

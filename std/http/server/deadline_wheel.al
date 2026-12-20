@@ -19,7 +19,9 @@ pub struct DeadlineWheel: Sendable {
         requires wheel.count >= 49_408 && slots <= 16_384
     } {
         let nil: u32 = DeadlineWheel.none
-        for b in 0..256 { wheel[b] = nil }
+        for b in 0..256 {
+            wheel[b] = nil
+        }
         for s in 0..slots {
             let o: usize = 256 +% (s *% 3)
             wheel[o] = nil
@@ -46,7 +48,9 @@ pub struct DeadlineWheel: Sendable {
         let nil: u32 = DeadlineWheel.none
         let o: usize = 256 +% (slot *% 3)
         let bucket: u32 = wheel[o + 2]
-        if bucket >= 256 { return }
+        if bucket >= 256 {
+            return
+        }
         let prev: u32 = wheel[o]
         let next: u32 = wheel[o + 1]
         if prev < 16_384 {
@@ -70,7 +74,9 @@ pub struct DeadlineWheel: Sendable {
     } {
         let bucket: usize = DeadlineWheel.bucketFor(deadlineNanoseconds)
         let o: usize = 256 +% (slot *% 3)
-        if wheel[o + 2] == (bucket as u32) { return }
+        if wheel[o + 2] == (bucket as u32) {
+            return
+        }
         DeadlineWheel.disarm(inout wheel, slot: slot)
         let oldHead: u32 = wheel[bucket]
         wheel[o] = DeadlineWheel.none
@@ -90,7 +96,7 @@ pub struct AdmissionGate: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires gate.count >= 4 && capacity >= 1 && capacity <= 16_384
-        ensures  gate[0] == 0 && gate[1] == (capacity as u64) && gate[3] == 0
+        ensures gate[0] == 0 && gate[1] == (capacity as u64) && gate[3] == 0
     } {
         gate[0] = 0
         gate[1] = capacity as u64
@@ -118,7 +124,9 @@ pub struct AdmissionGate: Sendable {
         effects no_alloc, no_recursion
         requires gate.count >= 4
     } {
-        if gate[0] > 0 { gate[0] = gate[0] -% 1 }
+        if gate[0] > 0 {
+            gate[0] = gate[0] -% 1
+        }
         if gate[3] != 0 && gate[0] <= gate[2] {
             gate[3] = 0
             return true
@@ -140,7 +148,11 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     var gate = Span<u64>(capacity: 4)
     AdmissionGate.initialize(inout gate, capacity: 8)
     var saturationEdges: u32 = 0
-    for _ in 0..8 { if AdmissionGate.onAdmit(inout gate) { saturationEdges = saturationEdges +% 1 } }
+    for _ in 0..8 {
+        if AdmissionGate.onAdmit(inout gate) {
+            saturationEdges = saturationEdges +% 1
+        }
+    }
     let resumeAtSeven: bool = AdmissionGate.onRelease(inout gate)
     let noDouble: bool = !AdmissionGate.onRelease(inout gate)
     armedValid && disarmedValid && saturationEdges == 1 && resumeAtSeven && noDouble

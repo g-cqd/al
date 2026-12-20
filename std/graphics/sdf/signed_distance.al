@@ -2,9 +2,9 @@
 /// primary type `SignedDistance`.
 mod al.std.graphics.sdf.signed_distance
 
+use al.std.graphics.sdf.sdf
 use al.std.math.float_math
 use al.std.math.geometry
-use al.std.graphics.sdf.sdf
 
 /// Analytic signed distance fields and integer source-over blending matching `UIShader`.
 pub struct SignedDistance: Sendable {
@@ -55,7 +55,9 @@ pub struct SignedDistance: Sendable {
     pub static fun blend(_ color: u32, _ coverage: f32, _ destination: u32) -> u32 {
         let rawAlpha: i32 = FloatMath.roundToInt32(coverage * (Color8.channel(color, shift: 0) as f32))
         let alpha: u32 = rawAlpha < 0 ? 0 : (rawAlpha > 255 ? 255 : rawAlpha as u32)
-        if alpha == 0 { return destination }
+        if alpha == 0 {
+            return destination
+        }
         Color8.pack(
             red: Color8.blend(source: Color8.channel(color, shift: 24), destination: Color8.channel(destination, shift: 24), alpha: alpha),
             green: Color8.blend(source: Color8.channel(color, shift: 16), destination: Color8.channel(destination, shift: 16), alpha: alpha),

@@ -39,7 +39,9 @@ private fun drawFrame(
         FontBookViews.paintCharactersTab(dl, atlas, cf, cov, st, w: size.width, h: size.height, scale: scale)
     }
     let hsh: u64 = dl.contentHash()
-    if !synchronous && hsh == lastHash { return }
+    if !synchronous && hsh == lastHash {
+        return
+    }
     lastHash = hsh
     window.syncFontAtlas(atlas)
     let _ok: bool = window.present(dl, clearRed: 0.06, clearGreen: 0.06, clearBlue: 0.08, synchronous: synchronous)
@@ -98,13 +100,19 @@ private fun processEvent(
 pub fun main() -> i32
 spec { effects io<window> } {
     let idx: SystemFontIndex = SystemFontIndex.scanMacOS()
-    defer { idx.release() }
-    if idx.familyCount() == 0 { return 1 }
+    defer {
+        idx.release()
+    }
+    if idx.familyCount() == 0 {
+        return 1
+    }
 
     let uiData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let uiFace: FontFace = do { try FontFace.parse(consume uiData) } catch _ { return 1 }
     let atlas: FontAtlas = FontAtlas(consume uiFace, width: 2048, height: 2048)
-    defer { atlas.release() }
+    defer {
+        atlas.release()
+    }
 
     let window: NativeWindow = NativeWindow.open(title: "al Font Book — Typefaces & Unicode Minimap", width: 1120.0, height: 740.0, maxCommands: 8192)
     let dl: DisplayList = DisplayList(capacity: 8192)
@@ -116,7 +124,9 @@ spec { effects io<window> } {
         dl.release()
         window.close()
     }
-    if !window.isValid() { return 1 }
+    if !window.isValid() {
+        return 1
+    }
     let _ready: bool = window.setFontAtlas(atlas)
 
     let defFam: u32 = FontBookInput.pickDefaultFamily(idx)
@@ -143,13 +153,21 @@ spec { effects io<window> } {
         let dt: f32 = FloatMath.clamp((now - lastTick) as f32, lower: 0.001, upper: 0.05)
         lastTick = now
         let sz: Size = window.contentSize()
-        if processEvent(ev, sz, idx, atlas, cov, inout st, inout rig, inout running, now: now, dt: dt) { needsDraw = true }
+        if processEvent(ev, sz, idx, atlas, cov, inout st, inout rig, inout running, now: now, dt: dt) {
+            needsDraw = true
+        }
         for _ in 0..32 {
             let queued: UIEvent = window.pollEvent()
-            if queued.kind == EventKind.none { break }
-            if processEvent(queued, sz, idx, atlas, cov, inout st, inout rig, inout running, now: now, dt: dt) { needsDraw = true }
+            if queued.kind == EventKind.none {
+                break
+            }
+            if processEvent(queued, sz, idx, atlas, cov, inout st, inout rig, inout running, now: now, dt: dt) {
+                needsDraw = true
+            }
         }
-        if FontBookInput.stepAnimations(idx, cov, inout st, inout rig, w: sz.width, h: sz.height, dt: dt) { needsDraw = true }
+        if FontBookInput.stepAnimations(idx, cov, inout st, inout rig, w: sz.width, h: sz.height, dt: dt) {
+            needsDraw = true
+        }
         if needsDraw {
             drawFrame(window, dl, atlas, cf, idx, cov, st, inout lastHash)
             needsDraw = false

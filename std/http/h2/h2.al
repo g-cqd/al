@@ -81,13 +81,13 @@ pub struct HTTP2Codec: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires offset <= 1_000_000 && offset + 9 <= buffer.count
-        ensures  result.length <= 16_777_215 && result.streamIdentifier <= 2_147_483_647
+        ensures result.length <= 16_777_215 && result.streamIdentifier <= 2_147_483_647
     } {
         let length: u32 = ((buffer[offset] as u32) << 16) | ((buffer[offset + 1] as u32) << 8) | (buffer[offset + 2] as u32)
         let sid: u32 = (((buffer[offset + 5] & 0x7F) as u32) << 24) |
-            ((buffer[offset + 6] as u32) << 16) |
-            ((buffer[offset + 7] as u32) << 8) |
-            (buffer[offset + 8] as u32)
+        ((buffer[offset + 6] as u32) << 16) |
+        ((buffer[offset + 7] as u32) << 8) |
+        (buffer[offset + 8] as u32)
         HTTP2FrameHeader(length: length, frameType: buffer[offset + 3], flags: buffer[offset + 4], streamIdentifier: sid)
     }
 
@@ -97,7 +97,7 @@ pub struct HTTP2Codec: Sendable {
         effects no_alloc, no_recursion
         requires current >= -2_147_483_648 && current <= 2_147_483_647
         requires increment >= 1 && increment <= 2_147_483_647
-        ensures  result == (current + (increment as i64) <= 2_147_483_647)
+        ensures result == (current + (increment as i64) <= 2_147_483_647)
     } {
         current + (increment as i64) <= 2_147_483_647
     }
@@ -107,10 +107,12 @@ pub struct HTTP2Codec: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires nonEmptyMask != 0
-        ensures  result <= 7
+        ensures result <= 7
     } {
         for u in 0..8 {
-            if ((nonEmptyMask >> (u as u8)) & 1) != 0 { return u as u8 }
+            if ((nonEmptyMask >> (u as u8)) & 1) != 0 {
+                return u as u8
+            }
         }
         7
     }

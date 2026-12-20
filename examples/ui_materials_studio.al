@@ -21,13 +21,17 @@ use al.std.ui.window.cpu_window
 private linear struct StageCache {
     let meta: u64
 
-    static fun create() -> StageCache { unsafe { StageCache(meta: allocateZeroed(6, stride: 8)) } }
+    static fun create() -> StageCache {
+        unsafe { StageCache(meta: allocateZeroed(6, stride: 8)) }
+    }
 
     consuming fun release() {
         unsafe {
             if self.meta != 0 {
                 let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
-                if buf != 0 { UnsafeRawBuffer.free(buf) }
+                if buf != 0 {
+                    UnsafeRawBuffer.free(buf)
+                }
                 UnsafeRawBuffer.free(self.meta)
             }
         }
@@ -46,19 +50,25 @@ private linear struct StageCache {
 
     fun save(_ fb: Framebuffer, opaque: bool, scale: f32) {
         unsafe {
-            if self.meta == 0 { return }
+            if self.meta == 0 {
+                return
+            }
             let count: u64 = (fb.width as u64) *% (fb.height as u64)
             var buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
             let cap: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 1)
             if buf == 0 || cap < count {
-                if buf != 0 { UnsafeRawBuffer.free(buf) }
+                if buf != 0 {
+                    UnsafeRawBuffer.free(buf)
+                }
                 buf = allocateZeroed(count, stride: 4)
                 UnsafeRawBuffer.store<u64>(self.meta, at: 0, buf)
                 UnsafeRawBuffer.store<u64>(self.meta, at: 1, count)
             }
             let src: u64 = fb.rawPixels()
             let words: usize = (count / 2) as usize
-            for i in 0..words { UnsafeRawBuffer.store<u64>(buf, at: i as u64, UnsafeRawBuffer.load<u64>(src, at: i as u64)) }
+            for i in 0..words {
+                UnsafeRawBuffer.store<u64>(buf, at: i as u64, UnsafeRawBuffer.load<u64>(src, at: i as u64))
+            }
             UnsafeRawBuffer.store<u64>(self.meta, at: 2, fb.width as u64)
             UnsafeRawBuffer.store<u64>(self.meta, at: 3, fb.height as u64)
             UnsafeRawBuffer.store<u64>(self.meta, at: 4, opaque ? 1 : 0)
@@ -68,12 +78,18 @@ private linear struct StageCache {
 
     fun restore(_ fb: Framebuffer) {
         unsafe {
-            if self.meta == 0 { return }
+            if self.meta == 0 {
+                return
+            }
             let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
-            if buf == 0 { return }
+            if buf == 0 {
+                return
+            }
             let dst: u64 = fb.rawPixels()
             let words: usize = (((fb.width as u64) *% (fb.height as u64)) / 2) as usize
-            for i in 0..words { UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(buf, at: i as u64)) }
+            for i in 0..words {
+                UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(buf, at: i as u64))
+            }
         }
     }
 }
@@ -86,49 +102,103 @@ private struct StudioState {
 }
 
 private fun blurValue(_ idx: u32) -> f32 {
-    if idx == 1 { return 12.0 }
-    if idx == 2 { return 28.0 }
-    if idx == 3 { return 48.0 }
+    if idx == 1 {
+        return 12.0
+    }
+    if idx == 2 {
+        return 28.0
+    }
+    if idx == 3 {
+        return 48.0
+    }
     idx == 4 ? 72.0 : 0.0
 }
 
 private fun makeWindowStyle(_ preset: u32, blurIdx: u32) -> WindowStyle {
     let b: f32 = blurValue(blurIdx)
-    if preset == 0 { return WindowStyle.liquidGlass(clear: false, tintRGBA: 0x1216_2238, blurRadius: b) }
-    if preset == 1 { return WindowStyle.liquidGlass(clear: true, tintRGBA: 0x1014_2022, blurRadius: b) }
-    if preset == 2 { return WindowStyle.material(MaterialThickness.ultraThin, tintRGBA: 0x1013_1C24, blurRadius: b) }
-    if preset == 3 { return WindowStyle.material(MaterialThickness.thin, tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 4 { return WindowStyle.material(MaterialThickness.regular, tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 5 { return WindowStyle.material(MaterialThickness.thick, tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 6 { return WindowStyle.material(MaterialThickness.ultraThick, tintRGBA: 0x1013_1C28, blurRadius: b) }
-    if preset == 7 { return WindowStyle.translucentColor(tintRGBA: 0x1012_1C58, blurRadius: b > 0.5 ? b : 32.0, saturation: 1.35) }
+    if preset == 0 {
+        return WindowStyle.liquidGlass(clear: false, tintRGBA: 0x1216_2238, blurRadius: b)
+    }
+    if preset == 1 {
+        return WindowStyle.liquidGlass(clear: true, tintRGBA: 0x1014_2022, blurRadius: b)
+    }
+    if preset == 2 {
+        return WindowStyle.material(MaterialThickness.ultraThin, tintRGBA: 0x1013_1C24, blurRadius: b)
+    }
+    if preset == 3 {
+        return WindowStyle.material(MaterialThickness.thin, tintRGBA: 0x1013_1C28, blurRadius: b)
+    }
+    if preset == 4 {
+        return WindowStyle.material(MaterialThickness.regular, tintRGBA: 0x1013_1C28, blurRadius: b)
+    }
+    if preset == 5 {
+        return WindowStyle.material(MaterialThickness.thick, tintRGBA: 0x1013_1C28, blurRadius: b)
+    }
+    if preset == 6 {
+        return WindowStyle.material(MaterialThickness.ultraThick, tintRGBA: 0x1013_1C28, blurRadius: b)
+    }
+    if preset == 7 {
+        return WindowStyle.translucentColor(tintRGBA: 0x1012_1C58, blurRadius: b > 0.5 ? b : 32.0, saturation: 1.35)
+    }
     WindowStyle.opaque(rgba: 0x1112_18FF)
 }
 
 private fun presetLabel(_ i: u32) -> Str {
-    if i == 0 { return "Liquid Glass" }
-    if i == 1 { return "Clear Glass" }
-    if i == 2 { return "UltraThin" }
-    if i == 3 { return "Thin" }
-    if i == 4 { return "Regular" }
-    if i == 5 { return "Thick" }
-    if i == 6 { return "UltraThick" }
+    if i == 0 {
+        return "Liquid Glass"
+    }
+    if i == 1 {
+        return "Clear Glass"
+    }
+    if i == 2 {
+        return "UltraThin"
+    }
+    if i == 3 {
+        return "Thin"
+    }
+    if i == 4 {
+        return "Regular"
+    }
+    if i == 5 {
+        return "Thick"
+    }
+    if i == 6 {
+        return "UltraThick"
+    }
     i == 7 ? "Custom Blur" : "Opaque"
 }
 
 private fun blurLabel(_ i: u32) -> Str {
-    if i == 0 { return "0 pt" }
-    if i == 1 { return "12 pt" }
-    if i == 2 { return "28 pt" }
+    if i == 0 {
+        return "0 pt"
+    }
+    if i == 1 {
+        return "12 pt"
+    }
+    if i == 2 {
+        return "28 pt"
+    }
     i == 3 ? "48 pt" : "72 pt"
 }
 
-private fun pillRect(_ i: u32) -> Rect { Rect(x: 22.0 + (i as f32) * 102.0, y: 54.0, width: 94.0, height: 28.0) }
-private fun blurPillRect(_ i: u32) -> Rect { Rect(x: 136.0 + (i as f32) * 68.0, y: 94.0, width: 60.0, height: 24.0) }
+private fun pillRect(_ i: u32) -> Rect {
+    Rect(x: 22.0 + (i as f32) * 102.0, y: 54.0, width: 94.0, height: 28.0)
+}
+private fun blurPillRect(_ i: u32) -> Rect {
+    Rect(x: 136.0 + (i as f32) * 68.0, y: 94.0, width: 60.0, height: 24.0)
+}
 
 private fun hoveredPillId(x: f32, y: f32) -> i32 {
-    for i in 0..9 { if pillRect(i as u32).contains(x: x, y: y) { return i as i32 } }
-    for i in 0..5 { if blurPillRect(i as u32).contains(x: x, y: y) { return (100 + i) as i32 } }
+    for i in 0..9 {
+        if pillRect(i as u32).contains(x: x, y: y) {
+            return i as i32
+        }
+    }
+    for i in 0..5 {
+        if blurPillRect(i as u32).contains(x: x, y: y) {
+            return (100 + i) as i32
+        }
+    }
     -1
 }
 
@@ -141,11 +211,15 @@ private fun paintVibrantBackdrop(_ dl: DisplayList, stage: Rect) {
     let _o5: bool = dl.squircle(Rect(x: stage.x + 140.0, y: stage.y + 260.0, width: 240.0, height: 210.0), color: 0xFACC_15FF, radius: 105.0)
     for g in 0..14 {
         let gx: f32 = stage.x + 36.0 + (g as f32) * 64.0
-        if gx < stage.maxX() - 12.0 { let _v: bool = dl.rect(Rect(x: gx, y: stage.y + 12.0, width: 2.0, height: stage.height - 24.0), color: 0xFFFF_FF32) }
+        if gx < stage.maxX() - 12.0 {
+            let _v: bool = dl.rect(Rect(x: gx, y: stage.y + 12.0, width: 2.0, height: stage.height - 24.0), color: 0xFFFF_FF32)
+        }
     }
     for r in 0..8 {
         let gy: f32 = stage.y + 32.0 + (r as f32) * 60.0
-        if gy < stage.maxY() - 12.0 { let _h: bool = dl.rect(Rect(x: stage.x + 12.0, y: gy, width: stage.width - 24.0, height: 2.0), color: 0xFFFF_FF32) }
+        if gy < stage.maxY() - 12.0 {
+            let _h: bool = dl.rect(Rect(x: stage.x + 12.0, y: gy, width: stage.width - 24.0, height: 2.0), color: 0xFFFF_FF32)
+        }
     }
     let _br: bool = dl.border(stage, color: 0xFFFF_FF30, radius: 18.0, width: 1.0)
 }
@@ -243,16 +317,22 @@ private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, 
     let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
     let opaque: bool = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset).isOpaque()
     let fb: Framebuffer = Framebuffer(width: pw, height: ph)
-    defer { fb.release() }
+    defer {
+        fb.release()
+    }
     if !liveResize && cache.isValidFor(w: pw, h: ph, opaque: opaque, scale: scale) {
         cache.restore(fb)
     } else {
         paintStageIntoCache(fb, dl, atlas, cf, sz: sz, scale: scale, opaque: opaque)
-        if !liveResize { cache.save(fb, opaque: opaque, scale: scale) }
+        if !liveResize {
+            cache.save(fb, opaque: opaque, scale: scale)
+        }
     }
     paintHeaderFast(fb, dl, atlas, st: st, sz: sz, scale: scale, opaque: opaque)
     let _ok: bool = win.presentFramebuffer(fb)
-    if liveResize { st.needsRetinaSettle = true }
+    if liveResize {
+        st.needsRetinaSettle = true
+    }
 }
 
 private fun handleEvent(_ ev: UIEvent, _ win: CPUWindow, st: inout StudioState, running: inout bool) -> bool {
@@ -288,7 +368,9 @@ spec { effects io<window> } {
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
     let atlas: FontAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
-    defer { atlas.release() }
+    defer {
+        atlas.release()
+    }
 
     var st: StudioState = StudioState(winPreset: 0, blurPreset: 0, lastHoveredPill: -1, needsRetinaSettle: false)
     let win: CPUWindow = CPUWindow.open(
@@ -304,7 +386,9 @@ spec { effects io<window> } {
         dl.release()
         win.close()
     }
-    if !win.isValid() { return 1 }
+    if !win.isValid() {
+        return 1
+    }
 
     var running: bool = true
     var needsDraw: bool = true
@@ -312,7 +396,9 @@ spec { effects io<window> } {
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: st.needsRetinaSettle ? 0.04 : 0.25) {
             renderLive(win, dl, atlas, cf, cache, inout st, liveResize: true)
         }
-        if handleEvent(ev, win, inout st, inout running) { needsDraw = true }
+        if handleEvent(ev, win, inout st, inout running) {
+            needsDraw = true
+        }
         if needsDraw {
             renderLive(win, dl, atlas, cf, cache, inout st, liveResize: false)
             needsDraw = false

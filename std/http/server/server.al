@@ -1,13 +1,13 @@
 /// Pure-`al` zero-copy HTTP/0.9, 1.0 & 1.1 parity connection processor & pipelining engine (`proven`).
 proven mod al.std.http.server.server
 
-use al.std.time.clock
-use al.std.http.types
 use al.std.http.h1.chunked
 use al.std.http.h1.parser
 use al.std.http.h1.serializer
 use al.std.http.server.responder
 use al.std.http.server.router
+use al.std.http.types
+use al.std.time.clock
 
 /// Zero-allocation HTTP/0.9, 1.0 & 1.1 connection processor & pipelining dispatcher (`proven`).
 pub struct HTTPServer: Sendable {
@@ -26,7 +26,7 @@ pub struct HTTPServer: Sendable {
         effects no_alloc, no_recursion
         requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && info.count >= 9 && dateHeader.count >= 29
         requires transmitOffset <= 980_000 && transmitOffset + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
-        ensures  result >= transmitOffset && result <= transmitOutput.count
+        ensures result >= transmitOffset && result <= transmitOutput.count
     } {
         let consumed: usize = info[6] as usize
         if consumed > receiveLength {
@@ -51,7 +51,9 @@ pub struct HTTPServer: Sendable {
             return transmitOffset
         }
         metadataOutput[0] = step as u64
-        if info[5] == 0 { metadataOutput[1] = 1 }
+        if info[5] == 0 {
+            metadataOutput[1] = 1
+        }
         if (info[0] as u32) == Router.echoPost {
             let bodyLength: usize = chunkResult.written <= 4_096 ? chunkResult.written : 4_096
             return ParityResponder.writeEchoAt(
@@ -75,7 +77,7 @@ pub struct HTTPServer: Sendable {
         effects no_alloc, no_recursion
         requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && info.count >= 9 && dateHeader.count >= 29
         requires transmitOffset <= 980_000 && transmitOffset + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
-        ensures  result >= transmitOffset && result <= transmitOutput.count
+        ensures result >= transmitOffset && result <= transmitOutput.count
     } {
         metadataOutput[0] = 0
         metadataOutput[1] = 0
@@ -107,7 +109,9 @@ pub struct HTTPServer: Sendable {
             return transmitOffset
         }
         metadataOutput[0] = step as u64
-        if info[5] == 0 { metadataOutput[1] = 1 }
+        if info[5] == 0 {
+            metadataOutput[1] = 1
+        }
         if (info[0] as u32) == Router.echoPost && consumed <= 990_000 && consumed + bodyLength <= receiveBuffer.count {
             return ParityResponder.writeEchoAt(
                 receiveBuffer, bodyOffset: consumed, bodyLength: bodyLength, version: info[3] as u8, keepAlive: info[5] != 0, dateHeader, inout transmitOutput, at: transmitOffset
@@ -121,8 +125,12 @@ pub struct HTTPServer: Sendable {
         effects no_alloc, no_recursion
         ensures result >= 1 && result <= 64
     } {
-        if maximumPipelined == 0 { return 1 }
-        if maximumPipelined > 64 { return 64 }
+        if maximumPipelined == 0 {
+            return 1
+        }
+        if maximumPipelined > 64 {
+            return 64
+        }
         maximumPipelined as u64
     }
 
@@ -140,7 +148,7 @@ pub struct HTTPServer: Sendable {
         effects no_alloc, no_recursion
         requires remainingLength <= receiveSlice.count && remainingLength <= 990_000 && dateHeader.count >= 29
         requires transmitPosition <= 980_000 && transmitPosition + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
-        ensures  result >= transmitPosition && result <= transmitOutput.count
+        ensures result >= transmitPosition && result <= transmitOutput.count
     } {
         metadataOutput[0] = 0
         metadataOutput[1] = 0
@@ -208,14 +216,20 @@ pub struct HTTPServer: Sendable {
         let budget: u64 = HTTPServer.clampBudget(maximumPipelined)
 
         for _ in 0..64 invariant receivePosition <= receiveLength && transmitPosition <= transmitOutput.count {
-            if served >= budget || receivePosition >= receiveLength { break }
-            if transmitOutput.count - transmitPosition < 4_608 { break }
+            if served >= budget || receivePosition >= receiveLength {
+                break
+            }
+            if transmitOutput.count - transmitPosition < 4_608 {
+                break
+            }
             let remainingLength: usize = receiveLength - receivePosition
             let receiveSlice: Span<u8> = receiveBuffer[receivePosition..receiveLength]
             let nextTransmit: usize = HTTPServer.processSingleRequest(
                 receiveSlice, remainingLength: remainingLength, limits: limits, dateHeader, inout headers, inout transmitOutput, at: transmitPosition, inout metadata
             )
-            if metadata[2] == (HTTPError.incomplete as u64) { break }
+            if metadata[2] == (HTTPError.incomplete as u64) {
+                break
+            }
             transmitPosition = nextTransmit
             served = served +% 1
             if metadata[1] != 0 {
@@ -223,7 +237,9 @@ pub struct HTTPServer: Sendable {
                 break
             }
             let step: usize = metadata[0] as usize
-            if step == 0 || step > receiveLength - receivePosition { break }
+            if step == 0 || step > receiveLength - receivePosition {
+                break
+            }
             receivePosition = receivePosition + step
         }
         resultOutput[0] = receivePosition as u64

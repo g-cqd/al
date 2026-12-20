@@ -13,7 +13,9 @@ pub struct SSECodec: Sendable {
     } {
         for i in 0..length {
             let b: u8 = s[i]
-            if b == 0 || b == 10 || b == 13 { return true }
+            if b == 0 || b == 10 || b == 13 {
+                return true
+            }
         }
         false
     }
@@ -22,9 +24,11 @@ pub struct SSECodec: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires off <= 1_000_000 && lit.count <= 16 && off + lit.count <= out.count
-        ensures  result == off + lit.count
+        ensures result == off + lit.count
     } {
-        for i in 0..lit.count { out[off + i] = lit[i] }
+        for i in 0..lit.count {
+            out[off + i] = lit[i]
+        }
         off + lit.count
     }
 
@@ -33,13 +37,15 @@ pub struct SSECodec: Sendable {
         effects no_alloc, no_recursion
         requires startOff <= 900_000 && dataLen <= 4_096 && dataLen <= data.count
         requires startOff + 16 + (dataLen * 7) <= out.count
-        ensures  result <= out.count
+        ensures result <= out.count
     } {
         var p: usize = SSECodec.writeLiteral(inout out, at: startOff, "data: ")
         let limit: usize = out.count -% 16
         var prevCR: bool = false
         for i in 0..dataLen {
-            if p > limit || p > 950_000 { return 0 }
+            if p > limit || p > 950_000 {
+                return 0
+            }
             let b: u8 = data[i]
             if b == 10 && prevCR {
                 prevCR = false
@@ -49,14 +55,18 @@ pub struct SSECodec: Sendable {
                 prevCR = b == 13
                 out[p] = 10
                 p = p +% 1
-                if p <= limit && p <= 950_000 { p = SSECodec.writeLiteral(inout out, at: p, "data: ") }
+                if p <= limit && p <= 950_000 {
+                    p = SSECodec.writeLiteral(inout out, at: p, "data: ")
+                }
             } else {
                 prevCR = false
                 out[p] = b
                 p = p +% 1
             }
         }
-        if p > out.count || 2 > out.count -% p { return 0 }
+        if p > out.count || 2 > out.count -% p {
+            return 0
+        }
         out[p] = 10
         out[p +% 1] = 10
         p +% 2
@@ -81,14 +91,18 @@ pub struct SSECodec: Sendable {
         var p: usize = 0
         if eventLen > 0 {
             p = SSECodec.writeLiteral(inout out, at: p, "event: ")
-            for i in 0..eventLen { out[p + i] = eventName[i] }
+            for i in 0..eventLen {
+                out[p + i] = eventName[i]
+            }
             p = p + eventLen
             out[p] = 10
             p = p + 1
         }
         if idLen > 0 {
             p = SSECodec.writeLiteral(inout out, at: p, "id: ")
-            for i in 0..idLen { out[p + i] = eventId[i] }
+            for i in 0..idLen {
+                out[p + i] = eventId[i]
+            }
             p = p + idLen
             out[p] = 10
             p = p + 1
@@ -131,7 +145,7 @@ pub struct SupervisionTree {
     spec {
         effects no_alloc, no_recursion
         requires strategy <= 2 && childCount >= 1 && childCount <= 64 && maxRestarts >= 1 && periodNs >= 1
-        ensures  result.totalRestarts == 0 && !result.draining
+        ensures result.totalRestarts == 0 && !result.draining
     } {
         SupervisionTree(
             strategy: strategy, childCount: childCount, maxRestarts: maxRestarts, periodNs: periodNs,
@@ -147,7 +161,9 @@ pub struct SupervisionTree {
         requires self.childCount >= 1 && self.childCount <= 64 && failedChild < self.childCount
         requires self.periodNs >= 1 && self.maxRestarts >= 1
     } {
-        if self.draining { return 0 }
+        if self.draining {
+            return 0
+        }
         if nowNs >= self.windowStartNs {
             let elapsed: u64 = nowNs -% self.windowStartNs
             if elapsed >= self.periodNs {
@@ -155,12 +171,18 @@ pub struct SupervisionTree {
                 self.windowStartNs = nowNs -% (elapsed % self.periodNs)
             }
         }
-        if self.windowCount >= self.maxRestarts { return 0 }
+        if self.windowCount >= self.maxRestarts {
+            return 0
+        }
         self.windowCount = self.windowCount +% 1
         self.totalRestarts = self.totalRestarts +% 1
         let allMask: u64 = self.childCount == 64 ? 0xFFFF_FFFF_FFFF_FFFF : (((1 as u64) << (self.childCount as u64)) -% 1)
-        if self.strategy == SupervisionStrategy.oneForOne { return (1 as u64) << (failedChild as u64) }
-        if self.strategy == SupervisionStrategy.oneForAll { return allMask }
+        if self.strategy == SupervisionStrategy.oneForOne {
+            return (1 as u64) << (failedChild as u64)
+        }
+        if self.strategy == SupervisionStrategy.oneForAll {
+            return allMask
+        }
         let lowerMask: u64 = ((1 as u64) << (failedChild as u64)) -% 1
         allMask & (~lowerMask)
     }
@@ -201,7 +223,9 @@ pub struct SeamDrainCoordinator {
     pub mutating fun leaveRequest(generation: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         if generation == self.activeGeneration {
-            if self.activeInFlight > 0 { self.activeInFlight = self.activeInFlight -% 1 }
+            if self.activeInFlight > 0 {
+                self.activeInFlight = self.activeInFlight -% 1
+            }
             return false
         }
         if generation == self.drainingGeneration && self.drainingInFlight > 0 {
@@ -214,7 +238,9 @@ pub struct SeamDrainCoordinator {
     /// Atomically swaps in a new hot-reloaded `seam` generation if no prior generation is still draining.
     pub mutating fun beginReload() -> bool
     spec { effects no_alloc, no_recursion } {
-        if self.drainingInFlight > 0 || self.activeGeneration == 0xFFFF_FFFF_FFFF_FFFF { return false }
+        if self.drainingInFlight > 0 || self.activeGeneration == 0xFFFF_FFFF_FFFF_FFFF {
+            return false
+        }
         self.drainingGeneration = self.activeGeneration
         self.drainingInFlight = self.activeInFlight
         self.activeGeneration = self.activeGeneration +% 1

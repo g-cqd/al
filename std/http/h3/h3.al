@@ -50,7 +50,7 @@ pub struct HTTP3Codec: Sendable {
         effects no_alloc, no_recursion
         requires offset <= 999_992 && offset + 16 <= out.count
         requires frameType <= 4_611_686_018_427_387_903 && payloadLength <= 4_611_686_018_427_387_903
-        ensures  result >= 2 && result <= 16
+        ensures result >= 2 && result <= 16
     } {
         let n1: usize = QUICWire.encodeVariableInteger(inout out, at: offset, frameType)
         let n2: usize = QUICWire.encodeVariableInteger(inout out, at: offset + n1, payloadLength)

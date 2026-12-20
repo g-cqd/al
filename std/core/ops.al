@@ -234,7 +234,9 @@ suite "Hasher streaming SipHash-1-3" {
         let dWord: u64 = hWord.finalize()
 
         var msg = Span<u8>(capacity: 15)
-        for i in 0..15 { msg[i] = i as u8 }
+        for i in 0..15 {
+            msg[i] = i as u8
+        }
         var h15: Hasher = Hasher(k0: k0, k1: k1)
         h15.combineRawBytes(msg)
         let d15: u64 = h15.finalize()
