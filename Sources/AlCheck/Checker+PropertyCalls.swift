@@ -59,6 +59,14 @@ extension Checker {
             }
     }
 
+    /// Strips synthesized computed-property prefixes (`__get_` / `__set_`) for user-facing diagnostics (`t17`).
+    static func humanMemberName(_ name: String) -> String {
+        name.replacing(".__get_", with: ".")
+            .replacing(".__set_", with: ".")
+            .replacing("__get_", with: "")
+            .replacing("__set_", with: "")
+    }
+
     private static func computedPropertyName(_ member: String) -> String? {
         for prefix in ["__get_", "__set_"] where member.hasPrefix(prefix) {
             return String(member.dropFirst(prefix.count))

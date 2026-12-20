@@ -291,20 +291,35 @@ extension Checker {
         into diagnostics: inout [CheckDiagnostic]
     ) {
         var scratch: [CheckDiagnostic] = []
+        let shown = humanMemberName(info.req.name)
+        let kind = info.req.name.hasPrefix("__get_") || info.req.name.hasPrefix("__set_") ? "property" : "method"
+        let prefix = "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)'"
+        let reqIsStatic = info.req.isStatic || info.req.params.first?.name != "self"
+        let implHasSelf =
+            info.implSig.params.first.map {
+                $0.unwrappedSecret == .structType(info.typeName) || $0.unwrappedSecret == .linear(info.typeName)
+                    || $0.unwrappedSecret == .enumType(info.typeName)
+            } ?? false
+        if reqIsStatic && implHasSelf && info.implSig.params.count == info.req.params.count + 1 {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "\(prefix): \(kind) '\(shown)' must be declared 'static'",
+                    functionName: info.typeName
+                )
+            )
+            return
+        }
         let selfTy: AlType =
             info.linearTypes.contains(info.typeName) ? .linear(info.typeName) : .structType(info.typeName)
-        let expectedParams = info.req.params.map { param -> AlType in
-            if param.name == "self" { return selfTy }
-            return resolveReqType(param.type, info: info, into: &scratch)
+        let expectedParams = info.req.params.map {
+            $0.name == "self" ? selfTy : resolveReqType($0.type, info: info, into: &scratch)
         }
-        let expectedRet: AlType =
-            info.req.returnType.map { resolveReqType($0, info: info, into: &scratch) } ?? .void
-
+        let expectedRet: AlType = info.req.returnType.map { resolveReqType($0, info: info, into: &scratch) } ?? .void
         guard info.implSig.params.count == expectedParams.count else {
             diagnostics.append(
                 CheckDiagnostic(
                     message:
-                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': method '\(info.req.name)' expects \(expectedParams.count) parameter(s), found \(info.implSig.params.count)",
+                        "\(prefix): \(kind) '\(shown)' expects \(expectedParams.count) parameter(s), found \(info.implSig.params.count)",
                     functionName: info.typeName
                 )
             )
@@ -317,7 +332,7 @@ extension Checker {
             diagnostics.append(
                 CheckDiagnostic(
                     message:
-                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': method '\(info.req.name)' is \(receiverModeName(implMode)) but the requirement is \(receiverModeName(reqMode))",
+                        "\(prefix): \(kind) '\(shown)' is \(receiverModeName(implMode)) but the requirement is \(receiverModeName(reqMode))",
                     functionName: info.typeName
                 )
             )
@@ -326,21 +341,17 @@ extension Checker {
             if idx == 0 && info.req.params[0].name == "self" { continue }
             diagnostics.append(
                 CheckDiagnostic(
-                    message:
-                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': parameter \(idx) of '\(info.req.name)' has wrong type",
+                    message: "\(prefix): parameter \(idx) of '\(shown)' has wrong type",
                     functionName: info.typeName
                 )
             )
         }
-        // An implementation may ask for more than the requirement promises only if callers cannot notice: a
-        // 'sendable' parameter is run on other tasks, so the closure a caller passes for a plain requirement
-        // might not be fit for it.
         let required = Set(info.req.params.indices.filter { info.req.params[$0].isSendable })
         for position in info.implementationSendable.subtracting(required).sorted() {
             diagnostics.append(
                 CheckDiagnostic(
                     message:
-                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': parameter \(position) of '\(info.req.name)' is 'sendable' but the requirement's is not",
+                        "\(prefix): parameter \(position) of '\(shown)' is 'sendable' but the requirement's is not",
                     functionName: info.typeName
                 )
             )
@@ -348,8 +359,7 @@ extension Checker {
         if expectedRet != info.implSig.returnType {
             diagnostics.append(
                 CheckDiagnostic(
-                    message:
-                        "type '\(info.typeName)' does not conform to protocol '\(info.sourceProto)': method '\(info.req.name)' has wrong return type",
+                    message: "\(prefix): \(kind) '\(shown)' has wrong return type",
                     functionName: info.typeName
                 )
             )

@@ -4,6 +4,10 @@ internal import AlParse
 /// Statement, control-flow, and loop emission helpers for `CEmitter`.
 extension CEmitter {
     static func emitTrailing(_ expr: Expr, indent: String, isReturn: Bool, ctx: EmitContext) -> String {
+        if case .block(let inner) = expr {
+            return "\(indent){\n" + emitBlock(inner, indent: indent + "    ", isReturn: isReturn, ctx: ctx)
+                + "\(indent)}\n"
+        }
         guard isReturn else { return emitExprStmt(expr, indent: indent, ctx: ctx) }
         if case .switchExpr(let subject, let arms) = expr {
             return emitSwitchReturn(subject: subject, arms: arms, indent: indent, ctx: ctx)
@@ -256,6 +260,10 @@ extension CEmitter {
     }
 
     static func emitExprStmt(_ expr: Expr, indent: String, ctx: EmitContext) -> String {
+        if case .block(let inner) = expr {
+            return "\(indent){\n" + emitBlock(inner, indent: indent + "    ", isReturn: false, ctx: ctx)
+                + "\(indent)}\n"
+        }
         if case .ifExpr(let cond, let thenB, let elseB) = expr {
             var out = "\(indent)if (\(emitCond(cond, ctx: ctx))) {\n"
             out += emitBlock(thenB, indent: indent + "    ", isReturn: false, ctx: ctx)

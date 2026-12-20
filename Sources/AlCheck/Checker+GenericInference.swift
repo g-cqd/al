@@ -64,19 +64,14 @@ extension Checker {
     }
 
     static func inferGenericCallArguments(_ module: ModuleFile) -> ModuleFile {
-        var templates: [String: FunctionDecl] = [:]
-        var typeNames: Set<String> = []
-        for decl in module.declarations {
-            switch decl {
-                case .function(let fn) where !fn.genericParams.isEmpty: templates[fn.name] = fn
-                case .structDecl(let s): typeNames.insert(s.name)
-                case .enumDecl(let e): typeNames.insert(e.name)
-                case .actorDecl(let a): typeNames.insert(a.name)
-                default: break
-            }
-        }
-        guard !templates.isEmpty else { return module }
-        let inference = GenericCallInference(templates: templates, typeNames: typeNames)
+        let context = collectGenericInferenceContext(module)
+        guard !context.templates.isEmpty else { return module }
+        let inference = GenericCallInference(
+            templates: context.templates,
+            typeNames: context.typeNames,
+            fnReturnTypes: context.fnReturnTypes,
+            fieldTypes: context.fieldTypes
+        )
         let declarations = module.declarations.map { decl -> Decl in
             switch decl {
                 case .function(let fn): return .function(inference.function(fn, selfType: nil))
@@ -122,14 +117,53 @@ extension Checker {
             imports: module.imports,
             declarations: declarations,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
+    }
+
+    private struct GenericInferenceContext {
+        var templates: [String: FunctionDecl] = [:]
+        var typeNames: Set<String> = []
+        var fnReturnTypes: [String: TypeExpr] = [:]
+        var fieldTypes: [String: [String: TypeExpr]] = [:]
+    }
+
+    private static func collectGenericInferenceContext(_ module: ModuleFile) -> GenericInferenceContext {
+        var ctx = GenericInferenceContext()
+        for decl in module.declarations {
+            switch decl {
+                case .function(let fn):
+                    if !fn.genericParams.isEmpty { ctx.templates[fn.name] = fn }
+                    if let rt = fn.returnType { ctx.fnReturnTypes[fn.name] = rt }
+                case .structDecl(let s):
+                    ctx.typeNames.insert(s.name)
+                    ctx.fieldTypes[s.name] = Dictionary(uniqueKeysWithValues: s.fields.map { ($0.name, $0.type) })
+                    for m in s.methods {
+                        if let rt = m.returnType { ctx.fnReturnTypes["\(s.name).\(m.name)"] = rt }
+                    }
+                case .enumDecl(let e):
+                    ctx.typeNames.insert(e.name)
+                    for m in e.methods {
+                        if let rt = m.returnType { ctx.fnReturnTypes["\(e.name).\(m.name)"] = rt }
+                    }
+                case .actorDecl(let a):
+                    ctx.typeNames.insert(a.name)
+                    for m in a.methods {
+                        if let rt = m.returnType { ctx.fnReturnTypes["\(a.name).\(m.name)"] = rt }
+                    }
+                default: break
+            }
+        }
+        return ctx
     }
 }
 
 private struct GenericCallInference {
     let templates: [String: FunctionDecl]
     let typeNames: Set<String>
+    let fnReturnTypes: [String: TypeExpr]
+    let fieldTypes: [String: [String: TypeExpr]]
 
     func function(_ fn: FunctionDecl, selfType: String?) -> FunctionDecl {
         var env: [String: TypeExpr] = [:]
@@ -148,8 +182,9 @@ private struct GenericCallInference {
         var env = outer
         var statements: [Stmt] = []
         for stmt in b.statements {
-            statements.append(rewriter(env).stmt(stmt))
-            switch stmt {
+            let rwStmt = rewriter(env).stmt(stmt)
+            statements.append(rwStmt)
+            switch rwStmt {
                 case .letBind(let n, let t?, _), .varBind(let n, let t?, _), .ghostBind(let n, let t?, _): env[n] = t
                 case .letBind(let n, nil, let v), .varBind(let n, nil, let v):
                     if let t = evidentType(v, env: env) { env[n] = t }
@@ -218,6 +253,23 @@ private struct GenericCallInference {
             case .ident(let n): return env[n]
             case .call(.ident(let t), let gArgs, _) where typeNames.contains(t):
                 return .named(name: t, args: gArgs)
+            case .call(.ident(let fnName), let gArgs, _):
+                if let template = templates[fnName], !gArgs.isEmpty, let rt = template.returnType {
+                    let map = Dictionary(uniqueKeysWithValues: zip(template.genericParams.map(\.name), gArgs))
+                    return Checker.substTypeExpr(rt, map: map)
+                }
+                return fnReturnTypes[fnName]
+            case .call(.member(.ident(let base), let method), _, _):
+                if typeNames.contains(base), let rt = fnReturnTypes["\(base).\(method)"] { return rt }
+                if let bt = env[base], case .named(let owner, _) = bt {
+                    return fnReturnTypes["\(owner).\(method)"]
+                }
+                return nil
+            case .member(let base, let field):
+                if let bt = evidentType(base, env: env), case .named(let owner, _) = bt {
+                    return fieldTypes[owner]?[field] ?? fnReturnTypes["\(owner).__get_\(field)"]
+                }
+                return nil
             case .cast(_, let t): return t
             case .boolLit: return .named(name: "bool", args: [])
             case .intLit: return .named(name: "u64", args: [])

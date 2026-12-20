@@ -389,7 +389,8 @@ extension Checker {
         }
         if let ty = ctx.env[name] { return ty }
         if name == "self" {
-            ctx.error("'self' is not available inside '\(ctx.fnName)'")
+            let shownFn = Self.humanMemberName(ctx.fnName)
+            ctx.error("'self' is not available inside '\(shownFn)'")
             return .void
         }
         if let owner = ctx.enclosingType, let constSig = ctx.fnSigs["\(owner).__const_\(name)"] {

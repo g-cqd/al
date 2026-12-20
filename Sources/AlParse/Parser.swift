@@ -11,7 +11,9 @@ public struct Parser: Sendable {
     /// `operator fun` and `subscript` keep an explicit `self` parameter (they have no implicit receiver).
     var explicitSelfAllowed = false
 
-    private static let maxBlockDepth = 512
+    /// Maximum nesting depth for `{ ... }` / `( ... )` validated iteratively before parsing,
+    /// kept within 256 so 512 KiB cooperative/LSP worker thread stacks never overflow.
+    private static let maxBlockDepth = 256
     private static let maxExprChainDepth = 256
     private static let maxTypeNestingDepth = 128
     private static let maxOptionalChainDepth = 16
