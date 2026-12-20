@@ -28,6 +28,7 @@ extension LLVMEmitter {
         ir.platform = ctx.platform
         ir.sanitizeThread = ctx.sanitizeThread
         ir.demoteSingleThreadAtomics = ctx.demoteSingleThreadAtomics
+        ir.splitSecretsForDMP = ctx.splitSecretsForDMP
         ir.checkLeaks = ctx.checkLeaks
         ir.fnSigs = ctx.allSigs
         ir.constantValues = ctx.constantValues
@@ -318,7 +319,10 @@ extension LLVMEmitter {
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
-        if let width = elemTy.portableBitWidth {
+        if shouldSplitSecretWord(elemTy, ir: ir) {
+            let align = ir.unalignedSpans.contains(target) ? 1 : 8
+            emitSplitSecretStore64(value: valCoerced, gep: gep, align: align, into: &ir)
+        } else if let width = elemTy.portableBitWidth {
             let align =
                 ir.unalignedSpans.contains(target)
                 ? 1 : AlEmitLLVMContracts.scalarByteStride(bitWidth: width)

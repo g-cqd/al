@@ -15,11 +15,20 @@ public struct ConstantTimeIRViolation: Sendable, Equatable, Codable {
 public enum ConstantTimeIRAuditor {
     public static func audit(
         checked: CheckedModule,
+        platform: LLVMEmitter.TargetPlatform = .darwinArm64,
+        splitSecretsForDMP: Bool = false
+    ) -> [ConstantTimeIRViolation] {
+        let ir = LLVMEmitter.emit(checked, platform: platform, splitSecretsForDMP: splitSecretsForDMP)
+        return audit(llvmIR: ir, checked: checked, platform: platform)
+    }
+
+    public static func audit(
+        llvmIR ir: String,
+        checked: CheckedModule,
         platform: LLVMEmitter.TargetPlatform = .darwinArm64
     ) -> [ConstantTimeIRViolation] {
         let ctFns = collectCTFunctions(checked.module)
         guard !ctFns.isEmpty else { return [] }
-        let ir = LLVMEmitter.emit(checked, platform: platform)
         let bodies = splitFunctionBodies(ir)
 
         var violations: [ConstantTimeIRViolation] = []
@@ -243,6 +252,9 @@ public enum ConstantTimeIRAuditor {
     /// Disassembles a compiled Mach-O/ELF `.o` file via `/usr/bin/objdump -d` and audits every
     /// `effects constant_time` symbol to verify LLVM optimization did not introduce variable-latency
     /// division (`udiv`/`sdiv`/`div`/`idiv`) instructions in final machine code.
+}
+
+extension ConstantTimeIRAuditor {
     public static func auditObjectCode(objectPath: String, ctSymbols: Set<String>) -> [ConstantTimeIRViolation] {
         guard !ctSymbols.isEmpty, FileManager.default.fileExists(atPath: objectPath) else { return [] }
         let out = AlProcess.run("/usr/bin/objdump", args: ["-d", objectPath], captureStdout: true, captureStderr: false)

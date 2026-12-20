@@ -7,10 +7,7 @@ internal import Foundation
 public enum LLVMEmitter {
     /// Target OS/architecture ABI for Lane-2 LLVM IR emission.
     public enum TargetPlatform: Sendable, Equatable {
-        case darwinArm64
-        case iosArm64
-        case iosArm64Simulator
-        case linuxX86_64
+        case darwinArm64, iosArm64, iosArm64Simulator, linuxX86_64
 
         public static var host: TargetPlatform {
             #if os(Linux)
@@ -55,6 +52,7 @@ public enum LLVMEmitter {
         let targetFacts: TargetFacts
         var sanitizeThread: Bool = false
         var demoteSingleThreadAtomics: Bool = false
+        var splitSecretsForDMP: Bool = false
         var forTestRunner: Bool = false
         var checkLeaks: Bool = false
         var debugInfo: DebugMetadataBuilder?
@@ -70,6 +68,7 @@ public enum LLVMEmitter {
         var platform: TargetPlatform = .host
         var sanitizeThread: Bool = false
         var demoteSingleThreadAtomics: Bool = false
+        var splitSecretsForDMP: Bool = false
         var isConstantTime: Bool = false
         var isExternABI: Bool = false
         var isDraftModule: Bool = false
@@ -170,7 +169,8 @@ public enum LLVMEmitter {
         forTestRunner: Bool = false,
         checkLeaks: Bool = false,
         provenInvariantTypes: Set<String> = [],
-        wholeProgram: Bool = false
+        wholeProgram: Bool = false,
+        splitSecretsForDMP: Bool = false
     ) -> String {
         var allSigs = externalSignatures
         for (name, sig) in checked.functionTypes { allSigs[name] = sig }
@@ -207,7 +207,8 @@ public enum LLVMEmitter {
                 forTestRunner: forTestRunner,
                 checkLeaks: checkLeaks,
                 provenInvariantTypes: provenInvariantTypes,
-                wholeProgram: wholeProgram
+                wholeProgram: wholeProgram,
+                splitSecretsForDMP: splitSecretsForDMP
             )
         )
         var body = ""

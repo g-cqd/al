@@ -204,8 +204,12 @@ extension LLVMEmitter {
         }
         let elemStr = llvmType(elemTy, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
         let gep = ir.fresh("gep")
-        let loaded = ir.fresh("elem")
         ir.emit("\(gep) = getelementptr inbounds \(elemStr), ptr \(basePtr), i64 \(idx64)")
+        if shouldSplitSecretWord(elemTy, ir: ir) {
+            let align = exprMayBeUnalignedSpan(base, ir: ir) ? 1 : 8
+            return emitSplitSecretLoad64(gep: gep, align: align, into: &ir)
+        }
+        let loaded = ir.fresh("elem")
         if let width = elemTy.portableBitWidth {
             let align =
                 exprMayBeUnalignedSpan(base, ir: ir)
