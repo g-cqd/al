@@ -184,7 +184,12 @@ extension Parser {
         while offset < 64 {
             let tok = peek(offset)
             switch tok.kind {
-                case .ident, .comma, .intLit, .hash, .lBracket, .rBracket, .lParen, .rParen, .colon, .dot, .question:
+                case .ident, .comma, .intLit, .hash, .lBracket, .rBracket, .lParen, .rParen, .colon, .dot:
+                    offset += 1
+                case .question:
+                    // Only treat `?` as an optional type suffix when tightly adjacent to the type (`T?`),
+                    // never as a spaced ternary operator (`value < 0 ? 0 : (value > ...)`).
+                    if !tok.adjacentPrev { return false }
                     offset += 1
                 case .lt:
                     angleDepth += 1
