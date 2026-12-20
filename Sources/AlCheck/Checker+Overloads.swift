@@ -123,11 +123,9 @@ extension Checker {
         guard overloads.count > 1 else { return overloads.map(\.name) }
         // Dual-body target specializations (`target(scalar)` + `target(neon|avx2|...)`) sharing identical
         // signatures mangle cleanly to `<name>__target_<arch>` while keeping `<name>` as the runtime dispatcher!
-        if overloads.allSatisfy({ $0.target != nil }) {
-            let distinctTargets = Set(overloads.compactMap(\.target))
-            if distinctTargets.count == overloads.count {
-                return overloads.map { fn in "\(fn.name)__target_\(fn.target!.rawValue)" }
-            }
+        let explicitTargets = overloads.compactMap(\.target)
+        if explicitTargets.count == overloads.count, Set(explicitTargets).count == overloads.count {
+            return zip(overloads, explicitTargets).map { fn, target in "\(fn.name)__target_\(target.rawValue)" }
         }
         var labelNames: [String] = []
         var counts: [String: Int] = [:]

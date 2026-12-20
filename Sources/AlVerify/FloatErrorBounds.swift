@@ -13,18 +13,18 @@ public enum FloatPrecision: Sendable, Equatable {
     /// Unit roundoff $u = 2^{-p}$ (IEEE-754 round-to-nearest-even relative error bound).
     public var unitRoundoff: Double {
         switch self {
-            case .f16: return 0.00048828125  // 2^-11
-            case .f32: return 5.960464477539063e-8  // 2^-24
-            case .f64: return 1.1102230246251565e-16  // 2^-53
+            case .f16: return 0x1p-11  // 2^-11
+            case .f32: return 0x1p-24  // 2^-24
+            case .f64: return 0x1p-53  // 2^-53
         }
     }
 
     /// Smallest positive subnormal absolute floor $\eta$.
     public var underflowFloor: Double {
         switch self {
-            case .f16: return 5.960464477539063e-8  // 2^-24
-            case .f32: return 1.401298464324817e-45  // 2^-149
-            case .f64: return 4.9406564584124654e-324  // 2^-1074
+            case .f16: return 0x1p-24  // 2^-24
+            case .f32: return Double(Float.leastNonzeroMagnitude)  // 2^-149
+            case .f64: return Double.leastNonzeroMagnitude  // 2^-1074
         }
     }
 }
