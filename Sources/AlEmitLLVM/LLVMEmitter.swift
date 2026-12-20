@@ -224,7 +224,12 @@ public enum LLVMEmitter {
             }
         }
         for specStruct in checked.specializedStructs {
-            body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, isImported: true, ctx: &ctx)
+            body += emitTypeMethods(
+                specStruct.methods,
+                typeName: specStruct.name,
+                isImported: specStruct.isImportedSpecialization,
+                ctx: &ctx
+            )
         }
         body += emitTargetDispatchers(ctx: &ctx)
         header += emitRuntimeHeader(
@@ -323,23 +328,23 @@ public enum LLVMEmitter {
         }
         return out
     }
+}
 
+extension LLVMEmitter {
     static func llvmLinkagePrefix(
         for fn: FunctionDecl,
         spec: FunctionEmitSpec,
         platform: TargetPlatform
     ) -> String {
         if spec.forceInternalLinkage || fn.visibility == .private { return "internal " }
-        if spec.isLinkOnceODR { return "linkonce_odr " }
+        if spec.isLinkOnceODR { return "weak_odr " }
         return platform == .linuxX86_64 ? "dso_local " : ""
     }
 
     static func mangleSymbol(_ qualified: String) -> String {
         qualified.replacing(".", with: "__")
     }
-}
 
-extension LLVMEmitter {
     private static func isScalarStruct(_ ty: AlType, layouts: [String: StructLayout]) -> Bool {
         let name: String
         switch ty.unwrappedSecret {

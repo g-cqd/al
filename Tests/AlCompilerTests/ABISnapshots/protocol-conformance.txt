@@ -2,4 +2,4 @@
 define dso_local i64 @Square__area(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
 define dso_local i32 @Square__sides() local_unnamed_addr nounwind inlinehint
 define dso_local i64 @useIt() local_unnamed_addr nounwind inlinehint
-define linkonce_odr i64 @total__Square(%struct.Square %s.arg) local_unnamed_addr nounwind inlinehint
+define weak_odr i64 @total__Square(%struct.Square %s.arg) local_unnamed_addr nounwind inlinehint

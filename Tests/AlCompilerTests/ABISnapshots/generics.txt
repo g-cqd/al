@@ -1,5 +1,5 @@
 %struct.Box__u64 = type { i64 }
 define dso_local i64 @useBox() local_unnamed_addr nounwind inlinehint
-define linkonce_odr i64 @twice__u64(i64 noundef %x) local_unnamed_addr nounwind inlinehint
-define linkonce_odr i64 @Box__u64__get(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
-define linkonce_odr void @Box__u64__set(ptr noalias nonnull nocapture %self, i64 noundef %v) local_unnamed_addr nounwind inlinehint
+define weak_odr i64 @twice__u64(i64 noundef %x) local_unnamed_addr nounwind inlinehint
+define dso_local i64 @Box__u64__get(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
+define dso_local void @Box__u64__set(ptr noalias nonnull nocapture %self, i64 noundef %v) local_unnamed_addr nounwind inlinehint
