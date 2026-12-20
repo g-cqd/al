@@ -1,13 +1,18 @@
+internal import AemiDigest
 internal import AlCheck
+internal import AlEmitLLVM
 internal import AlLint
 internal import AlParse
 internal import AlProcess
 internal import Foundation
 
-/// Axis A — Language & Front-End Integrity:
-/// - Stage-0 parse + module resolution + type/policy check (verifies semicolon & legacy rejection).
+/// Axis A — Language, Determinism & Front-End Integrity:
+/// - Stage-0 parse + module resolution + type/policy check (enforces semicolon & legacy rejection).
+/// - Trojan Source (Boucher & Anderson, USENIX Security 2023) BiDi control-character rejection.
 /// - `AlLinter` style compliance on every `.al` file.
-/// - Optional Wheeler DDC / seed parity in `full` profile when `alBinaryPath` is provided.
+/// - Reproducible LLVM IR determinism check (Lamb & Zacchiroli, IEEE Software 2021): emitting IR twice
+///   on `darwinArm64` and `linuxX86_64` must produce byte-identical SHA-256 digests.
+/// - Optional Wheeler DDC parity (`bootstrap/selfhost_verify.sh`) in `full` profile.
 public struct LanguageIntegrityProvider: CheckProvider {
     public let axis: HarnessAxis = .language
     public let name: String = "language_integrity"
@@ -42,11 +47,21 @@ public struct LanguageIntegrityProvider: CheckProvider {
         var findings: [CheckFinding] = []
         var checkedCount = 0
         var lintViolations = 0
+        var reproMismatches = 0
+        var bidiHits = 0
 
         for path in files {
-            let outcome = checkFile(path: path, rootDir: context.rootDir, minPolicy: minPolicy, findings: &findings)
+            let outcome = checkFile(
+                path: path,
+                rootDir: context.rootDir,
+                minPolicy: minPolicy,
+                checkRepro: target.thresholds.requireReproducibleBuild,
+                findings: &findings
+            )
             if outcome.checked { checkedCount += 1 }
             lintViolations += outcome.lintCount
+            reproMismatches += outcome.reproMismatches
+            bidiHits += outcome.bidiHits
         }
 
         var verdicts = [
@@ -57,10 +72,12 @@ public struct LanguageIntegrityProvider: CheckProvider {
                 status: findings.isEmpty ? .pass : .fail,
                 durationMs: elapsedMs(since: start),
                 summary:
-                    "\(checkedCount)/\(files.count) files parsed/checked, \(lintViolations) lint violation(s), \(findings.count) finding(s)",
+                    "\(checkedCount)/\(files.count) checked, lint=\(lintViolations), bidi=\(bidiHits), ir_repro_drift=\(reproMismatches)",
                 metrics: [
                     CheckMetric(name: "files_checked", value: Double(checkedCount), unit: "files"),
-                    CheckMetric(name: "lint_violations", value: Double(lintViolations), unit: "count", limit: 0)
+                    CheckMetric(name: "lint_violations", value: Double(lintViolations), unit: "count", limit: 0),
+                    CheckMetric(name: "trojan_bidi_hits", value: Double(bidiHits), unit: "count", limit: 0),
+                    CheckMetric(name: "ir_repro_mismatches", value: Double(reproMismatches), unit: "count", limit: 0)
                 ],
                 findings: findings
             )
@@ -72,12 +89,20 @@ public struct LanguageIntegrityProvider: CheckProvider {
         return verdicts
     }
 
+    private struct FileOutcome {
+        let checked: Bool
+        let lintCount: Int
+        let reproMismatches: Int
+        let bidiHits: Int
+    }
+
     private func checkFile(
         path: String,
         rootDir: String,
         minPolicy: SafetyPolicy,
+        checkRepro: Bool,
         findings: inout [CheckFinding]
-    ) -> (checked: Bool, lintCount: Int) {
+    ) -> FileOutcome {
         let rel = relativePath(path, root: rootDir)
         guard let source = try? String(contentsOfFile: path, encoding: .utf8) else {
             findings.append(
@@ -88,7 +113,19 @@ public struct LanguageIntegrityProvider: CheckProvider {
                     message: "unable to read UTF-8 source file"
                 )
             )
-            return (false, 0)
+            return FileOutcome(checked: false, lintCount: 0, reproMismatches: 0, bidiHits: 0)
+        }
+        let bidi = Self.findTrojanBidiLines(in: source)
+        for line in bidi {
+            findings.append(
+                CheckFinding(
+                    ruleID: "harness.axisA.trojanSourceBidi",
+                    severity: .error,
+                    file: rel,
+                    line: line,
+                    message: "forbidden Unicode bidirectional control character (Trojan Source, USENIX Security 2023)"
+                )
+            )
         }
         let parsed: ModuleFile
         do {
@@ -97,7 +134,7 @@ public struct LanguageIntegrityProvider: CheckProvider {
             findings.append(
                 CheckFinding(ruleID: "harness.axisA.parseError", severity: .error, file: rel, message: error.message)
             )
-            return (false, 0)
+            return FileOutcome(checked: false, lintCount: 0, reproMismatches: 0, bidiHits: bidi.count)
         }
         if parsed.policy < minPolicy {
             findings.append(
@@ -122,7 +159,58 @@ public struct LanguageIntegrityProvider: CheckProvider {
                 CheckFinding(ruleID: "harness.axisA.lint.\(v.rule)", severity: .error, file: rel, message: v.message)
             )
         }
-        return (true, violations.count)
+        let reproMismatches =
+            checkRepro && checked.isValid ? checkIRReproducibility(checked: checked, rel: rel, findings: &findings) : 0
+        return FileOutcome(
+            checked: true,
+            lintCount: violations.count,
+            reproMismatches: reproMismatches,
+            bidiHits: bidi.count
+        )
+    }
+
+    private func checkIRReproducibility(checked: CheckedModule, rel: String, findings: inout [CheckFinding]) -> Int {
+        var mismatches = 0
+        for plat in [LLVMEmitter.TargetPlatform.darwinArm64, .linuxX86_64] {
+            let h1 = ContentDigest.sha256Hex(Array(LLVMEmitter.emit(checked, platform: plat).utf8))
+            let h2 = ContentDigest.sha256Hex(Array(LLVMEmitter.emit(checked, platform: plat).utf8))
+            if h1 != h2 {
+                mismatches += 1
+                findings.append(
+                    CheckFinding(
+                        ruleID: "harness.axisA.nondeterministicIR",
+                        severity: .error,
+                        file: rel,
+                        message: "non-deterministic LLVM IR on \(plat) (\(h1.prefix(12)) != \(h2.prefix(12)))"
+                    )
+                )
+            }
+        }
+        return mismatches
+    }
+
+    /// Detects Unicode bidirectional override/isolate controls (Trojan Source, CVE-2021-42574).
+    public static func findTrojanBidiLines(in source: String) -> [Int] {
+        var lines: [Int] = []
+        var lineNum = 1
+        var lineFlagged = false
+        for scalar in source.unicodeScalars {
+            if scalar == "\n" {
+                lineNum += 1
+                lineFlagged = false
+                continue
+            }
+            let v = scalar.value
+            let isBidi =
+                (v >= 0x202A && v <= 0x202E)
+                || (v >= 0x2066 && v <= 0x2069)
+                || v == 0x200E || v == 0x200F || v == 0x061C
+            if isBidi && !lineFlagged {
+                lines.append(lineNum)
+                lineFlagged = true
+            }
+        }
+        return lines
     }
 
     private func runBootstrapDDCCheck(

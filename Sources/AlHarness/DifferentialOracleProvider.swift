@@ -32,9 +32,9 @@ public struct DifferentialRunResult: Sendable, Equatable {
     }
 }
 
-/// Axis B — Multi-Backend Differential Oracle:
-/// Executes a seeded corpus of `al` programs across `LLVM -O0`, `LLVM -O3`, and `C11`
-/// and asserts bit-identical results across every backend.
+/// Axis B — Multi-Backend Differential Oracle (curated + YARPGen / Semantic-Reification seeded generator):
+/// Executes curated and deterministically generated `al` programs across `LLVM -O0`, `LLVM -O3`, and `C11`
+/// and asserts bit-identical outputs across every backend.
 public struct DifferentialOracleProvider: CheckProvider {
     public let axis: HarnessAxis = .proof
     public let name: String = "differential_oracle"
@@ -43,10 +43,16 @@ public struct DifferentialOracleProvider: CheckProvider {
 
     public func run(target: HarnessTargetSpec, context: HarnessContext) -> [CheckVerdict] {
         let start = ContinuousClock.now
-        let corpus = context.profile == .full ? Self.fullCorpus : Self.fastCorpus
+        let curated = context.profile == .full ? Self.fullCorpus : Self.fastCorpus
+        let seedCount = context.profile == .full ? 8 : 3
+        let generated = (0 ..< seedCount)
+            .map { idx in
+                Self.generateSeededProgram(seed: UInt64(0xA31_C0DE_0001) &+ UInt64(idx) &* 0x9E37_79B9)
+            }
+        let corpus = curated + generated
+
         var findings: [CheckFinding] = []
         var passed = 0
-
         for entry in corpus {
             let outcome = Self.runSingle(
                 name: entry.name,
@@ -75,7 +81,8 @@ public struct DifferentialOracleProvider: CheckProvider {
                 checkName: name,
                 status: findings.isEmpty ? .pass : .fail,
                 durationMs: elapsedMs(since: start),
-                summary: "\(passed)/\(corpus.count) corpus programs bit-identical across LLVM-O0, LLVM-O3, C11",
+                summary:
+                    "\(passed)/\(corpus.count) programs (\(curated.count) curated + \(generated.count) seeded) agreed across LLVM-O0/O3/C11",
                 metrics: [
                     CheckMetric(name: "differential_programs_agreed", value: Double(passed), unit: "count"),
                     CheckMetric(
@@ -173,6 +180,44 @@ public struct DifferentialOracleProvider: CheckProvider {
         }
     }
 
+    /// Deterministically synthesizes a well-typed UB-free `al` program from `seed` (splitmix64)
+    /// exercising wrapping/saturating arithmetic, bitops, bounded shifts, loops, and branches.
+    public static func generateSeededProgram(seed: UInt64) -> (name: String, source: String) {
+        var rng = seed
+        func nextU64() -> UInt64 {
+            rng &+= 0x9E37_79B9_7F4A_7C15
+            var z = rng
+            z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+            z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+            return z ^ (z >> 31)
+        }
+        let initA = (nextU64() & 0xFFFF) + 17
+        let initB = (nextU64() & 0xFFFF) + 31
+        let iters = Int(nextU64() % 12) + 6
+        let ops = ["+%", "-%", "*%", "+|", "-|", "^", "&", "|"]
+        var bodyLines: [String] = []
+        bodyLines.append("    var a: u64 = \(initA)")
+        bodyLines.append("    var b: u64 = \(initB)")
+        bodyLines.append("    for i in 0..\(iters) {")
+        for step in 0 ..< 4 {
+            let op = ops[Int(nextU64() % UInt64(ops.count))]
+            let shift = Int(nextU64() % 19) + 1
+            let k = (nextU64() & 0x3FF) + 1
+            if step % 2 == 0 {
+                bodyLines.append("        let t\(step): u64 = (a \(op) (\(k) +% (i as u64))) ^ (b >> \(shift))")
+                bodyLines.append("        if (t\(step) & 1) == 0 { a = a +% t\(step) } else { b = b ^ t\(step) }")
+            } else {
+                bodyLines.append("        let t\(step): u64 = (b \(op) \(k)) +% (a >> \(shift))")
+                bodyLines.append("        a = (a ^ t\(step)) +% 1")
+            }
+        }
+        bodyLines.append("    }")
+        bodyLines.append("    ((a ^ b) & 0x7fffffffffffffff) as i64")
+        let name = String(format: "gen_%08llx", seed & 0xFFFF_FFFF)
+        let src = "safe mod diff.\(name)\npub fun oracleEntry() -> i64 {\n\(bodyLines.joined(separator: "\n"))\n}\n"
+        return (name, src)
+    }
+
     private static func buildAndRunLLVM(
         llPath: String,
         drvPath: String,
@@ -199,60 +244,22 @@ public struct DifferentialOracleProvider: CheckProvider {
         return Int64(res.stdout.trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
-    private struct CorpusProgram {
-        let name: String
-        let source: String
-    }
-
-    private static let fastCorpus: [CorpusProgram] = [
-        CorpusProgram(
-            name: "arith_sat_wrap",
-            source: """
-                safe mod diff.arith
-                pub fun oracleEntry() -> i64 {
-                    let a: u64 = 200 +% 100
-                    let b: u64 = 10 -| 40
-                    let c: u64 = (a ^ 0x55) + (b * 3)
-                    c as i64
-                }
-                """
+    private static let fastCorpus: [(name: String, source: String)] = [
+        (
+            "arith_sat_wrap",
+            "safe mod diff.arith\npub fun oracleEntry() -> i64 {\n let a: u64 = 200 +% 100\n let b: u64 = 10 -| 40\n ((a ^ 0x55) + (b * 3)) as i64\n}\n"
         ),
-        CorpusProgram(
-            name: "loop_and_branches",
-            source: """
-                safe mod diff.branches
-                pub fun oracleEntry() -> i64 {
-                    var acc: i64 = 0
-                    for i in 0..16 {
-                        let x: i64 = (i as i64) * 3
-                        if i % 2 == 0 {
-                            let y: i64 = x + 7
-                            acc = acc + y
-                        } else {
-                            acc = acc + x
-                        }
-                    }
-                    acc
-                }
-                """
+        (
+            "loop_and_branches",
+            "safe mod diff.branches\npub fun oracleEntry() -> i64 {\n var acc: i64 = 0\n for i in 0..16 {\n  let x: i64 = (i as i64) * 3\n  if i % 2 == 0 { let y: i64 = x + 7\n acc = acc + y } else { acc = acc + x }\n }\n acc\n}\n"
         )
     ]
 
-    private static let fullCorpus: [CorpusProgram] =
+    private static let fullCorpus: [(name: String, source: String)] =
         fastCorpus + [
-            CorpusProgram(
-                name: "switch_and_bitops",
-                source: """
-                    safe mod diff.bitops
-                    pub fun oracleEntry() -> i64 {
-                        var h: u64 = 0x9e3779b97f4a7c15
-                        for i in 0..32 {
-                            let v: u64 = (i as u64) +% 1
-                            h = (h ^ (v *% 0xbf58476d1ce4e5b9)) +% (h >> 17)
-                        }
-                        (h & 0x7fffffffffffffff) as i64
-                    }
-                    """
+            (
+                "switch_and_bitops",
+                "safe mod diff.bitops\npub fun oracleEntry() -> i64 {\n var h: u64 = 0x9e3779b97f4a7c15\n for i in 0..32 {\n  let v: u64 = (i as u64) +% 1\n  h = (h ^ (v *% 0xbf58476d1ce4e5b9)) +% (h >> 17)\n }\n (h & 0x7fffffffffffffff) as i64\n}\n"
             )
         ]
 

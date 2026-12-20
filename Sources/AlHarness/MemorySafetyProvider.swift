@@ -5,8 +5,9 @@ internal import AlVerify
 internal import Foundation
 
 /// Axis C — Memory Safety, Linearity & Concurrency:
-/// - Confirms non-proved `draft`/`safe` builds enforce exact-once linear consumption and exclusivity.
-/// - Audits `TrustBoundaryAuditor` raw-memory/`unsafe`/native sites against explicit allowlist & ceilings.
+/// - Runs 4 orthogonal non-proved `draft`-mode safety probes proving fast dev builds unconditionally reject:
+///   (1) linear resource leak, (2) linear double-consume, (3) simultaneous `inout` aliasing, (4) non-`Sendable` actor crossing.
+/// - Audits `TrustBoundaryAuditor` raw-memory/`unsafe`/native sites against explicit allowlist, counts, and density/KLOC.
 /// - Executes `.al` test suites with `--check-leaks` (and `--sanitize=thread` in `full` profile).
 public struct MemorySafetyProvider: CheckProvider {
     public let axis: HarnessAxis = .safety
@@ -19,51 +20,23 @@ public struct MemorySafetyProvider: CheckProvider {
         let files = HarnessAtomicIO.collectAlFiles(paths: target.paths, relativeTo: context.rootDir)
         var findings: [CheckFinding] = []
 
-        verifyNonProvedLinearGate(findings: &findings)
+        let probesPassed = verifyNonProvedSafetyProbes(findings: &findings)
 
-        let trust = TrustBoundaryAuditor.audit(paths: files, baseDir: context.rootDir)
-        let allowlist = Set(target.unsafeAllowlist)
-        var unapprovedUnsafe = 0
-        for fileReport in trust.files {
-            for site in fileReport.rawMemorySites {
-                let qualified = "\(fileReport.filePath)::\(site)"
-                if !allowlist.contains(site) && !allowlist.contains(qualified)
-                    && !allowlist.contains(fileReport.filePath)
-                {
-                    unapprovedUnsafe += 1
-                    findings.append(
-                        CheckFinding(
-                            ruleID: "harness.axisC.unapprovedUnsafe",
-                            severity: .error,
-                            file: fileReport.filePath,
-                            message: "unapproved raw/unsafe site '\(site)' not in target unsafe_allowlist"
-                        )
-                    )
-                }
+        let totalLines = files.reduce(into: 0) { sum, path in
+            if let text = try? String(contentsOfFile: path, encoding: .utf8) {
+                sum += text.split(separator: "\n", omittingEmptySubsequences: false).count
             }
         }
-        if trust.totalRawMemorySites > target.thresholds.maxUnsafeSites {
-            findings.append(
-                CheckFinding(
-                    ruleID: "harness.axisC.unsafeBudgetExceeded",
-                    severity: .error,
-                    file: target.paths.first ?? "harness.toml",
-                    message:
-                        "raw/unsafe site count \(trust.totalRawMemorySites) exceeds max_unsafe_sites=\(target.thresholds.maxUnsafeSites)"
-                )
-            )
-        }
-        if trust.totalNativeImports > target.thresholds.maxNativeImports {
-            findings.append(
-                CheckFinding(
-                    ruleID: "harness.axisC.nativeBudgetExceeded",
-                    severity: .error,
-                    file: target.paths.first ?? "harness.toml",
-                    message:
-                        "native import count \(trust.totalNativeImports) exceeds max_native_imports=\(target.thresholds.maxNativeImports)"
-                )
-            )
-        }
+        let kloc = max(0.001, Double(totalLines) / 1000.0)
+
+        let trust = TrustBoundaryAuditor.audit(paths: files, baseDir: context.rootDir)
+        let unsafeDensity = Double(trust.totalRawMemorySites) / kloc
+        auditTrustBoundaries(
+            trust: trust,
+            unsafeDensity: unsafeDensity,
+            target: target,
+            findings: &findings
+        )
 
         let (testsRun, testsFailed) = runLeakAndTSanTests(
             files: files,
@@ -78,14 +51,28 @@ public struct MemorySafetyProvider: CheckProvider {
                 checkName: name,
                 status: findings.isEmpty ? .pass : .fail,
                 durationMs: elapsedMs(since: start),
-                summary:
-                    "raw_sites=\(trust.totalRawMemorySites) (unapproved=\(unapprovedUnsafe)), native=\(trust.totalNativeImports), leak/tsan_tests=\(testsRun - testsFailed)/\(testsRun)",
+                summary: String(
+                    format: "draft_probes=%d/4, raw_sites=%d (%.1f/kloc), native=%d, leak/tsan=%d/%d",
+                    probesPassed,
+                    trust.totalRawMemorySites,
+                    unsafeDensity,
+                    trust.totalNativeImports,
+                    testsRun - testsFailed,
+                    testsRun
+                ),
                 metrics: [
+                    CheckMetric(name: "draft_safety_probes_rejected", value: Double(probesPassed), unit: "count"),
                     CheckMetric(
                         name: "unsafe_sites",
                         value: Double(trust.totalRawMemorySites),
                         unit: "count",
                         limit: Double(target.thresholds.maxUnsafeSites)
+                    ),
+                    CheckMetric(
+                        name: "unsafe_density_per_kloc",
+                        value: unsafeDensity,
+                        unit: "sites/kloc",
+                        limit: target.thresholds.maxUnsafePerKloc > 0 ? target.thresholds.maxUnsafePerKloc : nil
                     ),
                     CheckMetric(
                         name: "native_imports",
@@ -100,40 +87,142 @@ public struct MemorySafetyProvider: CheckProvider {
         ]
     }
 
-    /// Proves that `draft` (non-proved) compilation still rejects leaked linear values at check time.
-    private func verifyNonProvedLinearGate(findings: inout [CheckFinding]) {
-        let probe = """
-            draft mod harness.linear_probe
-            pub linear struct Token {
-                pub let id: u64
+    private func auditTrustBoundaries(
+        trust: TrustBoundaryReport,
+        unsafeDensity: Double,
+        target: HarnessTargetSpec,
+        findings: inout [CheckFinding]
+    ) {
+        let allowlist = Set(target.unsafeAllowlist)
+        for fileReport in trust.files {
+            for site in fileReport.rawMemorySites {
+                let qualified = "\(fileReport.filePath)::\(site)"
+                if !allowlist.contains(site) && !allowlist.contains(qualified)
+                    && !allowlist.contains(fileReport.filePath)
+                {
+                    findings.append(
+                        CheckFinding(
+                            ruleID: "harness.axisC.unapprovedUnsafe",
+                            severity: .error,
+                            file: fileReport.filePath,
+                            message: "unapproved raw/unsafe site '\(site)' not in target unsafe_allowlist"
+                        )
+                    )
+                }
             }
-            pub fun leakToken() -> u64 {
-                let t = Token(id: 1)
-                42
+        }
+        let fallbackFile = target.paths.first ?? "harness.toml"
+        if trust.totalRawMemorySites > target.thresholds.maxUnsafeSites {
+            findings.append(
+                CheckFinding(
+                    ruleID: "harness.axisC.unsafeBudgetExceeded",
+                    severity: .error,
+                    file: fallbackFile,
+                    message:
+                        "raw/unsafe site count \(trust.totalRawMemorySites) exceeds max_unsafe_sites=\(target.thresholds.maxUnsafeSites)"
+                )
+            )
+        }
+        if target.thresholds.maxUnsafePerKloc > 0 && unsafeDensity > target.thresholds.maxUnsafePerKloc {
+            findings.append(
+                CheckFinding(
+                    ruleID: "harness.axisC.unsafeDensityExceeded",
+                    severity: .error,
+                    file: fallbackFile,
+                    message: String(
+                        format: "unsafe density %.2f/kloc exceeds max_unsafe_per_kloc=%.2f",
+                        unsafeDensity,
+                        target.thresholds.maxUnsafePerKloc
+                    )
+                )
+            )
+        }
+        if trust.totalNativeImports > target.thresholds.maxNativeImports {
+            findings.append(
+                CheckFinding(
+                    ruleID: "harness.axisC.nativeBudgetExceeded",
+                    severity: .error,
+                    file: fallbackFile,
+                    message:
+                        "native import count \(trust.totalNativeImports) exceeds max_native_imports=\(target.thresholds.maxNativeImports)"
+                )
+            )
+        }
+    }
+
+    private static let draftSafetyProbes: [(name: String, src: String)] = [
+        (
+            "linear_leak",
+            """
+            draft mod harness.probe_leak
+            pub linear struct Tok { pub let id: u64 }
+            pub fun leak() -> u64 { let t = Tok(id: 1)\n 42 }
+            """
+        ),
+        (
+            "linear_double_consume",
+            """
+            draft mod harness.probe_dbl
+            pub linear struct Tok { pub let id: u64 }
+            pub fun take(_ t: consuming Tok) -> u64 { t.id }
+            pub fun bad() -> u64 {
+                let t = Tok(id: 1)
+                let a = take(consume t)
+                let b = take(consume t)
+                a + b
             }
             """
-        guard let parsed = try? Parser.parse(probe) else {
-            findings.append(
-                CheckFinding(
-                    ruleID: "harness.axisC.probeParse",
-                    severity: .error,
-                    file: "<linear_probe>",
-                    message: "internal linear safety probe failed to parse"
+        ),
+        (
+            "inout_exclusivity",
+            """
+            draft mod harness.probe_alias
+            pub fun bump(_ a: inout u64, _ b: inout u64) { a = a +% 1\n b = b +% 2 }
+            pub fun bad() -> u64 { var x: u64 = 1\n bump(inout x, inout x)\n x }
+            """
+        ),
+        (
+            "non_sendable_actor_crossing",
+            """
+            draft mod harness.probe_sendable
+            pub struct LocalBox { pub var raw: Span<u8> }
+            pub actor Sink {
+                pub var count: u64
+                pub mutating fun accept(_ box: LocalBox) { count = count +% 1 }
+            }
+            """
+        )
+    ]
+
+    /// Four orthogonal probes guaranteeing `draft` (non-proved) builds never sacrifice memory/race safety.
+    private func verifyNonProvedSafetyProbes(findings: inout [CheckFinding]) -> Int {
+        var rejected = 0
+        for probe in Self.draftSafetyProbes {
+            guard let parsed = try? Parser.parse(probe.src) else {
+                findings.append(
+                    CheckFinding(
+                        ruleID: "harness.axisC.probeParse",
+                        severity: .error,
+                        file: "<probe:\(probe.name)>",
+                        message: "internal safety probe '\(probe.name)' failed to parse"
+                    )
                 )
-            )
-            return
-        }
-        let checked = Checker.check(parsed)
-        if checked.isValid {
-            findings.append(
-                CheckFinding(
-                    ruleID: "harness.axisC.draftLinearBypass",
-                    severity: .error,
-                    file: "<linear_probe>",
-                    message: "draft mode accepted an unconsumed linear value without error"
+                continue
+            }
+            if Checker.check(parsed).isValid {
+                findings.append(
+                    CheckFinding(
+                        ruleID: "harness.axisC.draftSafetyBypass",
+                        severity: .error,
+                        file: "<probe:\(probe.name)>",
+                        message: "draft mode failed to reject '\(probe.name)' safety violation"
+                    )
                 )
-            )
+            } else {
+                rejected += 1
+            }
         }
+        return rejected
     }
 
     private func runLeakAndTSanTests(

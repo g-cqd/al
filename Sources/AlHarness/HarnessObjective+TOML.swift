@@ -137,48 +137,81 @@ extension HarnessManifest {
 
     private static func parseThresholds(_ value: TOMLValue, id: String) throws(HarnessError) -> HarnessThresholds {
         guard value.kind == .table else { throw HarnessError("targets.\(id).thresholds must be a table") }
-        let d = HarnessThresholds()
-        var minPolicy = d.minPolicy
-        var minKill = d.minMutationKillPercent
-        var maxUnsafe = d.maxUnsafeSites
-        var maxNative = d.maxNativeImports
-        var maxCompile = d.maxCompileMs
-        var maxBin = d.maxBinaryBytes
-        var maxRss = d.maxRssBytes
-        var maxP99 = d.maxP99RegressionRatio
-        var maxLoad = d.maxLoadRatio
-        var maxDeclines = d.maxOptDeclines
-        var allowNoise = d.allowLoadNoiseOverride
-
+        var b = ThresholdBuilder()
         for (k, v) in value.entries {
-            switch k {
+            try b.apply(key: k, value: v, targetID: id)
+        }
+        return b.build()
+    }
+
+    private struct ThresholdBuilder {
+        var minPolicy = HarnessThresholds().minPolicy
+        var minKill = HarnessThresholds().minMutationKillPercent
+        var minSpecKill = HarnessThresholds().minSpecMutationKillPercent
+        var maxSteps = HarnessThresholds().maxSolverStepsPerFn
+        var maxUnsafe = HarnessThresholds().maxUnsafeSites
+        var maxUnsafePerKloc = HarnessThresholds().maxUnsafePerKloc
+        var maxNative = HarnessThresholds().maxNativeImports
+        var maxWelchT = HarnessThresholds().maxCtWelchT
+        var maxCompile = HarnessThresholds().maxCompileMs
+        var minKlocPerSec = HarnessThresholds().minCompileKlocPerSec
+        var maxBin = HarnessThresholds().maxBinaryBytes
+        var maxRss = HarnessThresholds().maxRssBytes
+        var maxP99 = HarnessThresholds().maxP99RegressionRatio
+        var maxTailAmp = HarnessThresholds().maxTailAmplification
+        var maxLoad = HarnessThresholds().maxLoadRatio
+        var maxDeclines = HarnessThresholds().maxOptDeclines
+        var allowNoise = HarnessThresholds().allowLoadNoiseOverride
+        var requireRepro = HarnessThresholds().requireReproducibleBuild
+
+        mutating func apply(key: String, value v: TOMLValue, targetID id: String) throws(HarnessError) {
+            switch key {
                 case "min_policy": minPolicy = v.string ?? minPolicy
                 case "min_mutation_kill_percent": minKill = v.double ?? v.integer.map(Double.init) ?? minKill
+                case "min_spec_mutation_kill_percent":
+                    minSpecKill = v.double ?? v.integer.map(Double.init) ?? minSpecKill
+                case "max_solver_steps_per_fn": maxSteps = v.integer.map(Int.init) ?? maxSteps
                 case "max_unsafe_sites": maxUnsafe = v.integer.map(Int.init) ?? maxUnsafe
+                case "max_unsafe_per_kloc":
+                    maxUnsafePerKloc = v.double ?? v.integer.map(Double.init) ?? maxUnsafePerKloc
                 case "max_native_imports": maxNative = v.integer.map(Int.init) ?? maxNative
+                case "max_ct_welch_t": maxWelchT = v.double ?? v.integer.map(Double.init) ?? maxWelchT
                 case "max_compile_ms": maxCompile = v.double ?? v.integer.map(Double.init) ?? maxCompile
+                case "min_compile_kloc_per_sec": minKlocPerSec = v.double ?? v.integer.map(Double.init) ?? minKlocPerSec
                 case "max_binary_bytes": maxBin = v.integer.map(Int.init) ?? maxBin
                 case "max_rss_bytes": maxRss = v.integer.map(Int.init) ?? maxRss
                 case "max_p99_regression_ratio": maxP99 = v.double ?? v.integer.map(Double.init) ?? maxP99
+                case "max_tail_amplification": maxTailAmp = v.double ?? v.integer.map(Double.init) ?? maxTailAmp
                 case "max_load_ratio": maxLoad = v.double ?? v.integer.map(Double.init) ?? maxLoad
                 case "max_opt_declines": maxDeclines = v.integer.map(Int.init) ?? maxDeclines
                 case "allow_load_noise_override": allowNoise = v.bool ?? allowNoise
-                default: throw HarnessError("unknown threshold key 'targets.\(id).thresholds.\(k)'")
+                case "require_reproducible_build": requireRepro = v.bool ?? requireRepro
+                default: throw HarnessError("unknown threshold key 'targets.\(id).thresholds.\(key)'")
             }
         }
-        return HarnessThresholds(
-            minPolicy: minPolicy,
-            minMutationKillPercent: minKill,
-            maxUnsafeSites: maxUnsafe,
-            maxNativeImports: maxNative,
-            maxCompileMs: maxCompile,
-            maxBinaryBytes: maxBin,
-            maxRssBytes: maxRss,
-            maxP99RegressionRatio: maxP99,
-            maxLoadRatio: maxLoad,
-            maxOptDeclines: maxDeclines,
-            allowLoadNoiseOverride: allowNoise
-        )
+
+        func build() -> HarnessThresholds {
+            HarnessThresholds(
+                minPolicy: minPolicy,
+                minMutationKillPercent: minKill,
+                minSpecMutationKillPercent: minSpecKill,
+                maxSolverStepsPerFn: maxSteps,
+                maxUnsafeSites: maxUnsafe,
+                maxUnsafePerKloc: maxUnsafePerKloc,
+                maxNativeImports: maxNative,
+                maxCtWelchT: maxWelchT,
+                maxCompileMs: maxCompile,
+                minCompileKlocPerSec: minKlocPerSec,
+                maxBinaryBytes: maxBin,
+                maxRssBytes: maxRss,
+                maxP99RegressionRatio: maxP99,
+                maxTailAmplification: maxTailAmp,
+                maxLoadRatio: maxLoad,
+                maxOptDeclines: maxDeclines,
+                allowLoadNoiseOverride: allowNoise,
+                requireReproducibleBuild: requireRepro
+            )
+        }
     }
 
     private static func parseStringArray(_ value: TOMLValue, key: String) throws(HarnessError) -> [String] {

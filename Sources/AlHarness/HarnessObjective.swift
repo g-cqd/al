@@ -37,44 +37,65 @@ public enum HarnessProfile: String, Codable, CaseIterable, Sendable {
     case full
 }
 
-/// Numeric floors and ceilings attached to a target in `harness.toml`.
+/// SOTA numeric floors and ceilings attached to a target in `harness.toml`.
 public struct HarnessThresholds: Codable, Sendable, Equatable {
     public let minPolicy: String
     public let minMutationKillPercent: Double
+    public let minSpecMutationKillPercent: Double
+    public let maxSolverStepsPerFn: Int
     public let maxUnsafeSites: Int
+    public let maxUnsafePerKloc: Double
     public let maxNativeImports: Int
+    public let maxCtWelchT: Double
     public let maxCompileMs: Double
+    public let minCompileKlocPerSec: Double
     public let maxBinaryBytes: Int
     public let maxRssBytes: Int
     public let maxP99RegressionRatio: Double
+    public let maxTailAmplification: Double
     public let maxLoadRatio: Double
     public let maxOptDeclines: Int
     public let allowLoadNoiseOverride: Bool
+    public let requireReproducibleBuild: Bool
 
     public init(
         minPolicy: String = "safe",
         minMutationKillPercent: Double = 80.0,
+        minSpecMutationKillPercent: Double = 50.0,
+        maxSolverStepsPerFn: Int = 500_000,
         maxUnsafeSites: Int = 0,
+        maxUnsafePerKloc: Double = 0.0,
         maxNativeImports: Int = 0,
+        maxCtWelchT: Double = 10.0,
         maxCompileMs: Double = 30_000.0,
+        minCompileKlocPerSec: Double = 1.0,
         maxBinaryBytes: Int = 2_097_152,
         maxRssBytes: Int = 268_435_456,
         maxP99RegressionRatio: Double = 0.15,
+        maxTailAmplification: Double = 5.0,
         maxLoadRatio: Double = 1.0,
         maxOptDeclines: Int = 100,
-        allowLoadNoiseOverride: Bool = false
+        allowLoadNoiseOverride: Bool = false,
+        requireReproducibleBuild: Bool = true
     ) {
         self.minPolicy = minPolicy
         self.minMutationKillPercent = minMutationKillPercent
+        self.minSpecMutationKillPercent = minSpecMutationKillPercent
+        self.maxSolverStepsPerFn = maxSolverStepsPerFn
         self.maxUnsafeSites = maxUnsafeSites
+        self.maxUnsafePerKloc = maxUnsafePerKloc
         self.maxNativeImports = maxNativeImports
+        self.maxCtWelchT = maxCtWelchT
         self.maxCompileMs = maxCompileMs
+        self.minCompileKlocPerSec = minCompileKlocPerSec
         self.maxBinaryBytes = maxBinaryBytes
         self.maxRssBytes = maxRssBytes
         self.maxP99RegressionRatio = maxP99RegressionRatio
+        self.maxTailAmplification = maxTailAmplification
         self.maxLoadRatio = maxLoadRatio
         self.maxOptDeclines = maxOptDeclines
         self.allowLoadNoiseOverride = allowLoadNoiseOverride
+        self.requireReproducibleBuild = requireReproducibleBuild
     }
 }
 
