@@ -279,7 +279,7 @@ extension AlCLI {
                 case "llvm-ios": .iosArm64
                 case "llvm-ios-sim": .iosArm64Simulator
                 case "llvm-linux": .linuxX86_64
-                default: .darwinArm64
+                default: .host
             }
         let minOSMap = parseMinOSOverrides(args)
         let targetOS = llvmPlatform.toTargetFacts().os

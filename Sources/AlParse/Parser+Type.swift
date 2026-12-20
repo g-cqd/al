@@ -276,4 +276,58 @@ extension Parser {
         try expect(.arrow, "'->'")
         return .comptimeFun(params: params, result: try parseType())
     }
+
+    /// Disambiguates `foo<T>(x)` / `Array<u8>.empty()` from less-than comparisons `a<b` without
+    /// relying on whitespace: scans balanced `< Type, ... >` (with balanced `(...)`/`[...]`) and
+    /// requires `(`, `.`, or `{` immediately after the closing `>`.
+    func looksLikeGenericArgList() -> Bool {
+        var offset = 1
+        var angleDepth = 1
+        var parenDepth = 0
+        var bracketDepth = 0
+        var prevKind: TokenKind = .lt
+        while offset < 64 {
+            let tok = peek(offset)
+            switch tok.kind {
+                case .ident, .comma, .intLit, .hash, .dot:
+                    offset += 1
+                case .colon:
+                    if parenDepth == 0 { return false }
+                    offset += 1
+                case .lParen:
+                    parenDepth += 1
+                    offset += 1
+                case .rParen:
+                    if parenDepth == 0 { return false }
+                    parenDepth -= 1
+                    offset += 1
+                case .lBracket:
+                    bracketDepth += 1
+                    offset += 1
+                case .rBracket:
+                    if bracketDepth == 0 { return false }
+                    bracketDepth -= 1
+                    offset += 1
+                case .question:
+                    if !tok.adjacentPrev { return false }
+                    offset += 1
+                case .lt:
+                    if prevKind != .ident { return false }
+                    angleDepth += 1
+                    offset += 1
+                case .gt:
+                    angleDepth -= 1
+                    offset += 1
+                    if angleDepth == 0 {
+                        guard parenDepth == 0 && bracketDepth == 0 else { return false }
+                        let next = peek(offset).kind
+                        return next == .lParen || next == .dot || next == .lBrace
+                    }
+                default:
+                    return false
+            }
+            prevKind = tok.kind
+        }
+        return false
+    }
 }

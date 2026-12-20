@@ -141,6 +141,7 @@ pub struct PureCapiSimd {
     }
 
     private static fun initSha256Crypto(_ api: Span<u64>, _ ct: Span<u64>) {
+        if Target.arch != .arm64 { return }
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v4: u64 = ct[27]
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -183,15 +184,17 @@ pub struct PureCapiSimd {
         var vec: u64 = PureCapiSimd.c1(api[26], v16)
         for i in 0..16 { vec = PureCapiSimd.c5(api[74], ct[19], vec, PureCapiSimd.c2(api[5], mkFn, i as u64), PureCapiSimd.c3(api[24], ct[4], i as u64, 0), em) }
         let _rmk: u64 = PureCapiSimd.c2(api[55], ct[19], vec)
-        // Simd16__tbl(<16 x i8>, <16 x i8>) -> <16 x i8> via @llvm.aarch64.neon.tbl1.v16i8
+        // Simd16__tbl(<16 x i8>, <16 x i8>) -> <16 x i8> via @llvm.aarch64.neon.tbl1.v16i8 (ARM64 only)
         ps[0] = v16
         ps[1] = v16
         let binTy: u64 = PureCapiSimd.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
-        let tblI: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.tbl1.v16i8") }, binTy)
-        let tblF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
-        ca[0] = PureCapiSimd.c2(api[5], tblF, 0)
-        ca[1] = PureCapiSimd.c2(api[5], tblF, 1)
-        let _rtb: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], binTy, tblI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
+        if Target.arch == .arm64 {
+            let tblI: u64 = PureCapiSimd.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.aarch64.neon.tbl1.v16i8") }, binTy)
+            let tblF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__tbl", fty: binTy)
+            ca[0] = PureCapiSimd.c2(api[5], tblF, 0)
+            ca[1] = PureCapiSimd.c2(api[5], tblF, 1)
+            let _rtb: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c6(api[57], ct[19], binTy, tblI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
+        }
         // Simd16__sub(<16 x i8>, <16 x i8>) -> <16 x i8>
         let subF: u64 = PureCapiSimd.defFn(api, ct, "Simd16__sub", fty: binTy)
         let _rsu: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c4(api[36], ct[19], PureCapiSimd.c2(api[5], subF, 0), PureCapiSimd.c2(api[5], subF, 1), em))

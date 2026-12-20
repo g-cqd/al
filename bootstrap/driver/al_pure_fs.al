@@ -11,7 +11,7 @@ native fun creat(_ path: Str, _ mode: i32) -> i32
 native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 native fun write(_ fd: i32, _ buf: Str, _ count: usize) -> i64
 native fun close(_ fd: i32) -> i32
-native fun clock_gettime_nsec_np(_ clockId: i32) -> u64
+native fun clock_gettime(_ clockId: i32, ts: inout Span<u64>) -> i32
 
 /// Pure-`al` POSIX file I/O and transitive module graph loader.
 pub struct PureFS {
@@ -77,8 +77,13 @@ pub struct PureFS {
         let _w1: i64 = write(1, digits.ptr, n)
     }
 
-    /// Returns monotonic uptime timestamp in nanoseconds (`CLOCK_UPTIME_RAW = 8`).
-    pub static fun nowNs() -> u64 { clock_gettime_nsec_np(8) }
+    /// Returns monotonic uptime timestamp in nanoseconds (POSIX `clock_gettime`).
+    pub static fun nowNs() -> u64 {
+        var ts = Span<u64>(capacity: 2)
+        let cid: i32 = Target.os == .linux ? 1 : 8
+        if clock_gettime(cid, inout ts) != 0 { return 0 }
+        (ts[0] *% 1_000_000_000) +% ts[1]
+    }
 
     /// Prints an elapsed duration `ns` formatted as `X.XX ms`.
     pub static fun printMs(_ ns: u64) {

@@ -21,8 +21,19 @@ native fun unlink(_ path: Str) -> i32
 
 /// Pure-`al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct PureLlvm {
-    /// Lazily loads `libLLVM.dylib` from Homebrew or system search paths.
+    /// Lazily loads `libLLVM.dylib` (macOS) or `libLLVM.so` (Linux) from Homebrew or system paths.
     pub static fun openLibLlvm() -> Str {
+        if Target.os == .linux {
+            let l1: Str = dlopen("/usr/lib/llvm-20/lib/libLLVM.so", 1)
+            if unsafe { UnsafeRawBuffer.pointerToU64(l1) } != 0 { return l1 }
+            let l2: Str = dlopen("/usr/lib/llvm-19/lib/libLLVM.so", 1)
+            if unsafe { UnsafeRawBuffer.pointerToU64(l2) } != 0 { return l2 }
+            let l3: Str = dlopen("/usr/lib/llvm-18/lib/libLLVM.so", 1)
+            if unsafe { UnsafeRawBuffer.pointerToU64(l3) } != 0 { return l3 }
+            return dlopen("libLLVM.so", 1)
+        }
+        let h0: Str = dlopen("/opt/homebrew/opt/llvm@23/lib/libLLVM.dylib", 1)
+        if unsafe { UnsafeRawBuffer.pointerToU64(h0) } != 0 { return h0 }
         let h1: Str = dlopen("/opt/homebrew/opt/llvm/lib/libLLVM.dylib", 1)
         if unsafe { UnsafeRawBuffer.pointerToU64(h1) } != 0 { return h1 }
         let h2: Str = dlopen("/usr/local/opt/llvm/lib/libLLVM.dylib", 1)

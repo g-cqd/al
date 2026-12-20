@@ -213,7 +213,9 @@ extension LLVMEmitter {
     static func arm64CryptoFeatureAttrRefs(platform: TargetPlatform, into ir: inout IRBuilder) -> String {
         guard isArm64Platform(platform) else { return "" }
         var refs = ""
-        if ir.lines.contains(where: { $0.contains("@llvm.aarch64.crypto.aes") }) {
+        if ir.lines.contains(where: {
+            $0.contains("@llvm.aarch64.crypto.aes") || $0.contains("@llvm.aarch64.neon.pmull64")
+        }) {
             ir.runtime.needsArm64AesFeature = true
             refs += " #86"
         }

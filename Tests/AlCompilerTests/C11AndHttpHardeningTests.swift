@@ -137,7 +137,7 @@ struct C11AndHttpHardeningTests {
                 if HTTP1Parser.isH2CPreface(fakePre, length: 24) { return 3 }
                 if !HTTP1Parser.isH2CPreface(realPre, length: 24) { return 4 }
 
-                // 4. HPACK.decodeInteger MUST reject > 2^31-1 AND overlong 0x80 0x00 encodings!
+                // 4. HPACK.decodeInteger MUST reject > 2^31-1 AND > 5 continuation bytes while decoding RFC 7541 3-byte padded zero groups!
                 var bigBuf: Span<u8> = Span<u8>(stack: 8)
                 bigBuf[0] = 0x7F
                 bigBuf[1] = 0xFF
@@ -147,17 +147,21 @@ struct C11AndHttpHardeningTests {
                 bigBuf[5] = 0x08
                 let hBig: HPACKIntegerResult = HPACK.decodeInteger(bigBuf, at: 0, limit: 6, prefixBits: 7)
                 if hBig.ok { return 5 }
-                var overlong: Span<u8> = Span<u8>(stack: 4)
+                var overlong: Span<u8> = Span<u8>(stack: 8)
                 overlong[0] = 0x1F
                 overlong[1] = 0x80
-                overlong[2] = 0x00
-                let hOver: HPACKIntegerResult = HPACK.decodeInteger(overlong, at: 0, limit: 3, prefixBits: 5)
+                overlong[2] = 0x80
+                overlong[3] = 0x80
+                overlong[4] = 0x80
+                overlong[5] = 0x80
+                overlong[6] = 0x00
+                let hOver: HPACKIntegerResult = HPACK.decodeInteger(overlong, at: 0, limit: 7, prefixBits: 5)
                 if hOver.ok { return 6 }
 
                 // 5. ConnectionSlab.closeSlot MUST NOT clear saturation (control[4]) when changelist is full (control[5] == 128)!
                 var meta: Span<u64> = Span<u64>(stack: 32)
                 var ctrl: Span<u64> = Span<u64>(stack: 12)
-                var wheel: Span<u32> = Span<u32>(stack: 1024)
+                var wheel: Span<u32> = Span<u32>(capacity: 49_408)
                 var changes: Span<u8> = Span<u8>(stack: 4096)
                 ConnectionSlab.initialize(inout meta, inout ctrl, inout wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
                 let s0: usize = ConnectionSlab.allocateSlot(inout meta, inout ctrl, inout wheel, inout changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
@@ -170,6 +174,7 @@ struct C11AndHttpHardeningTests {
             """
         let checked = Checker.check(ModuleLoader.resolve(try Parser.parse(src), searchRoots: [root.path]))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
-        #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
+        let rc = try LLVMOrcSession.runMain(checked: checked)
+        #expect(rc == 0)
     }
 }
