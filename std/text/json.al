@@ -41,15 +41,51 @@ pub struct JSONStatus {
 /// O(members) object lookup. Port of AemiJSON's `TapeBuilder` design: one `u64` slot per scalar/key/container,
 /// containers record `count` and the index after their subtree.
 pub struct JSONTape {
-        private static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    /// Skips RFC 8259 whitespace (`SP`, `HTAB`, `LF`, `CR`) using a 16-byte `Simd16<u8>` fast-path
+    /// before falling back to scalar tail checks (Langdale & Lemire `simdjson` Stage-1 technique).
+    private static fun skipWhitespace(_ buf: Span<u8>, from start: usize, end: usize) -> usize
     spec {
         effects no_alloc, no_recursion
         requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result >= start && result <= end
     } {
         var p: usize = start
+        let vSp: Simd16<u8> = Simd16<u8>.splat(32)
+        let vTab: Simd16<u8> = Simd16<u8>.splat(9)
+        let vLf: Simd16<u8> = Simd16<u8>.splat(10)
+        let vCr: Simd16<u8> = Simd16<u8>.splat(13)
+        let vAll: Simd16<u8> = Simd16<u8>.splat(0xFF)
+        for p + 16 <= end invariant p >= start && p <= end limit end - p {
+            let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: p)
+            let isWS: Simd16<u8> = chunk.eq_mask(vSp) | chunk.eq_mask(vTab) | chunk.eq_mask(vLf) | chunk.eq_mask(vCr)
+            if (isWS ^ vAll).any_nonzero() { break }
+            p += 16
+        }
+        if p < start || p > end { return start }
         for p < end && ASCII.isJSONSpace(buf[p]) invariant p >= start && p <= end limit end - p { p = p + 1 }
         p
+    }
+
+    /// Advances past 16-byte blocks of plain unescaped JSON string bytes (no `"`, no `\`, no control `< 0x20`).
+    /// Uses unsigned SIMD range/equality masks (`Simd16<u8>`, zero allocations, verified bounds).
+    private static fun skipPlainStringBytes(_ buf: Span<u8>, from start: usize, end: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= end
+    } {
+        var p: usize = start
+        let vQuote: Simd16<u8> = Simd16<u8>.splat(34)
+        let vSlash: Simd16<u8> = Simd16<u8>.splat(92)
+        let vCtrlMask: Simd16<u8> = Simd16<u8>.splat(0xE0)
+        let vZero: Simd16<u8> = Simd16<u8>.zero()
+        for p + 16 <= end invariant p >= start && p <= end limit end - p {
+            let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: p)
+            let special: Simd16<u8> = chunk.eq_mask(vQuote) | chunk.eq_mask(vSlash) | (chunk & vCtrlMask).eq_mask(vZero)
+            if special.any_nonzero() { break }
+            p += 16
+        }
+        p < start ? start : (p > end ? end : p)
     }
 
     /// Scans a string from its opening quote; returns `(endIndexAfterQuote << 1) | hasEscape`, or `0` if invalid.
@@ -59,7 +95,7 @@ pub struct JSONTape {
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result == 0 || ((result >> 1) > (start as u64) + 1 && (result >> 1) <= (end as u64))
     } {
-        var p: usize = start + 1
+        var p: usize = JSONTape.skipPlainStringBytes(buf, from: start + 1, end: end)
         var escaped: u64 = 0
         for p < end invariant p >= start + 1 && p <= end && escaped <= 1 limit end - p {
             let c: u8 = buf[p]
@@ -87,6 +123,7 @@ pub struct JSONTape {
                 } else {
                     return 0
                 }
+                p = JSONTape.skipPlainStringBytes(buf, from: p, end: end)
             } else {
                 p = p + 1
             }
