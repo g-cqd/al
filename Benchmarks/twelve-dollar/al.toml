@@ -1,0 +1,5 @@
+[package]
+name = "twelve_al"
+version = "0.1.0"
+policy = "draft"
+description = "$12 server challenge on al std/http"
