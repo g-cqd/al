@@ -40,7 +40,8 @@ extension CEmitter {
                 }
                 let cVal = emitBoundExpr(val, targetType: ty, ctx: ctx)
                 if name == "_" { return "\(indent)(void)(\(cVal));\n" }
-                let bind = "\(indent)const \(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(cVal);\n"
+                let resolvedType = ty.map(cTypeFromExpr) ?? inferUnannotatedBindingCType(val, ctx: ctx)
+                let bind = "\(indent)const \(resolvedType) \(name) = \(cVal);\n"
                 return name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind
             case .varBind(let name, let ty, let val):
                 if let spanDecl = emitSpanBind(
@@ -54,7 +55,8 @@ extension CEmitter {
                     return spanDecl
                 }
                 let cVal = emitBoundExpr(val, targetType: ty, ctx: ctx)
-                return "\(indent)\(ty.map(cTypeFromExpr) ?? "int32_t") \(name) = \(cVal);\n"
+                let resolvedType = ty.map(cTypeFromExpr) ?? inferUnannotatedBindingCType(val, ctx: ctx)
+                return "\(indent)\(resolvedType) \(name) = \(cVal);\n"
             case .assign(let target, let op, let val):
                 return emitAssign(target: target, op: op, val: val, indent: indent, ctx: ctx)
             case .memberAssign(let target, let field, let op, let val):
@@ -140,6 +142,27 @@ extension CEmitter {
             return arrDecl + (name.hasPrefix("_") ? bind + "\(indent)(void)\(name);\n" : bind)
         }
         return nil
+    }
+
+    private static func inferUnannotatedBindingCType(_ val: Expr, ctx: EmitContext) -> String {
+        switch val {
+            case .call(let callee, _, _):
+                if case .ident(let name) = callee, ctx.structNames.contains(name) {
+                    return name
+                }
+                return "int32_t"
+            case .cast(_, let ty):
+                return cTypeFromExpr(ty)
+            case .boolLit:
+                return "bool"
+            case .floatLit:
+                return "double"
+            case .ident(let name):
+                if let t = ctx.varTypes[name] { return cType(t) }
+                return "int32_t"
+            default:
+                return "int32_t"
+        }
     }
 
     private static func stackBufSpec(_ fn: String) -> (spanType: String, elemType: String)? {
