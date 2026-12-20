@@ -40,7 +40,9 @@ extension Checker {
     }
 
     static func outerUnsafeMutableBindings(in ctx: FunctionContext) -> Set<String> {
-        guard !ctx.isUnsafe else { return [] }
+        // OPEN-04: mutable capture across concurrent tasks is allowed ONLY inside an explicit `unsafe { }` block,
+        // never silently across the entire body of an `effects unsafe` function!
+        guard !ctx.inUnsafeBlock else { return [] }
         var unsafe: Set<String> = []
         for (name, ty) in ctx.env {
             let isMutable =

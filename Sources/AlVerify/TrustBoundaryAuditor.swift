@@ -12,6 +12,7 @@ public struct FileTrustBoundary: Sendable, Equatable, Codable {
     public let sourceHash: String
     public let nativeImports: [String]
     public let rawMemorySites: [String]
+    public let unsafeSendableTypes: [String]
     public let constantTimeFunctions: [String]
     public let noAllocFunctions: [String]
     public let noRecursionFunctions: [String]
@@ -26,6 +27,7 @@ public struct TrustBoundaryReport: Sendable, Equatable, Codable {
     public let files: [FileTrustBoundary]
     public let totalNativeImports: Int
     public let totalRawMemorySites: Int
+    public let totalUnsafeSendableTypes: Int
     public let totalConstantTimeFunctions: Int
     public let totalProvenFunctions: Int
     public let totalFunctions: Int
@@ -41,20 +43,24 @@ public struct TrustBoundaryReport: Sendable, Equatable, Codable {
     public func formatText() -> String {
         var lines: [String] = []
         lines.append("=== al Institutional Trust-Boundary & Provenance Audit (\(files.count) files) ===")
-        for f in files where !f.nativeImports.isEmpty || !f.rawMemorySites.isEmpty || !f.constantTimeFunctions.isEmpty {
+        for f in files
+        where !f.nativeImports.isEmpty || !f.rawMemorySites.isEmpty || !f.unsafeSendableTypes.isEmpty
+            || !f.constantTimeFunctions.isEmpty
+        {
             let path = f.filePath.padding(toLength: 32, withPad: " ", startingAt: 0)
             lines.append(
-                "  \(path)  native:\(f.nativeImports.count)  raw_mem:\(f.rawMemorySites.count)  ct:\(f.constantTimeFunctions.count)  vcs:\(f.exportedVCCount)  hash:\(f.sourceHash)"
+                "  \(path)  native:\(f.nativeImports.count)  raw_mem:\(f.rawMemorySites.count)  unsafe_sendable:\(f.unsafeSendableTypes.count)  ct:\(f.constantTimeFunctions.count)  vcs:\(f.exportedVCCount)  hash:\(f.sourceHash)"
             )
         }
         lines.append(
             String(
                 format:
-                    "TOTAL: funs=%d (proven=%d) | native_ffi=%d | raw_mem_sites=%d | ct_funs=%d | smt2_vcs=%d | manifest_hash=%@",
+                    "TOTAL: funs=%d (proven=%d) | native_ffi=%d | raw_mem_sites=%d | unsafe_sendable=%d | ct_funs=%d | smt2_vcs=%d | manifest_hash=%@",
                 totalFunctions,
                 totalProvenFunctions,
                 totalNativeImports,
                 totalRawMemorySites,
+                totalUnsafeSendableTypes,
                 totalConstantTimeFunctions,
                 totalExportedVCs,
                 manifestHash
@@ -131,6 +137,7 @@ public enum TrustBoundaryAuditor {
                     sourceHash: srcHash,
                     nativeImports: acc.nativeImports.sorted(),
                     rawMemorySites: acc.rawSites.sorted(),
+                    unsafeSendableTypes: acc.unsafeSendableTypes.sorted(),
                     constantTimeFunctions: acc.ctFns.sorted(),
                     noAllocFunctions: acc.noAllocFns.sorted(),
                     noRecursionFunctions: acc.noRecFns.sorted(),
@@ -146,6 +153,7 @@ public enum TrustBoundaryAuditor {
             files: entries,
             totalNativeImports: entries.reduce(0) { $0 + $1.nativeImports.count },
             totalRawMemorySites: entries.reduce(0) { $0 + $1.rawMemorySites.count },
+            totalUnsafeSendableTypes: entries.reduce(0) { $0 + $1.unsafeSendableTypes.count },
             totalConstantTimeFunctions: entries.reduce(0) { $0 + $1.constantTimeFunctions.count },
             totalProvenFunctions: entries.reduce(0) { $0 + $1.provenFunctions },
             totalFunctions: entries.reduce(0) { $0 + $1.totalFunctions },
@@ -157,6 +165,7 @@ public enum TrustBoundaryAuditor {
     private struct SurfaceAccumulator {
         var nativeImports: [String] = []
         var rawSites: [String] = []
+        var unsafeSendableTypes: [String] = []
         var ctFns: [String] = []
         var noAllocFns: [String] = []
         var noRecFns: [String] = []
@@ -177,13 +186,20 @@ public enum TrustBoundaryAuditor {
             scanBlockRawSites(fn.body, owner: qualified, into: &acc.rawSites)
         }
 
+        let unsafeSendableAssertion = TypeExpr.named(name: "unsafe Sendable", args: [])
         for decl in module.declarations {
             switch decl {
                 case .function(let fn): inspectFn(fn, qualified: fn.name)
-                case .structDecl(let s): for m in s.methods { inspectFn(m, qualified: "\(s.name).\(m.name)") }
-                case .enumDecl(let e): for m in e.methods { inspectFn(m, qualified: "\(e.name).\(m.name)") }
+                case .structDecl(let s):
+                    if s.conformances.contains(unsafeSendableAssertion) { acc.unsafeSendableTypes.append(s.name) }
+                    for m in s.methods { inspectFn(m, qualified: "\(s.name).\(m.name)") }
+                case .enumDecl(let e):
+                    for m in e.methods { inspectFn(m, qualified: "\(e.name).\(m.name)") }
                 case .actorDecl(let a): for m in a.methods { inspectFn(m, qualified: "\(a.name).\(m.name)") }
                 case .extendDecl(let ext):
+                    if ext.conformances.contains(unsafeSendableAssertion) {
+                        acc.unsafeSendableTypes.append(ext.targetTypeName)
+                    }
                     for m in ext.methods { inspectFn(m, qualified: "\(ext.targetTypeName).\(m.name)") }
                 default: break
             }
