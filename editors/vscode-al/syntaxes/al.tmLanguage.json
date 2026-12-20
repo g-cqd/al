@@ -162,11 +162,11 @@
       "patterns": [
         {
           "name": "keyword.other.specification.al",
-          "match": "\\b(spec|effects|requires|ensures|invariant|limit|proves|forall|exists|equiv)\\b"
+          "match": "\\b(spec|effects|requires|ensures|invariant|axiom|limit|decreases|proves|forall|exists|equiv|old)\\b"
         },
         {
           "name": "support.type.effect.al",
-          "match": "\\b(total|constant_time|alloc|div|trap|async|throws|io|unsafe)\\b"
+          "match": "\\b(total|constant_time|no_alloc|no_recursion|alloc|div|trap|async|throws|io|unsafe)\\b"
         }
       ]
     },
@@ -174,7 +174,7 @@
       "patterns": [
         {
           "name": "storage.modifier.attribute.al",
-          "match": "\\b(draft|safe|proven|sealed|private|package|isolated|nonisolated|concurrent|global|native|serialized|suite|test|session|target|repr|schedule|export|wit|seam|migrate|linear|secret|ghost|packed|atomic|protocol|actor|extend|builder|proof|on_fault|operator|precedence|infix|prefix|postfix|move|out|yield|on_err|where|any)\\b"
+          "match": "\\b(draft|safe|proven|sealed|private|package|static|mutating|consuming|borrowing|inout|consume|sendable|isolated|nonisolated|concurrent|global|local|observable|native|serialized|suite|test|session|target|repr|schedule|export|wit|seam|migrate|linear|secret|untrusted|ghost|packed|atomic|protocol|actor|extend|builder|proof|on_fault|on_err|on_error|operator|precedence|infix|prefix|postfix|subscript|init|get|set|out|yield|where|any|some|threadlocal|const)\\b"
         },
         {
           "name": "keyword.other.comptime.al",
@@ -186,7 +186,7 @@
         },
         {
           "name": "entity.name.tag.target.al",
-          "match": "@(scalar|neon|avx2|avx512|sve2|amx|metal|wasm128|tailrec)\\b"
+          "match": "@(scalar|neon|avx2|avx512|sve2|amx|metal|agx2|agx3|wasm128|tailrec)\\b"
         }
       ]
     },
@@ -194,25 +194,25 @@
       "patterns": [
         {
           "name": "keyword.control.al",
-          "match": "\\b(if|else|for|switch|case|default|return|break|continue|defer|with|catch|await|in|as|is)\\b"
+          "match": "\\b(if|else|guard|for|while|switch|case|default|return|break|continue|defer|do|try|throw|catch|with|await|in|as|is)\\b"
         },
         {
           "name": "keyword.declaration.al",
-          "match": "\\b(mod|use|pub|fun|type|struct|enum|let|var|mut)\\b"
+          "match": "\\b(mod|use|pub|fun|type|typealias|struct|enum|let|var)\\b"
         },
         {
           "name": "constant.language.boolean.al",
-          "match": "\\b(true|false)\\b"
+          "match": "\\b(true|false|nil)\\b"
         },
         {
           "name": "variable.language.self.al",
-          "match": "\\b(self|Self|result)\\b"
+          "match": "\\b(self|Self|result|newValue)\\b"
         }
       ]
     },
     "primitive-types": {
       "name": "storage.type.primitive.al",
-      "match": "\\b(u(1|2|4|7|8|16|24|31|32|64|128)|i(8|16|32|64|128)|f(16|32|64)|usize|isize|bool|char|Str)\\b"
+      "match": "\\b(u(1|2|4|7|8|16|24|31|32|64|128)|i(8|16|32|64|128)|f(16|32|64)|usize|isize|bool|char|void|never|Str|Sendable|RawAddress|Span|Vec|Atomic|RegionSlab|SlabToken)\\b"
     },
     "types": {
       "name": "entity.name.type.al",
@@ -240,10 +240,20 @@
       "match": "\\b(0x[0-9A-Fa-f_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*(\\.[0-9_]+)?([eE][+-]?[0-9_]+)?)([ui](8|16|32|64|128)|f(16|32|64)|usize|isize)?\\b"
     },
     "dot-members": {
-      "match": "\\.([a-z_][A-Za-z0-9_]*)\\b",
-      "captures": {
-        "1": { "name": "variable.other.member.al" }
-      }
+      "patterns": [
+        {
+          "match": "\\.([0-9]+)\\b",
+          "captures": {
+            "1": { "name": "variable.other.property.tuple-index.al" }
+          }
+        },
+        {
+          "match": "\\.([a-z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "variable.other.member.al" }
+          }
+        }
+      ]
     },
     "operators": {
       "name": "keyword.operator.al",

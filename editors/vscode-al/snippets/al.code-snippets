@@ -1,40 +1,77 @@
 {
   "Module Header": {
     "prefix": "mod",
-    "body": ["${1|mod,proven mod,sealed mod,draft mod,proven seam mod|} ${2:app.main}", "", "$0"],
-    "description": "Declare an al module with optional safety policy"
+    "body": ["${1|proven mod,safe mod,sealed mod,draft mod,proven seam mod|} ${2:app.main}", "", "$0"],
+    "description": "Declare an al module with an explicit safety policy"
   },
   "Function with Spec": {
     "prefix": "fun",
     "body": [
-      "pub fun ${1:name}(_ ${2:x}: ${3:i32}) -> ${4:i32}",
+      "pub fun ${1:name}(_ ${2:x}: ${3:u64}) -> ${4:u64}",
       "spec {",
-      "    requires ${5:true}",
-      "    ensures  ${6:true}",
+      "    effects  no_alloc, no_recursion",
+      "    requires ${5:x < 1_000}",
+      "    ensures  ${6:result == x + 1}",
       "} {",
       "    $0",
       "}"
     ],
-    "description": "Public function with formal spec block (total is the implicit default)"
+    "description": "Public function with formal spec block"
   },
-  "Struct with Type Methods": {
+  "Struct with Family 1 Members & Invariant": {
     "prefix": "struct",
     "body": [
       "pub struct ${1:Name} {",
-      "    let ${2:field}: ${3:u32}",
+      "    pub var ${2:count}: ${3:u32}",
+      "    pub let ${4:capacity}: ${3:u32}",
       "",
-      "    pub fun ${4:make}(_ ${2:field}: ${3:u32}) -> ${3:u32} {",
-      "        $0",
+      "    invariant { self.${2:count} <= self.${4:capacity} }",
+      "",
+      "    pub static fun create(${4:capacity}: ${3:u32}) -> ${1:Name} {",
+      "        ${1:Name}(${2:count}: 0, ${4:capacity}: ${4:capacity})",
+      "    }",
+      "",
+      "    pub var isEmpty: bool {",
+      "        get { ${2:count} == 0 }",
+      "    }",
+      "",
+      "    pub mutating fun increment()",
+      "    spec { requires ${2:count} < ${4:capacity} } {",
+      "        ${2:count} = ${2:count} + 1",
       "    }",
       "}"
     ],
-    "description": "Value struct with let/var fields and type/instance methods (no static keyword)"
+    "description": "Value struct with invariant, static factory, computed var, and mutating method (Family 1)"
+  },
+  "Labelled Public Tuple Return": {
+    "prefix": "tuple",
+    "body": [
+      "pub fun ${1:divMod}(_ ${2:a}: u64, _ ${3:b}: u64) -> (${4:quotient}: u64, ${5:remainder}: u64)",
+      "spec {",
+      "    effects  no_alloc, no_recursion",
+      "    requires ${3:b} > 0",
+      "} {",
+      "    (${4:quotient}: ${2:a} / ${3:b}, ${5:remainder}: ${2:a} % ${3:b})",
+      "}"
+    ],
+    "description": "Public function returning a labelled first-class tuple"
+  },
+  "Protocol with Verified Axiom": {
+    "prefix": "protocol",
+    "body": [
+      "pub protocol ${1:Monoid} {",
+      "    static fun empty() -> Self",
+      "    fun combine(_ other: Self) -> Self",
+      "    axiom leftIdentity(a: Self) { Self.empty().combine(a) == a }",
+      "}"
+    ],
+    "description": "Protocol with static requirement and verified algebraic axiom"
   },
   "Global Actor": {
     "prefix": "global actor",
     "body": [
       "pub global actor ${1:DatabaseActor} {",
-      "    let ${2:executor_id}: u32",
+      "    let ${2:executorId}: u32",
       "",
       "    isolated(${1:DatabaseActor})",
       "    pub async fun ${3:step}(_ ${4:x}: u32) -> u32 {",
@@ -102,26 +139,21 @@
     ],
     "description": "Exhaustive curly-brace switch expression"
   },
-  "Compile-time Check Block": {
-    "prefix": "comptime",
-    "body": [
-      "#{",
-      "    assert(${1:reflect.policy(main) >= .safe})",
-      "}"
-    ],
-    "description": "Post-verify # compile-time gate"
-  },
-  "SIMD Target Specialization": {
+  "Dual-Body Verified SIMD Target Pair": {
     "prefix": "target",
     "body": [
-      "target(${1|neon,avx2,wasm128,scalar|})",
-      "pub fun ${2:kernel}(_ buf: Span<u8>) -> usize",
-      "spec {",
-      "    proves equiv(self, ${2:kernel}@scalar)",
-      "} {",
-      "    $0",
+      "target(scalar)",
+      "pub fun ${1:kernel}(_ x: u64, _ y: u64) -> u64",
+      "spec { effects no_alloc, no_recursion } {",
+      "    ${2:x ^ y}",
+      "}",
+      "",
+      "target(${3|neon,avx2,wasm128|})",
+      "pub fun ${1:kernel}(_ x: u64, _ y: u64) -> u64",
+      "spec { effects no_alloc, no_recursion } {",
+      "    ${4:y ^ x}",
       "}"
     ],
-    "description": "Hardware SIMD specialization with scalar equivalence proof"
+    "description": "Dual-body scalar + SIMD kernel proved bit-equivalent in QF_BV with automatic CPUID dispatch"
   }
 }
