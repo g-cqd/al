@@ -6,7 +6,7 @@ use al.std.core.literals
 use al.std.concurrency.atomic
 use al.std.concurrency.sync
 
-/// Protocol describing a monotonic instant unit for `Clock<T: Instant>`.
+/// Protocol describing a monotonic instant unit (`InstantProtocol` / legacy `Instant` alias).
 /// Its `spec` behavioral law (`ensures result == 0`) is enforced by `FormalSAT` on every conforming type!
 pub protocol Instant {
     static fun zero() -> u64
@@ -14,6 +14,9 @@ pub protocol Instant {
         ensures result == 0
     }
 }
+
+/// Swift-aligned semantic alias for monotonic clock instants.
+pub type InstantProtocol = Instant
 
 /// Protocol seam separating real wall-clock time (`SystemClock`) from deterministic virtual time (`TestClock`).
 pub protocol ClockSource {

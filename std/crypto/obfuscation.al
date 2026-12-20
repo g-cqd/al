@@ -7,24 +7,7 @@
 mod al.std.crypto.obfuscation
 
 use al.std.crypto.constant_time
-
-/// SplitMix64 deterministic generator matching `ObfuscationRuntime._SIGen` bit-for-bit.
-pub struct SplitMix64 {
-    var state: u64
-
-    /// Initializes a SplitMix64 stream from `seed`.
-    pub init(seed: u64) { Self(state: seed) }
-
-    /// Advances the generator and returns the next 64-bit pseudorandom word.
-    pub mutating fun next() -> u64
-    spec { effects no_alloc, no_recursion } {
-        self.state = self.state +% 0x9E37_79B9_7F4A_7C15
-        var z: u64 = self.state
-        z = (z ^ (z >> 30)) *% 0xBF58_476D_1CE4_E5B9
-        z = (z ^ (z >> 27)) *% 0x94D0_49BB_1331_11EB
-        z ^ (z >> 31)
-    }
-}
+use al.std.testing.property
 
 /// Linear NUL-terminated decoded byte buffer that wipes every plaintext byte before freeing.
 ///

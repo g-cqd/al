@@ -6,7 +6,7 @@ use al.std.math.float_math
 use al.std.graphics.font.font_raster
 use al.std.math.geometry
 use al.std.graphics.render.render
-use al.std.graphics.font.utf8_decoder
+use al.std.text.utf8_decoder
 
 /// 1:1 Retina pixel-snapped TrueType text & glyph renderer for `DisplayList` supporting dual `FontAtlas` slots.
 pub struct FontDraw: Sendable {

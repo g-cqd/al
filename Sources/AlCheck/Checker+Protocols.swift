@@ -36,11 +36,23 @@ extension Checker {
         registerBuiltInConformances(into: &allConf)
         let methodsByType = collectMethodsByType(in: module.declarations, protocols: protocols)
 
-        var decls = module.declarations.compactMap { decl -> Decl? in
-            if case .extendDecl(let ext) = decl, protocols[ext.targetTypeName] != nil { return nil }
-            guard case .structDecl(let sd) = decl, sd.genericParams.isEmpty else { return decl }
+        var removedBeforeLocal = 0
+        var decls: [Decl] = []
+        decls.reserveCapacity(module.declarations.count)
+        for (idx, decl) in module.declarations.enumerated() {
+            if case .extendDecl(let ext) = decl, protocols[ext.targetTypeName] != nil {
+                if idx < module.localDeclStartIndex { removedBeforeLocal += 1 }
+                continue
+            }
+            guard case .structDecl(let sd) = decl, sd.genericParams.isEmpty else {
+                decls.append(decl)
+                continue
+            }
             let allProtos = (structConformances[sd.name] ?? []) + (extendConformances[sd.name] ?? [])
-            guard !allProtos.isEmpty else { return decl }
+            guard !allProtos.isEmpty else {
+                decls.append(decl)
+                continue
+            }
             let expanded = synthesizeProtocolDefaults(
                 for: sd,
                 conformances: allProtos,
@@ -49,7 +61,7 @@ extension Checker {
                 allTypeConformances: allConf,
                 diagnostics: &diagnostics
             )
-            return .structDecl(expanded)
+            decls.append(.structDecl(expanded))
         }
         decls.append(
             contentsOf: synthesizeNonStructProtocolDefaults(
@@ -80,7 +92,8 @@ extension Checker {
             imports: module.imports,
             declarations: decls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: max(0, module.localDeclStartIndex - removedBeforeLocal),
+            isTrustedStdlib: module.isTrustedStdlib
         )
     }
 

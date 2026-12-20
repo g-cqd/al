@@ -31,11 +31,17 @@ extension Checker {
             resolvedPreds: resolvedPreds,
             substVar: { substRefinementVar($0, replacement: $1) }
         )
-        let normDecls =
-            helperDecls
-            + module.declarations.compactMap {
-                rewriteDeclRefinements($0, tables: tables, diagnostics: &diagnostics)
+        var removedBeforeLocal = 0
+        var rewrittenDecls: [Decl] = []
+        rewrittenDecls.reserveCapacity(module.declarations.count)
+        for (idx, decl) in module.declarations.enumerated() {
+            if let kept = rewriteDeclRefinements(decl, tables: tables, diagnostics: &diagnostics) {
+                rewrittenDecls.append(kept)
+            } else if idx < module.localDeclStartIndex {
+                removedBeforeLocal += 1
             }
+        }
+        let normDecls = helperDecls + rewrittenDecls
         return ModuleFile(
             policy: module.policy,
             isSeam: module.isSeam,
@@ -43,7 +49,8 @@ extension Checker {
             imports: module.imports,
             declarations: normDecls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex + helperDecls.count
+            localDeclStartIndex: max(0, module.localDeclStartIndex - removedBeforeLocal) + helperDecls.count,
+            isTrustedStdlib: module.isTrustedStdlib
         )
     }
 

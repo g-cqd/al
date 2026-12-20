@@ -39,10 +39,12 @@ extension Checker {
         }
 
         // 2. Expand attached macros on structs & functions, and drop raw `macroDecl` templates.
+        var removedBeforeLocal = 0
         var expandedDecls: [Decl] = []
-        for decl in module.declarations {
+        for (idx, decl) in module.declarations.enumerated() {
             switch decl {
                 case .macroDecl:
+                    if idx < module.localDeclStartIndex { removedBeforeLocal += 1 }
                     continue
                 case .structDecl(let s):
                     let expanded = expandStructMacros(
@@ -83,7 +85,8 @@ extension Checker {
             imports: module.imports,
             declarations: finalDecls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: max(0, module.localDeclStartIndex - removedBeforeLocal),
+            isTrustedStdlib: module.isTrustedStdlib
         )
     }
 

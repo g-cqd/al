@@ -6,7 +6,7 @@ mod al.std.ui.core.engine
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.font.text_layout
-use al.std.graphics.font.utf8_decoder
+use al.std.text.utf8_decoder
 use al.std.math.float_math
 use al.std.math.geometry
 use al.std.ui.core.arena

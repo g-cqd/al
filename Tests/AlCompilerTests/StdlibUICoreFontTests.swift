@@ -25,7 +25,7 @@ struct StdlibUICoreFontTests {
         "std/graphics/font/font_scratch.al",
         "std/graphics/font/font_contour.al",
         "std/graphics/font/font_draw.al",
-        "std/graphics/font/utf8_decoder.al",
+        "std/text/utf8_decoder.al",
         "std/graphics/sdf/signed_distance.al",
         "std/observation/undo_history.al",
         "std/ui/motion/transition_identity.al",
@@ -195,7 +195,7 @@ struct StdlibUICoreFontTests {
             use al.std.graphics.font.font_io
             use al.std.graphics.font.font
             use al.std.graphics.font.font_raster
-            use al.std.graphics.font.utf8_decoder
+            use al.std.text.utf8_decoder
             suite "RT-17 runtime" {
                 throws test "distinct 24px/25px atlas slots and strict UTF-8 rejection" {
                     var overlong = Span<u8>(capacity: 3)

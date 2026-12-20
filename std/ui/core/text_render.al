@@ -4,7 +4,7 @@ mod al.std.ui.core.text_render
 
 use al.std.graphics.font.font_raster
 use al.std.graphics.font.text_layout
-use al.std.graphics.font.utf8_decoder
+use al.std.text.utf8_decoder
 use al.std.graphics.render.render
 use al.std.math.float_math
 use al.std.math.geometry

@@ -1,6 +1,6 @@
-/// Zero-allocation strict UTF-8 scalar decoder (`al.std.graphics.font.utf8_decoder`) —
+/// Zero-allocation strict UTF-8 scalar decoder (`al.std.text.utf8_decoder`) —
 /// primary type `UTF8Decoder` plus support type `UTF8Scalar`.
-mod al.std.graphics.font.utf8_decoder
+mod al.std.text.utf8_decoder
 
 /// Decoded Unicode scalar value plus byte advance (`1..4`).
 pub struct UTF8Scalar: Sendable {

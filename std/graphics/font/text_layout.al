@@ -6,7 +6,7 @@ use al.std.math.float_math
 use al.std.graphics.font.font
 use al.std.graphics.font.font_io
 use al.std.graphics.font.font_raster
-use al.std.graphics.font.utf8_decoder
+use al.std.text.utf8_decoder
 
 /// Measured wrapped line range `[byteStart ..< byteEnd)` (CoreText `CTLine` equivalent).
 pub struct TextLine: Sendable {

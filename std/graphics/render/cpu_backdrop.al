@@ -13,7 +13,7 @@ use al.std.graphics.render.raster
 use al.std.graphics.render.render
 use al.std.graphics.sdf.sdf
 use al.std.graphics.sdf.signed_distance
-use al.std.graphics.font.utf8_decoder
+use al.std.text.utf8_decoder
 
 private struct SurfacePass {
     let blurBuf: u64
