@@ -154,6 +154,7 @@ struct AlTargetBenchTests {
             #expect(art.source.contains("get_destination_cooperative_tensor"))
             #expect(art.source.contains("ct.store(sC)"))
 
+            guard MetalAIRToolchain.isAvailable else { return }
             let metallib = try AlIRCodegen.compileGPUContractionMetallib(art)
             #expect(metallib.count > 256)
 
@@ -168,6 +169,7 @@ struct AlTargetBenchTests {
 
         @Test("ANEWeightsBlob packs real INT8 & INT4 BLOBFILE weights and compiles end-to-end via ANECCompile to HWX")
         func verifiesRealANEQuantizedBLOBFILECompilation() throws {
+            guard ANEToolchain.isOfflineCompilerAvailable else { return }
             let channels = 64
             let shape = [1, channels, 1, 32]
             let layout = MemLayout(order: .nchw, addressSpace: .ioSurface, rowAlignmentBytes: 64)
@@ -254,6 +256,7 @@ struct AlTargetBenchTests {
             let air = try MetalAIREmitter.emit(checked, irModule: irMod, platform: .macOS)
             #expect(air.airIR.contains("noalias nonnull"))
 
+            guard MetalAIRToolchain.isAvailable else { return }
             let (metallib, _) = try MetalAIRToolchain.compileMetallib(checked)
             guard let dev = MTLCreateSystemDefaultDevice(), let q = dev.makeCommandQueue() else { return }
             let dd = metallib.withUnsafeBytes { DispatchData(bytes: $0) }
@@ -434,6 +437,7 @@ struct AlTargetBenchTests {
             #expect(airArt.airIR.contains("@air.simdgroup_matrix_8x8_multiply_accumulate"))
             #expect(!airArt.airIR.contains("#include"))
 
+            guard MetalAIRToolchain.isAvailable else { return }
             let (metallib, archive) = try AlIRCodegen.compileDirectAIRContraction(airArt, arch: "m3")
             #expect(
                 AGXBinaryArchive.auditAGX3Slices(in: archive).contains { $0.textByteCount > 0 && $0.stopCount >= 1 }
@@ -493,6 +497,7 @@ struct AlTargetBenchTests {
 
         @Test("Target #4: Live physical Apple Neural Engine execution of pure-al SwiGLU & quantized INT8 BLOBFILE conv")
         func verifiesLivePhysicalANEExecution() throws {
+            guard ANELiveRunner.isHardwareAvailable else { return }
             let shape = [1, 64, 1, 32]
             let elems = 64 * 32
 
@@ -641,6 +646,7 @@ struct AlTargetBenchTests {
             #expect(blockedArt.usesBlockedTGStaging && blockedArt.usesInRegisterEpilogue)
             #expect(blockedArt.airIR.contains("@sA = internal addrspace(3) global [2048 x half]"))
             #expect(blockedArt.airIR.contains("select fast <64 x i1>"))
+            guard MetalAIRToolchain.isAvailable else { return }
             let (blockedLib, blockedBin) = try AlIRCodegen.compileDirectAIRContraction(blockedArt, arch: "m3")
             #expect(
                 AGXBinaryArchive.auditAGX3Slices(in: blockedBin)

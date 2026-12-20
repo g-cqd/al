@@ -245,12 +245,12 @@ struct InstitutionalAssuranceTests {
             spec { effects constant_time } { a ^ b }
             """
         let ctChecked = Checker.check(try Parser.parse(ctArmSrc))
-        let ctIR = LLVMEmitter.emit(ctChecked)
+        let ctIR = LLVMEmitter.emit(ctChecked, platform: .darwinArm64)
         #expect(
             ctIR.contains("speculative_load_hardening") && ctIR.contains("@timingsafe_enable_if_supported")
                 && ctIR.contains("\"csdb\"")
         )
-        #expect(ConstantTimeIRAuditor.audit(checked: ctChecked).isEmpty)
+        #expect(ConstantTimeIRAuditor.audit(checked: ctChecked, platform: .darwinArm64).isEmpty)
     }
 
     @Test("QF_ABV proves Span read-after-write & 64-bit usize catches 32-bit truncation")

@@ -19,7 +19,8 @@ struct ProtocolsHashableAndIteratorTests {
                 let x: i32
                 let y: i32
 
-                pub operator fun ==(self, _ other: Point) -> bool {
+                pub operator fun ==(self, _ other: Point) -> bool
+                spec { effects no_alloc, no_recursion } {
                     self.x == other.x && self.y == other.y
                 }
 

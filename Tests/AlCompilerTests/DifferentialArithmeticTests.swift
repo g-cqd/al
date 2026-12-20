@@ -53,9 +53,10 @@ struct DifferentialArithmeticTests {
                 + "test \"faults\" { f0(\(ty.literal(program.a)), \(ty.literal(program.b))) == 0 }\n"
             let faulting = Checker.check(try Parser.parse(src))
             let faultOutcomes = try AlTestRunner.runTests(faulting)
+            let msg = faultOutcomes.first?.failureMessage ?? ""
             #expect(
                 faultOutcomes.count == 1 && !faultOutcomes[0].passed
-                    && faultOutcomes[0].failureMessage?.contains("SIGTRAP (signal 5)") == true,
+                    && (msg.contains("SIGTRAP (signal 5)") || msg.contains("SIGILL (signal 4)")),
                 "no trap for \(ty.name) a=\(program.a) b=\(program.b): \(faultOutcomes) \(program.source)"
             )
         }

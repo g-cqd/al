@@ -11,6 +11,19 @@
         private static let lifecycleLock = NSLock()
         private static let qos: UInt32 = 21
 
+        /// Returns `true` on bare-metal Apple Silicon macOS with `AppleNeuralEngine.framework`
+        /// (`false` inside virtualized CI runners where `kern.hv_vmm_present == 1` lacks a physical ANE).
+        public static let isHardwareAvailable: Bool = {
+            var vmm: Int32 = 0
+            var size = MemoryLayout<Int32>.size
+            if sysctlbyname("kern.hv_vmm_present", &vmm, &size, nil, 0) == 0, vmm != 0 {
+                return false
+            }
+            let fw = "/System/Library/PrivateFrameworks/AppleNeuralEngine.framework/AppleNeuralEngine"
+            guard dlopen(fw, RTLD_LAZY) != nil else { return false }
+            return objc_getClass("_ANEInMemoryModel") != nil
+        }()
+
         /// Allocates a page-aligned, 64-byte-row-strided `IOSurface` shareable zero-copy between
         /// Metal GPU (`MTLDevice.makeBuffer(bytesNoCopy:)`) and the Apple Neural Engine (`_ANEIOSurfaceObject`).
         public static func makeAlignedSurface(shape: [Int]) throws(MetalEmitError) -> (

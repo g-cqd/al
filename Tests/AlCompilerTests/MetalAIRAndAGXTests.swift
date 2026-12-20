@@ -73,6 +73,7 @@ struct MetalAIRAndAGXTests {
             let checked = Checker.check(try Parser.parse(src))
             #expect(checked.isValid, "diags: \(checked.diagnostics)")
 
+            guard ANEToolchain.isOfflineCompilerAvailable else { return }
             let matrix: [(alias: String, expectedSubtype: UInt32, expectedGen: ANEISAGeneration)] = [
                 ("s6", 0x00, .watchM10),
                 ("m1", 0x04, .gen13),
@@ -223,6 +224,7 @@ struct MetalAIRAndAGXTests {
             let airIOS = try MetalAIREmitter.emit(checked, platform: .iOS)
             #expect(airIOS.airIR.contains("air64_v29-apple-ios27.2.0"))
 
+            guard MetalAIRToolchain.isAvailable else { return }
             // AGX2-Unified: iOS A16 (g15p) is byte-identical to macOS M2 Pro (g14s).
             let (g15pBin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "a16")
             let (g14sBin, _) = try MetalAIRToolchain.compileAGXArchive(checked, arch: "m2-pro")
@@ -308,6 +310,7 @@ struct MetalAIRAndAGXTests {
             let checked = Checker.check(try Parser.parse(src))
             #expect(checked.isValid, "diags: \(checked.diagnostics)")
 
+            guard MetalAIRToolchain.isAvailable else { return }
             // 1. Compile pure-al -> AIR -> .metallib (zero MSL!)
             let (metallib, names) = try MetalAIRToolchain.compileMetallib(checked)
             #expect(names == ["al_vec_add_f32", "al_fma_simd"])

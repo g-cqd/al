@@ -23,6 +23,9 @@ extension LLVMEmitter {
         var needsObjCResizeDelegate: Bool = false
         var needsOSVersionRuntime: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
+        var needsArm64AesFeature: Bool = false
+        var needsArm64Sha2Feature: Bool = false
+        var needsArm64Sha3Feature: Bool = false
         var needsObjC: Bool = false
         var needsTestRuntime: Bool = false
         var needsTestTrapRuntime: Bool = false
@@ -64,7 +67,7 @@ extension LLVMEmitter {
             }
         }
         for actor in reqs.actorLocks.sorted() {
-            if platform == .linuxX86_64 {
+            if platform.isLinux {
                 out += "@__al_actor_lock_\(actor) = internal global [40 x i8] zeroinitializer, align 8\n"
             } else {
                 out += "@__al_actor_lock_\(actor) = internal global i32 0, align 4\n"
@@ -83,13 +86,13 @@ extension LLVMEmitter {
         var out = ""
         if reqs.needsUnfairLock {
             out +=
-                platform == .linuxX86_64
+                platform.isLinux
                 ? "declare i32 @pthread_mutex_lock(ptr)\ndeclare i32 @pthread_mutex_unlock(ptr)\n\n"
                 : "declare void @os_unfair_lock_lock(ptr)\ndeclare void @os_unfair_lock_unlock(ptr)\ndeclare zeroext i1 @os_unfair_lock_trylock(ptr)\n\n"
         }
         if reqs.needsDispatchSem {
             out +=
-                platform == .linuxX86_64
+                platform.isLinux
                 ? "declare i32 @sem_init(ptr, i32, i32)\ndeclare i32 @sem_wait(ptr)\ndeclare i32 @sem_trywait(ptr)\ndeclare i32 @sem_post(ptr)\ndeclare i32 @sem_destroy(ptr)\n\n"
                 : "declare ptr @dispatch_semaphore_create(i64)\ndeclare i64 @dispatch_semaphore_wait(ptr, i64)\ndeclare i64 @dispatch_semaphore_signal(ptr)\ndeclare void @dispatch_release(ptr)\n\n"
         }
@@ -312,7 +315,7 @@ extension LLVMEmitter {
         switch methodName {
             case "wait":
                 let rc = ir.fresh("sem_w")
-                if ir.platform == .linuxX86_64 {
+                if ir.platform.isLinux {
                     ir.emit("\(rc) = call i32 @sem_wait(ptr \(opaquePtr))")
                     let ext = ir.fresh("sem_w64")
                     ir.emit("\(ext) = sext i32 \(rc) to i64")
@@ -323,7 +326,7 @@ extension LLVMEmitter {
             case "try_wait":
                 let rc = ir.fresh("sem_tw")
                 let ok = ir.fresh("sem_ok")
-                if ir.platform == .linuxX86_64 {
+                if ir.platform.isLinux {
                     ir.emit("\(rc) = call i32 @sem_trywait(ptr \(opaquePtr))")
                     ir.emit("\(ok) = icmp eq i32 \(rc), 0")
                     return ok
@@ -333,7 +336,7 @@ extension LLVMEmitter {
                 return ok
             case "signal":
                 let rc = ir.fresh("sem_s")
-                if ir.platform == .linuxX86_64 {
+                if ir.platform.isLinux {
                     ir.emit("\(rc) = call i32 @sem_post(ptr \(opaquePtr))")
                     let ext = ir.fresh("sem_s64")
                     ir.emit("\(ext) = sext i32 \(rc) to i64")
@@ -342,7 +345,7 @@ extension LLVMEmitter {
                 ir.emit("\(rc) = call i64 @dispatch_semaphore_signal(ptr \(opaquePtr))")
                 return rc
             case "destroy":
-                if ir.platform == .linuxX86_64 {
+                if ir.platform.isLinux {
                     ir.runtime.needsHeapAlloc = true
                     let drc = ir.fresh("sem_d")
                     ir.emit("\(drc) = call i32 @sem_destroy(ptr \(opaquePtr))")
@@ -379,7 +382,7 @@ extension LLVMEmitter {
         let semInt = ir.fresh("sem_i64")
         let s1 = ir.fresh("sem_aggA")
         let s2 = ir.fresh("sem_aggB")
-        if ir.platform == .linuxX86_64 {
+        if ir.platform.isLinux {
             ir.runtime.needsHeapAlloc = true
             let init32 = ir.fresh("sem_i32")
             let irc = ir.fresh("sem_irc")

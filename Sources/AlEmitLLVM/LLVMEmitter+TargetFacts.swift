@@ -40,6 +40,14 @@ extension LLVMEmitter.TargetPlatform {
                     minimumOS: minimumOS,
                     isDebug: isDebug
                 )
+            case .linuxArm64:
+                return TargetFacts(
+                    os: .linux,
+                    arch: .arm64,
+                    environment: .device,
+                    minimumOS: minimumOS,
+                    isDebug: isDebug
+                )
         }
     }
 
@@ -48,7 +56,7 @@ extension LLVMEmitter.TargetPlatform {
         switch facts.os {
             case .macOS: return .darwinArm64
             case .iOS: return facts.environment == .simulator ? .iosArm64Simulator : .iosArm64
-            case .linux: return .linuxX86_64
+            case .linux: return facts.arch == .arm64 ? .linuxArm64 : .linuxX86_64
         }
     }
 }
@@ -93,7 +101,7 @@ extension LLVMEmitter {
         platform: TargetPlatform,
         sanitizeThread: Bool = false
     ) -> String {
-        let base = platform == .linuxX86_64 ? linuxOSVersionRuntimeIR : darwinOSVersionRuntimeIR
+        let base = platform.isLinux ? linuxOSVersionRuntimeIR : darwinOSVersionRuntimeIR
         guard sanitizeThread else { return base }
         return base.replacing(
             "@__al_os_version_packed() nounwind {",
@@ -198,4 +206,53 @@ extension LLVMEmitter {
         }
 
         """
+
+    /// Returns per-function LLVM attribute-group refs (`#86`/`#87`/`#88`) when an ARM64 function emits
+    /// `@llvm.aarch64.crypto.{aes,sha256,eor3u,xar}` intrinsics, so generic ARM64 JIT/AOT targets
+    /// (including `macos-26` CI VMs and Linux ARM64) lower them without `Cannot select` fatal errors.
+    static func arm64CryptoFeatureAttrRefs(platform: TargetPlatform, into ir: inout IRBuilder) -> String {
+        guard isArm64Platform(platform) else { return "" }
+        var refs = ""
+        if ir.lines.contains(where: { $0.contains("@llvm.aarch64.crypto.aes") }) {
+            ir.runtime.needsArm64AesFeature = true
+            refs += " #86"
+        }
+        if ir.lines.contains(where: { $0.contains("@llvm.aarch64.crypto.sha256") }) {
+            ir.runtime.needsArm64Sha2Feature = true
+            refs += " #87"
+        }
+        if ir.lines.contains(where: {
+            $0.contains("@llvm.aarch64.crypto.eor3u") || $0.contains("@llvm.aarch64.crypto.xar")
+        }) {
+            ir.runtime.needsArm64Sha3Feature = true
+            refs += " #88"
+        }
+        return refs
+    }
+
+    static func emitModuleTrailer(ctx: EmitContext) -> String {
+        var out = ""
+        if !ctx.runtime.workerThunks.isEmpty {
+            out += "\n" + ctx.runtime.workerThunks.joined(separator: "\n")
+        }
+        if let dbg = ctx.debugInfo {
+            out += "\n" + dbg.emitTrailer()
+        }
+        if ctx.runtime.needsUnlikelyBranchWeights {
+            out += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
+        }
+        if ctx.runtime.needsArm64AesFeature {
+            out += "\nattributes #86 = { \"target-features\"=\"+aes\" }\n"
+        }
+        if ctx.runtime.needsArm64Sha2Feature {
+            out += "\nattributes #87 = { \"target-features\"=\"+sha2\" }\n"
+        }
+        if ctx.runtime.needsArm64Sha3Feature {
+            out += "\nattributes #88 = { \"target-features\"=\"+sha3\" }\n"
+        }
+        if !ctx.rangeMetadataDefs.isEmpty {
+            out += "\n" + ctx.rangeMetadataDefs.joined(separator: "\n") + "\n"
+        }
+        return out
+    }
 }

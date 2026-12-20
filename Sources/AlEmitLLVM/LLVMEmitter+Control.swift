@@ -314,7 +314,7 @@ extension LLVMEmitter {
                 let ptr = ir.fresh("\(name)_mmap")
                 ir.emit("\(bytes) = mul nuw i64 \(count64), \(elemBytes)")
                 // Darwin MAP_PRIVATE|MAP_ANON = 0x1002 (4098); Linux MAP_PRIVATE|MAP_ANONYMOUS = 0x22 (34)
-                let mmapFlags = ir.platform == .linuxX86_64 ? 34 : 4098
+                let mmapFlags = ir.platform.isLinux ? 34 : 4098
                 ir.emit("\(ptr) = call ptr @mmap(ptr null, i64 \(bytes), i32 3, i32 \(mmapFlags), i32 -1, i64 0)")
                 // MAP_FAILED is (void *)-1: a failed mapping must trap, never become a span base.
                 emitAllocationFailureGuard(ptr: ptr, failure: "inttoptr (i64 -1 to ptr)", count: count64, into: &ir)

@@ -52,7 +52,7 @@ extension LLVMEmitter {
         let retStmt = retIR == "void" ? "ret void" : "ret \(retIR) %res"
 
         switch ctx.platform {
-            case .darwinArm64, .iosArm64, .iosArm64Simulator:
+            case .darwinArm64, .iosArm64, .iosArm64Simulator, .linuxArm64:
                 let chosen = variants[.neon]?.name ?? scalar.name
                 return """
                     define \(retIR) @\(base)(\(paramsStr)) local_unnamed_addr nounwind {

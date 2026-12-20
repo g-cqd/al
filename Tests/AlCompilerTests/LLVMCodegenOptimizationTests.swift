@@ -55,7 +55,7 @@ struct LLVMCodegenOptimizationTests {
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
         // Pure non-capturing function gets `nocapture`:
         #expect(ir.contains("define i64 @sum(ptr nocapture readonly %buf.ptr, i64 noundef %buf.count)"))
         // All 5 capture paths MUST withhold `nocapture` (closing RT-1 CRITICAL-1!):
@@ -99,7 +99,7 @@ struct LLVMCodegenOptimizationTests {
         let root = TestSupport.repoRoot
         let checked = Checker.check(ModuleLoader.resolve(try Parser.parse(src), searchRoots: [root.path]))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
         let fnRange = try #require(ir.range(of: "define i32 @stackBufDirect"))
         let endRange = try #require(ir.range(of: "define i8 @reassignedSpan"))
         let stackFnIR = String(ir[fnRange.lowerBound ..< endRange.lowerBound])
@@ -227,7 +227,7 @@ struct LLVMCodegenOptimizationTests {
             """
         let rt2NocapChecked = Checker.check(try Parser.parse(rt2NocapSrc))
         #expect(rt2NocapChecked.isValid, "unexpected errors: \(rt2NocapChecked.diagnostics)")
-        let rt2IR = LLVMEmitter.emit(rt2NocapChecked)
+        let rt2IR = LLVMEmitter.emit(rt2NocapChecked, platform: .darwinArm64)
         // Native method collision with SafeHolder.save MUST withhold `nocapture`!
         #expect(rt2IR.contains("define i32 @outer(ptr readonly %s.ptr, i64 noundef %s.count"))
         // UnsafeRawBuffer.makeSpanU64 MUST emit alignment trap guard `(addr & 7) == 0`!

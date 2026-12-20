@@ -42,6 +42,8 @@ public enum LinkerDriver {
         let candidates = [
             "/opt/homebrew/opt/llvm@23/bin/clang",
             "/opt/homebrew/opt/llvm/bin/clang",
+            "/usr/bin/clang-20",
+            "/usr/bin/clang-19",
             "/usr/bin/clang"
         ]
         for path in candidates where FileManager.default.isExecutableFile(atPath: path) {
@@ -223,6 +225,9 @@ public enum LinkerDriver {
         #endif
         #if os(Linux)
             extraFlags.append(contentsOf: ["-lm", "-lpthread"])
+            if hasLinuxCompilerRTBuiltins(clang: clang) {
+                extraFlags.append(contentsOf: ["--rtlib=compiler-rt", "--unwindlib=libgcc"])
+            }
             if let fastLD = resolveFastLinuxLinker() {
                 extraFlags.append("-fuse-ld=\(fastLD)")
             }
@@ -252,6 +257,13 @@ public enum LinkerDriver {
         guard status == 0 else {
             throw LinkError("linker failed (exit \(status)): \(output)")
         }
+    }
+
+    private static func hasLinuxCompilerRTBuiltins(clang: String) -> Bool {
+        let (st, out) = runTool(clang, ["--rtlib=compiler-rt", "--print-libgcc-file-name"])
+        guard st == 0 else { return false }
+        let path = out.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !path.isEmpty && FileManager.default.fileExists(atPath: path)
     }
 
     private static func defaultThinLTOCacheDir() -> String {

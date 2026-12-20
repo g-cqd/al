@@ -50,8 +50,9 @@ struct DivisionShiftAndLiteralWidthTests {
             let faulting = Checker.check(try Parser.parse(base + "test \"faults\" { \(call) }"))
             let outcomes = try AlTestRunner.runTests(faulting)
             #expect(outcomes.count == 1 && !outcomes[0].passed, "\(call) did not fail")
+            let msg = outcomes[0].failureMessage ?? ""
             #expect(
-                outcomes[0].failureMessage?.contains("SIGTRAP (signal 5)") == true,
+                msg.contains("SIGTRAP (signal 5)") || msg.contains("SIGILL (signal 4)"),
                 "\(call) did not trap: \(String(describing: outcomes[0].failureMessage))"
             )
         }

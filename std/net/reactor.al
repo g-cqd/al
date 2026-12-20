@@ -234,6 +234,7 @@ pub linear struct KqueueReactor: Releasable {
     /// Creates a new OS `kqueue(2)` descriptor, throwing [[ReactorError.kqueueFailed]] on failure.
     pub init() throws(ReactorError)
     spec { effects no_alloc, no_recursion } {
+        if Target.os == .linux { throw .kqueueFailed }
         let descriptor: i32 = kqueue()
         if descriptor < 0 { throw .kqueueFailed }
         KqueueReactor(kqueueDescriptor: descriptor)
@@ -244,6 +245,7 @@ pub linear struct KqueueReactor: Releasable {
         effects no_alloc, no_recursion
         requires fileDescriptor >= 0
     } {
+        if Target.os == .linux { throw .keventFailed }
         var change = Span<u8>(capacity: 32)
         var empty = Span<u8>(capacity: 32)
         var timespec = Span<u8>(capacity: 16)
@@ -284,6 +286,7 @@ pub linear struct KqueueReactor: Releasable {
     spec {
         effects no_alloc, no_recursion
     } {
+        if Target.os == .linux { throw .keventFailed }
         let chOk: bool = changeCount >= 0 && changeCount <= 512 && ((changeCount as usize) *% 32) <= changes.count
         let evOk: bool = maximumEvents >= 1 && maximumEvents <= 512 && ((maximumEvents as usize) *% 32) <= events.count
         if !chOk || !evOk { throw .keventFailed }
@@ -310,6 +313,7 @@ pub linear struct KqueueReactor: Releasable {
 }
 
 test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
+    if Target.os == .linux { return true }
     var succeeded: bool = false
     do {
         let reactor: KqueueReactor = try KqueueReactor()

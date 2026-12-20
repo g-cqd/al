@@ -26,7 +26,11 @@ struct EmitWasmObjectAndCTests {
         defer { try? FileManager.default.removeItem(atPath: tmpObj) }
         try InProcessLLVM.compile(llvmIR: ir, outputPath: tmpObj, optimization: "-O2", emitKind: .objectFile)
         let bytes = try Array(Data(contentsOf: URL(fileURLWithPath: tmpObj)))
-        #expect(Array(bytes.prefix(4)) == [0xCF, 0xFA, 0xED, 0xFE])
+        #if os(macOS)
+            #expect(Array(bytes.prefix(4)) == [0xCF, 0xFA, 0xED, 0xFE])
+        #else
+            #expect(Array(bytes.prefix(4)) == [0x7F, 0x45, 0x4C, 0x46])
+        #endif
     }
 
     @Test("CEmitter produces clean C11 source with stdint types and function body")

@@ -132,10 +132,11 @@ public enum HarnessAtomicIO {
     /// Returns current process resident peak memory (`ru_maxrss`) normalized to bytes (macOS returns bytes; Linux KiB).
     public static func currentMaxRSSBytes() -> Int {
         var usage = rusage()
-        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return 0 }
         #if os(macOS)
+            guard getrusage(RUSAGE_SELF, &usage) == 0 else { return 0 }
             return Int(usage.ru_maxrss)
         #else
+            guard getrusage(Int32(RUSAGE_SELF.rawValue), &usage) == 0 else { return 0 }
             return Int(usage.ru_maxrss) * 1024
         #endif
     }

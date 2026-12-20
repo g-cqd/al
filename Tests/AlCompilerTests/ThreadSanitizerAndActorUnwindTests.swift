@@ -68,7 +68,7 @@ struct ThreadSanitizerAndActorUnwindTests {
         let checked = Checker.check(parsed)
         #expect(checked.isValid, "Check errors: \(checked.diagnostics.map(\.message))")
 
-        let ir = LLVMEmitter.emit(checked, sanitizeThread: true)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64, sanitizeThread: true)
         #expect(
             ir.contains(
                 "define i64 @pureAdd(i64 noundef %a, i64 noundef %b) local_unnamed_addr nounwind sanitize_thread"
@@ -236,7 +236,7 @@ struct ThreadSanitizerAndActorUnwindTests {
         let checked = Checker.check(parsed)
         #expect(checked.isValid, "Check errors: \(checked.diagnostics.map(\.message))")
 
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
         // Extract @syncComputeGroup body and assert it unlocks only ONCE (in epilogue), NOT mid-function!
         let syncBody = try #require(
             ir.components(separatedBy: "define i64 @syncComputeGroup(").dropFirst().first?

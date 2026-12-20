@@ -191,6 +191,21 @@ pub struct Metal: ComputeDevice, Sendable {
         let expected: f32 = (n as f32) * 3.0
         bufferC.readF32(at: 0) == expected && bufferC.readF32(at: total - 1) == expected
     }
+    /// Returns `true` if this host provides a working Metal compute shader compiler and command queue
+    /// (returns `false` on headless/paravirtualized CI VMs lacking the Metal shader compiler).
+    static fun supportsLiveCompute() -> bool {
+        do {
+            let dev: MetalDevice = try MetalDevice.systemDefault()
+            let _queue: MetalQueue = try dev.newQueue()
+            let _probe: MetalPipeline = try dev.compilePipeline(
+                source: "#include <metal_stdlib>\nusing namespace metal;\nkernel void _al_probe() {}\n",
+                entry: "_al_probe"
+            )
+            true
+        } catch _err {
+            false
+        }
+    }
 }
 
 /// Deterministic headless CPU compute fallback (`CPUReferenceDevice: ComputeDevice`) for CI tests.
@@ -266,14 +281,17 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
     }
 
     serialized throws test "Pure-al Metal dispatches 1,048,576-element vec_add_u32 via linear MetalDevice + throws(MetalError)" {
+        if !Metal.supportsLiveCompute() { return true }
         try Metal.runVectorAddU32(count: 1_048_576, threadsPerGroup: 256)
     }
 
     serialized throws test "Pure-al Metal dispatches 2D tiled 128x128 mat_add_2d via linear MetalDevice + throws(MetalError)" {
+        if !Metal.supportsLiveCompute() { return true }
         try Metal.runTiledMatAddU32(rows: 128, cols: 128, tile: 16)
     }
 
     serialized throws test "Pure-al Metal dispatches 2D shared-memory tiled 64x64 f32 FMA GEMM on Apple Silicon GPU" {
+        if !Metal.supportsLiveCompute() { return true }
         try Metal.runTiledGemmF32(n: 64, tile: 16)
     }
 }

@@ -7,11 +7,17 @@ internal import Foundation
 public enum LLVMEmitter {
     /// Target OS/architecture ABI for Lane-2 LLVM IR emission.
     public enum TargetPlatform: Sendable, Equatable {
-        case darwinArm64, iosArm64, iosArm64Simulator, linuxX86_64
+        case darwinArm64, iosArm64, iosArm64Simulator, linuxX86_64, linuxArm64
+
+        public var isLinux: Bool { self == .linuxX86_64 || self == .linuxArm64 }
 
         public static var host: TargetPlatform {
             #if os(Linux)
-                return .linuxX86_64
+                #if arch(arm64)
+                    return .linuxArm64
+                #else
+                    return .linuxX86_64
+                #endif
             #else
                 return .darwinArm64
             #endif
@@ -241,18 +247,7 @@ public enum LLVMEmitter {
         if !ctx.pool.defs.isEmpty {
             header += ctx.pool.defs.joined(separator: "\n") + "\n\n"
         }
-        if !ctx.runtime.workerThunks.isEmpty {
-            body += "\n" + ctx.runtime.workerThunks.joined(separator: "\n")
-        }
-        if let dbg = ctx.debugInfo {
-            body += "\n" + dbg.emitTrailer()
-        }
-        if ctx.runtime.needsUnlikelyBranchWeights {
-            body += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
-        }
-        if !ctx.rangeMetadataDefs.isEmpty {
-            body += "\n" + ctx.rangeMetadataDefs.joined(separator: "\n") + "\n"
-        }
+        body += emitModuleTrailer(ctx: ctx)
         return header + body
     }
 
@@ -338,7 +333,7 @@ extension LLVMEmitter {
     ) -> String {
         if spec.forceInternalLinkage || fn.visibility == .private { return "internal " }
         if spec.isLinkOnceODR { return "weak_odr " }
-        return platform == .linuxX86_64 ? "dso_local " : ""
+        return platform.isLinux ? "dso_local " : ""
     }
 
     static func mangleSymbol(_ qualified: String) -> String {
@@ -513,10 +508,6 @@ extension LLVMEmitter {
                 enumLayouts: enums,
                 sanitizeThread: ctx.sanitizeThread
             )
-        var out =
-            "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(dbgTag) {\n"
-        out += "__al_entry:\n"
-
         let resultVal = emitBlock(fn.body, targetType: sig.returnType, scoped: false, into: &ir)
         if !ir.terminated {
             if sig.returnType == .void {
@@ -531,6 +522,10 @@ extension LLVMEmitter {
                 emitReturnSuccess(value: coerced, into: &ir)
             }
         }
+        let featureAttrRefs = arm64CryptoFeatureAttrRefs(platform: ctx.platform, into: &ir)
+        var out =
+            "define \(linkage)\(retAttrs)\(retTy) @\(llvmSym)(\(paramDecls.joined(separator: ", "))) local_unnamed_addr \(fnAttrs)\(featureAttrRefs)\(dbgTag) {\n"
+        out += "__al_entry:\n"
         ctx.pool = ir.stringPool
         ctx.runtime = ir.runtime
         if !ir.entryAllocas.isEmpty {

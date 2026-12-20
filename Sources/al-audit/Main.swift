@@ -22,9 +22,13 @@ struct AlAuditMain {
         }
     }
 
+    private static func writeStderr(_ message: String) {
+        FileHandle.standardError.write(Data(message.utf8))
+    }
+
     private static func runVerifySMT(_ args: [String]) {
         guard !args.isEmpty else {
-            fputs("al-audit verify-smt: expected one or more .smt2 paths\n", stderr)
+            writeStderr("al-audit verify-smt: expected one or more .smt2 paths\n")
             exit(1)
         }
         var stepBudget = 5_000_000
@@ -42,7 +46,7 @@ struct AlAuditMain {
         var failed = 0
         for path in paths {
             guard let source = try? String(contentsOfFile: path, encoding: .utf8) else {
-                fputs("FAIL \(path): unable to read file\n", stderr)
+                writeStderr("FAIL \(path): unable to read file\n")
                 failed += 1
                 continue
             }
@@ -50,7 +54,7 @@ struct AlAuditMain {
             if outcome.unsat && outcome.rupVerified {
                 print("OK   \(path) sha256=\(outcome.smtSha256.prefix(16)) \(outcome.detail)")
             } else {
-                fputs("FAIL \(path) sha256=\(outcome.smtSha256.prefix(16)) \(outcome.detail)\n", stderr)
+                writeStderr("FAIL \(path) sha256=\(outcome.smtSha256.prefix(16)) \(outcome.detail)\n")
                 failed += 1
             }
         }
@@ -81,9 +85,8 @@ struct AlAuditMain {
             let baseManifest = try? KernelAuditor.decodeManifest(from: baseData),
             let candManifest = try? KernelAuditor.decodeManifest(from: candData)
         else {
-            fputs(
-                "al-audit diff: usage: al-audit diff --baseline <base.json> <candidate.json> [--allow-spec-hash-change]\n",
-                stderr
+            writeStderr(
+                "al-audit diff: usage: al-audit diff --baseline <base.json> <candidate.json> [--allow-spec-hash-change]\n"
             )
             exit(1)
         }
@@ -97,7 +100,7 @@ struct AlAuditMain {
             return
         }
         for finding in findings {
-            fputs("FAIL [\(finding.function)] \(finding.message)\n", stderr)
+            writeStderr("FAIL [\(finding.function)] \(finding.message)\n")
         }
         exit(1)
     }
@@ -107,7 +110,7 @@ struct AlAuditMain {
             let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
             let manifest = try? KernelAuditor.decodeManifest(from: data)
         else {
-            fputs("al-audit show: expected readable receipt JSON path\n", stderr)
+            writeStderr("al-audit show: expected readable receipt JSON path\n")
             exit(1)
         }
         print(
@@ -132,15 +135,15 @@ struct AlAuditMain {
     }
 
     private static func printUsage() {
-        fputs(
+        writeStderr(
             """
             al-audit — elaborator-free kernel auditor (links ONLY AemiFormal/FormalSAT, AemiDigest, AemiJSON)
             Commands:
               al-audit verify-smt <file.smt2>... [--max-steps N]
               al-audit diff --baseline <base.json> <candidate.json> [--allow-spec-hash-change]
               al-audit show <receipt.json>
-            """,
-            stderr
+
+            """
         )
     }
 }

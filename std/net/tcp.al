@@ -235,7 +235,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
         }
         try transport.recordSend(64)
         FakeTransport.isFake() && !TCP.isFake()
-            && TCP.afInet6 == 30 && TCP.sockDatagram == 2 && TCP.tcpNoDelay == 1
+            && (TCP.afInet6 == 30 || TCP.afInet6 == 10) && TCP.sockDatagram == 2 && TCP.tcpNoDelay == 1
             && firstConnect == 1 && caughtSendError && transport.bytesSent == 192
     }
 

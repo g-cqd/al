@@ -500,7 +500,13 @@ struct PerfLexerEmitCAndVerifyTests {
         try nm.run()
         nm.waitUntilExit()
         let syms = String(decoding: pipe.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        #expect(syms.contains(" T _computeScore"), "Root public function must be exported: \(syms)")
-        #expect(!syms.contains(" T _mulAdd"), "Dependency helper must be internalized by LTO: \(syms)")
+        #expect(
+            syms.contains(" T _computeScore") || syms.contains(" T computeScore"),
+            "Root public function must be exported: \(syms)"
+        )
+        #expect(
+            !syms.contains(" T _mulAdd") && !syms.contains(" T mulAdd"),
+            "Dependency helper must be internalized by LTO: \(syms)"
+        )
     }
 }

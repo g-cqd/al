@@ -207,6 +207,7 @@ struct AlIRMultiArchTests {
             #expect(statsM3.fusedEpilogueOps == 1)
             let m3Art = try AlIRCodegen.emitGPUContraction(optM3.functions[0], profile: .gpuAGX3RevAM3)
             #expect(!m3Art.usesMetal4NeuralAccelerator && m3Art.fusedEpilogueCount == 1)
+            guard MetalAIRToolchain.isAvailable else { return }
             let (metallib, m3Archive) = try AlIRCodegen.compileGPUContraction(m3Art, arch: "m3")
             #expect(
                 AGXBinaryArchive.auditAGX3Slices(in: m3Archive).contains { $0.textByteCount > 0 && $0.stopCount >= 1 }
@@ -332,6 +333,7 @@ struct AlIRMultiArchTests {
             }
 
             // Modern M1..M6 compile directly to 0xBEEFFACE HWX via ANECCompile!
+            guard ANEToolchain.isOfflineCompilerAvailable else { return }
             for (alias, expectedSub) in [("m1", UInt32(0x04)), ("m3", 0x06), ("m4", 0x07), ("m5", 0x09), ("m6", 0x0b)] {
                 let arch = try #require(ANEArchitecture.named(alias))
                 let dec = try AlIRCodegen.emitANE(

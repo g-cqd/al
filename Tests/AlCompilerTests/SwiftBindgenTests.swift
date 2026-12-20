@@ -73,10 +73,17 @@ struct SwiftBindgenTests {
             """
         try driverSrc.write(toFile: driverPath, atomically: true, encoding: .utf8)
         let binPath = tmpDir.appendingPathComponent("tierc_driver").path
-        let swRes = try TestSupport.runProcess(
-            "/usr/bin/xcrun",
-            ["swiftc", "-swift-version", "6", "-I", incDir, swiftGen, driverPath, objPath, "-o", binPath]
-        )
+        #if os(macOS)
+            let swRes = try TestSupport.runProcess(
+                "/usr/bin/xcrun",
+                ["swiftc", "-swift-version", "6", "-I", incDir, swiftGen, driverPath, objPath, "-o", binPath]
+            )
+        #else
+            let swRes = try TestSupport.runProcess(
+                "/usr/bin/swiftc",
+                ["-swift-version", "6", "-I", incDir, swiftGen, driverPath, objPath, "-o", binPath]
+            )
+        #endif
         #expect(swRes.status == 0, "swiftc output: \(swRes.stdout)")
         let runRes = try TestSupport.runProcess(binPath, [])
         #expect(runRes.status == 0 && runRes.stdout.contains("TIER_C_OK:42:42"))

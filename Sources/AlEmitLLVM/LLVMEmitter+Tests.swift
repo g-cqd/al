@@ -109,7 +109,7 @@ extension LLVMEmitter {
         ctx.pool = ir.stringPool
         ctx.runtime = ir.runtime
         let tsanAttr = ctx.sanitizeThread ? " sanitize_thread" : ""
-        let linkage = ctx.platform == .linuxX86_64 ? "dso_local " : ""
+        let linkage = ctx.platform.isLinux ? "dso_local " : ""
         var out =
             "define \(linkage)noundef zeroext i1 @\(fn.name)() local_unnamed_addr nounwind\(tsanAttr)\(dbgTag) {\n"
         out += "__al_entry:\n"

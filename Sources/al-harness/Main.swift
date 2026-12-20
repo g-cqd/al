@@ -16,6 +16,10 @@ struct AlHarnessCLI {
         var alBinaryPath: String?
     }
 
+    private static func writeStderr(_ message: String) {
+        FileHandle.standardError.write(Data(message.utf8))
+    }
+
     static func main() {
         let args = Array(CommandLine.arguments.dropFirst())
         guard !args.isEmpty else {
@@ -28,7 +32,7 @@ struct AlHarnessCLI {
             case "--help", "-h", "help":
                 printUsage()
             default:
-                fputs("al-harness: unknown command '\(args[0])'\n", stderr)
+                writeStderr("al-harness: unknown command '\(args[0])'\n")
                 printUsage()
                 exit(2)
         }
@@ -45,7 +49,7 @@ struct AlHarnessCLI {
         do {
             manifest = try HarnessManifest.load(fromPath: manifestFullPath)
         } catch {
-            fputs("al-harness: \(error.message)\n", stderr)
+            writeStderr("al-harness: \(error.message)\n")
             exit(2)
         }
 
@@ -56,7 +60,7 @@ struct AlHarnessCLI {
                 do {
                     baseline = try HarnessReport.loadBaseline(fromPath: fullBP)
                 } catch {
-                    fputs("al-harness: \(error.message)\n", stderr)
+                    writeStderr("al-harness: \(error.message)\n")
                     exit(2)
                 }
             } else {
@@ -102,7 +106,7 @@ struct AlHarnessCLI {
         do {
             try HarnessAtomicIO.writeAtomically(content, toPath: path)
         } catch {
-            fputs("al-harness: failed writing '\(path)': \(error.message)\n", stderr)
+            writeStderr("al-harness: failed writing '\(path)': \(error.message)\n")
             exit(2)
         }
     }
@@ -146,7 +150,7 @@ struct AlHarnessCLI {
                 opts.alBinaryPath = args[idx + 1]
                 idx += 2
             } else {
-                fputs("al-harness: unrecognized option '\(arg)'\n", stderr)
+                writeStderr("al-harness: unrecognized option '\(arg)'\n")
                 exit(2)
             }
         }
@@ -155,7 +159,7 @@ struct AlHarnessCLI {
 
     private static func parseProfile(_ raw: String) -> HarnessProfile {
         guard let p = HarnessProfile(rawValue: raw.lowercased()) else {
-            fputs("al-harness: invalid profile '\(raw)' (expected fast|full)\n", stderr)
+            writeStderr("al-harness: invalid profile '\(raw)' (expected fast|full)\n")
             exit(2)
         }
         return p
@@ -165,7 +169,7 @@ struct AlHarnessCLI {
         var axes: Set<HarnessAxis> = []
         for token in raw.split(separator: ",") {
             guard let axis = HarnessAxis(rawValue: token.trimmingCharacters(in: .whitespaces).uppercased()) else {
-                fputs("al-harness: invalid axis '\(token)' (expected A..F)\n", stderr)
+                writeStderr("al-harness: invalid axis '\(token)' (expected A..F)\n")
                 exit(2)
             }
             axes.insert(axis)
@@ -174,7 +178,7 @@ struct AlHarnessCLI {
     }
 
     private static func printUsage() {
-        fputs(
+        writeStderr(
             """
             al-harness — Generic 6-axis Quality, Safety, Security, Correctness & Performance Harness
             Usage:
@@ -182,8 +186,8 @@ struct AlHarnessCLI {
                              [--axis A,B,C,D,E,F] [--baseline <in.json>] [--write-baseline <out.json>]
                              [--json <out.json>] [--sarif <out.sarif>] [--markdown <out.md>]
                              [--al-bin <path/to/al>]
-            """,
-            stderr
+
+            """
         )
     }
 }

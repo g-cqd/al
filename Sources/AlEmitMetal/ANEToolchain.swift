@@ -123,6 +123,18 @@ public enum ANEHWXArchive {
 /// to compile pure-`al` `target(ane)` functions -> MIL 1.3 -> `0xBEEFFACE` HWX for any supported ANE
 /// generation (`m10`, `h13`–`h19`, `m11`, `m12`: A14–A20, M1–M6, Watch S6–S11+).
 public enum ANEToolchain {
+    /// Returns `true` when macOS `ANECompiler.framework` (`ANECCompile`) is loadable on this host.
+    public static let isOfflineCompilerAvailable: Bool = {
+        #if os(macOS)
+            let fwPath = "/System/Library/PrivateFrameworks/ANECompiler.framework/ANECompiler"
+            guard let handle = dlopen(fwPath, RTLD_LAZY) else { return false }
+            defer { dlclose(handle) }
+            return dlsym(handle, "ANECCompile") != nil
+        #else
+            return false
+        #endif
+    }()
+
     /// Compiles `target(ane)` `al` code to a target-specific `0xBEEFFACE` ANE HWX binary on macOS.
     public static func compileHWX(
         _ checked: CheckedModule,

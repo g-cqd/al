@@ -17,8 +17,8 @@ native fun close(_ fileDescriptor: i32) -> i32
 pub struct POSIXNet: Sendable {
     /// IPv4 Internet address family (`AF_INET = 2`).
     pub static let afInet: i32 = 2
-    /// IPv6 Internet address family on Darwin (`AF_INET6 = 30`).
-    pub static let afInet6: i32 = 30
+    /// IPv6 Internet address family (`AF_INET6 = 10` on Linux, `30` on Darwin).
+    pub static let afInet6: i32 = Target.os == .linux ? 10 : 30
     /// Sequenced, reliable byte-stream socket type (`SOCK_STREAM = 1`).
     pub static let sockStream: i32 = 1
     /// Connectionless datagram socket type (`SOCK_DGRAM = 2`).
@@ -27,29 +27,34 @@ pub struct POSIXNet: Sendable {
     pub static let ipProtoTCP: i32 = 6
     /// UDP transport protocol number (`IPPROTO_UDP = 17`).
     pub static let ipProtoUDP: i32 = 17
-    /// Socket-level `setsockopt` option namespace (`SOL_SOCKET = 0xFFFF` on Darwin).
-    pub static let solSocket: i32 = 0xFFFF
-    /// Allow local address reuse (`SO_REUSEADDR = 0x0004`).
-    pub static let soReuseAddress: i32 = 0x0004
-    /// Allow multiple sockets to bind the same port (`SO_REUSEPORT = 0x0200`).
-    pub static let soReusePort: i32 = 0x0200
+    /// Socket-level `setsockopt` option namespace (`SOL_SOCKET = 1` on Linux, `0xFFFF` on Darwin).
+    pub static let solSocket: i32 = Target.os == .linux ? 1 : 0xFFFF
+    /// Allow local address reuse (`SO_REUSEADDR = 2` on Linux, `0x0004` on Darwin).
+    pub static let soReuseAddress: i32 = Target.os == .linux ? 2 : 0x0004
+    /// Allow multiple sockets to bind the same port (`SO_REUSEPORT = 15` on Linux, `0x0200` on Darwin).
+    pub static let soReusePort: i32 = Target.os == .linux ? 15 : 0x0200
     /// Suppress `SIGPIPE` on broken peers (`SO_NOSIGPIPE = 0x1022` on Darwin).
     pub static let soNoSIGPIPE: i32 = 0x1022
     /// Disable Nagle's algorithm (`TCP_NODELAY = 0x0001`).
     pub static let tcpNoDelay: i32 = 0x0001
-    /// Non-blocking single-call I/O flag (`MSG_DONTWAIT = 0x0080`).
-    pub static let messageDontWait: i32 = 0x0080
+    /// Non-blocking single-call I/O flag (`MSG_DONTWAIT = 0x0040` on Linux, `0x0080` on Darwin).
+    pub static let messageDontWait: i32 = Target.os == .linux ? 0x0040 : 0x0080
 
-    /// Encodes a 16-byte Darwin `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
+    /// Encodes a 16-byte OS `struct sockaddr_in` for `127.0.0.1:port` (big-endian port).
     pub static fun encodeLoopback(address: inout Span<u8>, port: u16)
     spec {
         effects no_alloc, no_recursion
         requires address.count >= 16
-        ensures  address[0] == 16 && address[1] == 2 && address[4] == 127 && address[7] == 1
+        ensures  address[4] == 127 && address[7] == 1
     } {
         for index in 0..16 { address[index] = 0 }
-        address[0] = 16
-        address[1] = 2
+        if Target.os == .linux {
+            address[0] = 2
+            address[1] = 0
+        } else {
+            address[0] = 16
+            address[1] = 2
+        }
         address[2] = ((port >> 8) & 0xFF) as u8
         address[3] = (port & 0xFF) as u8
         address[4] = 127
@@ -85,12 +90,14 @@ pub struct POSIXNet: Sendable {
         setsockopt(fileDescriptor, level, option, optionValue, 4)
     }
 
-    /// Applies `TCP_NODELAY` + `SO_NOSIGPIPE` to an accepted or connected TCP socket.
+    /// Applies `TCP_NODELAY` (and `SO_NOSIGPIPE` on Darwin) to an accepted or connected TCP socket.
     pub static fun tuneTCPFileDescriptor(_ fileDescriptor: i32)
     spec { effects no_alloc, no_recursion } {
         if fileDescriptor < 0 { return }
         let _noDelay: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.ipProtoTCP, option: POSIXNet.tcpNoDelay, value: 1)
-        let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soNoSIGPIPE, value: 1)
+        if Target.os != .linux {
+            let _noSIGPIPE: i32 = POSIXNet.setOptionU32(fileDescriptor, level: POSIXNet.solSocket, option: POSIXNet.soNoSIGPIPE, value: 1)
+        }
     }
 
     /// Binds `fileDescriptor` to `127.0.0.1:port`. Returns `0` on success.

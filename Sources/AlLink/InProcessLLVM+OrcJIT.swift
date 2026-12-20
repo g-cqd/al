@@ -29,11 +29,16 @@ public final class LLVMOrcSession: @unchecked Sendable {
             @convention(c) (UnsafeMutablePointer<OpaquePointer?>?, CChar, OpaquePointer?, OpaquePointer?) ->
             OpaquePointer?
         typealias OrcAddGenFn = @convention(c) (OpaquePointer?, OpaquePointer?) -> Void
+        typealias OrcTSCtxNewFn = @convention(c) () -> OpaquePointer?
+        typealias OrcTSCtxGetCtxFn = @convention(c) (OpaquePointer?) -> OpaquePointer?
+        typealias OrcTSCtxDisposeFn = @convention(c) (OpaquePointer?) -> Void
         typealias OrcTSCtxFn = @convention(c) (OpaquePointer?) -> OpaquePointer?
         typealias OrcTSModFn = @convention(c) (OpaquePointer?, OpaquePointer?) -> OpaquePointer?
         typealias OrcAddModFn = @convention(c) (OpaquePointer?, OpaquePointer?, OpaquePointer?) -> OpaquePointer?
         typealias OrcLookupFn =
             @convention(c) (OpaquePointer?, UnsafeMutablePointer<UInt64>?, UnsafePointer<CChar>?) -> OpaquePointer?
+        typealias OrcGetDataLayoutFn = @convention(c) (OpaquePointer?) -> UnsafePointer<CChar>?
+        typealias SetDataLayoutFn = @convention(c) (OpaquePointer?, UnsafePointer<CChar>?) -> Void
         typealias ErrMsgFn = @convention(c) (OpaquePointer?) -> UnsafeMutablePointer<CChar>?
         typealias DisposeErrFn = @convention(c) (UnsafeMutablePointer<CChar>?) -> Void
 
@@ -46,9 +51,14 @@ public final class LLVMOrcSession: @unchecked Sendable {
         let disposeLLJIT: OrcDisposeFn
         let mainJD: OrcMainJDFn
         let globalPrefix: OrcPrefixFn
+        let getDataLayoutStr: OrcGetDataLayoutFn?
+        let setDataLayout: SetDataLayoutFn?
         let createProcGen: OrcGenFn
         let addGen: OrcAddGenFn
-        let tsCtxFromCtx: OrcTSCtxFn
+        let tsCtxFromCtx: OrcTSCtxFn?
+        let tsCtxNew: OrcTSCtxNewFn?
+        let tsCtxGetCtx: OrcTSCtxGetCtxFn?
+        let tsCtxDispose: OrcTSCtxDisposeFn?
         let tsMod: OrcTSModFn
         let addMod: OrcAddModFn
         let lookup: OrcLookupFn
@@ -59,6 +69,13 @@ public final class LLVMOrcSession: @unchecked Sendable {
             func sym<T>(_ name: String, as type: T.Type) -> T? {
                 guard let ptr = dlsym(handle, name) else { return nil }
                 return unsafeBitCast(ptr, to: type)
+            }
+            let tsCtxFromCtx = sym("LLVMOrcCreateNewThreadSafeContextFromLLVMContext", as: OrcTSCtxFn.self)
+            let tsCtxNew = sym("LLVMOrcCreateNewThreadSafeContext", as: OrcTSCtxNewFn.self)
+            let tsCtxGetCtx = sym("LLVMOrcThreadSafeContextGetContext", as: OrcTSCtxGetCtxFn.self)
+            let tsCtxDispose = sym("LLVMOrcDisposeThreadSafeContext", as: OrcTSCtxDisposeFn.self)
+            guard tsCtxFromCtx != nil || (tsCtxNew != nil && tsCtxGetCtx != nil && tsCtxDispose != nil) else {
+                return nil
             }
             guard
                 let ctxCreate = sym("LLVMContextCreate", as: CtxCreateFn.self),
@@ -72,7 +89,6 @@ public final class LLVMOrcSession: @unchecked Sendable {
                 let globalPrefix = sym("LLVMOrcLLJITGetGlobalPrefix", as: OrcPrefixFn.self),
                 let createProcGen = sym("LLVMOrcCreateDynamicLibrarySearchGeneratorForProcess", as: OrcGenFn.self),
                 let addGen = sym("LLVMOrcJITDylibAddGenerator", as: OrcAddGenFn.self),
-                let tsCtxFromCtx = sym("LLVMOrcCreateNewThreadSafeContextFromLLVMContext", as: OrcTSCtxFn.self),
                 let tsMod = sym("LLVMOrcCreateNewThreadSafeModule", as: OrcTSModFn.self),
                 let addMod = sym("LLVMOrcLLJITAddLLVMIRModule", as: OrcAddModFn.self),
                 let lookup = sym("LLVMOrcLLJITLookup", as: OrcLookupFn.self),
@@ -88,9 +104,14 @@ public final class LLVMOrcSession: @unchecked Sendable {
             self.disposeLLJIT = disposeLLJIT
             self.mainJD = mainJD
             self.globalPrefix = globalPrefix
+            self.getDataLayoutStr = sym("LLVMOrcLLJITGetDataLayoutStr", as: OrcGetDataLayoutFn.self)
+            self.setDataLayout = sym("LLVMSetDataLayout", as: SetDataLayoutFn.self)
             self.createProcGen = createProcGen
             self.addGen = addGen
             self.tsCtxFromCtx = tsCtxFromCtx
+            self.tsCtxNew = tsCtxNew
+            self.tsCtxGetCtx = tsCtxGetCtx
+            self.tsCtxDispose = tsCtxDispose
             self.tsMod = tsMod
             self.addMod = addMod
             self.lookup = lookup
@@ -115,7 +136,31 @@ public final class LLVMOrcSession: @unchecked Sendable {
         guard let handle = InProcessLLVM.loadedHandle(), let api = OrcAPI(handle: handle) else {
             throw LinkError("in-process LLVM ORC LLJIT unavailable on this host")
         }
-        guard let ctx = api.ctxCreate() else { throw LinkError("LLVMContextCreate failed") }
+        // LLVM 21+ wraps an explicit LLVMContext via LLVMOrcCreateNewThreadSafeContextFromLLVMContext;
+        // LLVM 18–20 allocates a ThreadSafeContext first and borrows its LLVMContext via GetContext.
+        let ownedRawCtx: OpaquePointer?
+        let prebuiltTSCtx: OpaquePointer?
+        let ctx: OpaquePointer
+        if api.tsCtxFromCtx != nil {
+            guard let rawCtx = api.ctxCreate() else { throw LinkError("LLVMContextCreate failed") }
+            ownedRawCtx = rawCtx
+            prebuiltTSCtx = nil
+            ctx = rawCtx
+        } else {
+            guard let ts = api.tsCtxNew?(), let borrowed = api.tsCtxGetCtx?(ts) else {
+                throw LinkError("LLVMOrcCreateNewThreadSafeContext failed")
+            }
+            ownedRawCtx = nil
+            prebuiltTSCtx = ts
+            ctx = borrowed
+        }
+        func disposeUnusedContext() {
+            if let raw = ownedRawCtx {
+                api.ctxDispose(raw)
+            } else if let ts = prebuiltTSCtx {
+                api.tsCtxDispose?(ts)
+            }
+        }
 
         var modPtr: OpaquePointer?
         var parseErr: UnsafeMutablePointer<CChar>?
@@ -128,22 +173,28 @@ public final class LLVMOrcSession: @unchecked Sendable {
         guard parseStatus == 0, let mod = modPtr else {
             let msg = parseErr.map { String(cString: $0) } ?? "unknown IR parse error"
             if let parseErr { api.disposeMsg(parseErr) }
-            api.ctxDispose(ctx)
+            disposeUnusedContext()
             throw LinkError("LLVM ORC IR parse failed: \(msg)")
         }
 
         var jitPtr: OpaquePointer?
         if let err = api.createLLJIT(&jitPtr, nil) {
-            api.ctxDispose(ctx)
+            disposeUnusedContext()
             throw LinkError("LLVMOrcCreateLLJIT failed: \(api.consumeError(err))")
         }
         guard let jit = jitPtr else {
-            api.ctxDispose(ctx)
+            disposeUnusedContext()
             throw LinkError("LLVMOrcCreateLLJIT returned null")
         }
 
+        // Align the parsed module's DataLayout with the host LLJIT's exact LLVM-version layout string
+        // (LLVM 18/20/23 differ in `-Fn32` / `-p270` suffixes across minor releases).
+        if let getDL = api.getDataLayoutStr, let setDL = api.setDataLayout, let jitDL = getDL(jit) {
+            setDL(mod, jitDL)
+        }
+
         let jd = api.mainJD(jit)
-        let tsCtx = api.tsCtxFromCtx(ctx)
+        let tsCtx = prebuiltTSCtx ?? api.tsCtxFromCtx?(ctx)
         let tsMod = api.tsMod(mod, tsCtx)
         if let err = api.addMod(jit, jd, tsMod) {
             _ = api.disposeLLJIT(jit)

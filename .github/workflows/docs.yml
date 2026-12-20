@@ -38,6 +38,11 @@ jobs:
           echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
           swift --version
 
+      - name: Install LLVM 23 (libLLVM for the in-process JIT)
+        run: |
+          brew install llvm@23
+          ls /opt/homebrew/opt/llvm@23/lib/libLLVM.dylib
+
       - name: Build al compiler
         run: swift build -c release --product al
 

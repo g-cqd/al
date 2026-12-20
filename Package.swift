@@ -387,6 +387,7 @@ let package = Package(
                 "AlLSP",
                 .product(name: "AemiLSP", package: "AemiLSP")
             ],
+            exclude: ["ABISnapshots"],
             swiftSettings: strictSettings
         )
     ]

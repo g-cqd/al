@@ -109,7 +109,7 @@ struct StdlibUITests {
             let url = Self.repoRoot.appendingPathComponent(rel)
             let src = try String(contentsOf: url, encoding: .utf8)
             let resolved = ModuleLoader.resolve(try Parser.parse(src), filePath: url.path)
-            let checked = Checker.check(resolved)
+            let checked = Checker.check(resolved, target: LLVMEmitter.TargetPlatform.darwinArm64.toTargetFacts())
             #expect(checked.isValid, "\(rel) diagnostics: \(checked.diagnostics)")
             let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
             #expect(ir.contains("@objc_autoreleasePoolPush"))

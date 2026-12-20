@@ -55,7 +55,8 @@ struct AllocationFailureTests {
     }
 
     private static func isTrap(_ message: String) -> Bool {
-        message.contains("SIGTRAP (signal 5)")
+        // ARM64 lowers @llvm.trap() to `brk #1` (SIGTRAP); x86-64 lowers @llvm.trap() to `ud2` (SIGILL).
+        message.contains("SIGTRAP (signal 5)") || message.contains("SIGILL (signal 4)")
     }
 
     @Test("Normal and zero-length heap allocations still work")

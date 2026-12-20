@@ -1,16 +1,19 @@
 /// Monotonic nanosecond clock, POSIX epoch seconds, and RFC 9110 IMF-fixdate formatter (`proven`).
 proven mod al.std.time.clock
 
-/// Direct Darwin/POSIX OS time syscalls (zero C wrapper).
-native fun clock_gettime_nsec_np(_ clockIdentifier: i32) -> u64
+/// Direct POSIX OS time syscalls (zero C wrapper; works on macOS, iOS, and Linux).
+native fun clock_gettime(_ clockIdentifier: i32, timespec: inout Span<u64>) -> i32
 native fun time(_ timeLocation: i64) -> i64
 
 /// Monotonic nanosecond clock and zero-allocation RFC 9110 HTTP-date formatter.
 pub struct Clock: Sendable {
-    /// Darwin `CLOCK_UPTIME_RAW` (8) monotonic nanosecond timer (immune to wall-clock jumps).
+    /// Monotonic nanosecond timer (`CLOCK_UPTIME_RAW` = 8 on Darwin, `CLOCK_MONOTONIC` = 1 on Linux).
     pub static fun nowNanoseconds() -> u64
     spec { effects no_alloc, no_recursion } {
-        clock_gettime_nsec_np(8)
+        var ts = Span<u64>(capacity: 2)
+        let clockId: i32 = Target.os == .linux ? 1 : 8
+        if clock_gettime(clockId, inout ts) != 0 { return 0 }
+        (ts[0] *% 1_000_000_000) +% ts[1]
     }
 
     /// Current Unix epoch time in whole seconds (`>= 0` on valid systems).

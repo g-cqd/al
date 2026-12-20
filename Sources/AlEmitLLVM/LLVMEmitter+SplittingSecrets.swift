@@ -14,7 +14,7 @@ internal import AlCheck
 ///   matching the exact little-endian ABI representation while staying completely invisible to DMP!
 extension LLVMEmitter {
     static func shouldSplitSecretWord(_ elemTy: AlType, ir: IRBuilder) -> Bool {
-        guard ir.splitSecretsForDMP, ir.isConstantTime, ir.platform != .linuxX86_64 else { return false }
+        guard ir.splitSecretsForDMP, ir.isConstantTime, !ir.platform.isLinux else { return false }
         guard elemTy.isSecret else { return false }
         switch elemTy.unwrappedSecret {
             case .u64, .i64, .usize:

@@ -6,11 +6,13 @@ native fun sysconf(_ name: i32) -> i64
 
 /// OS hardware thread topology helpers written directly in `al` via `native` syscalls.
 pub struct Thread: Sendable {
-    /// Darwin `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58`).
+    /// POSIX `sysconf(3)` selector constant `_SC_NPROCESSORS_ONLN` (`58` on Darwin, `84` on Linux).
     ///
     /// @returns POSIX sysconf constant for online processor count.
     pub static fun sysconfProcessorsOnline() -> i32
-    spec { ensures result == 58 } { 58 }
+    spec { ensures result == 58 || result == 84 } {
+        Target.os == .linux ? 84 : 58
+    }
 
     /// Queries the live online CPU core count directly from the macOS kernel via `sysconf(3)`.
     ///

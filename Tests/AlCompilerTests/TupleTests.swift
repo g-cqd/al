@@ -147,7 +147,7 @@ struct TupleTests {
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
         #expect(ir.contains("define i64 @useBoth()"))
     }
 

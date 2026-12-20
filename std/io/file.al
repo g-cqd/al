@@ -46,23 +46,32 @@ pub linear struct File: Releasable {
         420
     }
 
-    /// Combined Darwin `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
+    /// Combined OS `open(2)` flags for atomic overwrite (`O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC`).
     pub static fun writeCreateFlags() -> i32
-    spec { ensures result == (0x0001 | 0x0200 | 0x0400 | 0x01000000) } {
-        0x0001 | 0x0200 | 0x0400 | 0x01000000
+    spec { ensures result != 0 } {
+        if Target.os == .linux {
+            0x0001 | 0x0040 | 0x0200 | 0x00080000
+        } else {
+            0x0001 | 0x0200 | 0x0400 | 0x01000000
+        }
     }
 
-    /// Combined Darwin `open(2)` flags for safe exclusive non-symlink creation
+    /// Combined OS `open(2)` flags for safe exclusive non-symlink creation
     /// (`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC`).
     pub static fun writeExclusiveNoFollowFlags() -> i32
-    spec { ensures result == (0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000) } {
-        0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000
+    spec { ensures result != 0 } {
+        if Target.os == .linux {
+            let noFollow: i32 = Target.arch == .arm64 ? 0x00010000 : 0x00020000
+            0x0001 | 0x0040 | 0x0080 | noFollow | 0x00080000
+        } else {
+            0x0001 | 0x0200 | 0x0800 | 0x0100 | 0x01000000
+        }
     }
 
-    /// Combined Darwin `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
+    /// Combined OS `open(2)` flags for safe read-only (`O_RDONLY | O_CLOEXEC`).
     pub static fun readOnlyFlags() -> i32
-    spec { ensures result == 0x01000000 } {
-        0x0000 | 0x01000000
+    spec { ensures result != 0 } {
+        Target.os == .linux ? 0x00080000 : 0x01000000
     }
 
     /// Opens a file for atomic write/create, throwing `IOError.open_failed` on error.

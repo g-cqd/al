@@ -21,6 +21,21 @@ public enum MetalAIRToolchain {
         }
     }
 
+    /// Returns `true` when Apple's offline `metal` & `metal-tt` compiler toolchain is installed on this host
+    /// (`false` on Linux or on headless macOS CI VMs lacking Xcode's downloadable Metal Toolchain component).
+    public static let isAvailable: Bool = {
+        #if os(macOS)
+            do {
+                try XcrunProcess.run(["--sdk", "macosx", "metal", "--version"], timeoutSeconds: 10)
+                return true
+            } catch {
+                return false
+            }
+        #else
+            return false
+        #endif
+    }()
+
     /// Compiles `al` `target(metal)` functions -> AIR `.ll` -> `.air` -> `.metallib` bytes.
     public static func compileMetallib(
         _ checked: CheckedModule,

@@ -57,7 +57,7 @@ struct AuditRemediationH3Tests {
             """
         let checked = Checker.check(try Parser.parse(src))
         #expect(checked.isValid, "unexpected errors: \(checked.diagnostics)")
-        let ir = LLVMEmitter.emit(checked)
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
         #expect(ir.contains("define void @incScalar(ptr noalias nonnull nocapture %x, i32 noundef %delta)"))
         #expect(ir.contains("define void @bumpStruct(ptr noalias nonnull nocapture %c)"))
         #expect(try LLVMOrcSession.runMain(checked: checked) == 0)

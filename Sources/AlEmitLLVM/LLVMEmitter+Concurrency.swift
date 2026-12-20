@@ -328,7 +328,7 @@ extension LLVMEmitter {
     }
 
     static func emitMutexLockIR(lockPtr: String, into ir: inout IRBuilder) {
-        if ir.platform == .linuxX86_64 {
+        if ir.platform.isLinux {
             // 4-byte atomic spinlock matching `%struct.Mutex__T = { i32, T }` (zero 36-byte pthread_mutex_t OOB!).
             let spinLbl = ir.freshLabel("mtx_spin")
             let heldLbl = ir.freshLabel("mtx_held")
@@ -346,7 +346,7 @@ extension LLVMEmitter {
     }
 
     static func emitMutexUnlockIR(lockPtr: String, into ir: inout IRBuilder) {
-        if ir.platform == .linuxX86_64 {
+        if ir.platform.isLinux {
             ir.emit("store atomic i32 0, ptr \(lockPtr) release, align 4")
         } else {
             ir.emit("call void @os_unfair_lock_unlock(ptr \(lockPtr))")

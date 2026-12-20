@@ -74,7 +74,10 @@ struct AlNextGenAccelTests {
     #if os(macOS)
         @Test("LIVE GPU: Group-wise Asymmetric W4A16 (G=32 + zero-points) 64x64 zero-MSL direct AIR GEMM")
         func testLiveGroupwiseW4A16GEMM() throws {
-            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return }
+            guard MetalAIRToolchain.isAvailable,
+                let device = MTLCreateSystemDefaultDevice(),
+                let queue = device.makeCommandQueue()
+            else { return }
             let m = 64
             let n = 64
             let k = 64
@@ -156,7 +159,10 @@ struct AlNextGenAccelTests {
 
         @Test("LIVE GPU: Direct AlIR -> <4 x float> 128-bit vectorized Apple AIR (fused SAXPY + SiLU)")
         func testLiveDirectAlIRVector4GPU() throws {
-            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return }
+            guard MetalAIRToolchain.isAvailable,
+                let device = MTLCreateSystemDefaultDevice(),
+                let queue = device.makeCommandQueue()
+            else { return }
             let shape = AlIRType.tensor(element: .f32, shape: [.constant(256)], layout: MemLayout())
             let fn = AlIRFunction(
                 name: "alir_saxpy_silu",
@@ -227,7 +233,10 @@ struct AlNextGenAccelTests {
 
         @Test("LIVE GPU: Zero-MSL Direct Apple AIR Fused Online-Softmax FlashAttention (causal & full)")
         func testLiveDirectAIRFlashAttention() throws {
-            guard let device = MTLCreateSystemDefaultDevice(), let queue = device.makeCommandQueue() else { return }
+            guard MetalAIRToolchain.isAvailable,
+                let device = MTLCreateSystemDefaultDevice(),
+                let queue = device.makeCommandQueue()
+            else { return }
             let seqLen = 64
             let headDim = 32
             let scale = Float(1.0 / sqrt(Double(headDim)))
@@ -302,6 +311,7 @@ struct AlNextGenAccelTests {
 
         @Test("LIVE GPU + ANE: Direct firmware-to-firmware IOSurfaceSharedEvent / _ANESharedEvents handoff")
         func testLiveFirmwareFencedGPUtoANE() throws {
+            guard ANELiveRunner.isHardwareAvailable, MTLCreateSystemDefaultDevice() != nil else { return }
             let channels = 64
             let spatial = 32
             let input = (0 ..< (channels * spatial)).map { Float(($0 % 29) - 14) * 0.1 }

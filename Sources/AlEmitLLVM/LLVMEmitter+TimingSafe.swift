@@ -41,7 +41,7 @@ extension LLVMEmitter {
                 ir.emit("\(needLock) = icmp eq i32 \(depth), 0")
                 ir.emitTerminator("br i1 \(needLock), label %\(acqLbl), label %\(heldLbl)")
                 ir.label(acqLbl)
-                if ir.platform == .linuxX86_64 {
+                if ir.platform.isLinux {
                     let rc = ir.fresh("alk")
                     ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
                 } else {
@@ -58,6 +58,9 @@ extension LLVMEmitter {
             if ir.platform == .linuxX86_64 {
                 ir.activeDitToken = "linux_lfence"
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else if ir.platform == .linuxArm64 {
+                ir.activeDitToken = "linux_csdb"
+                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
             } else if ir.platform == .iosArm64Simulator {
                 // Apple Simulator libSystem omits `timingsafe_enable_if_supported`; toggle ARMv8.4 PSTATE.DIT directly.
                 let tok = ir.fresh("dit_tok")
@@ -77,6 +80,8 @@ extension LLVMEmitter {
         if let ditTok = ir.activeDitToken {
             if ir.platform == .linuxX86_64 {
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+            } else if ir.platform == .linuxArm64 {
+                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
             } else if ir.platform == .iosArm64Simulator {
                 ir.emit("call void asm sideeffect \"csdb\\0Amsr dit, $0\", \"r,~{memory}\"(i64 \(ditTok))")
             } else {
@@ -97,7 +102,7 @@ extension LLVMEmitter {
             ir.emitTerminator("br i1 \(shouldRel), label %\(relLbl), label %\(doneLbl)")
             ir.label(relLbl)
             ir.emit("store atomic i64 0, ptr \(instLock.ownerPtr) release, align 8")
-            if ir.platform == .linuxX86_64 {
+            if ir.platform.isLinux {
                 ir.emit("store atomic i32 0, ptr \(instLock.lockPtr) release, align 4")
             } else {
                 ir.emit("call void @os_unfair_lock_unlock(ptr \(instLock.lockPtr))")
@@ -117,7 +122,7 @@ extension LLVMEmitter {
             ir.emit("\(shouldRel) = icmp eq i32 \(nextDepth), 0")
             ir.emitTerminator("br i1 \(shouldRel), label %\(relLbl), label %\(doneLbl)")
             ir.label(relLbl)
-            if ir.platform == .linuxX86_64 {
+            if ir.platform.isLinux {
                 let rc = ir.fresh("aulk")
                 ir.emit("\(rc) = call i32 @pthread_mutex_unlock(ptr \(lockPtr))")
             } else {
@@ -140,7 +145,7 @@ extension LLVMEmitter {
         into ir: inout IRBuilder
     ) {
         ir.runtime.needsPthreadSelf = true
-        if ir.platform != .linuxX86_64 { ir.runtime.needsUnfairLock = true }
+        if !ir.platform.isLinux { ir.runtime.needsUnfairLock = true }
         let lockPtr = ir.fresh("alock_p")
         let ownerPtr = ir.fresh("aown_p")
         let depthPtr = ir.fresh("adep_p")
@@ -162,7 +167,7 @@ extension LLVMEmitter {
         ir.emitTerminator("br i1 \(isSame), label %\(heldLbl), label %\(acqLbl)")
 
         ir.label(acqLbl)
-        if ir.platform == .linuxX86_64 {
+        if ir.platform.isLinux {
             let spinLbl = ir.freshLabel("actor_spin")
             ir.emitTerminator("br label %\(spinLbl)")
             ir.label(spinLbl)
@@ -195,7 +200,7 @@ extension LLVMEmitter {
             ir.emit("\(savedDepth) = load i32, ptr \(instLock.depthPtr)")
             ir.emit("store i32 0, ptr \(instLock.depthPtr)")
             ir.emit("store atomic i64 0, ptr \(instLock.ownerPtr) release, align 8")
-            if ir.platform == .linuxX86_64 {
+            if ir.platform.isLinux {
                 ir.emit("store atomic i32 0, ptr \(instLock.lockPtr) release, align 4")
             } else {
                 ir.emit("call void @os_unfair_lock_unlock(ptr \(instLock.lockPtr))")
@@ -208,7 +213,7 @@ extension LLVMEmitter {
             let savedDepth = ir.fresh("await_depth")
             ir.emit("\(savedDepth) = load i32, ptr @__al_actor_depth_\(actorName)")
             ir.emit("store i32 0, ptr @__al_actor_depth_\(actorName)")
-            if ir.platform == .linuxX86_64 {
+            if ir.platform.isLinux {
                 let rc = ir.fresh("aulk_aw")
                 ir.emit("\(rc) = call i32 @pthread_mutex_unlock(ptr \(lockPtr))")
             } else {
@@ -232,7 +237,7 @@ extension LLVMEmitter {
             let tidVal = ir.fresh("atid_aw")
             ir.emit("\(tidPtr) = call ptr @pthread_self()")
             ir.emit("\(tidVal) = ptrtoint ptr \(tidPtr) to i64")
-            if ir.platform == .linuxX86_64 {
+            if ir.platform.isLinux {
                 let spinLbl = ir.freshLabel("actor_reacq_spin")
                 let doneLbl = ir.freshLabel("actor_reacq_done")
                 ir.emitTerminator("br label %\(spinLbl)")
@@ -252,7 +257,7 @@ extension LLVMEmitter {
         }
         if let actorName = descriptor.globalActorName {
             let lockPtr = descriptor.globalLockPtr ?? "@__al_actor_lock_\(actorName)"
-            if ir.platform == .linuxX86_64 {
+            if ir.platform.isLinux {
                 let rc = ir.fresh("alk_aw")
                 ir.emit("\(rc) = call i32 @pthread_mutex_lock(ptr \(lockPtr))")
             } else {
@@ -394,6 +399,10 @@ extension LLVMEmitter {
                     ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
                     return "0"
                 }
+                if ir.platform == .linuxArm64 {
+                    ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
+                    return "0"
+                }
                 ir.runtime.needsTimingSafe = true
                 let tok = ir.fresh("dit_tok")
                 ir.emit("\(tok) = call i64 @timingsafe_enable_if_supported()")
@@ -401,6 +410,10 @@ extension LLVMEmitter {
             case "end_timing_safe":
                 if ir.platform == .linuxX86_64 {
                     ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
+                    return "0"
+                }
+                if ir.platform == .linuxArm64 {
+                    ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
                     return "0"
                 }
                 ir.runtime.needsTimingSafe = true
@@ -412,7 +425,7 @@ extension LLVMEmitter {
                 }
                 return "0"
             case "is_dit_enabled":
-                if ir.platform == .linuxX86_64 {
+                if ir.platform.isLinux {
                     return "true"
                 }
                 let reg = ir.fresh("dit_reg")

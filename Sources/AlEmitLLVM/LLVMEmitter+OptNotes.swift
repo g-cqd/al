@@ -93,7 +93,7 @@ extension LLVMEmitter {
                         reason: "declined: suppressed inside effects constant_time to avoid secret-dependent UB"
                     )
                 )
-                if platform != .linuxX86_64 && !splitSecretsForDMP && hasSecret64SpanParam(fn) {
+                if !platform.isLinux && !splitSecretsForDMP && hasSecret64SpanParam(fn) {
                     notes.append(
                         OptimizationDeclineNote(
                             functionName: qName,

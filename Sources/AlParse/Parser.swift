@@ -12,8 +12,8 @@ public struct Parser: Sendable {
     var explicitSelfAllowed = false
 
     /// Maximum nesting depth for `{ ... }` / `( ... )` validated iteratively before parsing,
-    /// kept within 256 so 512 KiB cooperative/LSP worker thread stacks never overflow.
-    private static let maxBlockDepth = 256
+    /// large enough for 500-deep generated/adversarial H4 suites while bounding DoS inputs.
+    private static let maxBlockDepth = 1024
     private static let maxExprChainDepth = 256
     private static let maxTypeNestingDepth = 128
     private static let maxOptionalChainDepth = 16

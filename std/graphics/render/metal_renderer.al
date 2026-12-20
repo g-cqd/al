@@ -9,8 +9,7 @@ use al.std.graphics.render.glyph
 use al.std.graphics.render.render
 use al.std.platform.objc.objc_object
 use al.std.platform.objc.objc_runtime
-
-native fun clock_gettime_nsec_np(_ clockID: i32) -> u64
+use al.std.time.clock
 
 /// Internal Metal `MTLBinaryArchive` disk PSO cache helper (Impeller/GPUI-style warm start).
 struct MetalArchiveCache {
@@ -281,5 +280,5 @@ pub struct MetalUIRenderer: Sendable {
     }
 
     /// Monotonic high-resolution uptime clock in seconds (`CLOCK_UPTIME_RAW`, nanosecond precision).
-    pub static fun uptimeSeconds() -> f64 { (clock_gettime_nsec_np(8) as f64) * 0.000_000_001 }
+    pub static fun uptimeSeconds() -> f64 { (Clock.nowNanoseconds() as f64) * 0.000_000_001 }
 }

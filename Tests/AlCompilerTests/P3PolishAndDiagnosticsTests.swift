@@ -67,10 +67,10 @@ struct P3PolishAndDiagnosticsTests {
         )
     }
 
-    @Test("AlParse rejects 300-deep nested braces cleanly without overflowing worker stacks")
+    @Test("AlParse rejects 1200-deep nested braces cleanly without overflowing worker stacks")
     func rejectsDeepBracesCleanly() {
-        let open = String(repeating: "{ ", count: 300)
-        let close = String(repeating: " }", count: 300)
+        let open = String(repeating: "{ ", count: 1200)
+        let close = String(repeating: " }", count: 1200)
         let src = "safe mod probe.t269_deep\npub fun f() -> u64 \(open)1\(close)\n"
         #expect(throws: ParseError.self) {
             _ = try Parser.parse(src)

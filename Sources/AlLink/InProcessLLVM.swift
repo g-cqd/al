@@ -201,6 +201,13 @@ public enum InProcessLLVM {
                 "/usr/lib/llvm-23/lib/libLLVM.so",
                 "/usr/lib/llvm-21/lib/libLLVM.so",
                 "/usr/lib/llvm-20/lib/libLLVM.so",
+                "/usr/lib/llvm-19/lib/libLLVM.so",
+                "/usr/lib/llvm-18/lib/libLLVM.so",
+                "/usr/lib/x86_64-linux-gnu/libLLVM-18.so.1",
+                "/usr/lib/aarch64-linux-gnu/libLLVM-18.so.1",
+                "/usr/lib/x86_64-linux-gnu/libLLVM-18.so",
+                "/usr/lib/aarch64-linux-gnu/libLLVM-18.so",
+                "libLLVM-18.so.1",
                 "libLLVM.so"
             ])
         #endif
