@@ -32,10 +32,26 @@ pub struct RegionSlab {
     pub let slotBytes: u32
     pub let slotCount: u32
     pub let isSecretRegion: bool
-    pub var allocBitmap: u64
-    pub var quarantineBitmap: u64
-    pub var liveCount: u32
+    private var allocBitmap: u64
+    private var quarantineBitmap: u64
+    private var liveCount: u32
     pub var generation: u32
+
+    invariant {
+        self.slotBytes >= 8 && self.slotBytes <= 65_536 && (self.slotBytes & 7) == 0
+            && self.slotCount >= 1 && self.slotCount <= 64
+            && self.liveCount <= self.slotCount
+            && (self.allocBitmap & self.quarantineBitmap) == 0
+    }
+
+    /// Current number of live allocated slots in this slab.
+    pub fun liveSlotCount() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == self.liveCount
+    } {
+        self.liveCount
+    }
 
     /// Creates a hardened slab owned by `ownerRegionId` with `slotCount` slots of `slotBytes` bytes.
     pub static fun create(
@@ -199,6 +215,6 @@ suite "RegionSlab StarMalloc+DisLog Hardening" {
         slab.flushQuarantine()
         let availableAfterFlush: bool = slab.isSlotAvailable(3)
         totalBytes == 33_792 && off3 == 16_576 && slotBuf[0] == 0 && slotBuf[7] == 0
-            && quarantinedAfterFree && availableAfterFlush && slab.liveCount == 0 && slab.generation == 2
+            && quarantinedAfterFree && availableAfterFlush && slab.liveSlotCount() == 0 && slab.generation == 2
     }
 }

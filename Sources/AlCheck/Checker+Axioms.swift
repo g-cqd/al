@@ -198,14 +198,19 @@ extension Checker {
         let purity = AxiomPurityContext(qualName: qualName, pureCallees: input.pureCallees)
 
         let substPre = input.axiom.precondition.map {
-            resolveAxiomContextualMembers(substituteSelfInExpr($0, selfName: input.typeName), ctx: ctx)
+            let rewritten = resolveAxiomContextualMembers(substituteSelfInExpr($0, selfName: input.typeName), ctx: ctx)
+            return lowerAxiomOperators(rewritten, ctx: ctx)
         }
         if let pre = substPre {
             checkAxiomExpr(pre, what: "'where' guard", qualName: qualName, purity: purity, ctx: &ctx)
         }
         var substPreds: [Expr] = []
         for pred in input.axiom.predicates {
-            let sp = resolveAxiomContextualMembers(substituteSelfInExpr(pred, selfName: input.typeName), ctx: ctx)
+            let rewritten = resolveAxiomContextualMembers(
+                substituteSelfInExpr(pred, selfName: input.typeName),
+                ctx: ctx
+            )
+            let sp = lowerAxiomOperators(rewritten, ctx: ctx)
             checkAxiomExpr(sp, what: "predicate", qualName: qualName, purity: purity, ctx: &ctx)
             substPreds.append(sp)
         }
@@ -247,5 +252,21 @@ extension Checker {
             resolvedParams.append((param.name, resolved))
         }
         return resolvedParams
+    }
+
+    /// Lowers overloaded binary operators (`==`, `!=`, `<`, `<=`, `>`, `>=`, `+`, `-`, `*`, ...) inside
+    /// protocol axiom clauses into their conforming type's `op_*` methods so axioms written with natural
+    /// operator syntax (`a == a`, `!(a < a)`) verify via SMT just like explicit method calls!
+    private static func lowerAxiomOperators(_ expr: Expr, ctx: FunctionContext) -> Expr {
+        var sugarCtx = SugarRewriteContext(
+            fnSigs: ctx.fnSigs,
+            structLayouts: ctx.structLayouts,
+            enumLayouts: ctx.enumLayouts,
+            linearTypes: ctx.linearTypes,
+            enumNames: Set(ctx.enumLayouts.keys),
+            staticMethods: [],
+            variadicParams: [:]
+        )
+        return rewriteExprSugar(expr, env: ctx.env, ctx: &sugarCtx)
     }
 }

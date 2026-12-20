@@ -69,7 +69,10 @@ pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
 
     /// Value equality (`a == b`, derived `a != b`).
     pub operator fun ==(self, _ other: AsyncGate) -> bool
-    spec { ensures result == (self.isOpen == other.isOpen) } { self.isOpen == other.isOpen }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.isOpen == other.isOpen)
+    } { self.isOpen == other.isOpen }
 
     /// Opens the gate monotonically (`false -> true`, idempotent once open).
     pub static fun open(_ currentlyOpen: bool) -> bool
@@ -95,7 +98,10 @@ pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
 
     /// Value equality (`a == b`, derived `a != b`).
     pub operator fun ==(self, _ other: AsyncLatch) -> bool
-    spec { ensures result == (self.remaining == other.remaining) } { self.remaining == other.remaining }
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.remaining == other.remaining)
+    } { self.remaining == other.remaining }
 
     /// Decrements remaining count without underflow.
     pub static fun countDown(_ remaining: u32) -> u32

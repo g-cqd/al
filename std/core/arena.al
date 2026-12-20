@@ -1,5 +1,5 @@
 /// Branded cache-line-aligned region bump allocator (`BumpArena`) and zero-copy `Rooted<T>` handles with `O(1)` `defer` teardown.
-mod al.std.core.arena
+proven mod al.std.core.arena
 
 use al.std.core.ops
 use al.std.core.literals
@@ -12,6 +12,10 @@ use al.std.core.literals
 pub struct BumpArena: ExpressibleByIntegerLiteral {
     let capacityWords: usize
     var cursor: usize
+
+    invariant {
+        self.cursor <= self.capacityWords
+    }
 
     /// Initializes a [[BumpArena]] directly from a capacity (`var a = BumpArena(capacity: 256)`).
     pub init(capacity: usize)
@@ -87,12 +91,19 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     }
 
     /// O(1) bulk arena reset without releasing backing pages.
-    pub mutating fun reset() {
+    pub mutating fun reset()
+    spec {
+        effects no_alloc, no_recursion
+        ensures self.cursor == 0
+    } {
         self.cursor = 0
     }
 
     /// Exercises LIFO `defer` execution on both normal exit and early `return` with `Span<u64>(mmap:)`.
-    pub static fun runScopedBump(earlyExit: bool, trace: inout Span<u64>) -> u64 {
+    pub static fun runScopedBump(earlyExit: bool, trace: inout Span<u64>) -> u64
+    spec {
+        requires trace.count >= 1
+    } {
         var backing = Span<u64>(mapped: 256)
         defer {
             trace[0] = trace[0] *% 10 +% 2

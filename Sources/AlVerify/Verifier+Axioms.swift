@@ -40,7 +40,8 @@ extension Verifier {
                     ax,
                     layouts: checked.structLayouts,
                     enumLayouts: checked.enumLayouts,
-                    fnTable: fnTable
+                    fnTable: fnTable,
+                    verifiedFunctions: verifiedFunctions
                 )
             else {
                 receipts.append(deferredReceipt(qualName, "axiom-property-tested"))
@@ -62,7 +63,8 @@ extension Verifier {
         _ ax: CheckedProtocolAxiom,
         layouts: [String: StructLayout],
         enumLayouts: [String: EnumLayout],
-        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
+        fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)],
+        verifiedFunctions: Set<String>
     ) -> Bool {
         func isQFBVType(_ ty: AlType, depth: Int) -> Bool {
             guard depth <= 4 else { return false }
@@ -92,10 +94,15 @@ extension Verifier {
                     if case .member(.ident(let base), let method) = callee,
                         let param = ax.params.first(where: { $0.name == base }),
                         let tn = axiomNominalTypeName(param.type),
-                        let entry = fnTable["\(tn).\(method)"],
-                        !isQFBVType(entry.sig.returnType, depth: 0)
+                        let entry = fnTable["\(tn).\(method)"]
                     {
-                        return true
+                        if !isQFBVType(entry.sig.returnType, depth: 0) { return true }
+                        // A callee whose own body contains loops or raw memory (so it cannot be inlined
+                        // into a loop-free QF_BV formula and has no functional `ensures`) must defer to
+                        // the property-test axiom oracle (still rejected under `proven`!).
+                        if bodyContainsLoop(entry.decl.body) && (entry.decl.spec?.ensures.isEmpty ?? true) {
+                            return true
+                        }
                     }
                     if case .ident(let fnName) = callee, let entry = fnTable[fnName],
                         !isQFBVType(entry.sig.returnType, depth: 0)
@@ -108,6 +115,16 @@ extension Verifier {
         }
         if let pre = ax.precondition, exprHasNonBV(pre) { return false }
         return !ax.predicates.contains(where: exprHasNonBV)
+    }
+
+    private static func bodyContainsLoop(_ block: BlockExpr) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .forRange, .forCond, .forIn: return true
+                default: break
+            }
+        }
+        return false
     }
 
     private static func bindAxiomParam(

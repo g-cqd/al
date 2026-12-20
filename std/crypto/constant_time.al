@@ -1,5 +1,5 @@
 /// Hardware timing-safety primitives (`ConstantTime`): ARMv8.4 `PSTATE.DIT`, non-eliminable volatile `wipe`, optimization barriers, and constant-time equality.
-mod al.std.crypto.constant_time
+proven mod al.std.crypto.constant_time
 
 /// Common protocol for fixed-block cryptographic hash & MAC algorithms (`SHA256`, `Blake2b`, `Keccak`, `HMACSHA256`).
 pub protocol CryptographicDigest {

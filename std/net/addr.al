@@ -20,12 +20,14 @@ pub struct IPv4Address: Comparable, Hashable, ExpressibleByIntegerLiteral, Senda
     }
 
     /// Value equality on `IPv4Address` (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: IPv4Address) -> bool {
+    pub operator fun ==(self, _ other: IPv4Address) -> bool
+    spec { effects no_alloc, no_recursion } {
         self.raw == other.raw
     }
 
     /// Numeric ordering on `IPv4Address` (`a < b`, derived `<=`, `>`, `>=`).
-    pub operator fun <(self, _ other: IPv4Address) -> bool {
+    pub operator fun <(self, _ other: IPv4Address) -> bool
+    spec { effects no_alloc, no_recursion } {
         self.raw < other.raw
     }
 
@@ -94,7 +96,8 @@ pub struct SocketAddressV4: Equatable, Hashable, Sendable {
     pub let port: u16
 
     /// Value equality on `SocketAddressV4` (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: SocketAddressV4) -> bool {
+    pub operator fun ==(self, _ other: SocketAddressV4) -> bool
+    spec { effects no_alloc, no_recursion } {
         self.ip == other.ip && self.port == other.port
     }
 

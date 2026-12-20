@@ -192,14 +192,20 @@ pub struct Hasher: Sendable {
     }
 }
 
-/// Value equality protocol (`==`, with automatic derived `!=`).
+/// Value equality protocol (`==`, with automatic derived `!=`) and machine-checked equivalence axioms.
 pub protocol Equatable {
     operator fun ==(self, _ other: Self) -> bool
+    axiom reflexive(a: Self) { a == a }
+    axiom symmetric(a: Self, b: Self) { (a == b) == (b == a) }
+    axiom transitive(a: Self, b: Self, c: Self) where a == b && b == c { a == c }
 }
 
-/// Strict total ordering protocol (`<`, with automatic derived `<=`, `>`, `>=`).
+/// Strict total ordering protocol (`<`, with automatic derived `<=`, `>`, `>=`) and verified strict-order axioms.
 pub protocol Comparable: Equatable {
     operator fun <(self, _ other: Self) -> bool
+    axiom irreflexive(a: Self) { !(a < a) }
+    axiom asymmetric(a: Self, b: Self) where a < b { !(b < a) }
+    axiom transitiveOrder(a: Self, b: Self, c: Self) where a < b && b < c { a < c }
 }
 
 /// Keyed value hashing protocol (`hash(into hasher: inout Hasher)`).

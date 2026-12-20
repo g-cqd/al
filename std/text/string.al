@@ -129,7 +129,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     }
 
     /// `Equatable` byte-for-byte equality (`a == b` and derived `a != b`).
-    pub operator fun ==(self, _ other: String) -> bool {
+    pub operator fun ==(self, _ other: String) -> bool
+    spec { effects no_alloc, no_recursion } {
         let n: usize = self.count()
         if n != other.count() { return false }
         if self.isInline() && other.isInline() {

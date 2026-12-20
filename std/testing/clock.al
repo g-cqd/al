@@ -37,10 +37,12 @@ pub struct Nanoseconds: Instant, Comparable, Hashable, ExpressibleByIntegerLiter
     } { Nanoseconds(rawNanoseconds: raw as u64) }
 
     /// Exact equality (`a == b`, derived `a != b`).
-    pub operator fun ==(self, _ other: Nanoseconds) -> bool { self.rawNanoseconds == other.rawNanoseconds }
+    pub operator fun ==(self, _ other: Nanoseconds) -> bool
+    spec { effects no_alloc, no_recursion } { self.rawNanoseconds == other.rawNanoseconds }
 
     /// Strict ordering (`a < b`, derived `<=`, `>`, `>=`).
-    pub operator fun <(self, _ other: Nanoseconds) -> bool { self.rawNanoseconds < other.rawNanoseconds }
+    pub operator fun <(self, _ other: Nanoseconds) -> bool
+    spec { effects no_alloc, no_recursion } { self.rawNanoseconds < other.rawNanoseconds }
 
     /// Feeds `rawNanoseconds` into `hasher` (`Hashable`).
     pub fun hash(into hasher: mut Hasher) { hasher.combine(self.rawNanoseconds) }

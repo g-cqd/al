@@ -307,14 +307,16 @@ pub struct Argon2: Sendable {
             }
             return
         }
-        TaskGroup<u64>.run(workers: workers) { wid in
-            let wDIT: u64 = ConstantTime.beginTimingSafe()
-            var ln: u32 = wid as u32
-            for ln < lanes limit lanes - ln {
-                Argon2.fillSegment(inout mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: ln)
-                ln += workers
+        unsafe {
+            TaskGroup<u64>.run(workers: workers) { wid in
+                let wDIT: u64 = ConstantTime.beginTimingSafe()
+                var ln: u32 = wid as u32
+                for ln < lanes limit lanes - ln {
+                    Argon2.fillSegment(inout mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: ln)
+                    ln += workers
+                }
+                ConstantTime.endTimingSafe(wDIT)
             }
-            ConstantTime.endTimingSafe(wDIT)
         }
     }
 
