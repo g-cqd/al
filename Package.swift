@@ -52,6 +52,7 @@ let package = Package(
         .library(name: "AlLint", targets: ["AlLint"]),
         .library(name: "AlVerify", targets: ["AlVerify"]),
         .library(name: "AlEmitC", targets: ["AlEmitC"]),
+        .library(name: "AlEmitWasm", targets: ["AlEmitWasm"]),
         .library(name: "AlEmitLLVM", targets: ["AlEmitLLVM"]),
         .library(name: "AlIR", targets: ["AlIR"]),
         .library(name: "AlEmitMetal", targets: ["AlEmitMetal"]),
@@ -149,6 +150,14 @@ let package = Package(
             swiftSettings: strictSettings
         ),
         .target(
+            name: "AlEmitWasm",
+            dependencies: [
+                "AlParse",
+                "AlCheck"
+            ],
+            swiftSettings: strictSettings
+        ),
+        .target(
             name: "AlIR",
             dependencies: [
                 "AlParse",
@@ -197,6 +206,7 @@ let package = Package(
                 "AlCheck",
                 "AlVerify",
                 "AlEmitC",
+                "AlEmitWasm",
                 "AlEmitLLVM",
                 "AlProcess",
                 .product(name: "Contracts", package: "Contracts")
@@ -287,6 +297,7 @@ let package = Package(
                 "AlLint",
                 "AlVerify",
                 "AlEmitC",
+                "AlEmitWasm",
                 "AlEmitLLVM",
                 "AlIR",
                 "AlEmitMetal",
@@ -331,6 +342,7 @@ let package = Package(
                 "AlLint",
                 "AlVerify",
                 "AlEmitC",
+                "AlEmitWasm",
                 "AlEmitLLVM",
                 "AlLink",
                 "AlPackage",
@@ -362,6 +374,7 @@ let package = Package(
                 "AlLint",
                 "AlVerify",
                 "AlEmitC",
+                "AlEmitWasm",
                 "AlEmitLLVM",
                 "AlIR",
                 "AlEmitMetal",
