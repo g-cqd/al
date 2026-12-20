@@ -407,6 +407,24 @@
         { "path": "Sources/AlVerify/AArch64TranslationValidator.swift", "commit": "f7b1fb2", "note": "RUP-certified AArch64 translation validation against LLVM IR" },
         { "path": "Tests/AlCompilerTests/EGraphAndAArch64ValidationTests.swift", "commit": "f7b1fb2", "note": "E-graph rewrite & AArch64 translation validation test suite" }
       ]
+    },
+    {
+      "id": "S-27",
+      "title": "Safe High-Concurrency Servers, Completion-Based io_uring, Verified Parsers & OLTP Co-Design (3-Pass Adversarial Study)",
+      "authors": "Jasny, Leis et al. (PVLDB 2026, arXiv:2512.04859); Chowdhury et al. (Oracle 26ai, arXiv:2609.22781; uringscope, arXiv:2606.15137); Yang & Lin (arXiv:2609.37608); Pestka et al. (arXiv:2411.16254); Akhavani et al. (WAFFLED, ACSAC 2025, arXiv:2503.10846); Topcuoglu et al. (arXiv:2510.09952); Brodin et al. (LangSec 2023, arXiv:2301.08700); Iammongkol et al. (arXiv:2609.12488); Sampson et al. (arXiv:2604.09591); Lee, Ziegler, Leis (PVLDB 2026, arXiv:2603.09927)",
+      "year": 2026,
+      "venue": "PVLDB 2026 / ACSAC 2025 / LangSec 2023 / arXiv 2024–2026",
+      "doi": "10.14778/3819518.3819553",
+      "repoPath": "docs/research/03-io-uring-safe-servers-3-pass-research.md",
+      "domain": "networking",
+      "status": "in_progress",
+      "reason": "Reassessed io_uring, async reactor design, verified parsers, and OLTP storage under strict memory & concurrency safety: adopts hybrid completion io_uring (SINGLE_ISSUER + DEFER_TASKRUN + PBUF_RING CQE-only recycling + restrictions + telemetry), rejects SQPOLL/O_SYNC/task-borrowed DMA/unsafe B-tree hacks, and drives WAFFLED/Blind-Spots conformance and pooled zero-idle-RAM server slabs.",
+      "evidence": [
+        { "path": "std/net/io_uring.al", "commit": "7ad6487", "note": "Proven Linux io_uring UAPI SQE/CQE codec, poll-tag generations & modulo-2^32 ring invariants" },
+        { "path": "std/http/auth.al", "commit": "7ad6487", "note": "Proven RFC 7235 Bearer / RFC 4648 Base64URL / constant-time HS256 JWT verifier" },
+        { "path": "std/http/proxy.al", "commit": "7ad6487", "note": "Proven hop-by-hop header filter & Accept-Encoding negotiator" },
+        { "path": "std/text/json_builder.al", "commit": "31e5286", "note": "Proven zero-alloc streaming JSON byte builder & NDJSON framing" }
+      ]
     }
   ]
 }
