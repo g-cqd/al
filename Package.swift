@@ -65,7 +65,9 @@ let package = Package(
         .library(name: "AlPackage", targets: ["AlPackage"]),
         .library(name: "AlDoc", targets: ["AlDoc"]),
         .library(name: "AlLSP", targets: ["AlLSP"]),
-        .executable(name: "al", targets: ["al"])
+        .library(name: "AlAuditKernel", targets: ["AlAuditKernel"]),
+        .executable(name: "al", targets: ["al"]),
+        .executable(name: "al-audit", targets: ["al-audit"])
     ],
     dependencies: packageDependencies,
     targets: [
@@ -302,9 +304,27 @@ let package = Package(
             ],
             swiftSettings: strictSettings
         ),
+        .target(
+            name: "AlAuditKernel",
+            dependencies: [
+                .product(name: "FormalSAT", package: "AemiFormal"),
+                .product(name: "FormalSupport", package: "AemiFormal"),
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiJSON", package: "AemiJSON")
+            ],
+            swiftSettings: strictSettings
+        ),
+        .executableTarget(
+            name: "al-audit",
+            dependencies: [
+                "AlAuditKernel"
+            ],
+            swiftSettings: strictSettings
+        ),
         .testTarget(
             name: "AlCompilerTests",
             dependencies: [
+                "AlAuditKernel",
                 "CAlBootstrap",
                 "AlProcess",
                 "AlLex",
