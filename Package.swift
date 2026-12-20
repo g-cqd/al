@@ -34,7 +34,7 @@ let packageDependencies: [Package.Dependency] =
             .package(url: "https://github.com/g-cqd/Contracts.git", from: "0.2.8")
         ])
     + [
-        .package(url: "https://github.com/g-cqd/Aemi.git", from: "0.1.9"),
+        .package(url: "https://github.com/g-cqd/Aemi.git", from: "0.1.10"),
         .package(url: "https://github.com/g-cqd/AemiJSON.git", from: "0.2.9"),
         .package(url: "https://github.com/g-cqd/AemiHMMML.git", from: "0.1.3"),
         .package(url: "https://github.com/swiftlang/swift-subprocess.git", .upToNextMinor(from: "1.0.2")),
