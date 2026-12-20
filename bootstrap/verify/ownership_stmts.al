@@ -139,10 +139,24 @@ pub struct OwnershipStmts {
         let pair: usize = AstArena.nodeB(ast, s) as usize
         if pair +% 1 >= extra.count { return }
         let n: usize = state[0] as usize
+        let ifAux: u32 = AstArena.nodeAux(ast, s)
+        if ifAux == 2 {
+            var gBase: Span<u32> = Span<u32>(stack: 256)
+            OwnershipEnv.snapshot(flags, count: n, inout gBase)
+            let _eExits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, extra[pair +% 1], gBase, inout names, inout flags, inout owners, inout state, depth: depth)
+            OwnershipEnv.restore(inout flags, count: n, gBase)
+            OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: 0, owner: 0xFFFF_FFFF, inout names, inout flags, inout owners, inout state)
+            return
+        }
         var base: Span<u32> = Span<u32>(stack: 256)
         var thenFlags: Span<u32> = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, inout base)
+        let savedCnt: u32 = state[0]
+        if ifAux == 1 {
+            OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: 0, owner: 0xFFFF_FFFF, inout names, inout flags, inout owners, inout state)
+        }
         let thenExits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, extra[pair], base, inout names, inout flags, inout owners, inout state, depth: depth)
+        state[0] = savedCnt
         OwnershipEnv.snapshot(flags, count: n, inout thenFlags)
         let elseExits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, extra[pair +% 1], base, inout names, inout flags, inout owners, inout state, depth: depth)
         if !thenExits && !elseExits { OwnershipLinear.reportBranchMismatch(src, tokens, count: n, thenFlags, flags, inout state) }

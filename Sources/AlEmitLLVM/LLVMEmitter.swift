@@ -261,7 +261,8 @@ public enum LLVMEmitter {
                         name: fn.name,
                         sig: sig,
                         isNative: fn.nativeABI != "al",
-                        isWeak: ctx.weakNativeFns.contains(fn.name)
+                        isWeak: ctx.weakNativeFns.contains(fn.name),
+                        platform: ctx.platform
                     )
                     : emitFunction(
                         fn,
@@ -364,33 +365,6 @@ extension LLVMEmitter {
         }
         return sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool
             || sig.returnType == .void || isScalarStruct(sig.returnType, layouts: layouts)
-    }
-
-    static func emitExternalDeclaration(
-        name: String,
-        sig: FunctionSignature,
-        isNative: Bool,
-        isWeak: Bool = false
-    ) -> String {
-        let linkage = isWeak ? "extern_weak " : ""
-        if isNative, name == "open" {
-            return "declare \(linkage)i32 @open(ptr, i32, ...)\n"
-        }
-        var params: [String] = []
-        for (idx, ty) in sig.params.enumerated() {
-            let isMut = idx < sig.paramModes.count && sig.paramModes[idx] == .mut
-            if case .span = ty.unwrappedSecret {
-                params.append("ptr")
-                if !isNative { params.append("i64") }
-            } else if isMut {
-                params.append("ptr")
-            } else {
-                params.append(llvmType(ty))
-            }
-        }
-        let retAttr = sig.returnType.unwrappedSecret == .bool ? "zeroext " : ""
-        return
-            "declare \(linkage)\(retAttr)\(llvmReturnType(sig.returnType)) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
     }
 
     struct FunctionEmitSpec {

@@ -170,6 +170,21 @@ public enum LinkerDriver {
         #endif
     }
 
+    private static func effectiveLinuxOpt(_ optimization: String, inputs: [String]) -> String {
+        #if os(Linux) && arch(x86_64)
+            guard optimization == "-O0" else { return optimization }
+            let hasSLH = inputs.contains { path in
+                guard path.hasSuffix(".ll"), let text = try? String(contentsOfFile: path, encoding: .utf8) else {
+                    return false
+                }
+                return text.contains("speculative_load_hardening")
+            }
+            return hasSLH ? "-O1" : optimization
+        #else
+            return optimization
+        #endif
+    }
+
     /// Links one or more `.o` / `.a` / `.ll` / `.c` inputs into a standalone native executable.
     ///
     /// - Parameters:
@@ -190,7 +205,8 @@ public enum LinkerDriver {
         minimumOS: TargetFacts.OSVersion? = nil,
         sanitizeThread: Bool = false
     ) throws(LinkError) {
-        let isDevFast = (optimization == "-O0" && !thinLTO)
+        let effectiveOpt = effectiveLinuxOpt(optimization, inputs: inputs)
+        let isDevFast = (effectiveOpt == "-O0" && !thinLTO)
         let clang = isDevFast ? resolveDevClangPath() : resolveClangPath()
         var extraFlags: [String] = []
         if sanitizeThread {
@@ -253,7 +269,7 @@ public enum LinkerDriver {
                 extraFlags.append("-march=\(cpuFlag)")
             #endif
         }
-        let (status, output) = runTool(clang, [optimization] + inputs + extraFlags + ["-o", outputPath])
+        let (status, output) = runTool(clang, [effectiveOpt] + inputs + extraFlags + ["-o", outputPath])
         guard status == 0 else {
             throw LinkError("linker failed (exit \(status)): \(output)")
         }

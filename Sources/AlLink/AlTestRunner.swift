@@ -185,10 +185,19 @@ public enum AlTestRunner {
             throw LinkError("failed writing test files: \(error)")
         }
 
+        // LLVM's x86-64 X86SpeculativeLoadHardening pass at `-O0` (FastISel) has an upstream
+        // codegen bug where `%rax` holding the SLH predicate can be clobbered before `shlq $47; orq %rax, %rsp`,
+        // corrupting `%rsp` with SIGSEGV. Promoting `-O0` -> `-O1` on x86-64 Linux (or whenever SLH is present)
+        // uses SelectionDAG + register allocator cleanly with zero runtime/security trade-off.
+        #if os(Linux) && arch(x86_64)
+            let testOpt = llvmIR.contains("speculative_load_hardening") ? "-O1" : "-O0"
+        #else
+            let testOpt = "-O0"
+        #endif
         try LinkerDriver.linkExecutable(
             inputs: [driverPath, llPath],
             outputPath: binPath,
-            optimization: "-O0",
+            optimization: testOpt,
             sanitizeThread: sanitizeThread
         )
 

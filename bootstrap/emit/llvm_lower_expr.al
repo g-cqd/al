@@ -405,13 +405,25 @@ pub struct LlvmExprLower {
         LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i32(), tag)
     }
 
+    private static fun lowerObjectOrTupleField(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if (mtok as usize) < tokens.count && tokenKind(tokens[mtok as usize]) == 26 {
+            let tidx: u64 = LlvmExprLower.parseInt(src, tokens, mtok)
+            if tidx < 8 { return LlvmObjOps.objectGet(inout ir, inout bst, base, fieldIndex: tidx as u32, fieldType: LlvmTy.i64()) }
+        }
+        LlvmExprLower.lowerObjectField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, inout ir, inout bst)
+    }
+
     private static fun lowerMemberValue(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         if base.ty.id == 10 || base.ty.id == 11 { return LlvmBuilder.getField(inout ir, inout bst, base, fieldIndex: 0, fieldType: LlvmTy.i32()) }
         if base.ty.id == 12 {
             let isType: bool = (mtok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x7974, len: 2)
             return LlvmBuilder.getField(inout ir, inout bst, base, fieldIndex: isType ? 1 : 0, fieldType: isType ? LlvmTy.llvmType() : LlvmTy.i32())
         }
-        if base.ty.id == 13 { return LlvmExprLower.lowerObjectField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, inout ir, inout bst) }
+        if base.ty.id == 13 { return LlvmExprLower.lowerObjectOrTupleField(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, inout ir, inout bst) }
         if base.ty.id == 6 {
             let loaded: LlvmVal = LlvmBuilder.load(inout ir, inout bst, base, LlvmTy.userObject())
             return LlvmExprLower.lowerObjectField(src, tokens, ast, extra, syms, lvars, loaded, baseN: baseN, btok: btok, mtok: mtok, inout ir, inout bst)
@@ -2179,7 +2191,14 @@ pub struct LlvmExprLower {
             }
             return sp
         }
-        LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, inout ir, inout bst, inout cpool)
+        let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, inout ir, inout bst, inout cpool)
+        if ty.id == 13 && v.ty.id != 13 {
+            let z: LlvmVal = LlvmObjOps.objectZero(inout ir, inout bst)
+            let tagged: LlvmVal = LlvmObjOps.objectSet(inout ir, inout bst, z, fieldIndex: 0, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 1))
+            let v64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, v, to: LlvmTy.i64())
+            return LlvmObjOps.objectSet(inout ir, inout bst, tagged, fieldIndex: 1, v64)
+        }
+        v
     }
 
     private static fun lowerSliceBound(
@@ -2316,11 +2335,81 @@ pub struct LlvmExprLower {
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        // Optional<T> tagged presence representation is not yet lowered in bootstrap: fail loud (rc=22)
-        // instead of silently treating `.some(0)` as `nil`, eagerly evaluating RHS, or emitting invalid IR!
-        if bst.count >= 32 { bst[31] = bst[31] +% 1 }
-        let _lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
-        LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), inout ir, inout bst, inout cpool)
+        let lhs: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
+        if lhs.ty.id != 13 {
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+            return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)
+        }
+        let tag: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, lhs, fieldIndex: 0, fieldType: LlvmTy.i64())
+        let isSome: LlvmVal = LlvmBuilder.icmp(inout ir, inout bst, LlvmOp.icmpNotEquals(), tag, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0))
+        let lSome: u32 = LlvmBuilder.nextLabel(inout bst)
+        let lNone: u32 = LlvmBuilder.nextLabel(inout bst)
+        let lEnd: u32 = LlvmBuilder.nextLabel(inout bst)
+        LlvmBuilder.conditionBranch(inout ir, inout bst, isSome, thenL: lSome, elseL: lNone)
+        LlvmBuilder.label(inout ir, inout bst, lSome)
+        let someRaw: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, lhs, fieldIndex: 1, fieldType: LlvmTy.i64())
+        let predSome: u32 = bst.count >= 30 ? bst[29] : lSome
+        LlvmBuilder.br(inout ir, inout bst, to: lEnd)
+        LlvmBuilder.label(inout ir, inout bst, lNone)
+        let rhsRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), inout ir, inout bst, inout cpool)
+        let rhs64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, rhsRaw, to: LlvmTy.i64())
+        let predNone: u32 = bst.count >= 30 ? bst[29] : lNone
+        LlvmBuilder.br(inout ir, inout bst, to: lEnd)
+        LlvmBuilder.label(inout ir, inout bst, lEnd)
+        LlvmBuilder.phi2(inout ir, inout bst, ty: LlvmTy.i64(), valueA: someRaw, labelA: predSome, valueB: rhs64, labelB: predNone)
+    }
+
+    private static fun isNilIdentNode(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32) -> bool {
+        if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() { return false }
+        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x6C696E, len: 3)
+    }
+
+    private static fun lowerTupleLiteral(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let off: usize = AstArena.nodeA(ast, node) as usize
+        let cnt: usize = AstArena.nodeAux(ast, node) as usize
+        if cnt > 8 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        let lim: usize = cnt <= 8 ? cnt : 8
+        var obj: LlvmVal = LlvmObjOps.objectZero(inout ir, inout bst)
+        for i in 0..lim {
+            if off +% i < extra.count {
+                let ev: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, extra[off +% i], inout ir, inout bst, inout cpool)
+                let e64: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, ev, to: LlvmTy.i64())
+                obj = LlvmObjOps.objectSet(inout ir, inout bst, obj, fieldIndex: i as u32, e64)
+            }
+        }
+        obj
+    }
+
+    private static fun lowerOptionalNilCmp(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        op: u32, lhsNode: u32, rhsNode: u32, l: LlvmVal, r: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if op != 48 && op != 49 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let lNil: bool = LlvmExprLower.isNilIdentNode(src, tokens, ast, node: lhsNode)
+        let rNil: bool = LlvmExprLower.isNilIdentNode(src, tokens, ast, node: rhsNode)
+        if !lNil && !rNil { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
+        let optSide: LlvmVal = lNil ? r : l
+        let tag: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, optSide, fieldIndex: 0, fieldType: LlvmTy.i64())
+        let cmpOp: LlvmOp = op == 48 ? LlvmOp.icmpEquals() : LlvmOp.icmpNotEquals()
+        LlvmBuilder.icmp(inout ir, inout bst, cmpOp, tag, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0))
+    }
+
+    private static fun lowerAggregateBinary(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        _ lvars: Span<u64>, node: u32, l: LlvmVal, r: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let nilCmp: LlvmVal = LlvmExprLower.lowerOptionalNilCmp(
+            src, tokens, ast, op: AstArena.nodeAux(ast, node), lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, inout ir, inout bst
+        )
+        if nilCmp.ty.id != 0 { return nilCmp }
+        LlvmExprLower.lowerStructBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, inout ir, inout bst, inout cpool)
     }
 
     private static fun lowerBinary(
@@ -2348,7 +2437,7 @@ pub struct LlvmExprLower {
         let l: LlvmVal = LlvmExprLower.promoteF64Lit(ast, peerTyId: rRaw.ty.id, node: lhsNode, val: lRaw, inout ir, inout bst)
         let r: LlvmVal = LlvmExprLower.promoteF64Lit(ast, peerTyId: lRaw.ty.id, node: rhsNode, val: rRaw, inout ir, inout bst)
         if l.ty.id == 13 || r.ty.id == 13 {
-            return LlvmExprLower.lowerStructBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, inout ir, inout bst, inout cpool)
+            return LlvmExprLower.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, inout ir, inout bst, inout cpool)
         }
         let lop: LlvmOp = LlvmOp.fromTokenOpcode(op)
         if LlvmOp.isCmp(lop) { return LlvmBuilder.icmp(inout ir, inout bst, lop, l, r) }
@@ -2378,6 +2467,9 @@ pub struct LlvmExprLower {
         if AstArena.nodeAux(ast, node) == 1 {
             return LlvmExprLower.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: tok, inout ir, inout bst, inout cpool)
         }
+        if (tok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[tok as usize], 0x6C696E, len: 3) {
+            return LlvmObjOps.objectZero(inout ir, inout bst)
+        }
         let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, tok, lvars, bst)
         if si.reg >= 0x10000 { return LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty) }
         if si.ty.id != 0 { return LlvmBuilder.load(inout ir, inout bst, LlvmVal(reg: si.reg, ty: LlvmTy.pointerType()), si.ty) }
@@ -2403,13 +2495,27 @@ pub struct LlvmExprLower {
         LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), LlvmExprLower.parseInt(src, tokens, AstArena.nodeToken(ast, node)))
     }
 
-    /// Lowers any expression AST node into typed `LlvmBuilder` SSA instructions (zero strings!).
-    pub static fun lower(
+    private static fun lowerUnary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if node == 0 { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0) }
+        let sub: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
+        let op: u32 = AstArena.nodeAux(ast, node)
+        if op == 53 {
+            let negTy: LlvmTy = sub.ty.id == 5 ? LlvmTy.si64() : (sub.ty.id == 4 ? LlvmTy.si32() : sub.ty)
+            let z: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0), to: negTy)
+            return LlvmBuilder.binop(inout ir, inout bst, LlvmOp.sub(), z, LlvmBuilder.coerce(inout ir, inout bst, sub, to: negTy))
+        }
+        if op == 70 { return LlvmBuilder.binop(inout ir, inout bst, LlvmOp.bitXor(), sub, LlvmBuilder.iconst(inout ir, inout bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF)) }
+        LlvmBuilder.icmp(inout ir, inout bst, LlvmOp.icmpEquals(), sub, LlvmBuilder.iconst(inout ir, inout bst, sub.ty, 0))
+    }
+
+    private static fun lowerAtom(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
         switch AstArena.nodeKind(ast, node) {
             case 30 { return LlvmExprLower.lowerNumOrNoopLit(src, tokens, ast, node: node, inout ir, inout bst) }
             case 31 { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i1(), AstArena.nodeAux(ast, node) != 0 ? 1 : 0) }
@@ -2419,19 +2525,24 @@ pub struct LlvmExprLower {
                 return LlvmBuilder.stringConst(inout ir, inout bst, stringToken: AstArena.nodeToken(ast, node), stringIdentifier: sid)
             }
             case 34 { return LlvmExprLower.lowerIdent(src, tokens, ast, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
-            case 35 {
-                let sub: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
-                let op: u32 = AstArena.nodeAux(ast, node)
-                if op == 53 {
-                    let negTy: LlvmTy = sub.ty.id == 5 ? LlvmTy.si64() : (sub.ty.id == 4 ? LlvmTy.si32() : sub.ty)
-                    let z: LlvmVal = LlvmBuilder.coerce(inout ir, inout bst, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0), to: negTy)
-                    return LlvmBuilder.binop(inout ir, inout bst, LlvmOp.sub(), z, LlvmBuilder.coerce(inout ir, inout bst, sub, to: negTy))
-                }
-                if op == 70 { return LlvmBuilder.binop(inout ir, inout bst, LlvmOp.bitXor(), sub, LlvmBuilder.iconst(inout ir, inout bst, sub.ty, 0xFFFF_FFFF_FFFF_FFFF)) }
-                return LlvmBuilder.icmp(inout ir, inout bst, LlvmOp.icmpEquals(), sub, LlvmBuilder.iconst(inout ir, inout bst, sub.ty, 0))
-            }
+            case 35 { return LlvmExprLower.lowerUnary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
             case 36 { return LlvmExprLower.lowerBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, inout ir, inout bst, inout cpool) }
             case 37 { return LlvmExprLower.lowerTernary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
+            default { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0) }
+        }
+        LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)
+    }
+
+    /// Lowers any expression AST node into typed `LlvmBuilder` SSA instructions (zero strings!).
+    pub static fun lower(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if node == 0 { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0) }
+        let k: u32 = AstArena.nodeKind(ast, node)
+        if k <= 37 { return LlvmExprLower.lowerAtom(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
+        switch k {
             case 38 { return LlvmExprLower.lowerCall(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
             case 39 {
                 let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
@@ -2445,6 +2556,7 @@ pub struct LlvmExprLower {
             }
             case 44 { return LlvmExprLower.lowerTry(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
             case 46 { return LlvmExprLower.lowerSlice(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, inout ir, inout bst, inout cpool) }
+            case 53 { return LlvmExprLower.lowerTupleLiteral(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, inout ir, inout bst, inout cpool) }
             default { return LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0) }
         }
         LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)

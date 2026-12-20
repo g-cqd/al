@@ -65,7 +65,9 @@ pub struct SemaTable {
     /// Resolves a primitive or `Span<T>` `AstKind.type_ref()` node in O(1) via packed SWAR matching.
     pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
         if typeNode == 0 { return SemaTy.typeVoid() }
-        if (AstArena.nodeAux(ast, typeNode) & 16) != 0 { return SemaTy.typeString() }
+        let taux: u32 = AstArena.nodeAux(ast, typeNode)
+        if (taux & 32) != 0 || (taux & 64) != 0 { return SemaTy.typeUser() }
+        if (taux & 16) != 0 { return SemaTy.typeString() }
         let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
         if ti >= tokens.count { return SemaTy.typeU64() }
         let tok: u64 = tokens[ti]

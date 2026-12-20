@@ -9,10 +9,10 @@ Tests:
    ignored/whitespace mutations preserve canonical dump while non-trivia mutations either
    change semantic output or are rejected (no silent semantic drift).
 """
-import pathlib, subprocess, sys, tempfile
+import os, pathlib, subprocess, sys, tempfile
 
-AL_ROOT = pathlib.Path("/Users/gc/Developer/al")
-AL_BIN = pathlib.Path("/Users/gc/Developer/_sandbox/worktrees/al-port/.build/release/al")
+AL_ROOT = pathlib.Path(__file__).resolve().parents[1]
+AL_BIN = pathlib.Path(os.environ.get("AL_BIN", str(AL_ROOT / ".build" / "release" / "al")))
 
 def check_waffled_proxy():
     src = """mod test.waffled

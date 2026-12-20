@@ -674,7 +674,24 @@ pub struct LlvmObjOps {
         let aux: u32 = AstArena.nodeAux(ast, node)
         let pcnt: usize = (aux & 0xFF) as usize
         let hasRest: bool = ((aux >> 8) & 1) != 0
+        let isVar: bool = ((aux >> 9) & 1) != 0
         let off: usize = AstArena.nodeB(ast, node) as usize
+        if sp.ty.id == 13 {
+            let lim: usize = pcnt < 8 ? pcnt : 8
+            for i in 0..lim {
+                if off +% i < extra.count {
+                    let ev: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, sp, fieldIndex: i as u32, fieldType: LlvmTy.i64())
+                    if isVar {
+                        let slot: LlvmVal = LlvmBuilder.alloca(inout ir, inout bst, LlvmTy.i64())
+                        LlvmObjOps.lvarBindOwner(src, tokens, extra[off +% i], slot, LlvmTy.i64(), ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+                        LlvmBuilder.store(inout ir, inout bst, ev, into: slot, ty: LlvmTy.i64())
+                    } else {
+                        LlvmObjOps.lvarBindSSAOwner(src, tokens, extra[off +% i], ev, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+                    }
+                }
+            }
+            return
+        }
         for i in 0..pcnt {
             if off +% i < extra.count {
                 let ev: LlvmVal = LlvmBuilder.loadSpan(inout ir, inout bst, sp, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), i as u64))

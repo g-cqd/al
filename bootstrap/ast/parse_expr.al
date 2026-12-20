@@ -50,22 +50,38 @@ pub struct AstExprParser {
         qualBits
     }
 
-    /// Parses a type reference (`u64`, `Span<u8>`, `[T]`, `[K: V]`, `Dictionary<K, V>`, `(A) -> B`).
-    /// `aux`: bit 0 = generic arg present, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`.
+    private static fun consumeOptionalSuffix(_ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        if tokenKind(AstArena.cur(tokens, st)) == 44 {
+            let _opt: u32 = AstArena.bump(tokens, inout st)
+            return 32
+        }
+        0
+    }
+
+    private static fun parseParenOrBracketType(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, qualBits: u32, k0: u8
+    ) -> u32 {
+        let tok0: u32 = st[0]
+        AstParseExt.skipDelimPair(tokens, inout st, openKind: k0, closeKind: k0 == 37 ? 38 : 36)
+        var rt: u32 = 0
+        var fnBit: u32 = 0
+        if k0 == 35 && tokenKind(AstArena.cur(tokens, st)) == 72 {
+            let _ar: u32 = AstArena.bump(tokens, inout st)
+            rt = AstExprParser.parseType(src, tokens, inout ast, inout st)
+            fnBit = 16
+        }
+        let tupBit: u32 = (k0 == 35 && fnBit == 0) ? 64 : 0
+        let optBit: u32 = AstExprParser.consumeOptionalSuffix(tokens, inout st)
+        AstArena.alloc(inout ast, inout st, kind: AstKind.typeReference(), aux: qualBits | fnBit | tupBit | optBit, tok: tok0, a: rt, b: 0)
+    }
+
+    /// Parses a type reference (`u64`, `Span<u8>`, `[T]`, `[K: V]`, `Dictionary<K, V>`, `(A) -> B`, `(A, B)`, `T?`).
+    /// `aux`: bit 0 = generic arg, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`, bit 4 = fn, bit 5 = `?`, bit 6 = tuple.
     pub static fun parseType(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let qualBits: u32 = AstExprParser.parseTypeQualifiers(src, tokens, inout st)
         let k0: u8 = tokenKind(AstArena.cur(tokens, st))
         if k0 == 37 || k0 == 35 {
-            let tok0: u32 = st[0]
-            AstParseExt.skipDelimPair(tokens, inout st, openKind: k0, closeKind: k0 == 37 ? 38 : 36)
-            var rt: u32 = 0
-            var fnBit: u32 = 0
-            if k0 == 35 && tokenKind(AstArena.cur(tokens, st)) == 72 {
-                let _ar: u32 = AstArena.bump(tokens, inout st)
-                rt = AstExprParser.parseType(src, tokens, inout ast, inout st)
-                fnBit = 16
-            }
-            return AstArena.alloc(inout ast, inout st, kind: AstKind.typeReference(), aux: qualBits | fnBit, tok: tok0, a: rt, b: 0)
+            return AstExprParser.parseParenOrBracketType(src, tokens, inout ast, inout st, qualBits: qualBits, k0: k0)
         }
         let nameToken: u32 = AstArena.bump(tokens, inout st)
         var argumentNode: u32 = 0
@@ -80,8 +96,8 @@ pub struct AstExprParser {
             }
             if tokenKind(AstArena.cur(tokens, st)) == 46 { let _gt: u32 = AstArena.bump(tokens, inout st) }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 44 { let _opt: u32 = AstArena.bump(tokens, inout st) }
-        AstArena.alloc(inout ast, inout st, kind: AstKind.typeReference(), aux: hasArgument | qualBits, tok: nameToken, a: argumentNode, b: 0)
+        let optBit: u32 = AstExprParser.consumeOptionalSuffix(tokens, inout st)
+        AstArena.alloc(inout ast, inout st, kind: AstKind.typeReference(), aux: hasArgument | qualBits | optBit, tok: nameToken, a: argumentNode, b: 0)
     }
 
     /// Returns binary operator code (`0` if not binary), plus token width (`1` or `2` for `<<`/`>>`) in `st[6]`.
@@ -277,7 +293,7 @@ pub struct AstExprParser {
         0
     }
 
-    /// Parses `(expr)` or a tuple literal `(a, b)` / `(label: a, other: b)` (fail-closed if lowered in al_pure).
+    /// Parses `(expr)` or a tuple literal `(a, b)` / `(label: a, other: b)` into `AstKind.tupleLiteral()`.
     private static fun parseParenOrTuple(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
     ) -> u32 {
@@ -297,17 +313,25 @@ pub struct AstExprParser {
             }
             return first
         }
-        for tokenKind(AstArena.cur(tokens, st)) == 39 limit 64 {
+        var elems: Span<u32> = Span<u32>(stack: 16)
+        elems[0] = first
+        var cnt: usize = 1
+        for tokenKind(AstArena.cur(tokens, st)) == 39 limit 16 {
             let _cm: u32 = AstArena.bump(tokens, inout st)
             if tokenKind(AstArena.cur(tokens, st)) == 36 { break }
             if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
                 let _lbl2: u32 = AstArena.bump(tokens, inout st)
                 let _cl2: u32 = AstArena.bump(tokens, inout st)
             }
-            let _next: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+            let next: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+            if cnt < elems.count {
+                elems[cnt] = next
+                cnt = cnt +% 1
+            }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp2: u32 = AstArena.bump(tokens, inout st) }
-        AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: lp, a: 0, b: 0)
+        let off: u32 = AstArena.commitList(inout extra, inout st, elems, count: cnt)
+        AstArena.alloc(inout ast, inout st, kind: AstKind.tupleLiteral(), aux: cnt as u32, tok: lp, a: off, b: 0)
     }
 
     private static fun parseIndexOrSlice(

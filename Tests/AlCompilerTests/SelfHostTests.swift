@@ -165,6 +165,14 @@ struct SelfHostTests {
         )
     }
 
+    private static var linuxLinkFlags: [String] {
+        #if os(Linux)
+            ["-lm", "-lpthread", "-ldl"]
+        #else
+            []
+        #endif
+    }
+
     private func buildStage0AndStage1(in tmpDir: URL) throws -> (exe1: String, rootPath: String) {
         let rootPath = TestSupport.repoRoot.path
         let cliPath = TestSupport.repoRoot.appendingPathComponent("bootstrap/driver/al_pure_cli.al").path
@@ -177,7 +185,7 @@ struct SelfHostTests {
         try LLVMEmitter.emit(checked).write(toFile: ll0, atomically: true, encoding: .utf8)
         let ccRes = AlProcess.run(
             "/usr/bin/clang",
-            args: ["-O2", "-Wno-override-module", ll0, "-o", exe0],
+            args: ["-O2", "-Wno-override-module", ll0, "-o", exe0] + Self.linuxLinkFlags,
             captureStdout: true,
             captureStderr: true
         )
@@ -287,5 +295,35 @@ struct SelfHostTests {
             cwd: rootPath
         )
         #expect(missRes.status == 21 && missRes.combinedOutput.contains("unresolved callee: DoesNotExist__ghost"))
+
+        // Wave 1 parity: Stage-1 al_pure compiles & executes Optional<T> (nil, ??, if let, guard let) + Tuples.
+        let optTupleFile = tmpDir.appendingPathComponent("opt_tuple.al").path
+        let optTupleSrc = """
+            mod probe.w1_opt_tuple
+            pub fun maybeVal(_ flag: bool) -> i64? {
+                if flag { return 42 }
+                nil
+            }
+            pub fun makePair(_ a: i64, _ b: i64) -> (first: i64, second: i64) {
+                (first: a, second: b)
+            }
+            pub fun main() -> i32 {
+                let some: i64? = maybeVal(true)
+                let none: i64? = maybeVal(false)
+                let zero: i64? = 0
+                if some == nil || none != nil || zero == nil { return 1 }
+                if (some ?? 99) != 42 || (none ?? 77) != 77 || (zero ?? 88) != 0 { return 2 }
+                var unwrapped: i64 = 0
+                if let x = some { unwrapped = x } else { return 3 }
+                guard let y = some else { return 4 }
+                let p: (first: i64, second: i64) = makePair(10, 32)
+                let (a, b) = p
+                if unwrapped != 42 || y != 42 || p.0 +% p.1 != 42 || a +% b != 42 { return 5 }
+                0
+            }
+            """
+        try optTupleSrc.write(toFile: optTupleFile, atomically: true, encoding: .utf8)
+        let optTupleRun = runInDir(exe1, args: ["run", optTupleFile], cwd: rootPath)
+        #expect(optTupleRun.status == 0, "Wave 1 Optional/Tuple ORC JIT failed: \(optTupleRun.combinedOutput)")
     }
 }

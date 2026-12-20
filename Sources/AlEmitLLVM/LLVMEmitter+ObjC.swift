@@ -4,8 +4,19 @@ internal import AlParse
 /// Direct Objective-C runtime & Apple Silicon Metal C-ABI lowering (`objc_msgSend`, `objc_getClass`,
 /// `sel_registerName`, `MTLCreateSystemDefaultDevice`) — zero Swift bridge, matching Rust's `objc2-metal`.
 extension LLVMEmitter {
-    static func emitObjCHeader(_ needsObjC: Bool) -> String {
+    static func emitObjCHeader(_ needsObjC: Bool, platform: TargetPlatform = .host) -> String {
         guard needsObjC else { return "" }
+        if platform.isLinux {
+            return """
+                define internal ptr @MTLCreateSystemDefaultDevice() { ret ptr null }
+                define internal ptr @objc_getClass(ptr %0) { ret ptr null }
+                define internal ptr @sel_registerName(ptr %0) { ret ptr null }
+                define internal ptr @objc_msgSend(ptr %0, ptr %1, ...) { ret ptr null }
+                define internal ptr @objc_autoreleasePoolPush() { ret ptr null }
+                define internal void @objc_autoreleasePoolPop(ptr %0) { ret void }
+
+                """
+        }
         return """
             declare ptr @MTLCreateSystemDefaultDevice()
             declare ptr @objc_getClass(ptr)

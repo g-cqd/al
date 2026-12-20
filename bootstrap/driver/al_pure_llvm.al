@@ -50,9 +50,9 @@ pub struct PureLlvm {
         let _i4: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeAArch64AsmParser")) }
     }
 
-    /// Initializes target backend (`0` = arm64, `1` = x86_64/AVX2, `2` = wasm32/SIMD128).
+    /// Initializes target backend (`0` = host arch, `1` = x86_64/AVX2, `2` = wasm32/SIMD128).
     pub static fun initTarget(_ lib: Str, targetCode: u32) {
-        if targetCode == 1 {
+        if targetCode == 1 || (targetCode == 0 && Target.arch == .x86_64) {
             let _x0: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86TargetInfo")) }
             let _x1: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86Target")) }
             let _x2: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMInitializeX86TargetMC")) }
@@ -74,13 +74,16 @@ pub struct PureLlvm {
     private static fun tripleForTarget(_ targetCode: u32) -> Str {
         if targetCode == 1 { return "x86_64-unknown-linux-gnu" }
         if targetCode == 2 { return "wasm32-unknown-unknown" }
+        if Target.os == .linux {
+            return Target.arch == .arm64 ? "aarch64-unknown-linux-gnu" : "x86_64-unknown-linux-gnu"
+        }
         "arm64-apple-macosx14.0.0"
     }
 
     private static fun cpuForTarget(_ targetCode: u32) -> Str {
         if targetCode == 1 { return "x86-64-v3" }
         if targetCode == 2 { return "generic" }
-        "apple-m1"
+        Target.os == .linux ? "generic" : "apple-m1"
     }
 
     private static fun featuresForTarget(_ targetCode: u32) -> Str {
@@ -220,7 +223,8 @@ pub struct PureLlvm {
         let hfFn: Str = dlsym(lib, "LLVMGetHostCPUFeatures")
         let hostCpu: u64 = unsafe { UnsafeRawBuffer.pointerToU64(hcFn) } != 0 ? unsafe { UnsafeRawBuffer.call0(hcFn) } : 0
         let hostFeat: u64 = unsafe { UnsafeRawBuffer.pointerToU64(hfFn) } != 0 ? unsafe { UnsafeRawBuffer.call0(hfFn) } : 0
-        let cpuPtr: u64 = (hostCpu != 0 && unsafe { UnsafeRawBuffer.stringByte(UnsafeRawBuffer.u64ToPointer(hostCpu), at: 0) } != 0) ? hostCpu : unsafe { UnsafeRawBuffer.pointerToU64("apple-m1") }
+        let fallbackCpu: Str = Target.os == .linux ? "generic" : "apple-m1"
+        let cpuPtr: u64 = (hostCpu != 0 && unsafe { UnsafeRawBuffer.stringByte(UnsafeRawBuffer.u64ToPointer(hostCpu), at: 0) } != 0) ? hostCpu : unsafe { UnsafeRawBuffer.pointerToU64(fallbackCpu) }
         let featPtr: u64 = hostFeat != 0 ? hostFeat : unsafe { UnsafeRawBuffer.pointerToU64("") }
         let tm: u64 = unsafe { UnsafeRawBuffer.call7(dlsym(lib, "LLVMCreateTargetMachine"), tgt, triple, cpuPtr, featPtr, cgOpt, reloc, 0) }
         let disp: Str = dlsym(lib, "LLVMDisposeMessage")
@@ -264,15 +268,21 @@ pub struct PureLlvm {
         0
     }
 
-    private static fun runModOrcJit(_ lib: Str, ctx: u64, modVal: u64, _ entryName: Str) -> i32 {
+    private static fun runModOrcJit(_ lib: Str, ctx: u64, preTsc: u64, modVal: u64, _ entryName: Str) -> i32 {
         var jitSlot: Span<u64> = Span<u64>(stack: 2)
         if unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateLLJIT"), UnsafeRawBuffer.pointerToU64(jitSlot.ptr), 0) } != 0 {
             PureFS.printStr("al-pure-jit: LLVMOrcCreateLLJIT failed\n")
             return 25
         }
         let jit: u64 = jitSlot[0]
+        let getDlFn: Str = dlsym(lib, "LLVMOrcLLJITGetDataLayoutStr")
+        let setDlFn: Str = dlsym(lib, "LLVMSetDataLayout")
+        if unsafe { UnsafeRawBuffer.pointerToU64(getDlFn) } != 0 && unsafe { UnsafeRawBuffer.pointerToU64(setDlFn) } != 0 {
+            let jitDl: u64 = unsafe { UnsafeRawBuffer.call1(getDlFn, jit) }
+            if jitDl != 0 { let _sdl: u64 = unsafe { UnsafeRawBuffer.call2(setDlFn, modVal, jitDl) } }
+        }
         let jd: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcLLJITGetMainJITDylib"), jit) }
-        let tsc: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcCreateNewThreadSafeContextFromLLVMContext"), ctx) }
+        let tsc: u64 = preTsc != 0 ? preTsc : unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcCreateNewThreadSafeContextFromLLVMContext"), ctx) }
         let tsm: u64 = unsafe { UnsafeRawBuffer.call2(dlsym(lib, "LLVMOrcCreateNewThreadSafeModule"), modVal, tsc) }
         if unsafe { UnsafeRawBuffer.call3(dlsym(lib, "LLVMOrcLLJITAddLLVMIRModule"), jit, jd, tsm) } != 0 {
             PureFS.printStr("al-pure-jit: AddLLVMIRModule failed\n")
@@ -307,10 +317,39 @@ pub struct PureLlvm {
         "/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk"
     }
 
-    /// Links `objCount` native ARM64 Mach-O `.o` paths (`objPtrs[0..objCount]`) into `outExe` via raw `/usr/bin/ld`.
-    pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
-        let sdk: Str = PureLlvm.findMacOSSdk()
+    private static fun linkLinuxMulti(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str) -> i32 {
         var args: Span<u64> = Span<u64>(stack: 32)
+        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        emptyEnv[0] = 0
+        var pidBuf: Span<u32> = Span<u32>(stack: 2)
+        var statusBuf: Span<u32> = Span<u32>(stack: 2)
+        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
+        args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        args[2] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        for i in 0..lim { args[3 +% i] = objPtrs[i] }
+        args[3 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
+        args[4 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lpthread") }
+        args[5 +% lim] = 0
+        if posix_spawn(pidBuf.ptr, "/usr/bin/clang", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
+            PureFS.printStr("al-pure-ld: posix_spawn clang failed\n")
+            return 30
+        }
+        let _wp: i32 = waitpid(pidBuf[0] as i32, statusBuf.ptr, 0)
+        statusBuf[0] == 0 ? 0 : 31
+    }
+
+    /// Links `objCount` native `.o` paths (`objPtrs[0..objCount]`) into `outExe` (`/usr/bin/ld` on macOS, `clang` on Linux).
+    pub static fun linkMachOMulti(_ objPtrs: Span<u64>, objCount: usize, _ outExe: Str) -> i32 {
+        let lim: usize = objCount < 16 ? objCount : 16
+        if Target.os == .linux { return PureLlvm.linkLinuxMulti(objPtrs, lim: lim, outExe) }
+        var args: Span<u64> = Span<u64>(stack: 32)
+        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        emptyEnv[0] = 0
+        var pidBuf: Span<u32> = Span<u32>(stack: 2)
+        var statusBuf: Span<u32> = Span<u32>(stack: 2)
+        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        let sdk: Str = PureLlvm.findMacOSSdk()
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/ld") }
         args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-arch") }
         args[2] = unsafe { UnsafeRawBuffer.pointerToU64("arm64") }
@@ -323,14 +362,8 @@ pub struct PureLlvm {
         args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
         args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
         args[11] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        let lim: usize = objCount < 16 ? objCount : 16
         for i in 0..lim { args[12 +% i] = objPtrs[i] }
         args[12 +% lim] = 0
-        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
-        emptyEnv[0] = 0
-        var pidBuf: Span<u32> = Span<u32>(stack: 2)
-        var statusBuf: Span<u32> = Span<u32>(stack: 2)
-        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         if posix_spawn(pidBuf.ptr, "/usr/bin/ld", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
             PureFS.printStr("al-pure-ld: posix_spawn failed\n")
             return 30
@@ -355,6 +388,25 @@ pub struct PureLlvm {
         }
     }
 
+    private static fun allocMonolithicCtx(_ lib: Str, isJit: bool, outPreTsc: inout Span<u64>) -> u64 {
+        let fromCtxSym: Str = dlsym(lib, "LLVMOrcCreateNewThreadSafeContextFromLLVMContext")
+        if isJit && unsafe { UnsafeRawBuffer.pointerToU64(fromCtxSym) } == 0 {
+            let tsc: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMOrcCreateNewThreadSafeContext")) }
+            outPreTsc[0] = tsc
+            return unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcThreadSafeContextGetContext"), tsc) }
+        }
+        outPreTsc[0] = 0
+        unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate")) }
+    }
+
+    private static fun disposeMonolithicCtx(_ lib: Str, ctx: u64, preTsc: u64) {
+        if preTsc != 0 {
+            let _dts: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeThreadSafeContext"), preTsc) }
+        } else {
+            let _dc0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
+        }
+    }
+
     /// Monolithic zero-text backend (`kind`: `0` = `.o`, `1` = `.o` + link, `2` = ORC JIT tests, `3` = ORC JIT `run main`).
     pub static fun executeMonolithic(
         kind: u32, optLevel: u32, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
@@ -363,11 +415,14 @@ pub struct PureLlvm {
     ) -> i32 {
         let lib: Str = PureLlvm.openLibLlvm()
         if unsafe { UnsafeRawBuffer.pointerToU64(lib) } == 0 {
-            PureFS.printStr("al-pure-llvm: cannot dlopen libLLVM.dylib\n")
+            PureFS.printStr("al-pure-llvm: cannot dlopen libLLVM\n")
             return 20
         }
         PureLlvm.initTarget(lib, targetCode: (optLevel >> 5) & 3)
-        let ctx: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate")) }
+        let isJit: bool = kind == 2 || kind == 3
+        var tscSlot: Span<u64> = Span<u64>(stack: 2)
+        let ctx: u64 = PureLlvm.allocMonolithicCtx(lib, isJit: isJit, inout tscSlot)
+        let preTsc: u64 = tscSlot[0]
         var cfg: Span<u32> = Span<u32>(stack: 8)
         cfg[0] = fileCount as u32
         cfg[1] = 0
@@ -379,11 +434,11 @@ pub struct PureLlvm {
             lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta
         )
         if modVal == 0 {
-            let _dc0: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMContextDispose"), ctx) }
+            PureLlvm.disposeMonolithicCtx(lib, ctx: ctx, preTsc: preTsc)
             return 21
         }
-        if kind == 2 || kind == 3 {
-            return PureLlvm.runModOrcJit(lib, ctx: ctx, modVal: modVal, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
+        if isJit {
+            return PureLlvm.runModOrcJit(lib, ctx: ctx, preTsc: preTsc, modVal: modVal, kind == 3 ? "__al_jit_user_main" : "__al_jit_entry")
         }
         var objBuf: Span<u8> = Span<u8>(stack: 512)
         var targetObj: Str = outPath

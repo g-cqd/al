@@ -257,4 +257,42 @@ extension LLVMEmitter {
         }
         return out
     }
+
+    private static func isDarwinOnlyNativeSymbol(_ name: String) -> Bool {
+        name.hasPrefix("CG") || name.hasPrefix("objc_") || name.hasPrefix("sel_")
+            || name == "MTLCreateSystemDefaultDevice" || name == "kqueue" || name == "kevent"
+    }
+
+    static func emitExternalDeclaration(
+        name: String,
+        sig: FunctionSignature,
+        isNative: Bool,
+        isWeak: Bool = false,
+        platform: TargetPlatform = .host
+    ) -> String {
+        let linkage = isWeak ? "extern_weak " : ""
+        if isNative, name == "open" {
+            return "declare \(linkage)i32 @open(ptr, i32, ...)\n"
+        }
+        var params: [String] = []
+        for (idx, ty) in sig.params.enumerated() {
+            let isMut = idx < sig.paramModes.count && sig.paramModes[idx] == .mut
+            if case .span = ty.unwrappedSecret {
+                params.append("ptr")
+                if !isNative { params.append("i64") }
+            } else if isMut {
+                params.append("ptr")
+            } else {
+                params.append(llvmType(ty))
+            }
+        }
+        let retAttr = sig.returnType.unwrappedSecret == .bool ? "zeroext " : ""
+        let retTy = llvmReturnType(sig.returnType)
+        if isNative, platform.isLinux, isDarwinOnlyNativeSymbol(name) {
+            let namedParams = params.enumerated().map { "\($0.element) %p\($0.offset)" }.joined(separator: ", ")
+            let retStmt = retTy == "void" ? "ret void" : "ret \(retTy) zeroinitializer"
+            return "define internal \(retAttr)\(retTy) @\(mangleSymbol(name))(\(namedParams)) { \(retStmt) }\n"
+        }
+        return "declare \(linkage)\(retAttr)\(retTy) @\(mangleSymbol(name))(\(params.joined(separator: ", ")))\n"
+    }
 }

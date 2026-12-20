@@ -264,7 +264,7 @@ pub struct PurePar {
             PureFS.printStr("al-pure-par: cannot dlopen libLLVM.dylib\n")
             return 20
         }
-        PureLlvm.initAArch64(lib)
+        PureLlvm.initTarget(lib, targetCode: 0)
         var tasks: Span<u64> = Span<u64>(stack: 144)
         var threads: Span<u64> = Span<u64>(stack: 16)
         for s in 0..numShards {

@@ -7,7 +7,7 @@ phase: P3
 status: shipped
 commits: b4e6079, a549ea3, a800b2c, 08021a7, 40ea4cf, eb75403, 55aae43, 1350020
 studies: S-01, S-08, S-10, S-21
-summary: Closed P3 engineering workstreams: AlEmitC/AlParse/t14-t75 polish, OPEN-06 al_pure linear-field gaps, proven AemiJSON/Protobuf/HTTP-16k ports, exportSMTObligations alignment, and full 6-axis al-harness --profile=full pass.
+summary: "Closed P3 engineering workstreams: AlEmitC/AlParse/t14-t75 polish, OPEN-06 al_pure linear-field gaps, proven AemiJSON/Protobuf/HTTP-16k ports, exportSMTObligations alignment, and full 6-axis al-harness --profile=full pass."
 ---
 
 ## Context & Engineering Fixes

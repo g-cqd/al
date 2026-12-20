@@ -64,6 +64,7 @@ pub struct AstKind {
     pub static fun protocolDeclaration() -> u32 { 50 }
     pub static fun axiomDeclaration() -> u32 { 51 }
     pub static fun conformanceDeclaration() -> u32 { 52 }
+    pub static fun tupleLiteral() -> u32 { 53 }
 }
 
 /// Verified stride-4 SoA AST arena operations and token text helpers.

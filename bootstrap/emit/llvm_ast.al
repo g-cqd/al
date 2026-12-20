@@ -21,11 +21,64 @@ use bootstrap.verify.target_facts
 
 /// Strongly-typed statement & module lowering engine (zero text generation during lowering!).
 pub struct LlvmAstLower {
+    private static fun lowerIfOptional(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ifAux: u32, tailReturn: bool,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        let optV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
+        let tag: LlvmVal = optV.ty.id == 13
+            ? LlvmObjOps.objectGet(inout ir, inout bst, optV, fieldIndex: 0, fieldType: LlvmTy.i64())
+            : LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0)
+        let isSome: LlvmVal = LlvmBuilder.icmp(inout ir, inout bst, LlvmOp.icmpNotEquals(), tag, LlvmBuilder.iconst(inout ir, inout bst, LlvmTy.i64(), 0))
+        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let tb: u32 = pair < extra.count ? extra[pair] : 0
+        let eb: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
+        if ifAux == 2 {
+            let lOk: u32 = LlvmBuilder.nextLabel(inout bst)
+            let lElse: u32 = LlvmBuilder.nextLabel(inout bst)
+            LlvmBuilder.conditionBranch(inout ir, inout bst, isSome, thenL: lOk, elseL: lElse)
+            LlvmBuilder.label(inout ir, inout bst, lElse)
+            LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, inout lvars, eb, tailReturn: false, inout ir, inout bst, inout cpool)
+            LlvmBuilder.br(inout ir, inout bst, to: lOk)
+            LlvmBuilder.label(inout ir, inout bst, lOk)
+            let payload: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, optV, fieldIndex: 1, fieldType: LlvmTy.i64())
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+            return
+        }
+        let lt: u32 = LlvmBuilder.nextLabel(inout bst)
+        let le: u32 = LlvmBuilder.nextLabel(inout bst)
+        let lend: u32 = eb != 0 ? LlvmBuilder.nextLabel(inout bst) : le
+        LlvmBuilder.conditionBranch(inout ir, inout bst, isSome, thenL: lt, elseL: le)
+        LlvmBuilder.label(inout ir, inout bst, lt)
+        let savedLvarCount: u32 = bst[5]
+        let payload: LlvmVal = LlvmObjOps.objectGet(inout ir, inout bst, optV, fieldIndex: 1, fieldType: LlvmTy.i64())
+        LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), payload, ownerToken: 0xFFFF_FFFF, inout lvars, inout bst)
+        LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, inout lvars, tb, tailReturn: tailReturn, inout ir, inout bst, inout cpool)
+        bst[5] = savedLvarCount
+        LlvmBuilder.br(inout ir, inout bst, to: lend)
+        if eb != 0 {
+            LlvmBuilder.label(inout ir, inout bst, le)
+            if AstArena.nodeKind(ast, eb) == AstKind.ifStatement() {
+                LlvmAstLower.lowerIf(src, tokens, ast, extra, syms, inout lvars, eb, tailReturn: tailReturn, inout ir, inout bst, inout cpool)
+            } else {
+                LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, inout lvars, eb, tailReturn: tailReturn, inout ir, inout bst, inout cpool)
+            }
+            LlvmBuilder.br(inout ir, inout bst, to: lend)
+        }
+        LlvmBuilder.label(inout ir, inout bst, lend)
+    }
+
     private static fun lowerIf(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, tailReturn: bool,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
+        let ifAux: u32 = AstArena.nodeAux(ast, node)
+        if ifAux == 1 || ifAux == 2 {
+            LlvmAstLower.lowerIfOptional(src, tokens, ast, extra, syms, inout lvars, node, ifAux: ifAux, tailReturn: tailReturn, inout ir, inout bst, inout cpool)
+            return
+        }
         let c: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), inout ir, inout bst, inout cpool)
         let pair: usize = AstArena.nodeB(ast, node) as usize
         let tb: u32 = pair < extra.count ? extra[pair] : 0
@@ -782,7 +835,9 @@ pub struct LlvmAstLower {
                 // a shadowing declaration inside never replaces the outer binding (`let v` in an `if` / loop / arm).
                 let scope: u32 = bst[5]
                 LlvmAstLower.lowerCtrlStatement(src, tokens, ast, extra, syms, inout lvars, node, tailReturn: tailReturn, inout ir, inout bst, inout cpool)
-                if AstArena.nodeKind(ast, node) != 48 { bst[5] = scope }
+                let nk: u32 = AstArena.nodeKind(ast, node)
+                let keepBindings: bool = nk == 48 || (nk == 14 && AstArena.nodeAux(ast, node) == 2)
+                if !keepBindings { bst[5] = scope }
             }
         }
         LlvmAstLower.flushTryDefers(src, tokens, ast, extra, syms, inout lvars, inout ir, inout bst, inout cpool)
