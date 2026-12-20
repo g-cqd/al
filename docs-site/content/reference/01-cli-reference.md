@@ -16,6 +16,7 @@ The `al` CLI provides compilation, FormalSAT verification, testing, formatting, 
 | `al verify` | `al verify <file_or_dir> [flags]` | Runs FormalSAT & IC3 verification on all proof obligations |
 | `al test` | `al test <file_or_dir> [flags]` | Runs `suite`/`test` blocks and runnable ` ```al ` doc examples |
 | `al build` | `al build <file.al> --target <t> [-o out]` | Emits LLVM IR, native objects/binaries, WebAssembly, C11, Metal, or ANE |
+| `al expand` | `al expand <file.al>` | Expands `@Name` macros (`@Observable`, `@propertyWrapper`, `macro`, `macro fun`) and prints expanded AST summary |
 | `al lint` | `al lint <file_or_dir>` | Runs compiler lint rules (length, complexity, nesting, public docs) |
 | `al lex` | `al lex <file.al>` | Dumps lexer token stream for debugging |
 

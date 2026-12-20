@@ -95,11 +95,15 @@ Leading-dot syntax (`.eof`, `.integer(42)`) works wherever the expected enum typ
 
 ## Protocols & Generics
 
-Define shared behavioral contracts with `protocol` and parameterize algorithms or containers with generics (`<T>`):
+Define shared behavioral contracts with `protocol` (including `associatedtype`, primary associated types, and protocol extension defaults via `extend`), attach conformances to structs, enums, or primitives (`extend i64: FixedWidthInteger`), and parameterize algorithms or containers with generics (`<T>`):
 
 ```al
-pub protocol Interpolatable {
-    fun interpolate(to target: Self, fraction: f32) -> Self
+pub protocol Describable {
+    fun label() -> Str
+}
+
+extend Describable {
+    pub fun isNonEmpty() -> bool { true }
 }
 
 pub struct Pair<A, B> {
@@ -112,4 +116,4 @@ pub struct Pair<A, B> {
 }
 ```
 
-Generics are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for FormalSAT verification.
+Generics, protocol extensions, and opaque returns (`-> some Seq<i64>`) are monomorphized at compile time — zero boxing, zero virtual dispatch overhead, and full visibility for FormalSAT verification.

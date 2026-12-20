@@ -87,7 +87,7 @@
       "name": "Phase 4 — Semantic std/ Overhaul, Protocol Lattice, Two-Tier @Name Macro Engine & Self-Hosting Expansion",
       "window": "2026-12-20",
       "status": "shipped",
-      "objective": "Ship compiler protocol foundations (primitive extend, protocol extensions, transitive inheritance, primary assoc types, borrowing Span iteration), Swift-grade core protocol lattice, two-tier @Name macro engine (@Observable/(.notifying), @propertyWrapper, @Equatable/@Hashable/@OptionSet/@CaseIterable/@Codable, Tier-1 MacroSandboxVM, dynamic APIs, zero legacy isObservable), semantic std/ umbrellas + std/encoding/, and al_pure Optional/Tuple + 243/252 std/ self-hosting check parity.",
+      "objective": "Ship compiler protocol foundations (primitive extend, protocol extensions, transitive inheritance, primary assoc types, borrowing Span iteration), Swift-grade core protocol lattice, two-tier @Name macro engine (@Observable/(.notifying), generic @propertyWrapper<T>, @Equatable/@Hashable/@OptionSet/@CaseIterable/@Codable, memoized Tier-1 MacroSandboxVM, KeyPath/dynamic APIs, zero legacy isObservable), semantic std/ umbrellas + std/encoding/, and al_pure Optional/Tuple + 252/252 (100%) std/ self-hosting check parity.",
       "exit_criteria": "All Wave 1-5 & Phase 4-6 suites green, Wheeler DDC Stage-0->1->2 fixed-point green, LSP/VS Code highlighting synced, scripts/gate.sh all green.",
       "entries": ["J-015"],
       "studies": ["S-01", "S-02", "S-08", "S-10", "S-21"]

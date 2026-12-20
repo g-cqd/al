@@ -38,13 +38,25 @@ A dense, scannable reference for `al`'s type system, operators, keywords, formal
 | Group | Keywords |
 | --- | --- |
 | Modules & visibility | `mod`, `use`, `pub`, `private`, `local` |
-| Declarations | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `type`, `native` |
+| Declarations | `struct`, `linear`, `enum`, `linear enum`, `case`, `protocol`, `associatedtype`, `extend`, `actor`, `global`, `session`, `fun`, `init`, `macro`, `type`, `native` |
 | Bindings & ownership | `let`, `var`, `static`, `mutating`, `consuming`, `borrowing`, `inout`, `consume`, `self`, `Self`, `threadlocal` |
 | Control flow | `if`, `else`, `guard`, `for`, `in`, `while`, `limit`, `switch`, `default`, `return`, `break`, `continue`, `defer`, `on_error` |
 | Error handling | `throws`, `throw`, `try`, `do`, `catch` |
-| Concurrency | `async`, `await`, `isolated`, `nonisolated`, `observable` |
+| Concurrency | `async`, `await`, `isolated`, `nonisolated`, `concurrent` |
 | Policies & verification | `draft`, `safe`, `proven`, `sealed`, `spec`, `requires`, `ensures`, `invariant`, `effects`, `ghost`, `unsafe` |
 | Testing & literals | `suite`, `test`, `expect`, `require`, `expectTrap`, `true`, `false`, `nil`, `as`, `is`, `where` |
+
+## Unified `@Name` Macros & Dynamic APIs
+
+All attached and freestanding macros share unified `@Name` syntax (leaving `#` strictly for compile-time `#param` values). Macros expand into plain `al` AST before type-checking and `FormalSAT` verification, and can be inspected with `al expand <file.al>`.
+
+| Form | Syntax | Meaning |
+| --- | --- | --- |
+| Observation | `@Observable`, `@Observable(.notifying)`, `@ObservationIgnored` | Generates inline dirty-mask + version tracking (`obs_revision`, `obs_dirty`) with opt-in subscriber hook |
+| Property wrappers | `@propertyWrapper`, `@Boxed<T>` | Lowers stored fields to `_prop` backing storage, `wrappedValue` accessors, and optional `$prop` projected value |
+| Synthesis | `@Equatable`, `@Hashable`, `@OptionSet`, `@CaseIterable`, `@Codable` | Tier-0 hygienic conformance synthesis checked & verified as plain `al` |
+| Dynamic & DSL | `@dynamicMemberLookup`, `@dynamicCallable`, `callAsFunction`, `@resultBuilder` | String & typed KeyPath (`lens[\Type.x]`, `lens[\.x]`) lookup, callable structs, and declarative builders |
+| Declarative & Sandbox | `macro name(a, b) = expr`, `macro fun f(...) -> T`, `@url(...)`, `@expect(...)`, `@require(...)` | Tier-0 expression macros and Tier-1 pure, fuel-bounded, memoized procedural sandbox macros |
 
 ## Receivers, Parameter Modes & Computed Properties
 
