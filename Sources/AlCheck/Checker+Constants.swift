@@ -112,7 +112,8 @@ extension Checker {
             imports: module.imports,
             declarations: declarations,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
         let closed = ConstantIndex(qualified)
         let cycles = closed.cycles(localFrom: localStart)

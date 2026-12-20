@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 @testable import AlCheck
@@ -386,5 +387,101 @@ struct MacrosAndDynamicAPIsWave4Tests {
             MacroSandboxVM.cacheStats().hits > beforeHits,
             "expected second @ctDouble(21) to hit MacroSandboxVM memo cache"
         )
+    }
+
+    @Test(
+        "9. Slice 9A Security: MacroSandboxVM Int64.min/-1 & memory caps, recursive macro bomb, @url smuggling & private KeyPath isolation"
+    )
+    func macroAndDynamicSecurityHardening() throws {
+        // 1. Int64.min / -1 and Int64.min % -1 must throw .arithmeticOverflow (never SIGILL crash!).
+        let divMinSrc = """
+            safe mod test.s9a_div
+            pub fun boom(_ a: i64, _ b: i64) -> i64 { a / b }
+            """
+        let divMod = try Parser.parse(divMinSrc)
+        guard case .function(let divFn) = divMod.declarations.first else {
+            Issue.record("expected function")
+            return
+        }
+        #expect(throws: MacroSandboxVM.VMError.arithmeticOverflow("signed integer division overflow")) {
+            _ = try MacroSandboxVM.evaluate(function: divFn, args: [.int(Int64.min), .int(-1)])
+        }
+
+        // 2. Oversized string argument (> 64 KiB) must be rejected by memoryLimitExceeded.
+        let idSrc = """
+            safe mod test.s9a_mem
+            pub fun echo(_ s: Str) -> Str { s }
+            """
+        let idMod = try Parser.parse(idSrc)
+        guard case .function(let idFn) = idMod.declarations.first else {
+            Issue.record("expected function")
+            return
+        }
+        let huge = String(repeating: "A", count: 70_000)
+        do {
+            _ = try MacroSandboxVM.evaluate(function: idFn, args: [.str(huge)])
+            Issue.record("expected memoryLimitExceeded")
+        } catch MacroSandboxVM.VMError.memoryLimitExceeded {
+            // expected
+        }
+
+        // 3. Recursive declarative macro bomb must fail with expansion depth diagnostic (never stack overflow!).
+        let bombSrc = """
+            safe mod test.s9a_bomb
+            macro a(x) = @b(x)
+            macro b(x) = @a(x)
+            pub fun main() -> i32 { @a(1) as i32 }
+            """
+        let bombChecked = Checker.check(try Parser.parse(bombSrc))
+        #expect(!bombChecked.isValid)
+        #expect(bombChecked.diagnostics.contains { $0.message.contains("maximum expansion depth") })
+
+        // 4. @url rejects CRLF smuggling, userinfo '@', backslashes, and oversized URLs.
+        for hostile in [
+            "https://good.com@evil.com/path",
+            "https://example.com/a\\r\\nX-Injected: 1",
+            "https://example.com\\\\evil",
+            "https://example.com/" + String(repeating: "a", count: 2100)
+        ] {
+            let uSrc = """
+                safe mod test.s9a_url
+                pub fun get() -> Str { @url("\(hostile)") }
+                """
+            let uChecked = Checker.check(try Parser.parse(uSrc))
+            #expect(!uChecked.isValid, "hostile @url '\(hostile.prefix(40))' must be rejected")
+            #expect(uChecked.diagnostics.contains { $0.message.contains("@url invalid URL literal") })
+        }
+
+        // 5. Cross-module private field access via KeyPath subscript `lens[\SecretBox.pin]` is blocked!
+        let tmpDir = FileManager.default.temporaryDirectory.appendingPathComponent("al-s9a-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tmpDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmpDir) }
+        try """
+        safe mod vault
+        pub struct SecretBox {
+            private let pin: i64
+            pub let label: i64
+            pub init(label: i64) { SecretBox(pin: 9999, label: label) }
+        }
+        """
+        .write(to: tmpDir.appendingPathComponent("vault.al"), atomically: true, encoding: .utf8)
+        let callerPath = tmpDir.appendingPathComponent("caller.al").path
+        let callerSrc = """
+            safe mod caller
+            use vault
+            @dynamicMemberLookup
+            pub struct BoxLens { pub let target: SecretBox }
+            pub fun leak() -> i64 {
+                let lens = BoxLens(target: SecretBox(label: 1))
+                lens[\\SecretBox.pin]
+            }
+            """
+        let resolved = ModuleLoader.resolve(
+            try Parser.parse(callerSrc),
+            filePath: callerPath,
+            searchRoots: [tmpDir.path]
+        )
+        let leakChecked = Checker.check(resolved)
+        #expect(!leakChecked.isValid, "KeyPath subscript must not bypass cross-module private field visibility")
     }
 }

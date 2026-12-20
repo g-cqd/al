@@ -275,24 +275,33 @@ extension Checker {
     }
 
     /// Expands freestanding `@name(...)` macro calls (`@expect`, `@require`, `@url`, Tier-0 declarative `macro`,
-    /// or Tier-1 procedural `macro fun` evaluated deterministically inside `MacroSandboxVM`).
+    /// or Tier-1 procedural `macro fun` evaluated deterministically inside `MacroSandboxVM`), enforcing
+    /// a strict recursion depth cap (`32`) and AST node budget (`4096`) to block macro-expansion bombs.
     static func expandFreestandingExpr(
         _ expr: Expr,
         userMacros: [String: MacroDecl],
-        diagnostics: inout [CheckDiagnostic]
+        diagnostics: inout [CheckDiagnostic],
+        depth: Int = 0
     ) -> Expr {
         guard case .call(.ident(let callee), _, let args) = expr,
             callee.hasPrefix("__al_macro_")
         else { return expr }
         let name = String(callee.dropFirst("__al_macro_".count))
+        if depth >= 32 {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "macro '@\(name)' exceeded maximum expansion depth (32) — recursive macro cycle?",
+                    functionName: name
+                )
+            )
+            return expr
+        }
         if name == "expect" || name == "require", let first = args.first?.value { return first }
         if name == "url", let first = args.first?.value, case .stringLit(let raw) = first {
             let inner = raw.hasPrefix("\"") && raw.hasSuffix("\"") ? String(raw.dropFirst().dropLast()) : raw
-            let valid =
-                (inner.hasPrefix("https://") || inner.hasPrefix("http://")) && !inner.contains(" ") && inner.count > 8
-            if !valid {
+            if let reason = invalidMacroURLReason(inner) {
                 diagnostics.append(
-                    CheckDiagnostic(message: "@url invalid URL literal: '\(inner)'", functionName: "url")
+                    CheckDiagnostic(message: "@url invalid URL literal (\(reason)): '\(inner)'", functionName: "url")
                 )
             }
             return first
@@ -316,15 +325,102 @@ extension Checker {
                     diagnostics: &diagnostics
                 )
             }
-            let subst = Dictionary(uniqueKeysWithValues: zip(macro.params, args.map(\.value)))
-            let rewriter = ExprRewriter { inner in
-                if case .ident(let pName) = inner, let replacement = subst[pName] { return replacement }
-                return inner
-            }
-            return rewriter.expr(macro.body)
+            return expandDeclarativeMacro(
+                macro,
+                args: args,
+                fallback: expr,
+                userMacros: userMacros,
+                diagnostics: &diagnostics,
+                depth: depth
+            )
         }
         diagnostics.append(CheckDiagnostic(message: "unknown macro '@\(name)'", functionName: name))
         return expr
+    }
+
+    private static func expandDeclarativeMacro(
+        _ macro: MacroDecl,
+        args: [CallArg],
+        fallback: Expr,
+        userMacros: [String: MacroDecl],
+        diagnostics: inout [CheckDiagnostic],
+        depth: Int
+    ) -> Expr {
+        let name = macro.name
+        let subst = Dictionary(uniqueKeysWithValues: zip(macro.params, args.map(\.value)))
+        var expandedNodes = 0
+        let rewriter = ExprRewriter { inner in
+            expandedNodes += 1
+            if case .ident(let pName) = inner, let replacement = subst[pName] { return replacement }
+            return inner
+        }
+        let substituted = rewriter.expr(macro.body)
+        if expandedNodes > 4096 {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "macro '@\(name)' exceeded maximum expanded AST node budget (4096)",
+                    functionName: name
+                )
+            )
+            return fallback
+        }
+        final class NestedState {
+            var diags: [CheckDiagnostic] = []
+            var budgetExceeded = false
+            var count = 0
+        }
+        let nested = NestedState()
+        let nestedExpander = ExprRewriter { inner in
+            nested.count += 1
+            if nested.count > 4096 {
+                nested.budgetExceeded = true
+                return inner
+            }
+            return expandFreestandingExpr(
+                inner,
+                userMacros: userMacros,
+                diagnostics: &nested.diags,
+                depth: depth + 1
+            )
+        }
+        let finalExpr = nestedExpander.expr(substituted)
+        if nested.budgetExceeded {
+            diagnostics.append(
+                CheckDiagnostic(
+                    message: "macro '@\(name)' exceeded maximum expanded AST node budget (4096)",
+                    functionName: name
+                )
+            )
+            return fallback
+        }
+        diagnostics.append(contentsOf: nested.diags)
+        return finalExpr
+    }
+
+    private static func invalidMacroURLReason(_ raw: String) -> String? {
+        if raw.utf8.count > 2048 { return "exceeds 2048 bytes" }
+        // Reject raw control chars, literal whitespace, backslashes, or escaped CRLF/NUL smuggling (`\r`, `\n`, `\0`).
+        for byte in raw.utf8 where byte <= 0x20 || byte == 0x7F {
+            return "contains control character or whitespace"
+        }
+        if raw.contains("\\r") || raw.contains("\\n") || raw.contains("\\0") || raw.contains("\\t") {
+            return "contains escaped control sequence"
+        }
+        let afterScheme: Substring
+        if raw.hasPrefix("https://") {
+            afterScheme = raw.dropFirst("https://".count)
+        } else if raw.hasPrefix("http://") {
+            afterScheme = raw.dropFirst("http://".count)
+        } else {
+            return "must start with https:// or http://"
+        }
+        let authorityEnd =
+            afterScheme.firstIndex(where: { $0 == "/" || $0 == "?" || $0 == "#" }) ?? afterScheme.endIndex
+        let authority = afterScheme[..<authorityEnd]
+        if authority.isEmpty { return "empty host" }
+        if authority.contains("@") { return "userinfo '@' is forbidden in @url authority" }
+        if authority.contains("\\") { return "backslash is forbidden in @url authority" }
+        return nil
     }
 
     private static func evaluateProceduralMacro(

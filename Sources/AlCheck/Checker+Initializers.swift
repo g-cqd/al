@@ -114,7 +114,8 @@ extension Checker {
             imports: module.imports,
             declarations: decls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
     }
 
@@ -313,7 +314,8 @@ extension Checker {
             imports: module.imports,
             declarations: declarations,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
         return (rewritten, diagnostics)
     }

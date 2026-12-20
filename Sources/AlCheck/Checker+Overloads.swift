@@ -66,7 +66,8 @@ extension Checker {
             imports: module.imports,
             declarations: newDecls,
             syntax: module.syntax.map { overloadAliases($0, mangled: mangledByGroupAndIndex) },
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
     }
 

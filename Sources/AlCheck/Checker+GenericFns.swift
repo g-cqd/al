@@ -90,7 +90,8 @@ extension Checker {
             imports: module.imports,
             declarations: concreteDecls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex - removedBeforeLocal
+            localDeclStartIndex: module.localDeclStartIndex - removedBeforeLocal,
+            isTrustedStdlib: module.isTrustedStdlib
         )
         return specialized.keys.sorted().compactMap { specialized[$0].map(rewrite.function) }
     }

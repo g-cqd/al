@@ -61,7 +61,8 @@ extension Checker {
             imports: module.imports,
             declarations: decls,
             syntax: module.syntax,
-            localDeclStartIndex: module.localDeclStartIndex
+            localDeclStartIndex: module.localDeclStartIndex,
+            isTrustedStdlib: module.isTrustedStdlib
         )
     }
 

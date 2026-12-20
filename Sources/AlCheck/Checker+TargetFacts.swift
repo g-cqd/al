@@ -337,7 +337,8 @@ extension Checker {
                     imports: outModule.imports,
                     declarations: outModule.declarations + propTests,
                     syntax: outModule.syntax,
-                    localDeclStartIndex: outModule.localDeclStartIndex
+                    localDeclStartIndex: outModule.localDeclStartIndex,
+                    isTrustedStdlib: outModule.isTrustedStdlib
                 )
             }
         }
