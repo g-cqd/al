@@ -215,16 +215,31 @@ pub struct PureCache {
         PureCache.digestToHex(h, inout hexOut)
     }
 
-    /// Returns `true` iff `dirPath` is a real directory (not a symlink — Darwin `O_RDONLY | O_DIRECTORY | O_NOFOLLOW = 1048832`).
+    private static fun openDirNoFollowFlags() -> i32 {
+        if Target.os == .linux { return Target.arch == .arm64 ? 49_152 : 196_608 }
+        1_048_832
+    }
+
+    private static fun openReadNoFollowFlags() -> i32 {
+        if Target.os == .linux { return Target.arch == .arm64 ? 32_768 : 131_072 }
+        256
+    }
+
+    private static fun openWriteCreateNoFollowFlags() -> i32 {
+        if Target.os == .linux { return Target.arch == .arm64 ? 33_345 : 131_649 }
+        1793
+    }
+
+    /// Returns `true` iff `dirPath` is a real directory (not a symlink — `O_RDONLY | O_DIRECTORY | O_NOFOLLOW`).
     pub static fun isSafeCacheDirectory(_ dirPath: Str) -> bool {
-        let fd: i32 = open(dirPath, 1_048_832, 0)
+        let fd: i32 = open(dirPath, PureCache.openDirNoFollowFlags(), 0)
         if (fd as u32) >= 0x8000_0000 { return false }
         let _cl: i32 = close(fd)
         true
     }
 
     private static fun hashFileKeyBoundNoFollow(_ path: Str, hexOut: inout Span<u8>) -> bool {
-        let fd: i32 = open(path, 256, 0)
+        let fd: i32 = open(path, PureCache.openReadNoFollowFlags(), 0)
         if (fd as u32) >= 0x8000_0000 { return false }
         var h: Span<u32> = Span<u32>(stack: 8)
         var k: Span<u32> = Span<u32>(stack: 64)
@@ -277,7 +292,7 @@ pub struct PureCache {
         var sidePath: Span<u8> = Span<u8>(stack: 528)
         PureCache.buildSidecarPath(objPath, inout sidePath)
         let _u: i32 = unlink(sidePath.ptr)
-        let fd: i32 = open(sidePath.ptr, 1793, 384)
+        let fd: i32 = open(sidePath.ptr, PureCache.openWriteCreateNoFollowFlags(), 384)
         if (fd as u32) >= 0x8000_0000 { return false }
         let _fm: i32 = fchmod(fd, 384)
         let ok: bool = PureFS.writeAll(fd: fd, hex, byteCount: 64)
@@ -291,7 +306,7 @@ pub struct PureCache {
         if !PureCache.hashFileKeyBoundNoFollow(objPath, inout computed) { return false }
         var sidePath: Span<u8> = Span<u8>(stack: 528)
         PureCache.buildSidecarPath(objPath, inout sidePath)
-        let fd: i32 = open(sidePath.ptr, 256, 0)
+        let fd: i32 = open(sidePath.ptr, PureCache.openReadNoFollowFlags(), 0)
         if (fd as u32) >= 0x8000_0000 { return false }
         var stored: Span<u8> = Span<u8>(stack: 68)
         let nr: i64 = read(fd, stored.ptr, 68)

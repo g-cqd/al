@@ -11,9 +11,10 @@ public struct Parser: Sendable {
     /// `operator fun` and `subscript` keep an explicit `self` parameter (they have no implicit receiver).
     var explicitSelfAllowed = false
 
-    /// Maximum nesting depth for `{ ... }` / `( ... )` validated iteratively before parsing,
-    /// large enough for 500-deep generated/adversarial H4 suites while bounding DoS inputs.
-    private static let maxBlockDepth = 1024
+    /// Maximum nesting depth for `{ ... }` / `( ... )` validated iteratively before parsing:
+    /// allows 500-deep generated/adversarial H4 suites (`<= 501`) while rejecting 600+-deep DoS inputs
+    /// before downstream recursive checker passes can overflow 512 KiB worker stacks.
+    private static let maxBlockDepth = 512
     private static let maxExprChainDepth = 256
     private static let maxTypeNestingDepth = 128
     private static let maxOptionalChainDepth = 16

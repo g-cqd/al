@@ -24,6 +24,8 @@ pub struct PureLlvm {
     /// Lazily loads `libLLVM.dylib` (macOS) or `libLLVM.so` (Linux) from Homebrew or system paths.
     pub static fun openLibLlvm() -> Str {
         if Target.os == .linux {
+            let l0: Str = dlopen("/usr/lib/llvm-20/lib/libLLVM-20.so", 1)
+            if unsafe { UnsafeRawBuffer.pointerToU64(l0) } != 0 { return l0 }
             let l1: Str = dlopen("/usr/lib/llvm-20/lib/libLLVM.so", 1)
             if unsafe { UnsafeRawBuffer.pointerToU64(l1) } != 0 { return l1 }
             let l2: Str = dlopen("/usr/lib/llvm-19/lib/libLLVM.so", 1)
@@ -325,12 +327,14 @@ pub struct PureLlvm {
         var statusBuf: Span<u32> = Span<u32>(stack: 2)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
-        args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[2] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
-        for i in 0..lim { args[3 +% i] = objPtrs[i] }
-        args[3 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
-        args[4 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lpthread") }
-        args[5 +% lim] = 0
+        args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-rdynamic") }
+        args[2] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        args[3] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        for i in 0..lim { args[4 +% i] = objPtrs[i] }
+        args[4 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lm") }
+        args[5 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-lpthread") }
+        args[6 +% lim] = unsafe { UnsafeRawBuffer.pointerToU64("-ldl") }
+        args[7 +% lim] = 0
         if posix_spawn(pidBuf.ptr, "/usr/bin/clang", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
             PureFS.printStr("al-pure-ld: posix_spawn clang failed\n")
             return 30

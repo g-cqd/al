@@ -472,6 +472,8 @@ extension AlDocIndexer {
         if trimmed == "nonisolated" || trimmed == "concurrent" || trimmed == "serialized" || trimmed == "observable" {
             return true
         }
+        // Attached macros & attributes (`@Observable`, `@propertyWrapper`, `@Equatable`, `@Clamped(min: 0, max: 100)`).
+        if trimmed.hasPrefix("@") { return true }
         if trimmed.hasPrefix("target("), trimmed.hasSuffix(")") { return true }
         if trimmed.hasPrefix("isolated("), trimmed.hasSuffix(")") { return true }
         // Style directives (`// style:disable:next ...`) between `///` doc comments and a declaration

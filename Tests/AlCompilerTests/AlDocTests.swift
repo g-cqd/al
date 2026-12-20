@@ -255,7 +255,7 @@ struct AlDocMemberTests {
         mod demo.members
 
         /// Enclosing struct doc must never leak to undocumented fields.
-        observable
+        @Observable
         pub struct Frame {
             pub static fun helper(
                 height: inout u32

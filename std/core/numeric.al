@@ -100,32 +100,31 @@ extend FixedWidthInteger {
 }
 
 extend u32: FixedWidthInteger, UnsignedInteger {
+    /// Returns the additive identity `0`.
     pub static fun zero() -> u32
     spec { effects no_alloc, no_recursion } { 0 }
-
+    /// Returns `false` (`u32` is unsigned).
     pub static fun isSigned() -> bool
     spec { effects no_alloc, no_recursion } { false }
-
+    /// Returns the fixed width in bits (`32`).
     pub static fun bitWidth() -> u32
     spec { effects no_alloc, no_recursion } { 32 }
-
+    /// Returns the minimum representable `u32` (`0`).
     pub static fun minValue() -> u32
     spec { effects no_alloc, no_recursion } { 0 }
-
+    /// Returns the maximum representable `u32` (`0xFFFF_FFFF`).
     pub static fun maxValue() -> u32
     spec { effects no_alloc, no_recursion } { 0xFFFF_FFFF }
-
+    /// Returns the unsigned magnitude (`self`).
     pub fun magnitude() -> u32
     spec { effects no_alloc, no_recursion } { self }
-
+    /// Returns `self` with its 4 bytes reversed.
     pub fun byteSwapped() -> u32
     spec { effects no_alloc, no_recursion } {
-        ((self & 0x0000_00FF) << 24)
-            | ((self & 0x0000_FF00) << 8)
-            | ((self >> 8) & 0x0000_FF00)
-            | ((self >> 24) & 0x0000_00FF)
+        ((self & 0x0000_00FF) << 24) | ((self & 0x0000_FF00) << 8)
+            | ((self >> 8) & 0x0000_FF00) | ((self >> 24) & 0x0000_00FF)
     }
-
+    /// Returns the number of leading zero bits (`0..32`).
     pub fun leadingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         if self == 0 { return 32 }
@@ -150,7 +149,7 @@ extend u32: FixedWidthInteger, UnsignedInteger {
         if (x & 0x8000_0000) == 0 { n = n +% 1 }
         n
     }
-
+    /// Returns the number of trailing zero bits (`0..32`).
     pub fun trailingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         if self == 0 { return 32 }
@@ -175,7 +174,7 @@ extend u32: FixedWidthInteger, UnsignedInteger {
         if (x & 0x0000_0001) == 0 { n = n +% 1 }
         n
     }
-
+    /// Returns the Hamming weight (number of set `1` bits, `0..32`).
     pub fun nonzeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         var x: u32 = self -% ((self >> 1) & 0x5555_5555)
@@ -185,45 +184,46 @@ extend u32: FixedWidthInteger, UnsignedInteger {
 }
 
 extend u64: FixedWidthInteger, UnsignedInteger {
+    /// Returns the additive identity `0`.
     pub static fun zero() -> u64
     spec { effects no_alloc, no_recursion } { 0 }
-
+    /// Returns `false` (`u64` is unsigned).
     pub static fun isSigned() -> bool
     spec { effects no_alloc, no_recursion } { false }
-
+    /// Returns the fixed width in bits (`64`).
     pub static fun bitWidth() -> u32
     spec { effects no_alloc, no_recursion } { 64 }
-
+    /// Returns the minimum representable `u64` (`0`).
     pub static fun minValue() -> u64
     spec { effects no_alloc, no_recursion } { 0 }
-
+    /// Returns the maximum representable `u64` (`0xFFFF_FFFF_FFFF_FFFF`).
     pub static fun maxValue() -> u64
     spec { effects no_alloc, no_recursion } { 0xFFFF_FFFF_FFFF_FFFF }
-
+    /// Returns the unsigned magnitude (`self`).
     pub fun magnitude() -> u64
     spec { effects no_alloc, no_recursion } { self }
-
+    /// Returns `self` with its 8 bytes reversed.
     pub fun byteSwapped() -> u64
     spec { effects no_alloc, no_recursion } {
         let lo: u64 = ((self & 0xFFFF_FFFF) as u32).byteSwapped() as u64
         let hi: u64 = (((self >> 32) & 0xFFFF_FFFF) as u32).byteSwapped() as u64
         (lo << 32) | hi
     }
-
+    /// Returns the number of leading zero bits (`0..64`).
     pub fun leadingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         let hi: u32 = ((self >> 32) & 0xFFFF_FFFF) as u32
         if hi != 0 { return hi.leadingZeroBitCount() }
         32 +% ((self & 0xFFFF_FFFF) as u32).leadingZeroBitCount()
     }
-
+    /// Returns the number of trailing zero bits (`0..64`).
     pub fun trailingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         let lo: u32 = (self & 0xFFFF_FFFF) as u32
         if lo != 0 { return lo.trailingZeroBitCount() }
         32 +% (((self >> 32) & 0xFFFF_FFFF) as u32).trailingZeroBitCount()
     }
-
+    /// Returns the Hamming weight (number of set `1` bits, `0..64`).
     pub fun nonzeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
         let lo: u32 = (self & 0xFFFF_FFFF) as u32
@@ -233,60 +233,45 @@ extend u64: FixedWidthInteger, UnsignedInteger {
 }
 
 extend i64: FixedWidthInteger, SignedInteger {
+    /// Returns the additive identity `0`.
     pub static fun zero() -> i64
     spec { effects no_alloc, no_recursion } { 0 }
-
+    /// Returns `true` (`i64` is signed).
     pub static fun isSigned() -> bool
     spec { effects no_alloc, no_recursion } { true }
-
+    /// Returns the fixed width in bits (`64`).
     pub static fun bitWidth() -> u32
     spec { effects no_alloc, no_recursion } { 64 }
-
+    /// Returns the minimum representable `i64` (`-2^63`).
     pub static fun minValue() -> i64
     spec { effects no_alloc, no_recursion } { -9_223_372_036_854_775_807 -% 1 }
-
+    /// Returns the maximum representable `i64` (`2^63 - 1`).
     pub static fun maxValue() -> i64
     spec { effects no_alloc, no_recursion } { 9_223_372_036_854_775_807 }
-
+    /// Returns the two's-complement wrapping negation (`0 -% self`).
     pub fun negated() -> i64
-    spec { effects no_alloc, no_recursion } {
-        0 -% self
-    }
-
+    spec { effects no_alloc, no_recursion } { 0 -% self }
+    /// Returns the unsigned absolute magnitude (`|self|` as `u64`).
     pub fun magnitude() -> u64
-    spec { effects no_alloc, no_recursion } {
-        self < 0 ? (0 -% (self as u64)) : (self as u64)
-    }
-
+    spec { effects no_alloc, no_recursion } { self < 0 ? (0 -% (self as u64)) : (self as u64) }
+    /// Returns `self` with its 8 bytes reversed.
     pub fun byteSwapped() -> i64
-    spec { effects no_alloc, no_recursion } {
-        (self as u64).byteSwapped() as i64
-    }
-
+    spec { effects no_alloc, no_recursion } { (self as u64).byteSwapped() as i64 }
+    /// Returns the number of leading zero bits (`0..64`).
     pub fun leadingZeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        (self as u64).leadingZeroBitCount()
-    }
-
+    spec { effects no_alloc, no_recursion } { (self as u64).leadingZeroBitCount() }
+    /// Returns the number of trailing zero bits (`0..64`).
     pub fun trailingZeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        (self as u64).trailingZeroBitCount()
-    }
-
+    spec { effects no_alloc, no_recursion } { (self as u64).trailingZeroBitCount() }
+    /// Returns the Hamming weight (number of set `1` bits, `0..64`).
     pub fun nonzeroBitCount() -> u32
-    spec { effects no_alloc, no_recursion } {
-        (self as u64).nonzeroBitCount()
-    }
-
+    spec { effects no_alloc, no_recursion } { (self as u64).nonzeroBitCount() }
+    /// Returns the wrapping signed distance from `self` to `other` (`other -% self`).
     pub fun distance(to other: i64) -> i64
-    spec { effects no_alloc, no_recursion } {
-        other -% self
-    }
-
+    spec { effects no_alloc, no_recursion } { other -% self }
+    /// Returns `self` offset by `n` (`self +% n`).
     pub fun advanced(by n: i64) -> i64
-    spec { effects no_alloc, no_recursion } {
-        self +% n
-    }
+    spec { effects no_alloc, no_recursion } { self +% n }
 }
 
 suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, UnsignedInteger)" {

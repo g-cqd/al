@@ -186,7 +186,8 @@ pub struct PurePar {
     }
 
     private static fun chooseShardCount(fileCount: usize) -> usize {
-        let coresRaw: i64 = sysconf(58)
+        let scOnln: i32 = Target.os == .linux ? 84 : 58
+        let coresRaw: i64 = sysconf(scOnln)
         var k: usize = coresRaw > 1 && coresRaw < 16 ? (coresRaw as usize) : 4
         if k > 8 { k = 8 }
         if k > fileCount { k = fileCount }
@@ -328,7 +329,8 @@ pub struct PurePar {
         _ binPool: Span<u64>, _ binMeta: Span<u32>, cacheStats: inout Span<u32>
     ) -> i32 {
         let totalTests: u32 = cacheStats[2]
-        let workerFn: Str = dlsym(unsafe { UnsafeRawBuffer.u64ToPointer(0xFFFF_FFFF_FFFF_FFFE) }, "alPureShardWorker")
+        let rtldDefault: u64 = Target.os == .linux ? 0 : 0xFFFF_FFFF_FFFF_FFFE
+        let workerFn: Str = dlsym(unsafe { UnsafeRawBuffer.u64ToPointer(rtldDefault) }, "alPureShardWorker")
         if unsafe { UnsafeRawBuffer.pointerToU64(workerFn) } == 0 {
             return PureLlvm.executeMonolithic(kind: 1, optLevel: optLevel, outExe, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: totalTests)
         }

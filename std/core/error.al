@@ -17,9 +17,11 @@ pub enum MathError: Error, Sendable {
         }
     }
 
+    /// Returns the numeric `Error` code tag for this failure (`1` or `2`).
     pub fun errorCode() -> i32
     spec { effects no_alloc, no_recursion } { self.code() }
 
+    /// Returns a human-readable diagnostic description of this `MathError`.
     pub fun description() -> Str
     spec { effects no_alloc, no_recursion } {
         switch self {

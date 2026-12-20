@@ -106,11 +106,31 @@ public struct ExprRewriter {
 
     public func block(_ b: BlockExpr) -> BlockExpr {
         if let blockOverride { return blockOverride(b) }
-        return BlockExpr(
-            statements: b.statements.map(stmt),
-            trailingExpr: b.trailingExpr.map(expr),
-            isUnsafe: b.isUnsafe
+        // Iteratively unwind linear nested-block chains (`{ { { ... } } }`) so hostile
+        // 600-deep block nesting never overflows 512 KiB Swift Concurrency worker stacks.
+        var outerUnsafeFlags: [Bool] = []
+        var cur = b
+        while cur.statements.isEmpty, case .block(let inner) = cur.trailingExpr {
+            outerUnsafeFlags.append(cur.isUnsafe)
+            cur = inner
+        }
+        var rewrittenStmts: [Stmt] = []
+        rewrittenStmts.reserveCapacity(cur.statements.count)
+        for s in cur.statements { rewrittenStmts.append(stmt(s)) }
+        let rewrittenTrailing: Expr? = if let t = cur.trailingExpr { expr(t) } else { nil }
+        var result = BlockExpr(
+            statements: rewrittenStmts,
+            trailingExpr: rewrittenTrailing,
+            isUnsafe: cur.isUnsafe
         )
+        for isUnsafe in outerUnsafeFlags.reversed() {
+            result = BlockExpr(
+                statements: [],
+                trailingExpr: transform(.block(result)),
+                isUnsafe: isUnsafe
+            )
+        }
+        return result
     }
 
     public func stmt(_ s: Stmt) -> Stmt {

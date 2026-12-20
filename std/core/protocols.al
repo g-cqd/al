@@ -60,26 +60,31 @@ pub protocol Codable: Encodable, Decodable {}
 
 /// Bitwise set-algebra default operations for `OptionSet` types backed by `u64`.
 pub struct OptionSetBits: Sendable {
+    /// Returns `true` when every bit set in `member` is also set in `mask`.
     pub static fun contains(_ mask: u64, member: u64) -> bool
     spec { effects no_alloc, no_recursion } {
         (mask & member) == member
     }
 
+    /// Returns the bitwise union (`lhs | rhs`) of two option masks.
     pub static fun union(_ lhs: u64, _ rhs: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         lhs | rhs
     }
 
+    /// Returns the bitwise intersection (`lhs & rhs`) of two option masks.
     pub static fun intersection(_ lhs: u64, _ rhs: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         lhs & rhs
     }
 
+    /// Returns the bits present in `lhs` but not in `rhs` (`lhs & ~rhs`).
     pub static fun subtracting(_ lhs: u64, _ rhs: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         lhs & (~rhs)
     }
 
+    /// Returns the bitwise symmetric difference (`lhs ^ rhs`) of two option masks.
     pub static fun symmetricDifference(_ lhs: u64, _ rhs: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         lhs ^ rhs
@@ -89,39 +94,51 @@ pub struct OptionSetBits: Sendable {
 /// Concrete example `OptionSet` verifying zero-overhead bitmask composition.
 pub struct FilePermissions: OptionSet, Hashable, Sendable {
     type RawValue = u64
+    /// Underlying bitmask storage for this permission set.
     pub let bits: u64
 
+    /// Read permission flag (`1 << 0`).
     pub static let read: FilePermissions = FilePermissions(bits: 1)
+    /// Write permission flag (`1 << 1`).
     pub static let write: FilePermissions = FilePermissions(bits: 2)
+    /// Execute permission flag (`1 << 2`).
     pub static let execute: FilePermissions = FilePermissions(bits: 4)
 
+    /// Returns the raw `u64` permission bitmask.
     pub fun rawValue() -> u64
     spec { effects no_alloc, no_recursion } { self.bits }
 
+    /// Constructs a `FilePermissions` set from a raw `u64` bitmask.
     pub static fun fromRawValue(_ rawValue: u64) -> FilePermissions
     spec { effects no_alloc, no_recursion } { FilePermissions(bits: rawValue) }
 
+    /// Returns `true` when both permission sets hold identical flags.
     pub operator fun ==(self, _ other: FilePermissions) -> bool
     spec { effects no_alloc, no_recursion } { self.bits == other.bits }
 
+    /// Feeds the permission bitmask into `hasher`.
     pub fun hash(into hasher: mut Hasher)
     spec { effects no_alloc, no_recursion } { hasher.combine(self.bits) }
 
+    /// Returns `true` when all flags in `member` are set in `self`.
     pub fun contains(_ member: FilePermissions) -> bool
     spec { effects no_alloc, no_recursion } {
         OptionSetBits.contains(self.bits, member: member.bits)
     }
 
+    /// Returns the union of `self` and `other`.
     pub fun union(_ other: FilePermissions) -> FilePermissions
     spec { effects no_alloc, no_recursion } {
         FilePermissions(bits: OptionSetBits.union(self.bits, other.bits))
     }
 
+    /// Returns the intersection of `self` and `other`.
     pub fun intersection(_ other: FilePermissions) -> FilePermissions
     spec { effects no_alloc, no_recursion } {
         FilePermissions(bits: OptionSetBits.intersection(self.bits, other.bits))
     }
 
+    /// Returns the flags in `self` that are not set in `other`.
     pub fun subtracting(_ other: FilePermissions) -> FilePermissions
     spec { effects no_alloc, no_recursion } {
         FilePermissions(bits: OptionSetBits.subtracting(self.bits, other.bits))
