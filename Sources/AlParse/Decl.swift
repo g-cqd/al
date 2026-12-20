@@ -491,6 +491,7 @@ public struct EnumDecl: Sendable, Equatable {
     public let name: String
     public let genericParams: [GenericParam]
     public let rawType: TypeExpr?
+    public let conformances: [TypeExpr]
     public let cases: [EnumCaseDecl]
     public let methods: [FunctionDecl]
 
@@ -501,6 +502,7 @@ public struct EnumDecl: Sendable, Equatable {
         name: String,
         genericParams: [GenericParam],
         rawType: TypeExpr?,
+        conformances: [TypeExpr] = [],
         cases: [EnumCaseDecl],
         methods: [FunctionDecl]
     ) {
@@ -510,6 +512,7 @@ public struct EnumDecl: Sendable, Equatable {
         self.name = name
         self.genericParams = genericParams
         self.rawType = rawType
+        self.conformances = conformances
         self.cases = cases
         self.methods = methods
     }

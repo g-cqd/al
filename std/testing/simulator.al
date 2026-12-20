@@ -64,20 +64,11 @@ pub struct SimulationFaultConfig: Equatable, Sendable {
 }
 
 /// Seeded deterministic simulation world uniting virtual time, PRNG, and fault counters.
-pub struct SimulationWorld: ExpressibleByIntegerLiteral {
+pub struct SimulationWorld {
     var prngState: u64
     var clockNanoseconds: u64
     var packetsDropped: u32
     var tornWrites: u32
-
-    /// Initializes a [[SimulationWorld]] directly from a 64-bit seed literal (`var w: SimulationWorld = 42`).
-    /// @req(DST-001)
-    pub init(integerLiteral seed: i64)
-    spec {
-        effects no_alloc, no_recursion
-        ensures result.prngState == seed as u64
-        ensures result.clockNanoseconds == 0 && result.packetsDropped == 0 && result.tornWrites == 0
-    } { SimulationWorld(prngState: seed as u64, clockNanoseconds: 0, packetsDropped: 0, tornWrites: 0) }
 
     /// Creates a deterministic simulation world from a 64-bit `seed`.
     ///
@@ -133,8 +124,8 @@ suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
             tornWriteBasisPoints: 500,
             maximumClockSkewNanoseconds: 1_000_000
         )
-        var w1: SimulationWorld = 0x1EAD_BEEF_CAFE_0001
-        var w2: SimulationWorld = 0x1EAD_BEEF_CAFE_0001
+        var w1: SimulationWorld = SimulationWorld(seed: 0x1EAD_BEEF_CAFE_0001)
+        var w2: SimulationWorld = SimulationWorld(seed: 0x1EAD_BEEF_CAFE_0001)
         var identical: bool = true
         for _step in 0..32 {
             let t1: u64 = w1.tick(stepNanoseconds: 1000)

@@ -326,9 +326,16 @@ extension Parser {
         defer { currentTypeScope = prevScope }
         let generics = try parseGenericParams()
         var rawType: TypeExpr?
+        var conformances: [TypeExpr] = []
         if current.kind == .colon {
             advance()
-            rawType = try parseType()
+            let first = try parseType()
+            rawType = first
+            conformances.append(first)
+            while current.kind == .comma {
+                advance()
+                conformances.append(try parseType())
+            }
         }
         try expect(.lBrace, "'{'")
         var cases: [EnumCaseDecl] = []
@@ -373,6 +380,7 @@ extension Parser {
             name: name,
             genericParams: generics,
             rawType: rawType,
+            conformances: conformances,
             cases: cases,
             methods: methods
         )

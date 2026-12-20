@@ -28,9 +28,12 @@ extension Checker {
             }
         }
 
-        // 1. Collect protocol extension methods (`extend Proto { ... }`) & apply protocol defaults to structs/primitives.
-        let protocolExtMethods = collectProtocolExtensionMethods(in: module.declarations, protocols: protocols)
-        let allConf = mergeConformances(structConformances, extendConformances)
+        // Strip pure protocol extensions once their default methods are collected for synthesis.
+        // Substitute `Self` inside `extend Proto { ... }` BEFORE `normalizeInitializers` rewrites `Self` to `Proto`!
+        let protoExtMethodsMap = collectProtocolExtensionMethods(in: module.declarations, protocols: protocols)
+        let protocolExtMethods = protoExtMethodsMap
+        var allConf = mergeConformances(structConformances, extendConformances)
+        registerBuiltInConformances(into: &allConf)
         let methodsByType = collectMethodsByType(in: module.declarations, protocols: protocols)
 
         var decls = module.declarations.compactMap { decl -> Decl? in

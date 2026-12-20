@@ -37,3 +37,14 @@ pub protocol ExpressibleByDictionaryLiteral {
     init()
     mutating fun set(_ key: Key, _ value: Value)
 }
+
+/// A type that can be initialized directly from a `nil` literal (`let x: T? = nil`).
+pub protocol ExpressibleByNilLiteral {
+    init(nilLiteral: u8)
+}
+
+/// A type that can be initialized directly from an interpolated string literal (`"hello \(name)"`).
+pub protocol ExpressibleByStringInterpolation: ExpressibleByStringLiteral {
+    associatedtype StringInterpolation
+    init(stringInterpolation: StringInterpolation)
+}

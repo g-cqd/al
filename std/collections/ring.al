@@ -60,7 +60,7 @@ pub struct RingMath: Sendable {
 }
 
 /// Zero-allocation byte ring-buffer state (`head`, `tail`, `capacity` = power of 2) operating over a caller `Span<u8>`.
-pub struct ByteRing: ExpressibleByIntegerLiteral {
+pub struct ByteRing {
     /// Monotonic read cursor (index in buffer is `head & (capacity - 1)`).
     pub var head: usize
     /// Monotonic write cursor (`tail -% head` equals buffered byte count).
@@ -79,14 +79,6 @@ pub struct ByteRing: ExpressibleByIntegerLiteral {
         requires capacity > 0 && (capacity & (capacity -% 1)) == 0
         ensures  result.head == 0 && result.tail == 0 && result.capacity == capacity
     } { ByteRing(head: 0, tail: 0, capacity: capacity) }
-
-    /// Initializes a [[ByteRing]] directly from a power-of-two capacity literal (`var ring: ByteRing = 8`).
-    pub init(integerLiteral capacity: i64)
-    spec {
-        effects no_alloc, no_recursion
-        requires capacity > 0 && ((capacity as usize) & ((capacity as usize) -% 1)) == 0
-        ensures  result.head == 0 && result.tail == 0 && result.capacity == capacity as usize
-    } { ByteRing(head: 0, tail: 0, capacity: capacity as usize) }
 
     /// Resets `head` and `tail` to empty in `O(1)` (`Resettable`).
     pub mutating fun reset()

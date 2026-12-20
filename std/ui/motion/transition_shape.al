@@ -5,14 +5,8 @@ mod al.std.ui.motion.transition_shape
 use al.std.ui.motion.animation
 use al.std.math.float_math
 use al.std.math.geometry
+use al.std.graphics.render.protocols
 use al.std.graphics.sdf.sdf
-
-/// Protocol for types that can interpolate smoothly across arbitrary spring progress `t`
-/// (including underdamped spring overshoot outside `[0.0, 1.0]`).
-pub protocol Interpolatable {
-    /// Returns the interpolated value between `self` (`t == 0`) and `target` (`t == 1`).
-    fun interpolated(to target: Self, progress: f32) -> Self
-}
 
 /// Overshoot-safe interpolation helpers separating linear spatial bounce from positive-domain invariants.
 pub struct MorphMath: Sendable {
@@ -55,7 +49,7 @@ pub struct MorphMath: Sendable {
 }
 
 /// Parametric SDF shape descriptor supporting rounded boxes, circles, capsules, superellipses, and diamonds.
-pub struct ShapeDescriptor: Interpolatable, Sendable {
+pub struct ShapeDescriptor: Animatable, Sendable {
     /// `0` = roundedRect, `1` = circle, `2` = capsule, `3` = superellipse, `4` = diamond.
     pub let kind: u32
     /// Bounding rectangle in window points.

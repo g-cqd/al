@@ -164,10 +164,10 @@ pub struct AccentColorKey: EnvironmentKey, Sendable {
     pub fun defaultValue() -> u32 { 0x0A84_FFFF }
 }
 
-/// Animatable value protocol for smooth spring/timeline interpolation.
+/// Animatable value protocol unifying smooth spring and timeline interpolation (including overshoot).
 pub protocol Animatable {
-    /// Returns the scalar animatable state used by spring and timeline interpolators.
-    fun animatableValue() -> f32
+    /// Returns the interpolated value between `self` (`progress == 0`) and `target` (`progress == 1`).
+    fun interpolated(to target: Self, progress: f32) -> Self
 }
 
 suite "al.std.graphics.render.protocols ShapeStyle, InsettableShape, and EnvironmentKey" {

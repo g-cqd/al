@@ -1,8 +1,10 @@
 /// Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`.
 mod al.std.core.error
 
+use al.std.core.protocols
+
 /// Domain error enum demonstrating zero-cost typed `throws(MathError)` propagation in pure `al`.
-pub enum MathError: Sendable {
+pub enum MathError: Error, Sendable {
     case divisionByZero
     case outOfBounds(usize)
 
@@ -11,6 +13,15 @@ pub enum MathError: Sendable {
         switch self {
             case .divisionByZero { 1 }
             case .outOfBounds(_) { 2 }
+        }
+    }
+
+    pub fun errorCode() -> i32 { self.code() }
+
+    pub fun description() -> Str {
+        switch self {
+            case .divisionByZero { "division by zero" }
+            case .outOfBounds(_) { "index out of bounds" }
         }
     }
 }

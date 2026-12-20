@@ -1,30 +1,45 @@
 /// Swift-inspired zero-cost collection protocol hierarchy:
-/// `IteratorProtocol`, `Sequence`, `Collection`, `MutableCollection`, `RandomAccessCollection`, `Sliceable`.
+/// `IteratorProtocol`, `Sequence<Element>`, `Collection<Element>: Sequence`,
+/// `MutableCollection`, `RandomAccessCollection`, and `SpanIterable` (SE-0516 borrowing `Span` iteration).
 ///
 /// Built-in `Span<T>`, `HeapBuf<T>`, and `Str` automatically conform to `Sequence`, `Collection`,
-/// `RandomAccessCollection`, and `Sliceable`. Custom types conforming to `Sequence` or `Collection`
+/// and `RandomAccessCollection`. Custom types conforming to `Sequence`, `Collection`, or `SpanIterable`
 /// automatically work with `for elem in coll`, subscript indexing `coll[i]`, slicing `coll[lo..hi]`,
 /// and partial iterable decomposition `let [first, ...remaining] = coll`.
 mod al.std.collections.sequence
 
 /// Stateful single-pass cursor yielding elements of a `Sequence` until `next()` returns `nil`.
-pub protocol IteratorProtocol {
+pub protocol IteratorProtocol<Element> {
     associatedtype Element
     mutating fun next() -> Element?
 }
 
 /// A type providing sequential element-by-element iteration (`for elem in seq`).
-pub protocol Sequence {
+pub protocol Sequence<Element> {
     associatedtype Element
     associatedtype Iterator
     fun makeIterator() -> Iterator
 }
 
-/// A multi-pass indexed sequence supporting `count`, `subscript`, and `for elem in coll`.
-pub protocol Collection {
+/// A borrowing, non-copying container exposing a zero-copy `Span<Element>` view (`for elem in linearColl`).
+pub protocol SpanIterable<Element> {
+    associatedtype Element
+    fun asSpan() -> Span<Element>
+}
+
+/// A multi-pass indexed sequence supporting `count`, `subscript`, subrange `slice`, and `for elem in coll`.
+pub protocol Collection<Element>: Sequence {
     associatedtype Element
     fun count() -> usize
     subscript(self, _ index: usize) -> Element
+}
+
+extend Collection {
+    /// Returns `true` when the collection contains zero elements.
+    pub fun isEmpty() -> bool
+    spec { effects no_alloc, no_recursion } {
+        self.count() == 0
+    }
 }
 
 /// A `Collection` supporting in-place element mutation via `coll[index] = value`.
@@ -32,17 +47,8 @@ pub protocol MutableCollection: Collection {
     subscript(mut self, _ index: usize, _ value: Element)
 }
 
-/// A `Collection` guaranteeing O(1) random-access indexing (`Span<T>`, `Array<T>`, `Vector<T>`, `Ring<T>`).
-pub protocol RandomAccessCollection: Collection {
-    fun isEmpty() -> bool
-}
-
-/// A `Collection` supporting zero-copy subrange slicing sugar (`coll[lo..hi]`, `coll[lo..=hi]`,
-/// `coll[..hi]`, `coll[lo..]`, `coll[..]`).
-pub protocol Sliceable {
-    associatedtype SubSequence
-    fun slice(start: usize, end: usize) -> SubSequence
-}
+/// A `Collection` guaranteeing O(1) random-access indexing (`Span<T>`, `Array<T>`, `Ring<T>`).
+pub protocol RandomAccessCollection: Collection {}
 
 /// Zero-allocation counting iterator (`0..<upper`) demonstrating `IteratorProtocol` + `Sequence`.
 pub struct CountIterator: IteratorProtocol {

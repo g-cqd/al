@@ -84,17 +84,8 @@ pub struct AsyncGate: Equatable, ExpressibleByBooleanLiteral {
 }
 
 /// Countdown synchronization latch (`AsyncLatch`): releases once `remaining` reaches `0`.
-pub struct AsyncLatch: Equatable, ExpressibleByIntegerLiteral {
+pub struct AsyncLatch: Equatable {
     var remaining: u32
-
-    /// Initializes an [[AsyncLatch]] directly from an integer literal (`var latch: AsyncLatch = 2`).
-    pub init(integerLiteral count: i64)
-    spec {
-        requires count >= 0 && count <= 0xFFFFFFFF
-        ensures result.remaining == count as u32
-    } {
-        AsyncLatch(remaining: count as u32)
-    }
 
     /// Value equality (`a == b`, derived `a != b`).
     pub operator fun ==(self, _ other: AsyncLatch) -> bool
@@ -162,14 +153,14 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
 
     test "Stateful AsyncLatch counts down via mut self and AsyncGate opens monotonically" {
         let closedGate: AsyncGate = false
-        var latch: AsyncLatch = 2
+        var latch: AsyncLatch = AsyncLatch(2)
         let r1: u32 = latch.arrive()
         let r2: u32 = latch.arrive()
         closedGate == false
             && AsyncGate.open(closedGate.isOpen)
             && r1 == 1
             && r2 == 0
-            && latch == 0
+            && latch == AsyncLatch(0)
             && latch.done()
             && latch.arrive() == 0
     }

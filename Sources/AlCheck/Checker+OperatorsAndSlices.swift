@@ -75,40 +75,6 @@ extension Checker {
         }
     }
 
-    /// Registers built-in protocol conformances for core value types and built-in collections
-    /// (`Span`, `HeapBuf`, `Str`, primitives) so generic bounds like `T: Equatable` or `C: Sequence`
-    /// work seamlessly across both built-in and user-defined types.
-    static func registerBuiltInConformances(into typeConformances: inout [String: [TypeExpr]]) {
-        func add(_ typeName: String, _ protos: [String]) {
-            var list = typeConformances[typeName] ?? []
-            let existing = Set(
-                list.compactMap { expr -> String? in
-                    if case .named(let n, _) = expr { return n }
-                    return nil
-                }
-            )
-            for p in protos where !existing.contains(p) {
-                list.append(.named(name: p, args: []))
-            }
-            typeConformances[typeName] = list
-        }
-
-        let seqProtos = ["Sequence", "Collection", "RandomAccessCollection", "Sliceable"]
-        add("Span", seqProtos + ["MutableCollection", "ExpressibleByArrayLiteral"])
-        add("HeapBuf", seqProtos + ["MutableCollection"])
-        add("Str", seqProtos + ["Equatable", "Comparable", "Hashable", "ExpressibleByStringLiteral"])
-
-        let intProtos = ["Equatable", "Comparable", "Hashable", "ExpressibleByIntegerLiteral"]
-        for prim in ["u8", "u16", "u32", "u64", "u128", "i8", "i16", "i32", "i64", "i128", "usize"] {
-            add(prim, intProtos)
-        }
-        let floatProtos = ["Equatable", "Comparable", "ExpressibleByFloatLiteral"]
-        for prim in ["f32", "f64"] {
-            add(prim, floatProtos)
-        }
-        add("bool", ["Equatable", "Hashable", "ExpressibleByBooleanLiteral"])
-    }
-
     private static func extractVariadicInfo(
         _ fn: FunctionDecl,
         linearTypes: Set<String>,

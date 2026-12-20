@@ -383,6 +383,11 @@ extension Checker {
             case .enumDecl(let e):
                 if e.isLinear { meta.linearTypes.insert(e.name) }
                 meta.registerEnumLayout(e)
+                if !e.conformances.isEmpty {
+                    meta.typeConformances[e.name, default: []].append(contentsOf: e.conformances)
+                } else if let raw = e.rawType {
+                    meta.typeConformances[e.name, default: []].append(raw)
+                }
                 for m in e.methods { meta.registerFn(m, qualifiedName: "\(e.name).\(m.name)", enclosingType: e.name) }
             case .actorDecl(let a):
                 meta.actorTypes.insert(a.name)

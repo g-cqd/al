@@ -46,8 +46,11 @@ extension Checker {
     /// `struct`, `enum`, `actor`, and `extend` declaration to the concrete enclosing type (with its generic params).
     static func resolveEnclosingSelfTypes(_ module: ModuleFile) -> ModuleFile {
         var typeGenerics: [String: [TypeExpr]] = [:]
+        var protocolNames: Set<String> = []
         for decl in module.declarations {
             switch decl {
+                case .protocolDecl(let p):
+                    protocolNames.insert(p.name)
                 case .structDecl(let s):
                     typeGenerics[s.name] = s.genericParams.map { .named(name: $0.name, args: []) }
                 case .enumDecl(let e):
@@ -98,6 +101,7 @@ extension Checker {
                         )
                     )
                 case .extendDecl(let x):
+                    if protocolNames.contains(x.targetTypeName) { return decl }
                     let gArgs =
                         x.genericParams.isEmpty
                         ? (typeGenerics[x.targetTypeName] ?? [])

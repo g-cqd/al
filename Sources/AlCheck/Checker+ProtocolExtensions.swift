@@ -212,6 +212,49 @@ extension Checker {
         return nil
     }
 
+    /// Registers built-in protocol conformances for primitive scalar types, `Span`, `HeapBuf`, and `Str`.
+    static func registerBuiltInConformances(into typeConformances: inout [String: [TypeExpr]]) {
+        func add(_ typeName: String, _ protos: [String]) {
+            var list = typeConformances[typeName] ?? []
+            let existing = Set(
+                list.compactMap { expr -> String? in
+                    if case .named(let n, _) = expr { return n }
+                    return nil
+                }
+            )
+            for p in protos where !existing.contains(p) { list.append(.named(name: p, args: [])) }
+            typeConformances[typeName] = list
+        }
+
+        let seqProtos = ["Sequence", "Collection", "RandomAccessCollection"]
+        add("Span", seqProtos + ["MutableCollection", "ExpressibleByArrayLiteral"])
+        add("HeapBuf", seqProtos + ["MutableCollection"])
+        add(
+            "Str",
+            seqProtos + [
+                "Equatable", "Comparable", "Hashable", "CustomStringConvertible",
+                "ExpressibleByStringLiteral", "ExpressibleByStringInterpolation"
+            ]
+        )
+        let unsignedIntProtos = [
+            "Equatable", "Comparable", "Hashable", "AdditiveArithmetic", "Numeric", "Strideable",
+            "BinaryInteger", "FixedWidthInteger", "UnsignedInteger", "ExpressibleByIntegerLiteral"
+        ]
+        for prim in ["u8", "u16", "u32", "u64", "u128", "usize"] { add(prim, unsignedIntProtos) }
+        let signedIntProtos = [
+            "Equatable", "Comparable", "Hashable", "AdditiveArithmetic", "Numeric", "SignedNumeric",
+            "Strideable", "BinaryInteger", "FixedWidthInteger", "SignedInteger", "ExpressibleByIntegerLiteral"
+        ]
+        for prim in ["i8", "i16", "i32", "i64", "i128"] { add(prim, signedIntProtos) }
+        let floatProtos = [
+            "Equatable", "Comparable", "AdditiveArithmetic", "Numeric", "SignedNumeric",
+            "Strideable", "FloatingPoint", "BinaryFloatingPoint", "ExpressibleByIntegerLiteral",
+            "ExpressibleByFloatLiteral"
+        ]
+        for prim in ["f32", "f64"] { add(prim, floatProtos) }
+        add("bool", ["Equatable", "Hashable", "ExpressibleByBooleanLiteral"])
+    }
+
     static func callReturnsSpan(_ callee: Expr, ctx: FunctionContext) -> Bool {
         if case .member(.ident("UnsafeRawBuffer"), let m) = callee, m.hasPrefix("makeSpan") {
             return true

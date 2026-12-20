@@ -9,7 +9,7 @@ use al.std.core.literals
 /// Allocates objects monotonically inside a fixed-capacity page-aligned backing region (`mmap`)
 /// and releases the entire region in `O(1)` when its `Span<u64>(mapped:)` backing leaves scope — zero
 /// per-object `free`, zero GC pauses, and `FormalSAT`-proven bump cursor alignment & bounds.
-pub struct BumpArena: ExpressibleByIntegerLiteral {
+pub struct BumpArena {
     let capacityWords: usize
     var cursor: usize
 
@@ -21,15 +21,6 @@ pub struct BumpArena: ExpressibleByIntegerLiteral {
     pub init(capacity: usize)
     spec { ensures result.capacityWords == capacity && result.cursor == 0 } {
         BumpArena(capacityWords: capacity, cursor: 0)
-    }
-
-    /// Initializes a [[BumpArena]] directly from a word-capacity literal (`var a: BumpArena = 256`).
-    pub init(integerLiteral capacityWords: i64)
-    spec {
-        requires capacityWords >= 0
-        ensures result.capacityWords == capacityWords as usize && result.cursor == 0
-    } {
-        BumpArena(capacityWords: capacityWords as usize, cursor: 0)
     }
 
     /// Rounds `words` up to an 8-word (64-byte cache-line) multiple without overflow.

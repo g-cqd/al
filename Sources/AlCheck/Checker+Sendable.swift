@@ -205,7 +205,9 @@ extension Checker {
                     }
                     found += genericPromiseDiagnostics(d, facts: facts)
                 // `enum E: Sendable` is read by the parser as a raw type, which `Sendable` is not.
-                case .enumDecl(let d) where d.rawType == promise || conformances[d.name]?.contains(promise) == true:
+                case .enumDecl(let d)
+                where d.rawType == promise || d.conformances.contains(promise)
+                    || conformances[d.name]?.contains(promise) == true:
                     checkPromise(d.name, .enumType(d.name))
                     let bounded = Set(d.genericParams.filter { $0.constraint == sendableBound }.map(\.name))
                     let parameters = Set(d.genericParams.map(\.name))
