@@ -121,6 +121,9 @@ pub struct LlvmRender {
             case 110 { LlvmRender.putS("\\0A", inout out, inout cur) }
             case 34  { LlvmRender.putS("\\22", inout out, inout cur) }
             case 92  { LlvmRender.putS("\\5C", inout out, inout cur) }
+            case 114 { LlvmRender.putS("\\0D", inout out, inout cur) }
+            case 116 { LlvmRender.putS("\\09", inout out, inout cur) }
+            case 48  { LlvmRender.putS("\\00", inout out, inout cur) }
             default  { C11Buf.putB(inout out, inout cur, nb) }
         }
     }

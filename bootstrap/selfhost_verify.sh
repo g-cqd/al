@@ -215,7 +215,8 @@ for tf in \
   bootstrap/tests/sh23_nested_mut_and_noop.al \
   bootstrap/tests/sh24_overloads_and_defaults.al \
   bootstrap/tests/sh25_family1_syntax.al \
-  bootstrap/tests/sh26_nested_scopes.al; do
+  bootstrap/tests/sh26_nested_scopes.al \
+  bootstrap/tests/sh28_string_escapes.al; do
   "$TMP/al_pure_2" test --auto "$tf"
 done
 

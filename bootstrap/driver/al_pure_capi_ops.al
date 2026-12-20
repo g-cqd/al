@@ -318,6 +318,15 @@ pub struct PureCapiOps {
         out[5 +% n] = 0
     }
 
+    /// Byte denoted by the escape `\<nb>` in a string literal (`\n \r \t \0`; any other escaped byte stands for itself).
+    private static fun decodeEscape(_ nb: u8) -> u8 {
+        if nb == 110 { return 10 }
+        if nb == 114 { return 13 }
+        if nb == 116 { return 9 }
+        if nb == 48 { return 0 }
+        nb
+    }
+
     private static fun makeStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, ti: u32, sid: u32) -> u64 {
         if (ti as usize) >= toks.count { return PureCapiOps.c1(api[25], ct[6]) }
         let tok: u64 = toks[ti as usize]
@@ -331,7 +340,7 @@ pub struct PureCapiOps {
             let b: u8 = src[off +% j]
             if b == 92 && j +% 1 < rawLen && off +% j +% 1 < src.count {
                 let nb: u8 = src[off +% j +% 1]
-                unesc[n] = nb == 110 ? 10 : (nb == 34 ? 34 : (nb == 92 ? 92 : nb))
+                unesc[n] = PureCapiOps.decodeEscape(nb)
                 n = n +% 1
                 j = j +% 2
             } else { unesc[n] = b
