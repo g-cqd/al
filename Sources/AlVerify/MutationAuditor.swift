@@ -34,11 +34,16 @@ public enum AlMutationOperator: String, Codable, CaseIterable, Sendable {
     case returnBoundary = "return-boundary"
     case removeUnaryMinus = "remove-unary-minus"
     case removeDefer = "remove-defer"
+    /// MutDafny-style (ICSE 2026) specification-clause mutation operators.
+    case dropRequires = "drop-requires"
+    case negateEnsures = "negate-ensures"
+    case tightenEnsures = "tighten-ensures"
 
     public var tier: AlOperatorTier {
         switch self {
-            case .negateCondition, .swapTernary, .replaceLogical: return .stable
-            case .replaceRelational, .flipBoolean, .replaceArithmetic, .removeNegation: return .standard
+            case .negateCondition, .swapTernary, .replaceLogical, .dropRequires, .negateEnsures: return .stable
+            case .replaceRelational, .flipBoolean, .replaceArithmetic, .removeNegation, .tightenEnsures:
+                return .standard
             case .replaceBitwise, .returnBoundary, .removeUnaryMinus, .removeDefer: return .experimental
         }
     }
