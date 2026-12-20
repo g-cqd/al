@@ -84,10 +84,12 @@ struct AuditRemediationH4Tests {
     func stackBufCapConstructorIFCAndSecretReturn() throws {
         let src = """
             mod test.h4safety
-            pub linear struct Token { pub let id: u64; pub consuming fun drop() {} }
+            pub linear struct Token { pub let id: u64
+                pub consuming fun drop() {} }
             pub struct Box { pub let x: u8 }
             pub struct Holder { pub let tok: Token }
-            pub enum Wrap { case val(u8); case none }
+            pub enum Wrap { case val(u8)
+                case none }
 
             pub fun hugeStack() -> u8 {
                 var buf = Span<u8>(stack: 200000)
@@ -115,7 +117,8 @@ struct AuditRemediationH4Tests {
     func strictMemberClosureArityAndTypeChecks() throws {
         let src = """
             mod test.r1strict
-            pub struct Point { pub let x: i32; pub let y: i32 }
+            pub struct Point { pub let x: i32
+                pub let y: i32 }
             pub struct Other { pub let z: i32 }
             pub fun badMember(_ p: Point) -> i32 { p.bogus }
             pub fun badClosure(_ f: (i32, i32) -> i32) -> i32 { f(1) }
@@ -137,7 +140,8 @@ struct AuditRemediationH4Tests {
     func transitiveIOCapabilityAndUnboundedHandles() throws {
         let ioSrc = """
             proven mod test.iocaps
-            pub fun writeNet(_ x: i32) -> i32 spec { effects io<NetCap>; ensures result == x } { x }
+            pub fun writeNet(_ x: i32) -> i32 spec { effects io<NetCap>
+                ensures result == x } { x }
             pub fun sneakPure(_ x: i32) -> i32 spec { ensures result == x } { writeNet(x) }
             """
         let ioChecked = Checker.check(try Parser.parse(ioSrc))
@@ -208,7 +212,8 @@ struct AuditRemediationH4Tests {
             pub struct Box {
                 pub var v: u32
                 pub fun peek() -> u32
-                spec { effects no_alloc, no_recursion; ensures result == self.v } {
+                spec { effects no_alloc, no_recursion
+                    ensures result == self.v } {
                     self.v
                 }
                 pub mutating fun set_v(_ x: u32)

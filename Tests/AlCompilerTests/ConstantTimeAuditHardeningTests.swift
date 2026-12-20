@@ -15,9 +15,11 @@ struct ConstantTimeAuditHardeningTests {
         let badSrc = """
             proven mod probe.ct_bypass
             pub fun variableTimeDiv(_ a: u64, _ b: u64) -> u64
-            spec { effects no_alloc, no_recursion; requires b > 0 } { a / b }
+            spec { effects no_alloc, no_recursion
+                requires b > 0 } { a / b }
             pub fun claimedCT(_ a: u64, _ b: u64) -> u64
-            spec { effects constant_time, no_alloc, no_recursion; requires b > 0 } {
+            spec { effects constant_time, no_alloc, no_recursion
+                requires b > 0 } {
                 variableTimeDiv(a, b)
             }
             """

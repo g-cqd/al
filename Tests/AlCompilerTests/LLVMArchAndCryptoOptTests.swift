@@ -30,7 +30,8 @@ struct LLVMArchAndCryptoOptTests {
         let aesSrc = """
             proven mod probe.aes128
             pub fun aesEnc(_ pt: Span<u8>, ct: inout Span<u8>)
-            spec { effects constant_time, no_alloc, no_recursion; requires pt.count >= 16 && ct.count >= 16 } {
+            spec { effects constant_time, no_alloc, no_recursion
+                requires pt.count >= 16 && ct.count >= 16 } {
                 let k0: Simd16<u8> = Simd16<u8>.make(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f)
                 let k1: Simd16<u8> = Simd16<u8>.make(0xd6, 0xaa, 0x74, 0xfd, 0xd2, 0xaf, 0x72, 0xfa, 0xda, 0xa6, 0x78, 0xf1, 0xd6, 0xab, 0x76, 0xfe)
                 let k2: Simd16<u8> = Simd16<u8>.make(0xb6, 0x92, 0xcf, 0x0b, 0x64, 0x3d, 0xbd, 0xf1, 0xbe, 0x9b, 0xc5, 0x00, 0x68, 0x30, 0xb3, 0xfe)
@@ -48,7 +49,8 @@ struct LLVMArchAndCryptoOptTests {
                 s.store(inout ct, at: 0)
             }
             pub fun aesDec(_ ct: Span<u8>, pt: inout Span<u8>)
-            spec { effects constant_time, no_alloc, no_recursion; requires ct.count >= 16 && pt.count >= 16 } {
+            spec { effects constant_time, no_alloc, no_recursion
+                requires ct.count >= 16 && pt.count >= 16 } {
                 let k0: Simd16<u8> = Simd16<u8>.make(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e, 0x0f)
                 let k1: Simd16<u8> = Simd16<u8>.make(0xd6, 0xaa, 0x74, 0xfd, 0xd2, 0xaf, 0x72, 0xfa, 0xda, 0xa6, 0x78, 0xf1, 0xd6, 0xab, 0x76, 0xfe).aesimc()
                 let k2: Simd16<u8> = Simd16<u8>.make(0xb6, 0x92, 0xcf, 0x0b, 0x64, 0x3d, 0xbd, 0xf1, 0xbe, 0x9b, 0xc5, 0x00, 0x68, 0x30, 0xb3, 0xfe).aesimc()
@@ -124,7 +126,8 @@ struct LLVMArchAndCryptoOptTests {
             spec { effects no_alloc, no_recursion } { x +% y }
 
             pub fun pureRead(_ a: Span<u32>) -> u32
-            spec { effects no_alloc, no_recursion; requires a.count >= 1 } { a[0] }
+            spec { effects no_alloc, no_recursion
+                requires a.count >= 1 } { a[0] }
 
             pub fun runKernel(_ a: Span<u32>, dst: inout Span<u32>, _ n: usize) -> u32
             spec {
@@ -286,11 +289,14 @@ struct LLVMLtoAndRT6Tests {
         let signedAssumeSrc = """
             proven mod probe.rt6_signed_assume
             private fun checkNeg32(_ x: i32) -> i32
-            spec { effects no_alloc, no_recursion; requires x < 10 } { x < 0 ? 42 : 1 }
+            spec { effects no_alloc, no_recursion
+                requires x < 10 } { x < 0 ? 42 : 1 }
             private fun checkNeg64(_ x: i64) -> i32
-            spec { effects no_alloc, no_recursion; requires 10 > x } { x < 0 ? 42 : 1 }
+            spec { effects no_alloc, no_recursion
+                requires 10 > x } { x < 0 ? 42 : 1 }
             pub fun entry(_ raw: i32) -> i32
-            spec { effects no_alloc, no_recursion; requires raw >= -100 && raw <= 0 } {
+            spec { effects no_alloc, no_recursion
+                requires raw >= -100 && raw <= 0 } {
                 checkNeg32(raw) +% checkNeg64(raw as i64)
             }
             pub fun main() -> i32 spec { effects no_alloc, no_recursion } { entry(-5) }
@@ -323,7 +329,8 @@ struct LLVMLtoAndRT6Tests {
         let smuggleSrc = """
             proven mod probe.rt6_smuggle_store
             pub fun smuggleWrite(_ out: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 Simd16<u8>.splat(77).store(out, at: 0)
                 0
             }
@@ -337,7 +344,8 @@ struct LLVMLtoAndRT6Tests {
         let testAssumeSrc = """
             proven mod probe.rt6_test_assume
             private fun mustBePos(_ x: u64) -> u64
-            spec { effects no_alloc, no_recursion; requires x > 0 } { x == 0 ? 42 : 1 }
+            spec { effects no_alloc, no_recursion
+                requires x > 0 } { x == 0 ? 42 : 1 }
             pub fun okCaller() -> u64 spec { effects no_alloc, no_recursion } { mustBePos(5) }
             test "bypass_private_assume" {
                 let r: u64 = mustBePos(0)
@@ -360,7 +368,8 @@ struct LLVMLtoAndRT6Tests {
         let aliasScalar = """
             proven mod probe.rt7_alias_scalar
             pub fun smuggleScalar(_ out: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 var alias: Span<u8> = out
                 if alias.count >= 16 { alias[0] = 77 }
                 0
@@ -371,7 +380,8 @@ struct LLVMLtoAndRT6Tests {
         let aliasSimd = """
             proven mod probe.rt7_alias_simd
             pub fun smuggleSimd(_ out: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 var alias: Span<u8> = out
                 if alias.count >= 16 { Simd16<u8>.splat(77).store(inout alias, at: 0) }
                 0
@@ -383,7 +393,8 @@ struct LLVMLtoAndRT6Tests {
         let ternaryMut = """
             proven mod probe.rt7_ternary_mut
             pub fun smuggleTernary(_ out: Span<u8>, _ c: bool) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 Simd16<u8>.splat(77).store(inout (c ? out : out), at: 0)
                 0
             }
@@ -396,7 +407,8 @@ struct LLVMLtoAndRT6Tests {
             proven mod probe.rt7_struct_launder
             local struct Box { pub var s: Span<u8> }
             pub fun smuggleStruct(_ out: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 var b = Box(s: out)
                 if b.s.count >= 16 { b.s[0] = 77 }
                 0
@@ -407,7 +419,8 @@ struct LLVMLtoAndRT6Tests {
         let readOnlyCursor = """
             proven mod probe.rt7_ro_cursor
             pub fun sumBytes(_ inp: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires inp.count >= 2 } {
+            spec { effects no_alloc, no_recursion
+                requires inp.count >= 2 } {
                 var cur: Span<u8> = inp
                 let a: u64 = cur[0] as u64
                 cur = cur[1..cur.count]
@@ -420,10 +433,12 @@ struct LLVMLtoAndRT6Tests {
         let suiteSrc = """
             proven mod probe.rt7_suite_assume
             private fun mustBePos(_ x: u64) -> u64
-            spec { effects no_alloc, no_recursion; requires x > 0 } { x == 0 ? 42 : 1 }
+            spec { effects no_alloc, no_recursion
+                requires x > 0 } { x == 0 ? 42 : 1 }
             pub fun okCaller() -> u64 spec { effects no_alloc, no_recursion } { mustBePos(5) }
             suite "s" {
-                test "t" { let r: u64 = mustBePos(0); r == 42 }
+                test "t" { let r: u64 = mustBePos(0)
+                    r == 42 }
             }
             """
         let suChecked = Checker.check(try Parser.parse(suiteSrc))
@@ -442,7 +457,8 @@ struct LLVMLtoAndRT6Tests {
         let loopBackedge = """
             proven mod probe.rt8_loop
             pub fun smuggleLoopBackedge(_ out: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 var alias: Span<u8> = Span<u8>(stack: 16)
                 for i in 0..2 {
                     if alias.count >= 16 { alias[0] = 77 }
@@ -457,7 +473,8 @@ struct LLVMLtoAndRT6Tests {
         let chainedBackedge = """
             proven mod probe.rt8_chain_loop
             pub fun smuggleChain(_ out: Span<u8>) -> u64
-            spec { effects no_alloc, no_recursion; requires out.count == 16 } {
+            spec { effects no_alloc, no_recursion
+                requires out.count == 16 } {
                 var a: Span<u8> = Span<u8>(stack: 16)
                 var b: Span<u8> = Span<u8>(stack: 16)
                 for i in 0..3 {

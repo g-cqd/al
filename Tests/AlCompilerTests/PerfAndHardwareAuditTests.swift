@@ -170,9 +170,11 @@ struct PerfAndHardwareAuditTests {
         let inlineRefSrc = """
             proven mod probe.rt6_c1
             pub type Port = u16 where value >= 1 && value <= 65535
-            pub fun connect(_ p: Port) -> u16 spec { effects no_alloc, no_recursion; ensures result >= 1 } { p }
+            pub fun connect(_ p: Port) -> u16 spec { effects no_alloc, no_recursion
+                ensures result >= 1 } { p }
             pub fun bypass(_ dynZero: u16) -> u16
-            spec { effects no_alloc, no_recursion; requires dynZero == 0 } {
+            spec { effects no_alloc, no_recursion
+                requires dynZero == 0 } {
                 connect(dynZero)
             }
             """
@@ -213,7 +215,8 @@ struct PerfAndHardwareAuditTests {
         let goodRt6Src = """
             mod probe.rt6_good
             use al.std.collections.dictionary
-            pub struct Pair { pub var a: u64; pub var b: u64 }
+            pub struct Pair { pub var a: u64
+                pub var b: u64 }
             pub fun main() -> i32 {
                 var d = Dictionary<u64, u64>()
                 d[1] = 0

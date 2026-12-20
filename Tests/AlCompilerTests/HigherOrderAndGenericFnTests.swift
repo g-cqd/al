@@ -73,7 +73,10 @@ struct HigherOrderAndGenericFnTests {
 
             test "inline closures { x in ... } and named function pointers compose map + filter_count + fold" {
                 var xs: Span<u64> = Span<u64>(stack: 4)
-                xs[0] = 1; xs[1] = 2; xs[2] = 3; xs[3] = 4
+                xs[0] = 1
+                xs[1] = 2
+                xs[2] = 3
+                xs[3] = 4
                 map_u64(inout xs, { x in x *% 2 +% 1 })   // [3, 5, 7, 9]
                 let big: usize = filter_count_u64(xs, { x in x >= 6 }) // 2 (7, 9)
                 let total: u64 = fold_u64(xs, initial: 0, { a, b in a +% b }) // 24
@@ -103,7 +106,10 @@ struct HigherOrderAndGenericFnTests {
             }
             test "closures capture immutable scale/bias AND mutate outer var total cleanly" {
                 var xs: Span<u64> = Span<u64>(stack: 4)
-                xs[0] = 1; xs[1] = 2; xs[2] = 3; xs[3] = 4
+                xs[0] = 1
+                xs[1] = 2
+                xs[2] = 3
+                xs[3] = 4
                 let scale: u64 = 10
                 let bias: u64 = 1
                 transform_all(inout xs, { x in x *% scale +% bias }) // [11, 21, 31, 41]

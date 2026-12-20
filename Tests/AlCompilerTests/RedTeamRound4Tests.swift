@@ -42,20 +42,23 @@ struct RedTeamRound4Tests {
             pub local struct View { pub let s: Span<u8> }
             pub fun viaBlock() -> u8 {
                 var buf: Span<u8> = Span<u8>.allocate(count: 16)
-                let v: View = { let tmp: View = View(s: buf[0..4]); tmp }
+                let v: View = { let tmp: View = View(s: buf[0..4])
+                    tmp }
                 buf.deallocate()
                 v.s[0]
             }
             pub fun viaBranch() -> u8 {
                 var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 var d: Span<u8> = Span<u8>(stack: 4)
-                let v: View = if true { let tmp: View = View(s: buf[0..4]); tmp } else { View(s: d) }
+                let v: View = if true { let tmp: View = View(s: buf[0..4])
+                    tmp } else { View(s: d) }
                 buf.deallocate()
                 v.s[0]
             }
             pub fun readsBeforeFree() -> u64 {
                 var buf: Span<u8> = Span<u8>.allocate(count: 16)
-                let n: u64 = { let tmp: Span<u8> = buf[0..4]; tmp[0] as u64 }
+                let n: u64 = { let tmp: Span<u8> = buf[0..4]
+                    tmp[0] as u64 }
                 buf.deallocate()
                 n
             }

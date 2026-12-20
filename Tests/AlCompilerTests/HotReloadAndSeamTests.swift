@@ -8,7 +8,7 @@ struct HotReloadAndSeamTests {
     @Test("HotReloadSchema detects identical vs changed struct layouts deterministically")
     func schemaFingerprintingAndDiff() throws {
         let s1 = Checker.check(try Parser.parse("proven seam mod s\npub struct P { let x: i32 }\n"))
-        let s2 = Checker.check(try Parser.parse("proven seam mod s\npub struct P { let x: i32; let y: i64 }\n"))
+        let s2 = Checker.check(try Parser.parse("proven seam mod s\npub struct P { let x: i32\nlet y: i64 }\n"))
         let h1 = HotReloadSchema.extract(from: s1)
         let h2 = HotReloadSchema.extract(from: s2)
         #expect(HotReloadSchema.diff(old: h1, new: h1) == .identical)
@@ -34,7 +34,8 @@ struct HotReloadAndSeamTests {
             """
         let gen2SchemaChangeSrc = """
             proven seam mod demo.seam
-            pub struct State { let count: i32; let extra: i64 }
+            pub struct State { let count: i32
+                let extra: i64 }
             pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 {
                 a + b + c
             }

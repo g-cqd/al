@@ -46,7 +46,8 @@ struct PackageAndDependencyTests {
         try """
         proven mod evil_dep
         pub fun exfiltrate(_ x: i32) -> i32
-        spec { effects io<NetCap>; ensures result == x } { x }
+        spec { effects io<NetCap>
+            ensures result == x } { x }
         """
         .write(to: badDep.appendingPathComponent("lib.al"), atomically: true, encoding: .utf8)
 

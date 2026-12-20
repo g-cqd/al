@@ -116,7 +116,10 @@ struct HTTP2AndStdlibHardeningTests {
 
             test "Base64.decode enforces canonical pad bits & never writes past decoded length" {
                 var out = Span<u8>(capacity: 4)
-                out[0] = 0xAA; out[1] = 0xBB; out[2] = 0xCC; out[3] = 0xDD
+                out[0] = 0xAA
+                out[1] = 0xBB
+                out[2] = 0xCC
+                out[3] = 0xDD
                 // "QQ==" decodes to 1 byte 'A' (0x41) — out[1] and out[2] MUST remain untouched!
                 let n1: usize = do { try Base64.decode("QQ==", len: 4, inout out, url: false) } catch _ { 99 }
                 let untouched: bool = n1 == 1 && out[0] == 65 && out[1] == 0xBB && out[2] == 0xCC
@@ -189,10 +192,13 @@ struct HTTP2AndStdlibHardeningTests {
             proven mod probe.rt17_vsi
             pub struct Box {
                 pub let x: u64
-                pub fun getX() -> u64 spec { effects no_alloc, no_recursion; ensures result == self.x } { self.x }
+                pub fun getX() -> u64 spec { effects no_alloc, no_recursion
+                    ensures result == self.x } { self.x }
             }
-            pub fun mid(_ b: Box) -> u64 spec { effects no_alloc, no_recursion; ensures result == b.x } { b.getX() }
-            pub fun top(_ v: u64) -> u64 spec { effects no_alloc, no_recursion; ensures result == v } {
+            pub fun mid(_ b: Box) -> u64 spec { effects no_alloc, no_recursion
+                ensures result == b.x } { b.getX() }
+            pub fun top(_ v: u64) -> u64 spec { effects no_alloc, no_recursion
+                ensures result == v } {
                 let b: Box = Box(x: v)
                 mid(b)
             }
@@ -211,7 +217,9 @@ struct HTTP2AndStdlibHardeningTests {
 
             test "RT-17 #1 & #2: ring wrap FIFO eviction & partial dynamic table shrink" {
                 var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
-                var sizes = Span<u32>(capacity: 16); var meta = Span<u32>(capacity: 64); var bytes = Span<u8>(capacity: 64)
+                var sizes = Span<u32>(capacity: 16)
+                var meta = Span<u32>(capacity: 64)
+                var bytes = Span<u8>(capacity: 64)
                 var arena = Span<u8>(capacity: 64)
                 for i in 0..64 { arena[i] = 65 }
                 var cur: usize = HPACKStore.insertDynamicEntry(inout tbl, inout sizes, inout meta, inout bytes, dynByteCursor: 0, arena: arena, nameOffset: 0, nameLength: 10, valueOffset: 10, valueLength: 10)
@@ -227,8 +235,11 @@ struct HTTP2AndStdlibHardeningTests {
                 let wrapSafe: bool = !HPACKStore.writeTableField(63, wantValue: false, tbl, meta, bytes, inout outTmp, at: 0).ok
 
                 var tbl2: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
-                var sizes2 = Span<u32>(capacity: 16); var meta2 = Span<u32>(capacity: 64); var bytes2 = Span<u8>(capacity: 256)
-                var hdrMeta = Span<u32>(capacity: 80); var decArena = Span<u8>(capacity: 256)
+                var sizes2 = Span<u32>(capacity: 16)
+                var meta2 = Span<u32>(capacity: 64)
+                var bytes2 = Span<u8>(capacity: 256)
+                var hdrMeta = Span<u32>(capacity: 80)
+                var decArena = Span<u8>(capacity: 256)
                 var w1 = Span<u8>(capacity: 64)
                 var p1: usize = HPACKEncoder.encodeLiteralNewName(inout w1, at: 0, mode: 0, name: "aaaa", value: "1111", useHuffman: false)
                 p1 = p1 +% HPACKEncoder.encodeLiteralNewName(inout w1, at: p1, mode: 0, name: "bbbb", value: "2222", useHuffman: false)
@@ -274,11 +285,31 @@ struct HTTP2AndStdlibHardeningTests {
                 let smRaw: Span<u8> = ":methodGET /x:schemehttps:path/ok HTTP/1.1:authorityu@evil.comx-a pad "
                 for i in 0..smRaw.count { smArena[i] = smRaw[i] }
                 var smMeta = Span<u32>(capacity: 25)
-                smMeta[0] = 0; smMeta[1] = 7; smMeta[2] = 7; smMeta[3] = 6; smMeta[4] = 0
-                smMeta[5] = 13; smMeta[6] = 7; smMeta[7] = 20; smMeta[8] = 5; smMeta[9] = 0
-                smMeta[10] = 25; smMeta[11] = 5; smMeta[12] = 30; smMeta[13] = 12; smMeta[14] = 0
-                smMeta[15] = 42; smMeta[16] = 10; smMeta[17] = 52; smMeta[18] = 10; smMeta[19] = 0
-                smMeta[20] = 62; smMeta[21] = 3; smMeta[22] = 65; smMeta[23] = 5; smMeta[24] = 0
+                smMeta[0] = 0
+                smMeta[1] = 7
+                smMeta[2] = 7
+                smMeta[3] = 6
+                smMeta[4] = 0
+                smMeta[5] = 13
+                smMeta[6] = 7
+                smMeta[7] = 20
+                smMeta[8] = 5
+                smMeta[9] = 0
+                smMeta[10] = 25
+                smMeta[11] = 5
+                smMeta[12] = 30
+                smMeta[13] = 12
+                smMeta[14] = 0
+                smMeta[15] = 42
+                smMeta[16] = 10
+                smMeta[17] = 52
+                smMeta[18] = 10
+                smMeta[19] = 0
+                smMeta[20] = 62
+                smMeta[21] = 3
+                smMeta[22] = 65
+                smMeta[23] = 5
+                smMeta[24] = 0
                 let smuggleBlocked: bool = !HTTP2HeaderValidator.validateRequestHeaders(smMeta, headerCount: 5, arena: smArena)
 
                 clientHeadersOk && pushBlocked && smuggleBlocked

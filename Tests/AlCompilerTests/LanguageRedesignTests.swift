@@ -72,7 +72,8 @@ struct LanguageRedesignTests {
         let badSrc = """
             mod probe.t208_ref_bad
             pub type Port = u16 where value >= 1 && value <= 65535
-            pub fun bad() -> u16 { let p: Port = 0; p }
+            pub fun bad() -> u16 { let p: Port = 0
+                p }
             """
         let badChecked = Checker.check(try Parser.parse(badSrc))
         #expect(!badChecked.isValid)
@@ -85,7 +86,8 @@ struct LanguageRedesignTests {
         let goodSrc = """
             mod probe.t208_span
             use al.std.text.string
-            pub struct Point { pub let x: u64; pub let y: u64 }
+            pub struct Point { pub let x: u64
+                pub let y: u64 }
             pub fun sliceTail(_ buf: Span<u8>) -> Span<u8> {
                 if buf.count > 1 { buf[1..buf.count] } else { buf }
             }
@@ -173,7 +175,8 @@ struct LanguageRedesignTests {
                 var leaked: u8 = 0
                 for i in 0..2 {
                     if i == 1 && v.buf.count > 8 { leaked = v.buf[8] }
-                    if i == 0 { v.buf = s.utf8; s.append(33) }
+                    if i == 0 { v.buf = s.utf8
+                        s.append(33) }
                 }
                 leaked as i32
             }
@@ -185,9 +188,11 @@ struct LanguageRedesignTests {
         let goodRt5 = """
             mod probe.rt5_good
             use al.std.text.string
-            pub enum Opt { case some(u64); case none }
+            pub enum Opt { case some(u64)
+                case none }
             pub fun chooseOpt(_ o: Opt) -> u8 {
-                let s1: String = "AAAA"; let s2: String = "BBBB"
+                let s1: String = "AAAA"
+                let s2: String = "BBBB"
                 let v: Span<u8> = switch o {
                     case .some(let n) if n > 0 { s1.utf8 }
                     default { s2.utf8 }

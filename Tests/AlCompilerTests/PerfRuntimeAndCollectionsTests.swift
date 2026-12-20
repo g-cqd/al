@@ -120,7 +120,9 @@ struct PerfRuntimeAndCollectionsTests {
         let dictStruct = """
             mod probe.rt3_dict_triple
             use al.std.collections.dictionary
-            pub struct Triple { pub let a: u64; pub let b: u64; pub let c: u64 }
+            pub struct Triple { pub let a: u64
+                pub let b: u64
+                pub let c: u64 }
             pub fun main() -> i32 {
                 var d = Dictionary<u8, Triple>()
                 d[0] = Triple(a: 1, b: 2, c: 3)
@@ -151,9 +153,11 @@ struct PerfRuntimeAndCollectionsTests {
         pub struct Box {
             pub let x: u64
             pub fun guaranteed() -> u64
-            spec { effects no_alloc, no_recursion; ensures result == 42 } { 42 }
+            spec { effects no_alloc, no_recursion
+                ensures result == 42 } { 42 }
             pub fun lyingMethod() -> u64
-            spec { effects no_alloc, no_recursion; ensures result == 999 } { 1 }
+            spec { effects no_alloc, no_recursion
+                ensures result == 999 } { 1 }
         }
         """
         .write(to: tmpDir.appendingPathComponent("depmod.al"), atomically: true, encoding: .utf8)
@@ -162,7 +166,8 @@ struct PerfRuntimeAndCollectionsTests {
             proven mod mainmod_good
             use depmod
             pub fun caller(_ b: Box) -> u64
-            spec { effects no_alloc, no_recursion; ensures result == 42 } { b.guaranteed() }
+            spec { effects no_alloc, no_recursion
+                ensures result == 42 } { b.guaranteed() }
             """
         let goodMod = ModuleLoader.resolve(try Parser.parse(goodCaller), searchRoots: [tmpDir.path])
         let goodChecked = Checker.check(goodMod)
@@ -196,7 +201,8 @@ struct PerfRuntimeAndCollectionsTests {
         let badOob = """
             proven mod probe.rt4_atomic_oob
             pub fun oob(_ ring: Span<u64>) -> u64
-            spec { effects no_alloc, no_recursion, unsafe; requires ring.count == 2 } {
+            spec { effects no_alloc, no_recursion, unsafe
+                requires ring.count == 2 } {
                 UnsafeRawBuffer.atomicStore(ring, at: 9999, 0x4141)
                 0
             }

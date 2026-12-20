@@ -133,7 +133,10 @@ struct AutoReleaseAndSpanInitTests {
                 ensures result == 120
             } {
                 var buf = Span<u32>(capacity: 4)
-                buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 60
+                buf[0] = 10
+                buf[1] = 20
+                buf[2] = 30
+                buf[3] = 60
                 (buf[0] as u64) +% (buf[1] as u64) +% (buf[2] as u64) +% (buf[3] as u64)
             }
 
@@ -152,10 +155,12 @@ struct AutoReleaseAndSpanInitTests {
 
             test "Span<T>(capacity:), .(capacity:), repeating:, heap:, mmap: & Type(capacity:) execute cleanly" {
                 var s1 = Span<u8>(capacity: 8)
-                s1[0] = 7; s1[7] = 9
+                s1[0] = 7
+                s1[7] = 9
 
                 var s2: Span<u32> = .(capacity: 4)
-                s2[0] = 11; s2[3] = 22
+                s2[0] = 11
+                s2[3] = 22
 
                 var filled = Span<u8>(repeating: 0xA3, count: 16)
                 var filled_ctx: Span<u64> = .(repeating: 5, count: 4)

@@ -11,13 +11,17 @@ struct FnReceiptCacheTests {
         Verifier.FnReceiptCache.shared.clear()
         let good = """
             proven mod test.fn_cache_callee
-            pub fun helper(_ x: u64) -> u64 spec { requires x < 100; ensures result > 0 } { x + 1 }
-            pub fun caller(_ x: u64) -> u64 spec { requires x < 100; ensures result > 0 } { helper(x) }
+            pub fun helper(_ x: u64) -> u64 spec { requires x < 100
+                ensures result > 0 } { x + 1 }
+            pub fun caller(_ x: u64) -> u64 spec { requires x < 100
+                ensures result > 0 } { helper(x) }
             """
         let bad = """
             proven mod test.fn_cache_callee
-            pub fun helper(_ x: u64) -> u64 spec { requires x < 100; ensures result >= 0 } { 0 }
-            pub fun caller(_ x: u64) -> u64 spec { requires x < 100; ensures result > 0 } { helper(x) }
+            pub fun helper(_ x: u64) -> u64 spec { requires x < 100
+                ensures result >= 0 } { 0 }
+            pub fun caller(_ x: u64) -> u64 spec { requires x < 100
+                ensures result > 0 } { helper(x) }
             """
         let rGood = Verifier.verify(Checker.check(try Parser.parse(good)))
         #expect(rGood.allProven)
@@ -74,7 +78,8 @@ struct FnReceiptCacheTests {
         Verifier.FnReceiptCache.shared.clear()
         let src = """
             proven mod test.fn_cache_rup
-            pub fun inc(_ x: u32) -> u32 spec { requires x < 1000; ensures result > x } { x + 1 }
+            pub fun inc(_ x: u32) -> u32 spec { requires x < 1000
+                ensures result > x } { x + 1 }
             """
         let checked = Checker.check(try Parser.parse(src))
         let warm = Verifier.verify(checked, certifyRUP: false)
@@ -116,12 +121,16 @@ struct FnReceiptCacheTests {
         Verifier.FnReceiptCache.shared.clear()
         let good = """
             mod test.rt43_ctx_good
-            pub enum Mode { case on; case off; pub static let fallback: Mode = .off }
+            pub enum Mode { case on
+                case off
+                pub static let fallback: Mode = .off }
             pub fun check(_ m: Mode) -> bool spec { ensures result == (m == .fallback) } { m == .off }
             """
         let bad = """
             mod test.rt43_ctx_bad
-            pub enum Mode { case on; case off; pub static let fallback: Mode = .on }
+            pub enum Mode { case on
+                case off
+                pub static let fallback: Mode = .on }
             pub fun check(_ m: Mode) -> bool spec { ensures result == (m == .fallback) } { m == .off }
             """
         #expect(Verifier.verify(Checker.check(try Parser.parse(good))).allProven)

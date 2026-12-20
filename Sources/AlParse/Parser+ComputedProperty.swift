@@ -41,7 +41,7 @@ extension Parser {
                     offset: current.offset
                 )
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         guard let g = getter else {

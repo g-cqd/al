@@ -422,7 +422,8 @@ struct AuditHardeningExtendedTests {
         let badFlow = """
             proven mod test.ifc_bad
             pub fun trusted_sink(_ x: u32) -> u32
-            spec { effects no_alloc, no_recursion; ensures result == x } { x }
+            spec { effects no_alloc, no_recursion
+                ensures result == x } { x }
 
             pub fun bad_bind(_ raw: untrusted u32) -> u32
             spec { effects no_alloc, no_recursion } {

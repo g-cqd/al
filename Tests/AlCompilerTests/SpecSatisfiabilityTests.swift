@@ -107,7 +107,8 @@ struct SpecSatisfiabilityTests {
                 x + y
             }
             pub fun spanRequires(_ s: Span<u8>, _ a: u8) -> u8
-            spec { requires s.count > 10 && s.count < 5; ensures result == 99 } {
+            spec { requires s.count > 10 && s.count < 5
+                ensures result == 99 } {
                 a
             }
             pub fun conditional(_ a: u8, _ b: u8) -> u8
@@ -124,7 +125,8 @@ struct SpecSatisfiabilityTests {
                 0
             }
             pub fun pinnedByRequires(_ z: u64, _ a: u8) -> u8
-            spec { requires z == 1; ensures result == 0 } {
+            spec { requires z == 1
+                ensures result == 0 } {
                 let _k: u64 = sneaky(z)
                 a
             }

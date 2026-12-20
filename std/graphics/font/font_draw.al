@@ -107,7 +107,10 @@ pub struct FontDraw: Sendable {
     /// Formats an unsigned integer `value` into decimal ASCII inside `out`; returns byte count.
     pub static fun formatU32(_ value: u32, out: inout Span<u8>) -> usize {
         if out.count == 0 { return 0 }
-        if value == 0 { out[0] = 48; return 1 }
+        if value == 0 {
+            out[0] = 48
+            return 1
+        }
         var rev = Span<u8>(capacity: 12)
         var n: usize = 0
         var v: u32 = value

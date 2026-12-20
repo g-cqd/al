@@ -95,17 +95,35 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        if op == SemLlvmOp.add() { SemLlvmText.putLit3(inout out, inout cur, 97, 100, 100); return } // add
-        if op == SemLlvmOp.sub() { SemLlvmText.putLit3(inout out, inout cur, 115, 117, 98); return } // sub
-        if op == SemLlvmOp.mul() { SemLlvmText.putLit3(inout out, inout cur, 109, 117, 108); return } // mul
-        if op == SemLlvmOp.udiv() { SemLlvmText.putLit4(inout out, inout cur, 117, 100, 105, 118); return } // udiv
+        if op == SemLlvmOp.add() {
+            SemLlvmText.putLit3(inout out, inout cur, 97, 100, 100) // add
+            return
+        }
+        if op == SemLlvmOp.sub() {
+            SemLlvmText.putLit3(inout out, inout cur, 115, 117, 98) // sub
+            return
+        }
+        if op == SemLlvmOp.mul() {
+            SemLlvmText.putLit3(inout out, inout cur, 109, 117, 108) // mul
+            return
+        }
+        if op == SemLlvmOp.udiv() {
+            SemLlvmText.putLit4(inout out, inout cur, 117, 100, 105, 118) // udiv
+            return
+        }
         if op == SemLlvmOp.bitOr() {
             SemLlvmText.putByte(inout out, inout cur, 111)
             SemLlvmText.putByte(inout out, inout cur, 114)
             return
         }
-        if op == SemLlvmOp.lshr() { SemLlvmText.putLit4(inout out, inout cur, 108, 115, 104, 114); return } // lshr
-        if op == SemLlvmOp.zext() { SemLlvmText.putLit4(inout out, inout cur, 122, 101, 120, 116); return } // zext
+        if op == SemLlvmOp.lshr() {
+            SemLlvmText.putLit4(inout out, inout cur, 108, 115, 104, 114) // lshr
+            return
+        }
+        if op == SemLlvmOp.zext() {
+            SemLlvmText.putLit4(inout out, inout cur, 122, 101, 120, 116) // zext
+            return
+        }
         if op == SemLlvmOp.gep() {
             SemLlvmText.putLit3(inout out, inout cur, 103, 101, 116)
             SemLlvmText.putLit4(inout out, inout cur, 101, 108, 101, 109)

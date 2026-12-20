@@ -64,7 +64,8 @@ struct WideningUnsafeAndRt13Tests {
                 c.port -= 1
                 c.port
             }
-            pub fun badNested(_ x: u16) -> u16 spec { effects no_alloc, no_recursion; requires x == 0 } {
+            pub fun badNested(_ x: u16) -> u16 spec { effects no_alloc, no_recursion
+                requires x == 0 } {
                 var o: Outer = Outer(cfg: Config(port: 80))
                 o.cfg.port = x
                 o.cfg.port
@@ -133,7 +134,9 @@ struct WideningUnsafeAndRt13Tests {
                 a +% b
             }
             pub fun widenInt(_ a: u8, _ b: i32) -> i64
-            spec { effects no_alloc, no_recursion; requires a == 200 && b == -5; ensures result == 0 } {
+            spec { effects no_alloc, no_recursion
+                requires a == 200 && b == -5
+                ensures result == 0 } {
                 let wu: u64 = a
                 let wi: i64 = b
                 (wu == 200 && (wi +% 10) == 5) ? 0 : 42

@@ -191,7 +191,9 @@ struct VerificationAndGenericsTests {
 
             pub fun hashes_equal() -> bool {
                 var msg: Span<u8> = Span<u8>(stack: 3)
-                msg[0] = 97; msg[1] = 98; msg[2] = 99
+                msg[0] = 97
+                msg[1] = 98
+                msg[2] = 99
                 var d1: Span<u8> = Span<u8>(stack: 32)
                 var d2: Span<u8> = Span<u8>(stack: 32)
                 Blake2b.hash(msg, count: 3, inout d1, digestLength: 32)

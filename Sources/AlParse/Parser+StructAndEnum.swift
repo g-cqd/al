@@ -36,7 +36,7 @@ extension Parser {
                     )
                 }
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         if mods.isObservable {
@@ -362,7 +362,7 @@ extension Parser {
                     methods.append(try parseFunctionDecl(mods: memberMods))
                 }
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         syntaxBuilder.endNode(enumNode, endTokenExclusive: cursor, qualifiedName: name)

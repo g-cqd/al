@@ -12,9 +12,12 @@ use bootstrap.ast.parse_expr
 
 /// Statement & block parser populating the flat SoA `AstArena`.
 pub struct AstStmtParser {
-    private static fun skipSemis(_ tokens: Span<u64>, st: inout Span<u32>) {
-        for tokenKind(AstArena.cur(tokens, st)) == 40 limit 64 {
-            let _s: u32 = AstArena.bump(tokens, inout st)
+    private static fun rejectSemis(_ tokens: Span<u64>, st: inout Span<u32>) {
+        if tokenKind(AstArena.cur(tokens, st)) == 40 {
+            AstArena.fail(inout st)
+            for tokenKind(AstArena.cur(tokens, st)) == 40 limit 64 {
+                let _s: u32 = AstArena.bump(tokens, inout st)
+            }
         }
     }
 
@@ -369,7 +372,7 @@ pub struct AstStmtParser {
         var stmts: Span<u32> = Span<u32>(stack: 128)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
-            AstStmtParser.skipSemis(tokens, inout st)
+            AstStmtParser.rejectSemis(tokens, inout st)
             if tokenKind(AstArena.cur(tokens, st)) == 34 || tokenKind(AstArena.cur(tokens, st)) == 0 { break }
             let before: u32 = st[0]
             let s: u32 = AstStmtParser.parseStatement(src, tokens, inout ast, inout extra, inout st)
@@ -377,7 +380,7 @@ pub struct AstStmtParser {
                 stmts[n] = s
                 n = n +% 1
             }
-            AstStmtParser.skipSemis(tokens, inout st)
+            AstStmtParser.rejectSemis(tokens, inout st)
             if st[0] == before { let _adv: u32 = AstArena.bump(tokens, inout st) }
         }
         if tokenKind(AstArena.cur(tokens, st)) == 34 { let _rb: u32 = AstArena.bump(tokens, inout st) }

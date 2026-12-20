@@ -61,15 +61,21 @@ struct TLS13QuicHttp3AndWebSocketTests {
 
             test "RT-19 #1-#6 security reproducers all strictly rejected" {
                 // #1: QPACK S=1 (0x80) rejected AND static index 31 decodes to "gzip, deflate, br" (17 bytes, NOT empty!)
-                var qBad = Span<u8>(capacity: 4); qBad[0] = 0; qBad[1] = 0x80; qBad[2] = 0xDF
-                var meta = Span<u32>(capacity: 40); var arena = Span<u8>(capacity: 256)
+                var qBad = Span<u8>(capacity: 4)
+                qBad[0] = 0
+                qBad[1] = 0x80
+                qBad[2] = 0xDF
+                var meta = Span<u32>(capacity: 40)
+                var arena = Span<u8>(capacity: 256)
                 let qSignRej: bool = !QPACKCodec.decodeFieldSection(qBad, length: 3, maxHeaderListSize: 4096, inout meta, inout arena).ok
                 qBad[1] = 0x00
                 let q31: QPACKDecodeResult = QPACKCodec.decodeFieldSection(qBad, length: 3, maxHeaderListSize: 4096, inout meta, inout arena)
                 let q31Ok: bool = q31.ok && q31.headerCount == 1 && meta[3] == 17 && arena[meta[2] as usize] == 103
 
                 // #2: TLS 1.3 unsupported cipher suite 0x1302 MUST return 0 (never silently fall back to ChaCha20!)
-                var key = Span<u8>(capacity: 32); var iv = Span<u8>(capacity: 12); var rec = Span<u8>(capacity: 128)
+                var key = Span<u8>(capacity: 32)
+                var iv = Span<u8>(capacity: 12)
+                var rec = Span<u8>(capacity: 128)
                 for i in 0..32 { key[i] = 1 }
                 for i in 0..12 { iv[i] = 2 }
                 let badCipherSeal: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: 23, "hi", ptLen: 2, inout rec)
@@ -91,14 +97,21 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 let sseOk: bool = crLen == 17 && crlfLen == 17
 
                 // #5: WebSocket rejects illegal 1-byte Close frame (RFC 6455 §5.5.1)
-                var badClose = Span<u8>(capacity: 4); badClose[0] = 0x88; badClose[1] = 0x01; badClose[2] = 0x03
+                var badClose = Span<u8>(capacity: 4)
+                badClose[0] = 0x88
+                badClose[1] = 0x01
+                badClose[2] = 0x03
                 let wsCloseRej: bool = !WebSocket.decodeFrame(badClose, available: 3, expectMasked: false, maxPayload: 125).ok
 
                 // #6: QUIC Short-Header rejects Key Phase = 1 bit under Phase-0 keys
-                var dcid = Span<u8>(capacity: 8); var cKey = Span<u8>(capacity: 16); var cIv = Span<u8>(capacity: 12); var cHp = Span<u8>(capacity: 16)
+                var dcid = Span<u8>(capacity: 8)
+                var cKey = Span<u8>(capacity: 16)
+                var cIv = Span<u8>(capacity: 12)
+                var cHp = Span<u8>(capacity: 16)
                 for i in 0..8 { dcid[i] = i as u8 }
                 QUICPacket.deriveInitialKeys(dcid, dcidLen: 8, forClient: true, inout cKey, inout cIv, inout cHp)
-                var pkt = Span<u8>(capacity: 64); var dec = Span<u8>(capacity: 1500)
+                var pkt = Span<u8>(capacity: 64)
+                var dec = Span<u8>(capacity: 1500)
                 let pLen: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 1, "abcd", payloadLen: 4, inout pkt)
                 pkt[0] = pkt[0] ^ 0x04 // flip protected Key Phase bit -> decrypted Key Phase becomes 1!
                 let kpRej: bool = !QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, inout dec).ok
@@ -140,11 +153,13 @@ struct TLS13QuicHttp3AndWebSocketTests {
                 let fileChecks: bool = do {
                     let wf: File = try File.createWrite(path: "\(scratchPath)")
                     defer { wf.release() }
-                    let oobWrite: bool = do { let _ = try wf.writeString("hi", len: 256); false } catch _ { true }
+                    let oobWrite: bool = do { let _ = try wf.writeString("hi", len: 256)
+                        false } catch _ { true }
                     let _ = try wf.writeString("0123456789abcdef", len: 16)
                     let rf: File = try File.openRead(path: "\(scratchPath)")
                     defer { rf.release() }
-                    let oobRead: bool = do { let _ = try rf.readInto(inout small4, len: 16); false } catch _ { true }
+                    let oobRead: bool = do { let _ = try rf.readInto(inout small4, len: 16)
+                        false } catch _ { true }
                     oobWrite && oobRead
                 } catch _ { false }
 
@@ -154,7 +169,8 @@ struct TLS13QuicHttp3AndWebSocketTests {
                     false
                 } catch _ { true }
 
-                let csprngBlocked: bool = do { try CSPRNG.fill(inout small4, length: 64); false } catch _ { true }
+                let csprngBlocked: bool = do { try CSPRNG.fill(inout small4, length: 64)
+                    false } catch _ { true }
 
                 let tcpOobBlocked: bool = do {
                     let lis: TCPListener = try TCPListener.bindLoopback(port: 0, backlog: 8)
@@ -163,7 +179,8 @@ struct TLS13QuicHttp3AndWebSocketTests {
                     defer { cli.release() }
                     let srv: TCPStream = try lis.acceptStream()
                     defer { srv.release() }
-                    do { let _ = try cli.sendString("hi", length: 256); false } catch _ { true }
+                    do { let _ = try cli.sendString("hi", length: 256)
+                        false } catch _ { true }
                 } catch _ { false }
 
                 let kqOobBlocked: bool = do {

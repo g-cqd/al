@@ -6,14 +6,14 @@ extension Parser {
     }
 
     mutating func parseStmt() throws(ParseError) -> Stmt {
+        try rejectSemicolon()
         switch current.kind {
             case .kwLet, .kwVar:
                 return try parseBindingStmt()
             case .kwReturn:
                 advance()
-                if current.kind == .rBrace || current.kind == .semicolon || current.newlineBefore
-                    || current.kind == .eof
-                {
+                try rejectSemicolon()
+                if current.kind == .rBrace || current.newlineBefore || current.kind == .eof {
                     return .returnStmt(nil)
                 }
                 return .returnStmt(try parseExpr())

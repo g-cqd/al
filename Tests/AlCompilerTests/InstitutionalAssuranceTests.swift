@@ -372,7 +372,8 @@ struct InstitutionalAssuranceTests {
         let ctSrc = """
             proven mod test.ios_sim_ct
             pub fun ct_xor(_ a: secret u64, _ b: secret u64) -> secret u64
-            spec { effects constant_time; ensures result == (a ^ b) } { a ^ b }
+            spec { effects constant_time
+                ensures result == (a ^ b) } { a ^ b }
             """
         let ctChecked = Checker.check(try Parser.parse(ctSrc))
         let simIR = LLVMEmitter.emit(ctChecked, platform: .iosArm64Simulator)

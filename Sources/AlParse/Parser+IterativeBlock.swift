@@ -129,13 +129,10 @@ extension Parser {
         try endStatement()
     }
 
-    /// A statement ends at a line break, a `;`, or the closing `}`. Two statements on one line with nothing
-    /// between them (`let x = a let y = b`) are an error rather than silently two statements.
+    /// A statement ends at a line break or the closing `}`. Semicolons are rejected, and two statements on one line
+    /// with nothing between them (`let x = a let y = b`) are an error rather than silently two statements.
     mutating func endStatement() throws(ParseError) {
-        if current.kind == .semicolon {
-            consumeOptionalSemicolons()
-            return
-        }
+        try rejectSemicolon()
         if current.kind == .rBrace || current.kind == .eof || current.newlineBefore { return }
         throw ParseError(
             message: "expected a line break after the statement, found '\(text(current))'",

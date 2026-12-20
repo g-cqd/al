@@ -139,11 +139,18 @@ struct C11AndHttpHardeningTests {
 
                 // 4. HPACK.decodeInteger MUST reject > 2^31-1 AND overlong 0x80 0x00 encodings!
                 var bigBuf: Span<u8> = Span<u8>(stack: 8)
-                bigBuf[0] = 0x7F; bigBuf[1] = 0xFF; bigBuf[2] = 0xFF; bigBuf[3] = 0xFF; bigBuf[4] = 0xFF; bigBuf[5] = 0x08
+                bigBuf[0] = 0x7F
+                bigBuf[1] = 0xFF
+                bigBuf[2] = 0xFF
+                bigBuf[3] = 0xFF
+                bigBuf[4] = 0xFF
+                bigBuf[5] = 0x08
                 let hBig: HPACKIntegerResult = HPACK.decodeInteger(bigBuf, at: 0, limit: 6, prefixBits: 7)
                 if hBig.ok { return 5 }
                 var overlong: Span<u8> = Span<u8>(stack: 4)
-                overlong[0] = 0x1F; overlong[1] = 0x80; overlong[2] = 0x00
+                overlong[0] = 0x1F
+                overlong[1] = 0x80
+                overlong[2] = 0x00
                 let hOver: HPACKIntegerResult = HPACK.decodeInteger(overlong, at: 0, limit: 3, prefixBits: 5)
                 if hOver.ok { return 6 }
 

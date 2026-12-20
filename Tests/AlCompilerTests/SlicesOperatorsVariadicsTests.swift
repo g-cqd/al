@@ -19,7 +19,12 @@ struct SlicesOperatorsVariadicsTests {
             }
             test "all slice forms and chained slicing work zero-copy" {
                 var buf: Span<u64> = Span<u64>(stack: 6)
-                buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 40; buf[4] = 50; buf[5] = 60
+                buf[0] = 10
+                buf[1] = 20
+                buf[2] = 30
+                buf[3] = 40
+                buf[4] = 50
+                buf[5] = 60
                 let mid = buf[1..4]
                 let inc = buf[1..=4]
                 let head = buf[..3]
@@ -229,7 +234,11 @@ struct SlicesOperatorsVariadicsTests {
                 let st = scaled_tail(10, 5, 2, 3)
 
                 var arr: Span<u64> = Span<u64>(stack: 5)
-                arr[0] = 10; arr[1] = 20; arr[2] = 30; arr[3] = 40; arr[4] = 50
+                arr[0] = 10
+                arr[1] = 20
+                arr[2] = 30
+                arr[3] = 40
+                arr[4] = 50
                 let [first, ...remaining] = arr
                 let [head, ...middle, last] = arr
                 let [...prefix, tail_elem] = arr
@@ -400,7 +409,8 @@ struct ComptimeSliceRangeAndQFABVTests {
                 let g: Gain = 1.5
                 var fl: SwitchFlag = false
                 fl = true
-                let tagOk: bool = unsafe { let tag: TwoCharTag = "AL"; tag.b0 == 65 && tag.b1 == 76 }
+                let tagOk: bool = unsafe { let tag: TwoCharTag = "AL"
+                    tag.b0 == 65 && tag.b1 == 76 }
                 var bag: SumBag = [10, 20, 30]
                 var cfg: PairConfig = [1: 100, 2: 200]
                 d.meters == 250 && d2.meters == 42 && g.db > 1.0 && fl.on && tagOk

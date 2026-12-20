@@ -17,12 +17,14 @@ struct RefinementParserHotReloadTests {
             pub type Port = u16 where value >= 1 && value <= 65535
             pub struct Config { pub var port: Port }
             pub fun badInit(_ x: u16) -> u16
-            spec { effects no_alloc, no_recursion; requires x == 0 } {
+            spec { effects no_alloc, no_recursion
+                requires x == 0 } {
                 var c: Config = Config(port: x)
                 c.port
             }
             pub fun badAssign(_ x: u16) -> u16
-            spec { effects no_alloc, no_recursion; requires x == 0 } {
+            spec { effects no_alloc, no_recursion
+                requires x == 0 } {
                 var c: Config = Config(port: 80)
                 c.port = x
                 c.port
@@ -40,7 +42,8 @@ struct RefinementParserHotReloadTests {
             pub type Port = u16 where value >= 1 && value <= 65535
             pub struct Config { pub var port: Port }
             pub fun setValid(_ x: u16) -> u16
-            spec { effects no_alloc, no_recursion; requires x >= 1 && x <= 65535 } {
+            spec { effects no_alloc, no_recursion
+                requires x >= 1 && x <= 65535 } {
                 var c: Config = Config(port: x)
                 c.port = x
                 c.port
@@ -87,8 +90,10 @@ struct RefinementParserHotReloadTests {
             try Parser.parse(
                 """
                 seam mod probe.seam_v1
-                pub struct Packet { pub let a: u8; pub let b: u64 }
-                pub enum State { case idle; case busy(u64) }
+                pub struct Packet { pub let a: u8
+                    pub let b: u64 }
+                pub enum State { case idle
+                    case busy(u64) }
                 pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 { a +% b +% c }
                 """
             )
@@ -97,8 +102,10 @@ struct RefinementParserHotReloadTests {
             try Parser.parse(
                 """
                 seam mod probe.seam_v1
-                pub packed struct Packet { pub let a: u8; pub let b: u64 }
-                pub enum State { case idle; case busy(u64) }
+                pub packed struct Packet { pub let a: u8
+                    pub let b: u64 }
+                pub enum State { case idle
+                    case busy(u64) }
                 pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 { a +% b +% c }
                 """
             )
@@ -107,8 +114,11 @@ struct RefinementParserHotReloadTests {
             try Parser.parse(
                 """
                 seam mod probe.seam_v1
-                pub struct Packet { pub let a: u8; pub let b: u64 }
-                pub enum State { case idle; case busy(u64); case failed(u32) }
+                pub struct Packet { pub let a: u8
+                    pub let b: u64 }
+                pub enum State { case idle
+                    case busy(u64)
+                    case failed(u32) }
                 pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 { a +% b +% c }
                 """
             )
@@ -117,8 +127,10 @@ struct RefinementParserHotReloadTests {
             try Parser.parse(
                 """
                 seam mod probe.seam_v1
-                pub struct Packet { pub let a: u8; pub let b: u64 }
-                pub enum State { case idle; case busy(u64) }
+                pub struct Packet { pub let a: u8
+                    pub let b: u64 }
+                pub enum State { case idle
+                    case busy(u64) }
                 pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 { (a +% b +% c) *% 2 }
                 """
             )
@@ -127,8 +139,10 @@ struct RefinementParserHotReloadTests {
             try Parser.parse(
                 """
                 seam mod probe.seam_v1
-                pub struct Packet { pub let a: u8; pub let b: u64 }
-                pub enum State { case idle; case busy(u64) }
+                pub struct Packet { pub let a: u8
+                    pub let b: u64 }
+                pub enum State { case idle
+                    case busy(u64) }
                 pub fun compute(_ a: i32, _ b: i32, _ c: i32) -> i32 { (a +% b +% c) *% 3 }
                 """
             )
@@ -171,7 +185,8 @@ struct RefinementParserHotReloadTests {
         let goodStructSrc = """
             mod probe.t221_arr_struct
             use al.std.collections.array
-            pub struct Pair { pub var a: u64; pub var b: u64 }
+            pub struct Pair { pub var a: u64
+                pub var b: u64 }
             pub fun main() -> i32 {
                 var arr = Array<Pair>()
                 arr.append(Pair(a: 10, b: 20))
@@ -205,7 +220,8 @@ struct RefinementParserHotReloadTests {
             proven mod probe.rt12_dmp_s
             pub struct WrappedSecret { pub let raw: secret u64 }
             pub fun storeWrapped(_ w: WrappedSecret, out: inout Span<secret u64>)
-            spec { effects constant_time, no_alloc, no_recursion; requires out.count >= 1 } {
+            spec { effects constant_time, no_alloc, no_recursion
+                requires out.count >= 1 } {
                 out[0] = w.raw
             }
             """

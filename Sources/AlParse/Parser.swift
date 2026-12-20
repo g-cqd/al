@@ -218,8 +218,13 @@ public struct Parser: Sendable {
         throw ParseError(message: "expected \(desc), found '\(text(current))'", offset: current.offset)
     }
 
-    mutating func consumeOptionalSemicolons() {
-        while current.kind == .semicolon { advance() }
+    mutating func rejectSemicolon() throws(ParseError) {
+        if current.kind == .semicolon {
+            throw ParseError(
+                message: "semicolons are not allowed; separate statements and declarations with line breaks",
+                offset: current.offset
+            )
+        }
     }
 
     public mutating func parseFile() throws(ParseError) -> ModuleFile {
@@ -237,7 +242,7 @@ public struct Parser: Sendable {
             advance()
             modPath.append(try expectIdent("module path segment"))
         }
-        consumeOptionalSemicolons()
+        try rejectSemicolon()
 
         var imports: [UseDecl] = []
         while current.kind == .kwUse {
@@ -248,14 +253,14 @@ public struct Parser: Sendable {
                 usePath.append(try expectIdent("import path segment"))
             }
             imports.append(UseDecl(path: usePath))
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
 
         let rootNode = syntaxBuilder.beginNode(.module, startToken: 0)
         var decls: [Decl] = []
         while current.kind != .eof {
             decls.append(try parseTopDecl())
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         syntaxBuilder.endNode(rootNode, endTokenExclusive: cursor, qualifiedName: modPath.joined(separator: "."))
         return ModuleFile(

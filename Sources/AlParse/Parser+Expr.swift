@@ -368,7 +368,7 @@ extension Parser {
         var arms: [SwitchArm] = []
         while current.kind != .rBrace && current.kind != .eof {
             arms.append(try parseSwitchArm(savedDisallow: saved))
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return .switchExpr(subject: subject, arms: arms)

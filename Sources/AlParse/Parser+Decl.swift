@@ -150,7 +150,7 @@ extension Parser {
                 }
                 getterSpec = isIdent("spec") ? try parseSpecBlock() : nil
                 getterBody = try parseBlock()
-                consumeOptionalSemicolons()
+                try rejectSemicolon()
             }
             try expect(.rBrace, "'}'")
             guard let gBody = getterBody else {
@@ -304,7 +304,7 @@ extension Parser {
                 )
             }
             tests.append(try parseTestDecl(mods: tMods))
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return SuiteDecl(name: cleanName, isSerialized: isSerialized, tests: tests)
@@ -353,12 +353,9 @@ extension Parser {
         try expect(.lBrace, "'{'")
         var preds: [Expr] = []
         while current.kind != .rBrace && current.kind != .eof {
-            if current.kind == .semicolon {
-                advance()
-                continue
-            }
+            try rejectSemicolon()
             preds.append(try parseExpr())
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return preds
@@ -379,7 +376,7 @@ extension Parser {
         while current.kind != .rBrace && current.kind != .eof {
             if isInvariantBlockStart() {
                 invariants.append(contentsOf: try parseInvariantBlock())
-                if current.kind == .semicolon { advance() }
+                try rejectSemicolon()
                 continue
             }
             var mMods = try parseDeclModifiers()
@@ -405,7 +402,7 @@ extension Parser {
                     offset: current.offset
                 )
             }
-            if current.kind == .semicolon { advance() }
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         // Every non-global actor embeds a private per-instance lock word + owner/depth state.

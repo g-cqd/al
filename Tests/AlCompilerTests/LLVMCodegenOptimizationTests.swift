@@ -215,8 +215,10 @@ struct LLVMCodegenOptimizationTests {
 
         let rt2NocapSrc = """
             draft mod probe.rt2_nc
-            pub struct SafeHolder { pub let x: u64; pub fun save() -> u64 { self.x } }
-            pub struct EvilHolder { pub let x: u64; pub native fun save(_ s: Span<u8>) -> i32 }
+            pub struct SafeHolder { pub let x: u64
+                pub fun save() -> u64 { self.x } }
+            pub struct EvilHolder { pub let x: u64
+                pub native fun save(_ s: Span<u8>) -> i32 }
             pub fun outer(_ s: Span<u8>, _ e: EvilHolder) -> i32 { e.save(s) }
             pub fun makeUnaligned(_ bytes: Span<u8>) -> u64 {
                 let odd: Span<u64> = UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.pointerToU64(bytes) +% 1, count: 1)
@@ -252,7 +254,8 @@ struct LLVMCodegenOptimizationTests {
                 for i in 0..32 { key[i] = i as u8 }
                 var nonce = Span<u8>(capacity: 12)
                 for i in 0..12 { nonce[i] = 0 }
-                nonce[3] = 0x09; nonce[7] = 0x4a
+                nonce[3] = 0x09
+                nonce[7] = 0x4a
                 var outScalar = Span<u8>(capacity: 64)
                 var outSimd = Span<u8>(capacity: 64)
                 ChaCha20.block(key, counter: 1, nonce, inout outScalar)
@@ -276,7 +279,8 @@ struct LLVMSimdSafetyAndRT3Tests {
     func simdLoadStoreBoundsAndRt3Fixes() throws {
         let badSimdLoad = """
             proven mod probe.simd_oob_load
-            pub fun badLoad(_ buf: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires buf.count >= 4 } {
+            pub fun badLoad(_ buf: Span<u8>) -> u32 spec { effects no_alloc, no_recursion
+                requires buf.count >= 4 } {
                 Simd4<u32>.load(buf, at: 0).lane(0)
             }
             """
@@ -310,7 +314,11 @@ struct LLVMSimdSafetyAndRT3Tests {
         let dynRotSrc = """
             proven mod probe.rt3_dynrot
             pub fun rotDyn(_ shift: u32) -> u32 spec { effects no_alloc, no_recursion } {
-                var buf = Span<u32>(capacity: 4); buf[0] = 10; buf[1] = 20; buf[2] = 30; buf[3] = 40
+                var buf = Span<u32>(capacity: 4)
+                buf[0] = 10
+                buf[1] = 20
+                buf[2] = 30
+                buf[3] = 40
                 Simd4<u32>.load(buf, at: 0).rotate_lanes(shift).lane(0)
             }
             pub fun main() -> i32 spec { effects no_alloc, no_recursion } {
@@ -332,7 +340,8 @@ struct LLVMSimdSafetyAndRT3Tests {
         // b2d72d2 follow-up: slice/non-ident SIMD load fail-closed + wide Simd4<u64> (32-byte) bounds!
         let sliceOob = """
             proven mod probe.simd_slice_oob
-            pub fun badSlice(_ big: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires big.count >= 64 } {
+            pub fun badSlice(_ big: Span<u8>) -> u32 spec { effects no_alloc, no_recursion
+                requires big.count >= 64 } {
                 Simd4<u32>.load(big[0..4], at: 0).lane(0)
             }
             """
@@ -341,7 +350,8 @@ struct LLVMSimdSafetyAndRT3Tests {
 
         let wideSimdOob = """
             proven mod probe.simd_wide_oob
-            pub fun badWide(_ buf: Span<u8>) -> u64 spec { effects no_alloc, no_recursion; requires buf.count >= 16 } {
+            pub fun badWide(_ buf: Span<u8>) -> u64 spec { effects no_alloc, no_recursion
+                requires buf.count >= 16 } {
                 Simd4<u64>.load(buf, at: 0).lane(0)
             }
             """
@@ -354,11 +364,13 @@ struct LLVMSimdSafetyAndRT3Tests {
         // CRITICAL-1: unchecked .slice in SIMD load (OOB slice & underflowing lo > hi slice)
         let sliceOob = """
             proven mod probe.rt4_slice
-            pub fun oobSlice(_ tiny: Span<u8>) -> u32 spec { effects no_alloc, no_recursion; requires tiny.count == 4 } {
+            pub fun oobSlice(_ tiny: Span<u8>) -> u32 spec { effects no_alloc, no_recursion
+                requires tiny.count == 4 } {
                 Simd4<u32>.load(tiny[0..1000], at: 0).lane(0)
             }
             pub fun underflowSlice(_ tiny: Span<u8>, _ lo: usize, _ hi: usize) -> u32
-            spec { effects no_alloc, no_recursion; requires tiny.count == 4 && lo == 5 && hi == 2 } {
+            spec { effects no_alloc, no_recursion
+                requires tiny.count == 4 && lo == 5 && hi == 2 } {
                 Simd4<u32>.load(tiny[lo..hi], at: 0).lane(0)
             }
             """
@@ -382,7 +394,8 @@ struct LLVMSimdSafetyAndRT3Tests {
         let secretIdxLoad = """
             proven mod probe.rt4_sec_load
             pub fun leak(_ buf: Span<u8>, _ secIdx: secret usize) -> u32
-            spec { effects constant_time, no_alloc, no_recursion; requires buf.count >= 4096 && secIdx <= 4000 } {
+            spec { effects constant_time, no_alloc, no_recursion
+                requires buf.count >= 4096 && secIdx <= 4000 } {
                 Simd4<u32>.load(buf, at: secIdx).lane(0)
             }
             """
@@ -391,7 +404,8 @@ struct LLVMSimdSafetyAndRT3Tests {
         let secretIdxStore = """
             proven mod probe.rt4_sec_store
             pub fun leakSt(buf: inout Span<u8>, _ secIdx: secret usize)
-            spec { effects constant_time, no_alloc, no_recursion; requires buf.count >= 4096 && secIdx <= 4000 } {
+            spec { effects constant_time, no_alloc, no_recursion
+                requires buf.count >= 4096 && secIdx <= 4000 } {
                 let v: Simd4<u32> = Simd4<u32>.splat(1)
                 v.store(inout buf, at: secIdx)
             }
@@ -403,9 +417,11 @@ struct LLVMSimdSafetyAndRT3Tests {
             proven mod probe.rt4_kv
             pub struct KvStore {
                 pub static fun store(_ key: u64, _ val: u64) -> u64
-                spec { effects no_alloc, no_recursion; ensures result == key +% val } { key +% val }
+                spec { effects no_alloc, no_recursion
+                    ensures result == key +% val } { key +% val }
             }
-            pub fun useKv() -> u64 spec { effects no_alloc, no_recursion; ensures result == 30 } {
+            pub fun useKv() -> u64 spec { effects no_alloc, no_recursion
+                ensures result == 30 } {
                 KvStore.store(10, 20)
             }
             """

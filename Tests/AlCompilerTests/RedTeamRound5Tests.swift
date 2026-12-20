@@ -42,7 +42,9 @@ struct RedTeamRound5Tests {
             pub fun argClobber() -> u8 {
                 var dummy: Span<u8> = Span<u8>(stack: 4)
                 var buf: Span<u8> = Span<u8>.allocate(count: 16)
-                let tv: TwoViews = TwoViews(a: { let t: Span<u8> = buf[0..4]; t }, b: { let c: u64 = 1; dummy })
+                let tv: TwoViews = TwoViews(a: { let t: Span<u8> = buf[0..4]
+                    t }, b: { let c: u64 = 1
+                    dummy })
                 buf.deallocate()
                 tv.a[0]
             }
@@ -54,7 +56,8 @@ struct RedTeamRound5Tests {
             }
             pub fun countOnly() -> u64 {
                 var buf: Span<u8> = Span<u8>.allocate(count: 16)
-                let n: usize = { let t: Span<u8> = buf[0..4]; t }.count
+                let n: usize = { let t: Span<u8> = buf[0..4]
+                    t }.count
                 let total: u64 = sum(buf)
                 buf.deallocate()
                 (n as u64) +% total
@@ -228,7 +231,8 @@ struct RedTeamRound5Tests {
                 var buf: Span<u8> = Span<u8>.allocate(count: 16)
                 let v: View = {
                     var tmp: View = View(s: dummy)
-                    let _x: u64 = 1 +% { tmp = View(s: buf[0..4]); 0 }
+                    let _x: u64 = 1 +% { tmp = View(s: buf[0..4])
+                        0 }
                     tmp
                 }
                 buf.deallocate()

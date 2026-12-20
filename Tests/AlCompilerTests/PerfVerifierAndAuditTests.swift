@@ -19,17 +19,20 @@ struct PerfVerifierAndAuditTests {
         let cURL = root.appendingPathComponent("mod_c.al")
         let aSrc0 = """
             proven mod mod_a
-            pub fun base(_ x: u64) -> u64 spec { effects no_alloc, no_recursion; requires x <= 100 } { x +% 1 }
+            pub fun base(_ x: u64) -> u64 spec { effects no_alloc, no_recursion
+                requires x <= 100 } { x +% 1 }
             """
         let bSrc = """
             proven mod mod_b
             use mod_a
-            pub fun mid(_ x: u64) -> u64 spec { effects no_alloc, no_recursion; requires x <= 100 } { base(x) }
+            pub fun mid(_ x: u64) -> u64 spec { effects no_alloc, no_recursion
+                requires x <= 100 } { base(x) }
             """
         let cSrc = """
             proven mod mod_c
             use mod_b
-            pub fun top(_ x: u64) -> u64 spec { effects no_alloc, no_recursion; requires x <= 100 } { mid(x) }
+            pub fun top(_ x: u64) -> u64 spec { effects no_alloc, no_recursion
+                requires x <= 100 } { mid(x) }
             """
         try aSrc0.write(to: aURL, atomically: true, encoding: .utf8)
         try bSrc.write(to: bURL, atomically: true, encoding: .utf8)
@@ -45,7 +48,8 @@ struct PerfVerifierAndAuditTests {
         // Mutate A's PUBLIC interface (`requires x <= 50`) WITHOUT re-querying B first!
         let aSrc1 = """
             proven mod mod_a
-            pub fun base(_ x: u64) -> u64 spec { effects no_alloc, no_recursion; requires x <= 50 } { x +% 1 }
+            pub fun base(_ x: u64) -> u64 spec { effects no_alloc, no_recursion
+                requires x <= 50 } { x +% 1 }
             """
         try aSrc1.write(to: aURL, atomically: true, encoding: .utf8)
         let sA1 = db.query(path: aURL.path, source: aSrc1)
@@ -77,14 +81,16 @@ struct PerfVerifierAndAuditTests {
                 let limit: u64
 
                 pub mutating fun bumpLoop(steps: u64)
-                spec { effects no_alloc, no_recursion; requires steps <= 10 && self.limit >= 1 } {
+                spec { effects no_alloc, no_recursion
+                    requires steps <= 10 && self.limit >= 1 } {
                     for _ in 0..steps {
                         self.value = self.value +% 1
                     }
                 }
 
                 pub mutating fun badCaller(steps: u64)
-                spec { effects no_alloc, no_recursion; requires self.limit >= 1 } {
+                spec { effects no_alloc, no_recursion
+                    requires self.limit >= 1 } {
                     self.bumpLoop(steps: steps)
                 }
             }
@@ -106,20 +112,25 @@ struct PerfVerifierAndAuditTests {
                 let limit: u64
 
                 pub mutating fun bumpLoop(steps: u64)
-                spec { effects no_alloc, no_recursion; requires steps <= 10 && self.limit >= 1 } {
+                spec { effects no_alloc, no_recursion
+                    requires steps <= 10 && self.limit >= 1 } {
                     for _ in 0..steps {
                         self.value = self.value +% 1
                     }
                 }
 
                 pub mutating fun checkUntouchedField() -> u64
-                spec { effects no_alloc, no_recursion; requires self.limit == 42; ensures result == 42 } {
+                spec { effects no_alloc, no_recursion
+                    requires self.limit == 42
+                    ensures result == 42 } {
                     self.bumpLoop(steps: 3)
                     self.limit
                 }
 
                 pub mutating fun falselyAssumesUnchangedValue() -> u64
-                spec { effects no_alloc, no_recursion; requires self.limit == 42 && self.value == 0; ensures result == 0 } {
+                spec { effects no_alloc, no_recursion
+                    requires self.limit == 42 && self.value == 0
+                    ensures result == 0 } {
                     self.bumpLoop(steps: 3)
                     self.value
                 }
@@ -141,7 +152,8 @@ struct PerfVerifierAndAuditTests {
         // 1. Exact RT-11 reproducer: `bump(mut self.x)` inside a looping `mut self` method MUST havoc `self.x`!
         let mutFieldSrc = """
             proven mod probe.t8_rt11_mf
-            pub fun bump(v: inout u64) -> u64 spec { effects no_alloc, no_recursion } { v = 99; v }
+            pub fun bump(v: inout u64) -> u64 spec { effects no_alloc, no_recursion } { v = 99
+                v }
             pub struct Counter {
                 pub var x: u64
                 pub var y: u64
@@ -154,12 +166,16 @@ struct PerfVerifierAndAuditTests {
                     acc
                 }
                 pub mutating fun proveLie() -> u64
-                spec { effects no_alloc, no_recursion; requires self.x == 1; ensures result == 1 } {
+                spec { effects no_alloc, no_recursion
+                    requires self.x == 1
+                    ensures result == 1 } {
                     let _k: u64 = self.sneakMutate()
                     self.x
                 }
                 pub mutating fun keepPreserved() -> u64
-                spec { effects no_alloc, no_recursion; requires self.keep == 7; ensures result == 7 } {
+                spec { effects no_alloc, no_recursion
+                    requires self.keep == 7
+                    ensures result == 7 } {
                     let _k: u64 = self.sneakMutate()
                     self.keep
                 }
@@ -192,7 +208,9 @@ struct PerfVerifierAndAuditTests {
                     acc
                 }
                 pub mutating fun proveNestedLie() -> u64
-                spec { effects no_alloc, no_recursion; requires self.sub.v == 1; ensures result == 1 } {
+                spec { effects no_alloc, no_recursion
+                    requires self.sub.v == 1
+                    ensures result == 1 } {
                     let _k: u64 = self.sneakNested()
                     self.sub.v
                 }

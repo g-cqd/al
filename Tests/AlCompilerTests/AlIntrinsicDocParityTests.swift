@@ -144,7 +144,8 @@ struct AlIntrinsicDocParityTests {
         let escapePuts = """
             mod probe.p1_puts
             pub native "intrinsic" fun puts(_ s: Str) -> i32
-            pub fun main() -> i32 { let _ = puts("nope"); 0 }
+            pub fun main() -> i32 { let _ = puts("nope")
+                0 }
             """
         let chkPuts = Checker.check(try Parser.parse(escapePuts))
         #expect(!chkPuts.isValid)

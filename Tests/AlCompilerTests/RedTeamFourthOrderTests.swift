@@ -56,7 +56,8 @@ struct RedTeamFourthOrderTests {
         let goodSrc = """
             mod probe.rt4_good
             use al.std.text.string
-            pub enum Pick { case a; case b }
+            pub enum Pick { case a
+                case b }
             pub fun pick(_ c: bool) -> u8 {
                 let s1: String = "hello"
                 let s2: String = "world"

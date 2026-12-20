@@ -371,7 +371,7 @@ struct ArithmeticProgramGenerator {
             let exp = p.expected ?? LiteralInt(Int64(0))
             lines += [
                 "pub fun f\(i)(_ a: \(ty.name), _ b: \(ty.name)) -> \(ty.name)",
-                "spec { requires a == \(ty.literal(p.a)) && b == \(ty.literal(p.b)); "
+                "spec {\nrequires a == \(ty.literal(p.a)) && b == \(ty.literal(p.b))\n"
                     + "ensures result == \(ty.literal(exp)) } {",
                 "    \(p.source)", "}", ""
             ]

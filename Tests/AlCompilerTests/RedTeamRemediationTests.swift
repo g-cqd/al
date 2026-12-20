@@ -48,7 +48,8 @@ struct RedTeamRemediationTests {
             mod probe.actor_sound
             pub actor Counter {
                 pub var total: i64
-                pub mutating fun bump(_ n: i64) -> i64 { self.total += n; self.total }
+                pub mutating fun bump(_ n: i64) -> i64 { self.total += n
+                    self.total }
                 pub fun read() -> i64 { self.total }
             }
             """
@@ -172,7 +173,8 @@ struct RedTeamRemediationTests {
         let ssoBad = """
             mod probe.sso_bad
             use al.std.text.string
-            pub fun makeHeap() -> String { let s: String = "0123456789ABCDEFGH"; s }
+            pub fun makeHeap() -> String { let s: String = "0123456789ABCDEFGH"
+                s }
             pub fun take(_ s: String) -> usize { s.count }
             pub fun badBorrowAfterAppend() -> u8 {
                 var s: String = "0123456789ABCDEF"
@@ -409,7 +411,8 @@ struct RedTeamSecondOrderTests {
             use al.std.text.string
             pub local struct InnerView { pub var buf: Span<u8> }
             pub local struct OuterView { pub var inner: InnerView }
-            pub local struct TwoViews { pub let a: Span<u8>; pub let b: Span<u8> }
+            pub local struct TwoViews { pub let a: Span<u8>
+                pub let b: Span<u8> }
 
             pub fun poisonNested(out: inout OuterView) {
                 var dead: Span<u8> = Span<u8>(stack: 4)

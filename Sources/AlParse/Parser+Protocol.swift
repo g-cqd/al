@@ -24,12 +24,12 @@ extension Parser {
                     constraint = try parseType()
                 }
                 assocTypes.append(AssociatedTypeDecl(name: aName, constraint: constraint))
-                consumeOptionalSemicolons()
+                try rejectSemicolon()
                 continue
             }
             if isIdent("axiom") {
                 axioms.append(try parseProtocolAxiomDecl())
-                consumeOptionalSemicolons()
+                try rejectSemicolon()
                 continue
             }
             let mMods = try parseDeclModifiers()
@@ -38,7 +38,7 @@ extension Parser {
             } else {
                 reqs.append(try parseProtocolRequirement(mods: mMods))
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return ProtocolDecl(
@@ -75,12 +75,9 @@ extension Parser {
         try expect(.lBrace, "'{'")
         var preds: [Expr] = []
         while current.kind != .rBrace && current.kind != .eof {
-            if current.kind == .semicolon {
-                advance()
-                continue
-            }
+            try rejectSemicolon()
             preds.append(try parseExpr())
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return ProtocolAxiomDecl(name: name, params: params, precondition: precondition, predicates: preds)
@@ -129,7 +126,7 @@ extension Parser {
                     offset: current.offset
                 )
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return (hasGet, hasSet)
@@ -277,12 +274,12 @@ extension Parser {
             var mMods = try parseDeclModifiers()
             if let constant = try parseStaticConstant(mods: mMods) {
                 methods.append(constant)
-                consumeOptionalSemicolons()
+                try rejectSemicolon()
                 continue
             }
             if let staticProp = try parseStaticComputedProperty(mods: mMods, ownerName: targetName) {
                 methods.append(staticProp)
-                consumeOptionalSemicolons()
+                try rejectSemicolon()
                 continue
             }
             if current.kind == .kwVar {
@@ -301,14 +298,14 @@ extension Parser {
                     )
                 )
                 methods.append(contentsOf: accessors)
-                consumeOptionalSemicolons()
+                try rejectSemicolon()
                 continue
             }
             if mMods.isolation == .inherited && mods.isolation != .inherited {
                 mMods.isolation = mods.isolation
             }
             methods.append(try parseFunctionDecl(mods: mMods))
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return ExtendDecl(
@@ -363,7 +360,7 @@ extension Parser {
                     offset: current.offset
                 )
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return SessionDecl(

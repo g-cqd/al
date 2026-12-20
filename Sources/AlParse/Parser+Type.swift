@@ -37,7 +37,7 @@ extension Parser {
             } else {
                 throw ParseError(message: "unexpected spec clause '\(text(current))'", offset: current.offset)
             }
-            consumeOptionalSemicolons()
+            try rejectSemicolon()
         }
         try expect(.rBrace, "'}'")
         return SpecBlock(

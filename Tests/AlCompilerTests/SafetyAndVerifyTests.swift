@@ -24,7 +24,7 @@ struct SafetyAndVerifyTests {
         let linearInArena = "mod aemi.bad\npub fun bad(_ a: Arena<Socket>) { }\n"
         #expect(Checker.check(try Parser.parse(linearInArena)).diagnostics.contains { $0.message.contains("Free") })
 
-        let missingLimit = "mod aemi.bad\npub fun spin(_ n: u32) -> u32 { var i: u32 = 0; for i < n { i += 1 }; i }\n"
+        let missingLimit = "mod aemi.bad\npub fun spin(_ n: u32) -> u32 { var i: u32 = 0\nfor i < n { i += 1 }\ni }\n"
         #expect(Checker.check(try Parser.parse(missingLimit)).diagnostics.contains { $0.message.contains("limit") })
 
         let genericSeam = "seam mod aemi.bad\npub fun id<T>(_ x: T) -> T { x }\n"
@@ -62,7 +62,8 @@ struct SafetyAndVerifyTests {
         let buggyMid = """
             proven mod aemi.bad
             pub fun midpoint(_ lo: usize, _ hi: usize) -> usize
-            spec { requires lo <= hi; ensures result >= lo && result <= hi } {
+            spec { requires lo <= hi
+                ensures result >= lo && result <= hi } {
                 (lo + hi) >> 1
             }
             """

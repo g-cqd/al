@@ -263,7 +263,10 @@ struct AlLinterDirectiveTests {
             let src = """
                 proven mod probe.f9b_cache_test
                 pub fun add2(_ a: u32, _ b: u32) -> u32
-                spec { effects no_alloc, no_recursion; requires a <= 1000 && b <= 1000 } { a + b }
+                spec {
+                    effects no_alloc, no_recursion
+                    requires a <= 1000 && b <= 1000
+                } { a + b }
                 test "sum_ok" { add2(20, 22) == 42 }
                 """
             let checked = Checker.check(try Parser.parse(src))

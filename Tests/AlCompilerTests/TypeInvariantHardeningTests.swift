@@ -181,7 +181,8 @@ struct TypeInvariantHardeningTests {
             pub struct Box {
                 private let v: u32
                 invariant { self.v < self.limit() }
-                pub fun limit() -> u32 spec { effects no_alloc, no_recursion; ensures result == 10 } { 10 }
+                pub fun limit() -> u32 spec { effects no_alloc, no_recursion
+                    ensures result == 10 } { 10 }
                 pub fun get() -> u32 spec { ensures result < 10 } { self.v }
             }
             """
@@ -237,14 +238,17 @@ struct TypeInvariantHardeningTests {
             pub struct B {
                 private let n: u32
                 invariant { self.n < self.top() }
-                pub fun top() -> u32 spec { effects no_alloc, no_recursion; ensures result == 50 } { 50 }
-                pub fun lim() -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.n }
+                pub fun top() -> u32 spec { effects no_alloc, no_recursion
+                    ensures result == 50 } { 50 }
+                pub fun lim() -> u32 spec { effects no_alloc, no_recursion
+                    ensures result < 50 } { self.n }
             }
             pub struct A {
                 private let v: u32
                 private let b: B
                 invariant { self.v < self.cap() }
-                pub fun cap() -> u32 spec { effects no_alloc, no_recursion; ensures result < 50 } { self.b.lim() }
+                pub fun cap() -> u32 spec { effects no_alloc, no_recursion
+                    ensures result < 50 } { self.b.lim() }
                 pub fun get() -> u32 spec { ensures result < 50 } { self.v }
             }
             """
@@ -264,7 +268,8 @@ struct TypeInvariantHardeningTests {
             pub struct B {
                 private let n: u64
                 invariant { self.n < 8 }
-                pub fun lim() -> u64 spec { effects no_alloc, no_recursion; ensures result < 8 } { self.n }
+                pub fun lim() -> u64 spec { effects no_alloc, no_recursion
+                    ensures result < 8 } { self.n }
             }
             pub struct A {
                 private let p: B
