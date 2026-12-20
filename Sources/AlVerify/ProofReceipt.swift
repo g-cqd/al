@@ -17,6 +17,10 @@ public struct FunctionProofReceipt: Sendable, Equatable {
     public let rupCertified: Bool
     /// Number of UNSAT obligations certified with an independently checked RUP proof trace.
     public let rupCertificatesVerified: Int
+    /// Minimal concrete variable assignments from `FormalSAT` when `status` is `.counterexampleFound` (ExVerus).
+    public let counterexampleModel: [String: String]
+    /// Deterministic solver step, slicing, and abstract-BV discharge telemetry (`al verify --report`).
+    public let profile: VerificationProfile
 
     public init(
         functionName: String,
@@ -24,7 +28,9 @@ public struct FunctionProofReceipt: Sendable, Equatable {
         status: VerificationStatus,
         smtHash: String,
         rupCertified: Bool = false,
-        rupCertificatesVerified: Int = 0
+        rupCertificatesVerified: Int = 0,
+        counterexampleModel: [String: String] = [:],
+        profile: VerificationProfile = VerificationProfile()
     ) {
         self.functionName = functionName
         self.obligationsChecked = obligationsChecked
@@ -32,6 +38,8 @@ public struct FunctionProofReceipt: Sendable, Equatable {
         self.smtHash = smtHash
         self.rupCertified = rupCertified
         self.rupCertificatesVerified = rupCertificatesVerified
+        self.counterexampleModel = counterexampleModel
+        self.profile = profile
     }
 }
 

@@ -228,21 +228,45 @@ extension Verifier {
         obligations.insert(contentsOf: ctx.safetyObligations, at: 0)
 
         let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
-        let (failure, rupCerts) = solveSMTObligationsParallel(
+        let solved = solveSMTObligationsParallel(
             smtPending: obligations.enumerated().map { (index: $0.offset, ob: $0.element) },
             sliceIndex: sliceIndex,
             targetCacheKey: vEnv.checked.target.cacheKey,
             certifyRUP: vEnv.certifyRUP
         )
+        return buildAxiomReceipt(
+            qualName: qualName,
+            obligations: obligations,
+            ctx: ctx,
+            solved: solved,
+            certifyRUP: vEnv.certifyRUP
+        )
+    }
+
+    private static func buildAxiomReceipt(
+        qualName: String,
+        obligations: [SMTObligation],
+        ctx: SMTContext,
+        solved: ParallelSolveOutcome,
+        certifyRUP: Bool
+    ) -> FunctionProofReceipt {
         let digest = computeReceiptDigest(ctx: ctx, obligations: obligations)
-        if let failure {
+        let profile = VerificationProfile(
+            solverStepsUsed: solved.stepsUsed,
+            smtObligationsSolved: obligations.count,
+            assumptionsBeforeSlice: ctx.assumptions.count,
+            assumptionsAfterSlice: solved.slicedAssumptions
+        )
+        if let failure = solved.firstFailure {
             return FunctionProofReceipt(
                 functionName: qualName,
                 obligationsChecked: obligations.count,
                 status: failure,
                 smtHash: digest,
                 rupCertified: false,
-                rupCertificatesVerified: rupCerts
+                rupCertificatesVerified: solved.rupCertCount,
+                counterexampleModel: solved.counterexampleModel,
+                profile: profile
             )
         }
         return FunctionProofReceipt(
@@ -250,8 +274,9 @@ extension Verifier {
             obligationsChecked: obligations.count,
             status: .proven,
             smtHash: digest,
-            rupCertified: vEnv.certifyRUP && (obligations.isEmpty || rupCerts == obligations.count),
-            rupCertificatesVerified: rupCerts
+            rupCertified: certifyRUP && (obligations.isEmpty || solved.rupCertCount == obligations.count),
+            rupCertificatesVerified: solved.rupCertCount,
+            profile: profile
         )
     }
 }

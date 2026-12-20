@@ -218,6 +218,7 @@ extension Verifier {
         let fnTable: [String: (decl: FunctionDecl, sig: FunctionSignature)]
         let protoLaws: [String: [(proto: String, ensures: [Expr])]]
         let shouldCertify: Bool
+        var stepBudget: Int = 1_000_000
     }
 
     static func verifyAllFunctionWaves(_ input: WaveVerifyInput) -> [FunctionProofReceipt] {
@@ -351,7 +352,8 @@ extension Verifier {
                 protocolLaws: fnLaws,
                 resolvedCallees: input.checked.semantics.directCallees[item.qualified] ?? [],
                 targetCacheKey: input.checked.target.cacheKey,
-                certifyRUP: input.shouldCertify
+                certifyRUP: input.shouldCertify,
+                stepBudget: input.stepBudget
             )
         )
         if let cacheKey { FnReceiptCache.shared.store(key: cacheKey, receipt: receipt) }

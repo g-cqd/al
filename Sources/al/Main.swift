@@ -213,7 +213,9 @@ struct AlCLI {
             return
         }
 
-        let report = Verifier.verify(checked, certifyRUP: certifyRUP)
+        let stepBudget = optionValue(args, flag: "--max-steps").flatMap(Int.init) ?? 1_000_000
+        let report = Verifier.verify(checked, certifyRUP: certifyRUP, stepBudget: stepBudget)
+        try writeVerifyReportIfRequested(report, args: args)
         reportVerification(report, quietProven: cmd == "run")
         guard report.allProven && (!certifyRUP || report.allRUPCertified) else { exit(1) }
         if cmd == "verify" { return }
@@ -230,6 +232,16 @@ struct AlCLI {
             exit(1)
         }
         try emitTarget(checked, filePath: filePath, args: args, sanitizeThread: sanitizeThread, report: report)
+    }
+
+    private static func writeVerifyReportIfRequested(_ report: ModuleVerificationReport, args: [String]) throws {
+        guard let reportPath = optionValue(args, flag: "--report") else { return }
+        let json = report.toProfileReportJSON()
+        if reportPath == "-" {
+            print(json)
+        } else {
+            try Data(json.utf8).write(to: URL(fileURLWithPath: reportPath), options: .atomic)
+        }
     }
 
     private static func runLintCommand(source: String, mod: ModuleFile) {
@@ -269,7 +281,16 @@ struct AlCLI {
                         print("deferred (\(reason)): \(rec.functionName) (runtime-checked, not formally proven)")
                     }
                 case .counterexampleFound(let ob):
-                    writeStderr("verify failed [\(rec.functionName)]: counterexample found for '\(ob)'\n")
+                    if receipt.counterexampleModel.isEmpty {
+                        writeStderr("verify failed [\(rec.functionName)]: counterexample found for '\(ob)'\n")
+                    } else {
+                        let assignments = receipt.counterexampleModel.keys.sorted()
+                            .compactMap { k in receipt.counterexampleModel[k].map { "\(k)=\($0)" } }
+                            .joined(separator: ", ")
+                        writeStderr(
+                            "verify failed [\(rec.functionName)]: counterexample found for '\(ob)' (\(assignments))\n"
+                        )
+                    }
                 case .solverError(let err):
                     writeStderr("verify error [\(rec.functionName)]: \(err)\n")
             }

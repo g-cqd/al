@@ -28,7 +28,7 @@ extension Verifier {
         let rhsVal = lowerFunctionBody(rhs.body, env: &rhsEnv, ctx: &ctx, returnType: sig.returnType)
 
         let script = buildScript(ctx: ctx, negatedFormula: "(not (= \(lhsVal) \(rhsVal)))")
-        return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))").0
+        return runSMT(script: script, obligationName: "equiv(\(lhs.name), \(rhs.name))").status
     }
 
     static func scalarStructLayout(for ty: AlType, layouts: [String: StructLayout]) -> StructLayout? {

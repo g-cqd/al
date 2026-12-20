@@ -102,18 +102,75 @@ extension Verifier {
         return waves.filter { !$0.isEmpty }
     }
 
+    struct ParallelSolveOutcome: Sendable {
+        let firstFailure: VerificationStatus?
+        let rupCertCount: Int
+        let stepsUsed: Int
+        let slicedAssumptions: Int
+        let counterexampleModel: [String: String]
+    }
+
     /// Evaluates a list of SMT-requiring obligations concurrently across CPU cores while preserving
-    /// deterministic lowest-index failure selection and exact RUP certificate counts.
+    /// deterministic lowest-index failure selection, exact RUP certificate counts, and solver telemetry.
     static func solveSMTObligationsParallel(
         smtPending: [(index: Int, ob: SMTObligation)],
         sliceIndex: SliceIndex,
         targetCacheKey: String,
-        certifyRUP: Bool
-    ) -> (firstFailure: VerificationStatus?, rupCertCount: Int) {
-        if smtPending.isEmpty { return (nil, 0) }
-        // Deduplicate identical `(assumptionPrefix, formula)` obligations in O(N) before solving!
-        // Repeated bounds/overflow obligations across the same prefix (e.g. `i < len`, `o + k < out_len`)
-        // solve ONCE and fan out their exact status & RUP count.
+        certifyRUP: Bool,
+        stepBudget: Int = 1_000_000
+    ) -> ParallelSolveOutcome {
+        if smtPending.isEmpty {
+            return ParallelSolveOutcome(
+                firstFailure: nil,
+                rupCertCount: 0,
+                stepsUsed: 0,
+                slicedAssumptions: 0,
+                counterexampleModel: [:]
+            )
+        }
+        let (uniqueList, remap) = deduplicateObligations(smtPending)
+        if uniqueList.count == 1 {
+            let (res, slicedCount) = solveOneObligation(
+                smtPending[uniqueList[0]],
+                sliceIndex: sliceIndex,
+                targetCacheKey: targetCacheKey,
+                certifyRUP: certifyRUP,
+                stepBudget: stepBudget
+            )
+            return ParallelSolveOutcome(
+                firstFailure: res.status == .proven ? nil : res.status,
+                rupCertCount: res.certified ? smtPending.count : 0,
+                stepsUsed: res.stepsUsed,
+                slicedAssumptions: slicedCount,
+                counterexampleModel: res.counterexampleModel
+            )
+        }
+        let defaultOutcome = SMTRunOutcome(status: .proven, certified: false, stepsUsed: 0, counterexampleModel: [:])
+        let lock = Mutex<[(outcome: SMTRunOutcome, slicedCount: Int)]>(
+            Array(repeating: (defaultOutcome, 0), count: uniqueList.count)
+        )
+        let earliestFail = Atomic<Int>(Int.max)
+        DispatchQueue.concurrentPerform(iterations: uniqueList.count) { u in
+            let origIdx = uniqueList[u]
+            if origIdx >= earliestFail.load(ordering: .relaxed) { return }
+            let pair = solveOneObligation(
+                smtPending[origIdx],
+                sliceIndex: sliceIndex,
+                targetCacheKey: targetCacheKey,
+                certifyRUP: certifyRUP,
+                stepBudget: stepBudget
+            )
+            lock.withLock { $0[u] = pair }
+            if pair.outcome.status != .proven {
+                recordEarliestFailure(origIdx, into: earliestFail)
+            }
+        }
+        return aggregateParallelOutcomes(lock.withLock { $0 }, count: smtPending.count, remap: remap)
+    }
+
+    private static func deduplicateObligations(
+        _ smtPending: [(index: Int, ob: SMTObligation)]
+    ) -> (uniqueIndices: [Int], remap: [Int]) {
         var uniqueIndices: [Int] = []
         var uniqueMap: [String: Int] = [:]
         var remap = [Int](repeating: 0, count: smtPending.count)
@@ -130,62 +187,71 @@ extension Verifier {
                 remap[i] = uid
             }
         }
-        let uniqueList = uniqueIndices
-        let uCount = uniqueList.count
-        if uCount == 1 {
-            let item = smtPending[uniqueList[0]]
-            let rawNeg = "(not \(item.ob.formula))"
-            let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
-            let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
-            let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
-            let (st, certified) = runSMT(
-                script: script,
-                obligationName: item.ob.name,
-                targetCacheKey: targetCacheKey,
-                certifyRUP: certifyRUP
-            )
-            return (st == .proven ? nil : st, certified ? smtPending.count : 0)
-        }
-        let lock = Mutex<[(status: VerificationStatus, certified: Bool)]>(
-            Array(repeating: (.proven, false), count: uCount)
+        return (uniqueIndices, remap)
+    }
+
+    private static func solveOneObligation(
+        _ item: (index: Int, ob: SMTObligation),
+        sliceIndex: SliceIndex,
+        targetCacheKey: String,
+        certifyRUP: Bool,
+        stepBudget: Int
+    ) -> (outcome: SMTRunOutcome, slicedCount: Int) {
+        let rawNeg = "(not \(item.ob.formula))"
+        let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
+        let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
+        let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
+        let res = runSMT(
+            script: script,
+            obligationName: item.ob.name,
+            targetCacheKey: targetCacheKey,
+            certifyRUP: certifyRUP,
+            stepBudget: stepBudget
         )
-        let earliestFail = Atomic<Int>(Int.max)
-        DispatchQueue.concurrentPerform(iterations: uCount) { u in
-            let origIdx = uniqueList[u]
-            if origIdx >= earliestFail.load(ordering: .relaxed) { return }
-            let item = smtPending[origIdx]
-            let rawNeg = "(not \(item.ob.formula))"
-            let sliced = sliceIndex.slice(negatedFormula: rawNeg, assumptionPrefix: item.ob.assumptionPrefix)
-            let (rwSliced, rwNeg) = rewriteConstUnsignedDivMod(sliced: sliced, negatedFormula: rawNeg)
-            let script = renderScript(sliced: rwSliced, negatedFormula: SMTTermGraph.compactFormula(rwNeg))
-            let (st, certified) = runSMT(
-                script: script,
-                obligationName: item.ob.name,
-                targetCacheKey: targetCacheKey,
-                certifyRUP: certifyRUP
+        return (res, rwSliced.assumptions.count)
+    }
+
+    private static func recordEarliestFailure(_ origIdx: Int, into earliestFail: borrowing Atomic<Int>) {
+        var cur = earliestFail.load(ordering: .relaxed)
+        while origIdx < cur {
+            let (exchanged, prev) = earliestFail.compareExchange(
+                expected: cur,
+                desired: origIdx,
+                ordering: .relaxed
             )
-            lock.withLock { $0[u] = (st, certified) }
-            if st != .proven {
-                var cur = earliestFail.load(ordering: .relaxed)
-                while origIdx < cur {
-                    let (exchanged, prev) = earliestFail.compareExchange(
-                        expected: cur,
-                        desired: origIdx,
-                        ordering: .relaxed
-                    )
-                    if exchanged { break }
-                    cur = prev
-                }
-            }
+            if exchanged { break }
+            cur = prev
         }
-        let uResults = lock.withLock { $0 }
+    }
+
+    private static func aggregateParallelOutcomes(
+        _ uResults: [(outcome: SMTRunOutcome, slicedCount: Int)],
+        count: Int,
+        remap: [Int]
+    ) -> ParallelSolveOutcome {
+        let totalSteps = uResults.reduce(0) { $0 + $1.outcome.stepsUsed }
+        let totalSliced = uResults.reduce(0) { $0 + $1.slicedCount }
         var rupCerts = 0
-        for i in 0 ..< smtPending.count {
-            let r = uResults[remap[i]]
-            if r.status != .proven { return (r.status, rupCerts) }
+        for i in 0 ..< count {
+            let r = uResults[remap[i]].outcome
+            if r.status != .proven {
+                return ParallelSolveOutcome(
+                    firstFailure: r.status,
+                    rupCertCount: rupCerts,
+                    stepsUsed: totalSteps,
+                    slicedAssumptions: totalSliced,
+                    counterexampleModel: r.counterexampleModel
+                )
+            }
             if r.certified { rupCerts += 1 }
         }
-        return (nil, rupCerts)
+        return ParallelSolveOutcome(
+            firstFailure: nil,
+            rupCertCount: rupCerts,
+            stepsUsed: totalSteps,
+            slicedAssumptions: totalSliced,
+            counterexampleModel: [:]
+        )
     }
 
     static func computeReceiptDigest(ctx: SMTContext, obligations: [SMTObligation]) -> String {

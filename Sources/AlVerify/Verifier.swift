@@ -91,7 +91,11 @@ public enum Verifier {
         }
     }
 
-    public static func verify(_ checked: CheckedModule, certifyRUP: Bool = false) -> ModuleVerificationReport {
+    public static func verify(
+        _ checked: CheckedModule,
+        certifyRUP: Bool = false,
+        stepBudget: Int = 1_000_000
+    ) -> ModuleVerificationReport {
         let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
         var receipts = verifyInvariantSatisfiability(checked, targetCacheKey: checked.target.cacheKey)
         let (rawItems, fnTable, localNames) = collectVerifiableFunctions(checked)
@@ -104,7 +108,8 @@ public enum Verifier {
                     checked: checked,
                     fnTable: fnTable,
                     protoLaws: protoLaws,
-                    shouldCertify: shouldCertify
+                    shouldCertify: shouldCertify,
+                    stepBudget: max(1_000, stepBudget)
                 )
             )
         )
@@ -184,6 +189,7 @@ public enum Verifier {
         var resolvedCallees: Set<String> = []
         let targetCacheKey: String
         let certifyRUP: Bool
+        var stepBudget: Int = 1_000_000
     }
 
     static func verifyFunction(_ req: VerifyRequest) -> FunctionProofReceipt {
@@ -229,108 +235,8 @@ public enum Verifier {
             )
         }
 
-        var smtPending: [(index: Int, ob: SMTObligation)] = []
-        if req.certifyRUP {
-            smtPending = obligations.enumerated().map { ($0.offset, $0.element) }
-        } else if !obligations.isEmpty {
-            let baseState = AbstractBV.buildBaseState(decls: ctx.decls, assumptions: ctx.assumptions)
-            for (idx, ob) in obligations.enumerated() where !AbstractBV.tryProveFromBase(baseState, formula: ob.formula)
-            {
-                smtPending.append((idx, ob))
-            }
-        }
-
-        var rupCertCount = 0
-        if !smtPending.isEmpty {
-            let sliceIndex = SliceIndex(decls: ctx.decls, assumptions: ctx.assumptions)
-            let (failure, certs) = solveSMTObligationsParallel(
-                smtPending: smtPending,
-                sliceIndex: sliceIndex,
-                targetCacheKey: req.targetCacheKey,
-                certifyRUP: req.certifyRUP
-            )
-            rupCertCount = certs
-            if let failure {
-                return FunctionProofReceipt(
-                    functionName: req.qualifiedName,
-                    obligationsChecked: obligations.count,
-                    status: failure,
-                    smtHash: computeReceiptDigest(ctx: ctx, obligations: obligations),
-                    rupCertified: false,
-                    rupCertificatesVerified: rupCertCount
-                )
-            }
-        }
-
-        return FunctionProofReceipt(
-            functionName: req.qualifiedName,
-            obligationsChecked: obligations.count,
-            status: .proven,
-            smtHash: computeReceiptDigest(ctx: ctx, obligations: obligations),
-            rupCertified: req.certifyRUP && (obligations.isEmpty || rupCertCount == obligations.count),
-            rupCertificatesVerified: rupCertCount
-        )
+        return dischargeObligations(obligations, ctx: ctx, req: req)
     }
-}
-
-extension Verifier {
-    static func buildScript(ctx: SMTContext, negatedFormula: String) -> String {
-        let sliced = sliceContext(decls: ctx.decls, assumptions: ctx.assumptions, negatedFormula: negatedFormula)
-        return renderScript(sliced: sliced, negatedFormula: negatedFormula)
-    }
-
-    static func renderScript(sliced: SlicedContext, negatedFormula: String) -> String {
-        var script = sliced.usesArrays ? "(set-logic QF_ABV)\n" : "(set-logic QF_BV)\n"
-        if !sliced.decls.isEmpty { script += sliced.decls.joined(separator: "\n") + "\n" }
-        if !sliced.assumptions.isEmpty { script += sliced.assumptions.joined(separator: "\n") + "\n" }
-        script += "(assert \(negatedFormula))\n(check-sat)\n"
-        return script
-    }
-
-    static func runSMT(
-        script: String,
-        obligationName: String,
-        targetCacheKey: String = TargetFacts.host.cacheKey,
-        certifyRUP: Bool = false
-    ) -> (VerificationStatus, Bool) {
-        let digest = ProofCache.sha256Hex(script)
-        let cacheKey =
-            "\(ProofCache.schemaVersion)::fast::\(targetCacheKey)::\(script.utf8.count)::\(digest)::\(obligationName)"
-        // Never serve cached proofs when `--certify-rup` is requested: every certified verification must
-        // re-run `SMTSolver.checkCertified` and independently check a live RUP proof trace (F1).
-        if !certifyRUP, let cached = ProofCache.shared.lookup(cacheKey) { return (cached, false) }
-        var budget = Budget()
-        let status: VerificationStatus
-        var certified = false
-        do {
-            if certifyRUP {
-                let res = try SMTSolver.checkCertified(source: script, budget: &budget)
-                if res.result == .unsat {
-                    // Certified mode fails closed: an unsat answer counts only with a certificate the RUP checker
-                    // accepted (a missing certificate is not a proof).
-                    if let cert = res.certificate, cert.verifiedByRUP {
-                        status = .proven
-                        certified = true
-                    } else if res.certificate == nil {
-                        status = .solverError("no RUP proof certificate was produced for '\(obligationName)'")
-                    } else {
-                        status = .solverError("RUP proof certificate rejected by RUPChecker for '\(obligationName)'")
-                    }
-                } else {
-                    status = .counterexampleFound(obligation: obligationName)
-                }
-            } else {
-                let results = try SMTSolver.run(source: script, budget: &budget)
-                status = results.first == .unsat ? .proven : .counterexampleFound(obligation: obligationName)
-            }
-        } catch {
-            status = .solverError(String(describing: error))
-        }
-        if !certifyRUP { ProofCache.shared.store(status, for: cacheKey) }
-        return (status, certified)
-    }
-
-    static func fnv1aHex(_ text: String) -> String { ProofCache.sha256Hex(text) }
 }
 
 extension Verifier {
