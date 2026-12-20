@@ -74,4 +74,4 @@ The `al` CLI provides compilation, FormalSAT verification, testing, formatting, 
 | `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
 | `al selfhost` | `al selfhost <build\|check\|lint\|emit-obj\|regen-seed>` | Drives the self-hosted `bootstrap/` `al` compiler |
 
-See also: [Language Reference](/reference/02-language-reference) and [Official Style Guide](/style-guide).
+See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).

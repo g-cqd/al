@@ -107,4 +107,4 @@ al style check --strict src/      # CI gate: formatting + complexity/length/doc 
 al style fix src/                 # Auto-format, then report remaining lint findings
 ```
 
-See the full [Official Style Guide](/style-guide) and [CLI Reference](/reference/01-cli-reference) for every rule and inline directive.
+See the full [Official Style Guide](/style-guide/) and [CLI Reference](/reference/01-cli-reference/) for every rule and inline directive.

@@ -22,7 +22,7 @@ pub struct HttpLimits {
 }
 ```
 
-Boolean constants built from compile-time `Target` facts (such as `pub static let isApple: bool = Target.os != .linux`) can be used directly in `if` conditions to select platform code at compile time — see [Systems, SIMD & Multi-Target](/book/09-systems-simd-and-targets).
+Boolean constants built from compile-time `Target` facts (such as `pub static let isApple: bool = Target.os != .linux`) can be used directly in `if` conditions to select platform code at compile time — see [Systems, SIMD & Multi-Target](/book/09-systems-simd-and-targets/).
 
 ## Fixed-Width Integers
 

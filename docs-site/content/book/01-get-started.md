@@ -107,4 +107,4 @@ al build hello.al --target wasm -o hello.wasm
 al build hello.al --target c -o hello.c
 ```
 
-Ready to see the rest of the language? Continue to **A Tour of al** below, or browse the [Standard Library](/api) and [CLI Reference](/reference/01-cli-reference).
+Ready to see the rest of the language? Continue to **A Tour of al** below, or browse the [Standard Library](/api/) and [CLI Reference](/reference/01-cli-reference/).
