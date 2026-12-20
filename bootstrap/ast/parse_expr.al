@@ -271,15 +271,43 @@ pub struct AstExprParser {
             case 28 { return AstArena.alloc(inout ast, inout st, kind: AstKind.charLiteral(), aux: 0, tok: AstArena.bump(tokens, inout st), a: 0, b: 0) }
             case 25 { return AstArena.alloc(inout ast, inout st, kind: AstKind.ident(), aux: 0, tok: AstArena.bump(tokens, inout st), a: 0, b: 0) }
             case 37 { return AstExprParser.parseArrayLiteral(src, tokens, inout ast, inout extra, inout st) }
-            case 35 {
-                let _lp: u32 = AstArena.bump(tokens, inout st)
-                let inner: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
-                if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, inout st) }
-                return inner
-            }
+            case 35 { return AstExprParser.parseParenOrTuple(src, tokens, inout ast, inout extra, inout st) }
             default { return AstExprParser.parseExtendedPrimary(src, tokens, inout ast, inout extra, inout st, k) }
         }
         0
+    }
+
+    /// Parses `(expr)` or a tuple literal `(a, b)` / `(label: a, other: b)` (fail-closed if lowered in al_pure).
+    private static fun parseParenOrTuple(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
+    ) -> u32 {
+        let lp: u32 = AstArena.bump(tokens, inout st)
+        var hasLabel: bool = false
+        if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
+            let _lbl: u32 = AstArena.bump(tokens, inout st)
+            let _cl: u32 = AstArena.bump(tokens, inout st)
+            hasLabel = true
+        }
+        let first: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+        if tokenKind(AstArena.cur(tokens, st)) != 39 {
+            if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp: u32 = AstArena.bump(tokens, inout st) }
+            if hasLabel {
+                AstArena.fail(inout st)
+                return AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: lp, a: 0, b: 0)
+            }
+            return first
+        }
+        for tokenKind(AstArena.cur(tokens, st)) == 39 limit 64 {
+            let _cm: u32 = AstArena.bump(tokens, inout st)
+            if tokenKind(AstArena.cur(tokens, st)) == 36 { break }
+            if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
+                let _lbl2: u32 = AstArena.bump(tokens, inout st)
+                let _cl2: u32 = AstArena.bump(tokens, inout st)
+            }
+            let _next: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
+        }
+        if tokenKind(AstArena.cur(tokens, st)) == 36 { let _rp2: u32 = AstArena.bump(tokens, inout st) }
+        AstArena.alloc(inout ast, inout st, kind: AstKind.intLiteral(), aux: Wire.unsupportedExpressionAux(), tok: lp, a: 0, b: 0)
     }
 
     private static fun parseIndexOrSlice(

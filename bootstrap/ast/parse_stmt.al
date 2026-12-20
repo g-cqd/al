@@ -25,16 +25,22 @@ pub struct AstStmtParser {
         k == 47 || (k >= 79 && k <= 84)
     }
 
-    /// Parses `let (a, b, ..rest) = value` / `var (...) = value`; aux: name count, bit 8 rest, bit 9 `var`.
+    private static fun parseDecompCloseKind(_ tokens: Span<u64>, openTok: u32) -> u8 {
+        if (openTok as usize) < tokens.count && tokenKind(tokens[openTok as usize]) == 35 { return 36 }
+        38
+    }
+
+    /// Parses `let (a, b, ..rest) = value` / `var [...] = value`; aux: name count, bit 8 rest, bit 9 `var`.
     private static fun parseDecompLet(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, varBit: u32
     ) -> u32 {
         let lb: u32 = AstArena.bump(tokens, inout st)
+        let closeKind: u8 = AstStmtParser.parseDecompCloseKind(tokens, openTok: lb)
         var names: Span<u32> = Span<u32>(stack: 16)
         var pcnt: usize = 0
         var hasRest: u32 = 0
         var restToken: u32 = 0
-        for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 16 {
+        for tokenKind(AstArena.cur(tokens, st)) != closeKind && tokenKind(AstArena.cur(tokens, st)) != 0 limit 16 {
             if tokenKind(AstArena.cur(tokens, st)) == 76 && tokenKind(AstArena.peek(tokens, st, 1)) == 42 {
                 let _dd: u32 = AstArena.bump(tokens, inout st)
                 let _d: u32 = AstArena.bump(tokens, inout st)
@@ -49,12 +55,17 @@ pub struct AstStmtParser {
             }
             if tokenKind(AstArena.cur(tokens, st)) == 39 { let _c: u32 = AstArena.bump(tokens, inout st) } else { break }
         }
-        if tokenKind(AstArena.cur(tokens, st)) == 38 { let _rb: u32 = AstArena.bump(tokens, inout st) }
+        if tokenKind(AstArena.cur(tokens, st)) == closeKind { let _rb: u32 = AstArena.bump(tokens, inout st) }
         if tokenKind(AstArena.cur(tokens, st)) == 47 { let _eq: u32 = AstArena.bump(tokens, inout st) }
         let valueN: u32 = AstExprParser.parseExpression(src, tokens, inout ast, inout extra, inout st)
         if hasRest != 0 && pcnt < names.count { names[pcnt] = restToken }
         let off: u32 = AstArena.commitList(inout extra, inout st, names, count: hasRest != 0 ? (pcnt +% 1) : pcnt)
         AstArena.alloc(inout ast, inout st, kind: AstKind.decompStatement(), aux: (pcnt as u32) | (hasRest << 8) | varBit, tok: lb, a: valueN, b: off)
+    }
+
+    private static fun isDecompOpen(_ tok: u64) -> bool {
+        let k: u8 = tokenKind(tok)
+        k == 37 || k == 35
     }
 
     private static fun parseLetOrVariable(
@@ -66,7 +77,7 @@ pub struct AstStmtParser {
         isVariable: bool
     ) -> u32 {
         let _kw: u32 = AstArena.bump(tokens, inout st)
-        if tokenKind(AstArena.cur(tokens, st)) == 37 {
+        if AstStmtParser.isDecompOpen(AstArena.cur(tokens, st)) {
             return AstStmtParser.parseDecompLet(src, tokens, inout ast, inout extra, inout st, varBit: isVariable ? 0x200 : 0)
         }
         let nameToken: u32 = AstArena.bump(tokens, inout st)
