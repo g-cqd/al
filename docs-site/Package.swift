@@ -9,12 +9,19 @@ func esperluetteDependency() -> Package.Dependency {
     return .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.11.3")
 }
 
+func extraDependencies() -> [Package.Dependency] {
+    if let localAemi = Context.environment["AEMI_LOCAL_PATH"], !localAemi.isEmpty {
+        return [.package(name: "Aemi", path: localAemi)]
+    }
+    return []
+}
+
 let package = Package(
     name: "AlDocsSite",
     platforms: [.macOS("15.6")],
     dependencies: [
         esperluetteDependency()
-    ],
+    ] + extraDependencies(),
     targets: [
         .executableTarget(
             name: "Site",

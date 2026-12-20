@@ -74,13 +74,13 @@
     },
     {
       "id": "P3",
-      "name": "Phase 3 — First-Class Tuples & Full AemiFamily stdlib Ports",
+      "name": "Phase 3 — First-Class Tuples, Tooling Sync & Full AemiFamily stdlib Ports",
       "window": "2026-12-20 — Next",
       "status": "in_progress",
-      "objective": "Land first-class tuple types/literals/indexing/destructuring (t244, shipped in 9f8c637), scale proven stdlib ports of AemiJSON/AemiProtobuf/AemiSerialization/AemiHTTP, and expand al-harness CI coverage.",
-      "exit_criteria": "Tuples supported across AlParse/AlCheck/AlEmitLLVM/AlEmitC/AlVerify (done); stdlib ports verified under al-harness --profile=full.",
-      "entries": ["J-011"],
-      "studies": ["S-01", "S-02", "S-10", "S-21"]
+      "objective": "Shipped first-class tuples (9f8c637), Family 1 LSP/VS Code/AemiLexers highlighting, OPEN-04 & al_pure linear fixes, stdlib Equatable/Comparable axioms, and Taquin LTO linking (6f2a720). Remaining: full proven stdlib ports of AemiJSON/AemiProtobuf/AemiSerialization/AemiHTTP + release al-harness --profile=full + remote CI green.",
+      "exit_criteria": "Tuples, highlighting & Taquin LTO shipped; remaining proven stdlib ports + release harness --profile=full + green remote CI.",
+      "entries": ["J-011", "J-012"],
+      "studies": ["S-01", "S-02", "S-10", "S-21", "S-22", "S-25"]
     }
   ]
 }
