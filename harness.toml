@@ -1,0 +1,65 @@
+# Declarative 6-Axis Quality, Safety, Security, Correctness & Performance Objectives for `al`
+# Axes: A=Language/DDC/ABI, B=Proof/SpecDiff/Mutation/Differential, C=Safety/Linear/Unsafe,
+#       D=Security/CT/DMP/Fuzz/SupplyChain, E=Performance/TailLatency, F=Efficiency/Size/RSS/FDs
+
+[harness]
+schema_version = 1
+name = "al-repository"
+timeout_seconds = 60
+
+[targets.core_kernels]
+paths = ["examples/clamp.al", "examples/ct_eq.al", "examples/scan_stop.al"]
+axes = ["A", "B", "C", "D", "E", "F"]
+profiles = ["fast", "full"]
+unsafe_allowlist = []
+
+[targets.core_kernels.thresholds]
+min_policy = "proven"
+min_mutation_kill_percent = 75.0
+max_unsafe_sites = 0
+max_native_imports = 0
+max_compile_ms = 10000.0
+max_binary_bytes = 524288
+max_rss_bytes = 1073741824
+max_p99_regression_ratio = 0.20
+max_load_ratio = 2.0
+max_opt_declines = 200
+allow_load_noise_override = true
+
+[targets.std_crypto_ct]
+paths = ["std/crypto/constant_time.al"]
+axes = ["A", "B", "C", "D"]
+profiles = ["fast", "full"]
+unsafe_allowlist = []
+
+[targets.std_crypto_ct.thresholds]
+min_policy = "safe"
+min_mutation_kill_percent = 70.0
+max_unsafe_sites = 0
+max_native_imports = 0
+
+[targets.examples_pkg]
+paths = ["examples/hello-project"]
+axes = ["D", "F"]
+profiles = ["fast", "full"]
+unsafe_allowlist = []
+
+[targets.examples_pkg.thresholds]
+min_policy = "safe"
+max_unsafe_sites = 0
+max_native_imports = 0
+max_compile_ms = 15000.0
+max_binary_bytes = 1048576
+max_rss_bytes = 1073741824
+
+[targets.bootstrap]
+paths = ["bootstrap/lexer/token.al"]
+axes = ["A", "F"]
+profiles = ["full"]
+unsafe_allowlist = []
+
+[targets.bootstrap.thresholds]
+min_policy = "safe"
+max_compile_ms = 30000.0
+max_binary_bytes = 2097152
+max_rss_bytes = 1073741824

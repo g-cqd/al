@@ -66,8 +66,10 @@ let package = Package(
         .library(name: "AlDoc", targets: ["AlDoc"]),
         .library(name: "AlLSP", targets: ["AlLSP"]),
         .library(name: "AlAuditKernel", targets: ["AlAuditKernel"]),
+        .library(name: "AlHarness", targets: ["AlHarness"]),
         .executable(name: "al", targets: ["al"]),
-        .executable(name: "al-audit", targets: ["al-audit"])
+        .executable(name: "al-audit", targets: ["al-audit"]),
+        .executable(name: "al-harness", targets: ["al-harness"])
     ],
     dependencies: packageDependencies,
     targets: [
@@ -321,10 +323,40 @@ let package = Package(
             ],
             swiftSettings: strictSettings
         ),
+        .target(
+            name: "AlHarness",
+            dependencies: [
+                "AlAuditKernel",
+                "AlProcess",
+                "AlLex",
+                "AlParse",
+                "AlCheck",
+                "AlLint",
+                "AlVerify",
+                "AlEmitC",
+                "AlEmitLLVM",
+                "AlLink",
+                "AlPackage",
+                .product(name: "AemiDigest", package: "Aemi"),
+                .product(name: "AemiJSON", package: "AemiJSON"),
+                .product(name: "AemiTOML", package: "AemiHMMML"),
+                .product(name: "FormalSAT", package: "AemiFormal"),
+                .product(name: "FormalSupport", package: "AemiFormal")
+            ],
+            swiftSettings: strictSettings
+        ),
+        .executableTarget(
+            name: "al-harness",
+            dependencies: [
+                "AlHarness"
+            ],
+            swiftSettings: strictSettings
+        ),
         .testTarget(
             name: "AlCompilerTests",
             dependencies: [
                 "AlAuditKernel",
+                "AlHarness",
                 "CAlBootstrap",
                 "AlProcess",
                 "AlLex",
