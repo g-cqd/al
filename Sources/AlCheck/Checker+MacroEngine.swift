@@ -23,19 +23,38 @@ extension Checker {
         var userMacros: [String: MacroDecl] = [:]
         var propertyWrappers: [String: StructDecl] = [:]
         var resultBuilders: Set<String> = []
+        var hasAttachedMacroWork = false
         for decl in module.declarations {
             switch decl {
                 case .macroDecl(let m):
                     userMacros[m.name] = m
+                    hasAttachedMacroWork = true
                 case .structDecl(let s):
+                    if !s.attributes.isEmpty || s.fields.contains(where: { !$0.attributes.isEmpty }) {
+                        hasAttachedMacroWork = true
+                    }
                     if s.attributes.contains(where: { $0.name == "propertyWrapper" }) {
                         propertyWrappers[s.name] = s
                     }
                     if s.attributes.contains(where: { $0.name == "resultBuilder" }) {
                         resultBuilders.insert(s.name)
                     }
+                case .enumDecl(let e):
+                    if !e.attributes.isEmpty { hasAttachedMacroWork = true }
+                case .function(let fn):
+                    if !fn.attributes.isEmpty { hasAttachedMacroWork = true }
                 default: break
             }
+        }
+
+        // O(1) fast path: when no macros/attributes exist in a single-file module and its source bytes
+        // contain no `@` (`0x40`), skip the full `ExprRewriter` AST walk with zero allocations!
+        if !hasAttachedMacroWork,
+            module.localDeclStartIndex == 0,
+            let syntax = module.syntax,
+            !syntax.sourceBytes.contains(0x40)
+        {
+            return module
         }
 
         // 2. Expand attached macros on structs & functions, and drop raw `macroDecl` templates.

@@ -121,7 +121,10 @@ public enum AlDocIndexer {
     }
 
     struct RawModuleEntry {
-        let parsed: ModuleFile
+        let moduleName: String
+        let policy: String
+        let isSeam: Bool
+        let imports: [String]
         let relFile: String
         let source: String
         let moduleSummary: String
@@ -208,7 +211,10 @@ public enum AlDocIndexer {
         )
         let modSummary = extractModuleSummary(lines: lines, symbols: rawSyms)
         return RawModuleEntry(
-            parsed: parsed,
+            moduleName: modName,
+            policy: "\(parsed.policy)",
+            isSeam: parsed.isSeam,
+            imports: parsed.imports.map(\.qualifiedName),
             relFile: rel,
             source: src,
             moduleSummary: modSummary,
@@ -226,7 +232,7 @@ public enum AlDocIndexer {
             var localRefs: [String: [AlDocReference]] = [:]
             collectReferences(
                 source: item.source,
-                moduleName: item.parsed.name.joined(separator: "."),
+                moduleName: item.moduleName,
                 relFile: item.relFile,
                 targets: targets,
                 into: &localRefs
@@ -254,10 +260,23 @@ public enum AlDocIndexer {
         let files = discoverAlFiles(at: rootURL)
         let moduleSlots = ParallelSlotBox<RawModuleEntry>(count: files.count)
         let initialMisses = ProofCache.shared.stats.misses
+        let maxWorkers = max(1, min(4, ProcessInfo.processInfo.activeProcessorCount / 2))
 
-        DispatchQueue.concurrentPerform(iterations: files.count) { idx in
-            if let entry = indexSingleFile(files[idx], under: rootURL) {
-                moduleSlots.set(idx, entry)
+        for wave in buildDependencyWaves(files: files) {
+            let workers = min(wave.count, maxWorkers)
+            if workers <= 1 {
+                for idx in wave {
+                    if let entry = indexSingleFile(files[idx], under: rootURL) { moduleSlots.set(idx, entry) }
+                }
+            } else {
+                DispatchQueue.concurrentPerform(iterations: workers) { worker in
+                    var pos = worker
+                    while pos < wave.count {
+                        let idx = wave[pos]
+                        if let entry = indexSingleFile(files[idx], under: rootURL) { moduleSlots.set(idx, entry) }
+                        pos += workers
+                    }
+                }
             }
         }
         if ProofCache.shared.stats.misses > initialMisses {
@@ -268,7 +287,7 @@ public enum AlDocIndexer {
         rawModules.reserveCapacity(files.count)
         var symbolLookup: [String: AlDocTarget] = [:]
         for entry in moduleSlots.items.compactMap({ $0 }) {
-            let modName = entry.parsed.name.joined(separator: ".")
+            let modName = entry.moduleName
             let modSlug = makeModuleSlug(modName)
             for sym in entry.rawSymbols {
                 let anchor = makeAnchor(sym.qualifiedName)
@@ -296,38 +315,13 @@ public enum AlDocIndexer {
         let modules = buildModules(rawModules: rawModules, refsByTarget: refsByTarget)
         return AlDocGraph(rootTitle: title, modules: modules, symbolLookup: symbolLookup)
     }
-    private static func extractMemberIdentifier(from member: AlDocMemberDetail) -> String? {
-        let sig = member.signature.trimmingCharacters(in: .whitespaces)
-        switch member.kind {
-            case "case":
-                guard sig.hasPrefix("case ") else { return nil }
-                let rest = sig.dropFirst("case ".count)
-                let name = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-                return name.isEmpty ? nil : String(name)
-            case "field":
-                let tokens = sig.split(separator: " ")
-                for (idx, tok) in tokens.enumerated() where (tok == "let" || tok == "var") && idx + 1 < tokens.count {
-                    let raw = tokens[idx + 1]
-                    let name = raw.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-                    if !name.isEmpty { return String(name) }
-                }
-                return nil
-            case "requirement":
-                guard let funRange = sig.range(of: "fun ") else { return nil }
-                let rest = sig[funRange.upperBound...]
-                let name = rest.prefix { $0.isLetter || $0.isNumber || $0 == "_" }
-                return name.isEmpty ? nil : String(name)
-            default:
-                return nil
-        }
-    }
 
     private static func buildModules(
         rawModules: [RawModuleEntry],
         refsByTarget: [String: [AlDocReference]]
     ) -> [AlDocModule] {
         rawModules.map { item in
-            let modName = item.parsed.name.joined(separator: ".")
+            let modName = item.moduleName
             let modSlug = makeModuleSlug(modName)
             let srcSlug = makeSourceSlug(item.relFile)
             let category = item.relFile.split(separator: "/").first.map(String.init) ?? "core"
@@ -361,12 +355,12 @@ public enum AlDocIndexer {
                 name: modName,
                 slug: modSlug,
                 category: category,
-                policy: "\(item.parsed.policy)",
-                isSeam: item.parsed.isSeam,
+                policy: item.policy,
+                isSeam: item.isSeam,
                 relativeFile: item.relFile,
                 sourceSlug: srcSlug,
                 summary: item.moduleSummary,
-                imports: item.parsed.imports.map(\.qualifiedName),
+                imports: item.imports,
                 source: item.source,
                 symbols: symbols
             )

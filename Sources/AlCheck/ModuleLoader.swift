@@ -83,8 +83,7 @@ public enum ModuleLoader {
                 if imp.path.starts(with: ["al", "std", "intrinsics"]) { continue }
                 if parsedByName[target] != nil { continue }
                 guard let path = locateModuleFile(pathSegments: imp.path, roots: roots),
-                    let src = try? String(contentsOfFile: path, encoding: .utf8),
-                    let parsed = try? Parser.parse(src)
+                    let loaded = loadParsedFile(at: path)
                 else {
                     diagnostics.append(
                         ModuleLoadDiagnostic(
@@ -94,11 +93,10 @@ public enum ModuleLoader {
                     )
                     continue
                 }
-                let canonicalPath = URL(fileURLWithPath: path).resolvingSymlinksInPath().path
                 let fromStdlibRoot =
                     imp.path.count >= 2 && imp.path[0] == "al" && imp.path[1] == "std"
-                    && isPathInTrustedStdlib(canonicalPath)
-                parsedByName[target] = parsed
+                    && isPathInTrustedStdlib(loaded.canonicalPath)
+                parsedByName[target] = loaded.parsed
                 isStdlibByName[target] = fromStdlibRoot
                 worklist.append(target)
             }
@@ -229,11 +227,10 @@ public enum ModuleLoader {
                 let key = imp.qualifiedName
                 guard visited.insert(key).inserted else { continue }
                 guard let path = locateModuleFile(pathSegments: imp.path, roots: roots),
-                    let src = try? String(contentsOfFile: path, encoding: .utf8),
-                    let parsed = try? Parser.parse(src)
+                    let loaded = loadParsedFile(at: path)
                 else { continue }
-                results.append((key, path, src))
-                worklist.append(parsed)
+                results.append((key, path, loaded.source))
+                worklist.append(loaded.parsed)
             }
         }
         return results
