@@ -31,7 +31,7 @@ step_swift_test() { swift test --scratch-path "$SCRATCH" -c "$CONFIG"; }
 step_lint() { "$AL" lint bootstrap/ && "$AL" lint std/; }
 step_std() { "$AL" test std/; }
 step_doc() { "$AL" doc std -o "$TMP/api-index.json" --check; }
-step_coverage() { "$AL" coverage std/ > /dev/null; }
+step_coverage() { "$AL" coverage std/ --no-proof-cache > /dev/null; }
 step_seed() { "$AL" selfhost regen-seed && git diff --exit-code Sources/CAlBootstrap/; }
 step_selfhost() {
   "$AL" selfhost build
@@ -40,8 +40,8 @@ step_selfhost() {
   AL0="$AL" ./bootstrap/selfhost_verify.sh
 }
 step_pkg() {
-  "$AL" pkg check examples/hello-project --format sarif > /dev/null
-  "$AL" pkg check examples/log-indexer --format sarif > /dev/null
+  "$AL" pkg check examples/hello-project --no-proof-cache --format sarif > /dev/null
+  "$AL" pkg check examples/log-indexer --no-proof-cache --format sarif > /dev/null
 }
 
 STEPS=(workflows build format swiftlint swift_test lint std doc coverage seed selfhost pkg)

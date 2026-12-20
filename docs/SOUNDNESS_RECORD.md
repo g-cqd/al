@@ -41,7 +41,7 @@ A living ledger of every confirmed soundness defect (accepted invalid program, f
 
 | ID | Component | Description | Tracking |
 |---|---|---|---|
-| **OPEN-01** | `AlVerify` (`ProofCache.swift`) | `ProofCache.save` uses Foundation `.atomic` write rather than POSIX `O_CREAT \| O_EXCL \| O_NOFOLLOW` `0600` + `fsync` + `rename`, does not fold compiler binary build-ID into `schemaVersion`, and `scripts/gate.sh` does not yet enforce `--no-proof-cache` for clean verdicts. | `t248` |
+| **OPEN-01** | `AlVerify` (`ProofCache.swift`) | **Closed** (`t248`): `ProofCache` now embeds `currentBuildStamp` (SHA-256 of running binary) in envelope v3, writes via POSIX `O_CREAT \| O_EXCL \| O_NOFOLLOW` `0600` + `fsync` + `rename` (`ProofCache+AtomicIO.swift`), and `scripts/gate.sh` passes `--no-proof-cache` for clean coverage/pkg verdicts. | `t248` (Closed) |
 | **OPEN-02** | `al-audit` (new target) | RUP/SMT receipt re-checking currently lives inside `AlVerify` (which links `AlParse` + `AlCheck` + `AlProcess`) rather than an independent zero-elaborator binary with baseline spec-hash diffing. | `t247` |
 | **OPEN-03** | `AlVerify` (`MutationAuditor.swift`) | Mutation auditing currently mutates function bodies only; specification-clause (`requires`/`ensures`/`invariant`) mutation (`MutDafny`) is not yet implemented or gated on `std/`. | `t250` |
 | **OPEN-04** | `AlCheck` (`Checker+Concurrency.swift:43`) | Mutable-capture check under `effects unsafe` should be narrowed strictly to `unsafe { }` blocks, and `unsafe Sendable` usage must be surfaced in `TrustBoundaryAuditor` receipts. | `t247` |

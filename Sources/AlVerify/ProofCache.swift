@@ -23,13 +23,14 @@ public final class ProofCache: @unchecked Sendable {
     /// Version stamp folded into every proof cache key so encoder/solver upgrades never serve stale proofs.
     public static let schemaVersion = "al-verify-v10|formalsat-qf_abv64-slice-tnum-signed-termgraph-rup-sha256"
     /// Integrity envelope version for on-disk `proofs.json` files.
-    public static let envelopeVersion = 2
+    public static let envelopeVersion = 3
     /// Maximum number of cached proof entries persisted on disk (LRU-capped by access order).
     public static let maxDiskEntries = 16_384
 
     private struct DiskEnvelope: Codable {
         let version: Int
         let schema: String
+        let buildStamp: String
         let digest: String
         let entries: [String]
     }
@@ -64,8 +65,8 @@ public final class ProofCache: @unchecked Sendable {
         ContentDigest.sha256Hex(Array(text.utf8))
     }
 
-    private static func envelopeDigest(version: Int, schema: String, keys: [String]) -> String {
-        var payload = "ALPC\(version)\0\(schema)\0"
+    private static func envelopeDigest(version: Int, schema: String, buildStamp: String, keys: [String]) -> String {
+        var payload = "ALPC\(version)\0\(schema)\0\(buildStamp)\0"
         for k in keys {
             payload += k
             payload += "\0"
@@ -125,10 +126,10 @@ public final class ProofCache: @unchecked Sendable {
     }
 
     /// Loads previously proven obligations from a verified disk JSON cache envelope (e.g. `~/.cache/al/proofs.json`).
-    /// Rejects legacy/tampered/corrupt files whose SHA-256 envelope digest does not match.
+    /// Rejects legacy, tampered, corrupt, or cross-build files whose stamp or SHA-256 envelope digest does not match.
     @discardableResult
-    public func load(fromPath path: String) -> Int {
-        guard let keys = Self.decodeVerifiedKeys(fromPath: path) else { return 0 }
+    public func load(fromPath path: String, buildStamp: String = ProofCache.currentBuildStamp) -> Int {
+        guard let keys = Self.decodeVerifiedKeys(fromPath: path, buildStamp: buildStamp) else { return 0 }
         lock.lock()
         defer { lock.unlock() }
         var loaded = 0
@@ -147,7 +148,7 @@ public final class ProofCache: @unchecked Sendable {
         return (st.st_mode & S_IFMT) == S_IFLNK
     }
 
-    private static func decodeVerifiedKeys(fromPath path: String) -> [String]? {
+    private static func decodeVerifiedKeys(fromPath path: String, buildStamp: String) -> [String]? {
         guard !isSymbolicLink(atPath: path) else { return nil }
         let fd = open(path, O_RDONLY | O_NOFOLLOW)
         guard fd >= 0 else { return nil }
@@ -158,16 +159,26 @@ public final class ProofCache: @unchecked Sendable {
         guard let data = try? handle.readToEnd(),
             let env = try? AemiJSON.JSONDecoder().decode(DiskEnvelope.self, from: data),
             env.version == envelopeVersion,
-            env.schema == schemaVersion
+            env.schema == schemaVersion,
+            constantTimeEqual(env.buildStamp, buildStamp)
         else { return nil }
-        let expected = envelopeDigest(version: env.version, schema: env.schema, keys: env.entries)
+        let expected = envelopeDigest(
+            version: env.version,
+            schema: env.schema,
+            buildStamp: env.buildStamp,
+            keys: env.entries
+        )
         guard constantTimeEqual(env.digest, expected) else { return nil }
         return env.entries
     }
 
     /// Atomically merges and persists proven non-RUP obligations to disk under an exclusive `flock`,
-    /// wrapped in a versioned SHA-256 integrity envelope and LRU-capped to `maxDiskEntries`.
-    public func save(toPath path: String, maxEntries: Int = ProofCache.maxDiskEntries) throws(VerificationIOError) {
+    /// wrapped in a build-stamped SHA-256 integrity envelope (`0600` `O_EXCL` temp + `fsync` + `rename`).
+    public func save(
+        toPath path: String,
+        maxEntries: Int = ProofCache.maxDiskEntries,
+        buildStamp: String = ProofCache.currentBuildStamp
+    ) throws(VerificationIOError) {
         guard !Self.isSymbolicLink(atPath: path) else {
             throw VerificationIOError("refusing to write proof cache through symlink '\(path)'")
         }
@@ -200,9 +211,9 @@ public final class ProofCache: @unchecked Sendable {
             _ = flock(fd, LOCK_UN)
             close(fd)
         }
-        // Merge with existing verified disk entries so concurrent `al` processes never clobber each other's proofs.
+        // Merge with existing verified disk entries from the same build stamp only.
         var merged: [String: UInt64] = [:]
-        if let existing = Self.decodeVerifiedKeys(fromPath: path) {
+        if let existing = Self.decodeVerifiedKeys(fromPath: path, buildStamp: buildStamp) {
             for (idx, k) in existing.enumerated() where Self.isValidProvenKey(k) {
                 merged[k] = UInt64(idx + 1)
             }
@@ -225,22 +236,29 @@ public final class ProofCache: @unchecked Sendable {
         } else {
             retained = merged.keys.sorted()
         }
-        let digest = Self.envelopeDigest(version: Self.envelopeVersion, schema: Self.schemaVersion, keys: retained)
+        let digest = Self.envelopeDigest(
+            version: Self.envelopeVersion,
+            schema: Self.schemaVersion,
+            buildStamp: buildStamp,
+            keys: retained
+        )
         let envelope = DiskEnvelope(
             version: Self.envelopeVersion,
             schema: Self.schemaVersion,
+            buildStamp: buildStamp,
             digest: digest,
             entries: retained
         )
+        let data: Data
         do {
             var encoder = AemiJSON.JSONEncoder()
             encoder.prettyPrinted = false
             encoder.options.keyOrder = .sorted
-            let data = try encoder.encode(envelope)
-            try data.write(to: url, options: .atomic)
+            data = try encoder.encode(envelope)
         } catch {
-            throw VerificationIOError("failed saving proof cache to '\(path)': \(error)")
+            throw VerificationIOError("failed encoding proof cache for '\(path)': \(error)")
         }
+        try Self.writeAtomically(data, toPath: path)
     }
 
     public var stats: (hits: Int, misses: Int, count: Int) {
