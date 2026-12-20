@@ -153,11 +153,11 @@ extension AlDocumentIndex {
             case .actor(let a): isoPrefix = "isolated(\(a)) "
         }
         let asyncPrefix = fn.isAsync ? "async " : ""
-        let paramStrings = fn.params.map { param in
-            let modePrefix = param.mode == .mut ? "mut " : (param.mode == .move ? "move " : "")
-            return "\(modePrefix)\(param.name): \(param.type)"
-        }
-        let sig = "\(isoPrefix)\(asyncPrefix)fun \(qualified)(\(paramStrings.joined(separator: ", ")))"
+        let receiverPrefix = formatReceiverPrefix(fn, owner: owner)
+        let paramStrings = fn.params.compactMap(formatParamString)
+        let retSuffix = fn.returnType.map { " -> \($0)" } ?? ""
+        let sig =
+            "\(isoPrefix)\(receiverPrefix)\(asyncPrefix)fun \(qualified)(\(paramStrings.joined(separator: ", ")))\(retSuffix)"
 
         var badge: String?
         if let rec = ctx.receipts[qualified] {
@@ -187,5 +187,29 @@ extension AlDocumentIndex {
             documentation: ctx.docs[qualified] ?? ctx.docs[fn.name],
             params: paramStrings
         )
+    }
+
+    private static func formatReceiverPrefix(_ fn: FunctionDecl, owner: String?) -> String {
+        if owner != nil, fn.isStatic { return "static " }
+        guard let first = fn.params.first, first.name == "self" else { return "" }
+        switch first.mode {
+            case .mut: return "mutating "
+            case .move: return "consuming "
+            case .borrow, .out, .comptime: return ""
+        }
+    }
+
+    private static func formatParamString(_ param: ParamDecl) -> String? {
+        if param.name == "self" { return nil }
+        let modePrefix: String
+        switch param.mode {
+            case .mut: modePrefix = "inout "
+            case .move: modePrefix = "consuming "
+            case .out: modePrefix = "out "
+            case .comptime: modePrefix = "comptime "
+            case .borrow: modePrefix = ""
+        }
+        let sendablePrefix = param.isSendable ? "sendable " : ""
+        return "\(param.name): \(modePrefix)\(sendablePrefix)\(param.type)"
     }
 }

@@ -30,6 +30,7 @@ public enum AlSemanticTokens {
             guard
                 let typeIdx = tokenTypeIndex(
                     for: tok,
+                    prev: idx > 0 ? lexed.tokens[idx - 1] : nil,
                     next: idx + 1 < lexed.tokens.count ? lexed.tokens[idx + 1] : nil,
                     source: bytes
                 )
@@ -64,16 +65,23 @@ public enum AlSemanticTokens {
     }
 
     private static let specKeywords: Set<String> = [
-        "spec", "requires", "ensures", "invariant", "limit", "effects", "constant_time", "proven", "sealed", "safe",
-        "draft", "seam"
+        "spec", "requires", "ensures", "invariant", "axiom", "limit", "decreases", "effects",
+        "constant_time", "no_alloc", "no_recursion", "proven", "sealed", "safe", "draft", "seam",
+        "proves", "forall", "exists", "equiv", "old"
     ]
     private static let contextualKeywords: Set<String> = [
-        "break", "continue", "secret", "linear", "protocol", "extend", "session", "actor", "global", "async", "await",
-        "suite", "test", "serialized", "native", "private", "package", "move", "isolated", "concurrent", "nonisolated",
-        "throws", "throw", "try", "do", "catch", "guard", "while", "const", "local"
+        "break", "continue", "secret", "untrusted", "linear", "ghost", "packed", "protocol", "extend",
+        "session", "actor", "global", "async", "await", "suite", "test", "serialized", "native",
+        "private", "package", "static", "mutating", "consuming", "borrowing", "inout", "consume",
+        "sendable", "isolated", "concurrent", "nonisolated", "throws", "throw", "try", "do", "catch",
+        "guard", "while", "const", "local", "init", "subscript", "operator", "precedence", "where",
+        "some", "any", "migrate", "schedule", "unsafe", "nil", "self", "Self", "newValue"
     ]
 
-    private static func tokenTypeIndex(for tok: Token, next: Token?, source: [UInt8]) -> Int? {
+    /// Words that are keywords only in declaration/attribute positions (not variable bindings like `let target = ...`!).
+    private static let positionalAttributeKeywords: Set<String> = ["target", "get", "set"]
+
+    private static func tokenTypeIndex(for tok: Token, prev: Token?, next: Token?, source: [UInt8]) -> Int? {
         switch tok.kind {
             case .kwMod, .kwUse, .kwPub, .kwFun, .kwType, .kwStruct, .kwEnum, .kwCase,
                 .kwSwitch, .kwDefault, .kwLet, .kwVar, .kwMut, .kwIf, .kwElse, .kwFor,
@@ -88,7 +96,16 @@ public enum AlSemanticTokens {
                 let end = min(start + Int(tok.length), source.count)
                 let word = String(decoding: source[start ..< end], as: UTF8.self)
                 if specKeywords.contains(word) { return 7 }
-                if contextualKeywords.contains(word) { return 0 }
+                if positionalAttributeKeywords.contains(word) {
+                    if prev?.kind == .kwLet || prev?.kind == .kwVar { return 3 }
+                    if word == "target", next?.kind == .lParen { return 0 }
+                    if word == "get" || word == "set", next?.kind == .lBrace || next?.kind == .lParen { return 0 }
+                    return 3
+                }
+                if contextualKeywords.contains(word) {
+                    if prev?.kind == .kwLet || prev?.kind == .kwVar { return 3 }
+                    return 0
+                }
                 if let first = word.first, first.isUppercase || isPrimitiveType(word) { return 1 }
                 if next?.kind == .lParen { return 2 }
                 return 3
@@ -99,7 +116,9 @@ public enum AlSemanticTokens {
 
     private static func isPrimitiveType(_ word: String) -> Bool {
         switch word {
-            case "u8", "u16", "u32", "u64", "usize", "i8", "i16", "i32", "i64", "f32", "f64", "bool":
+            case "u1", "u2", "u4", "u7", "u8", "u16", "u24", "u31", "u32", "u64", "u128",
+                "usize", "isize", "i8", "i16", "i32", "i64", "i128", "f16", "f32", "f64",
+                "bool", "char", "void", "never":
                 return true
             default:
                 return false

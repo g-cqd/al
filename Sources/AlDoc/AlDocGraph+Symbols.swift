@@ -400,26 +400,28 @@ extension AlDocIndexer {
     private static func formatFnSignature(_ fn: FunctionDecl, owner: String?) -> String {
         var prefix = ""
         if fn.isNative { prefix += "native " } else if fn.visibility == .public { prefix += "pub " }
+        if owner != nil, fn.isStatic, !isInitializerName(fn.name) { prefix += "static " }
         switch fn.isolation {
             case .inherited: break
             case .nonisolated: prefix += "nonisolated "
             case .concurrent: prefix += "concurrent "
             case .actor(let a): prefix += "isolated(\(a)) "
         }
+        if let first = fn.params.first, first.name == "self" {
+            if first.mode == .mut { prefix += "mutating " } else if first.mode == .move { prefix += "consuming " }
+        }
         if fn.isAsync { prefix += "async " }
         let params = fn.params
-            .map { p -> String in
-                let mode = p.mode == .mut ? "mut " : (p.mode == .move ? "move " : "")
-                if p.name == "self" { return "\(mode)self" }
-                let labelPrefix: String =
-                    if let ext = p.externalLabel {
-                        ext == p.name ? "" : "\(ext) "
-                    } else {
-                        ""
-                    }
-                // A function value the callee may run on other tasks is written `sendable () -> T`.
+            .compactMap { p -> String? in
+                if p.name == "self" { return nil }
+                let labelPrefix = p.externalLabel.flatMap { $0 == p.name ? nil : "\($0) " } ?? ""
+                let modePrefix =
+                    p.mode == .mut
+                    ? "inout "
+                    : (p.mode == .move
+                        ? "consuming " : (p.mode == .out ? "out " : (p.mode == .comptime ? "comptime " : "")))
                 let marker = p.isSendable ? "sendable " : ""
-                return "\(labelPrefix)\(mode)\(p.name): \(marker)\(p.type)"
+                return "\(labelPrefix)\(p.name): \(modePrefix)\(marker)\(p.type)"
             }
             .joined(separator: ", ")
         let throwsPart: String =
