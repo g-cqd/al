@@ -255,6 +255,12 @@ extension Checker {
                     params: ps.map { normalizeReqOptionals($0, enumNames: enumNames) },
                     result: normalizeReqOptionals(r, enumNames: enumNames)
                 )
+            case .tuple(let es):
+                return .tuple(
+                    es.map {
+                        TupleTypeElement(label: $0.label, type: normalizeReqOptionals($0.type, enumNames: enumNames))
+                    }
+                )
             case .comptimeFun, .intConstant:
                 return ty
         }
@@ -402,6 +408,8 @@ extension Checker {
                     into: &diagnostics
                 )
                 return .fnType(params: pTys, returnType: rTy)
+            case .tuple(let es):
+                return .structType(canonicalTupleStructName(es))
             case .comptimeFun:
                 return .void
             case .intConstant:

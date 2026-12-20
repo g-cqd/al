@@ -2,7 +2,7 @@ internal import AlLex
 
 extension Parser {
     enum ExprOpFrame {
-        case lparen
+        case lparen(elements: [TupleExprElement], currentLabel: String?)
         case unary(UnaryOp)
         case mutWrap
         case moveWrap
@@ -53,10 +53,16 @@ extension Parser {
                 foldBinaryOps(into: &lhs, opStack: &opStack, minPrec: 0)
                 if let top = opStack.last {
                     switch top {
-                        case .lparen:
+                        case .lparen(let elements, let currentLabel):
                             opStack.removeLast()
-                            try expect(.rParen, "')'")
-                            lhs = try parsePostfixSuffix(startingWith: lhs)
+                            if let nextFrame = try advanceParenFrame(
+                                elements: elements,
+                                currentLabel: currentLabel,
+                                lhs: &lhs
+                            ) {
+                                opStack.append(nextFrame)
+                                continue parseOperand
+                            }
                             continue
                         case .ternaryThen(let cond):
                             opStack.removeLast()
@@ -155,11 +161,51 @@ extension Parser {
         }
     }
 
+    private mutating func advanceParenFrame(
+        elements: [TupleExprElement],
+        currentLabel: String?,
+        lhs: inout Expr
+    ) throws(ParseError) -> ExprOpFrame? {
+        var elems = elements
+        if current.kind == .comma {
+            advance()
+            elems.append(TupleExprElement(label: currentLabel, value: lhs))
+            if current.kind == .rParen {
+                advance()
+                if elems.count < 2 {
+                    throw ParseError(message: "tuple literal requires at least two elements", offset: current.offset)
+                }
+                lhs = try parsePostfixSuffix(startingWith: .tupleLit(elems))
+                return nil
+            }
+            var nextLabel: String?
+            if current.kind == .ident, peek().kind == .colon {
+                nextLabel = text(advance())
+                advance()
+            }
+            return .lparen(elements: elems, currentLabel: nextLabel)
+        }
+        try expect(.rParen, "')'")
+        if !elems.isEmpty {
+            elems.append(TupleExprElement(label: currentLabel, value: lhs))
+            lhs = .tupleLit(elems)
+        } else if currentLabel != nil {
+            throw ParseError(message: "tuple literal requires at least two elements", offset: current.offset)
+        }
+        lhs = try parsePostfixSuffix(startingWith: lhs)
+        return nil
+    }
+
     private mutating func pushPrefixFrames(into opStack: inout [ExprOpFrame]) {
         while true {
             if current.kind == .lParen {
                 advance()
-                opStack.append(.lparen)
+                var lbl: String?
+                if current.kind == .ident, peek().kind == .colon {
+                    lbl = text(advance())
+                    advance()
+                }
+                opStack.append(.lparen(elements: [], currentLabel: lbl))
                 continue
             }
             if let frame = nextPrefixOpFrame() {

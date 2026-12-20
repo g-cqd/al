@@ -191,6 +191,8 @@ enum DeclarationSafety {
                 return containsNonEscapable(inner, localStructs: localStructs)
             case .fnType(_, _, _, _, let result):
                 return containsNonEscapable(result, localStructs: localStructs)
+            case .tuple(let es):
+                return es.contains { containsNonEscapable($0.type, localStructs: localStructs) }
             case .comptimeFun, .intConstant:
                 return false
         }

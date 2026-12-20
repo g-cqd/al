@@ -426,9 +426,10 @@ extension Checker {
                 ctx.flushPreStmts(into: &out)
                 out.append(.assign(target: target, op: op, value: rv))
             case .memberAssign(let target, let field, let op, let val):
+                let resolvedField = Checker.resolveTupleFieldPath(target: target, fieldPath: field, env: env, ctx: ctx)
                 let rv = rewriteExprSugar(val, env: env, ctx: &ctx)
                 ctx.flushPreStmts(into: &out)
-                out.append(.memberAssign(target: target, field: field, op: op, value: rv))
+                out.append(.memberAssign(target: target, field: resolvedField, op: op, value: rv))
             case .indexAssign(let target, let idx, let val):
                 rewriteIndexAssignSugar(target: target, idx: idx, val: val, env: env, ctx: &ctx, into: &out)
             case .returnStmt(let v):

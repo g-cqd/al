@@ -298,6 +298,8 @@ private struct GenericScanner {
                 for a in args { scanType(a) }
             case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i):
                 scanType(i)
+            case .tuple(let es):
+                for e in es { scanType(e.type) }
             case .comptimeFun(let ps, let r), .fnType(_, _, _, let ps, let r):
                 for p in ps { scanType(p) }
                 scanType(r)
@@ -382,6 +384,8 @@ private struct GenericScanner {
                     scanExpr(entry.key)
                     scanExpr(entry.value)
                 }
+            case .tupleLit(let elems):
+                for el in elems { scanExpr(el.value) }
             case .range(let lo, let hi, _):
                 scanExpr(lo)
                 scanExpr(hi)

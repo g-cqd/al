@@ -178,7 +178,7 @@ extension CEmitter {
                 let l = emitExpr(lo, isCT: isCT, structNames: structNames, varTypes: varTypes)
                 let h = emitExpr(hi, isCT: isCT, structNames: structNames, varTypes: varTypes)
                 return inc ? "(((\(h)) + 1) - (\(l)))" : "((\(h)) - (\(l)))"
-            case .arrayLit, .dictLit, .spread:
+            case .arrayLit, .dictLit, .tupleLit, .spread:
                 return "0"
             case .unary(let op, let inner):
                 return emitUnary(op, inner: inner, isCT: isCT, structNames: structNames, varTypes: varTypes)

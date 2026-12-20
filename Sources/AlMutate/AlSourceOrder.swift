@@ -109,6 +109,8 @@ enum AlSourceOrder {
                     expr(x.key, "\(p).k[\(i)]", &out)
                     expr(x.value, "\(p).v[\(i)]", &out)
                 }
+            case .tupleLit(let elems):
+                for (i, x) in elems.enumerated() { expr(x.value, "\(p).t[\(i)]", &out) }
             case .spread(let inner), .cast(let inner, _), .moveExpr(let inner), .mutExpr(let inner),
                 .awaitExpr(let inner), .tryExpr(let inner), .tryPropagate(let inner):
                 expr(inner, "\(p).w", &out)

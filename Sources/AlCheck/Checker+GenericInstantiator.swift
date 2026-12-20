@@ -117,6 +117,7 @@ struct GenericInstantiator {
             case .secret(let i): return .secret(substType(i))
             case .untrusted(let i): return .untrusted(substType(i))
             case .linear(let i): return .linear(substType(i))
+            case .tuple(let es): return .tuple(es.map { TupleTypeElement(label: $0.label, type: substType($0.type)) })
             case .comptimeFun(let ps, let r): return .comptimeFun(params: ps.map(substType), result: substType(r))
             case .fnType(let iso, let a, let t, let ps, let r):
                 return .fnType(
@@ -230,6 +231,8 @@ struct GenericInstantiator {
                 return .arrayLit(elems.map(substExpr))
             case .dictLit(let entries):
                 return .dictLit(entries.map { DictEntry(key: substExpr($0.key), value: substExpr($0.value)) })
+            case .tupleLit(let elems):
+                return .tupleLit(elems.map { TupleExprElement(label: $0.label, value: substExpr($0.value)) })
             case .range(let lo, let hi, let inc):
                 return .range(start: substExpr(lo), end: substExpr(hi), inclusive: inc)
             case .spread(let inner):

@@ -202,6 +202,8 @@ extension Verifier {
                     scanExprCallees(p.key, enclosing: enclosing, into: &out)
                     scanExprCallees(p.value, enclosing: enclosing, into: &out)
                 }
+            case .tupleLit(let elems):
+                for el in elems { scanExprCallees(el.value, enclosing: enclosing, into: &out) }
             case .switchExpr(let s, let arms):
                 scanExprCallees(s, enclosing: enclosing, into: &out)
                 for arm in arms {

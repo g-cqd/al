@@ -8,6 +8,7 @@ extension Checker {
         diagnostics: inout [CheckDiagnostic]
     ) -> (module: ModuleFile, structs: [StructDecl], functions: [FunctionDecl]) {
         diagnostics += DeclarationSafety.checkTypeAliasTargets(rawModule)
+        validateTupleSignatures(rawModule, diagnostics: &diagnostics)
         let refNormalized = normalizeTypeAliasesAndRefinements(
             normalizeOpaqueParameters(rawModule),
             diagnostics: &diagnostics
@@ -71,8 +72,14 @@ extension Checker {
             protocols: preMeta.protocols,
             diagnostics: &diagnostics
         )
-        let module = normalizeOptionals(
+        let tupleNormalized = normalizeTuples(
             overloaded,
+            specializedStructs: &specializedStructs,
+            specializedFunctions: &specializedFunctions,
+            diagnostics: &diagnostics
+        )
+        let module = normalizeOptionals(
+            tupleNormalized,
             specializedStructs: &specializedStructs,
             specializedFunctions: &specializedFunctions,
             diagnostics: &diagnostics

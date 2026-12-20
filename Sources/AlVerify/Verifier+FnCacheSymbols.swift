@@ -32,6 +32,8 @@ extension Verifier {
                 for a in args { collectTypeExprNames(a, into: &out) }
             case .optional(let inner), .secret(let inner), .untrusted(let inner), .linear(let inner):
                 collectTypeExprNames(inner, into: &out)
+            case .tuple(let es):
+                for e in es { collectTypeExprNames(e.type, into: &out) }
             case .comptimeFun(let params, let ret), .fnType(_, _, _, let params, let ret):
                 for p in params { collectTypeExprNames(p, into: &out) }
                 collectTypeExprNames(ret, into: &out)
@@ -118,7 +120,7 @@ extension Verifier {
             case .binary(_, let l, let r), .index(let l, let r), .range(let l, let r, _):
                 collectExprSymbols(l, into: &syms)
                 collectExprSymbols(r, into: &syms)
-            case .ifExpr, .switchExpr, .block, .doCatch, .closure, .arrayLit, .dictLit, .slice:
+            case .ifExpr, .switchExpr, .block, .doCatch, .closure, .arrayLit, .dictLit, .tupleLit, .slice:
                 collectCompoundExprSymbols(expr, into: &syms)
             case .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit, .keyPath:
                 break
@@ -172,6 +174,8 @@ extension Verifier {
                     collectExprSymbols(entry.key, into: &syms)
                     collectExprSymbols(entry.value, into: &syms)
                 }
+            case .tupleLit(let elems):
+                for el in elems { collectExprSymbols(el.value, into: &syms) }
             case .slice(let base, let start, let end, _):
                 collectExprSymbols(base, into: &syms)
                 if let start { collectExprSymbols(start, into: &syms) }

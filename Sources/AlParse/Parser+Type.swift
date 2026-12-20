@@ -103,31 +103,8 @@ extension Parser {
             throw ParseError(message: "maximum type nesting depth (128) exceeded", offset: current.offset)
         }
         defer { typeDepth -= 1 }
-        if isIdent("some") {
-            advance()
-            let proto = try parseType()
-            if case .named(let protoName, let args) = proto {
-                return .named(name: "__al_some_\(protoName)", args: args)
-            }
-            return proto
-        }
-        if isIdent("secret") {
-            advance()
-            return .secret(try parseType())
-        }
-        if isIdent("untrusted") {
-            advance()
-            return .untrusted(try parseType())
-        }
-        if isIdent("linear") {
-            advance()
-            return .linear(try parseType())
-        }
-        if (isIdent("isolated") && peek().kind == .lParen) || isIdent("concurrent") || isIdent("async")
-            || current.kind == .lParen
-        {
-            return try parseFnType()
-        }
+        if let prefixed = try parsePrefixedType() { return prefixed }
+        if current.kind == .lParen { return try parseParenTupleOrFnType() }
         if current.kind == .hash, peek().kind == .kwFun { return try parseComptimeFunType() }
         if current.kind == .intLit {
             let val = Int(text(advance()).replacing("_", with: "")) ?? 0
@@ -167,6 +144,80 @@ extension Parser {
             try expect(.gt, "'>'")
         }
         return try parseOptionalSuffixes(.named(name: name, args: args))
+    }
+
+    private mutating func parsePrefixedType() throws(ParseError) -> TypeExpr? {
+        if isIdent("some") {
+            advance()
+            let proto = try parseType()
+            if case .named(let protoName, let args) = proto {
+                return .named(name: "__al_some_\(protoName)", args: args)
+            }
+            return proto
+        }
+        if isIdent("secret") {
+            advance()
+            return .secret(try parseType())
+        }
+        if isIdent("untrusted") {
+            advance()
+            return .untrusted(try parseType())
+        }
+        if isIdent("linear") {
+            advance()
+            return .linear(try parseType())
+        }
+        if (isIdent("isolated") && peek().kind == .lParen) || isIdent("concurrent") || isIdent("async") {
+            return try parseFnType()
+        }
+        return nil
+    }
+
+    private mutating func parseParenTupleOrFnType() throws(ParseError) -> TypeExpr {
+        let startOffset = current.offset
+        try expect(.lParen, "'('")
+        var elems: [TupleTypeElement] = []
+        while current.kind != .rParen && current.kind != .eof {
+            var label: String?
+            if current.kind == .ident, peek().kind == .colon {
+                label = text(advance())
+                advance()
+            }
+            let ty = try parseType()
+            elems.append(TupleTypeElement(label: label, type: ty))
+            guard current.kind == .comma else { break }
+            advance()
+        }
+        try expect(.rParen, "')'")
+        // Function type `(T, U) -> R` or `(T) throws -> R`
+        if isIdent("throws") || current.kind == .arrow {
+            var isThrows = false
+            if isIdent("throws") {
+                isThrows = true
+                advance()
+            }
+            try expect(.arrow, "'->'")
+            return .fnType(
+                isolation: .inherited,
+                isAsync: false,
+                isThrows: isThrows,
+                params: elems.map(\.type),
+                result: try parseType()
+            )
+        }
+        if elems.isEmpty {
+            return try parseOptionalSuffixes(.named(name: "void", args: []))
+        }
+        if elems.count == 1 {
+            if elems[0].label != nil {
+                throw ParseError(
+                    message: "tuple type requires at least two elements",
+                    offset: startOffset
+                )
+            }
+            return try parseOptionalSuffixes(elems[0].type)
+        }
+        return try parseOptionalSuffixes(.tuple(elems))
     }
 
     private mutating func parseFnType() throws(ParseError) -> TypeExpr {

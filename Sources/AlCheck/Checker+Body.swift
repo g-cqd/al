@@ -283,7 +283,7 @@ extension Checker {
             case .boolLit: return .bool
             case .charLit: return .u8
             case .stringLit: return .structType("Str")
-            case .arrayLit, .dictLit, .range, .spread:
+            case .arrayLit, .dictLit, .tupleLit, .range, .spread:
                 return checkCollectionOrRangeExpr(expr, ctx: &ctx)
             case .keyPath: return .structType("KeyPath")
             case .contextualInit(let args):

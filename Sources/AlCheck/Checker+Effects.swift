@@ -456,6 +456,8 @@ extension Checker {
                     scanExprForEffects(entry.key, state: &state)
                     scanExprForEffects(entry.value, state: &state)
                 }
+            case .tupleLit(let elems):
+                for el in elems { scanExprForEffects(el.value, state: &state) }
             case .range(let lo, let hi, _):
                 scanExprForEffects(lo, state: &state)
                 scanExprForEffects(hi, state: &state)

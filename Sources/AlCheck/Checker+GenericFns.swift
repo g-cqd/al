@@ -174,6 +174,8 @@ private struct GenericFnScanner {
                     scanExpr(entry.key)
                     scanExpr(entry.value)
                 }
+            case .tupleLit(let elems):
+                for el in elems { scanExpr(el.value) }
             case .range(let lo, let hi, _):
                 scanExpr(lo)
                 scanExpr(hi)
@@ -274,6 +276,7 @@ private struct GenericFnSubstitutor {
             case .secret(let i): return .secret(substTy(i))
             case .untrusted(let i): return .untrusted(substTy(i))
             case .linear(let i): return .linear(substTy(i))
+            case .tuple(let es): return .tuple(es.map { TupleTypeElement(label: $0.label, type: substTy($0.type)) })
             case .fnType(let iso, let a, let t, let ps, let r):
                 return .fnType(isolation: iso, isAsync: a, isThrows: t, params: ps.map(substTy), result: substTy(r))
             default: return ty
@@ -298,6 +301,8 @@ private struct GenericFnSubstitutor {
                 return .arrayLit(elems.map(substExpr))
             case .dictLit(let entries):
                 return .dictLit(entries.map { DictEntry(key: substExpr($0.key), value: substExpr($0.value)) })
+            case .tupleLit(let elems):
+                return .tupleLit(elems.map { TupleExprElement(label: $0.label, value: substExpr($0.value)) })
             case .range(let lo, let hi, let inc):
                 return .range(start: substExpr(lo), end: substExpr(hi), inclusive: inc)
             case .spread(let inner):

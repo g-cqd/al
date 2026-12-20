@@ -80,6 +80,26 @@ extension Parser {
             }
             if current.kind == .dot {
                 advance()
+                if current.kind == .intLit {
+                    let raw = text(advance()).replacing("_", with: "")
+                    guard let idx = Int(raw), idx >= 0 else {
+                        throw ParseError(message: "invalid tuple index '\(raw)'", offset: current.offset)
+                    }
+                    expr = .member(base: expr, name: "__al_field_\(idx)")
+                    continue
+                }
+                if current.kind == .floatLit {
+                    let raw = text(advance())
+                    let parts = raw.split(separator: ".", omittingEmptySubsequences: false)
+                    if parts.count == 2, let a = Int(parts[0]), let b = Int(parts[1]), a >= 0, b >= 0 {
+                        expr = .member(
+                            base: .member(base: expr, name: "__al_field_\(a)"),
+                            name: "__al_field_\(b)"
+                        )
+                        continue
+                    }
+                    throw ParseError(message: "invalid tuple index '\(raw)'", offset: current.offset)
+                }
                 expr = .member(base: expr, name: try expectIdent("member name"))
                 continue
             }
@@ -164,7 +184,7 @@ extension Parser {
         while offset < 64 {
             let tok = peek(offset)
             switch tok.kind {
-                case .ident, .comma, .intLit, .hash, .lBracket, .rBracket, .colon, .dot:
+                case .ident, .comma, .intLit, .hash, .lBracket, .rBracket, .lParen, .rParen, .colon, .dot, .question:
                     offset += 1
                 case .lt:
                     angleDepth += 1
@@ -302,10 +322,7 @@ extension Parser {
             case .dot: return try parseContextualPrimary()
             case .lBracket: return try parseBracketPrimary()
             case .lParen:
-                advance()
-                let inner = try parseExpr()
-                try expect(.rParen, "')'")
-                return inner
+                return try parseParenOrTupleExpr()
             case .kwIf: return try parseIfExpr()
             case .kwSwitch: return try parseSwitchExpr()
             case .lBrace:
@@ -320,6 +337,40 @@ extension Parser {
             default:
                 throw ParseError(message: "expected expression, found '\(text(current))'", offset: current.offset)
         }
+    }
+
+    private mutating func parseParenOrTupleExpr() throws(ParseError) -> Expr {
+        let startOffset = current.offset
+        try expect(.lParen, "'('")
+        var firstLabel: String?
+        if current.kind == .ident, peek().kind == .colon {
+            firstLabel = text(advance())
+            advance()
+        }
+        let firstVal = try parseExpr()
+        if current.kind == .comma {
+            var elems: [TupleExprElement] = [TupleExprElement(label: firstLabel, value: firstVal)]
+            while current.kind == .comma {
+                advance()
+                if current.kind == .rParen { break }
+                var lbl: String?
+                if current.kind == .ident, peek().kind == .colon {
+                    lbl = text(advance())
+                    advance()
+                }
+                elems.append(TupleExprElement(label: lbl, value: try parseExpr()))
+            }
+            try expect(.rParen, "')'")
+            if elems.count < 2 {
+                throw ParseError(message: "tuple literal requires at least two elements", offset: startOffset)
+            }
+            return .tupleLit(elems)
+        }
+        if firstLabel != nil {
+            throw ParseError(message: "tuple literal requires at least two elements", offset: startOffset)
+        }
+        try expect(.rParen, "')'")
+        return firstVal
     }
 
     private mutating func parseDoCatchExpr() throws(ParseError) -> Expr {

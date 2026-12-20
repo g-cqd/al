@@ -327,6 +327,8 @@ public enum CoverageAnalyzer {
                     scanExpr(entry.key, into: &out)
                     scanExpr(entry.value, into: &out)
                 }
+            case .tupleLit(let elems):
+                for el in elems { scanExpr(el.value, into: &out) }
             case .range(let lo, let hi, _):
                 scanExpr(lo, into: &out)
                 scanExpr(hi, into: &out)

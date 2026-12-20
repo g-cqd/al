@@ -420,6 +420,7 @@ extension LLVMEmitter {
             switch ty {
                 case .named(let n, let args): return gpNames.contains(n) || args.contains(where: mentionsGeneric)
                 case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i): return mentionsGeneric(i)
+                case .tuple(let es): return es.contains { mentionsGeneric($0.type) }
                 case .fnType(_, _, _, let ps, let r), .comptimeFun(let ps, let r):
                     return ps.contains(where: mentionsGeneric) || mentionsGeneric(r)
                 case .intConstant: return false

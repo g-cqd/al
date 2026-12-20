@@ -236,6 +236,8 @@ enum ComptimeFolder {
                 return .slice(base: f(b), start: s.map(f), end: e.map(f), inclusive: inc)
             case .arrayLit(let elems): return .arrayLit(elems.map(f))
             case .dictLit(let entries): return .dictLit(entries.map { DictEntry(key: f($0.key), value: f($0.value)) })
+            case .tupleLit(let elems):
+                return .tupleLit(elems.map { TupleExprElement(label: $0.label, value: f($0.value)) })
             case .range(let lo, let hi, let inc): return .range(start: f(lo), end: f(hi), inclusive: inc)
             case .spread(let inner): return .spread(f(inner))
             default: return expr
@@ -398,6 +400,8 @@ extension ComptimeFolder {
                 return entries.contains {
                     exprMentionsTypeParam($0.key, names: names) || exprMentionsTypeParam($0.value, names: names)
                 }
+            case .tupleLit(let elems):
+                return elems.contains { exprMentionsTypeParam($0.value, names: names) }
             case .range(let lo, let hi, _):
                 return exprMentionsTypeParam(lo, names: names) || exprMentionsTypeParam(hi, names: names)
             case .spread(let inner):

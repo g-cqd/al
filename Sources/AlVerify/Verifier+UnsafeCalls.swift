@@ -50,6 +50,7 @@ extension Verifier {
                     block(cb)
                 case .closure(_, let b): block(b)
                 case .arrayLit(let elems): for el in elems { visit(el) }
+                case .tupleLit(let elems): for el in elems { visit(el.value) }
                 case .contextualInit(let args), .contextualMember(_, let args?): for a in args { visit(a.value) }
                 case .contextualMember, .dictLit, .intLit, .bigIntLit, .floatLit, .boolLit, .charLit, .stringLit,
                     .ident, .keyPath, .genericType:

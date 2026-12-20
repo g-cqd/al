@@ -489,6 +489,8 @@ extension Verifier {
                 return "(_ bv\(elems.count) 64)"
             case .dictLit(let entries):
                 return "(_ bv\(entries.count) 64)"
+            case .tupleLit(let elems):
+                return "(_ bv\(elems.count) 64)"
             case .spread(let inner):
                 return lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
             case .slice(let base, let startExpr, let endExpr, let inclusive):

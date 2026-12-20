@@ -109,7 +109,7 @@ extension Checker {
             case .mutExpr: axiomPurityFail("'mut'", purity: purity, ctx: &ctx)
             case .moveExpr: axiomPurityFail("'move'", purity: purity, ctx: &ctx)
             case .closure: axiomPurityFail("closures", purity: purity, ctx: &ctx)
-            case .dictLit, .spread, .keyPath, .genericType:
+            case .dictLit, .tupleLit, .spread, .keyPath, .genericType:
                 axiomPurityFail("unsupported expression", purity: purity, ctx: &ctx)
         }
     }

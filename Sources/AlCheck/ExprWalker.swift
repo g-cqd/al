@@ -105,6 +105,8 @@ public enum ExprWalker {
                     stack.append(.expr(entry.value))
                     stack.append(.expr(entry.key))
                 }
+            case .tupleLit(let elems):
+                for el in elems.reversed() { stack.append(.expr(el.value)) }
             case .range(let lo, let hi, _):
                 stack.append(.expr(hi))
                 stack.append(.expr(lo))

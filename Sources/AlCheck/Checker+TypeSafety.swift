@@ -329,6 +329,9 @@ extension Checker {
                     _ = checkExpr(entry.value, ctx: &ctx)
                 }
                 return .structType("Dictionary__u64__u64")
+            case .tupleLit(let elems):
+                for el in elems { _ = checkExpr(el.value, ctx: &ctx) }
+                return .void
             case .range(let start, let end, let inclusive):
                 if checkExpr(start, ctx: &ctx).isSecret || checkExpr(end, ctx: &ctx).isSecret {
                     ctx.error("secret value cannot be used as a range bound (cache timing side-channel)")

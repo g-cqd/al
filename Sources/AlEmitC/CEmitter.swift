@@ -8,6 +8,8 @@ public enum CEmitter {
         let structNames: Set<String>
         let retType: AlType
         var varTypes: [String: AlType]
+        let fnReturnTypes: [String: AlType]
+        let structLayouts: [String: StructLayout]
     }
 
     private static let preamble = """
@@ -101,17 +103,22 @@ public enum CEmitter {
         if items.contains(where: { $0.fn.name.hasPrefix(Parser.constantPrefix) && $0.fn.params.isEmpty }) {
             out += "\n"
         }
+        let env = CEmitModuleEnv(
+            table: table,
+            fnReturnTypes: checked.functionTypes.mapValues(\.returnType),
+            structLayouts: checked.structLayouts
+        )
         for item in items {
-            out += emitFunction(
-                item.fn,
-                cName: item.cName,
-                owner: item.owner,
-                sig: item.sig,
-                table: table
-            )
+            out += emitFunction(item.fn, cName: item.cName, owner: item.owner, sig: item.sig, env: env)
             out += "\n"
         }
         return out
+    }
+
+    private struct CEmitModuleEnv {
+        let table: CConstantTable
+        let fnReturnTypes: [String: AlType]
+        let structLayouts: [String: StructLayout]
     }
 
     private static func emitFunction(
@@ -119,7 +126,7 @@ public enum CEmitter {
         cName: String,
         owner: String?,
         sig: FunctionSignature,
-        table: CConstantTable
+        env: CEmitModuleEnv
     ) -> String {
         let isCT = fn.spec?.effects.contains(.constantTime) ?? false
         let ret = cType(sig.returnType)
@@ -130,12 +137,14 @@ public enum CEmitter {
             varTypes[p.name] = ty.unwrappedSecret
             paramNames.insert(p.name)
         }
-        let body = rewriteConstantsInBlock(fn.body, enclosing: owner, locals: paramNames, table: table)
+        let body = rewriteConstantsInBlock(fn.body, enclosing: owner, locals: paramNames, table: env.table)
         let ctx = EmitContext(
             isCT: isCT,
-            structNames: table.structNames,
+            structNames: env.table.structNames,
             retType: sig.returnType,
-            varTypes: varTypes
+            varTypes: varTypes,
+            fnReturnTypes: env.fnReturnTypes,
+            structLayouts: env.structLayouts
         )
         var out = "static inline \(ret) \(cName)(\(params.isEmpty ? "void" : params)) {\n"
         out += emitBlock(body, indent: "    ", isReturn: sig.returnType != .void, ctx: ctx)
@@ -150,7 +159,14 @@ public enum CEmitter {
         isCT: Bool,
         structNames: Set<String> = []
     ) -> String {
-        let ctx = EmitContext(isCT: isCT, structNames: structNames, retType: .u64, varTypes: [:])
+        let ctx = EmitContext(
+            isCT: isCT,
+            structNames: structNames,
+            retType: .u64,
+            varTypes: [:],
+            fnReturnTypes: [:],
+            structLayouts: [:]
+        )
         return emitBlock(block, indent: indent, isReturn: isReturn, ctx: ctx)
     }
 
@@ -163,8 +179,14 @@ public enum CEmitter {
         var out = ""
         var cur = ctx
         for stmt in block.statements {
-            if case .letBind(let n, let ty?, _) = stmt { cur.varTypes[n] = resolveCTypeExpr(ty) }
-            if case .varBind(let n, let ty?, _) = stmt { cur.varTypes[n] = resolveCTypeExpr(ty) }
+            switch stmt {
+                case .letBind(let n, let ty?, _), .varBind(let n, let ty?, _):
+                    cur.varTypes[n] = resolveCTypeExpr(ty)
+                case .letBind(let n, nil, let val), .varBind(let n, nil, let val):
+                    if let inferred = inferAlTypeForC(val, ctx: cur) { cur.varTypes[n] = inferred }
+                default:
+                    break
+            }
             out += emitStmt(stmt, indent: indent, ctx: cur)
         }
         if let trailing = block.trailingExpr {

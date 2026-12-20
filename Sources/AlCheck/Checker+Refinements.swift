@@ -195,6 +195,10 @@ extension Checker {
                     params: params.map { substAliasType($0, aliases: aliases) },
                     result: substAliasType(ret, aliases: aliases)
                 )
+            case .tuple(let es):
+                return .tuple(
+                    es.map { TupleTypeElement(label: $0.label, type: substAliasType($0.type, aliases: aliases)) }
+                )
             case .comptimeFun, .intConstant:
                 return ty
         }

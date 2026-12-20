@@ -144,25 +144,38 @@ extension CEmitter {
         return nil
     }
 
-    private static func inferUnannotatedBindingCType(_ val: Expr, ctx: EmitContext) -> String {
+    static func inferAlTypeForC(_ val: Expr, ctx: EmitContext) -> AlType? {
         switch val {
-            case .call(let callee, _, _):
-                if case .ident(let name) = callee, ctx.structNames.contains(name) {
-                    return name
+            case .call(.ident(let name), _, _):
+                if ctx.structNames.contains(name) { return .structType(name) }
+                return ctx.fnReturnTypes[name]?.unwrappedSecret
+            case .member(let base, let field):
+                if let bt = inferAlTypeForC(base, ctx: ctx),
+                    case .structType(let sn) = bt.unwrappedSecret,
+                    let layout = ctx.structLayouts[sn],
+                    let f = layout.fields.first(where: { $0.name == field })
+                {
+                    return f.type.unwrappedSecret
                 }
-                return "int32_t"
+                return nil
             case .cast(_, let ty):
-                return cTypeFromExpr(ty)
+                return resolveCTypeExpr(ty)
             case .boolLit:
-                return "bool"
+                return .bool
             case .floatLit:
-                return "double"
+                return .f64
             case .ident(let name):
-                if let t = ctx.varTypes[name] { return cType(t) }
-                return "int32_t"
+                return ctx.varTypes[name]?.unwrappedSecret
             default:
-                return "int32_t"
+                return nil
         }
+    }
+
+    private static func inferUnannotatedBindingCType(_ val: Expr, ctx: EmitContext) -> String {
+        if let inferred = inferAlTypeForC(val, ctx: ctx) {
+            return cType(inferred)
+        }
+        return "int32_t"
     }
 
     private static func stackBufSpec(_ fn: String) -> (spanType: String, elemType: String)? {

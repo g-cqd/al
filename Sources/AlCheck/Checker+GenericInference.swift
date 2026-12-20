@@ -174,14 +174,43 @@ private struct GenericCallInference {
 
     private func infer(_ template: FunctionDecl, args: [CallArg], env: [String: TypeExpr]) -> [TypeExpr]? {
         let params = template.params.filter { $0.name != "self" }
+        var bindings: [String: TypeExpr] = [:]
+        let gpNames = Set(template.genericParams.map(\.name))
+        for (idx, param) in params.enumerated() where idx < args.count {
+            if let argTy = evidentType(args[idx].value, env: env) {
+                unifyPattern(param.type, with: argTy, gpNames: gpNames, into: &bindings)
+            }
+        }
         var result: [TypeExpr] = []
         for gp in template.genericParams {
-            guard let idx = params.firstIndex(where: { $0.type == .named(name: gp.name, args: []) }),
-                idx < args.count, let ty = evidentType(args[idx].value, env: env)
-            else { return nil }
-            result.append(ty)
+            guard let bound = bindings[gp.name] else { return nil }
+            result.append(bound)
         }
         return result
+    }
+
+    private func unifyPattern(
+        _ pattern: TypeExpr,
+        with concrete: TypeExpr,
+        gpNames: Set<String>,
+        into bindings: inout [String: TypeExpr]
+    ) {
+        switch (pattern, concrete) {
+            case (.named(let n, let pArgs), _) where pArgs.isEmpty && gpNames.contains(n):
+                if bindings[n] == nil { bindings[n] = concrete }
+            case (.tuple(let pElems), .tuple(let cElems)) where pElems.count == cElems.count:
+                for (p, c) in zip(pElems, cElems) {
+                    unifyPattern(p.type, with: c.type, gpNames: gpNames, into: &bindings)
+                }
+            case (.named(let pn, let pArgs), .named(let cn, let cArgs)) where pn == cn && pArgs.count == cArgs.count:
+                for (p, c) in zip(pArgs, cArgs) {
+                    unifyPattern(p, with: c, gpNames: gpNames, into: &bindings)
+                }
+            case (.optional(let pi), .optional(let ci)):
+                unifyPattern(pi, with: ci, gpNames: gpNames, into: &bindings)
+            default:
+                break
+        }
     }
 
     private func evidentType(_ expr: Expr, env: [String: TypeExpr]) -> TypeExpr? {
@@ -191,6 +220,13 @@ private struct GenericCallInference {
                 return .named(name: t, args: gArgs)
             case .cast(_, let t): return t
             case .boolLit: return .named(name: "bool", args: [])
+            case .intLit: return .named(name: "u64", args: [])
+            case .tupleLit(let elems):
+                let resolved = elems.compactMap { el -> TupleTypeElement? in
+                    guard let t = evidentType(el.value, env: env) else { return nil }
+                    return TupleTypeElement(label: el.label, type: t)
+                }
+                return resolved.count == elems.count ? .tuple(resolved) : nil
             case .moveExpr(let inner), .mutExpr(let inner): return evidentType(inner, env: env)
             default: return nil
         }

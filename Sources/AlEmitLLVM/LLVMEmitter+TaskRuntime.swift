@@ -210,6 +210,8 @@ extension LLVMEmitter {
                         scanExpr(entry.key)
                         scanExpr(entry.value)
                     }
+                case .tupleLit(let elems):
+                    for el in elems { scanExpr(el.value) }
                 case .call(let c, _, let args):
                     scanExpr(c)
                     for a in args { scanExpr(a.value) }

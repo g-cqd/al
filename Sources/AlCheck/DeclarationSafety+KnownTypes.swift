@@ -174,6 +174,8 @@ extension DeclarationSafety {
                 for a in args { checkType(a, where: context, scope: scope, into: &out) }
             case .optional(let inner), .secret(let inner), .untrusted(let inner), .linear(let inner):
                 checkType(inner, where: context, scope: scope, into: &out)
+            case .tuple(let elems):
+                for el in elems { checkType(el.type, where: context, scope: scope, into: &out) }
             case .fnType(_, _, _, let params, let result), .comptimeFun(let params, let result):
                 for p in params { checkType(p, where: context, scope: scope, into: &out) }
                 checkType(result, where: context, scope: scope, into: &out)

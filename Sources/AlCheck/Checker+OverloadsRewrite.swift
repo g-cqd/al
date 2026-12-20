@@ -310,6 +310,9 @@ extension Checker {
             case .dictLit(let entries):
                 let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
                 return .dictLit(entries.map { DictEntry(key: rw($0.key), value: rw($0.value)) })
+            case .tupleLit(let elems):
+                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
+                return .tupleLit(elems.map { TupleExprElement(label: $0.label, value: rw($0.value)) })
             case .range(let lo, let hi, let inc):
                 let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
                 return .range(start: rw(lo), end: rw(hi), inclusive: inc)

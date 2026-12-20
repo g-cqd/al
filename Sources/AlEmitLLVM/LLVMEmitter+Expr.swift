@@ -27,7 +27,7 @@ extension LLVMEmitter {
                 return emitSpanPair(expr, into: &ir)?.ptr ?? "null"
             case .range(let lo, let hi, let inc):
                 return emitRangeLen(lo: lo, hi: hi, inclusive: inc, into: &ir)
-            case .arrayLit, .dictLit, .spread: return "0"
+            case .arrayLit, .dictLit, .tupleLit, .spread: return "0"
             case .unary(let op, let inner):
                 return emitUnary(op, inner: inner, hint: hint, into: &ir)
             case .binary(let op, let lhs, let rhs):

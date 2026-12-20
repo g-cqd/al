@@ -289,6 +289,8 @@ extension Checker {
             case .secret(let i): return .secret(substTypeExpr(i, map: map))
             case .untrusted(let i): return .untrusted(substTypeExpr(i, map: map))
             case .linear(let i): return .linear(substTypeExpr(i, map: map))
+            case .tuple(let es):
+                return .tuple(es.map { TupleTypeElement(label: $0.label, type: substTypeExpr($0.type, map: map)) })
             case .comptimeFun(let ps, let r):
                 return .comptimeFun(
                     params: ps.map { substTypeExpr($0, map: map) },

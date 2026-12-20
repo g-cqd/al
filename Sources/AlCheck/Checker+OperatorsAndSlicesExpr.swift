@@ -74,6 +74,12 @@ extension Checker {
                 return lowerArrayLitToStackSpan(elems, env: env, ctx: &ctx)
             case .dictLit(let entries):
                 return lowerDictLitExpr(entries, env: env, ctx: &ctx)
+            case .tupleLit(let elems):
+                return .tupleLit(
+                    elems.map {
+                        TupleExprElement(label: $0.label, value: rewriteExprSugar($0.value, env: env, ctx: &ctx))
+                    }
+                )
             case .range(let start, let end, let inc):
                 return .range(
                     start: rewriteExprSugar(start, env: env, ctx: &ctx),

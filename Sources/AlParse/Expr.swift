@@ -62,6 +62,16 @@ public struct DictEntry: Sendable, Equatable {
     }
 }
 
+public struct TupleExprElement: Sendable, Equatable {
+    public let label: String?
+    public let value: Expr
+
+    public init(label: String? = nil, value: Expr) {
+        self.label = label
+        self.value = value
+    }
+}
+
 public indirect enum Expr: Sendable, Equatable {
     case intLit(Int64)
     /// An integer literal whose exact value does not fit `Int64` (`18446744073709551615`, 128-bit constants).
@@ -72,6 +82,7 @@ public indirect enum Expr: Sendable, Equatable {
     case stringLit(String)
     case arrayLit([Expr])
     case dictLit([DictEntry])
+    case tupleLit([TupleExprElement])
     case range(start: Expr, end: Expr, inclusive: Bool)
     case spread(Expr)
     case ident(String)

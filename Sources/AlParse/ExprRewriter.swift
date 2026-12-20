@@ -161,6 +161,8 @@ public struct ExprRewriter {
                 return e
             case .arrayLit(let xs): return .arrayLit(xs.map(expr))
             case .dictLit(let es): return .dictLit(es.map { DictEntry(key: expr($0.key), value: expr($0.value)) })
+            case .tupleLit(let es):
+                return .tupleLit(es.map { TupleExprElement(label: $0.label, value: expr($0.value)) })
             case .range(let s, let t, let inc): return .range(start: expr(s), end: expr(t), inclusive: inc)
             case .spread(let x): return .spread(expr(x))
             case .contextualInit(let args): return .contextualInit(args.map(arg))

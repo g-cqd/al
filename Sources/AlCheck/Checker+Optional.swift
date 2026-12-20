@@ -109,6 +109,7 @@ extension Checker {
             case .secret(let sub): return "secret_\(mangleOptionalType(sub))"
             case .untrusted(let sub): return "untrusted_\(mangleOptionalType(sub))"
             case .linear(let sub): return "linear_\(mangleOptionalType(sub))"
+            case .tuple(let es): return canonicalTupleStructName(es)
             case .fnType: return "Fn"
             case .comptimeFun: return "ComptimeFn"
             case .intConstant(let v): return "C\(v)"
@@ -122,6 +123,8 @@ extension Checker {
                 return genericSet.contains(n) || args.contains { containsUnresolvedGeneric($0, genericSet: genericSet) }
             case .optional(let i), .secret(let i), .untrusted(let i), .linear(let i):
                 return containsUnresolvedGeneric(i, genericSet: genericSet)
+            case .tuple(let es):
+                return es.contains { containsUnresolvedGeneric($0.type, genericSet: genericSet) }
             case .fnType(_, _, _, let ps, let r):
                 return ps.contains { containsUnresolvedGeneric($0, genericSet: genericSet) }
                     || containsUnresolvedGeneric(r, genericSet: genericSet)
@@ -194,6 +197,15 @@ extension Checker {
                     isThrows: th,
                     params: ps.map { rewriteOptTypeExpr($0, genericSet: genericSet, into: &synthesized) },
                     result: rewriteOptTypeExpr(r, genericSet: genericSet, into: &synthesized)
+                )
+            case .tuple(let es):
+                return .tuple(
+                    es.map {
+                        TupleTypeElement(
+                            label: $0.label,
+                            type: rewriteOptTypeExpr($0.type, genericSet: genericSet, into: &synthesized)
+                        )
+                    }
                 )
             case .comptimeFun, .intConstant:
                 return ty

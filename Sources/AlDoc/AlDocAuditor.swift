@@ -78,6 +78,8 @@ extension AlDocExampleExtractor {
             case .arrayLit(let elems): return elems.contains(where: exprContainsUnsafe)
             case .dictLit(let entries):
                 return entries.contains { exprContainsUnsafe($0.key) || exprContainsUnsafe($0.value) }
+            case .tupleLit(let elems):
+                return elems.contains { exprContainsUnsafe($0.value) }
             case .ifExpr(let c, let t, let e):
                 return exprContainsUnsafe(c) || containsForbiddenUnsafeInBlock(t)
                     || (e.map(containsForbiddenUnsafeInBlock) ?? false)
@@ -158,6 +160,8 @@ extension AlDocExampleExtractor {
             case .arrayLit(let elems): return elems.contains(where: exprContainsTry)
             case .dictLit(let entries):
                 return entries.contains { exprContainsTry($0.key) || exprContainsTry($0.value) }
+            case .tupleLit(let elems):
+                return elems.contains { exprContainsTry($0.value) }
             case .ifExpr(let c, let t, let e):
                 return exprContainsTry(c) || blockContainsTry(t) || (e.map(blockContainsTry) ?? false)
             case .switchExpr(let s, let arms):
