@@ -31,13 +31,17 @@ extension Checker {
             let names = assignMangledNames(overloads: fns)
             mangledByGroupAndIndex[key] = names
             var cands: [OverloadCandidate] = []
+            let isTargetFamily =
+                fns.count > 1 && fns.allSatisfy { $0.target != nil }
+                && Set(fns.compactMap(\.target)).count == fns.count
             for (fn, mangled) in zip(fns, names) {
+                if isTargetFamily && fn.target != .scalar { continue }
                 let nonSelf = fn.params.first?.name == "self" ? Array(fn.params.dropFirst()) : fn.params
                 let retName = fn.returnType.flatMap(overloadTypeBaseName)
                 cands.append(
                     OverloadCandidate(
                         baseName: fn.name,
-                        mangledName: mangled,
+                        mangledName: isTargetFamily ? fn.name : mangled,
                         nonSelfParams: nonSelf,
                         returnTypeName: retName
                     )
@@ -45,7 +49,7 @@ extension Checker {
                 if let retName {
                     let dotPrefix = key.contains(".") ? "\(key.split(separator: ".").first ?? "")." : ""
                     table.fnReturnTypeNames["\(dotPrefix)\(mangled)"] = retName
-                    if fns.count == 1 { table.fnReturnTypeNames[key] = retName }
+                    if fns.count == 1 || isTargetFamily { table.fnReturnTypeNames[key] = retName }
                 }
             }
             table.candidates[key] = cands
@@ -117,6 +121,14 @@ extension Checker {
 
     private static func assignMangledNames(overloads: [FunctionDecl]) -> [String] {
         guard overloads.count > 1 else { return overloads.map(\.name) }
+        // Dual-body target specializations (`target(scalar)` + `target(neon|avx2|...)`) sharing identical
+        // signatures mangle cleanly to `<name>__target_<arch>` while keeping `<name>` as the runtime dispatcher!
+        if overloads.allSatisfy({ $0.target != nil }) {
+            let distinctTargets = Set(overloads.compactMap(\.target))
+            if distinctTargets.count == overloads.count {
+                return overloads.map { fn in "\(fn.name)__target_\(fn.target!.rawValue)" }
+            }
+        }
         var labelNames: [String] = []
         var counts: [String: Int] = [:]
         for fn in overloads {

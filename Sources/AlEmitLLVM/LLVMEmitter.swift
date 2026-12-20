@@ -226,6 +226,7 @@ public enum LLVMEmitter {
         for specStruct in checked.specializedStructs {
             body += emitTypeMethods(specStruct.methods, typeName: specStruct.name, isImported: true, ctx: &ctx)
         }
+        body += emitTargetDispatchers(ctx: &ctx)
         header += emitRuntimeHeader(
             ctx.runtime,
             platform: platform,

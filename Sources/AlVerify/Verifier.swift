@@ -131,6 +131,9 @@ public enum Verifier {
                 certifyRUP: shouldCertify
             )
         )
+        receipts.append(
+            contentsOf: verifyTargetEquivalences(checked, stepBudget: max(1_000, stepBudget))
+        )
         return ModuleVerificationReport(
             moduleName: checked.module.name.joined(separator: "."),
             policy: checked.module.policy,
