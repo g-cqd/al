@@ -5,6 +5,7 @@ use al.std.core.ops
 use al.std.core.literals
 use al.std.core.protocols
 use al.std.core.numeric
+use al.std.core.floating_point
 use al.std.core.error
 use al.std.core.arena
 use al.std.core.region_slab

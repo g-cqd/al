@@ -3,7 +3,7 @@
 /// `BinaryInteger`, `FixedWidthInteger`, `SignedInteger`, `UnsignedInteger`,
 /// `FloatingPoint`, and `BinaryFloatingPoint`, plus built-in primitive conformances and
 /// zero-overhead arithmetic/bit-manipulation/math methods on `u32`, `u64`, `i64`, and `f64`.
-safe mod al.std.core.numeric
+proven mod al.std.core.numeric
 
 use al.std.core.ops
 use al.std.core.literals
@@ -243,7 +243,7 @@ extend i64: FixedWidthInteger, SignedInteger {
     spec { effects no_alloc, no_recursion } { 64 }
 
     pub static fun minValue() -> i64
-    spec { effects no_alloc, no_recursion } { -9_223_372_036_854_775_807 - 1 }
+    spec { effects no_alloc, no_recursion } { -9_223_372_036_854_775_807 -% 1 }
 
     pub static fun maxValue() -> i64
     spec { effects no_alloc, no_recursion } { 9_223_372_036_854_775_807 }
@@ -289,32 +289,7 @@ extend i64: FixedWidthInteger, SignedInteger {
     }
 }
 
-extend f64: BinaryFloatingPoint {
-    pub static fun zero() -> f64
-    spec { effects no_alloc, no_recursion } { 0.0 }
-    pub fun negated() -> f64
-    spec { effects no_alloc, no_recursion } { -self }
-
-    pub fun magnitude() -> f64
-    spec { effects no_alloc, no_recursion } { self < 0.0 ? -self : self }
-
-    pub fun isNaN() -> bool
-    spec { effects no_alloc, no_recursion } { self != self }
-
-    pub fun isZero() -> bool
-    spec { effects no_alloc, no_recursion } { self == 0.0 }
-
-    pub fun isFinite() -> bool
-    spec { effects no_alloc, no_recursion } { (self - self) == 0.0 }
-
-    pub fun distance(to other: f64) -> f64
-    spec { effects no_alloc, no_recursion } { other - self }
-
-    pub fun advanced(by n: f64) -> f64
-    spec { effects no_alloc, no_recursion } { self + n }
-}
-
-suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, UnsignedInteger, BinaryFloatingPoint)" {
+suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, UnsignedInteger)" {
     test "u32, u64, i64 FixedWidthInteger byteSwapped, bit counts & power-of-two checks" {
         let a: u32 = 0x1234_5678
         let b: u64 = 0x0102_0304_0506_0708
@@ -332,16 +307,5 @@ suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, Unsign
             && neg.magnitude() == 42
             && neg.distance(to: 8) == 50
             && neg.advanced(by: 50) == 8
-    }
-
-    test "f64 BinaryFloatingPoint methods (magnitude, negated, isFinite, isZero, distance, advanced)" {
-        let x: f64 = -3.5
-        x.magnitude() == 3.5
-            && x.negated() == 3.5
-            && x.isFinite()
-            && !x.isNaN()
-            && (0.0 as f64).isZero()
-            && x.distance(to: 1.5) == 5.0
-            && x.advanced(by: 5.0) == 1.5
     }
 }

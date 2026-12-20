@@ -1,5 +1,5 @@
 /// Zero-cost typed error handling (`MathError`, `CheckedMath`) demonstrating `throws(E)`, `throw`, `try`, `do/catch`, and `defer(on_error)`.
-mod al.std.core.error
+safe mod al.std.core.error
 
 use al.std.core.protocols
 
@@ -9,16 +9,19 @@ pub enum MathError: Error, Sendable {
     case outOfBounds(usize)
 
     /// Returns a compact numeric error tag (`1` = divide by zero, `2` = out of bounds).
-    pub fun code() -> i32 {
+    pub fun code() -> i32
+    spec { effects no_alloc, no_recursion } {
         switch self {
             case .divisionByZero { 1 }
             case .outOfBounds(_) { 2 }
         }
     }
 
-    pub fun errorCode() -> i32 { self.code() }
+    pub fun errorCode() -> i32
+    spec { effects no_alloc, no_recursion } { self.code() }
 
-    pub fun description() -> Str {
+    pub fun description() -> Str
+    spec { effects no_alloc, no_recursion } {
         switch self {
             case .divisionByZero { "division by zero" }
             case .outOfBounds(_) { "index out of bounds" }

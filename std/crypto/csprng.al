@@ -9,6 +9,9 @@ pub enum RandomError {
     case entropyFailed
 }
 
+/// Semantic alias for `CSPRNG` (Apple/Swift naming alongside backwards-compatible `CSPRNG`).
+pub type SecureRandom = CSPRNG
+
 /// Cryptographically secure random byte generator backed directly by `getentropy(2)`.
 pub struct CSPRNG: Sendable {
     /// Fills `output[0..length)` with CSPRNG bytes (`length <= 256` per direct syscall).
