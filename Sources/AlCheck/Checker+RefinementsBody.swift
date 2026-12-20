@@ -297,7 +297,13 @@ extension Checker {
         diagnostics: inout [CheckDiagnostic]
     ) -> Expr {
         switch expr {
-            case .call(.ident(let sName), let gArgs, let args):
+            case .call(.ident(let rawName), let gArgs, let args):
+                let sName: String
+                if case .named(let targetName, _) = rctx.tables.aliases[rawName] {
+                    sName = targetName
+                } else {
+                    sName = rawName
+                }
                 let newArgs = rewriteStructCallArgs(
                     sName: sName,
                     args: args,
@@ -306,6 +312,53 @@ extension Checker {
                     diagnostics: &diagnostics
                 )
                 return .call(callee: .ident(sName), genericArgs: gArgs, args: newArgs)
+            case .call(.member(.ident(let rawBase), let methodName), let gArgs, let args):
+                let baseName: String
+                if case .named(let targetName, _) = rctx.tables.aliases[rawBase] {
+                    baseName = targetName
+                } else {
+                    baseName = rawBase
+                }
+                let newArgs = args.map {
+                    CallArg(
+                        label: $0.label,
+                        mode: $0.mode,
+                        value: rewriteExpr($0.value, rctx: rctx, scope: scope, diagnostics: &diagnostics),
+                        isSpread: $0.isSpread
+                    )
+                }
+                return .call(
+                    callee: .member(base: .ident(baseName), name: methodName),
+                    genericArgs: gArgs,
+                    args: newArgs
+                )
+            case .binary(let op, let lhs, let rhs):
+                return .binary(
+                    op,
+                    rewriteExpr(lhs, rctx: rctx, scope: scope, diagnostics: &diagnostics),
+                    rewriteExpr(rhs, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                )
+            case .unary(let op, let sub):
+                return .unary(op, rewriteExpr(sub, rctx: rctx, scope: scope, diagnostics: &diagnostics))
+            case .member(let base, let memberName):
+                if case .ident(let rawBase) = base, case .named(let targetName, _) = rctx.tables.aliases[rawBase] {
+                    return .member(base: .ident(targetName), name: memberName)
+                }
+                return .member(
+                    base: rewriteExpr(base, rctx: rctx, scope: scope, diagnostics: &diagnostics),
+                    name: memberName
+                )
+            case .call(let callee, let gArgs, let args):
+                let newCallee = rewriteExpr(callee, rctx: rctx, scope: scope, diagnostics: &diagnostics)
+                let newArgs = args.map {
+                    CallArg(
+                        label: $0.label,
+                        mode: $0.mode,
+                        value: rewriteExpr($0.value, rctx: rctx, scope: scope, diagnostics: &diagnostics),
+                        isSpread: $0.isSpread
+                    )
+                }
+                return .call(callee: newCallee, genericArgs: gArgs, args: newArgs)
             case .cast(let inner, let ty):
                 return .cast(
                     rewriteExpr(inner, rctx: rctx, scope: scope, diagnostics: &diagnostics),

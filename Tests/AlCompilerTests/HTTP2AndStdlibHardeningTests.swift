@@ -112,7 +112,7 @@ struct HTTP2AndStdlibHardeningTests {
         let root = TestSupport.repoRoot
         let probe = """
             mod probe.b64_hardening
-            use al.std.text.encoding.base64
+            use al.std.encoding.base64
 
             test "Base64.decode enforces canonical pad bits & never writes past decoded length" {
                 var out = Span<u8>(capacity: 4)

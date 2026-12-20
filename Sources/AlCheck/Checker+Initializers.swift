@@ -236,8 +236,29 @@ extension Checker {
         return out
     }
 
+    private static func aliasTargetMap(in module: ModuleFile) -> [String: String] {
+        var raw: [String: String] = [:]
+        for decl in module.declarations {
+            if case .typeAlias(let ta) = decl, case .named(let target, let tArgs) = ta.underlying, tArgs.isEmpty {
+                raw[ta.name] = target
+            }
+        }
+        var resolved: [String: String] = [:]
+        for (alias, initial) in raw {
+            var cur = initial
+            var hops = 0
+            while let next = raw[cur], hops < 16 {
+                cur = next
+                hops += 1
+            }
+            resolved[alias] = cur
+        }
+        return resolved
+    }
+
     static func rewriteInitializerCalls(_ module: ModuleFile) -> (ModuleFile, [CheckDiagnostic]) {
         let types = initializerTypes(module)
+        let aliasTargets = aliasTargetMap(in: module)
         var diagnostics = unsupportedInitializers(module)
         guard !types.isEmpty else { return (module, diagnostics) }
         let localStart = min(module.localDeclStartIndex, module.declarations.count)
@@ -248,7 +269,7 @@ extension Checker {
             .map { index, decl -> Decl in
                 switch decl {
                     case .structDecl(let s):
-                        let rw = initializerRewriter(types: types, owner: s.name, found: found)
+                        let rw = initializerRewriter(types: types, aliases: aliasTargets, owner: s.name, found: found)
                         let selfType = TypeExpr.named(
                             name: s.name,
                             args: s.genericParams.map { .named(name: $0.name, args: []) }
@@ -261,6 +282,7 @@ extension Checker {
                         let ownModule = index >= localStart && localStructs.contains(x.targetTypeName)
                         let rw = initializerRewriter(
                             types: types,
+                            aliases: aliasTargets,
                             owner: ownModule ? x.targetTypeName : nil,
                             found: found
                         )
@@ -272,12 +294,26 @@ extension Checker {
                             x.withMethods(x.methods.map { rw.function(resolvingInitializerSelf($0, as: selfType)) })
                         )
                     case .function(let f):
-                        return initializerRewriter(types: types, owner: nil, site: f.name, found: found).decl(decl)
+                        return initializerRewriter(
+                            types: types,
+                            aliases: aliasTargets,
+                            owner: nil,
+                            site: f.name,
+                            found: found
+                        )
+                        .decl(decl)
                     case .testDecl(let t):
-                        return initializerRewriter(types: types, owner: nil, site: "test \(t.name)", found: found)
-                            .decl(decl)
+                        return initializerRewriter(
+                            types: types,
+                            aliases: aliasTargets,
+                            owner: nil,
+                            site: "test \(t.name)",
+                            found: found
+                        )
+                        .decl(decl)
                     default:
-                        return initializerRewriter(types: types, owner: nil, found: found).decl(decl)
+                        return initializerRewriter(types: types, aliases: aliasTargets, owner: nil, found: found)
+                            .decl(decl)
                 }
             }
         diagnostics += found.messages.map { CheckDiagnostic(message: $0.text, functionName: $0.owner) }
@@ -332,13 +368,15 @@ extension Checker {
 
     private static func initializerRewriter(
         types: [String: InitializerTypeInfo],
+        aliases: [String: String],
         owner: String?,
         site: String? = nil,
         found: InitializerCallDiagnostics
     ) -> ExprRewriter {
         ExprRewriter { expr in
             guard case .call(.ident(let callee), let explicitArgs, let args) = expr else { return expr }
-            let typeName = callee == "Self" ? (owner ?? callee) : callee
+            let rawName = callee == "Self" ? (owner ?? callee) : callee
+            let typeName = aliases[rawName] ?? rawName
             guard let info = types[typeName] else { return expr }
             // `Self` inside a generic type is the type applied to its own parameters.
             let gArgs = callee == "Self" ? info.genericParams : explicitArgs

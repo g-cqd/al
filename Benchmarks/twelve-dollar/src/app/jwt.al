@@ -3,8 +3,8 @@ draft mod src.app.jwt
 use al.std.core.bytes
 use al.std.core.tape
 use al.std.http.auth
-use al.std.text.json
-use al.std.text.json_query
+use al.std.encoding.json.json
+use al.std.encoding.json.query
 use al.std.time.clock
 use src.app.bytes
 
@@ -17,7 +17,7 @@ pub struct AuthResult {
     pub let nameLength: usize
 }
 
-/// HS256 JWT verification backed by `al.std.http.auth.HTTPAuth` and `al.std.text.json` (`JSONTape` + `JSONQuery`).
+/// HS256 JWT verification backed by `al.std.http.auth.HTTPAuth` and `al.std.encoding.json.json` (`JSONTape` + `JSONQuery`).
 pub struct Jwt {
     private static fun fail(_ code: u32) -> AuthResult {
         AuthResult(code: code, userId: 0, nameLength: 0)

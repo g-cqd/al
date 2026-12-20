@@ -1,0 +1,201 @@
+/// Indentation-aware YAML / HMMML line & mapping scanner (port of `AemiSerialization` YAML / `AemiHMMML` core framing).
+/// Proven, zero-heap scanner handling indentation depth, `- ` sequence items, `key: value` mappings, and `#` comments.
+proven mod al.std.encoding.yaml
+
+use al.std.core.bytes
+use al.std.encoding.json.builder
+
+/// Classification of one non-empty YAML / HMMML line.
+pub struct YAMLLineKind: Sendable {
+    /// End of input (`0`).
+    pub static let eof: u32 = 0
+    /// Malformed indentation (tabs) or syntax error (`1`).
+    pub static let invalid: u32 = 1
+    /// Document marker (`---` or `...`, `2`).
+    pub static let documentMarker: u32 = 2
+    /// Sequence item `- <value>` (`3`).
+    pub static let sequenceItem: u32 = 3
+    /// Mapping entry `key: <value>` (`4`).
+    pub static let mapping: u32 = 4
+    /// Plain scalar line (`5`).
+    pub static let scalar: u32 = 5
+}
+
+/// Decoded YAML line pointing into the source buffer (zero copy).
+pub struct YAMLEntry: Sendable {
+    /// Line kind (`YAMLLineKind.*`).
+    pub let kind: u32
+    /// Leading space indentation count.
+    pub let indent: usize
+    /// Key start offset (for `mapping`; `0` otherwise).
+    pub let keyStart: usize
+    /// Key end offset (exclusive).
+    pub let keyEnd: usize
+    /// Value start offset (empty slice when nested block follows on next line).
+    pub let valueStart: usize
+    /// Value end offset (exclusive).
+    pub let valueEnd: usize
+    /// Offset of the next line.
+    pub let nextOffset: usize
+}
+
+/// YAML / HMMML streaming scanner and emitter (`proven`, zero heap).
+pub struct YAML: Sendable {
+    private static fun emptyEntry(_ kind: u32, indent: usize, next: usize) -> YAMLEntry
+    spec { effects no_alloc, no_recursion } {
+        YAMLEntry(kind: kind, indent: indent, keyStart: 0, keyEnd: 0, valueStart: 0, valueEnd: 0, nextOffset: next)
+    }
+
+    private static fun lineEnd(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var p: usize = start
+        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 { p = p + 1 }
+        p
+    }
+
+    private static fun trimRight(_ buf: Span<u8>, start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var e: usize = limit
+        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 { e = e - 1 }
+        e
+    }
+
+    private static fun stripComment(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var p: usize = start
+        var inQuote: u8 = 0
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if inQuote == 0 {
+                if c == 35 && (p == start || buf[p - 1] == 32 || buf[p - 1] == 9) {
+                    return YAML.trimRight(buf, start: start, end: p)
+                }
+                if c == 34 || c == 39 { inQuote = c }
+            } else if c == inQuote {
+                inQuote = 0
+            }
+            p = p + 1
+        }
+        YAML.trimRight(buf, start: start, end: limit)
+    }
+
+    private static fun findMappingColon(_ buf: Span<u8>, from start: usize, end limit: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var p: usize = start
+        var inQuote: u8 = 0
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let c: u8 = buf[p]
+            if inQuote == 0 && c == 58 && (p + 1 == limit || buf[p + 1] == 32 || buf[p + 1] == 9) { return p }
+            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote { inQuote = 0 }
+            p = p + 1
+        }
+        limit
+    }
+
+    private static fun skipSpaces(_ buf: Span<u8>, from start: usize, end limit: usize, allowTab: bool) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+        ensures result >= start && result <= limit
+    } {
+        var p: usize = start
+        for p < limit && (buf[p] == 32 || (allowTab && buf[p] == 9)) invariant p >= start && p <= limit limit limit - p + 1 {
+            p = p + 1
+        }
+        p
+    }
+
+    private static fun classifyLine(_ buf: Span<u8>, start: usize, end: usize, indent: usize, nextLine: usize) -> YAMLEntry
+    spec {
+        effects no_alloc, no_recursion
+        requires start < end && end <= buf.count && buf.count <= 1_000_000_000
+    } {
+        if indent == 0 && end - start == 3 {
+            if Bytes.equals(buf, at: start, len: 3, "---") || Bytes.equals(buf, at: start, len: 3, "...") {
+                return YAML.emptyEntry(YAMLLineKind.documentMarker, indent: 0, next: nextLine)
+            }
+        }
+        if buf[start] == 45 && (start + 1 == end || buf[start + 1] == 32) {
+            let vs: usize = YAML.skipSpaces(buf, from: start + 1, end: end, allowTab: false)
+            return YAMLEntry(kind: YAMLLineKind.sequenceItem, indent: indent, keyStart: 0, keyEnd: 0, valueStart: vs, valueEnd: end, nextOffset: nextLine)
+        }
+        let colon: usize = YAML.findMappingColon(buf, from: start, end: end)
+        if colon < end {
+            let ke: usize = YAML.trimRight(buf, start: start, end: colon)
+            let vs: usize = YAML.skipSpaces(buf, from: colon + 1, end: end, allowTab: true)
+            return YAMLEntry(kind: YAMLLineKind.mapping, indent: indent, keyStart: start, keyEnd: ke, valueStart: vs, valueEnd: end, nextOffset: nextLine)
+        }
+        YAMLEntry(kind: YAMLLineKind.scalar, indent: indent, keyStart: 0, keyEnd: 0, valueStart: start, valueEnd: end, nextOffset: nextLine)
+    }
+
+    /// Scans the next significant YAML / HMMML line from `buf[from..end)`.
+    /// Rejects leading tab indentation (`YAMLLineKind.invalid`, per YAML 1.2 §6.1).
+    pub static fun nextEntry(_ buf: Span<u8>, from start: usize, end limit: usize) -> YAMLEntry
+    spec {
+        effects no_alloc, no_recursion
+        requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
+    } {
+        var p: usize = start
+        for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
+            let eol: usize = YAML.lineEnd(buf, from: p, end: limit)
+            let nextLine: usize = eol < limit ? (eol + 1) : limit
+            var s: usize = p
+            for s < eol && buf[s] == 32 invariant s >= p && s <= eol limit eol - s + 1 { s = s + 1 }
+            if s < eol && buf[s] == 9 { return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine) }
+            let e: usize = YAML.stripComment(buf, from: s, end: eol)
+            if s < e { return YAML.classifyLine(buf, start: s, end: e, indent: s - p, nextLine: nextLine) }
+            p = nextLine
+        }
+        YAML.emptyEntry(YAMLLineKind.eof, indent: 0, next: limit)
+    }
+
+    /// Writes `<indent>key: value\n` into `out[at..)`; returns new cursor or `out.count + 1`.
+    pub static fun writeMapping(out: inout Span<u8>, at cursor: usize, depth: usize, _ key: Span<u8>, _ value: Span<u8>) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires depth <= 1_024 && cursor <= out.count + 1 && out.count <= 1_000_000_000
+        requires key.count <= 1_000_000_000 && value.count <= 1_000_000_000
+        ensures result <= out.count + 1
+    } {
+        var o: usize = JSONBuilder.indent(inout out, at: cursor, depth: depth)
+        o = JSONBuilder.raw(inout out, at: o, key)
+        o = JSONBuilder.raw(inout out, at: o, ": ")
+        o = JSONBuilder.raw(inout out, at: o, value)
+        JSONBuilder.byte(inout out, at: o, 10)
+    }
+}
+
+test "YAML parses document markers, indented mappings, sequence items, comments and rejects tab indentation" {
+    let doc: Span<u8> = "---\nserver:\n  port: 8080 # web\n  hosts:\n    - 127.0.0.1\n"
+    let e1: YAMLEntry = YAML.nextEntry(doc, from: 0, end: doc.count)
+    let e2: YAMLEntry = YAML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
+    let e3: YAMLEntry = YAML.nextEntry(doc, from: e2.nextOffset, end: doc.count)
+    let e4: YAMLEntry = YAML.nextEntry(doc, from: e3.nextOffset, end: doc.count)
+    let e5: YAMLEntry = YAML.nextEntry(doc, from: e4.nextOffset, end: doc.count)
+    let tabBad: Span<u8> = "\tkey: 1\n"
+    let bad: YAMLEntry = YAML.nextEntry(tabBad, from: 0, end: tabBad.count)
+    var out = Span<u8>(capacity: 64)
+    let w: usize = YAML.writeMapping(inout out, at: 0, depth: 1, "port", "8080")
+    e1.kind == YAMLLineKind.documentMarker
+        && e2.kind == YAMLLineKind.mapping && e2.indent == 0 && e2.valueStart == e2.valueEnd
+        && e3.kind == YAMLLineKind.mapping && e3.indent == 2 && Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080")
+        && e5.kind == YAMLLineKind.sequenceItem && e5.indent == 4 && Bytes.equals(doc, at: e5.valueStart, len: e5.valueEnd - e5.valueStart, "127.0.0.1")
+        && bad.kind == YAMLLineKind.invalid
+        && w == 13 && Bytes.equals(out, at: 0, len: w, "  port: 8080\n")
+}

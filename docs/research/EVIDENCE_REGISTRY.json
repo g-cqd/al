@@ -15,7 +15,7 @@
       "evidence": [
         { "path": "Sources/AlLex/Lexer.swift", "commit": "4a8d369", "note": "Zero-copy SIMD/SWAR lexer decode" },
         { "path": "std/text/utf8.al", "commit": "66b5805", "note": "3-LUT Simd16<u8>.tbl RFC 3629 UTF-8 validator" },
-        { "path": "std/text/encoding/base64.al", "commit": "66b5805", "note": "Muła-Lemire Simd16<u8>.tbl NEON Base64 codec" }
+        { "path": "std/encoding/base64.al", "commit": "66b5805", "note": "Muła-Lemire Simd16<u8>.tbl NEON Base64 codec" }
       ]
     },
     {
@@ -217,7 +217,7 @@
       "status": "shipped",
       "reason": "Combines thread-local Mimalloc-grade slab speed with StarMalloc security hardening (out-of-band metadata, zero-on-free secret slabs) and linear SlabToken ownership for O(1) Region reclamation.",
       "evidence": [
-        { "path": "std/mem/region_slab.al", "commit": "9a95f75", "note": "Verified StarMalloc+DisLog RegionSlab allocator with linear SlabToken" }
+        { "path": "std/core/region_slab.al", "commit": "9a95f75", "note": "Verified StarMalloc+DisLog RegionSlab allocator with linear SlabToken" }
       ]
     },
     {
@@ -373,7 +373,7 @@
       "reason": "Guided pure-al SwiftUI-like declarative DSL, reactive signals, ProMotion springs, OpenType/SF Symbol rendering, and native Metal NSWindow integration.",
       "evidence": [
         { "path": "std/ui/", "commit": "e300191", "note": "Pure-al declarative UI framework & live Metal window" },
-        { "path": "std/reactive/signal.al", "commit": "e300191", "note": "Proven fine-grained reactive signal graph" }
+        { "path": "std/observation/signal.al", "commit": "e300191", "note": "Proven fine-grained reactive signal graph" }
       ]
     },
     {
@@ -422,7 +422,7 @@
       "evidence": [
         { "path": "std/net/io_uring.al", "commit": "1f858be", "note": "Proven Linux io_uring UAPI SQE/CQE codec, PBUF_RING kernel<->user ownership state machine & wrap-around invariants" },
         { "path": "std/http/server/buffer_pool.al", "commit": "9e638da", "note": "Proven zero-idle-RAM pooled RX/TX BufferPool with double-free rejection" },
-        { "path": "std/text/json.al", "commit": "79b5393", "note": "Simd16<u8> Stage-1 whitespace & plain-string scanner in JSONTape" },
+        { "path": "std/encoding/json/json.al", "commit": "79b5393", "note": "Simd16<u8> Stage-1 whitespace & plain-string scanner in JSONTape" },
         { "path": "std/http/proxy.al", "commit": "1f858be", "note": "Proven hop-by-hop filter, Accept-Encoding, WAFFLED isStrictMediaType & HTTP Request Sync digest" },
         { "path": "conformance/waffled_blindspots.py", "commit": "8bdb471", "note": "WAFFLED Content-Type & Blind Spots JSON security conformance harness" },
         { "path": "std/http/auth.al", "commit": "7ad6487", "note": "Proven RFC 7235 Bearer / RFC 4648 Base64URL / constant-time HS256 JWT verifier" }

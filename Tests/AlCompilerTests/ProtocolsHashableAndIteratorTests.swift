@@ -12,7 +12,7 @@ struct ProtocolsHashableAndIteratorTests {
             mod test.hashable_dict
             use al.std.core.ops
             use al.std.collections.dictionary
-            use al.std.time.civil
+            use al.std.time.date
             use al.std.net.addr
 
             pub struct Point: Hashable {

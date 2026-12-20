@@ -299,7 +299,7 @@ struct StdlibUITests {
     func testSOTAStdlibKernelsLintProveAndPass() throws {
         let kernels = [
             "std/crypto/poly1305.al",
-            "std/text/encoding/base64.al",
+            "std/encoding/base64.al",
             "std/text/utf8.al"
         ]
         for rel in kernels {

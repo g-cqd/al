@@ -65,7 +65,7 @@ struct FieldVisibilityTests {
             """
             mod probe.ok
             use al.std.core.units
-            use al.std.time.civil
+            use al.std.time.date
             pub fun port() -> PortNumber {
                 443
             }

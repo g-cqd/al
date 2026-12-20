@@ -8,7 +8,7 @@
 /// - Rejects reserved opcodes (`3..7`, `11..15`) and non-minimal length encodings (`126` < 126, `127` < 65536 or bit 63 set).
 proven mod al.std.net.websocket
 
-use al.std.text.encoding.base64
+use al.std.encoding.base64
 
 /// RFC 6455 §5.2 WebSocket opcodes (`proven`).
 pub struct WebSocketOpcode: Sendable {

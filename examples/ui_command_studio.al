@@ -12,7 +12,7 @@
 ///   `al run examples/ui_command_studio.al`
 mod examples.ui_command_studio
 
-use al.std.reactive.undo_history
+use al.std.observation.undo_history
 use al.std.ui.controls.components
 use al.std.ui.controls.controls
 use al.std.ui.controls.text_field

@@ -4,8 +4,8 @@ use al.std.core.bytes
 use al.std.core.tape
 use al.std.http.auth
 use al.std.http.types
-use al.std.text.json
-use al.std.text.json_query
+use al.std.encoding.json.json
+use al.std.encoding.json.query
 use al.std.time.clock
 use src.app.bytes
 use src.app.jwt

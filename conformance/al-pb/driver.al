@@ -1,8 +1,8 @@
 draft mod conf.pbdriver
 use al.std.core.bytes
-use al.std.serialization.protobuf.wire
-use al.std.serialization.protobuf.fields
-use al.std.serialization.protobuf.index
+use al.std.encoding.protobuf.wire
+use al.std.encoding.protobuf.fields
+use al.std.encoding.protobuf.index
 
 /// Index a message; output `ok` then one `number wire value pstart pend` line per entry, or `err`.
 pub fun al_pb_index(_ buf: Span<u8>, length n: usize, entries: inout Span<u64>, stack: inout Span<u32>, out: inout Span<u8>) -> usize {

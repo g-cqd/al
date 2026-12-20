@@ -6,7 +6,7 @@ use al.std.ui.motion.animation
 use al.std.math.float_math
 use al.std.math.geometry
 use al.std.graphics.render.render
-use al.std.reactive.undo_history
+use al.std.observation.undo_history
 
 /// Internal 8-float stride slot layout for `UIAnimator` (`32` bytes/slot x `64` slots = `2 KiB`).
 /// Lanes: `0=key, 1=target, 2=initDisp, 3=initVel, 4=elapsed, 5=stiffness, 6=damping, 7=value`.

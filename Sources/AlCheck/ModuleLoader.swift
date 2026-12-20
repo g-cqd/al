@@ -317,14 +317,19 @@ public enum ModuleLoader {
         if isStdlib {
             // Security (RT-11 C-1): `al.std.*` MUST resolve ONLY inside compiler-owned `trustedStdlibRoots()`
             // (never inside an untrusted dependency's `dep/std/` directory!).
-            let stdRel = pathSegments.dropFirst(2).joined(separator: "/") + ".al"
-            for root in trustedStdlibRoots() {
-                let candidate = (root as NSString).appendingPathComponent(stdRel)
-                if fm.fileExists(atPath: candidate) { return candidate }
+            // Supports both leaf files (`std/time/date.al`) and semantic umbrella modules (`std/time/mod.al`).
+            let joined = pathSegments.dropFirst(2).joined(separator: "/")
+            for rel in ["\(joined).al", "\(joined)/mod.al"] {
+                for root in trustedStdlibRoots() {
+                    let candidate = (root as NSString).appendingPathComponent(rel)
+                    if fm.fileExists(atPath: candidate) { return candidate }
+                }
             }
             return nil
         }
-        relCandidates.append(pathSegments.joined(separator: "/") + ".al")
+        let joined = pathSegments.joined(separator: "/")
+        relCandidates.append("\(joined).al")
+        relCandidates.append("\(joined)/mod.al")
         if let last = pathSegments.last {
             relCandidates.append("\(last).al")
         }

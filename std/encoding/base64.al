@@ -1,0 +1,342 @@
+/// RFC 4648 Base64 (standard and URL-safe alphabets) with Muła-Lemire `Simd16<u8>.tbl` NEON acceleration,
+/// plus lowercase hexadecimal, encoding/decoding in caller-provided buffers (zero allocation).
+proven mod al.std.encoding.base64
+
+/// Why decoding failed.
+pub enum EncodingError {
+    case badLength
+    case badCharacter
+    case outputTooSmall
+}
+
+/// Base64 encoding and decoding (hardware-accelerated via `Simd16<u8>.tbl`).
+pub struct Base64: Sendable {
+    /// Encoded length (with padding) of `n` input bytes.
+    pub static fun encodedLength(_ n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= 1_000_000_000
+        ensures result == ((n + 2) / 3) * 4
+    } { ((n + 2) / 3) * 4 }
+
+    /// Alphabet character for a 6-bit value; `url` selects `-_` instead of `+/`.
+    pub static fun symbol(_ v: u32, url: bool) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        requires v < 64
+    } {
+        if v < 26 { return (v + 65) as u8 }
+        if v < 52 { return (v - 26 + 97) as u8 }
+        if v < 62 { return (v - 52 + 48) as u8 }
+        if v == 62 { return url ? 45 : 43 }
+        url ? 95 : 47
+    }
+
+    /// 6-bit value of an alphabet character, or 64 when `c` is not in the alphabet.
+    pub static fun value(_ c: u8, url: bool) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 64
+    } {
+        if c >= 65 && c <= 90 { return (c as u32) - 65 }
+        if c >= 97 && c <= 122 { return (c as u32) - 97 + 26 }
+        if c >= 48 && c <= 57 { return (c as u32) - 48 + 52 }
+        if c == (url ? 45 : 43) { return 62 }
+        if c == (url ? 95 : 47) { return 63 }
+        64
+    }
+
+    /// Encodes 12 bytes at `src[i..i+16]` into 16 Base64 ASCII bytes at `out[o..o+16]` via `Simd16<u8>.tbl`.
+    private static fun encodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, url: bool)
+    spec {
+        effects no_alloc, no_recursion
+        requires i <= 1_000_000_000 && o <= 2_000_000_000 && i + 16 <= src.count && o + 16 <= out.count
+    } {
+        let inp: Simd16<u8> = Simd16<u8>.load(src, at: i)
+        let t0: Simd16<u8> = inp.tbl(Simd16<u8>.make(0, 255, 255, 255, 3, 255, 255, 255, 6, 255, 255, 255, 9, 255, 255, 255)).shr(2)
+        let t1: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 0, 255, 255, 255, 3, 255, 255, 255, 6, 255, 255, 255, 9, 255, 255)).shl(4)
+        let t2: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 1, 255, 255, 255, 4, 255, 255, 255, 7, 255, 255, 255, 10, 255, 255)).shr(4)
+        let t3: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 1, 255, 255, 255, 4, 255, 255, 255, 7, 255, 255, 255, 10, 255)).shl(2)
+        let t4: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 2, 255, 255, 255, 5, 255, 255, 255, 8, 255, 255, 255, 11, 255)).shr(6)
+        let t5: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 255, 2, 255, 255, 255, 5, 255, 255, 255, 8, 255, 255, 255, 11))
+        let idx: Simd16<u8> = (t0 | t1 | t2 | t3 | t4 | t5) & Simd16<u8>.splat(63)
+        let r0: Simd16<u8> = Simd16<u8>.make(65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80).tbl(idx)
+        let r1: Simd16<u8> = Simd16<u8>.make(81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 97, 98, 99, 100, 101, 102).tbl(idx.sub(Simd16<u8>.splat(16)))
+        let r2: Simd16<u8> = Simd16<u8>.make(103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118).tbl(idx.sub(Simd16<u8>.splat(32)))
+        let lut3: Simd16<u8> = url
+        ? Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 45, 95)
+        : Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 47)
+        let res: Simd16<u8> = r0 | r1 | r2 | lut3.tbl(idx.sub(Simd16<u8>.splat(48)))
+        res.store(inout out, at: o)
+    }
+
+    /// Decodes 16 Base64 ASCII bytes at `src[i..i+16]` into 12 bytes at `out[o..o+16]`; returns `false` on bad char.
+    private static fun decodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, url: bool) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires i <= 1_000_000_000 && o <= 1_000_000_000 && i + 16 <= src.count && o + 16 <= out.count
+    } {
+        let inp: Simd16<u8> = Simd16<u8>.load(src, at: i)
+        let l2: Simd16<u8> = url
+        ? Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0)
+        : Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0, 0, 191)
+        let l5: Simd16<u8> = url
+        ? Simd16<u8>.make(143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 191)
+        : Simd16<u8>.make(143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 0)
+        let m2: Simd16<u8> = l2.tbl(inp.sub(Simd16<u8>.splat(0x20)))
+        let m3: Simd16<u8> = Simd16<u8>.make(180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 0, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x30)))
+        let m4: Simd16<u8> = Simd16<u8>.make(0, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142).tbl(inp.sub(Simd16<u8>.splat(0x40)))
+        let m5: Simd16<u8> = l5.tbl(inp.sub(Simd16<u8>.splat(0x50)))
+        let m6: Simd16<u8> = Simd16<u8>.make(0, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168).tbl(inp.sub(Simd16<u8>.splat(0x60)))
+        let m7: Simd16<u8> = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
+        let mapped: Simd16<u8> = m2 | m3 | m4 | m5 | m6 | m7
+        let hiBit: Simd16<u8> = Simd16<u8>.splat(0x80)
+        if ((mapped & hiBit) ^ hiBit).any_nonzero() { return false }
+        let v: Simd16<u8> = mapped & Simd16<u8>.splat(0x3F)
+        let b0: Simd16<u8> = v.tbl(Simd16<u8>.make(0, 255, 255, 4, 255, 255, 8, 255, 255, 12, 255, 255, 255, 255, 255, 255)).shl(2)
+        let b1: Simd16<u8> = v.tbl(Simd16<u8>.make(1, 255, 255, 5, 255, 255, 9, 255, 255, 13, 255, 255, 255, 255, 255, 255)).shr(4)
+        let b2: Simd16<u8> = v.tbl(Simd16<u8>.make(255, 1, 255, 255, 5, 255, 255, 9, 255, 255, 13, 255, 255, 255, 255, 255)).shl(4)
+        let b3: Simd16<u8> = v.tbl(Simd16<u8>.make(255, 2, 255, 255, 6, 255, 255, 10, 255, 255, 14, 255, 255, 255, 255, 255)).shr(2)
+        let b4: Simd16<u8> = v.tbl(Simd16<u8>.make(255, 255, 2, 255, 255, 6, 255, 255, 10, 255, 255, 14, 255, 255, 255, 255)).shl(6)
+        let res: Simd16<u8> = b0 | b1 | b2 | b3 | b4 | v.tbl(Simd16<u8>.make(255, 255, 3, 255, 255, 7, 255, 255, 11, 255, 255, 15, 255, 255, 255, 255))
+        res.store(inout out, at: o)
+        true
+    }
+
+    /// Encodes `src[0..count]` into `out` with `=` padding using `Simd16<u8>.tbl` fast-path; returns bytes written.
+    pub static fun encode(_ src: Span<u8>, len count: usize, out: inout Span<u8>, url: bool) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= src.count && count <= 1_000_000_000 && out.count >= ((count + 2) / 3) * 4
+    } {
+        var i: usize = 0
+        var o: usize = 0
+        for i + 16 <= count && o + 16 <= out.count
+        invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
+        limit count - i {
+            Base64.encodeSimdChunk(src, at: i, inout out, outAt: o, url: url)
+            i += 12
+            o += 16
+        }
+        for i + 3 <= count
+        invariant i <= count && o <= 2 * count && 4 *% i == 3 *% o
+        limit count - i {
+            let w: u32 = ((src[i] as u32) << 16) | ((src[i + 1] as u32) << 8) | (src[i + 2] as u32)
+            out[o] = Base64.symbol((w >> 18) & 63, url: url)
+            out[o + 1] = Base64.symbol((w >> 12) & 63, url: url)
+            out[o + 2] = Base64.symbol((w >> 6) & 63, url: url)
+            out[o + 3] = Base64.symbol(w & 63, url: url)
+            i += 3
+            o += 4
+        }
+        let rest: usize = count - i
+        if rest == 0 { return o }
+        let b1: u32 = rest == 2 ? (src[i + 1] as u32) : 0
+        let w: u32 = ((src[i] as u32) << 16) | (b1 << 8)
+        out[o] = Base64.symbol((w >> 18) & 63, url: url)
+        out[o + 1] = Base64.symbol((w >> 12) & 63, url: url)
+        out[o + 2] = rest == 2 ? Base64.symbol((w >> 6) & 63, url: url) : 61
+        out[o + 3] = 61
+        o + 4
+    }
+
+    private static fun padding(_ src: Span<u8>, at i: usize, len count: usize) throws(EncodingError) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires i <= 1_000_000_000 && count <= src.count && i + 4 <= count
+        ensures result <= 2
+    } {
+        if i + 4 != count { return 0 }
+        let pad2: bool = src[i + 2] == 61
+        let pad3: bool = src[i + 3] == 61
+        if pad2 && !pad3 { throw .badCharacter }
+        pad2 ? 2 : (pad3 ? 1 : 0)
+    }
+
+    /// Enforces RFC 4648 §3.5 canonical zero pad-bits (prevents Base64 signature/token malleability!).
+    private static fun quad(_ src: Span<u8>, at i: usize, pad: usize, url: bool) throws(EncodingError) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires i <= 1_000_000_000 && i + 4 <= src.count && pad <= 2
+        ensures result < 16777216
+    } {
+        let v0: u32 = Base64.value(src[i], url: url)
+        let v1: u32 = Base64.value(src[i + 1], url: url)
+        let v2: u32 = pad == 2 ? 0 : Base64.value(src[i + 2], url: url)
+        let v3: u32 = pad >= 1 ? 0 : Base64.value(src[i + 3], url: url)
+        if v0 == 64 || v1 == 64 || v2 == 64 || v3 == 64 { throw .badCharacter }
+        if pad == 2 && (v1 & 0x0F) != 0 { throw .badCharacter }
+        if pad == 1 && (v2 & 0x03) != 0 { throw .badCharacter }
+        (v0 << 18) | (v1 << 12) | (v2 << 6) | v3
+    }
+
+    private static fun decodeTail(
+        _ src: Span<u8>, from startIn: usize, len count: usize,
+        out: inout Span<u8>, outOffset startOut: usize, finalPad: usize, url: bool
+    ) throws(EncodingError) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires count >= 4 && count <= src.count && count <= 1_000_000_000 && count % 4 == 0 && finalPad <= 2
+        requires startIn < count && startIn % 4 == 0 && startOut == (startIn / 4) * 3
+        requires out.count >= ((count / 4) * 3) - finalPad
+    } {
+        var i: usize = startIn
+        var o: usize = startOut
+        for i < count
+        invariant i <= count && i % 4 == 0 && o == (i / 4) * 3 - (i == count ? finalPad : 0)
+        limit count - i {
+            let pad: usize = (i + 4 == count) ? finalPad : 0
+            let w: u32 = try Base64.quad(src, at: i, pad: pad, url: url)
+            out[o] = ((w >> 16) & 255) as u8
+            if pad < 2 { out[o + 1] = ((w >> 8) & 255) as u8 }
+            if pad == 0 { out[o + 2] = (w & 255) as u8 }
+            i += 4
+            o += 3 - pad
+        }
+        o
+    }
+
+    /// Decodes canonical padded Base64 `src[0..count]` into `out` via `Simd16<u8>.tbl` fast-path;
+    /// returns the exact number of bytes written and never writes past the decoded output length.
+    pub static fun decode(_ src: Span<u8>, len count: usize, out: inout Span<u8>, url: bool) throws(EncodingError) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= src.count && count <= 1_000_000_000
+    } {
+        if count % 4 != 0 { throw .badLength }
+        if count == 0 { return 0 }
+        let finalPad: usize = try Base64.padding(src, at: count - 4, len: count)
+        let exactOut: usize = ((count / 4) * 3) - finalPad
+        if out.count < exactOut { throw .outputTooSmall }
+        var i: usize = 0
+        var o: usize = 0
+        for i + 20 <= count && o + 16 <= exactOut
+        invariant i < count && i % 4 == 0 && o <= exactOut && o == (i / 4) * 3
+        limit count - i {
+            if !Base64.decodeSimdChunk(src, at: i, inout out, outAt: o, url: url) { throw .badCharacter }
+            i += 16
+            o += 12
+        }
+        try Base64.decodeTail(src, from: i, len: count, inout out, outOffset: o, finalPad: finalPad, url: url)
+    }
+}
+
+/// Lowercase hexadecimal.
+pub struct Hex: Sendable {
+    /// Encoded length (`2 * n` hex digits) of `n` input bytes.
+    pub static fun encodedLength(_ n: usize) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= 1_000_000_000
+        ensures result == n * 2
+    } { n * 2 }
+
+    /// Writes the 2 hex digits of each of `src[0..count]` into `out`.
+    pub static fun encode(_ src: Span<u8>, len count: usize, out: inout Span<u8>)
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= src.count && count <= 1_000_000_000 && out.count >= count * 2
+    } {
+        for i in 0..count {
+            out[2 * i] = Hex.digit((src[i] >> 4) & 15)
+            out[2 * i + 1] = Hex.digit(src[i] & 15)
+        }
+    }
+
+    /// Lowercase ASCII hex character for a 4-bit nibble (`0..15`).
+    pub static fun digit(_ v: u8) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        requires v < 16
+    } { v < 10 ? v + 48 : v - 10 + 97 }
+
+    /// Value of a hex digit (either case), or 16 when `c` is not one.
+    pub static fun value(_ c: u8) -> u8
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= 16
+    } {
+        if c >= 48 && c <= 57 { return c - 48 }
+        if c >= 97 && c <= 102 { return c - 97 + 10 }
+        if c >= 65 && c <= 70 { return c - 65 + 10 }
+        16
+    }
+
+    /// Decodes `src[0..count]` (even length) into `out`; returns the number of bytes written.
+    pub static fun decode(_ src: Span<u8>, len count: usize, out: inout Span<u8>) throws(EncodingError) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        requires count <= src.count && count <= 1_000_000_000
+    } {
+        if count % 2 != 0 { throw .badLength }
+        if out.count < count / 2 { throw .outputTooSmall }
+        for i in 0..(count / 2) {
+            let hi: u8 = Hex.value(src[2 * i])
+            let lo: u8 = Hex.value(src[2 * i + 1])
+            if hi == 16 || lo == 16 { throw .badCharacter }
+            out[i] = (hi << 4) | lo
+        }
+        count / 2
+    }
+}
+
+suite "RFC 4648 Base64 and hex" {
+    throws test "RFC 4648 section 10 + SIMD multi-block round trip (std & URL-safe)" {
+        let src: Span<u8> = "foobar"
+        var enc = Span<u8>(capacity: 8)
+        var dec = Span<u8>(capacity: 6)
+        var ok: bool = true
+        for n in 0..7 {
+            let e: usize = Base64.encode(src, len: n, inout enc, url: false)
+            let d: usize = try Base64.decode(enc, len: e, inout dec, url: false)
+            if e != Base64.encodedLength(n) || d != n { ok = false }
+            for k in 0..n { if dec[k] != src[k] { ok = false } }
+        }
+        var big = Span<u8>(capacity: 65)
+        for k in 0..65 { big[k] = (k * 37 + 13) as u8 }
+        var bigEnc = Span<u8>(capacity: 92)
+        var bigDec = Span<u8>(capacity: 65)
+        let beStd: usize = Base64.encode(big, len: 65, inout bigEnc, url: false)
+        let bdStd: usize = try Base64.decode(bigEnc, len: beStd, inout bigDec, url: false)
+        let beUrl: usize = Base64.encode(big, len: 65, inout bigEnc, url: true)
+        let bdUrl: usize = try Base64.decode(bigEnc, len: beUrl, inout bigDec, url: true)
+        if bdStd != 65 || bdUrl != 65 { ok = false }
+        for k in 0..65 { if bigDec[k] != big[k] { ok = false } }
+        let e4: usize = Base64.encode(src, len: 4, inout enc, url: false)
+        ok && e4 == 8 && enc[0] == 90 && enc[1] == 109 && enc[2] == 57 && enc[3] == 118
+            && enc[4] == 89 && enc[5] == 103 && enc[6] == 61 && enc[7] == 61
+    }
+
+    test "malformed Base64 is rejected (scalar & SIMD paths)" {
+        let bad: Span<u8> = "Zm=v"
+        let badSimd: Span<u8> = "QUJDREVGR0hJSktMTU5PUFFSU1R!VWXYZ"
+        var out = Span<u8>(capacity: 32)
+        let r1: bool = do {
+            let _n: usize = try Base64.decode(bad, len: 4, inout out, url: false)
+            false
+        } catch _ { true }
+        let r2: bool = do {
+            let _n: usize = try Base64.decode(badSimd, len: 32, inout out, url: false)
+            false
+        } catch _ { true }
+        let r3: bool = do {
+            let _n: usize = try Base64.decode(bad, len: 3, inout out, url: false)
+            false
+        } catch _ { true }
+        r1 && r2 && r3
+    }
+
+    throws test "hex round trip and rejects non-hex digits" {
+        let src: Span<u8> = [0, 171, 255]
+        var enc = Span<u8>(capacity: 6)
+        Hex.encode(src, len: 3, inout enc)
+        var dec = Span<u8>(capacity: 3)
+        let n: usize = try Hex.decode(enc, len: 6, inout dec)
+        enc[2] = 120
+        let rejected: bool = do {
+            let _m: usize = try Hex.decode(enc, len: 6, inout dec)
+            false
+        } catch _ { true }
+        n == 3 && dec[1] == 171 && dec[2] == 255 && enc[0] == 48 && enc[3] == 98 && rejected
+    }
+}

@@ -1,16 +1,16 @@
 draft mod conf.jsondriver
 use al.std.core.bytes
 use al.std.core.tape
-use al.std.text.json
-use al.std.text.json_writer
-use al.std.text.json_query
+use al.std.encoding.json.json
+use al.std.encoding.json.writer
+use al.std.encoding.json.query
 
 /// C-ABI: JSONStatus code in the high 32 bits, tape slot count in the low 32 (0 status = valid). Caller allocates tape/stack.
 pub fun al_json_parse(_ buf: Span<u8>, length n: usize, tape: inout Span<u64>, stack: inout Span<u32>, maxDepth: usize) -> u64 {
     JSONTape.parse(buf, length: n, inout tape, inout stack, maxDepth: maxDepth)
 }
 
-/// Compact re-serialization of a parsed tape via `al.std.text.json_writer`; returns its byte length (`out.count + 1` on overflow).
+/// Compact re-serialization of a parsed tape via `al.std.encoding.json.writer`; returns its byte length (`out.count + 1` on overflow).
 pub fun al_json_dump(_ buf: Span<u8>, _ tape: Span<u64>, count: usize, out: inout Span<u8>, tmp: inout Span<u8>, stack: inout Span<u64>) -> usize {
     JSONTapeWriter.write(buf, tape, count: count, inout out, inout tmp, inout stack)
 }

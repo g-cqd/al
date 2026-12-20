@@ -51,7 +51,7 @@ max_rss_bytes = 1073741824
 require_reproducible_build = true
 
 [targets.std_text_proven]
-paths = ["std/text/encoding/leb128.al", "std/collections/ring.al"]
+paths = ["std/encoding/leb128.al", "std/collections/ring.al"]
 axes = ["A", "C", "F"]
 profiles = ["fast", "full"]
 unsafe_allowlist = []
@@ -66,7 +66,7 @@ max_rss_bytes = 1073741824
 require_reproducible_build = true
 
 [targets.std_proven_deep]
-paths = ["std/text/encoding/leb128.al", "std/collections/ring.al", "std/math/wide_int.al", "std/time/civil.al"]
+paths = ["std/encoding/leb128.al", "std/collections/ring.al", "std/math/wide_int.al", "std/time/date.al"]
 axes = ["A", "B", "C", "F"]
 profiles = ["full"]
 unsafe_allowlist = []

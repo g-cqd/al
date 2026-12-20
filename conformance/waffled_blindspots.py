@@ -49,8 +49,8 @@ def check_json_blind_spots():
     src = """mod test.blindspots
 use al.std.core.bytes
 use al.std.core.tape
-use al.std.text.json
-use al.std.text.json_query
+use al.std.encoding.json.json
+use al.std.encoding.json.query
 test "Blind Spots: duplicate-key policy (JSONQuery last-wins) + trailing garbage / NUL / overlong UTF-8 rejected" {
     var tape = Span<u64>(capacity: 64)
     var stack = Span<u32>(capacity: 16)

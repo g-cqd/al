@@ -159,11 +159,25 @@ pub struct PureFS {
                 p = p +% 1
             }
         }
-        if p < dst.count {
-            dst[p] = 0
-            p = p +% 1
+        if p < dst.count { dst[p] = 0 }
+        // Support directory umbrella modules (`std/time/mod.al`): if `<path>.al` does not exist, try `<path>/mod.al`.
+        let fd: i32 = open(dst.ptr, 0, 0)
+        if (fd as u32) < 0x8000_0000 {
+            let _c: i32 = close(fd)
+            return p +% 1
         }
-        p
+        if p >= 3 && dst[p -% 3] == 46 && dst[p -% 2] == 97 && dst[p -% 1] == 108 && p +% 5 < dst.count {
+            dst[p -% 3] = 47
+            dst[p -% 2] = 109
+            dst[p -% 1] = 111
+            dst[p] = 100
+            dst[p +% 1] = 46
+            dst[p +% 2] = 97
+            dst[p +% 3] = 108
+            dst[p +% 4] = 0
+            return p +% 5
+        }
+        p +% 1
     }
 
     private static fun findOrAddPath(
