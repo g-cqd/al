@@ -278,9 +278,33 @@ pub struct AstExprParser {
         AstArena.alloc(inout ast, inout st, kind: AstKind.ternary(), aux: 0, tok: ifTok, a: cond, b: pair)
     }
 
+    private static fun parseFreestandingMacroExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
+    ) -> u32 {
+        let atTok: u32 = AstArena.bump(tokens, inout st)
+        if tokenKind(AstArena.cur(tokens, st)) == 35 {
+            let _lp: u32 = AstArena.bump(tokens, inout st)
+            let args: u32 = AstExprParser.parseCallArguments(src, tokens, inout ast, inout extra, inout st)
+            let argCount: u32 = st[7]
+            if argCount >= 1 && (args as usize) < extra.count && (atTok as usize) < tokens.count {
+                let firstArg: u32 = extra[args as usize]
+                let innerVal: u32 = AstArena.nodeKind(ast, firstArg) == AstKind.callArgument() ? AstArena.nodeA(ast, firstArg) : firstArg
+                let t: u64 = tokens[atTok as usize]
+                if AstArena.tokenIsWord(src, t, 0x74636570786540, len: 7)
+                    || AstArena.tokenIsWord(src, t, 0x6572697571657240, len: 8)
+                    || AstArena.tokenIsWord(src, t, 0x6C727540, len: 4)
+                { return innerVal }
+            }
+            return AstArena.alloc(inout ast, inout st, kind: AstKind.call(), aux: argCount, tok: atTok, a: 0, b: args)
+        }
+        let isLine: bool = (atTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[atTok as usize], 0x656E696C40, len: 5)
+        AstArena.alloc(inout ast, inout st, kind: isLine ? AstKind.intLiteral() : AstKind.stringLiteral(), aux: 0, tok: atTok, a: 0, b: 0)
+    }
+
     private static fun parseExtendedPrimary(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, _ k: u8
     ) -> u32 {
+        if k == 32 { return AstExprParser.parseFreestandingMacroExpr(src, tokens, inout ast, inout extra, inout st) }
         if k == 42 {
             let dotTok: u32 = AstArena.bump(tokens, inout st)
             if tokenKind(AstArena.cur(tokens, st)) == 35 {

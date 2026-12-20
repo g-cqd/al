@@ -26,11 +26,11 @@ test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP
     var rep: Span<u32> = Span<u32>(stack: 8)
     for i in 0..8 { rep[i] = 0 }
     let okStruct: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: u64\n  let cap: u64\n  invariant {\n    self.head < 64\n    self.cap <= 64\n  }\n  pub fun reset(mut self) {\n    self.head = 0\n  }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: u64\n  let cap: u64\n  invariant {\n    self.head < 64\n    self.cap <= 64\n  }\n  pub mutating fun reset() {\n    self.head = 0\n  }\n}\n",
         inout rep
     )
     let okActor: u32 = InvariantTestHarness.run(
-        b"mod t\npub actor Vault {\n  private var bal: u64\n  invariant { self.bal <= 1000 }\n  pub fun zero(mut self) { self.bal = 0 }\n}\n",
+        b"mod t\npub actor Vault {\n  private var bal: u64\n  invariant { self.bal <= 1000 }\n  pub mutating fun zero() { self.bal = 0 }\n}\n",
         inout rep
     )
     okStruct == 0 && okActor == 0 && rep[3] >= 2
@@ -60,23 +60,23 @@ test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
     e1 > 0 && e2 > 0
 }
 
-test "AX-2 self-host R4: mut self method violating or unprovably mutating invariant fails closed" {
+test "AX-2 self-host R4: mutating method violating or unprovably mutating invariant fails closed" {
     var rep: Span<u32> = Span<u32>(stack: 8)
     for i in 0..8 { rep[i] = 0 }
     let eViol: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun smash(mut self) { self.head = 99 }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub mutating fun smash() { self.head = 99 }\n}\n",
         inout rep
     )
     let eBranch: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun sneaky(mut self, flag: bool) {\n    if flag { self.head = 99 }\n  }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub mutating fun sneaky(flag: bool) {\n    if flag { self.head = 99 }\n  }\n}\n",
         inout rep
     )
     let eUnk: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun setAny(mut self, v: u64) { self.head = v }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub mutating fun setAny(v: u64) { self.head = v }\n}\n",
         inout rep
     )
     let eEarlyRet: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub fun sneakyRet(mut self, f: bool) {\n    self.head = 99\n    if f { return }\n    self.head = 0\n  }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub mutating fun sneakyRet(f: bool) {\n    self.head = 99\n    if f { return }\n    self.head = 0\n  }\n}\n",
         inout rep
     )
     let eBadInit: u32 = InvariantTestHarness.run(
@@ -90,35 +90,35 @@ test "AX-2 self-host R4: mut self method violating or unprovably mutating invari
     eViol > 0 && eBranch > 0 && eUnk > 0 && eEarlyRet > 0 && eBadInit > 0 && okInit == 0
 }
 
-test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, mut arg, self=, i64.max, false, ctor)" {
+test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, inout arg, self=, i64.max, false, ctor)" {
     var rep: Span<u32> = Span<u32>(stack: 8)
     for i in 0..8 { rep[i] = 0 }
     // 1. defer ordering bypass: defer { self.x = 999 } runs AFTER self.x = 0!
     let eDefer: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x >= 0 && self.x < 10 }\n  pub fun breakViaDefer(mut self) {\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x >= 0 && self.x < 10 }\n  pub mutating fun breakViaDefer() {\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
         inout rep
     )
     // 2. field-vs-field relational invariant: bad fails, valid passes!
     let eRelBad: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub fun breakRing(mut self) {\n    self.head = 999\n    self.cap = 1\n  }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub mutating fun breakRing() {\n    self.head = 999\n    self.cap = 1\n  }\n}\n",
         inout rep
     )
     let okRel: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub fun reset(mut self) {\n    self.head = 0\n    self.cap = 64\n  }\n}\n",
+        b"mod t\npub struct Ring {\n  private var head: i64\n  private var cap: i64\n  invariant { self.head < self.cap }\n  pub mutating fun reset() {\n    self.head = 0\n    self.cap = 64\n  }\n}\n",
         inout rep
     )
     // 3. extend S method bypass
     let eExt: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\nextend S {\n  pub fun breakExt(mut self) { self.x = 999 }\n}\n",
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\nextend S {\n  pub mutating fun breakExt() { self.x = 999 }\n}\n",
         inout rep
     )
-    // 4. mut self.x call arg & whole self = S(x: 999) bypass
+    // 4. inout self.x call arg & whole self = S(x: 999) bypass
     let eMutArg: u32 = InvariantTestHarness.run(
-        b"mod t\nfun bump(mut v: i64) { v = 999 }\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub fun breakArg(mut self) { bump(mut self.x) }\n}\n",
+        b"mod t\nfun bump(v: inout i64) { v = 999 }\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub mutating fun breakArg() { bump(inout self.x) }\n}\n",
         inout rep
     )
     let eSelfAssign: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub fun breakSelf(mut self) { self = S(x: 999) }\n}\n",
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub mutating fun breakSelf() { self = S(x: 999) }\n}\n",
         inout rep
     )
     // 5. R1 i64.max overflow & invariant { false }
@@ -158,7 +158,7 @@ test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow
     )
     // M-1: 17th defer fails closed!
     let eDef17: u32 = InvariantTestHarness.run(
-        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub fun f(mut self) {\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
+        b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n  pub mutating fun f() {\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { let _a: i32 = 1 }\n    defer { self.x = 999 }\n    self.x = 0\n  }\n}\n",
         inout rep
     )
     // M-2: 2-field relational cycle `self.a < self.b && self.b < self.a`
