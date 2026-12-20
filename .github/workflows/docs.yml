@@ -44,6 +44,9 @@ jobs:
       - name: Generate api-index.json & enforce doc comments + runnable examples
         run: .build/release/al doc std -o docs-site/api-index.json --check
 
+      - name: Verify live journal & evidence registry
+        run: python3 scripts/verify_journal.py
+
       - name: Build & audit static site via Esperluette (docs-site)
         working-directory: docs-site
         run: |

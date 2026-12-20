@@ -1,0 +1,412 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-20",
+  "studies": [
+    {
+      "id": "S-01",
+      "title": "Parsing Gigabytes of JSON per Second (simdjson)",
+      "authors": "Geoff Langdale, Daniel Lemire",
+      "year": 2019,
+      "venue": "The VLDB Journal",
+      "doi": "10.1007/s00778-019-00578-5",
+      "domain": "simd",
+      "status": "shipped",
+      "reason": "Two-stage branchless SIMD structural scanning (LUT shuffle + bitmask) eliminates per-byte branching in al's lexer, UTF-8, Base64, and HTTP/1 header scanners.",
+      "evidence": [
+        { "path": "Sources/AlLex/Lexer.swift", "commit": "4a8d369", "note": "Zero-copy SIMD/SWAR lexer decode" },
+        { "path": "std/text/utf8.al", "commit": "66b5805", "note": "3-LUT Simd16<u8>.tbl RFC 3629 UTF-8 validator" },
+        { "path": "std/text/encoding/base64.al", "commit": "66b5805", "note": "Muła-Lemire Simd16<u8>.tbl NEON Base64 codec" }
+      ]
+    },
+    {
+      "id": "S-02",
+      "title": "Verus: Verifying Rust Programs using Linear Ghost Types / Practical Foundation for Systems Verification",
+      "authors": "Andrea Lattuada, Travis Hance, Jay Bosamiya, Chris Hawblitzel, Bryan Parno et al.",
+      "year": 2024,
+      "venue": "OOPSLA 2023 / ACM SOSP 2024",
+      "doi": "10.1145/3694715.3695952",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Unified single-language exec/spec/proof syntax and zero-byte linear ghost tokens eliminate external string-macro verification and verify ownership directly in the compiler.",
+      "evidence": [
+        { "path": "Sources/AlVerify/Verifier.swift", "commit": "9047f15", "note": "Built-in spec { requires/ensures/invariant } FormalSAT verifier" },
+        { "path": "Sources/AlCheck/Checker+Body.swift", "commit": "c034c84", "note": "Exact-once linear & ghost ownership enforcement" }
+      ]
+    },
+    {
+      "id": "S-03",
+      "title": "Implementation Strategies for Mutable Value Semantics (Hylo)",
+      "authors": "Dimitri Racordon, Denys Shabalin, Daniel Zheng, Dave Abrahams, Brennan Saeta",
+      "year": 2022,
+      "venue": "Journal of Object Technology",
+      "doi": "10.5381/jot.2022.21.2.a2",
+      "domain": "memory",
+      "status": "shipped",
+      "reason": "Borrowing/inout/consuming value projections deliver LLVM noalias speed and zero ARC without Rust's viral <'a> stored-reference lifetime annotations.",
+      "evidence": [
+        { "path": "Sources/AlCheck/Checker+Assignments.swift", "commit": "9ae9dc1", "note": "Family 1 borrowing/inout/consuming parameter & receiver modes" },
+        { "path": "Sources/AlEmitLLVM/LLVMEmitter+ParamAnalysis.swift", "commit": "7cba4a6", "note": "Whole-corpus migration (485 files, 341/341 identical IR SHA-256)" }
+      ]
+    },
+    {
+      "id": "S-04",
+      "title": "Tree Borrows",
+      "authors": "Neven Villani, Johannes Hostert, Derek R. Dreyer, Ralf Jung",
+      "year": 2025,
+      "venue": "PLDI 2025 (PACMPL 9)",
+      "doi": "10.1145/3735592",
+      "domain": "memory",
+      "status": "shipped",
+      "reason": "Permissive tree-structured aliasing semantics validates LLVM noalias and read-only Span propagation without rejecting valid two-phase borrows.",
+      "evidence": [
+        { "path": "Sources/AlCheck/Checker+Concurrency.swift", "commit": "defbcfe", "note": "Read-only Span backing propagation & non-lvalue mut rejection" },
+        { "path": "Sources/AlEmitLLVM/LLVMEmitter.swift", "commit": "1239524", "note": "Sound nocapture/nonnull/noundef/align LLVM parameter attributes" }
+      ]
+    },
+    {
+      "id": "S-05",
+      "title": "What You Get is What You C & Preservation of Speculative Constant-Time by Compilation",
+      "authors": "Laurent Simon et al. (EuroS&P 2018); Santiago Arranz Olmos, Gilles Barthe, Benjamin Grégoire, Vincent Laporte (POPL/ASPLOS 2025)",
+      "year": 2025,
+      "venue": "IEEE EuroS&P 2018 / POPL 2025 / ASPLOS 2025",
+      "doi": "10.1145/3704880",
+      "domain": "security",
+      "status": "shipped",
+      "reason": "Mainstream LLVM passes break sequential and speculative constant-time code; al enforces secret tainting, speculative_load_hardening, DIT/CSDB/LFENCE, and VellSSLH index masking at IR audit time.",
+      "evidence": [
+        { "path": "Sources/AlEmitLLVM/ConstantTimeIRAuditor.swift", "commit": "6207b8c", "note": "Automated LLVM IR CT/SLH/DIT/CSDB/LFENCE/no-div auditor" },
+        { "path": "std/crypto/constant_time.al", "commit": "409da95", "note": "Hardware PSTATE.DIT, non-eliminable wipe, and CT crypto primitives" }
+      ]
+    },
+    {
+      "id": "S-06",
+      "title": "SplittingSecrets: A Compiler-Based Defense for Preventing Data Memory-Dependent Prefetcher Side-Channels",
+      "authors": "R. K. Sharma, D. Grossman, D. Kohlbrenner",
+      "year": 2026,
+      "venue": "µASC 2026",
+      "doi": "10.46586/uasc.2026.005",
+      "domain": "security",
+      "status": "shipped",
+      "reason": "Apple Silicon M1–M4 DMP (GoFetch) dereferences pointer-like 64-bit secret words in memory; al automatically splits 64-bit secret stores/loads into volatile 32+32-bit halves on darwinArm64.",
+      "evidence": [
+        { "path": "Sources/AlEmitLLVM/LLVMEmitter+SplittingSecrets.swift", "commit": "9ff9b9d", "note": "32+32-bit DMP-safe split store/load lowering" },
+        { "path": "Tests/AlCompilerTests/SplittingSecretsDMPTests.swift", "commit": "9ff9b9d", "note": "IR & ConstantTimeIRAuditor DMP regression tests" }
+      ]
+    },
+    {
+      "id": "S-07",
+      "title": "Do Compilers Break Constant-Time Guarantees? & DALC-CT",
+      "authors": "Lukas Gerlach, Robert Pietsch, Michael H. Schwarz (LNCS 2026); Nges Brian Njungle et al. (arXiv 2026)",
+      "year": 2026,
+      "venue": "LNCS 2026 / arXiv 2026",
+      "doi": "10.1007/978-3-032-07035-7_20",
+      "domain": "security",
+      "status": "shipped",
+      "reason": "IR-level audits alone can miss late backend leaks; al-harness pairs static dual-arch CT auditing with an empirical compiled -O3 Welch's t-test timing probe.",
+      "evidence": [
+        { "path": "Sources/AlHarness/TimingLeakProbe.swift", "commit": "e7b3de0", "note": "Compiled -O3 fixed-vs-diff Welch t-test probe (|t| = 0.70 on CT vs >4.5 on leaky)" },
+        { "path": "Tests/AlCompilerTests/AlHarnessSotaTests.swift", "commit": "e7b3de0", "note": "Planted early-exit timing-leak regression test" }
+      ]
+    },
+    {
+      "id": "S-08",
+      "title": "Lean4Lean: Verifying a Typechecker for Lean, in Lean & Carcara Alethe Proof Checker",
+      "authors": "Mario Carneiro (TYPES 2025); Bruno Andreotti, Hanna Lachnitt, Haniel Barbosa (TACAS 2023)",
+      "year": 2025,
+      "venue": "TYPES 2025 / TACAS 2023",
+      "doi": "10.4230/lipics.types.2025.2",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Auditing Rattle's 17.2k-LOC JIT kernel (4 closed ⊥ bugs in Dec 2026) corroborated keeping al's trusted checker minimal, stateless, and free of elaborator/cache code.",
+      "evidence": [
+        { "path": "Sources/AlAuditKernel/KernelAuditor.swift", "commit": "eb0517a", "note": "Elaborator-free RUP kernel auditor linking ONLY FormalSAT/AemiDigest/AemiJSON" },
+        { "path": "Sources/al-audit/Main.swift", "commit": "eb0517a", "note": "Standalone `al-audit` executable with baseline spec-hash diffing" },
+        { "path": "Tests/AlCompilerTests/AlAuditKernelTests.swift", "commit": "eb0517a", "note": "Enforces zero AlParse/AlCheck/AlEmitLLVM/ProofCache linkage in Package.swift" }
+      ]
+    },
+    {
+      "id": "S-09",
+      "title": "Build Systems à la Carte: Theory and Practice",
+      "authors": "Andrey Mokhov, Neil Mitchell, Simon Peyton Jones",
+      "year": 2020,
+      "venue": "Journal of Functional Programming",
+      "doi": "10.1017/s0956796820000088",
+      "domain": "tooling",
+      "status": "shipped",
+      "reason": "21/31 of AnTT's accepted false statements came from cache mixing; al adopted verifying traces (build-stamp + canonical dependency hashes), POSIX O_EXCL+fsync+rename writes, and --no-proof-cache gates.",
+      "evidence": [
+        { "path": "Sources/AlVerify/ProofCache+AtomicIO.swift", "commit": "baf3dcc", "note": "SHA-256 executable build stamp + POSIX 0600 O_EXCL+fsync+rename" },
+        { "path": "Tests/AlCompilerTests/ProofCacheHardeningTests.swift", "commit": "baf3dcc", "note": "Cross-build invalidation & 0600 symlink refusal tests" },
+        { "path": "Sources/AlPackage/IncrementalQueryEngine.swift", "commit": "dbd88ac", "note": "Verifying-trace memoized incremental compiler QueryEngine" }
+      ]
+    },
+    {
+      "id": "S-10",
+      "title": "MutDafny: A Mutation-Based Approach to Assess Dafny Specifications & VerusEval",
+      "authors": "Inês Amaral, Alexandra Mendes, João Campos (ICSE 2026); Dong Wang et al. (arXiv 2026)",
+      "year": 2026,
+      "venue": "ACM/IEEE ICSE 2026 / arXiv 2026",
+      "doi": "10.1145/3744916.3787816",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Verifier acceptance alone misses weak/vacuous AI- or human-authored specs; al mutates both bodies AND requires/ensures clauses (drop-requires, negate-ensures, tighten-ensures).",
+      "evidence": [
+        { "path": "Sources/AlVerify/MutationAuditor+Specs.swift", "commit": "fa26706", "note": "MutDafny spec-clause mutation operators" },
+        { "path": "Tests/AlCompilerTests/SpecMutationAuditorTests.swift", "commit": "fa26706", "note": "Spec-mutation kill tests for weak/redundant contracts" },
+        { "path": "Sources/AlHarness/ProofQualityProvider.swift", "commit": "e7b3de0", "note": "Gated by min_spec_mutation_kill_percent in al-harness" }
+      ]
+    },
+    {
+      "id": "S-11",
+      "title": "ExVerus: Verus Proof Repair via Counterexample Reasoning & Automatic Proof Localization",
+      "authors": "J. Yang et al. (ICML 2026); K. Gopinathan et al. (CAV 2025)",
+      "year": 2026,
+      "venue": "ICML 2026 / CAV 2025",
+      "doi": "10.48550/arxiv.2603.25810",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Deterministic solver-step budgets, cone-of-influence proof slicing, and minimal concrete counterexample models eliminate wall-clock timeouts and accelerate human/agent proof repair.",
+      "evidence": [
+        { "path": "Sources/AlVerify/VerificationProfile.swift", "commit": "a9ea7fa", "note": "Deterministic solver step budgets, slice metrics & JSON --report" },
+        { "path": "Sources/AlVerify/Verifier+SolverRun.swift", "commit": "a9ea7fa", "note": "Concrete FormalSAT counterexample variable extraction" },
+        { "path": "Tests/AlCompilerTests/VerificationProfileTests.swift", "commit": "a9ea7fa", "note": "Budget, profile JSON, and counterexample model tests" }
+      ]
+    },
+    {
+      "id": "S-12",
+      "title": "anthropics/rattle 3-Pass Technical Audit (passes/atomics, opt-notes, threat model & twin oracle)",
+      "authors": "Aemi Research (3-pass audit of anthropics/rattle)",
+      "year": 2026,
+      "venue": "Internal 3-Pass Audit (docs/research/02-rattle-3-pass-audit.md)",
+      "doi": "",
+      "repoPath": "docs/research/02-rattle-3-pass-audit.md",
+      "domain": "backend",
+      "status": "shipped",
+      "reason": "Adopted single-thread atomic demotion, structured optimization-decline notes, living threat-model/soundness records, and twin/dual-body SIMD specs while rejecting Rattle's two-language contracts, JIT-in-kernel, and unsafe --unproved builds.",
+      "evidence": [
+        { "path": "docs/THREAT_MODEL.md", "commit": "65b6850", "note": "Living TCB, policy guarantees & explicit non-claims" },
+        { "path": "docs/SOUNDNESS_RECORD.md", "commit": "65b6850", "note": "Permanent ledger of SR-01..SR-16 closed & OPEN soundness items" },
+        { "path": "Sources/AlEmitLLVM/LLVMEmitter+AtomicDemotion.swift", "commit": "067360d", "note": "Whole-program single-thread atomic demotion pass" },
+        { "path": "Sources/AlEmitLLVM/LLVMEmitter+OptNotes.swift", "commit": "fb26608", "note": "Structured --opt-notes / --opt-notes-json decline diagnostics" }
+      ]
+    },
+    {
+      "id": "S-13",
+      "title": "Minotaur: A SIMD-Oriented Synthesizing Superoptimizer & Lean Certified Bitvector Solving",
+      "authors": "Zhengyang Liu, Stefan Mada, John Regehr (OOPSLA 2024); Jan Onderka, Armin Biere, Mathias Fleury (2026)",
+      "year": 2026,
+      "venue": "OOPSLA 2024 / TU Wien 2026",
+      "doi": "10.1145/3689766",
+      "domain": "simd",
+      "status": "shipped",
+      "reason": "QF_BV bitvector SMT proves exact bit-equivalence between target(neon)/target(avx2) kernels and their target(scalar) reference body while generating runtime CPUID dispatch.",
+      "evidence": [
+        { "path": "Sources/AlVerify/Verifier+TargetEquiv.swift", "commit": "13d9293", "note": "Automatic QF_BV equivalence proof between SIMD and scalar bodies" },
+        { "path": "Sources/AlEmitLLVM/LLVMEmitter+TargetDispatch.swift", "commit": "13d9293", "note": "Runtime CPUID/feature dispatch for multiversioned targets" },
+        { "path": "Tests/AlCompilerTests/TargetMultiversionTests.swift", "commit": "13d9293", "note": "Positive & planted-bug SIMD/scalar equivalence + CPUID dispatch tests" }
+      ]
+    },
+    {
+      "id": "S-14",
+      "title": "StarMalloc: Verifying a Modern, Hardened Memory Allocator & DisLog Disentanglement",
+      "authors": "A. Reitz, A. Fromherz, J. Protzenko (OOPSLA 2024); A. Moine, S. Westrick, S. Balzer (POPL 2024); F. P. Stoldt et al. (PLDI 2025)",
+      "year": 2025,
+      "venue": "OOPSLA 2024 / POPL 2024 / PLDI 2025",
+      "doi": "10.1145/3689773",
+      "domain": "memory",
+      "status": "shipped",
+      "reason": "Combines thread-local Mimalloc-grade slab speed with StarMalloc security hardening (out-of-band metadata, zero-on-free secret slabs) and linear SlabToken ownership for O(1) Region reclamation.",
+      "evidence": [
+        { "path": "std/mem/region_slab.al", "commit": "9a95f75", "note": "Verified StarMalloc+DisLog RegionSlab allocator with linear SlabToken" }
+      ]
+    },
+    {
+      "id": "S-15",
+      "title": "GenMC: A Model Checker for Weak Memory Models (ARMv8 / RC11)",
+      "authors": "Michalis Kokologiannakis, Viktor Vafeiadis",
+      "year": 2021,
+      "venue": "CAV 2021 / PLDI 2019",
+      "doi": "10.1007/978-3-030-81685-8_20",
+      "domain": "concurrency",
+      "status": "shipped",
+      "reason": "Apple Silicon (ARMv8) permits relaxed memory reorderings invisible under x86-TSO; al includes a stateless ARMv8/RC11 weak-memory checker for lock-free atomics.",
+      "evidence": [
+        { "path": "Sources/AlVerify/ARMv8WeakMemoryChecker.swift", "commit": "9d5132d", "note": "GenMC-style stateless ARMv8/RC11 execution-graph model checker" },
+        { "path": "Sources/AlVerify/WeakMemoryModel.swift", "commit": "9d5132d", "note": "ARMv8/RC11 ordering axioms & consistency predicates" },
+        { "path": "Tests/AlCompilerTests/ARMv8WeakMemoryTests.swift", "commit": "9d5132d", "note": "Message-passing, store-buffering, and acquire/release litmus tests" }
+      ]
+    },
+    {
+      "id": "S-16",
+      "title": "RichWasm: Safe, Fine-Grained, Shared-Memory Interoperability Down to WebAssembly",
+      "authors": "M. Fitzgibbons, Z. Paraskevopoulou et al. (PLDI 2024); X. Rao et al. (POPL 2025)",
+      "year": 2024,
+      "venue": "PLDI 2024 / POPL 2025",
+      "doi": "10.1145/3656444",
+      "domain": "backend",
+      "status": "shipped",
+      "reason": "Preserves capability & linear guarantees across WebAssembly Component Model (WIT) boundaries with zero ambient host imports and call_indirect seam hot reload.",
+      "evidence": [
+        { "path": "Sources/AlEmitWasm/WasmEmitter.swift", "commit": "0c8699a", "note": "Direct Foundation-free wasm32 binary + RichWasm WIT + seam funcref emitter" },
+        { "path": "Tests/AlCompilerTests/AlEmitWasmTests.swift", "commit": "0c8699a", "note": "WASM binary, WIT capability manifest & funcref table tests" }
+      ]
+    },
+    {
+      "id": "S-17",
+      "title": "Faial: Checking Data-Race Freedom of GPU Kernels, Compositionally & FloatLib / VCFloat2",
+      "authors": "T. Cogumbreiro et al. (CAV 2021); A. Appel & A. Kellison (CPP 2024); R. J. George et al. (arXiv 2026)",
+      "year": 2026,
+      "venue": "CAV 2021 / CPP 2024 / arXiv 2026",
+      "doi": "10.48550/arxiv.2609.19352",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Statically verifies threadgroup/device data-race and barrier-divergence freedom on Metal GPU kernels and checks Near(real, eps) floating-point error intervals.",
+      "evidence": [
+        { "path": "Sources/AlEmitMetal/FaialGPURaceChecker.swift", "commit": "f305f35", "note": "Faial-style compositional GPU data-race & barrier-divergence checker" },
+        { "path": "Sources/AlVerify/FloatErrorBounds.swift", "commit": "f305f35", "note": "FloatLib/VCFloat2 affine/interval error bound verification" },
+        { "path": "Tests/AlCompilerTests/GPURaceAndFloatBoundsTests.swift", "commit": "f305f35", "note": "GPU race/barrier & float error interval test suite" }
+      ]
+    },
+    {
+      "id": "S-18",
+      "title": "TPDE: A Fast Adaptable Compiler Back-End Framework & Copy-and-Patch Compilation",
+      "authors": "T. Schwarz, T. Kamm, A. Engelke (CGO 2026); H. Xu & F. Kjølstad (OOPSLA 2021); M. Lutze et al. (OOPSLA 2025)",
+      "year": 2026,
+      "venue": "IEEE/ACM CGO 2026 / OOPSLA 2021 / OOPSLA 2025",
+      "doi": "10.1109/cgo68049.2026.11395208",
+      "domain": "backend",
+      "status": "shipped",
+      "reason": "Single-pass adaptable ARM64 lowering with W^X MAP_JIT execution + hybrid witness-table/monomorphic specialization + verifying-trace QueryEngine enables <100ms dev builds and <15ms live seam hot reload.",
+      "evidence": [
+        { "path": "Sources/AlLink/TPDEArm64Backend.swift", "commit": "dbd88ac", "note": "TPDE single-pass ARM64 machine-code & W^X MAP_JIT backend" },
+        { "path": "Sources/AlPackage/IncrementalQueryEngine.swift", "commit": "dbd88ac", "note": "Hybrid specialization & verifying-trace incremental query engine" },
+        { "path": "Tests/AlCompilerTests/TPDEAndQueryEngineTests.swift", "commit": "dbd88ac", "note": "TPDE MAP_JIT & verifying-trace QueryEngine tests" }
+      ]
+    },
+    {
+      "id": "S-19",
+      "title": "Trojan Source: Invisible Vulnerabilities & Reproducible Builds",
+      "authors": "N. Boucher & R. Anderson (USENIX Security 2023); C. Lamb & S. Zacchiroli (IEEE Software 2021)",
+      "year": 2023,
+      "venue": "USENIX Security 2023 / IEEE Software 2021",
+      "doi": "10.1109/ms.2021.3073045",
+      "domain": "security",
+      "status": "shipped",
+      "reason": "Rejects hidden Unicode BiDi directional overrides in source files and enforces byte-identical SHA-256 LLVM IR & -O3 object file reproducibility.",
+      "evidence": [
+        { "path": "Sources/AlHarness/LanguageIntegrityProvider.swift", "commit": "e7b3de0", "note": "Trojan Source BiDi scanner + dual-arch IR SHA-256 determinism gate" },
+        { "path": "Sources/AlHarness/EfficiencyProvider.swift", "commit": "e7b3de0", "note": "Byte-identical -O3 native .o reproducibility verification" }
+      ]
+    },
+    {
+      "id": "S-20",
+      "title": "Rigorous Benchmarking in Reasonable Time, Hunter & Stop When It Matters",
+      "authors": "T. Kalibera & R. Jones (ISMM 2013); M. Fleming et al. (ICPE 2023); Z. Chen et al. (ASE 2026)",
+      "year": 2026,
+      "venue": "ISMM 2013 / ICPE 2023 / ASE 2026",
+      "doi": "10.1145/2464157.2464160",
+      "domain": "tooling",
+      "status": "shipped",
+      "reason": "Eliminates median-only benchmarking illusions via interleaved warm+cold+parser release trials, 95% bootstrap median CI, Welch's t-test, p99/p50 tail amplification, and vm.loadavg noise gating.",
+      "evidence": [
+        { "path": "Sources/AlHarness/PerformanceStats.swift", "commit": "e7b3de0", "note": "Bootstrap 95% CI, Welch t-stat, tail amplification & throughput MB/s" },
+        { "path": "Sources/AlHarness/PerformanceProvider.swift", "commit": "e7b3de0", "note": "Interleaved 256K warm + 4K cold + 16K parser kernels + real --opt-notes" }
+      ]
+    },
+    {
+      "id": "S-21",
+      "title": "Semantic Reification & Cross-Language Compiler Differential Testing",
+      "authors": "K. Chopra, C. Li, T. Sotiropoulos, Z. Su (PACMPL 2026); Q. Feng et al. (PACMPL 2025)",
+      "year": 2026,
+      "venue": "PACMPL 2025 / PACMPL 2026",
+      "doi": "10.1145/3808268",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Seeded deterministic UB-free random program generation catches backend miscompilations across LLVM-O0, LLVM-O3, C11, and bootstrap al_pure automatically.",
+      "evidence": [
+        { "path": "Sources/AlHarness/DifferentialOracleProvider.swift", "commit": "e7b3de0", "note": "Curated + splitmix64 seeded generator differential oracle" },
+        { "path": "Tests/AlCompilerTests/MultiBackendDifferentialTests.swift", "commit": "6c14cd8", "note": "4-way LLVM-O0/O3/C11/al_pure differential suite (caught AlEmitC shadowing bug)" }
+      ]
+    },
+    {
+      "id": "S-22",
+      "title": "Axiomatic Programming, invariant { ... } & Self-Hosted Proof-Carrying Verification (4-Pass Study)",
+      "authors": "Aemi Compiler Team",
+      "year": 2026,
+      "venue": "Internal 4-Pass Study (docs/architecture/axiomatic-programming-4-pass-research.md)",
+      "doi": "",
+      "repoPath": "docs/architecture/axiomatic-programming-4-pass-research.md",
+      "domain": "verification",
+      "status": "shipped",
+      "reason": "Established fail-closed type invariants, protocol algebraic laws (AX-1..AX-3), and LLVM-legal !range proof-driven optimization in both Stage-0 and pure-al bootstrap.",
+      "evidence": [
+        { "path": "bootstrap/verify/", "commit": "d37ae02", "note": "Self-hosted invariant { ... } RUP verifier & R1/R3/R4 enforcement" },
+        { "path": "Sources/AlVerify/Verifier+Axioms.swift", "commit": "cc55c3e", "note": "Stage-0 protocol axiom purity, enum domains & non-vacuity" }
+      ]
+    },
+    {
+      "id": "S-23",
+      "title": "Concurrency Checking & Safe Static State (4-Pass Study)",
+      "authors": "Aemi Compiler Team",
+      "year": 2026,
+      "venue": "Internal 4-Pass Study (docs/architecture/concurrency-checking-4-pass-research.md)",
+      "doi": "",
+      "repoPath": "docs/architecture/concurrency-checking-4-pass-research.md",
+      "domain": "concurrency",
+      "status": "shipped",
+      "reason": "Defined Sendable / unsafe Sendable isolation boundaries, immutable module constants, actor isolation inheritance, and structured async let join verification.",
+      "evidence": [
+        { "path": "Sources/AlCheck/Checker+Concurrency.swift", "commit": "02b91bb", "note": "Sendable, sendable closures, and T: Sendable generic bounds" },
+        { "path": "std/concurrency/thread.al", "commit": "4a8d369", "note": "Atomic CAS ChaseLevDeque & persistent TaskGroup worker pool (~200ns/task)" }
+      ]
+    },
+    {
+      "id": "S-24",
+      "title": "Reverse-Engineering UI Pipelines, Platform Kits & SF Symbols (4-Pass Studies)",
+      "authors": "Aemi UI & Compiler Teams",
+      "year": 2026,
+      "venue": "Internal 4-Pass Studies (docs/architecture/ui-pipeline-4-pass-research.md)",
+      "doi": "",
+      "repoPath": "docs/architecture/ui-pipeline-4-pass-research.md",
+      "domain": "ui",
+      "status": "shipped",
+      "reason": "Guided pure-al SwiftUI-like declarative DSL, reactive signals, ProMotion springs, OpenType/SF Symbol rendering, and native Metal NSWindow integration.",
+      "evidence": [
+        { "path": "std/ui/", "commit": "e300191", "note": "Pure-al declarative UI framework & live Metal window" },
+        { "path": "std/reactive/signal.al", "commit": "e300191", "note": "Proven fine-grained reactive signal graph" }
+      ]
+    },
+    {
+      "id": "S-25",
+      "title": "Static Properties, Target Conditions & Documentation from Source (4-Pass Study)",
+      "authors": "Aemi Compiler Team",
+      "year": 2026,
+      "venue": "Internal 4-Pass Study (docs/architecture/static-config-docs-4-pass-research.md)",
+      "doi": "",
+      "repoPath": "docs/architecture/static-config-docs-4-pass-research.md",
+      "domain": "language",
+      "status": "shipped",
+      "reason": "Delivered compile-time Target.* platform guards, single-source `al doc --check` runnable examples, and the Esperluette docs-site architecture.",
+      "evidence": [
+        { "path": "Sources/AlDoc/", "commit": "2d51cf6", "note": "Doc-comment extractor & runnable example verifier" },
+        { "path": "docs-site/Sources/Site/Site.swift", "commit": "bc67d86", "note": "Esperluette static documentation site with verified API & book" }
+      ]
+    },
+    {
+      "id": "S-26",
+      "title": "Efficient Extraction for Effectful E-Graphs (egglog) & AArch64 LLVM Translation Validation",
+      "authors": "O. Flatt, Z. Tatlock et al. (PACMPL 2026); Y. Zhang et al. (PLDI 2023); R. Berger et al. (OOPSLA 2025)",
+      "year": 2026,
+      "venue": "PLDI 2023 / OOPSLA 2025 / PACMPL 2026",
+      "doi": "10.1145/3839530",
+      "domain": "backend",
+      "status": "shipped",
+      "reason": "Unifies GVN, algebraic simplification, and SIMD rewrites inside an effect-aware e-graph middle-end (honoring constant_time/memory effects) and validates emitted AArch64 crypto/SIMD machine code against LLVM IR with RUP certificates.",
+      "evidence": [
+        { "path": "Sources/AlIR/EffectfulEGraph.swift", "commit": "f7b1fb2", "note": "Effect-aware e-graph saturation & cost-based extraction" },
+        { "path": "Sources/AlVerify/AArch64TranslationValidator.swift", "commit": "f7b1fb2", "note": "RUP-certified AArch64 translation validation against LLVM IR" },
+        { "path": "Tests/AlCompilerTests/EGraphAndAArch64ValidationTests.swift", "commit": "f7b1fb2", "note": "E-graph rewrite & AArch64 translation validation test suite" }
+      ]
+    }
+  ]
+}

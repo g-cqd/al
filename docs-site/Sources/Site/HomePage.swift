@@ -118,6 +118,15 @@ struct HomePage: Page {
                         )
                         span("CLI · Language · Style Guide", classes: .class(DocsTheme.docsCardMeta))
                     }
+                    SiteLink(to: JournalPage.self, classes: .class(DocsTheme.docsCard)) {
+                        span("05 · LIVE JOURNAL", classes: .class(DocsTheme.docsCardEyebrow))
+                        span("Roadmap, Decisions & Research", classes: .class(DocsTheme.docsCardTitle))
+                        span(
+                            "Interactive engineering timeline, precision roadmap, and evidence-linked SOTA research registry built directly from repo history.",
+                            classes: .class(DocsTheme.docsCardSummary)
+                        )
+                        span("Timeline · Roadmap · 26 Studies", classes: .class(DocsTheme.docsCardMeta))
+                    }
                 }
             }
 

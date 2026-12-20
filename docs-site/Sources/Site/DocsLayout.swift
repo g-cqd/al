@@ -4,12 +4,14 @@ enum DocsSection: Sendable, Hashable {
     case learn
     case std
     case reference
+    case journal
 
     var sidebarAriaLabel: String {
         switch self {
             case .learn: "The al Book chapters"
             case .std: "Standard Library domains"
             case .reference: "Reference pages"
+            case .journal: "Journal and research entries"
         }
     }
 
@@ -18,6 +20,7 @@ enum DocsSection: Sendable, Hashable {
             case .learn: "Browse Book Chapters"
             case .std: "Browse Standard Library"
             case .reference: "Browse Reference"
+            case .journal: "Browse Journal"
         }
     }
 }
@@ -36,6 +39,7 @@ struct DocsHeader: View {
                 SiteNavLink(to: BookIndexPage.self) { "Learn" }
                 SiteNavLink(to: ApiIndexPage.self) { "Standard Library" }
                 SiteNavLink(to: ReferenceIndexPage.self) { "Reference" }
+                SiteNavLink(to: JournalPage.self) { "Journal" }
                 a("GitHub", href: AlSiteURLs.repository)
             }
             .ariaLabel("Primary navigation")
@@ -48,6 +52,7 @@ struct DocsSidebar: View {
     @Store(ApiIndexStore.self) private var api
     @Store(BookStore.self) private var chapters
     @Store(ReferenceStore.self) private var refs
+    @Store(JournalEntryStore.self) private var journalEntries
 
     let section: DocsSection
     let activeAreaKey: String?
@@ -77,6 +82,7 @@ struct DocsSidebar: View {
             case .learn: learnSidebar
             case .std: stdSidebar
             case .reference: referenceSidebar
+            case .journal: journalSidebar
         }
     }
 
@@ -207,6 +213,56 @@ struct DocsSidebar: View {
             }
         }
     }
+
+    private var journalSidebar: HTMLFlow {
+        HTMLFlow {
+            div(classes: .class(DocsTheme.docsSideGroup)) {
+                p("Live Journal").class(DocsTheme.docsSideLabel)
+                ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
+                    li {
+                        SiteNavLink(
+                            to: JournalPage.self,
+                            matchSubtree: false,
+                            classes: .class(DocsTheme.docsSideLink)
+                        ) {
+                            "Overview & Roadmap"
+                        }
+                    }
+                    li {
+                        a(
+                            href: "\(AlSiteURLs.repository)/blob/main/docs/journal/GUIDELINES.md",
+                            classes: .class(DocsTheme.docsSideLink)
+                        ) {
+                            "Guidelines"
+                        }
+                    }
+                    li {
+                        a(
+                            href: "\(AlSiteURLs.repository)/blob/main/docs/research/EVIDENCE_MATRIX.md",
+                            classes: .class(DocsTheme.docsSideLink)
+                        ) {
+                            "Evidence Matrix"
+                        }
+                    }
+                }
+            }
+            div(classes: .class(DocsTheme.docsSideGroup)) {
+                p("Entries").class(DocsTheme.docsSideLabel)
+                ul(classes: [DocsTheme.docsSideList, ThemeClasses.plainList]) {
+                    for doc in journalEntries {
+                        let target = JournalEntryRoute(slug: doc.slug)
+                        let active = route.isActive(target)
+                        li {
+                            a(href: route.href(target), classes: .class(DocsTheme.docsSideLink)) {
+                                "\(doc.frontMatter.id) · \(doc.frontMatter.title)"
+                            }
+                            .ariaCurrent(active ? .page : nil)
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 struct DocsFooter: View {
@@ -217,6 +273,7 @@ struct DocsFooter: View {
                 SiteLink(to: BookIndexPage.self) { "Learn" }
                 SiteLink(to: ApiIndexPage.self) { "Standard Library" }
                 SiteLink(to: ReferenceIndexPage.self) { "Reference" }
+                SiteLink(to: JournalPage.self) { "Journal" }
                 SiteLink(to: StyleGuidePage.self) { "Style Guide" }
                 a("GitHub", href: AlSiteURLs.repository)
             }

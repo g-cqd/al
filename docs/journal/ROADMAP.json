@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "updated": "2026-12-20",
+  "phases": [
+    {
+      "id": "P0",
+      "name": "Phase 0 — Bootstrap & Direct Silicon",
+      "window": "2026-12-12",
+      "status": "shipped",
+      "objective": "Ship Stage-0 SWAR lexer, LL(1)+Pratt parser, FormalSAT verifier, direct ARM64/x86-64/LLVM/C11 backends, and 4-stage pure-al self-hosted bootstrap.",
+      "exit_criteria": "al_lex + al_parse + al_check + al_emit_arm64 self-hosted; FormalSAT proofs + al test runner green.",
+      "entries": ["J-001"],
+      "studies": ["S-01", "S-02", "S-03"]
+    },
+    {
+      "id": "P1",
+      "name": "Phase 1 — Verified SIMD Crypto, Protocols & Pure-al UI",
+      "window": "2026-12-13 — 2026-12-15",
+      "status": "shipped",
+      "objective": "Reach native C/Rust throughput on SIMD crypto (AES-GCM 824 MB/s, ChaCha20 1.04 GB/s, SHA-256 1.86 GB/s), pure-al HTTP/1–3/TLS 1.3/QUIC, SwiftUI-like Metal UI, Wheeler DDC fixed point, and official style guide.",
+      "exit_criteria": "100% Wheeler DDC Stage-1 == Stage-2 == C11 parity; ConstantTimeIRAuditor green; stdlib tests & lint passing.",
+      "entries": ["J-002", "J-003"],
+      "studies": ["S-01", "S-04", "S-05", "S-23", "S-24", "S-25"]
+    },
+    {
+      "id": "P2",
+      "name": "Phase 2 — Axiomatic Programming & Family 1 Cutover",
+      "window": "2026-12-16 — 2026-12-17",
+      "status": "shipped",
+      "objective": "Ship self-hosted invariant { ... } + protocol axioms (AX-1..AX-3), enforce unsafe { } raw-primitive gate across std/bootstrap, migrate all 485 files to Family 1 Swift-6-native syntax with byte-identical IR, and lock ABI snapshots.",
+      "exit_criteria": "341/341 byte-identical LLVM IR SHA-256 across Family 1 migration; 12/12 scripts/gate.sh green; Linux build green.",
+      "entries": ["J-004", "J-005"],
+      "studies": ["S-03", "S-22", "S-23", "S-25"]
+    },
+    {
+      "id": "W1",
+      "name": "Wave 1 — Trust Infrastructure, Kernel Auditor & MutDafny",
+      "window": "2026-12-20",
+      "status": "shipped",
+      "objective": "Reject semicolons globally, publish living THREAT_MODEL & SOUNDNESS_RECORD, ship elaborator-free al-audit, harden ProofCache with build-stamp + POSIX atomic IO, add deterministic verify --report + counterexamples, and add MutDafny spec-clause mutation.",
+      "exit_criteria": "al-audit links zero elaborator/cache targets; ProofCache rejects cross-build & symlink writes; MutDafny kills slack specs.",
+      "entries": ["J-006", "J-007"],
+      "studies": ["S-08", "S-09", "S-10", "S-11", "S-12"]
+    },
+    {
+      "id": "W2",
+      "name": "Wave 2 — Atomic Demotion, Apple Silicon DMP, --opt-notes & 6-Axis Harness",
+      "window": "2026-12-20",
+      "status": "shipped",
+      "objective": "Ship whole-program single-thread atomic demotion, Apple Silicon SplittingSecrets DMP-safe lowering, structured --opt-notes, dual-body QF_BV SIMD/scalar equivalence, and the generic 6-axis al-harness with Welch t-test & reproducible build gates.",
+      "exit_criteria": "16/16 fast harness checks green in <10s; 12/12 planted-fault tests fail closed; SplittingSecrets & dual-body SIMD tests green.",
+      "entries": ["J-007", "J-008"],
+      "studies": ["S-06", "S-07", "S-12", "S-13", "S-19", "S-20", "S-21"]
+    },
+    {
+      "id": "W3",
+      "name": "Wave 3 — StarMalloc RegionSlab, GenMC ARMv8, RichWasm & Faial GPU/Floats",
+      "window": "2026-12-20",
+      "status": "shipped",
+      "objective": "Ship verified StarMalloc+DisLog RegionSlab allocator, GenMC ARMv8/RC11 weak-memory checker, direct Foundation-free AlEmitWasm (wasm32 + RichWasm WIT + seam funcref), and Faial GPU race + FloatLib/VCFloat2 interval verification.",
+      "exit_criteria": "All 4 subsystems implemented and unit-tested cleanly on main.",
+      "entries": ["J-009"],
+      "studies": ["S-14", "S-15", "S-16", "S-17"]
+    },
+    {
+      "id": "W4",
+      "name": "Wave 4 — TPDE Fast Backend, Effectful E-Graphs & AArch64 Translation Validation",
+      "window": "2026-12-20",
+      "status": "shipped",
+      "objective": "Ship TPDE single-pass ARM64 MAP_JIT backend + hybrid specialization + verifying-trace QueryEngine (dbd88ac), effectful e-graph middle-end + RUP-certified AArch64 translation validation (f7b1fb2), and latest Aemi dependency pins (38658c7).",
+      "exit_criteria": "All 16 SOTA roadmap tasks (Waves 1–4) landed on main; EGraphAndAArch64ValidationTests + scripts/gate.sh green.",
+      "entries": ["J-009", "J-010"],
+      "studies": ["S-09", "S-18", "S-26"]
+    },
+    {
+      "id": "P3",
+      "name": "Phase 3 — First-Class Tuples & Full AemiFamily stdlib Ports",
+      "window": "Next",
+      "status": "planned",
+      "objective": "Land first-class tuple types/literals/indexing/destructuring (t244), scale proven stdlib ports of AemiJSON/AemiProtobuf/AemiSerialization/AemiHTTP, and expand al-harness CI coverage.",
+      "exit_criteria": "Tuples supported across AlParse/AlCheck/AlEmitLLVM/AlEmitC/AlVerify; stdlib ports verified under al-harness --profile=full.",
+      "entries": [],
+      "studies": ["S-01", "S-02", "S-10", "S-21"]
+    }
+  ]
+}
