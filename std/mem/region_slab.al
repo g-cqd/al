@@ -1,0 +1,204 @@
+/// Verified hardened slab allocator (`RegionSlab`) with out-of-band bitmap metadata, guard-page layout,
+/// quarantine/zero-on-free for secret regions (`StarMalloc`, OOPSLA 2024), and region-owner disentanglement
+/// checks (`DisLog`, POPL 2024) plus linear `SlabToken` ownership witnesses.
+proven mod al.std.mem.region_slab
+
+/// Linear ownership witness proving a live slab allocation must be explicitly freed or transferred.
+pub linear struct SlabToken {
+    pub let ownerRegionId: u32
+    pub let slotIndex: u32
+    pub let generation: u32
+
+    /// Discharges a slab witness after its slot has been verified and reclaimed.
+    pub consuming fun discharge()
+    spec { effects no_alloc, no_recursion } {
+        let _id: u32 = self.ownerRegionId
+        let _slot: u32 = self.slotIndex
+        let _gen: u32 = self.generation
+    }
+}
+
+/// Out-of-band hardened region slab metadata (up to 64 fixed-size slots per slab segment).
+///
+/// Security invariants:
+/// - **Out-of-band metadata (`allocBitmap` / `quarantineBitmap`):** stored outside the slot payload
+///   region so buffer overflows inside a slot cannot corrupt allocator freelists (`StarMalloc`).
+/// - **Disentanglement (`ownerRegionId`):** every allocation/free verifies the caller's region tag
+///   matches `ownerRegionId`, preventing cross-task heap tangling (`DisLog`).
+/// - **Guard-page layout (`segmentTotalBytes`):** reserves a leading and trailing guard page around
+///   the data payload (`guardPageBytes = 16384` on Apple Silicon).
+pub struct RegionSlab {
+    pub let ownerRegionId: u32
+    pub let slotBytes: u32
+    pub let slotCount: u32
+    pub let isSecretRegion: bool
+    pub var allocBitmap: u64
+    pub var quarantineBitmap: u64
+    pub var liveCount: u32
+    pub var generation: u32
+
+    /// Creates a hardened slab owned by `ownerRegionId` with `slotCount` slots of `slotBytes` bytes.
+    pub static fun create(
+        ownerRegionId: u32,
+        slotBytes: u32,
+        slotCount: u32,
+        isSecretRegion: bool
+    ) -> RegionSlab
+    spec {
+        effects  no_alloc, no_recursion
+        requires slotBytes >= 8 && slotBytes <= 65_536
+        requires (slotBytes & 7) == 0
+        requires slotCount >= 1 && slotCount <= 64
+        ensures  result.ownerRegionId == ownerRegionId
+        ensures  result.slotBytes == slotBytes
+        ensures  result.slotCount == slotCount
+        ensures  result.allocBitmap == 0
+        ensures  result.quarantineBitmap == 0
+        ensures  result.liveCount == 0
+        ensures  result.generation == 1
+    } {
+        RegionSlab(
+            ownerRegionId: ownerRegionId,
+            slotBytes: slotBytes,
+            slotCount: slotCount,
+            isSecretRegion: isSecretRegion,
+            allocBitmap: 0,
+            quarantineBitmap: 0,
+            liveCount: 0,
+            generation: 1
+        )
+    }
+
+    /// Computes total mapped segment size including leading + trailing guard pages (`guardPageBytes`).
+    pub static fun segmentTotalBytes(slotBytes: u32, slotCount: u32, guardPageBytes: u32) -> u64
+    spec {
+        effects  no_alloc, no_recursion
+        requires slotBytes >= 8 && slotBytes <= 65_536
+        requires slotCount >= 1 && slotCount <= 64
+        requires guardPageBytes >= 4_096 && guardPageBytes <= 65_536
+        ensures  result == (guardPageBytes as u64) * 2 + (slotBytes as u64) * (slotCount as u64)
+    } {
+        (guardPageBytes as u64) * 2 + (slotBytes as u64) * (slotCount as u64)
+    }
+
+    /// Byte offset of `slot` within the guarded segment (strictly past the leading guard page).
+    pub static fun slotByteOffset(slot: u32, slotBytes: u32, slotCount: u32, guardPageBytes: u32) -> u64
+    spec {
+        effects  no_alloc, no_recursion
+        requires slotBytes >= 8 && slotBytes <= 65_536
+        requires slotCount >= 1 && slotCount <= 64
+        requires slot < slotCount
+        requires guardPageBytes >= 4_096 && guardPageBytes <= 65_536
+        ensures  result >= (guardPageBytes as u64)
+    } {
+        (guardPageBytes as u64) + (slot as u64) * (slotBytes as u64)
+    }
+
+    /// Returns `true` iff `slot` is currently free and not quarantined.
+    pub fun isSlotAvailable(_ slot: u32) -> bool
+    spec {
+        effects  no_alloc, no_recursion
+        requires slot < 64
+        ensures  result == (((self.allocBitmap | self.quarantineBitmap) & (1 << (slot as u64))) == 0)
+    } {
+        let mask: u64 = 1 << (slot as u64)
+        ((self.allocBitmap | self.quarantineBitmap) & mask) == 0
+    }
+
+    /// Disentanglement guard (`DisLog`): verifies `callerRegionId` owns this slab.
+    pub fun isDisentangledFor(callerRegionId: u32) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        ensures result == (self.ownerRegionId == callerRegionId)
+    } {
+        self.ownerRegionId == callerRegionId
+    }
+
+    /// Reserves `slot` in the out-of-band allocation bitmap and increments `liveCount`.
+    /// Callers must pass `slot < self.slotCount` where `isSlotAvailable(slot)` holds.
+    pub mutating fun markAllocated(_ slot: u32, callerRegionId: u32) -> SlabToken
+    spec {
+        effects  no_alloc, no_recursion
+        requires callerRegionId == self.ownerRegionId
+        requires self.slotCount >= 1 && self.slotCount <= 64
+        requires slot < self.slotCount
+        requires self.liveCount < self.slotCount
+        requires ((self.allocBitmap | self.quarantineBitmap) & (1 << (slot as u64))) == 0
+        ensures  (self.allocBitmap & (1 << (slot as u64))) != 0
+        ensures  self.liveCount <= self.slotCount
+        ensures  result.ownerRegionId == self.ownerRegionId
+        ensures  result.slotIndex == slot
+        ensures  result.generation == self.generation
+    } {
+        let mask: u64 = 1 << (slot as u64)
+        self.allocBitmap = self.allocBitmap | mask
+        self.liveCount = self.liveCount + 1
+        SlabToken(
+            ownerRegionId: self.ownerRegionId,
+            slotIndex: slot,
+            generation: self.generation
+        )
+    }
+
+    /// Reclaims `token`'s slot, consuming the linear witness, zeroing/quarantining when `isSecretRegion`
+    /// is set (`StarMalloc` UAF + secret scrub hardening), and decrementing `liveCount`.
+    pub mutating fun reclaim(_ token: consuming SlabToken, payload: inout Span<u8>)
+    spec {
+        effects  no_alloc, no_recursion
+        requires token.ownerRegionId == self.ownerRegionId
+        requires token.generation == self.generation
+        requires self.slotCount >= 1 && self.slotCount <= 64
+        requires token.slotIndex < self.slotCount
+        requires self.liveCount >= 1 && self.liveCount <= self.slotCount
+        requires (self.allocBitmap & (1 << (token.slotIndex as u64))) != 0
+        requires payload.count <= 65_536
+        ensures  (self.allocBitmap & (1 << (token.slotIndex as u64))) == 0
+        ensures  self.liveCount < self.slotCount
+    } {
+        let mask: u64 = 1 << (token.slotIndex as u64)
+        self.allocBitmap = self.allocBitmap & (~mask)
+        if self.isSecretRegion {
+            self.quarantineBitmap = self.quarantineBitmap | mask
+            for i in 0..payload.count limit 65_536 {
+                payload[i] = 0
+            }
+        }
+        self.liveCount = self.liveCount - 1
+        consume token.discharge()
+    }
+
+    /// Releases quarantined slots after an epoch drain and advances `generation` to invalidate stale handles.
+    pub mutating fun flushQuarantine()
+    spec {
+        effects  no_alloc, no_recursion
+        requires self.generation < 0xFFFF_FFFF
+        ensures  self.quarantineBitmap == 0
+        ensures  self.generation > 0
+    } {
+        self.quarantineBitmap = 0
+        self.generation = self.generation + 1
+    }
+}
+
+suite "RegionSlab StarMalloc+DisLog Hardening" {
+    test "guard page layout, out-of-band alloc, secret zero-on-free & quarantine flush" {
+        var slab: RegionSlab = RegionSlab.create(
+            ownerRegionId: 7,
+            slotBytes: 64,
+            slotCount: 16,
+            isSecretRegion: true
+        )
+        let totalBytes: u64 = RegionSlab.segmentTotalBytes(slotBytes: 64, slotCount: 16, guardPageBytes: 16_384)
+        let off3: u64 = RegionSlab.slotByteOffset(slot: 3, slotBytes: 64, slotCount: 16, guardPageBytes: 16_384)
+        let tok: SlabToken = slab.markAllocated(3, callerRegionId: 7)
+        var slotBuf = Span<u8>(stack: 8)
+        slotBuf[0] = 0xAA
+        slotBuf[7] = 0x55
+        slab.reclaim(consume tok, payload: inout slotBuf)
+        let quarantinedAfterFree: bool = !slab.isSlotAvailable(3)
+        slab.flushQuarantine()
+        let availableAfterFlush: bool = slab.isSlotAvailable(3)
+        totalBytes == 33_792 && off3 == 16_576 && slotBuf[0] == 0 && slotBuf[7] == 0
+            && quarantinedAfterFree && availableAfterFlush && slab.liveCount == 0 && slab.generation == 2
+    }
+}
