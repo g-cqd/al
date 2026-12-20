@@ -2,7 +2,9 @@
 
 - **Documentation & Guides:** https://g-cqd.github.io/al/
 - **Standard Library API Reference (Esperluette + `al doc`):** https://g-cqd.github.io/al/api/
-- **Architecture & Roadmap:** https://g-cqd.github.io/al/architecture/
+- **Live Engineering Journal, Roadmap & Cited Research:** https://g-cqd.github.io/al/journal/ ([guidelines](docs/journal/GUIDELINES.md) · [evidence matrix](docs/research/EVIDENCE_MATRIX.md))
+- **Threat Model & Soundness Record:** [`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md) · [`docs/SOUNDNESS_RECORD.md`](docs/SOUNDNESS_RECORD.md)
+- **Project & Agent Rules:** [`AGENTS.md`](AGENTS.md)
 
 ## Compiler Architecture (`al-0`)
 

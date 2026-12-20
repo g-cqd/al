@@ -24,6 +24,7 @@ step_workflows() {
   done
   python3 -c 'import json; json.load(open(".ci/action.json"))' || { echo "gate: invalid .ci/action.json" >&2; return 1; }
 }
+step_journal() { python3 scripts/verify_journal.py; }
 step_build() { swift build --scratch-path "$SCRATCH" -c "$CONFIG" --product al; }
 step_format() { swift format lint --strict -r Sources Tests Package.swift; }
 step_swiftlint() { swiftlint lint --config .swiftlint.yml --strict --quiet; }
@@ -44,7 +45,7 @@ step_pkg() {
   "$AL" pkg check examples/log-indexer --no-proof-cache --format sarif > /dev/null
 }
 
-STEPS=(workflows build format swiftlint swift_test lint std doc coverage seed selfhost pkg)
+STEPS=(workflows journal build format swiftlint swift_test lint std doc coverage seed selfhost pkg)
 
 if [[ "${1:-}" == "--list" ]]; then
   printf '%s\n' "${STEPS[@]//_/-}"
