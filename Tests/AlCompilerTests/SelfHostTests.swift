@@ -33,6 +33,7 @@ struct SelfHostTests {
         "std/formal/smt_parser.al",
         "std/formal/smt_blast.al",
         "std/formal/smt_solver.al",
+        "std/formal/weak_memory_axioms.al",
         "std/formal/weak_memory.al"
     ]
 

@@ -1,5 +1,3 @@
-// style:disable:file lint file_length -- Proven O(|proof|) LRAT UNSAT verifier with clause deletion and CRIT-03/06 forgery hardening.
-
 /// Formally verified pure-`al` strictly linear `O(|proof|)` LRAT UNSAT proof verifier (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Unlike RUP checking (`O(|proof| * |clauses|)`), LRAT carries explicit clause-ID hint chains so every
@@ -7,14 +5,9 @@
 /// with support for clause deletion steps (`0xFFFF_FFFE`) and full `CRIT-03`/`CRIT-06` forgery hardening.
 proven mod al.std.formal.lrat
 
+use al.std.formal.lrat_ops
+
 /// Strictly linear-time `O(|proof|)` LRAT proof checker (`proven`, `no_alloc`, `no_recursion`).
-///
-/// Encoding conventions:
-/// - Literals: `lit = (var << 1) | neg` with `1 <= var <= numVars` (so `lit >= 2` and `(lit >> 1) <= numVars`).
-/// - Original clauses: stored 0-terminated in `cnf[0..origCnfLen)` with 1-based clause IDs `1..numOrigClauses`,
-///   and `clauseOffsets[cid]` storing the 1-based start index `pos + 1` in `cnf` (`0` = absent/deleted).
-/// - LRAT addition step: `[newCid, lit_1, ..., lit_k, 0, hint_1, ..., hint_m, 0]`.
-/// - LRAT deletion step: `[0xFFFF_FFFE, delCid_1, ..., delCid_d, 0]`.
 pub struct LratChecker: Sendable {
     /// Sentinel tag marking a clause-deletion step in the packed LRAT proof stream.
     pub static fun deleteTag() -> u32
@@ -25,138 +18,6 @@ pub struct LratChecker: Sendable {
         0xFFFF_FFFE
     }
 
-    private static fun isValidLit(_ lit: u32, numVars: usize) -> bool
-    spec { effects no_alloc, no_recursion } {
-        let v: usize = (lit >> 1) as usize
-        lit >= 2 && v >= 1 && v <= numVars
-    }
-
-    private static fun litValue(_ assign: Span<u8>, _ lit: u32) -> u8
-    spec { effects no_alloc, no_recursion } {
-        let v: usize = (lit >> 1) as usize
-        if v >= assign.count {
-            return 0
-        }
-        let val: u8 = assign[v]
-        if val == 0 {
-            return 0
-        }
-        let isNeg: bool = (lit & 1) != 0
-        let truth: bool = (val == 1 && !isNeg) || (val == 2 && isNeg)
-        truth ? 1 : 2
-    }
-
-    /// Assigns `lit` true. Returns `0` = already true, `1` = newly assigned, `2` = conflict, `3` = invalid.
-    private static fun assignLit(
-        _ lit: u32,
-        numVars: usize,
-        assign: inout Span<u8>,
-        trail: inout Span<u32>,
-        trailLen: inout Span<u32>
-    ) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        requires trailLen.count >= 1
-    } {
-        if !LratChecker.isValidLit(lit, numVars: numVars) {
-            return 3
-        }
-        let v: usize = (lit >> 1) as usize
-        if v >= assign.count {
-            return 3
-        }
-        let cur: u8 = LratChecker.litValue(assign, lit)
-        if cur == 1 {
-            return 0
-        }
-        if cur == 2 {
-            return 2
-        }
-        let tl: usize = trailLen[0] as usize
-        if tl >= trail.count {
-            return 3
-        }
-        assign[v] = (lit & 1) == 0 ? 1 : 2
-        trail[tl] = v as u32
-        trailLen[0] = (tl +% 1) as u32
-        1
-    }
-
-    private static fun unwind(
-        assign: inout Span<u8>,
-        _ trail: Span<u32>,
-        trailLen: inout Span<u32>,
-        to: u32
-    )
-    spec {
-        effects no_alloc, no_recursion
-        requires trailLen.count >= 1
-    } {
-        let cur: usize = trailLen[0] as usize
-        let target: usize = to as usize
-        if cur <= target {
-            return
-        }
-        let steps: usize = cur -% target
-        for k in 0..steps {
-            let idx: usize = cur -% 1 -% k
-            if idx < trail.count {
-                let v: usize = trail[idx] as usize
-                if v < assign.count {
-                    assign[v] = 0
-                }
-            }
-        }
-        trailLen[0] = to
-    }
-
-    /// Evaluates one hinted clause at `cnf[start..)` under `assign`.
-    /// Returns `0` = invalid/not-unit, `1` = propagated unit, `2` = conflict (derived empty!).
-    private static fun applyHintClause(
-        _ cnf: Span<u32>,
-        start: usize,
-        numVars: usize,
-        assign: inout Span<u8>,
-        trail: inout Span<u32>,
-        trailLen: inout Span<u32>
-    ) -> u32
-    spec {
-        effects no_alloc, no_recursion
-        requires trailLen.count >= 1
-    } {
-        var unassignedCnt: u32 = 0
-        var unitLit: u32 = 0
-        var pos: usize = start
-        for _l in 0..4096 {
-            if pos >= cnf.count {
-                return 0
-            }
-            let lit: u32 = cnf[pos]
-            pos = pos +% 1
-            if lit == 0 {
-                break
-            }
-            let lv: u8 = LratChecker.litValue(assign, lit)
-            if lv == 1 {
-                return 0
-            }
-            if lv == 0 {
-                unassignedCnt = unassignedCnt +% 1
-                unitLit = lit
-                if unassignedCnt > 1 {
-                    return 0
-                }
-            }
-        }
-        if unassignedCnt == 0 {
-            return 2
-        }
-        let ar: u32 = LratChecker.assignLit(unitLit, numVars: numVars, &assign, &trail, &trailLen)
-        ar == 1 ? 1 : (ar == 2 ? 2 : 0)
-    }
-
-    /// Assumes the negation of the derived clause's literals `proof[from..end)` (0-terminated).
-    /// Sets `info = [litCount, isTautology, isInvalid]` and returns the index of the terminating `0`.
     private static fun assumeNegatedClause(
         _ proof: Span<u32>,
         proofLen: usize,
@@ -185,7 +46,7 @@ pub struct LratChecker: Sendable {
             if lit == 0 {
                 return p
             }
-            let ar: u32 = LratChecker.assignLit(lit ^ 1, numVars: numVars, &assign, &trail, &trailLen)
+            let ar: u32 = LratOps.assignLit(lit ^ 1, numVars: numVars, &assign, &trail, &trailLen)
             if ar == 3 {
                 info[2] = 1
                 return p
@@ -200,8 +61,6 @@ pub struct LratChecker: Sendable {
         p <= proofLen ? p : proofLen
     }
 
-    /// Replays hint clause IDs `proof[from..)` (0-terminated).
-    /// Sets `outStatus[0] = 1` iff conflict reached; `outStatus[1] = 1` iff invalid hint encountered.
     private static fun replayHints(
         _ cnf: Span<u32>,
         _ offsets: Span<u32>,
@@ -236,7 +95,7 @@ pub struct LratChecker: Sendable {
                 return p
             }
             let start: usize = (offsets[cid] -% 1) as usize
-            let r: u32 = LratChecker.applyHintClause(cnf, start: start, numVars: numVars, &assign, &trail, &trailLen)
+            let r: u32 = LratOps.applyHintClause(cnf, start: start, numVars: numVars, &assign, &trail, &trailLen)
             if r == 0 {
                 outStatus[1] = 1
                 return p
@@ -304,51 +163,6 @@ pub struct LratChecker: Sendable {
         cnfCursor +% len +% 1
     }
 
-    /// Indexes 0-terminated original clauses `cnf[0..origCnfLen)` into `offsets[1..numOrigClauses]`.
-    /// Returns the number of indexed original clauses, or `0xFFFF_FFFF` on malformed input.
-    pub static fun indexOriginalCnf(
-        _ cnf: Span<u32>,
-        origCnfLen: usize,
-        numVars: usize,
-        offsets: inout Span<u32>
-    ) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires origCnfLen <= 1_000_000 && origCnfLen <= cnf.count
-    } {
-        var cid: usize = 0
-        var pos: usize = 0
-        for _cl in 0..origCnfLen {
-            if pos >= origCnfLen {
-                return cid
-            }
-            cid = cid +% 1
-            if cid >= offsets.count {
-                return 0xFFFF_FFFF
-            }
-            offsets[cid] = (pos +% 1) as u32
-            var foundEnd: bool = false
-            for _l in 0..4096 {
-                if pos >= origCnfLen {
-                    return 0xFFFF_FFFF
-                }
-                let lit: u32 = cnf[pos]
-                pos = pos +% 1
-                if lit == 0 {
-                    foundEnd = true
-                    break
-                }
-                if !LratChecker.isValidLit(lit, numVars: numVars) {
-                    return 0xFFFF_FFFF
-                }
-            }
-            if !foundEnd {
-                return 0xFFFF_FFFF
-            }
-        }
-        pos >= origCnfLen ? cid : 0xFFFF_FFFF
-    }
-
     private static fun commitDerivedClause(
         cnf: inout Span<u32>,
         offsets: inout Span<u32>,
@@ -413,7 +227,7 @@ pub struct LratChecker: Sendable {
             proof, proofLen: proofLen, from: litStart, numVars: numVars, &assign, &trail, &trailLen, &info
         )
         if info[2] != 0 {
-            LratChecker.unwind(&assign, trail, &trailLen, to: mark)
+            LratOps.unwind(&assign, trail, &trailLen, to: mark)
             return 0
         }
         let hStart: usize = litEnd < proofLen ? (litEnd +% 1) : proofLen
@@ -421,7 +235,7 @@ pub struct LratChecker: Sendable {
             cnf, offsets, proof, proofLen: proofLen, from: hStart, numVars: numVars,
             &assign, &trail, &trailLen, &hStatus
         )
-        LratChecker.unwind(&assign, trail, &trailLen, to: mark)
+        LratOps.unwind(&assign, trail, &trailLen, to: mark)
         if hStatus[1] != 0 || (info[1] == 0 && hStatus[0] == 0) {
             return 0
         }
@@ -442,8 +256,6 @@ pub struct LratChecker: Sendable {
     /// Independently verifies an LRAT UNSAT proof in strictly linear `O(|proof|)` time.
     ///
     /// Returns `true` iff every step's explicit hint chain is valid and derives the empty clause `⊥`.
-    /// Fail-closed: rejects invalid literals (`< 2` or `> numVars`), deleted/missing hint IDs,
-    /// non-unit hint clauses, tautology truncation, and capacity overflows.
     pub static fun verifyUnsat(
         cnf: inout Span<u32>,
         origCnfLen: usize,
@@ -459,7 +271,7 @@ pub struct LratChecker: Sendable {
         if numVars == 0 || numVars >= 1024 {
             return false
         }
-        if LratChecker.indexOriginalCnf(cnf, origCnfLen: origCnfLen, numVars: numVars, &offsets) == 0xFFFF_FFFF {
+        if LratOps.indexOriginalCnf(cnf, origCnfLen: origCnfLen, numVars: numVars, &offsets) == 0xFFFF_FFFF {
             return false
         }
         var assign: Span<u8> = Span<u8>(stack: 1024)
@@ -487,20 +299,14 @@ pub struct LratChecker: Sendable {
 
 suite "std.formal.lrat — Verified Linear-Time O(|proof|) LRAT UNSAT Checker" {
     test "accepts valid LRAT proof with clause deletion and rejects forged/deleted hints" {
-        // Original CNF: (x1|x2), (!x1|x2), (x1|!x2), (!x1|!x2)  [x1=2/3, x2=4/5]
         var cnf: Span<u32> = [2, 4, 0, 3, 4, 0, 2, 5, 0, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var offsets: Span<u32> = [0, 0, 0, 0, 0, 0, 0, 0]
-        // Proof:
-        //   cid 5: [4, 0] via hints [1, 2, 0]  (assuming !x2 makes c1->x1, c2->conflict)
-        //   delete cid 1, 2: [0xFFFF_FFFE, 1, 2, 0]
-        //   cid 6: [0] via hints [5, 3, 4, 0]  (c5->x2, c3->x1, c4->conflict!)
         let validProof: Span<u32> = [
             5, 4, 0, 1, 2, 0,
             0xFFFF_FFFE, 1, 2, 0,
             6, 0, 5, 3, 4, 0
         ]
         let ok: bool = LratChecker.verifyUnsat(&cnf, origCnfLen: 12, &offsets, validProof, proofLen: 16, numVars: 2)
-        // Forged proof tries to reuse deleted cid 1 in step 6 -> MUST BE REJECTED!
         var cnf2: Span<u32> = [2, 4, 0, 3, 4, 0, 2, 5, 0, 3, 5, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         var offsets2: Span<u32> = [0, 0, 0, 0, 0, 0, 0, 0]
         let useDeleted: Span<u32> = [
@@ -509,7 +315,6 @@ suite "std.formal.lrat — Verified Linear-Time O(|proof|) LRAT UNSAT Checker" {
             6, 0, 5, 1, 4, 0
         ]
         let rejDel: bool = !LratChecker.verifyUnsat(&cnf2, origCnfLen: 12, &offsets2, useDeleted, proofLen: 15, numVars: 2)
-        // Forged literal `1` on SAT formula -> MUST BE REJECTED!
         var satCnf: Span<u32> = [2, 0, 0, 0, 0, 0]
         var satOff: Span<u32> = [0, 0, 0, 0]
         let forgeLit1: Span<u32> = [2, 1, 0, 1, 0, 3, 0, 2, 0]
