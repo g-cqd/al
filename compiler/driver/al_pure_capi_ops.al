@@ -208,11 +208,12 @@ pub struct PureCapiOps {
         0
     }
 
-    private static fun lowerErrOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, lhs: u32, aux: u64) -> u64 {
+    private static fun lowerErrOp(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, _ vregs: Span<u64>, tyId: u32, lhs: u32, aux: u64) -> u64 {
         let b: u64 = ct[19]
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let ety: u32 = tyId == 13 ? 13 : 5
         if aux == 0 {
-            let _e0: u64 = PureCapiNames.c3(api[34], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 5), ct[15])
+            let _e0: u64 = PureCapiNames.c3(api[34], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, ety), ct[15])
             let _e1: u64 = PureCapiNames.c3(api[34], b, PureCapiNames.c3(api[24], ct[1], 1, 0), ct[14])
             return 0
         }
@@ -223,7 +224,7 @@ pub struct PureCapiOps {
             let _e2: u64 = PureCapiNames.c3(api[34], b, PureCapiNames.c3(api[24], ct[1], 0, 0), ct[14])
             return 0
         }
-        PureCapiNames.c4(api[33], b, ct[5], ct[15], em)
+        PureCapiNames.c4(api[33], b, PureCapiNames.tyOf(ct, ety), ct[15], em)
     }
 
     private static fun lowerErrOrCtrl(
@@ -256,7 +257,7 @@ pub struct PureCapiOps {
             return 0
         }
         if op == 44 {
-            return PureCapiOps.lowerErrOp(api, ct, fnVal, vregs, lhs: lhs, aux: aux)
+            return PureCapiOps.lowerErrOp(api, ct, fnVal, vregs, tyId: tyId, lhs: lhs, aux: aux)
         }
         0
     }

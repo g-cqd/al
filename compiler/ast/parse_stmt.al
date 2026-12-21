@@ -439,6 +439,9 @@ pub struct AstStmtParser {
                     if tokenKind(AstArena.cur(tokens, st)) == 36 {
                         let _rp: u32 = AstArena.bump(tokens, &st)
                     }
+                } else if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x726F7272655F6E6F, len: 8) {
+                    let _oe: u32 = AstArena.bump(tokens, &st)
+                    onErr = 1
                 }
                 let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
                 return AstArena.alloc(&ast, &st, kind: AstKind.deferStatement(), aux: onErr, tok: dt, a: body, b: 0)

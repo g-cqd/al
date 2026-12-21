@@ -48,19 +48,16 @@ pub struct LlvmObjOps {
         acc
     }
 
-    /// Resolves a parameter's exact `LlvmTy` (`self` -> `i32` for enum or `%al_obj` for struct, `mut self` / `mut UserStruct` / `mut scalar` -> `ptr`).
-    /// Resolves parameter LLVM type consulting `syms` so enum parameters & enum `self` lower to `i32`.
+    /// Resolves `self`'s LLVM type: primitive, `i32` for scalar enum, `%al_obj` for struct or payload enum.
     private static fun resolveSelfTypeForOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, ownerToken: u32
     ) -> LlvmTy {
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
-            let t: u64 = tokens[ownerToken as usize]
-            let prim: u32 = SemaTable.resolvePrimitiveToken(src, t)
-            if prim != 0 {
-                return LlvmTy.fromSema(prim)
-            }
+            let prim: u32 = SemaTable.resolvePrimitiveToken(src, tokens[ownerToken as usize])
+            if prim != 0 { return LlvmTy.fromSema(prim) }
         }
-        SemaTable.isEnumOwner(src, tokens, syms, symCount: symbolCount, ownerToken: ownerToken) ? LlvmTy.i32() : LlvmTy.userObject()
+        let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerToken))
+        (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80 && SemaTable.symbolReturnType(syms, es) != SemaTy.typeUser()) ? LlvmTy.i32() : LlvmTy.userObject()
     }
 
     pub static fun parameterLLVMTypeWithSyms(
@@ -466,30 +463,36 @@ pub struct LlvmObjOps {
         slot
     }
 
-    /// Emits typed `throw err_val`: records error code & flag, then returns default value.
+    /// Stores a thrown error value (`%al_obj` payload enum or `i64` scalar) into `@__al_err_val` and sets `@__al_err_flag = true`.
+    pub static fun storeError(ir: inout Span<u64>, bst: inout Span<u32>, _ errorValue: LlvmVal) {
+        let ev: LlvmVal = errorValue.ty.id == 13 ? errorValue : LlvmBuilder.coerce(&ir, &bst, errorValue, to: LlvmTy.i64())
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), ev.ty, dst: 0, lhs: ev.reg, rhs: 0, aux: 0)
+    }
+
     pub static fun emitThrow(ir: inout Span<u64>, bst: inout Span<u32>, _ errorValue: LlvmVal, returnType: LlvmTy) {
-        let e64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, errorValue, to: LlvmTy.i64())
-        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: e64.reg, rhs: 0, aux: 0)
+        LlvmObjOps.storeError(&ir, &bst, errorValue)
         LlvmBuilder.returnDefault(&ir, &bst, expected: returnType)
     }
 
-    /// Loads current typed-throws error flag (`i1`).
     pub static fun checkError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i1(), dst: r, lhs: 0, rhs: 0, aux: 1)
         LlvmVal(reg: r, ty: LlvmTy.i1())
     }
 
-    /// Clears typed-throws error flag (`store i1 false, ptr @__al_err_flag`).
     pub static fun clearError(ir: inout Span<u64>, bst: inout Span<u32>) {
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: 0, rhs: 0, aux: 2)
     }
 
-    /// Loads thrown error value (`i64`) inside a `catch` block.
     pub static fun loadError(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
         LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.i64(), dst: r, lhs: 0, rhs: 0, aux: 3)
         LlvmVal(reg: r, ty: LlvmTy.i64())
     }
 
+    pub static fun loadErrorObj(ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+        LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.userObject(), dst: r, lhs: 0, rhs: 0, aux: 3)
+        LlvmVal(reg: r, ty: LlvmTy.userObject())
+    }
 }

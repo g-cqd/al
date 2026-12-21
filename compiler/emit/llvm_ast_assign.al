@@ -294,20 +294,36 @@ pub struct LlvmAstAssign {
     }
 
     pub static fun bindCatchError(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, dcNode: u32,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, dcNode: u32, _ saved: Span<u32>,
         lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
         LlvmObjOps.clearError(&ir, &bst)
+        let isObjErr: bool = bst.count >= 184 && bst[181] != 0
+        let errOwner: u32 = bst.count >= 184 ? bst[182] : 0xFFFF_FFFF
+        if bst.count >= 184 && saved.count >= 4 {
+            bst[181] = saved[2]
+            bst[182] = saved[3]
+        }
         let etok: u32 = AstArena.nodeToken(ast, dcNode)
         if etok != 0 {
             LlvmAstHelpers.checkReservedTarget(src, tokens, tok: etok -% 1, &bst)
-            LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(&ir, &bst), &lvars, &bst)
+            if isObjErr {
+                LlvmObjOps.lvarBindSSAOwner(src, tokens, etok -% 1, LlvmObjOps.loadErrorObj(&ir, &bst), ownerToken: errOwner, &lvars, &bst)
+            } else {
+                LlvmExprLower.lvarBindSSA(src, tokens, etok -% 1, LlvmObjOps.loadError(&ir, &bst), &lvars, &bst)
+            }
         }
     }
 
     pub static fun beginDoCatch(lCatch: u32, bst: inout Span<u32>, savedOut: inout Span<u32>) {
         savedOut[0] = bst.count >= 31 ? bst[30] : 0
         savedOut[1] = bst.count >= 64 ? bst[57] : 0
+        if savedOut.count >= 4 && bst.count >= 184 {
+            savedOut[2] = bst[181]
+            savedOut[3] = bst[182]
+            bst[181] = 0
+            bst[182] = 0xFFFF_FFFF
+        }
         if bst.count >= 31 {
             bst[30] = lCatch +% 1
         }
@@ -344,8 +360,11 @@ pub struct LlvmAstAssign {
 
     pub static fun finishThrow(ev: LlvmVal, catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
         if catchTag != 0 {
-            let e64: LlvmVal = LlvmBuilder.coerce(&ir, &bst, ev, to: LlvmTy.i64())
-            LlvmBuilder.push(&ir, &bst, LlvmOp.errorOpcode(), LlvmTy.voidType(), dst: 0, lhs: e64.reg, rhs: 0, aux: 0)
+            if ev.ty.id == 13 && bst.count >= 184 {
+                bst[181] = 1
+                if bst[80] != 0xFFFF_FFFF && bst[182] == 0xFFFF_FFFF { bst[182] = bst[80] }
+            }
+            LlvmObjOps.storeError(&ir, &bst, ev)
             LlvmBuilder.br(&ir, &bst, to: catchTag -% 1)
             return
         }
@@ -371,22 +390,6 @@ pub struct LlvmAstAssign {
         LlvmBuilder.label(&ir, &bst, lFail)
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 1), into: LlvmVal(reg: bst[75], ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
         lOk
-    }
-
-    pub static fun matchSwitchSlotArm(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, scrut: LlvmVal, scrutOwner: u32,
-        arm: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> u32 {
-        let savedSO: u32 = bst[20]
-        bst[20] = scrutOwner
-        let lHit: u32 = LlvmBuilder.nextLabel(&bst)
-        let lNext: u32 = LlvmBuilder.nextLabel(&bst)
-        let cond: LlvmVal = LlvmAstHelpers.matchSwitchArmPatterns(src, tokens, ast, extra, syms, lvars, scrut: scrut, arm: arm, &ir, &bst, &cpool)
-        bst[20] = savedSO
-        LlvmBuilder.conditionBranch(&ir, &bst, cond, thenL: lHit, elseL: lNext)
-        LlvmBuilder.label(&ir, &bst, lHit)
-        lNext
     }
 
     pub static fun bindLetSlotResult(

@@ -83,7 +83,7 @@ pub struct LlvmObjRender {
                 C11Buf.putU32(&out, &cur, rhs)
                 C11Buf.putB(&out, &cur, 10)
             }
-            case 44 { LlvmObjRender.renderErrorOpcode(dst: dst, lhs: lhs, aux: aux, &out, &cur) }
+            case 44 { LlvmObjRender.renderErrorOpcode(ty: ty, dst: dst, lhs: lhs, aux: aux, &out, &cur) }
             case 45 {
                 LlvmObjRender.putS("  %ss_", &out, &cur)
                 C11Buf.putU32(&out, &cur, dst)
@@ -348,10 +348,11 @@ pub struct LlvmObjRender {
         }
     }
 
-    pub static fun renderErrorOpcode(dst: u32, lhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+    pub static fun renderErrorOpcode(ty: LlvmTy, dst: u32, lhs: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+        let isObj: bool = ty.id == 13
         switch aux {
             case 0 {
-                LlvmObjRender.putS("  store i64 ", &out, &cur)
+                LlvmObjRender.putS(isObj ? "  store %al_obj " : "  store i64 ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, lhs)
                 LlvmObjRender.putS(", ptr @__al_err_val\n  store i1 true, ptr @__al_err_flag\n", &out, &cur)
             }
@@ -364,7 +365,7 @@ pub struct LlvmObjRender {
             default {
                 LlvmObjRender.putS("  ", &out, &cur)
                 LlvmObjRender.putRegister(&out, &cur, dst)
-                LlvmObjRender.putS(" = load i64, ptr @__al_err_val\n", &out, &cur)
+                LlvmObjRender.putS(isObj ? " = load %al_obj, ptr @__al_err_val\n" : " = load i64, ptr @__al_err_val\n", &out, &cur)
             }
         }
     }

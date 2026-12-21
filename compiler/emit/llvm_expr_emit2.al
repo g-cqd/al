@@ -138,11 +138,22 @@ pub struct LlvmExprEmit2 {
 
     /// Performs mut-field receiver & argument write-backs after `callDirect` in `lowerCall`,
     /// and disarms RAII if the call consumed the receiver (`release()`, `releaseZeroized()`, etc.).
+    private static fun noteThrownErrorType(_ syms: Span<u64>, symIdx: u32, bst: inout Span<u32>) {
+        if symIdx == 0xFFFF_FFFF || bst.count < 184 || bst[30] == 0 { return }
+        let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
+        if fnKey == 0 { return }
+        let thSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.paramEnumPrefixKey(fnKey, 15))
+        if thSym == 0xFFFF_FFFF { return }
+        bst[181] = SemaTable.symbolReturnType(syms, thSym) == SemaTy.typeUser() ? 1 : 0
+        bst[182] = SemaTable.symbolFileIdentifier(syms, thSym) == bst[78] ? SemaTable.symbolOwnerToken(syms, thSym) : 0xFFFF_FFFF
+    }
+
     pub static fun finishCallWriteBacks(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, callee: u32, _ cm: Span<u32>,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) {
+        LlvmExprEmit2.noteThrownErrorType(syms, symIdx: cm[0], &bst)
         if cm[4] != 0 && cm[0] != 0xFFFF_FFFF && SemaTable.symbolConsumesReceiver(syms, cm[0]) {
             LlvmRaii.disarmExpr(src, tokens, ast, exprNode: AstArena.nodeA(ast, callee), &ir, &bst)
         }

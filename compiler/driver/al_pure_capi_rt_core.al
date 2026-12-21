@@ -223,14 +223,14 @@ pub struct PureCapiRtCore {
         ct[12] = lv
         ct[13] = PureCapiRtCore.c2(api[23], ct[5], 32)
         ct[14] = PureCapiRtCore.c3(api[27], modVal, ct[1], unsafe { UnsafeRawBuffer.pointerToU64("__al_err_flag") })
-        ct[15] = PureCapiRtCore.c3(api[27], modVal, ct[5], unsafe { UnsafeRawBuffer.pointerToU64("__al_err_val") })
+        ct[15] = PureCapiRtCore.c3(api[27], modVal, ct[13], unsafe { UnsafeRawBuffer.pointerToU64("__al_err_val") })
         if shardMode == 0 {
             let _g0: u64 = PureCapiRtCore.c2(api[6], ct[14], 8)
             let _g2: u64 = PureCapiRtCore.c2(api[6], ct[15], 8)
         }
         if shardMode != 2 {
             let _g1: u64 = PureCapiRtCore.c2(api[28], ct[14], PureCapiRtCore.c3(api[24], ct[1], 0, 0))
-            let _g3: u64 = PureCapiRtCore.c2(api[28], ct[15], PureCapiRtCore.c3(api[24], ct[5], 0, 0))
+            let _g3: u64 = PureCapiRtCore.c2(api[28], ct[15], PureCapiRtCore.c1(api[25], ct[13]))
         }
         let nwk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("nounwind") }, 8)
         let wrk: u64 = PureCapiRtCore.c2(api[7], unsafe { UnsafeRawBuffer.pointerToU64("willreturn") }, 10)

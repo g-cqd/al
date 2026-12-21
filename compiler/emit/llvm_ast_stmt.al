@@ -188,12 +188,12 @@ pub struct LlvmAstStmt {
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, ty)
         let lCatch: u32 = LlvmBuilder.nextLabel(&bst)
         let lDone: u32 = LlvmBuilder.nextLabel(&bst)
-        var saved = Span<u32>(stack: 2)
+        var saved = Span<u32>(stack: 4)
         LlvmAstAssign.beginDoCatch(lCatch: lCatch, &bst, &saved)
         LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeA(ast, dcNode), slot: slot, targetTy: ty, &ir, &bst, &cpool)
         LlvmAstAssign.endDoCatchTry(saved, lDone: lDone, &ir, &bst)
         LlvmBuilder.label(&ir, &bst, lCatch)
-        LlvmAstAssign.bindCatchError(src, tokens, ast, dcNode: dcNode, &lvars, &ir, &bst)
+        LlvmAstAssign.bindCatchError(src, tokens, ast, dcNode: dcNode, saved, &lvars, &ir, &bst)
         LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, dcNode), slot: slot, targetTy: ty, &ir, &bst, &cpool)
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)
@@ -215,8 +215,10 @@ pub struct LlvmAstStmt {
                 LlvmBuilder.br(&ir, &bst, to: meta[3])
                 break
             }
-            let lNext: u32 = LlvmAstAssign.matchSwitchSlotArm(src, tokens, ast, extra, syms, lvars, scrut: scrut, scrutOwner: meta[2], arm: arm, &ir, &bst, &cpool)
+            let savedScope: u32 = bst[5]
+            let lNext: u32 = LlvmAstHelpers.matchAndEnterSwitchArm(src, tokens, ast, extra, syms, &lvars, scrut: scrut, scrutOwner: meta[2], arm: arm, &ir, &bst, &cpool)
             LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, arm), slot: slot, targetTy: ty, &ir, &bst, &cpool)
+            bst[5] = savedScope
             LlvmBuilder.br(&ir, &bst, to: meta[3])
             LlvmBuilder.label(&ir, &bst, lNext)
         }
@@ -268,12 +270,12 @@ pub struct LlvmAstStmt {
     ) {
         let lCatch: u32 = LlvmBuilder.nextLabel(&bst)
         let lDone: u32 = LlvmBuilder.nextLabel(&bst)
-        var saved = Span<u32>(stack: 2)
+        var saved = Span<u32>(stack: 4)
         LlvmAstAssign.beginDoCatch(lCatch: lCatch, &bst, &saved)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeA(ast, node), tailReturn: tailReturn, &ir, &bst, &cpool)
         LlvmAstAssign.endDoCatchTry(saved, lDone: lDone, &ir, &bst)
         LlvmBuilder.label(&ir, &bst, lCatch)
-        LlvmAstAssign.bindCatchError(src, tokens, ast, dcNode: node, &lvars, &ir, &bst)
+        LlvmAstAssign.bindCatchError(src, tokens, ast, dcNode: node, saved, &lvars, &ir, &bst)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: tailReturn, &ir, &bst, &cpool)
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)

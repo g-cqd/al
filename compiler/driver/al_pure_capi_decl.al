@@ -179,6 +179,17 @@ pub struct PureCapiDecl {
         0
     }
 
+    private static fun isPosixVarArg2(_ f: Span<u8>) -> bool {
+        // Apple ARM64 ABI requires variadic declarations for POSIX `open`, `fcntl`, `ioctl`.
+        let w: u64 = (f[0] as u64) | ((f[1] as u64) << 8) | ((f[2] as u64) << 16) | ((f[3] as u64) << 24) | ((f[4] as u64) << 32) | ((f[5] as u64) << 40)
+        (w & 0xFF_FFFF_FFFF) == 0x6E65706F || w == 0x6C746E6366 || w == 0x6C74636F69
+    }
+
+    private static fun buildDeclFnType(_ api: Span<u64>, _ ct: Span<u64>, retId: u32, _ ptys: Span<u64>, pLim: usize, isExt: bool, _ fname: Span<u8>) -> u64 {
+        let isVa: bool = isExt && pLim >= 2 && PureCapiDecl.isPosixVarArg2(fname)
+        PureCapiNames.c4(api[13], PureCapiNames.tyOf(ct, retId), pLim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(ptys.ptr) } : 0, (isVa ? 2 : pLim) as u64, isVa ? 1 : 0)
+    }
+
     pub static fun declareFileFns(
         _ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, _ bin: Span<u64>,
         isShard: bool, renameMain: bool
@@ -209,11 +220,11 @@ pub struct PureCapiDecl {
                 let ptid: u32 = i < 8 ? (((w3 >> ((i *% 8) as u64)) & 0xFF) as u32) : (((w4 >> (((i -% 8) *% 8) as u64)) & 0xFF) as u32)
                 ptys[i] = PureCapiNames.tyOf(ct, ptid)
             }
-            let fty: u64 = PureCapiNames.c4(api[13], PureCapiNames.tyOf(ct, retId), pLim > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(ptys.ptr) } : 0, pLim as u64, 0)
+            let isExt: bool = (flags & 4) != 0
+            let fty: u64 = PureCapiDecl.buildDeclFnType(api, ct, retId: retId, ptys, pLim: pLim, isExt: isExt, fname)
             var fnVal: u64 = PureCapiNames.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) })
             if fnVal == 0 {
                 fnVal = PureCapiNames.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(fname.ptr) }, fty)
-                let isExt: bool = (flags & 4) != 0
                 if !isShard && (flags & 1) != 0 {
                     let _sl: u64 = PureCapiNames.c2(api[6], fnVal, 8)
                 }

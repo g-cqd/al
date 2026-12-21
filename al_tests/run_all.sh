@@ -41,6 +41,9 @@ SUITES=(
     compiler/tests/sh32_typed_pointers.al
     compiler/tests/sh33_struct_span_and_init.al
     std/formal/dpor.al
+    std/core/error.al
+    std/io/file.al
+    std/io/atomic_file.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

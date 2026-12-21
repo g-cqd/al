@@ -59,25 +59,27 @@ pub struct OwnershipStmts {
 
     private static fun runActiveDefersOnExit(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
+        isError: bool, names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         let dCnt: usize = state.count > 5 ? (state[5] as usize) : 0
         var i: usize = dCnt
         for i > 0 limit 16 {
             i = i -% 1
             if 6 +% i < state.count {
-                OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, state[6 +% i], &names, &flags, &owners, &state, depth: depth +% 1)
+                let ent: u32 = state[6 +% i]
+                if isError || (ent & 0x8000_0000) == 0 {
+                    OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, ent & 0x7FFF_FFFF, &names, &flags, &owners, &state, depth: depth +% 1)
+                }
             }
         }
     }
 
     private static fun pushDefer(_ ast: Span<u32>, stmtNode: u32, state: inout Span<u32>) {
-        if state.count <= 5 {
-            return
-        }
+        if state.count <= 5 { return }
         let dCnt = state[5] as usize
         if 6 +% dCnt < state.count {
-            state[6 +% dCnt] = AstArena.nodeA(ast, stmtNode)
+            let errBit: u32 = AstArena.nodeAux(ast, stmtNode) != 0 ? 0x8000_0000 : 0
+            state[6 +% dCnt] = (AstArena.nodeA(ast, stmtNode) & 0x7FFF_FFFF) | errBit
             state[5] = (dCnt +% 1) as u32
         }
     }
@@ -87,15 +89,16 @@ pub struct OwnershipStmts {
         fromDepth: usize,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        if state.count <= 5 {
-            return
-        }
+        if state.count <= 5 { return }
         var cur = state[5] as usize
         for cur > fromDepth limit 16 {
             cur = cur -% 1
             state[5] = cur as u32
             if 6 +% cur < state.count {
-                OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, state[6 +% cur], &names, &flags, &owners, &state, depth: depth +% 1)
+                let ent: u32 = state[6 +% cur]
+                if (ent & 0x8000_0000) == 0 {
+                    OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, ent, &names, &flags, &owners, &state, depth: depth +% 1)
+                }
             }
         }
     }
@@ -433,7 +436,7 @@ pub struct OwnershipStmts {
         if k == AstKind.returnStatement() || k == AstKind.throwStatement() {
             OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
             OwnershipLinear.moveIfLinear(src, tokens, ast, node: AstArena.nodeA(ast, s), names, &flags, &state)
-            OwnershipStmts.runActiveDefersOnExit(src, tokens, ast, extra, syms, names, &flags, &owners, &state, depth: depth)
+            OwnershipStmts.runActiveDefersOnExit(src, tokens, ast, extra, syms, isError: k == AstKind.throwStatement(), names, &flags, &owners, &state, depth: depth)
             OwnershipLinear.reportLeaks(src, tokens, from: 0, to: state[0] as usize, flags, &state)
         } else if k == AstKind.breakStatement() || k == AstKind.continueStatement() {
             OwnershipLinear.reportLeaks(src, tokens, from: state[4] as usize, to: state[0] as usize, flags, &state)
