@@ -32,6 +32,7 @@ struct SelfHostTests {
         "al_style_parse_comment",
         "al_lint_module_with_limits",
         "al_graph_kahn_sort",
+        "al_graph_tarjan_scc",
         "al_cfg_dominators",
         "al_cfg_liveness",
         "al_cfg_held_exits",

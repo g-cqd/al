@@ -108,9 +108,7 @@ let package = Package(
                 "AlParse",
                 "CAlBootstrap",
                 .product(name: "Contracts", package: "Contracts"),
-                .product(name: "AemiJSON", package: "AemiJSON"),
-                .product(name: "FormalSupport", package: "AemiFormal"),
-                .product(name: "TLC", package: "AemiFormal")
+                .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
         ),

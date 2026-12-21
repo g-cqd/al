@@ -182,6 +182,12 @@ AL_INTERNAL size_t SelfHostGraph__popZeroIndegree(al_span_u32 indeg, al_span_u8 
 AL_INTERNAL void SelfHostGraph__releaseDependents(size_t u, al_span_u32 rowPointer, al_span_u32 colIndex, size_t nodeCount2, al_span_u32 indeg);
 AL_INTERNAL void SelfHostGraph__initializeIndegrees(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 indeg);
 AL_INTERNAL size_t SelfHostGraph__kahnTopoSort(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 indeg, al_span_u8 visited, al_span_u32 outputOrder);
+AL_INTERNAL void SelfHostGraph__tarjanPopScc(size_t rootU, al_span_u32 state, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
+AL_INTERNAL void SelfHostGraph__tarjanPushNode(size_t nodeU, al_span_u32 rowPointer, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack);
+AL_INTERNAL bool SelfHostGraph__tarjanBoundsOk(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
+AL_INTERNAL void SelfHostGraph__tarjanFinishFrame(size_t nodeCount2, size_t u, size_t dTop, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
+AL_INTERNAL void SelfHostGraph__tarjanStepFrame(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
+AL_INTERNAL size_t SelfHostGraph__tarjanScc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
 AL_INTERNAL uint32_t CfgAnalysis__undef(void);
 AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t firstInput, uint32_t secondInput, al_span_u32 idom, al_span_u32 rpoPositions, size_t n);
 AL_INTERNAL uint32_t CfgAnalysis__joinPredecessorDominators(size_t b, size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 idom, al_span_u32 rpoPositions);
@@ -2619,6 +2625,144 @@ AL_INTERNAL size_t SelfHostGraph__kahnTopoSort(size_t nodeCount2, al_span_u32 ro
         SelfHostGraph__releaseDependents(nextU, rowPointer, colIndex, nodeCount2, indeg);
     }
     return written;
+}
+
+AL_INTERNAL void SelfHostGraph__tarjanPopScc(size_t rootU, al_span_u32 state, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId) {
+    const uint32_t cid = state.ptr[3];
+    state.ptr[3] = (cid + 1);
+    size_t tTop = ((size_t)(state.ptr[2]));
+    if (tTop > tarjanStack.count) {
+        tTop = tarjanStack.count;
+    }
+    const size_t maxPops = tTop;
+    for (size_t _step = 0; _step < maxPops; ++_step) {
+        if (tTop == 0) {
+            break;
+        }
+        tTop -= 1;
+        if (tTop >= tarjanStack.count) {
+            break;
+        }
+        const size_t w = ((size_t)(tarjanStack.ptr[tTop]));
+        if (w < onStack.count) {
+            onStack.ptr[w] = 0;
+        }
+        if (w < outCompId.count) {
+            outCompId.ptr[w] = cid;
+        }
+        if (w == rootU) {
+            break;
+        }
+    }
+    state.ptr[2] = ((uint32_t)(tTop));
+}
+
+AL_INTERNAL void SelfHostGraph__tarjanPushNode(size_t nodeU, al_span_u32 rowPointer, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack) {
+    const uint32_t d = state.ptr[0];
+    state.ptr[0] = (d + 1);
+    disc.ptr[nodeU] = d;
+    low.ptr[nodeU] = d;
+    const size_t tTop = ((size_t)(state.ptr[2]));
+    if (tTop < tarjanStack.count) {
+        tarjanStack.ptr[tTop] = ((uint32_t)(nodeU));
+        state.ptr[2] = ((uint32_t)((tTop + 1)));
+        onStack.ptr[nodeU] = 1;
+    }
+    const size_t dTop = ((size_t)(state.ptr[1]));
+    if ((dTop + 1) < work.count) {
+        work.ptr[dTop] = ((uint32_t)(nodeU));
+        work.ptr[(dTop + 1)] = rowPointer.ptr[nodeU];
+        state.ptr[1] = ((uint32_t)((dTop + 2)));
+    }
+}
+
+AL_INTERNAL bool SelfHostGraph__tarjanBoundsOk(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId) {
+    if (((nodeCount2 == 0) || (nodeCount2 >= rowPointer.count)) || (work.count < (nodeCount2 * 2))) {
+        return false;
+    }
+    if ((nodeCount2 > disc.count) || (nodeCount2 > low.count)) {
+        return false;
+    }
+    return (((nodeCount2 <= tarjanStack.count) && (nodeCount2 <= onStack.count)) && (nodeCount2 <= outCompId.count));
+}
+
+AL_INTERNAL void SelfHostGraph__tarjanFinishFrame(size_t nodeCount2, size_t u, size_t dTop, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId) {
+    state.ptr[1] = ((uint32_t)((dTop - 2)));
+    if (dTop >= 4) {
+        const size_t parentU = ((size_t)(work.ptr[(dTop - 4)]));
+        if ((parentU < nodeCount2) && (low.ptr[u] < low.ptr[parentU])) {
+            low.ptr[parentU] = low.ptr[u];
+        }
+    }
+    if (low.ptr[u] == disc.ptr[u]) {
+        SelfHostGraph__tarjanPopScc(u, state, tarjanStack, onStack, outCompId);
+    }
+}
+
+AL_INTERNAL void SelfHostGraph__tarjanStepFrame(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId) {
+    const size_t dTop = ((size_t)(state.ptr[1]));
+    if ((dTop < 2) || (dTop > work.count)) {
+        state.ptr[1] = 0;
+        return;
+    }
+    const size_t u = ((size_t)(work.ptr[(dTop - 2)]));
+    const size_t eIdx = ((size_t)(work.ptr[(dTop - 1)]));
+    if (u >= nodeCount2) {
+        state.ptr[1] = ((uint32_t)((dTop - 2)));
+        return;
+    }
+    const size_t endE = ((size_t)(rowPointer.ptr[(u + 1)]));
+    if ((eIdx < endE) && (eIdx < colIndex.count)) {
+        work.ptr[(dTop - 1)] = ((uint32_t)((eIdx + 1)));
+        const size_t v = ((size_t)(colIndex.ptr[eIdx]));
+        if (v < nodeCount2) {
+            if (disc.ptr[v] == 0) {
+                SelfHostGraph__tarjanPushNode(v, rowPointer, state, work, disc, low, tarjanStack, onStack);
+            } else {
+                if ((onStack.ptr[v] != 0) && (disc.ptr[v] < low.ptr[u])) {
+                    low.ptr[u] = disc.ptr[v];
+                }
+            }
+        }
+        return;
+    }
+    SelfHostGraph__tarjanFinishFrame(nodeCount2, u, dTop, state, work, disc, low, tarjanStack, onStack, outCompId);
+}
+
+AL_INTERNAL size_t SelfHostGraph__tarjanScc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId) {
+    if ((!(SelfHostGraph__tarjanBoundsOk(nodeCount2, rowPointer, work, disc, low, tarjanStack, onStack, outCompId)))) {
+        return 0;
+    }
+    for (size_t i = 0; i < nodeCount2; ++i) {
+        disc.ptr[i] = 0;
+        low.ptr[i] = 0;
+        onStack.ptr[i] = 0;
+        outCompId.ptr[i] = 0;
+    }
+    uint32_t __al_stack_state[4] = { 0 };
+    al_span_u32 state = { .ptr = __al_stack_state, .count = 4u };
+    state.ptr[0] = 1;
+    state.ptr[1] = 0;
+    state.ptr[2] = 0;
+    state.ptr[3] = 0;
+    const size_t stepBudget = (((nodeCount2 * 4) + (colIndex.count * 2)) + 4);
+    for (size_t start = 0; start < nodeCount2; ++start) {
+        if (disc.ptr[start] != 0) {
+            continue;
+        }
+        SelfHostGraph__tarjanPushNode(start, rowPointer, state, work, disc, low, tarjanStack, onStack);
+        for (size_t _step = 0; _step < stepBudget; ++_step) {
+            if (state.ptr[1] == 0) {
+                break;
+            }
+            SelfHostGraph__tarjanStepFrame(nodeCount2, rowPointer, colIndex, state, work, disc, low, tarjanStack, onStack, outCompId);
+        }
+    }
+    return ((size_t)(state.ptr[3]));
+}
+
+size_t al_graph_tarjan_scc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId) {
+    return SelfHostGraph__tarjanScc(nodeCount2, rowPointer, colIndex, work, disc, low, tarjanStack, onStack, outCompId);
 }
 
 size_t al_graph_kahn_sort(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 indeg, al_span_u8 visited, al_span_u32 outputOrder) {

@@ -1,9 +1,8 @@
 internal import CAlBootstrap
-internal import FormalSupport
-internal import TLC
 
-/// Canonical graph analysis combining pure-`al` Kahn DAG fast-path (`bootstrap/graph/scc.al`)
-/// with `AemiFormal`'s strictly iterative `TLC.TarjanSCC` and deterministic BFS shortest-cycle extraction.
+/// Canonical graph analysis powered 100% by FormalSAT-proven pure-`al` algorithms
+/// (`bootstrap/graph/scc.al` via `CAlBootstrap`: Kahn DAG fast-path + strictly iterative `al_graph_tarjan_scc`)
+/// plus deterministic BFS shortest-cycle extraction. Zero `AemiFormal.TLC` dependency!
 public enum DirectedGraphAnalyzer {
     public struct Result: Sendable, Equatable {
         /// Every node in reverse topological order (dependencies/sinks before dependents) when acyclic.
@@ -30,8 +29,7 @@ public enum DirectedGraphAnalyzer {
             return Result(topologicalOrder: pureAlTopo.reversed().map { sortedNodes[$0] }, shortestCycles: [])
         }
 
-        var budget = Budget(maxSteps: max(10_000, count * 64 + 1_000))
-        let sccs = (try? TarjanSCC.components(adjacency: adjacency, budget: &budget)) ?? []
+        let sccs = pureAlTarjanSCCs(adjacency: adjacency)
 
         var topoOrder: [String] = []
         topoOrder.reserveCapacity(count)
@@ -51,6 +49,64 @@ public enum DirectedGraphAnalyzer {
         }
 
         return Result(topologicalOrder: topoOrder, shortestCycles: cycles)
+    }
+
+    private static func pureAlTarjanSCCs(adjacency: [[Int]]) -> [[Int]] {
+        let n = adjacency.count
+        guard n > 0 else { return [] }
+        var rowPtr: [UInt32] = []
+        rowPtr.reserveCapacity(n + 1)
+        var colIdx: [UInt32] = []
+        for list in adjacency {
+            rowPtr.append(UInt32(colIdx.count))
+            for dst in list { colIdx.append(UInt32(dst)) }
+        }
+        rowPtr.append(UInt32(colIdx.count))
+        if colIdx.isEmpty { colIdx.append(0) }
+
+        var work = [UInt32](repeating: 0, count: n * 2)
+        var disc = [UInt32](repeating: 0, count: n)
+        var low = [UInt32](repeating: 0, count: n)
+        var stack = [UInt32](repeating: 0, count: n)
+        var onStack = [UInt8](repeating: 0, count: n)
+        var outCompId = [UInt32](repeating: 0, count: n)
+
+        let numSCCs = rowPtr.withUnsafeMutableBufferPointer { rBuf in
+            colIdx.withUnsafeMutableBufferPointer { cBuf in
+                work.withUnsafeMutableBufferPointer { wBuf in
+                    disc.withUnsafeMutableBufferPointer { dBuf in
+                        low.withUnsafeMutableBufferPointer { lBuf in
+                            stack.withUnsafeMutableBufferPointer { sBuf in
+                                onStack.withUnsafeMutableBufferPointer { oBuf in
+                                    outCompId.withUnsafeMutableBufferPointer { outBuf in
+                                        Int(
+                                            al_graph_tarjan_scc(
+                                                n,
+                                                al_span_u32(ptr: rBuf.baseAddress, count: rBuf.count),
+                                                al_span_u32(ptr: cBuf.baseAddress, count: cBuf.count),
+                                                al_span_u32(ptr: wBuf.baseAddress, count: wBuf.count),
+                                                al_span_u32(ptr: dBuf.baseAddress, count: dBuf.count),
+                                                al_span_u32(ptr: lBuf.baseAddress, count: lBuf.count),
+                                                al_span_u32(ptr: sBuf.baseAddress, count: sBuf.count),
+                                                al_span_u8(ptr: oBuf.baseAddress, count: oBuf.count),
+                                                al_span_u32(ptr: outBuf.baseAddress, count: outBuf.count)
+                                            )
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        guard numSCCs > 0 else { return [] }
+        var groups = [[Int]](repeating: [], count: numSCCs)
+        for u in 0 ..< n {
+            let cid = Int(outCompId[u])
+            if cid < numSCCs { groups[cid].append(u) }
+        }
+        return groups.filter { !$0.isEmpty }
     }
 
     private static func pureAlKahnDAGOrder(adjacency: [[Int]]) -> [Int]? {
