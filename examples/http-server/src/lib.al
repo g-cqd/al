@@ -66,7 +66,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
             let _sent: i64 = try client.sendBytes(request, length: request.count)
             let ready: bool = try client.waitReadable()
             let received: i64 = ready ? (try client.receiveInto(&receiveBuffer, length: 512)) : 0
-            if received > 80 && receiveBuffer[9] == 50 && receiveBuffer[10] == 48 && receiveBuffer[11] == 48 {
+            if received > 80 && receiveBuffer[9] == '2' && receiveBuffer[10] == '0' && receiveBuffer[11] == '0' {
                 let _previous: u64 = okResponses.fetchAdd(1)
             }
         }
@@ -75,7 +75,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
         let _badSent: i64 = try badClient.sendBytes(smuggle, length: smuggle.count)
         let badReady: bool = try badClient.waitReadable()
         let badReceived: i64 = badReady ? (try badClient.receiveInto(&receiveBuffer, length: 512)) : 0
-        let rejected400: bool = badReceived > 40 && receiveBuffer[9] == 52 && receiveBuffer[10] == 48 && receiveBuffer[11] == 48
+        let rejected400: bool = badReceived > 40 && receiveBuffer[9] == '4' && receiveBuffer[10] == '0' && receiveBuffer[11] == '0'
 
         let served: u32 = await serverServed
         expect(served == 4)

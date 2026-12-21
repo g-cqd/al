@@ -14,7 +14,7 @@ pub struct LogIndexer {
         if payload.count == 0 {
             return 0
         }
-        let newlines: usize = LogScanner.countByte(payload, target: 10)
+        let newlines: usize = LogScanner.countByte(payload, target: '\n')
         newlines +% 1
     }
 
@@ -29,12 +29,11 @@ pub struct LogIndexer {
 
 suite "Multi-Package Workspace: log_indexer + scanner" {
     test "LogIndexer counts SIMD-scanned log lines across package boundaries" {
-        var log = Span<u8>(capacity: 40)
-        for i in 0..40 {
-            log[i] = 65
-        }
-        log[9] = 10
-        log[29] = 10
+        let log: Span<u8> = """
+            2025-01-01 INFO boot ok
+            2025-01-01 WARN cache miss
+            2025-01-01 INFO ready
+            """
         expect(LogIndexer.countLines(log) == 3)
         expect(LogIndexer.shardCount(0) == 1)
         expect(LogIndexer.shardCount(1000) == LogIndexer.maxShards)

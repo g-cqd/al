@@ -43,17 +43,17 @@ pub struct RFC3339: Sendable {
         let timeOfDay: i32 = RFC3339.clamp(seconds -% days *% 86400, 86399)
         let date = CivilDate(days: days)
         RFC3339.writeFourDigits(&output, at: position, RFC3339.clamp(date.year, 9999))
-        output[position + 4] = 45
+        output[position + 4] = '-'
         RFC3339.writeTwoDigits(&output, at: position + 5, RFC3339.clamp(date.month as i64, 12))
-        output[position + 7] = 45
+        output[position + 7] = '-'
         RFC3339.writeTwoDigits(&output, at: position + 8, RFC3339.clamp(date.day as i64, 31))
-        output[position + 10] = 84
+        output[position + 10] = 'T'
         RFC3339.writeTwoDigits(&output, at: position + 11, timeOfDay / 3600)
-        output[position + 13] = 58
+        output[position + 13] = ':'
         RFC3339.writeTwoDigits(&output, at: position + 14, (timeOfDay / 60) % 60)
-        output[position + 16] = 58
+        output[position + 16] = ':'
         RFC3339.writeTwoDigits(&output, at: position + 17, timeOfDay % 60)
-        output[position + 19] = 90
+        output[position + 19] = 'Z'
         20
     }
 
@@ -71,8 +71,8 @@ pub struct RFC3339: Sendable {
         effects no_alloc, no_recursion
         requires position <= output.count && output.count - position >= 2 && value >= 0 && value < 100
     } {
-        output[position] = (48 + value / 10) as u8
-        output[position + 1] = (48 + value % 10) as u8
+        output[position] = '0' +% ((value / 10) as u8)
+        output[position + 1] = '0' +% ((value % 10) as u8)
     }
 
     private static fun writeFourDigits(output: inout Span<u8>, at position: usize, _ value: i32)
@@ -94,10 +94,10 @@ pub struct RFC3339: Sendable {
         var value: i32 = 0
         for index in 0..digitCount invariant value >= 0 && value < 10000 {
             let byte: u8 = source[position + index]
-            if byte < 48 || byte > 57 {
+            if byte < '0' || byte > '9' {
                 throw .malformed
             }
-            value = (value % 1000) * 10 + ((byte - 48) as i32)
+            value = (value % 1000) * 10 + ((byte - '0') as i32)
         }
         value
     }
@@ -135,9 +135,9 @@ pub struct RFC3339: Sendable {
         ensures result >= -719528 && result <= 2932896
     } {
         let year: i32 = try RFC3339.parseDigits(source, at: 0, count: 4)
-        try RFC3339.expectByte(source, at: 4, 45, or: 45)
+        try RFC3339.expectByte(source, at: 4, '-', or: '-')
         let month: i32 = try RFC3339.parseDigits(source, at: 5, count: 2)
-        try RFC3339.expectByte(source, at: 7, 45, or: 45)
+        try RFC3339.expectByte(source, at: 7, '-', or: '-')
         let day: i32 = try RFC3339.parseDigits(source, at: 8, count: 2)
         if month < 1 || month > 12 || day < 1 || day > 31 {
             throw .outOfRange
@@ -160,11 +160,11 @@ pub struct RFC3339: Sendable {
         requires source.count >= 20
         ensures result >= 0 && result < 86400
     } {
-        try RFC3339.expectByte(source, at: 10, 84, or: 116)
+        try RFC3339.expectByte(source, at: 10, 'T', or: 't')
         let hour: i32 = try RFC3339.parseDigits(source, at: 11, count: 2)
-        try RFC3339.expectByte(source, at: 13, 58, or: 58)
+        try RFC3339.expectByte(source, at: 13, ':', or: ':')
         let minute: i32 = try RFC3339.parseDigits(source, at: 14, count: 2)
-        try RFC3339.expectByte(source, at: 16, 58, or: 58)
+        try RFC3339.expectByte(source, at: 16, ':', or: ':')
         let second: i32 = try RFC3339.parseDigits(source, at: 17, count: 2)
         if hour > 23 || minute > 59 || second > 59 {
             throw .outOfRange
@@ -180,10 +180,10 @@ pub struct RFC3339: Sendable {
         ensures result >= 19 && result < length
     } {
         var position: usize = 19
-        if source[position] == 46 {
+        if source[position] == '.' {
             position += 1
             let fractionStart: usize = position
-            for position < length && source[position] >= 48 && source[position] <= 57 invariant position >= 20 && position <= length limit length - position {
+            for position < length && source[position] >= '0' && source[position] <= '9' invariant position >= 20 && position <= length limit length - position {
                 position += 1
             }
             if position == fractionStart {
@@ -204,13 +204,13 @@ pub struct RFC3339: Sendable {
         ensures result >= -86400 && result <= 86400
     } {
         let position: usize = try RFC3339.skipFraction(source, length: length)
-        if source[position] == 90 || source[position] == 122 {
+        if source[position] == 'Z' || source[position] == 'z' {
             if position + 1 != length {
                 throw .malformed
             }
             return 0
         }
-        if position + 6 != length || (source[position] != 43 && source[position] != 45) || source[position + 3] != 58 {
+        if position + 6 != length || (source[position] != '+' && source[position] != '-') || source[position + 3] != ':' {
             throw .malformed
         }
         let offsetHours: i32 = try RFC3339.parseDigits(source, at: position + 1, count: 2)
@@ -219,7 +219,7 @@ pub struct RFC3339: Sendable {
             throw .outOfRange
         }
         let offsetSeconds: i64 = (offsetHours * 3600 + offsetMinutes * 60) as i64
-        source[position] == 45 ? -offsetSeconds : offsetSeconds
+        source[position] == '-' ? -offsetSeconds : offsetSeconds
     }
 }
 
@@ -259,8 +259,8 @@ suite "RFC 3339" {
         } catch _ {
             true
         }
-        bytes[9] = 49
-        bytes[10] = 32
+        bytes[9] = '1'
+        bytes[10] = ' '
         let invalidSeparator: bool = do {
             let _seconds: i64 = try RFC3339.parse(bytes, length: bytes.count)
             false

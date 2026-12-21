@@ -31,19 +31,19 @@ pub struct JWTVerifyResult: Sendable {
 pub struct HTTPAuth: Sendable {
     private static fun b64urlVal(_ c: u8) -> u32
     spec { effects no_alloc, no_recursion } {
-        if c >= 65 && c <= 90 {
-            return (c - 65) as u32
+        if c >= 'A' && c <= 'Z' {
+            return (c - 'A') as u32
         }
-        if c >= 97 && c <= 122 {
-            return (c - 71) as u32
+        if c >= 'a' && c <= 'z' {
+            return ((c - 'a') as u32) + 26
         }
-        if c >= 48 && c <= 57 {
-            return (c + 4) as u32
+        if c >= '0' && c <= '9' {
+            return ((c - '0') as u32) + 52
         }
-        if c == 45 {
+        if c == '-' {
             return 62
         }
-        if c == 95 {
+        if c == '_' {
             return 63
         }
         255
@@ -55,15 +55,15 @@ pub struct HTTPAuth: Sendable {
         requires idx < 64
     } {
         if idx < 26 {
-            return (idx as u8) + 65
+            return 'A' +% (idx as u8)
         }
         if idx < 52 {
-            return ((idx - 26) as u8) + 97
+            return 'a' +% ((idx - 26) as u8)
         }
         if idx < 62 {
-            return ((idx - 52) as u8) + 48
+            return '0' +% ((idx - 52) as u8)
         }
-        idx == 62 ? 45 : 95
+        idx == 62 ? '-' : '_'
     }
 
     /// Encodes `src[0..n)` into unpadded RFC 4648 §5 Base64URL in `out`; returns bytes written or `out.count + 1` on overflow.
@@ -172,7 +172,7 @@ pub struct HTTPAuth: Sendable {
         ensures result <= out.count + 1
     } {
         var e: usize = limit
-        for e > start && src[e - 1] == 61 invariant e >= start && e <= limit limit e - start + 1 {
+        for e > start && src[e - 1] == '=' invariant e >= start && e <= limit limit e - start + 1 {
             e = e - 1
         }
         var i: usize = start
@@ -208,7 +208,7 @@ pub struct HTTPAuth: Sendable {
         let b3: u8 = header[start + 3] | 32
         let b4: u8 = header[start + 4] | 32
         let b5: u8 = header[start + 5] | 32
-        if b0 != 98 || b1 != 101 || b2 != 97 || b3 != 114 || b4 != 101 || b5 != 114 || header[start + 6] != 32 {
+        if b0 != 'b' || b1 != 'e' || b2 != 'a' || b3 != 'r' || b4 != 'e' || b5 != 'r' || header[start + 6] != ' ' {
             return limit + 1
         }
         start + 7
@@ -234,7 +234,7 @@ pub struct HTTPAuth: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 46 invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && buf[p] != '.' invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -283,7 +283,7 @@ pub struct HTTPAuth: Sendable {
 test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 JWT in constant time" {
     let hdr: Span<u8> = "bearer abc.def.ghi"
     let ts: usize = HTTPAuth.bearerTokenStart(hdr, start: 0, end: hdr.count)
-    let raw: Span<u8> = "{\"sub\":42}"
+    let raw: Span<u8> = #"{"sub":42}"#
     var b64 = Span<u8>(capacity: 32)
     let encLen: usize = HTTPAuth.base64URLEncode(raw, length: raw.count, &b64)
     var dec = Span<u8>(capacity: 32)
@@ -297,13 +297,13 @@ test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 
     let secret: Span<u8> = "twelve-dollar-secret"
     var mac = Span<u8>(capacity: 32)
     HMACSHA256.mac(secret, keyLength: secret.count, tok[0..signingLen], messageLength: signingLen, &mac)
-    tok[signingLen] = 46
+    tok[signingLen] = '.'
     var sigEnc = Span<u8>(capacity: 64)
     let sigEncLen: usize = HTTPAuth.base64URLEncode(mac, length: 32, &sigEnc)
     let _c3: usize = Bytes.copy(sigEnc, from: 0, &tok, at: signingLen + 1, count: sigEncLen)
     let totalLen: usize = signingLen + 1 + sigEncLen
     let okRes: JWTVerifyResult = HTTPAuth.verifyHS256(tok, start: 0, end: totalLen, secret: secret)
-    tok[totalLen - 1] = tok[totalLen - 1] == 65 ? 66 : 65
+    tok[totalLen - 1] = tok[totalLen - 1] == 'A' ? 'B' : 'A'
     let badRes: JWTVerifyResult = HTTPAuth.verifyHS256(tok, start: 0, end: totalLen, secret: secret)
     expect(ts == 7)
     expect(decLen == raw.count)

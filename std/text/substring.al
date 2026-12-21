@@ -4,12 +4,20 @@
 /// CLIs, parsers, and libraries while keeping zero heap allocation, O(1) `.count`, and bounds safety.
 mod al.std.text.substring
 
+use al.std.core.literals
+
 /// Borrowed UTF-8 byte slice `(base, offset, length)` with Swift-like ergonomics (`Copy`, `Sendable`, zero alloc).
-pub struct Substring: Sendable {
+pub struct Substring: Sendable, ExpressibleByStringLiteral {
     /// Raw byte address of the slice's first byte (`0` when empty).
     pub let address: u64
     /// Byte count of this slice (`O(1)`).
     pub let count: usize
+
+    /// Constructs a `Substring` directly from a string literal (`let s: Substring = "hello"`, O(1) zero-`strlen`).
+    pub init(stringLiteral value: Span<u8>) {
+        let addr: u64 = value.count > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(value.ptr) } : 0
+        Self(address: addr, count: value.count)
+    }
 
     /// Empty `Substring` (`count == 0`).
     pub static var empty: Substring { Substring(address: 0, count: 0) }
@@ -279,7 +287,7 @@ pub struct Substring: Sendable {
 }
 
 suite "Substring Swift-Idiomatic Slice, Parsing & Typo Distance" {
-    test "slices, trims, compares, parses integers, bridges C strings, and computes edit distance" {
+    test "slices, trims, compares with ==/switch, parses integers, bridges C strings, and computes edit distance" {
         let raw: Span<u8> = "  --rounds=21 \r\n"
         let trimmed: Substring = Substring.fromSpan(raw).trimmed()
         expect(trimmed.hasPrefix("--"))
@@ -288,17 +296,26 @@ suite "Substring Swift-Idiomatic Slice, Parsing & Typo Distance" {
         require(eqIdx == 8)
         let key: Substring = trimmed.slice(from: 0, to: eqIdx)
         let val: Substring = trimmed.dropFirst(eqIdx +% 1)
-        expect(key.equalsLiteral("--rounds"))
+        expect(key == "--rounds" && key != "--json")
         expect(val.parseUInt64(fallback: 0) == 21)
 
-        let neg: Substring = Substring.fromSpan("-4096")
+        var matched: u32 = 0
+        switch key {
+            case "--rounds", "-r" { matched = 1 }
+            case "--json" { matched = 2 }
+            default { matched = 0 }
+        }
+        expect(matched == 1)
+
+        let neg: Substring = "-4096"
         expect(neg.parseInt64(fallback: 0) == -4096)
-        expect(Substring.fromSpan("12x").parseUInt64(fallback: 99) == 99)
+        let bad: Substring = "12x"
+        expect(bad.parseUInt64(fallback: 99) == 99)
 
         let cs: Substring = Substring.fromCString("--compare-clusters")
-        expect(cs.count == 18 && cs.equalsLiteral("--compare-clusters"))
+        expect(cs.count == 18 && cs == "--compare-clusters")
 
-        let typo: Substring = Substring.fromSpan("--round")
+        let typo: Substring = "--round"
         expect(typo.editDistance(key) == 1)
     }
 }

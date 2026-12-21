@@ -48,7 +48,7 @@ struct MarkupTagReader {
             if endIdx == 0xFFFF_FFFF_FFFF_FFFF {
                 throw .unterminated(start as u32)
             }
-            if endIdx +% 2 >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: endIdx +% 2) != 62 {
+            if endIdx +% 2 >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: endIdx +% 2) != '>' {
                 throw .expected(endIdx as u32)
             }
             let cLen: u32 = (endIdx -% (pos +% 4)) as u32
@@ -77,7 +77,7 @@ struct MarkupTagReader {
     static fun readTextRun(_ st: MarkupParseState, _ doc: MarkupDocument, pos: inout u64) throws(MarkupError)
     spec { effects unsafe } {
         let tStart: u64 = pos
-        pos = ByteScan.findByte(st.ptr, from: pos, to: st.len, needle: 60)
+        pos = ByteScan.findByte(st.ptr, from: pos, to: st.len, needle: '<')
         if st.depth() == 0 && st.opts.strictXML {
             if ByteScan.skipSpaces(st.ptr, from: tStart, to: pos) < pos {
                 throw .textOutsideRoot(tStart as u32)
@@ -126,7 +126,7 @@ pub struct MarkupParser: Sendable {
         let aName: u64 = try MarkupLexer.readName(st, &pos)
         try MarkupParser.checkDuplicateAttr(st, doc, headerIdx: headerIdx, attrCnt: attrCnt, aName: aName)
         let _sp2: bool = st.skipSpaces(&pos)
-        let hasEq: bool = pos < st.len && UnsafeRawBuffer.load<u8>(st.ptr, at: pos) == 61
+        let hasEq: bool = pos < st.len && UnsafeRawBuffer.load<u8>(st.ptr, at: pos) == '='
         var aVal: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: pos as u32, length: 0, inScratch: false)
         if hasEq {
             pos = pos +% 1
@@ -149,11 +149,11 @@ pub struct MarkupParser: Sendable {
                 throw .unterminated(start as u32)
             }
             let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
-            if b == 62 {
+            if b == '>' {
                 pos = pos +% 1
                 return attrCnt
             }
-            if b == 47 && pos +% 1 < st.len && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 1) == 62 {
+            if b == '/' && pos +% 1 < st.len && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 1) == '>' {
                 pos = pos +% 2
                 selfClosing = true
                 return attrCnt
@@ -223,7 +223,7 @@ pub struct MarkupParser: Sendable {
         pos = pos +% 2
         let nameSlot: u64 = try MarkupLexer.readName(st, &pos)
         let _sp: bool = st.skipSpaces(&pos)
-        if pos >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 62 {
+        if pos >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != '>' {
             throw .expected(pos as u32)
         }
         pos = pos +% 1
@@ -263,7 +263,7 @@ pub struct MarkupParser: Sendable {
     spec { effects unsafe } {
         var pos: u64 = startPos
         for pos < st.len limit 1_048_576 {
-            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != 60 {
+            if UnsafeRawBuffer.load<u8>(st.ptr, at: pos) != '<' {
                 try MarkupTagReader.readTextRun(st, doc, &pos)
             }
             else {
@@ -370,7 +370,7 @@ pub struct MarkupParser: Sendable {
 
 suite "al.std.text.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance & security" {
     test "parses XML entities/CDATA/PI/comments, rejects XXE DTD/dups/mismatch, and parses HTML void tags" {
-        let xml: Str = "<?xml version=\"1.0\"?><r a=\"x&amp;y\" b='&lt;1&#x32;&gt;'><!-- c --><c/>hi<![CDATA[<&>]]></r>"
+        let xml: Str = #"<?xml version="1.0"?><r a="x&amp;y" b='&lt;1&#x32;&gt;'><!-- c --><c/>hi<![CDATA[<&>]]></r>"#
         let opts = MarkupOptions.xmlStrict()
         let doc: MarkupDocument = do {
             try MarkupParser.parseString(xml, options: opts)

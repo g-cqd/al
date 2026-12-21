@@ -168,17 +168,9 @@ pub struct CLIDiagnostics: Sendable {
 
     /// Emits `error: unknown option '<unknown>'\n` + optional `hint: did you mean '<suggestion>'?\n` to `stderr`.
     pub static fun printUnknownOption(_ unknown: Substring, suggestion: Substring) {
-        var buf = Span<u8>(stack: 256)
-        var c: usize = Substring.fromSpan("error: unknown option '").copyInto(&buf, at: 0)
-        c = unknown.copyInto(&buf, at: c)
-        c = Substring.fromSpan("'\n").copyInto(&buf, at: c)
-        let _w1: bool = Console.writeStderr(buf, len: c)
+        Console.eprintln("error: unknown option '\(unknown)'")
         if !suggestion.isEmpty && unknown.editDistance(suggestion) <= 2 {
-            var h = Span<u8>(stack: 256)
-            var hc: usize = Substring.fromSpan("hint: did you mean '").copyInto(&h, at: 0)
-            hc = suggestion.copyInto(&h, at: hc)
-            hc = Substring.fromSpan("'?\n").copyInto(&h, at: hc)
-            let _w2: bool = Console.writeStderr(h, len: hc)
+            Console.eprintln("hint: did you mean '\(suggestion)'?")
         }
     }
 }

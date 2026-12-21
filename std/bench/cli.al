@@ -21,10 +21,10 @@ use al.std.text.substring
 pub struct AlBenchCLI: Sendable {
     private static fun config() -> CommandConfiguration {
         CommandConfiguration(
-            commandName: Substring.fromSpan("al-bench"),
-            abstract: Substring.fromSpan("Scientific pure-al benchmarker (time +- MoE, instr, IPC, allocs, RSS, CPU, energy)"),
-            version: Substring.fromSpan("0.2.0"),
-            usage: Substring.fromSpan("al-bench <subcommand> [options]")
+            commandName: "al-bench",
+            abstract: "Scientific pure-al benchmarker (time +- MoE, instr, IPC, allocs, RSS, CPU, energy)",
+            version: "0.2.0",
+            usage: "al-bench <subcommand> [options]"
         )
     }
 

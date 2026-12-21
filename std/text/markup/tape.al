@@ -99,13 +99,13 @@ pub struct MarkupCodec: Sendable {
     pub static fun isNameStart(_ b: u8) -> bool
     spec { ensures !result || b >= 58 } {
         let low: u8 = b | 0x20
-        (low >= 97 && low <= 122) || b == 95 || b == 58 || b >= 0x80
+        (low >= 'a' && low <= 'z') || b == '_' || b == ':' || b >= 0x80
     }
 
     /// Returns `true` for a legal XML/HTML name continuation byte.
     pub static fun isNameByte(_ b: u8) -> bool
     spec { ensures !result || b >= 45 } {
-        MarkupCodec.isNameStart(b) || (b >= 48 && b <= 57) || b == 45 || b == 46
+        MarkupCodec.isNameStart(b) || (b >= '0' && b <= '9') || b == '-' || b == '.'
     }
 
     private static fun utf8Seq3(_ ptr: u64, pos: u64, len: u64, b0: u8) -> u64
@@ -215,7 +215,7 @@ pub struct MarkupCodec: Sendable {
                 return false
             }
             let r: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64))
-            let low: u8 = (r >= 65 && r <= 90) ? (r + 32) : r
+            let low: u8 = (r >= 'A' && r <= 'Z') ? (r + 32) : r
             if low != b {
                 return false
             }
@@ -224,17 +224,17 @@ pub struct MarkupCodec: Sendable {
     }
 
     private static fun digitVal(_ b: u8, hex: bool) -> u32 {
-        if b >= 48 && b <= 57 {
-            return (b - 48) as u32
+        if b >= '0' && b <= '9' {
+            return (b - '0') as u32
         }
         if !hex {
             return 99
         }
-        if b >= 65 && b <= 70 {
-            return (b - 55) as u32
+        if b >= 'A' && b <= 'F' {
+            return ((b - 'A') as u32) + 10
         }
-        if b >= 97 && b <= 102 {
-            return (b - 87) as u32
+        if b >= 'a' && b <= 'f' {
+            return ((b - 'a') as u32) + 10
         }
         99
     }
@@ -252,7 +252,7 @@ pub struct MarkupCodec: Sendable {
     spec { effects unsafe } {
         var pos: u64 = start
         for pos < end limit 64 {
-            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != 48 {
+            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != '0' {
                 break
             }
             pos = pos +% 1
@@ -266,7 +266,7 @@ pub struct MarkupCodec: Sendable {
             return 0
         }
         let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start)
-        let hex: bool = strict ? (b0 == 120) : (b0 == 120 || b0 == 88)
+        let hex: bool = strict ? (b0 == 'x') : (b0 == 'x' || b0 == 'X')
         var pos: u64 = MarkupCodec.skipZeros(ptr, from: hex ? (start +% 1) : start, end: end)
         if pos >= end || (end -% pos) > 8 {
             return 0
@@ -334,16 +334,16 @@ pub struct MarkupCodec: Sendable {
     spec { effects unsafe } {
         var cp: u32 = 0
         if MarkupCodec.eqBytes(src, start: start, end: end, "lt") {
-            cp = 60
+            cp = '<' as u32
         } else if MarkupCodec.eqBytes(src, start: start, end: end, "gt") {
-            cp = 62
+            cp = '>' as u32
         } else if MarkupCodec.eqBytes(src, start: start, end: end, "amp") {
-            cp = 38
+            cp = '&' as u32
         } else if MarkupCodec.eqBytes(src, start: start, end: end, "apos") {
-            cp = 39
+            cp = '\'' as u32
         } else if MarkupCodec.eqBytes(src, start: start, end: end, "quot") {
-            cp = 34
-        } else if start < end && UnsafeRawBuffer.load<u8>(src, at: start) == 35 {
+            cp = '"' as u32
+        } else if start < end && UnsafeRawBuffer.load<u8>(src, at: start) == '#' {
             cp = MarkupCodec.parseCharRefCode(src, start: start +% 1, end: end, strict: strict)
         }
         if cp == 0 {
@@ -378,6 +378,6 @@ suite "TapeSlot Bit-Packing & MarkupCodec XML Entities" {
         } catch _ {
             ok = false
         }
-        expect(ok && pos == 2 && out[0] == 38 && out[1] == 65)
+        expect(ok && pos == 2 && out[0] == '&' && out[1] == 'A')
     }
 }

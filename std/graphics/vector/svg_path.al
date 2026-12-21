@@ -143,7 +143,7 @@ pub struct SVGPathParser: Sendable {
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
-        let isPrevC: bool = (st.prevCmd | 32) == 99 || (st.prevCmd | 32) == 115
+        let isPrevC: bool = (st.prevCmd | 32) == 'c' || (st.prevCmd | 32) == 's'
         let c1x: f32 = smooth
         ? SVGPathParser.reflect(st.curX, st.ctrlX, valid: isPrevC)
         : SVGPathParser.readCoord(ptr, &pos, end: end, base: st.curX, rel: rel, &ok)
@@ -172,7 +172,7 @@ pub struct SVGPathParser: Sendable {
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
-        let isPrevQ: bool = (st.prevCmd | 32) == 113 || (st.prevCmd | 32) == 116
+        let isPrevQ: bool = (st.prevCmd | 32) == 'q' || (st.prevCmd | 32) == 't'
         let qx: f32 = smooth
         ? SVGPathParser.reflect(st.curX, st.ctrlX, valid: isPrevQ)
         : SVGPathParser.readCoord(ptr, &pos, end: end, base: st.curX, rel: rel, &ok)
@@ -226,11 +226,11 @@ pub struct SVGPathParser: Sendable {
     ) -> PathCursor
     spec { effects unsafe } {
         ok = true
-        if upper == 72 || upper == 86 {
-            let nx: f32 = upper == 72
+        if upper == 'H' || upper == 'V' {
+            let nx: f32 = upper == 'H'
             ? SVGPathParser.readCoord(ptr, &pos, end: end, base: st.curX, rel: rel, &ok)
             : st.curX
-            let ny: f32 = upper == 86
+            let ny: f32 = upper == 'V'
             ? SVGPathParser.readCoord(ptr, &pos, end: end, base: st.curY, rel: rel, &ok)
             : st.curY
             if !ok {
@@ -247,7 +247,7 @@ pub struct SVGPathParser: Sendable {
         if !ok {
             return st
         }
-        if upper == 77 {
+        if upper == 'M' {
             SVGPathParser.finishContour(out, st, closed: false)
             let cStart: u32 = out.pointCount()
             SVGArcConverter.pushPt(out, xf, x: x, y: y, tag: VectorPointTag.onCurve)
@@ -267,19 +267,19 @@ pub struct SVGPathParser: Sendable {
         _ ptr: u64, pos: inout u64, end: u64, cmd: u8, _ out: VectorOutline, _ xf: SVGMatrix, st: PathCursor, ok: inout bool
     ) -> PathCursor
     spec { effects unsafe } {
-        let rel: bool = cmd >= 97
+        let rel: bool = cmd >= 'a'
         let upper: u8 = rel ? (cmd - 32) : cmd
-        if upper == 67 || upper == 83 {
+        if upper == 'C' || upper == 'S' {
             return SVGPathParser.stepCubic(
-                ptr, &pos, end: end, cmd: cmd, smooth: upper == 83, rel: rel, out, xf, st: st, &ok
+                ptr, &pos, end: end, cmd: cmd, smooth: upper == 'S', rel: rel, out, xf, st: st, &ok
             )
         }
-        if upper == 81 || upper == 84 {
+        if upper == 'Q' || upper == 'T' {
             return SVGPathParser.stepQuad(
-                ptr, &pos, end: end, cmd: cmd, smooth: upper == 84, rel: rel, out, xf, st: st, &ok
+                ptr, &pos, end: end, cmd: cmd, smooth: upper == 'T', rel: rel, out, xf, st: st, &ok
             )
         }
-        if upper == 65 {
+        if upper == 'A' {
             return SVGPathParser.stepArc(ptr, &pos, end: end, cmd: cmd, rel: rel, out, xf, st: st, &ok)
         }
         SVGPathParser.stepLinear(ptr, &pos, end: end, cmd: cmd, upper: upper, rel: rel, out, xf, st: st, &ok)
@@ -301,13 +301,13 @@ pub struct SVGPathParser: Sendable {
                 break
             }
             let ch: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if (ch >= 65 && ch <= 90) || (ch >= 97 && ch <= 122) {
+            if (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') {
                 cmd = ch
                 pos = pos +% 1
             } else if cmd == 0 {
                 break
             }
-            if (cmd | 32) == 122 {
+            if (cmd | 32) == 'z' {
                 SVGPathParser.finishContour(out, st, closed: true)
                 st = PathCursor(
                     startX: st.startX, startY: st.startY, curX: st.startX, curY: st.startY,
@@ -321,11 +321,11 @@ pub struct SVGPathParser: Sendable {
             if !ok {
                 break
             }
-            if cmd == 77 {
-                cmd = 76
+            if cmd == 'M' {
+                cmd = 'L'
             }
-            if cmd == 109 {
-                cmd = 108
+            if cmd == 'm' {
+                cmd = 'l'
             }
         }
         SVGPathParser.finishContour(out, st, closed: false)

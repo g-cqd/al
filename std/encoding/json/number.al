@@ -12,14 +12,14 @@ pub struct JSONNumber: Sendable {
     } {
         var p: usize = start
         var neg = false
-        if p < limit && (buf[p] == 43 || buf[p] == 45) {
-            neg = buf[p] == 45
+        if p < limit && (buf[p] == '+' || buf[p] == '-') {
+            neg = buf[p] == '-'
             p = p + 1
         }
         var mag: i64 = 0
-        for p < limit && buf[p] >= 48 && buf[p] <= 57 invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
+        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && mag >= 0 && mag <= 1_000_000 limit limit - p + 1 {
             if mag < 100_000 {
-                mag = mag * 10 + ((buf[p] - 48) as i64)
+                mag = mag * 10 + ((buf[p] - '0') as i64)
             }
             p = p + 1
         }
@@ -36,8 +36,8 @@ pub struct JSONNumber: Sendable {
         var m: i64 = state[0]
         var e: i64 = state[1]
         var trunc: i64 = state[2]
-        for p < limit && buf[p] >= 48 && buf[p] <= 57 invariant p >= start && p <= limit limit limit - p + 1 {
-            let d: i64 = (buf[p] - 48) as i64
+        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
+            let d: i64 = (buf[p] - '0') as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
             } else {
@@ -66,8 +66,8 @@ pub struct JSONNumber: Sendable {
         var m: i64 = state[0]
         var e: i64 = state[1]
         var trunc: i64 = state[2]
-        for p < limit && buf[p] >= 48 && buf[p] <= 57 invariant p >= start && p <= limit limit limit - p + 1 {
-            let d: i64 = (buf[p] - 48) as i64
+        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
+            let d: i64 = (buf[p] - '0') as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
                 if e > -1_000_000_000 {
@@ -134,17 +134,17 @@ pub struct JSONNumber: Sendable {
         if start >= limit {
             return false
         }
-        let neg: i64 = buf[start] == 45 ? 1 : 0
+        let neg: i64 = buf[start] == '-' ? 1 : 0
         var state = Span<i64>(capacity: 3)
         state[0] = 0
         state[1] = 0
         state[2] = 0
         var p: usize = JSONNumber.scanIntDigits(buf, from: start + (neg as usize), end: limit, &state)
-        if p < limit && buf[p] == 46 {
+        if p < limit && buf[p] == '.' {
             p = JSONNumber.scanFraction(buf, from: p + 1, end: limit, &state)
         }
         var exp: i64 = state[1]
-        if p < limit && (buf[p] == 101 || buf[p] == 69) {
+        if p < limit && (buf[p] == 'e' || buf[p] == 'E') {
             exp = JSONNumber.addExponent(base: exp, parsed: JSONNumber.parseExpValue(buf, from: p + 1, end: limit))
         }
         JSONNumber.normalizeInto(&out, neg: neg, mantissa: state[0], exp: exp, trunc: state[2])

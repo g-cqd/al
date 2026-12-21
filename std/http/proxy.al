@@ -31,7 +31,7 @@ pub struct HTTPProxy: Sendable {
         }
         for i in 0..len {
             let b: u8 = buf[start + i]
-            let folded: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
+            let folded: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
             if folded != lower[i] {
                 return false
             }
@@ -96,7 +96,7 @@ pub struct HTTPProxy: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -109,7 +109,7 @@ pub struct HTTPProxy: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9) invariant e >= start && e <= limit limit e - start + 1 {
+        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t') invariant e >= start && e <= limit limit e - start + 1 {
             e = e - 1
         }
         e
@@ -122,7 +122,7 @@ pub struct HTTPProxy: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 59 invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && buf[p] != ';' invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -134,11 +134,11 @@ pub struct HTTPProxy: Sendable {
         requires start <= end && end <= buf.count && buf.count <= 1_000_000_000
     } {
         let p: usize = HTTPProxy.skipOWS(buf, from: start, end: end)
-        if p + 3 > end || (buf[p] != 113 && buf[p] != 81) || buf[p + 1] != 61 || buf[p + 2] != 48 {
+        if p + 3 > end || (buf[p] != 'q' && buf[p] != 'Q') || buf[p + 1] != '=' || buf[p + 2] != '0' {
             return false
         }
         for k in (p + 3)..end {
-            if buf[k] >= 49 && buf[k] <= 57 {
+            if buf[k] >= '1' && buf[k] <= '9' {
                 return false
             }
         }
@@ -168,7 +168,7 @@ pub struct HTTPProxy: Sendable {
         var mask: u32 = ContentCodingMask.identity
         var segStart: usize = start
         for i in start..(limit + 1) invariant segStart >= start && segStart <= i {
-            if i == limit || header[i] == 44 {
+            if i == limit || header[i] == ',' {
                 mask = mask | HTTPProxy.parseCodingItem(header, start: segStart, end: i)
                 segStart = i + 1
             }
@@ -210,10 +210,10 @@ pub struct HTTPProxy: Sendable {
         }
         for i in semi..limit {
             let c: u8 = header[i]
-            if c < 32 && c != 9 {
+            if c < ' ' && c != '\t' {
                 return false
             }
-            if c == 127 || c == 44 {
+            if c == 0x7F || c == ',' {
                 return false
             }
         }

@@ -50,10 +50,10 @@ pub struct HTTP1ResponseParser: Sendable {
         let d0: u8 = buffer[9]
         let d1: u8 = buffer[10]
         let d2: u8 = buffer[11]
-        if d0 < 48 || d0 > 57 || d1 < 48 || d1 > 57 || d2 < 48 || d2 > 57 {
+        if d0 < '0' || d0 > '9' || d1 < '0' || d1 > '9' || d2 < '0' || d2 > '9' {
             return 0
         }
-        (((d0 -% 48) as u16) *% 100) +% (((d1 -% 48) as u16) *% 10) +% ((d2 -% 48) as u16)
+        (((d0 -% '0') as u16) *% 100) +% (((d1 -% '0') as u16) *% 10) +% ((d2 -% '0') as u16)
     }
 
     private static fun isValidStatusLine(_ buffer: Span<u8>, lineFeed: usize) -> bool
@@ -61,12 +61,12 @@ pub struct HTTP1ResponseParser: Sendable {
         effects no_alloc, no_recursion
         requires lineFeed < buffer.count
     } {
-        if lineFeed < 13 || buffer[lineFeed - 1] != 13 || buffer[8] != 32 || buffer[12] != 32 {
+        if lineFeed < 13 || buffer[lineFeed - 1] != '\r' || buffer[8] != ' ' || buffer[12] != ' ' {
             return false
         }
         for i in 13..(lineFeed - 1) {
             let b: u8 = buffer[i]
-            if (b < 0x20 && b != 0x09) || b == 0x7F {
+            if (b < ' ' && b != '\t') || b == 0x7F {
                 return false
             }
         }

@@ -64,17 +64,17 @@ pub struct HeaderCodec: Sendable {
     /// ASCII lowercase conversion (`'A'..'Z'` -> `'a'..'z'`), branchless-friendly.
     pub static fun asciiLowercase(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
-        (b >= 65 && b <= 90) ? (b +% 32) : b
+        (b >= 'A' && b <= 'Z') ? (b +% 32) : b
     }
 
     /// RFC 9110 §5.6.2 `tchar` token byte validator (rejects CTLs, spaces, separators, non-ASCII).
     pub static fun isTokenCharacter(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+        if (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
             return true
         }
         switch b {
-            case 33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126 { true }
+            case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~' { true }
             default { false }
         }
     }
@@ -83,7 +83,7 @@ pub struct HeaderCodec: Sendable {
     /// Strictly rejects NUL, CR, LF, and all other control bytes (blocking CRLF injection!).
     pub static fun isFieldVisibleCharacter(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        b == 9 || (b >= 32 && b <= 126) || b >= 128
+        b == '\t' || (b >= ' ' && b <= '~') || b >= 0x80
     }
 
     /// Validates an entire header name slice is non-empty and 100% RFC 9110 `tchar`.
@@ -212,7 +212,7 @@ pub struct HeaderCodec: Sendable {
             case 17 {
                 // "transfer-encoding" = "transfer" (8) + "-encodin" (8) + "g" (1)
                 if HeaderCodec.equalsPairCaseInsensitive(buffer, offset: offset, length: 16, lowWord: 0x726566736E617274, highWord: 0x6E69646F636E652D, totalLength: 16)
-                    && HeaderCodec.asciiLowercase(buffer[offset + 16]) == 103
+                    && HeaderCodec.asciiLowercase(buffer[offset + 16]) == 'g'
                 {
                     return 3
                 }
@@ -235,10 +235,10 @@ pub struct HeaderCodec: Sendable {
         var accumulator: u64 = 0
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b < 48 || b > 57 {
+            if b < '0' || b > '9' {
                 return false
             }
-            accumulator = (accumulator *% 10) +% ((b -% 48) as u64)
+            accumulator = (accumulator *% 10) +% ((b -% '0') as u64)
         }
         valueOutput[0] = accumulator
         true
@@ -256,13 +256,13 @@ pub struct HeaderCodec: Sendable {
         var have = false
         var value: u64 = 0
         for i in 0..(n + 1) invariant start <= i {
-            if i == n || buffer[offset + i] == 44 {
+            if i == n || buffer[offset + i] == ',' {
                 var s: usize = start
                 var e: usize = i
-                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s {
+                for s < e && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= e limit e - s {
                     s = s + 1
                 }
-                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s {
+                for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
                     e = e - 1
                 }
                 var one = Span<u64>(capacity: 1)
@@ -291,13 +291,13 @@ pub struct HeaderCodec: Sendable {
         var start: usize = 0
         var codings: u32 = 0
         for i in 0..(n + 1) invariant start <= i && codings <= 1 {
-            if i == n || buffer[offset + i] == 44 {
+            if i == n || buffer[offset + i] == ',' {
                 var s: usize = start
                 var e: usize = i
-                for s < e && (buffer[offset + s] == 32 || buffer[offset + s] == 9) invariant s >= start && s <= e limit e - s {
+                for s < e && (buffer[offset + s] == ' ' || buffer[offset + s] == '\t') invariant s >= start && s <= e limit e - s {
                     s = s + 1
                 }
-                for e > s && (buffer[offset + e - 1] == 32 || buffer[offset + e - 1] == 9) invariant e >= s && e <= i limit e - s {
+                for e > s && (buffer[offset + e - 1] == ' ' || buffer[offset + e - 1] == '\t') invariant e >= s && e <= i limit e - s {
                     e = e - 1
                 }
                 if e > s {

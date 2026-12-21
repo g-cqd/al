@@ -105,7 +105,7 @@ pub struct MarkupParseState {
             let b: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: startB +% (i as u64))
             let eq: bool = self.opts.strictXML
             ? (a == b)
-            : (((a >= 65 && a <= 90) ? (a + 32) : a) == ((b >= 65 && b <= 90) ? (b + 32) : b))
+            : (((a >= 'A' && a <= 'Z') ? (a + 32) : a) == ((b >= 'A' && b <= 'Z') ? (b + 32) : b))
             if !eq {
                 return false
             }
@@ -119,25 +119,25 @@ pub struct MarkupLexer: Sendable {
     private static fun isIllegalCDataEnd(_ st: MarkupParseState, at pos: u64, end: u64) -> bool
     spec { effects unsafe } {
         st.opts.strictXML && pos +% 2 < end
-            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos) == 93
-            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 1) == 93
-            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 2) == 62
+            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos) == ']'
+            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 1) == ']'
+            && UnsafeRawBuffer.load<u8>(st.ptr, at: pos +% 2) == '>'
     }
 
     private static fun checkFastPath(_ st: MarkupParseState, start: u64, end: u64, isAttr: bool) throws(MarkupError) -> bool
     spec { effects unsafe } {
         if isAttr {
-            let stop: u64 = ByteScan.findAny4(st.ptr, from: start, to: end, 38, 0x0D, 0x0A, 0x09)
+            let stop: u64 = ByteScan.findAny4(st.ptr, from: start, to: end, '&', '\r', '\n', '\t')
             return stop >= end
         }
         var p: u64 = start
         for p < end limit 65_536 {
-            let stop: u64 = ByteScan.findAny4(st.ptr, from: p, to: end, 38, 0x0D, 93, 93)
+            let stop: u64 = ByteScan.findAny4(st.ptr, from: p, to: end, '&', '\r', ']', ']')
             if stop >= end {
                 return true
             }
             let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: stop)
-            if b == 38 || b == 0x0D {
+            if b == '&' || b == '\r' {
                 return false
             }
             if MarkupLexer.isIllegalCDataEnd(st, at: stop, end: end) {
@@ -153,7 +153,7 @@ pub struct MarkupLexer: Sendable {
     ) throws(MarkupError)
     spec { effects unsafe } {
         let semiLim: u64 = cur +% 32 < end ? (cur +% 32) : end
-        let semi: u64 = ByteScan.findByte(st.ptr, from: cur +% 1, to: semiLim, needle: 59)
+        let semi: u64 = ByteScan.findByte(st.ptr, from: cur +% 1, to: semiLim, needle: ';')
         if semi >= semiLim {
             if st.opts.strictXML {
                 throw .unterminated(cur as u32)
@@ -161,7 +161,7 @@ pub struct MarkupLexer: Sendable {
             if outPos >= scCap {
                 throw .capacityExceeded(cur as u32)
             }
-            UnsafeRawBuffer.store<u8>(dst, at: outPos, 38)
+            UnsafeRawBuffer.store<u8>(dst, at: outPos, '&')
             outPos = outPos +% 1
             cur = cur +% 1
             return
@@ -177,7 +177,7 @@ pub struct MarkupLexer: Sendable {
     ) throws(MarkupError)
     spec { effects unsafe } {
         let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: cur)
-        if b == 38 {
+        if b == '&' {
             try MarkupLexer.decodeAmpersand(st, &cur, end: end, dst: dst, &outPos, scCap: scCap)
             return
         }
@@ -187,14 +187,14 @@ pub struct MarkupLexer: Sendable {
         if outPos >= scCap {
             throw .capacityExceeded(cur as u32)
         }
-        if b == 0x0D {
-            UnsafeRawBuffer.store<u8>(dst, at: outPos, isAttr ? 0x20 : 0x0A)
+        if b == '\r' {
+            UnsafeRawBuffer.store<u8>(dst, at: outPos, isAttr ? ' ' : '\n')
             outPos = outPos +% 1
-            if cur +% 1 < end && UnsafeRawBuffer.load<u8>(st.ptr, at: cur +% 1) == 0x0A {
+            if cur +% 1 < end && UnsafeRawBuffer.load<u8>(st.ptr, at: cur +% 1) == '\n' {
                 cur = cur +% 1
             }
         } else {
-            let outB: u8 = (isAttr && (b == 0x0A || b == 0x09)) ? 0x20 : b
+            let outB: u8 = (isAttr && (b == '\n' || b == '\t')) ? ' ' : b
             UnsafeRawBuffer.store<u8>(dst, at: outPos, outB)
             outPos = outPos +% 1
         }
@@ -256,20 +256,20 @@ pub struct MarkupLexer: Sendable {
             }
             return false
         }
-        if b == 34 || b == 39 {
+        if b == '"' || b == '\'' {
             quote = b
             return false
         }
-        if b == 91 {
+        if b == '[' {
             depth = depth +% 1
         }
-        if b == 93 {
+        if b == ']' {
             depth = depth -% 1
             if depth < 0 {
                 throw .expected(0)
             }
         }
-        b == 62 && depth == 0
+        b == '>' && depth == 0
     }
 
     /// Skips `<!DOCTYPE ...>` (including bracketed internal subsets and `<!-- ... -->` comments inside
@@ -307,12 +307,12 @@ pub struct MarkupLexer: Sendable {
         pos = pos +% 1
         let vStart: u64 = pos
         let stop: u64 = st.opts.strictXML
-        ? ByteScan.findAny2(st.ptr, from: vStart, to: st.len, q, 60)
+        ? ByteScan.findAny2(st.ptr, from: vStart, to: st.len, q, '<')
         : ByteScan.findByte(st.ptr, from: vStart, to: st.len, needle: q)
         if stop >= st.len {
             throw .unterminated(vStart as u32)
         }
-        if st.opts.strictXML && UnsafeRawBuffer.load<u8>(st.ptr, at: stop) == 60 {
+        if st.opts.strictXML && UnsafeRawBuffer.load<u8>(st.ptr, at: stop) == '<' {
             throw .expected(stop as u32)
         }
         pos = stop +% 1
@@ -322,7 +322,7 @@ pub struct MarkupLexer: Sendable {
     private static fun readDeclQuoted(_ ptr: u64, pos: inout u64, end: u64) throws(MarkupError) -> u64
     spec { effects unsafe } {
         pos = ByteScan.skipSpaces(ptr, from: pos, to: end)
-        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != 61 {
+        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != '=' {
             throw .expected(pos as u32)
         }
         pos = ByteScan.skipSpaces(ptr, from: pos +% 1, to: end)
@@ -330,7 +330,7 @@ pub struct MarkupLexer: Sendable {
             throw .expected(pos as u32)
         }
         let q: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-        if q != 34 && q != 39 {
+        if q != '"' && q != '\'' {
             throw .expected(pos as u32)
         }
         let vStart: u64 = pos +% 1
@@ -400,7 +400,7 @@ pub struct MarkupLexer: Sendable {
             throw .expected(pos as u32)
         }
         let q: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
-        if q == 34 || q == 39 {
+        if q == '"' || q == '\'' {
             return try MarkupLexer.readQuotedValue(st, doc, &pos, q: q)
         }
         if st.opts.strictXML {
@@ -409,7 +409,7 @@ pub struct MarkupLexer: Sendable {
         let uStart: u64 = pos
         for pos < st.len limit 1024 {
             let b: u8 = UnsafeRawBuffer.load<u8>(st.ptr, at: pos)
-            if MarkupCodec.isSpace(b) || b == 62 || b == 47 {
+            if MarkupCodec.isSpace(b) || b == '>' || b == '/' {
                 break
             }
             pos = pos +% 1
@@ -420,8 +420,8 @@ pub struct MarkupLexer: Sendable {
 
 suite "MarkupLexer XML Declaration Validation" {
     test "validateXMLDecl accepts version 1.0 UTF-8 and rejects unsupported encodings" {
-        let good: Str = "version=\"1.0\" encoding=\"UTF-8\""
-        let bad: Str = "version=\"1.0\" encoding=\"ISO-8859-1\""
+        let good: Str = #"version="1.0" encoding="UTF-8""#
+        let bad: Str = #"version="1.0" encoding="ISO-8859-1""#
         let opts: MarkupOptions = .strict
         var okGood = true
         var rejectedBad = false

@@ -309,3 +309,40 @@ pub struct GvarKernel: Sendable {
         scalar
     }
 }
+
+suite "GvarKernel & GlyfDecoder Packed Point/Delta Decoding" {
+    test "decodes F2DOT14, packed points, signed deltas, and RLE glyf flags accurately" {
+        expect(GvarKernel.inRange(4, 8, 16))
+        expect(!GvarKernel.inRange(12, 8, 16))
+
+        var f2 = Span<u8>(stack: 2)
+        f2[0] = 0x40
+        f2[1] = 0x00
+        let one: f32 = unsafe { GvarKernel.readF2Dot14(UnsafeRawBuffer.pointerToU64(f2.ptr), 2, 0) }
+        expect(one > 0.99 && one < 1.01)
+
+        // Packed points: total=3, runLen=3 (ctrl=0x02, 8-bit), deltas: +1, +2, +5 -> points 1, 3, 8
+        var ptsWire: Span<u8> = [3, 2, 1, 2, 5]
+        var ptsOut = Span<u32>(stack: 4)
+        var pos: u64 = 0
+        let nPts: u32 = unsafe {
+            GvarKernel.decodePackedPoints(
+                UnsafeRawBuffer.pointerToU64(ptsWire.ptr), 5, &pos, endOff: 5,
+                outPts: UnsafeRawBuffer.pointerToU64(ptsOut.ptr), maxOut: 4
+            )
+        }
+        expect(nPts == 3 && ptsOut[0] == 1 && ptsOut[1] == 3 && ptsOut[2] == 8)
+
+        // Packed deltas: 2 zero deltas (0x81), then 2 byte deltas (0x01): +5, -3 (0xFD)
+        var dWire: Span<u8> = [0x81, 0x01, 5, 0xFD]
+        var dOut = Span<i32>(stack: 4)
+        var dPos: u64 = 0
+        unsafe {
+            GvarKernel.decodePackedDeltas(
+                UnsafeRawBuffer.pointerToU64(dWire.ptr), 4, &dPos, endOff: 4,
+                count: 4, outDeltas: UnsafeRawBuffer.pointerToU64(dOut.ptr), maxOut: 4
+            )
+        }
+        expect(dOut[0] == 0 && dOut[1] == 0 && dOut[2] == 5 && dOut[3] == -3)
+    }
+}

@@ -21,7 +21,7 @@ pub struct FieldValidation: Sendable {
         }
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b <= 32 || b >= 127 || b == 35 {
+            if b <= ' ' || b >= 0x7F || b == '#' {
                 return false
             }
         }
@@ -40,27 +40,27 @@ pub struct FieldValidation: Sendable {
         var accumulator: u32 = 0
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b < 48 || b > 57 {
+            if b < '0' || b > '9' {
                 return false
             }
-            accumulator = (accumulator *% 10) +% ((b -% 48) as u32)
+            accumulator = (accumulator *% 10) +% ((b -% '0') as u32)
         }
         accumulator <= 65_535
     }
 
     private static fun isIPv6Byte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        (b >= 48 && b <= 57) || (b >= 65 && b <= 70) || (b >= 97 && b <= 102) || b == 58 || b == 46
+        (b >= '0' && b <= '9') || (b >= 'A' && b <= 'F') || (b >= 'a' && b <= 'f') || b == ':' || b == '.'
     }
 
     /// RFC 3986 §3.2.2 `reg-name` octet: `unreserved` / `sub-delims` / `%` (the start of a `pct-encoded` triplet).
     private static fun isRegisteredHostByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+        if (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
             return true
         }
         switch b {
-            case 33, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 59, 61, 95, 126 { true }
+            case '!', '$', '%', '&', '\'', '(', ')', '*', '+', ',', '-', '.', ';', '=', '_', '~' { true }
             default { false }
         }
     }
@@ -76,8 +76,8 @@ pub struct FieldValidation: Sendable {
         }
         let h1: u8 = buffer[position + 1]
         let h2: u8 = buffer[position + 2]
-        ((h1 >= 48 && h1 <= 57) || (h1 >= 65 && h1 <= 70) || (h1 >= 97 && h1 <= 102))
-            && ((h2 >= 48 && h2 <= 57) || (h2 >= 65 && h2 <= 70) || (h2 >= 97 && h2 <= 102))
+        ((h1 >= '0' && h1 <= '9') || (h1 >= 'A' && h1 <= 'F') || (h1 >= 'a' && h1 <= 'f'))
+            && ((h2 >= '0' && h2 <= '9') || (h2 >= 'A' && h2 <= 'F') || (h2 >= 'a' && h2 <= 'f'))
     }
 
     /// Validates bracketed IPv6 literal `[::1]` with optional `:port` (RFC 3986 §3.2.2).
@@ -88,7 +88,7 @@ pub struct FieldValidation: Sendable {
     } {
         var close: usize = n
         for i in 1..n {
-            if buffer[offset + i] == 93 {
+            if buffer[offset + i] == ']' {
                 close = i
                 break
             }
@@ -102,7 +102,7 @@ pub struct FieldValidation: Sendable {
         if close + 1 == n {
             return true
         }
-        if buffer[offset + close + 1] != 58 {
+        if buffer[offset + close + 1] != ':' {
             return false
         }
         let portStart: usize = close + 2
@@ -125,20 +125,20 @@ pub struct FieldValidation: Sendable {
         if n > 255 {
             return false
         }
-        if buffer[offset] == 91 {
+        if buffer[offset] == '[' {
             return FieldValidation.isValidIPv6Host(buffer, offset: offset, length: n)
         }
         var colon: usize = n
         for i in 0..n {
             let b: u8 = buffer[offset + i]
-            if b == 58 {
+            if b == ':' {
                 if colon != n {
                     return false
                 }
                 colon = i
             } else if !FieldValidation.isRegisteredHostByte(b) {
                 return false
-            } else if b == 37 && !FieldValidation.isPercentTriplet(buffer, at: offset + i, end: offset + n) {
+            } else if b == '%' && !FieldValidation.isPercentTriplet(buffer, at: offset + i, end: offset + n) {
                 return false
             }
         }
@@ -162,7 +162,7 @@ pub struct FieldValidation: Sendable {
         if n < 7 {
             return 0
         }
-        if HeaderCodec.asciiLowercase(buffer[offset]) != 104 {
+        if HeaderCodec.asciiLowercase(buffer[offset]) != 'h' {
             return 0
         }
         if HeaderCodec.equalsWordCaseInsensitive(buffer, offset: offset, length: 7, 0x2F2F3A70747468, wordLength: 7) {
@@ -184,15 +184,15 @@ pub struct FieldValidation: Sendable {
         let maxScan: usize = n < 32 ? n : 32
         for i in 0..maxScan {
             let b: u8 = buffer[offset + i]
-            if b == 58 {
-                if i >= 1 && i + 3 <= n && buffer[offset + i + 1] == 47 && buffer[offset + i + 2] == 47 {
+            if b == ':' {
+                if i >= 1 && i + 3 <= n && buffer[offset + i + 1] == '/' && buffer[offset + i + 2] == '/' {
                     return i + 3
                 }
                 return 0
             }
             // RFC 3986 §3.1: scheme = ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )
-            let alpha: bool = (b >= 65 && b <= 90) || (b >= 97 && b <= 122)
-            if !(alpha || (i > 0 && ((b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46))) {
+            let alpha: bool = (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z')
+            if !(alpha || (i > 0 && ((b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'))) {
                 return 0
             }
         }
@@ -218,10 +218,10 @@ pub struct FieldValidation: Sendable {
         if isConnect {
             return FieldValidation.isAuthorityForm(buffer, offset: targetOffset, length: targetLength)
         }
-        if first == 47 {
+        if first == '/' {
             return true
         }
-        if first == 42 {
+        if first == '*' {
             return targetLength == 1 && methodLength == 7 && buffer[0] == options[0] && buffer[1] == options[1] && buffer[2] == options[2]
                 && buffer[3] == options[3] && buffer[4] == options[4] && buffer[5] == options[5] && buffer[6] == options[6]
         }
@@ -239,7 +239,7 @@ pub struct FieldValidation: Sendable {
         }
         var colon: usize = n
         for i in 0..n {
-            if buffer[offset + i] == 58 {
+            if buffer[offset + i] == ':' {
                 colon = i
             }
         }
@@ -252,7 +252,7 @@ pub struct FieldValidation: Sendable {
         }
         for i in portStart..n {
             let d: u8 = buffer[offset + i]
-            if d < 48 || d > 57 {
+            if d < '0' || d > '9' {
                 return false
             }
         }
@@ -280,10 +280,10 @@ pub struct FieldValidation: Sendable {
         var authorityEnd: usize = authorityStart
         for i in authorityStart..targetLength {
             let c: u8 = buffer[targetOffset + i]
-            if c == 47 || c == 63 || c == 35 {
+            if c == '/' || c == '?' || c == '#' {
                 break
             }
-            if c == 64 {
+            if c == '@' {
                 return false
             }
             authorityEnd = i + 1
@@ -331,7 +331,7 @@ pub struct FieldValidation: Sendable {
         var flags: u64 = 0
         var tokenStart: usize = 0
         for i in 0..n invariant tokenStart <= i {
-            if buffer[offset + i] == 44 {
+            if buffer[offset + i] == ',' {
                 flags = flags | FieldValidation.classifyTrimmedConnection(buffer, offset: offset, from: tokenStart, to: i)
                 tokenStart = i + 1
             }
@@ -350,7 +350,7 @@ pub struct FieldValidation: Sendable {
         var tokenStartPosition: usize = s0
         for i in s0..e0 invariant tokenStartPosition <= e0 {
             let c: u8 = buffer[offset + i]
-            if c != 32 && c != 9 {
+            if c != ' ' && c != '\t' {
                 break
             }
             tokenStartPosition = i + 1
@@ -361,7 +361,7 @@ pub struct FieldValidation: Sendable {
                 break
             }
             let c: u8 = buffer[offset + (tokenEndPosition - 1)]
-            if c != 32 && c != 9 {
+            if c != ' ' && c != '\t' {
                 break
             }
             tokenEndPosition = tokenEndPosition - 1

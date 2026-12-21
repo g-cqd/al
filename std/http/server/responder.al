@@ -84,7 +84,7 @@ pub struct ParityResponder: Sendable {
             return cursor
         }
         for i in 0..1_024 {
-            transmitBuffer[cursor + i] = 97
+            transmitBuffer[cursor + i] = 'a'
         }
         cursor + 1_024
     }
@@ -101,7 +101,7 @@ pub struct ParityResponder: Sendable {
         for i in 0..parameterLength {
             transmitBuffer[p0 + i] = receiveBuffer[parameterOffset + i]
         }
-        transmitBuffer[p0 + parameterLength] = 33
+        transmitBuffer[p0 + parameterLength] = '!'
         offset + parameterLength + 8
     }
 

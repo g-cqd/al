@@ -2,6 +2,7 @@
 /// JSON, Markdown, and CLI output construction — and the runtime lowering target for `"\(expr)"` interpolation.
 mod al.std.text.string_builder
 
+use al.std.core.literals
 use al.std.io.stdio
 use al.std.text.substring
 
@@ -13,9 +14,8 @@ use al.std.text.substring
 /// sb.appendFixed2(12.34)
 /// sb.appendLine(" ns/op")
 /// sb.writeStdout()
-/// sb.release()
 /// ```
-pub linear struct StringBuilder {
+pub linear struct StringBuilder: ExpressibleByStringLiteral {
     var bufferAddr: u64
     var capacityBytes: usize
     var lengthBytes: usize
@@ -43,6 +43,13 @@ pub linear struct StringBuilder {
             lengthBytes: 0,
             overflowed: ptr == 0
         )
+    }
+
+    /// Creates a [[StringBuilder]] pre-seeded with `value` (`var sb: StringBuilder = "prefix: "`).
+    pub init(stringLiteral value: Span<u8>) {
+        var sb = StringBuilder(capacity: value.count +% 64)
+        sb.append(value)
+        sb
     }
 
     /// Resets accumulated length to `0` while keeping allocated capacity for zero-alloc reuse.

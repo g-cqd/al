@@ -6,6 +6,7 @@ mod al.std.bench.baseline
 use al.std.bench.report
 use al.std.bench.runner
 use al.std.io.stdio
+use al.std.text.string_builder
 
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun creat(_ path: Str, _ mode: i32) -> i32
@@ -214,23 +215,23 @@ pub struct BenchBaseline: Sendable {
     }
 
     /// Formats a human-readable CI gate verdict line into `out[pos..)`.
-    pub static fun formatDiffLine(out: inout Span<u8>, pos: usize, _ diff: BaselineDiff) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = pos
+    pub static fun formatDiffLine(out: inout Span<u8>, pos: usize, _ diff: BaselineDiff) -> usize {
+        var sb = StringBuilder(capacity: 192)
         if diff.passed {
-            c = BenchReport.writeBytes(&out, pos: c, "GATE PASS")
+            sb.append("GATE PASS")
         } else {
-            c = BenchReport.writeBytes(&out, pos: c, "GATE FAIL")
+            sb.append("GATE FAIL")
         }
-        c = BenchReport.writeBytes(&out, pos: c, " | time=")
-        c = BenchReport.writeFixed2(&out, pos: c, diff.timeDeltaPct)
-        c = BenchReport.writeBytes(&out, pos: c, "% | instr=")
-        c = BenchReport.writeFixed2(&out, pos: c, diff.instrDeltaPct)
-        c = BenchReport.writeBytes(&out, pos: c, "% | allocs=")
-        c = BenchReport.writeFixed2(&out, pos: c, diff.allocDeltaPct)
-        c = BenchReport.writeBytes(&out, pos: c, "% | energy=")
-        c = BenchReport.writeFixed2(&out, pos: c, diff.energyDeltaPct)
-        BenchReport.writeBytes(&out, pos: c, "%")
+        sb.append(" | time=")
+        sb.appendFixed2(diff.timeDeltaPct)
+        sb.append("% | instr=")
+        sb.appendFixed2(diff.instrDeltaPct)
+        sb.append("% | allocs=")
+        sb.appendFixed2(diff.allocDeltaPct)
+        sb.append("% | energy=")
+        sb.appendFixed2(diff.energyDeltaPct)
+        sb.append("%")
+        sb.copyInto(&out, at: pos)
     }
 }
 

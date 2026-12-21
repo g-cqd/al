@@ -13,7 +13,7 @@ pub struct SSECodec: Sendable {
     } {
         for i in 0..length {
             let b: u8 = s[i]
-            if b == 0 || b == 10 || b == 13 {
+            if b == 0 || b == '\n' || b == '\r' {
                 return true
             }
         }
@@ -47,13 +47,13 @@ pub struct SSECodec: Sendable {
                 return 0
             }
             let b: u8 = data[i]
-            if b == 10 && prevCR {
+            if b == '\n' && prevCR {
                 prevCR = false
                 continue
             }
-            if b == 13 || b == 10 {
-                prevCR = b == 13
-                out[p] = 10
+            if b == '\r' || b == '\n' {
+                prevCR = b == '\r'
+                out[p] = '\n'
                 p = p +% 1
                 if p <= limit && p <= 950_000 {
                     p = SSECodec.writeLiteral(&out, at: p, "data: ")
@@ -67,8 +67,8 @@ pub struct SSECodec: Sendable {
         if p > out.count || 2 > out.count -% p {
             return 0
         }
-        out[p] = 10
-        out[p +% 1] = 10
+        out[p] = '\n'
+        out[p +% 1] = '\n'
         p +% 2
     }
 
@@ -95,7 +95,7 @@ pub struct SSECodec: Sendable {
                 out[p + i] = eventName[i]
             }
             p = p + eventLen
-            out[p] = 10
+            out[p] = '\n'
             p = p + 1
         }
         if idLen > 0 {
@@ -104,7 +104,7 @@ pub struct SSECodec: Sendable {
                 out[p + i] = eventId[i]
             }
             p = p + idLen
-            out[p] = 10
+            out[p] = '\n'
             p = p + 1
         }
         SSECodec.writeDataLines(&out, at: p, data, dataLen: dataLen)

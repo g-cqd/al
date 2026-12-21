@@ -68,13 +68,13 @@ pub struct HTTP2HeaderValidator: Sendable {
         if vLen > 0 {
             let first: u8 = arena[vOff]
             let last: u8 = arena[vOff +% vLen -% 1]
-            if first == 0x20 || first == 0x09 || last == 0x20 || last == 0x09 {
+            if first == ' ' || first == '\t' || last == ' ' || last == '\t' {
                 return false
             }
         }
         for i in 0..vLen {
             let b: u8 = arena[vOff +% i]
-            if (b < 0x20 && b != 0x09) || b == 0x7F {
+            if (b < ' ' && b != '\t') || b == 0x7F {
                 return false
             }
         }
@@ -98,7 +98,7 @@ pub struct HTTP2HeaderValidator: Sendable {
     }
 
     private static fun isSchemeChar(_ b: u8) -> bool spec { effects no_alloc, no_recursion } {
-        (b >= 97 && b <= 122) || (b >= 65 && b <= 90) || (b >= 48 && b <= 57) || b == 43 || b == 45 || b == 46
+        (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9') || b == '+' || b == '-' || b == '.'
     }
 
     private static fun isValidScheme(_ arena: Span<u8>, at off: usize, length n: usize) -> bool
@@ -110,7 +110,7 @@ pub struct HTTP2HeaderValidator: Sendable {
             return false
         }
         let c0: u8 = arena[off]
-        if !((c0 >= 97 && c0 <= 122) || (c0 >= 65 && c0 <= 90)) {
+        if !((c0 >= 'a' && c0 <= 'z') || (c0 >= 'A' && c0 <= 'Z')) {
             return false
         }
         for i in 1..n {
@@ -128,7 +128,7 @@ pub struct HTTP2HeaderValidator: Sendable {
     } {
         for i in 0..nLen {
             let b: u8 = arena[nOff +% i]
-            if (b >= 65 && b <= 90) || !HeaderCodec.isTokenCharacter(b) {
+            if (b >= 'A' && b <= 'Z') || !HeaderCodec.isTokenCharacter(b) {
                 return false
             }
         }
@@ -180,8 +180,8 @@ pub struct HTTP2HeaderValidator: Sendable {
             let ok: bool = !st.seenPath && vLen > 0 && vLen <= 65_536
                 && FieldValidation.isValidRequestTarget(arena, offset: vOff, length: vLen)
             st.seenPath = true
-            st.pathIsStar = vLen == 1 && arena[vOff] == 42
-            return ok && (arena[vOff] == 47 || st.pathIsStar)
+            st.pathIsStar = vLen == 1 && arena[vOff] == '*'
+            return ok && (arena[vOff] == '/' || st.pathIsStar)
         }
         if HTTP2HeaderValidator.bytesEqual(arena, at: nOff, length: nLen, ":authority") {
             let ok: bool = !st.seenAuthority && vLen > 0 && vLen <= 4_096
@@ -281,7 +281,7 @@ pub struct HTTP2HeaderValidator: Sendable {
         if !HTTP2HeaderValidator.isValidValue(arena, at: vOff, length: vLen) {
             return false
         }
-        if arena[nOff] == 58 {
+        if arena[nOff] == ':' {
             return HTTP2HeaderValidator.validatePseudo(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)
         }
         HTTP2HeaderValidator.validateRegular(arena, nOff: nOff, nLen: nLen, vOff: vOff, vLen: vLen, &st)

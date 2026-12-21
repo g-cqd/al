@@ -36,6 +36,7 @@ SUITES=(
     compiler/tests/sh27_scope_raii.al
     compiler/tests/sh28_strings_and_signed_spans.al
     compiler/tests/sh29_string_eq_and_switch.al
+    compiler/tests/sh30_expressible_and_interp.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al
@@ -294,6 +295,12 @@ SUITES=(
     std/graphics/vector/svg_path.al
     std/http/h1/head_scan.al
     std/http/h1/response_parser.al
+    std/graphics/font/font_gvar_kernel.al
+    std/encoding/protobuf/wkt.al
+    examples/clamp.al
+    examples/scan_stop.al
+    std/core/literals.al
+    std/ui/core/paint.al
 )
 
 if [ "$(uname -s)" = "Darwin" ]; then

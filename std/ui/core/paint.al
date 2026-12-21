@@ -113,7 +113,7 @@ pub struct UISceneEngine: Sendable {
                 break
             }
             let byte: u8 = UnsafeRawBuffer.load<u8>(tBuf, at: pos as u64)
-            if byte > 32 && byte < 127 {
+            if byte > ' ' && byte < 0x7F {
                 let _ok: bool = dl.glyph(
                     Rect(x: baseX + (k as f32) * 6.0 * sc, y: baseY, width: 5.0 * sc, height: 7.0 * sc),
                     color: fg,
@@ -217,5 +217,35 @@ pub struct UISceneEngine: Sendable {
             dl.popClip()
         }
         drawn
+    }
+}
+
+suite "UISceneEngine Layout, Clip-Aware HitTest & DisplayList Painting" {
+    test "lays out interactive card + label, hit-tests inside/outside bounds, and paints DisplayList" {
+        let scene = UIScene(capacity: 16, textCapacity: 128)
+        let h: u64 = unsafe { scene.headerAddress() }
+        require(h != 0)
+        let root: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.vStack) }
+        let btn: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.text) }
+        unsafe {
+            UISceneStore.storeU32(h, root, UIColumn.firstChild, btn)
+            UISceneStore.storeU32(h, root, UIColumn.lastChild, btn)
+            UISceneStore.storeU32(h, btn, UIColumn.parent, root)
+            UISceneStore.storeF32(h, btn, UIColumn.fixedWidth, 120.0)
+            UISceneStore.storeF32(h, btn, UIColumn.fixedHeight, 40.0)
+            UISceneStore.storeU32(h, btn, UIColumn.hitID, 77)
+            UISceneStore.storeU32(h, btn, UIColumn.backgroundColor, 0x3366_CCFF)
+            UISceneStore.storeU32(h, btn, UIColumn.foregroundColor, 0xFFFF_FFFF)
+            UISceneStore.storeText(h, btn, "Run")
+        }
+        let sz = Size(width: 240.0, height: 120.0)
+        let laid: u32 = UISceneEngine.layout(scene, size: sz)
+        expect(laid >= 2)
+        expect(UISceneEngine.hitTest(scene, x: 20.0, y: 20.0) == 77)
+        expect(UISceneEngine.hitTest(scene, x: 230.0, y: 110.0) == 0)
+
+        let dl = DisplayList(capacity: 64)
+        let drawn: u32 = UISceneEngine.paint(scene, dl, size: sz)
+        expect(drawn >= 1 && dl.count() >= 2)
     }
 }

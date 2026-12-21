@@ -38,10 +38,10 @@ pub struct ProtoWKT: Sendable {
         var v: i64 = 0
         for i in 0..count invariant v >= 0 && v <= 999_999_999 {
             let b: u8 = buf[start + i]
-            if b < 48 || b > 57 || v > 99_999_999 {
+            if b < '0' || b > '9' || v > 99_999_999 {
                 return -1
             }
-            v = v * 10 + ((b - 48) as i64)
+            v = v * 10 + ((b - '0') as i64)
         }
         v
     }
@@ -71,14 +71,14 @@ pub struct ProtoWKT: Sendable {
         var digits: i64 = 0
         for p < limit invariant p >= start && p <= limit && v >= 0 && v <= 999_999_999 && digits >= 0 && digits <= 10 limit limit - p + 1 {
             let b: u8 = buf[p]
-            if b < 48 || b > 57 {
+            if b < '0' || b > '9' {
                 break
             }
             if digits >= 9 || v > 99_999_999 {
                 out[0] = -1
                 return p
             }
-            v = v * 10 + ((b - 48) as i64)
+            v = v * 10 + ((b - '0') as i64)
             digits = digits + 1
             p = p + 1
         }
@@ -92,7 +92,7 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000 && nextOut.count >= 1
     } {
-        if start >= limit || buf[start] != 46 {
+        if start >= limit || buf[start] != '.' {
             nextOut[0] = start
             return 0
         }
@@ -110,7 +110,7 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires start <= 1_000_000_000 && start + 6 <= buf.count && buf.count <= 1_000_000_000
     } {
-        if buf[start + 3] != 58 {
+        if buf[start + 3] != ':' {
             return 999_999
         }
         let hh: i64 = ProtoWKT.parseFixedDigits(buf, at: start + 1, count: 2)
@@ -131,11 +131,11 @@ pub struct ProtoWKT: Sendable {
             return 999_999
         }
         let c: u8 = buf[start]
-        if c == 90 || c == 122 {
+        if c == 'Z' || c == 'z' {
             return start + 1 == limit ? 0 : 999_999
         }
-        if (c == 43 || c == 45) && start + 6 == limit {
-            return ProtoWKT.parseSignedOffset(buf, at: start, negative: c == 45)
+        if (c == '+' || c == '-') && start + 6 == limit {
+            return ProtoWKT.parseSignedOffset(buf, at: start, negative: c == '-')
         }
         999_999
     }
@@ -145,7 +145,7 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires buf.count >= 19
     } {
-        buf[4] == 45 && buf[7] == 45 && buf[10] == 84 && buf[13] == 58 && buf[16] == 58
+        buf[4] == '-' && buf[7] == '-' && buf[10] == 'T' && buf[13] == ':' && buf[16] == ':'
     }
 
     private static fun parseClockParts(_ buf: Span<u8>, out: inout Span<i64>) -> bool
@@ -179,7 +179,7 @@ pub struct ProtoWKT: Sendable {
         if year < 1 || year > 9999 || month < 1 || month > 12 {
             return false
         }
-        if day < 1 || day > (CalendarDate.daysInMonth(year, month as u32) as i64) {
+        if day < 1 || day > (CivilDate.daysInMonth(year, month as u32) as i64) {
             return false
         }
         out[0] = year
@@ -232,7 +232,7 @@ pub struct ProtoWKT: Sendable {
         requires parts[0] >= 1 && parts[0] <= 9999 && parts[1] >= 1 && parts[1] <= 12 && parts[2] >= 1 && parts[2] <= 31
         requires parts[3] >= 0 && parts[3] <= 23 && parts[4] >= 0 && parts[4] <= 59 && parts[5] >= 0 && parts[5] <= 59
     } {
-        let days: i64 = CalendarDate(year: parts[0], month: parts[1] as u32, day: parts[2] as u32).toDays()
+        let days: i64 = CivilDate(year: parts[0], month: parts[1] as u32, day: parts[2] as u32).toDays()
         if days < -1_000_000 || days > 4_000_000 {
             return ProtoWKT.failTime()
         }
@@ -269,11 +269,11 @@ pub struct ProtoWKT: Sendable {
     } {
         var p: usize = start
         var whole: i64 = 0
-        for p < limit && buf[p] >= 48 && buf[p] <= 57 invariant p >= start && p <= limit && whole >= 0 && whole <= 1_000_000_000_000 limit limit - p + 1 {
+        for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit && whole >= 0 && whole <= 1_000_000_000_000 limit limit - p + 1 {
             if p - start >= 12 || whole > 99_999_999_999 {
                 return -1
             }
-            whole = whole * 10 + ((buf[p] - 48) as i64)
+            whole = whole * 10 + ((buf[p] - '0') as i64)
             p = p + 1
         }
         nextOut[0] = p
@@ -286,11 +286,11 @@ pub struct ProtoWKT: Sendable {
         effects no_alloc, no_recursion
         requires n <= buf.count && buf.count <= 1_000_000_000
     } {
-        if n < 2 || buf[n - 1] != 115 {
+        if n < 2 || buf[n - 1] != 's' {
             return ProtoWKT.failTime()
         }
         let end: usize = n - 1
-        let neg: bool = buf[0] == 45
+        let neg: bool = buf[0] == '-'
         var nextPos = Span<usize>(capacity: 1)
         let whole: i64 = ProtoWKT.parseWholeSeconds(buf, from: neg ? 1 : 0, end: end, &nextPos)
         if whole < 0 || whole > ProtoWKT.maxDurationSeconds || nextPos[0] > end {
@@ -316,7 +316,7 @@ pub struct ProtoWKT: Sendable {
         var v: i64 = value
         for k in 0..digits invariant v >= 0 {
             let d: i64 = v % 10
-            out[cursor + (digits - 1 - k)] = (d as u8) + 48
+            out[cursor + (digits - 1 - k)] = (d as u8) + '0'
             v = v / 10
         }
         cursor + digits
@@ -331,7 +331,7 @@ pub struct ProtoWKT: Sendable {
         if nanos == 0 {
             return cursor
         }
-        let o: usize = JSONBuilder.byte(&out, at: cursor, 46)
+        let o: usize = JSONBuilder.byte(&out, at: cursor, '.')
         if o > out.count {
             return out.count + 1
         }
@@ -352,15 +352,15 @@ pub struct ProtoWKT: Sendable {
         ensures result <= out.count + 1
     } {
         var o: usize = ProtoWKT.putPadded(&out, at: 0, value: ymd[0], digits: 4)
-        o = JSONBuilder.byte(&out, at: o, 45)
+        o = JSONBuilder.byte(&out, at: o, '-')
         o = ProtoWKT.putPadded(&out, at: o, value: ymd[1], digits: 2)
-        o = JSONBuilder.byte(&out, at: o, 45)
+        o = JSONBuilder.byte(&out, at: o, '-')
         o = ProtoWKT.putPadded(&out, at: o, value: ymd[2], digits: 2)
-        o = JSONBuilder.byte(&out, at: o, 84)
+        o = JSONBuilder.byte(&out, at: o, 'T')
         o = ProtoWKT.putPadded(&out, at: o, value: rem / 3600, digits: 2)
-        o = JSONBuilder.byte(&out, at: o, 58)
+        o = JSONBuilder.byte(&out, at: o, ':')
         o = ProtoWKT.putPadded(&out, at: o, value: (rem / 60) % 60, digits: 2)
-        o = JSONBuilder.byte(&out, at: o, 58)
+        o = JSONBuilder.byte(&out, at: o, ':')
         let end: usize = ProtoWKT.putPadded(&out, at: o, value: rem % 60, digits: 2)
         end > out.count ? (out.count + 1) : end
     }
@@ -373,7 +373,7 @@ pub struct ProtoWKT: Sendable {
         ensures result <= out.count + 1
     } {
         var ymd = Span<i64>(capacity: 3)
-        let dt = CalendarDate(days: days)
+        let dt = CivilDate(days: days)
         ymd[0] = dt.year
         ymd[1] = dt.month as i64
         ymd[2] = dt.day as i64
@@ -388,7 +388,7 @@ pub struct ProtoWKT: Sendable {
         if o > out.count {
             return out.count + 1
         }
-        JSONBuilder.byte(&out, at: o, 90)
+        JSONBuilder.byte(&out, at: o, 'Z')
     }
 
     /// Formats `google.protobuf.Timestamp` as canonical UTC RFC 3339 (`YYYY-MM-DDTHH:MM:SS[.fff|.ffffff|.fffffffff]Z`).

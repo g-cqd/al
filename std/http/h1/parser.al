@@ -133,7 +133,7 @@ pub struct HTTP1Parser: Sendable {
         effects no_alloc, no_recursion
         requires lineFeed < buffer.count && firstSpace < secondSpace && secondSpace < lineEnd && lineEnd <= lineFeed && lineEnd <= 990_000 && firstSpace <= 64
     } {
-        if lineFeed == 0 || buffer[lineFeed - 1] != 13 {
+        if lineFeed == 0 || buffer[lineFeed - 1] != '\r' {
             return HTTPError.invalidRequestLine
         }
         // RFC 9110 §9.1: the method is any `token`; one the server does not know reaches the router as `HTTPMethod.unknown` (→ 501).
@@ -240,7 +240,7 @@ pub struct HTTP1Parser: Sendable {
         effects no_alloc, no_recursion
         requires n <= buffer.count && n <= 990_000
     } {
-        if n < 2 || buffer[0] != 13 || buffer[1] != 10 {
+        if n < 2 || buffer[0] != '\r' || buffer[1] != '\n' {
             return HTTP1Parser.parseRequestCore(buffer, length: n, limits: limits, &headersOutput)
         }
         let inner: HTTP1RequestHead = HTTP1Parser.parseRequestCore(buffer[2..n], length: n - 2, limits: limits, &headersOutput)
@@ -287,12 +287,12 @@ pub struct HTTP1Parser: Sendable {
             let code: u32 = n > (limits.maximumRequestLine as usize) ? HTTPError.requestLineTooLong : HTTPError.incomplete
             return HTTP1Parser.errorRequest(code)
         }
-        let lineEnd: usize = (lineFeed > 0 && buffer[lineFeed - 1] == 13) ? (lineFeed - 1) : lineFeed
-        let firstSpace: usize = HTTP1Scanner.findByte(buffer, from: 0, limit: lineEnd, 32)
+        let lineEnd: usize = (lineFeed > 0 && buffer[lineFeed - 1] == '\r') ? (lineFeed - 1) : lineFeed
+        let firstSpace: usize = HTTP1Scanner.findByte(buffer, from: 0, limit: lineEnd, ' ')
         if !HTTP1Parser.validateFirstSpace(firstSpace: firstSpace, lineEnd: lineEnd) {
             return HTTP1Parser.errorRequest(HTTPError.invalidRequestLine)
         }
-        let secondSpace: usize = HTTP1Scanner.findByte(buffer, from: firstSpace + 1, limit: lineEnd, 32)
+        let secondSpace: usize = HTTP1Scanner.findByte(buffer, from: firstSpace + 1, limit: lineEnd, ' ')
         if secondSpace == lineEnd {
             return HTTP1Parser.parseHTTP09AsHead(buffer, length: n, limits: limits)
         }

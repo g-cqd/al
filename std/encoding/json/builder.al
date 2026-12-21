@@ -46,7 +46,7 @@ pub struct JSONBuilder: Sendable {
         requires n <= src.count && src.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = JSONBuilder.byte(&out, at: cursor, 34)
+        var o: usize = JSONBuilder.byte(&out, at: cursor, '"')
         if o > out.count {
             return out.count + 1
         }
@@ -54,7 +54,7 @@ pub struct JSONBuilder: Sendable {
         if o > out.count {
             return out.count + 1
         }
-        JSONBuilder.byte(&out, at: o, 34)
+        JSONBuilder.byte(&out, at: o, '"')
     }
 
     /// Appends an object key `"key":` (optionally prefixed with `,` when `comma` is true).
@@ -64,9 +64,9 @@ pub struct JSONBuilder: Sendable {
         requires name.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        var o: usize = comma ? JSONBuilder.byte(&out, at: cursor, 44) : cursor
+        var o: usize = comma ? JSONBuilder.byte(&out, at: cursor, ',') : cursor
         o = JSONBuilder.string(&out, at: o, name, length: name.count)
-        JSONBuilder.byte(&out, at: o, 58)
+        JSONBuilder.byte(&out, at: o, ':')
     }
 
     /// Appends an unsigned 64-bit decimal integer.
@@ -93,7 +93,7 @@ pub struct JSONBuilder: Sendable {
         if value >= 0 {
             return JSONBuilder.uint64(&out, at: cursor, value as u64)
         }
-        var o: usize = JSONBuilder.byte(&out, at: cursor, 45)
+        var o: usize = JSONBuilder.byte(&out, at: cursor, '-')
         if o > out.count {
             return out.count + 1
         }
@@ -136,7 +136,7 @@ pub struct JSONBuilder: Sendable {
             return out.count + 1
         }
         for i in 0..spaces {
-            out[cursor + i] = 32
+            out[cursor + i] = ' '
         }
         cursor + spaces
     }
@@ -149,18 +149,18 @@ pub struct JSONBuilder: Sendable {
         requires start <= limit && limit <= buf.count && buf.count <= 1_000_000_000
     } {
         var s: usize = start
-        for s < limit && (buf[s] == 10 || buf[s] == 13) invariant s >= start && s <= limit limit limit - s + 1 {
+        for s < limit && (buf[s] == '\n' || buf[s] == '\r') invariant s >= start && s <= limit limit limit - s + 1 {
             s = s + 1
         }
         if s >= limit {
             return 0
         }
         var e: usize = s
-        for e < limit && buf[e] != 10 invariant e >= s && e <= limit limit limit - e + 1 {
+        for e < limit && buf[e] != '\n' invariant e >= s && e <= limit limit limit - e + 1 {
             e = e + 1
         }
         var trimmed: usize = e
-        if trimmed > s && buf[trimmed - 1] == 13 {
+        if trimmed > s && buf[trimmed - 1] == '\r' {
             trimmed = trimmed - 1
         }
         ((s as u64) << 32) | (trimmed as u64)
@@ -170,7 +170,7 @@ pub struct JSONBuilder: Sendable {
 test "JSONBuilder serializes objects, strings, integers, booleans, nulls and splits NDJSON" {
     var out = Span<u8>(capacity: 128)
     var o: usize = 0
-    o = JSONBuilder.byte(&out, at: o, 123)
+    o = JSONBuilder.byte(&out, at: o, '{')
     o = JSONBuilder.key(&out, at: o, "id", comma: false)
     o = JSONBuilder.int64(&out, at: o, -42)
     o = JSONBuilder.key(&out, at: o, "ok", comma: true)
@@ -178,8 +178,8 @@ test "JSONBuilder serializes objects, strings, integers, booleans, nulls and spl
     o = JSONBuilder.key(&out, at: o, "msg", comma: true)
     let txt: Span<u8> = "hi\n\"!"
     o = JSONBuilder.string(&out, at: o, txt, length: txt.count)
-    o = JSONBuilder.byte(&out, at: o, 125)
-    let want: Span<u8> = "{\"id\":-42,\"ok\":true,\"msg\":\"hi\\n\\\"!\"}"
+    o = JSONBuilder.byte(&out, at: o, '}')
+    let want: Span<u8> = #"{"id":-42,"ok":true,"msg":"hi\n\"!"}"#
     let nd: Span<u8> = "{\"a\":1}\r\n\n{\"b\":2}\n"
     let l1: u64 = JSONBuilder.nextNDJSONLine(nd, from: 0, end: nd.count)
     let l2: u64 = JSONBuilder.nextNDJSONLine(nd, from: ((l1 & 0xFFFF_FFFF) as usize) + 2, end: nd.count)

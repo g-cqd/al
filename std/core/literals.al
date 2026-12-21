@@ -48,3 +48,28 @@ pub protocol ExpressibleByStringInterpolation: ExpressibleByStringLiteral {
     associatedtype StringInterpolation
     init(stringInterpolation: StringInterpolation)
 }
+
+/// Example custom type conforming to [[ExpressibleByStringLiteral]] with O(1) `Span<u8>` length.
+private struct LiteralLabel: ExpressibleByStringLiteral {
+    let length: usize
+    let head: u8
+
+    init(stringLiteral bytes: Span<u8>) {
+        Self(length: bytes.count, head: bytes.count > 0 ? bytes[0] : 0)
+    }
+}
+
+private struct LiteralPair {
+    let key: LiteralLabel
+    let value: LiteralLabel
+}
+
+suite "ExpressibleByStringLiteral Protocol Conformance" {
+    test "constructs user types from string literals in bindings and struct initializer fields" {
+        let lbl: LiteralLabel = "Content-Type"
+        expect(lbl.length == 12 && lbl.head == 'C')
+        let pair = LiteralPair(key: "Host", value: "example.com")
+        expect(pair.key.length == 4 && pair.key.head == 'H')
+        expect(pair.value.length == 11 && pair.value.head == 'e')
+    }
+}

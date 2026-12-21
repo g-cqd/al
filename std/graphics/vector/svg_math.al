@@ -48,14 +48,14 @@ pub struct SVGMatrix: Sendable {
 /// Hardened SVG color and `transform="..."` attribute parser.
 pub struct SVGAttrParser: Sendable {
     private static fun hexNibble(_ b: u8) -> u32 {
-        if b >= 48 && b <= 57 {
-            return (b - 48) as u32
+        if b >= '0' && b <= '9' {
+            return (b - '0') as u32
         }
-        if b >= 65 && b <= 70 {
-            return (b - 55) as u32
+        if b >= 'A' && b <= 'F' {
+            return ((b - 'A') as u32) + 10
         }
-        if b >= 97 && b <= 102 {
-            return (b - 87) as u32
+        if b >= 'a' && b <= 'f' {
+            return ((b - 'a') as u32) + 10
         }
         0
     }
@@ -96,7 +96,7 @@ pub struct SVGAttrParser: Sendable {
                 return false
             }
             let r: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64))
-            let low: u8 = (r >= 65 && r <= 90) ? (r + 32) : r
+            let low: u8 = (r >= 'A' && r <= 'Z') ? (r + 32) : r
             if low != b {
                 return false
             }
@@ -126,7 +126,7 @@ pub struct SVGAttrParser: Sendable {
         if pos >= stop {
             return fallback
         }
-        if UnsafeRawBuffer.load<u8>(ptr, at: pos) == 35 {
+        if UnsafeRawBuffer.load<u8>(ptr, at: pos) == '#' {
             return SVGAttrParser.parseHexColor(ptr, pos: pos +% 1, hexLen: stop -% pos -% 1, fallback: fallback)
         }
         if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "none")
@@ -224,7 +224,7 @@ pub struct SVGAttrParser: Sendable {
         var nameEnd: u64 = pos
         for pos < end limit 32 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if b == 40 {
+            if b == '(' {
                 nameEnd = pos
                 pos = pos +% 1
                 break
@@ -252,7 +252,7 @@ pub struct SVGAttrParser: Sendable {
         for pos < end limit 32 {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
             pos = pos +% 1
-            if b == 41 {
+            if b == ')' {
                 break
             }
         }
@@ -282,9 +282,9 @@ pub struct SVGAttrParser: Sendable {
 /// Hardened SVG number and arc-flag scanner over raw UTF-8 bytes.
 pub struct SVGScanner: Sendable {
     /// Returns `true` for ASCII whitespace or comma separator.
-    pub static fun isSep(_ b: u8) -> bool { b == 32 || b == 9 || b == 10 || b == 13 || b == 44 }
+    pub static fun isSep(_ b: u8) -> bool { b == ' ' || b == '\t' || b == '\n' || b == '\r' || b == ',' }
     /// Returns `true` for ASCII decimal digit `'0'..'9'`.
-    pub static fun isDigit(_ b: u8) -> bool { b >= 48 && b <= 57 }
+    pub static fun isDigit(_ b: u8) -> bool { b >= '0' && b <= '9' }
 
     /// Advances `pos` past ASCII whitespace and commas inside `[pos..end]`.
     pub static fun skipSep(_ ptr: u64, pos: inout u64, end: u64)
@@ -313,17 +313,17 @@ pub struct SVGScanner: Sendable {
             return 0
         }
         let eb: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-        if eb != 101 && eb != 69 {
+        if eb != 'e' && eb != 'E' {
             return 0
         }
         pos = pos +% 1
         var sign: i32 = 1
         if pos < end {
             let sb: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if sb == 45 {
+            if sb == '-' {
                 sign = -1
                 pos = pos +% 1
-            } else if sb == 43 {
+            } else if sb == '+' {
                 pos = pos +% 1
             }
         }
@@ -333,7 +333,7 @@ pub struct SVGScanner: Sendable {
             if !SVGScanner.isDigit(db) {
                 break
             }
-            expVal = expVal *% 10 +% ((db - 48) as i32)
+            expVal = expVal *% 10 +% ((db - '0') as i32)
             pos = pos +% 1
         }
         SVGScanner.drainDigits(ptr, &pos, end: end)
@@ -342,7 +342,7 @@ pub struct SVGScanner: Sendable {
 
     private static fun readFraction(_ ptr: u64, pos: inout u64, end: u64, ok: inout bool) -> f32
     spec { effects unsafe } {
-        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != 46 {
+        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != '.' {
             return 0.0
         }
         pos = pos +% 1
@@ -353,7 +353,7 @@ pub struct SVGScanner: Sendable {
             if !SVGScanner.isDigit(b) {
                 break
             }
-            frac = frac + ((b - 48) as f32) * scale
+            frac = frac + ((b - '0') as f32) * scale
             scale = scale * 0.1
             ok = true
             pos = pos +% 1
@@ -372,10 +372,10 @@ pub struct SVGScanner: Sendable {
         }
         var sign: f32 = 1.0
         let first: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-        if first == 45 {
+        if first == '-' {
             sign = -1.0
             pos = pos +% 1
-        } else if first == 43 {
+        } else if first == '+' {
             pos = pos +% 1
         }
         var val: f32 = 0.0
@@ -384,7 +384,7 @@ pub struct SVGScanner: Sendable {
             if !SVGScanner.isDigit(b) {
                 break
             }
-            val = val * 10.0 + ((b - 48) as f32)
+            val = val * 10.0 + ((b - '0') as f32)
             ok = true
             pos = pos +% 1
         }
@@ -410,10 +410,10 @@ pub struct SVGScanner: Sendable {
             return false
         }
         let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-        if b == 48 || b == 49 {
+        if b == '0' || b == '1' {
             ok = true
             pos = pos +% 1
-            return b == 49
+            return b == '1'
         }
         false
     }
