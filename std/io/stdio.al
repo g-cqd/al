@@ -31,13 +31,7 @@ pub struct FDStream: Sendable {
     pub static fun lastErrno() -> i32
     spec { effects no_alloc, no_recursion } {
         let addr: u64 = Target.os == .linux ? __errno_location() : __error()
-        if addr == 0 {
-            return 0
-        }
-        unsafe {
-            let errPtr: *i32 = UnsafeRawBuffer.u64ToPointer(addr) as *i32
-            *errPtr
-        }
+        addr == 0 ? 0 : unsafe { *(addr as *i32) }
     }
 
     /// Returns `true` iff file descriptor `fd` is connected to an interactive terminal (`isatty(fd) == 1`).
@@ -48,13 +42,7 @@ pub struct FDStream: Sendable {
 
     private static fun envPresentNonEmpty(_ name: Str) -> bool {
         let addr: u64 = getenv(name)
-        if addr == 0 {
-            return false
-        }
-        unsafe {
-            let p: *u8 = UnsafeRawBuffer.u64ToPointer(addr) as *u8
-            *p != 0
-        }
+        addr != 0 && unsafe { *(addr as *u8) } != 0
     }
 
     private static fun isDumbTerm() -> bool {
@@ -63,7 +51,7 @@ pub struct FDStream: Sendable {
             return false
         }
         unsafe {
-            let p: *u8 = UnsafeRawBuffer.u64ToPointer(addr) as *u8
+            let p: *u8 = addr as *u8
             p[0] == 'd' && p[1] == 'u' && p[2] == 'm' && p[3] == 'b' && p[4] == 0
         }
     }

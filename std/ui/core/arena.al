@@ -251,12 +251,12 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return 0
         }
-        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let hdr: *u64 = header as *u64
         let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return 0
         }
-        let cols: *u32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *u32
+        let cols: *u32 = hdr[0] as *u32
         cols[col * cap + (index as u64)]
     }
 
@@ -265,12 +265,12 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return
         }
-        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let hdr: *u64 = header as *u64
         let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return
         }
-        let cols: *inout u32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *inout u32
+        let cols: *inout u32 = hdr[0] as *inout u32
         cols[col * cap + (index as u64)] = value
     }
 
@@ -279,12 +279,12 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return 0.0
         }
-        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let hdr: *u64 = header as *u64
         let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return 0.0
         }
-        let cols: *f32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *f32
+        let cols: *f32 = hdr[0] as *f32
         cols[col * cap + (index as u64)]
     }
 
@@ -293,12 +293,12 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return
         }
-        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let hdr: *u64 = header as *u64
         let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return
         }
-        let cols: *inout f32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *inout f32
+        let cols: *inout f32 = hdr[0] as *inout f32
         cols[col * cap + (index as u64)] = value
     }
 
@@ -308,14 +308,14 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return 0xFFFF_FFFF
         }
-        let hdr: *inout u64 = UnsafeRawBuffer.u64ToPointer(header) as *inout u64
+        let hdr: *inout u64 = header as *inout u64
         let cap: u32 = hdr[4] as u32
         let count: u32 = hdr[6] as u32
         if count >= cap {
             return 0xFFFF_FFFF
         }
         let depth: u32 = hdr[8] as u32
-        let stk: *u32 = UnsafeRawBuffer.u64ToPointer(hdr[3]) as *u32
+        let stk: *u32 = hdr[3] as *u32
         let parent: u32 = depth > 0 ? stk[(depth - 1) as u64] : 0xFFFF_FFFF
         hdr[6] = (count + 1) as u64
         UISceneStore.initNodeColumns(header, index: count, kind: kind, parent: parent)
@@ -333,9 +333,9 @@ pub struct UISceneStore: Sendable {
 
     private static fun initNodeColumns(_ header: u64, index: u32, kind: u32, parent: u32)
     spec { effects unsafe } {
-        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let hdr: *u64 = header as *u64
         let cap: u64 = hdr[4]
-        let cols: *inout u32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *inout u32
+        let cols: *inout u32 = hdr[0] as *inout u32
         let idx: u64 = index as u64
         for col in 0..37 {
             cols[(col as u64) * cap + idx] = 0
@@ -363,10 +363,10 @@ pub struct UISceneStore: Sendable {
         if header == 0 || index == 0xFFFF_FFFF {
             return
         }
-        let hdr: *inout u64 = UnsafeRawBuffer.u64ToPointer(header) as *inout u64
+        let hdr: *inout u64 = header as *inout u64
         let tCap: u32 = hdr[5] as u32
         let tUsed: u32 = hdr[7] as u32
-        let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(hdr[2]) as *inout u8
+        let dst: *inout u8 = hdr[2] as *inout u8
         let src: *u8 = text as *u8
         var written: u32 = 0
         for pos in 0..256 {
@@ -390,10 +390,10 @@ pub struct UISceneStore: Sendable {
         if header == 0 || index == 0xFFFF_FFFF {
             return
         }
-        let hdr: *inout u64 = UnsafeRawBuffer.u64ToPointer(header) as *inout u64
+        let hdr: *inout u64 = header as *inout u64
         let tCap: u32 = hdr[5] as u32
         let tUsed: u32 = hdr[7] as u32
-        let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(hdr[2]) as *inout u8
+        let dst: *inout u8 = hdr[2] as *inout u8
         let lim: usize = count <= bytes.count ? (count <= 256 ? count : 256) : bytes.count
         var written: u32 = 0
         for pos in 0..lim {

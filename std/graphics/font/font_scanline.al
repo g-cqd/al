@@ -9,8 +9,8 @@ use al.std.math.geometry
 pub struct TrueTypeRasterizer: Sendable {
     private static fun addPixelArea(_ scanBuf: *inout f32, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
         let base: u64 = col << 1
-        scanBuf[base] = scanBuf[base] + area
-        scanBuf[base +% 1] = scanBuf[base +% 1] + (signedDy - area)
+        scanBuf[base] += area
+        scanBuf[base +% 1] += signedDy - area
     }
 
     private static fun accumulateSpan(_ scanBuf: *inout f32, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
@@ -59,7 +59,7 @@ pub struct TrueTypeRasterizer: Sendable {
         let xRight: f32 = FloatMath.max(rx0, rx1)
         let sdy: f32 = (inv ? -1.0 : 1.0) * dy
         if xRight <= 0.0 {
-            scanBuf[0] = scanBuf[0] + sdy
+            scanBuf[0] += sdy
             return
         }
         if xLeft >= (width as f32) {
@@ -90,9 +90,9 @@ pub struct TrueTypeRasterizer: Sendable {
             atlasPtr: atlasPtr, edgeCount: edgeCount, maxWidth: scratch.maxWidth,
             atlasWidth: atlasWidth, dstX: dstX, dstY: dstY, width: width, height: height, atlasHeight: atlasHeight
         ) { return }
-        let edges: *f32 = UnsafeRawBuffer.u64ToPointer(scratch.rawEdges()) as *f32
-        let scan: *inout f32 = UnsafeRawBuffer.u64ToPointer(scratch.rawScan()) as *inout f32
-        let atlas: *inout u8 = UnsafeRawBuffer.u64ToPointer(atlasPtr) as *inout u8
+        let edges: *f32 = scratch.rawEdges() as *f32
+        let scan: *inout f32 = scratch.rawScan() as *inout f32
+        let atlas: *inout u8 = atlasPtr as *inout u8
         let w2: usize = (width as usize) << 1
         let aw64: u64 = atlasWidth as u64
         let dx64: u64 = dstX as u64
@@ -127,7 +127,7 @@ suite "TrueTypeRasterizer Analytical Scanline Coverage" {
     test "rasterizes a 4x4 filled square contour into R8 atlas with full interior coverage" {
         let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
         unsafe {
-            let eb: *inout f32 = UnsafeRawBuffer.u64ToPointer(sc.rawEdges()) as *inout f32
+            let eb: *inout f32 = sc.rawEdges() as *inout f32
             // Edge 0: left side (1,1) -> (1,5) (+winding); Edge 1: right side (5,5) -> (5,1) (-winding)
             eb[0] = 1.0
             eb[1] = 1.0
@@ -141,7 +141,7 @@ suite "TrueTypeRasterizer Analytical Scanline Coverage" {
         var atlas = Span<u8>(stack: 64)
         for i in 0..64 { atlas[i] = 0 }
         unsafe {
-            TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 2, atlasPtr: UnsafeRawBuffer.pointerToU64(atlas.ptr), atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8)
+            TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 2, atlasPtr: atlas.rawPtr as u64, atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8)
         }
         expect(atlas[0] == 0 && atlas[2 *% 8 +% 2] == 255 && atlas[3 *% 8 +% 3] == 255)
     }

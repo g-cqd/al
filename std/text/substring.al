@@ -80,10 +80,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
         if index >= self.count || self.address == 0 {
             return 0
         }
-        unsafe {
-            let bytes: *u8 = UnsafeRawBuffer.u64ToPointer(self.address) as *u8
-            bytes[index]
-        }
+        unsafe { (self.address as *u8)[index] }
     }
 
     /// Returns a sub-slice `[start..end)` clamped safely to `self.count` (`result.count <= self.count`).

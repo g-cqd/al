@@ -94,7 +94,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
             return
         }
         unsafe {
-            let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(self.bufferAddr) as *inout u8
+            let dst: *inout u8 = self.bufferAddr as *inout u8
             dst[self.lengthBytes] = b
             self.lengthBytes = self.lengthBytes +% 1
             dst[self.lengthBytes] = 0
@@ -111,7 +111,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         }
         let base: usize = self.lengthBytes
         unsafe {
-            let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(self.bufferAddr) as *inout u8
+            let dst: *inout u8 = self.bufferAddr as *inout u8
             for i in 0..text.count {
                 dst[base +% i] = text[i]
             }
@@ -136,8 +136,8 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         }
         let base: usize = self.lengthBytes
         unsafe {
-            let src: *u8 = UnsafeRawBuffer.u64ToPointer(sub.address) as *u8
-            let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(self.bufferAddr) as *inout u8
+            let src: *u8 = sub.address as *u8
+            let dst: *inout u8 = self.bufferAddr as *inout u8
             for i in 0..sub.count {
                 dst[base +% i] = src[i]
             }

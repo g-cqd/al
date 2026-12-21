@@ -94,12 +94,12 @@ pub linear struct DisplayList {
 
     /// Number of recorded commands.
     pub fun count() -> u32 {
-        unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 0) }
+        unsafe { (self.metadata as *u32)[0] }
     }
 
     /// Current clip stack depth (`0..32`).
     pub fun clipDepth() -> u32 {
-        unsafe { UnsafeRawBuffer.load<u32>(self.metadata, at: 1) }
+        unsafe { (self.metadata as *u32)[1] }
     }
 
     /// Fast 64-bit FNV-1a fingerprint over all recorded GPU commands (for identical-frame GPU skip).
@@ -107,45 +107,50 @@ pub linear struct DisplayList {
         let n: u32 = self.count()
         var h: u64 = 0xCBF2_9CE4_8422_2325 ^ (n as u64)
         let words: usize = (n as usize) * 8
-        for i in 0..words {
-            h = (h ^ unsafe { UnsafeRawBuffer.load<u64>(self.buffer, at: i as u64) }) *% 0x0000_0100_0000_01B3
+        unsafe {
+            let buf: *u64 = self.buffer as *u64
+            for i in 0..words {
+                h = (h ^ buf[i]) *% 0x0000_0100_0000_01B3
+            }
         }
         h
     }
 
     /// Empties the list and sets the root scissor to `[0, width) x [0, height)`.
     pub fun reset(width: f32, height: f32) {
-        unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 0, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 1, 0) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: 0, 0.0) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: 1, 0.0) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: 2, FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0)) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: 3, FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)) }
+        unsafe {
+            let meta: *inout u32 = self.metadata as *inout u32
+            let clips: *inout f32 = self.clips as *inout f32
+            meta[0] = 0
+            meta[1] = 0
+            clips[0] = 0.0
+            clips[1] = 0.0
+            clips[2] = FloatMath.max(FloatMath.sanitize(width, fallback: 0.0), 0.0)
+            clips[3] = FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
+        }
     }
 
     /// Reads 32-bit word `lane` (`0..15`) of command `index`.
     pub fun word(_ index: u32, _ lane: u64) -> u32 {
         index < self.count() && lane < 16
-        ? unsafe { UnsafeRawBuffer.load<u32>(self.buffer, at: (index as u64) *% 16 +% lane) }
-        : 0
+            ? unsafe { (self.buffer as *u32)[(index as u64) *% 16 +% lane] }
+            : 0
     }
 
     /// Reads `f32` word `lane` (`0..15`) of command `index`.
     pub fun float32Word(_ index: u32, _ lane: u64) -> f32 {
         index < self.count() && lane < 16
-        ? unsafe { UnsafeRawBuffer.load<f32>(self.buffer, at: (index as u64) *% 16 +% lane) }
-        : 0.0
+            ? unsafe { (self.buffer as *f32)[(index as u64) *% 16 +% lane] }
+            : 0.0
     }
 
     /// Current active scissor rectangle.
     pub fun currentClip() -> Rect {
         let base: u64 = (self.clipDepth() as u64) *% 4
-        Rect(
-            x: unsafe { UnsafeRawBuffer.load<f32>(self.clips, at: base) },
-            y: unsafe { UnsafeRawBuffer.load<f32>(self.clips, at: base +% 1) },
-            width: unsafe { UnsafeRawBuffer.load<f32>(self.clips, at: base +% 2) },
-            height: unsafe { UnsafeRawBuffer.load<f32>(self.clips, at: base +% 3) }
-        )
+        unsafe {
+            let clips: *f32 = self.clips as *f32
+            Rect(x: clips[base], y: clips[base +% 1], width: clips[base +% 2], height: clips[base +% 3])
+        }
     }
 
     /// Pushes `rect intersect currentClip` onto the scissor stack (clamped at depth 32).
@@ -157,17 +162,24 @@ pub linear struct DisplayList {
         let y1: f32 = FloatMath.min(current.maxY(), rect.maxY())
         let depth: u32 = self.clipDepth() < 32 ? self.clipDepth() + 1 : 32
         let base: u64 = (depth as u64) * 4
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: base, x0) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: base + 1, y0) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: base + 2, FloatMath.max(x1 - x0, 0.0)) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.clips, at: base + 3, FloatMath.max(y1 - y0, 0.0)) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 1, depth) }
+        unsafe {
+            let clips: *inout f32 = self.clips as *inout f32
+            let meta: *inout u32 = self.metadata as *inout u32
+            clips[base] = x0
+            clips[base + 1] = y0
+            clips[base + 2] = FloatMath.max(x1 - x0, 0.0)
+            clips[base + 3] = FloatMath.max(y1 - y0, 0.0)
+            meta[1] = depth
+        }
     }
 
     /// Pops the top scissor rectangle.
     pub fun popClip() {
         let depth: u32 = self.clipDepth()
-        unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 1, depth > 0 ? depth - 1 : 0) }
+        unsafe {
+            let meta: *inout u32 = self.metadata as *inout u32
+            meta[1] = depth > 0 ? depth - 1 : 0
+        }
     }
 
     /// Appends a raw 16-word draw command; sanitizes all floats and returns `false` if full or clipped.
@@ -189,23 +201,28 @@ pub linear struct DisplayList {
         let ry: f32 = FloatMath.sanitize(rect.y, fallback: 0.0)
         let rw: f32 = FloatMath.max(FloatMath.sanitize(rect.width, fallback: 0.0), 0.0)
         let rh: f32 = FloatMath.max(FloatMath.sanitize(rect.height, fallback: 0.0), 0.0)
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base, op) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 1, rx) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 2, ry) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 3, rw) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 4, rh) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 5, color0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 6, color1) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 7, FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(rw, rh) * 0.5)) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 8, FloatMath.max(FloatMath.sanitize(parameter, fallback: 0.0), 0.0)) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 9, clip.x) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 10, clip.y) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 11, clip.width) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 12, clip.height) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 13, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 14, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 15, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.metadata, at: 0, n + 1) }
+        unsafe {
+            let uBuf: *inout u32 = self.buffer as *inout u32
+            let fBuf: *inout f32 = self.buffer as *inout f32
+            uBuf[base] = op
+            fBuf[base +% 1] = rx
+            fBuf[base +% 2] = ry
+            fBuf[base +% 3] = rw
+            fBuf[base +% 4] = rh
+            uBuf[base +% 5] = color0
+            uBuf[base +% 6] = color1
+            fBuf[base +% 7] = FloatMath.clamp(radius, lower: 0.0, upper: FloatMath.min(rw, rh) * 0.5)
+            fBuf[base +% 8] = FloatMath.max(FloatMath.sanitize(parameter, fallback: 0.0), 0.0)
+            fBuf[base +% 9] = clip.x
+            fBuf[base +% 10] = clip.y
+            fBuf[base +% 11] = clip.width
+            fBuf[base +% 12] = clip.height
+            uBuf[base +% 13] = 0
+            uBuf[base +% 14] = 0
+            uBuf[base +% 15] = 0
+            let meta: *inout u32 = self.metadata as *inout u32
+            meta[0] = n + 1
+        }
         true
     }
 
@@ -216,8 +233,11 @@ pub linear struct DisplayList {
             return
         }
         let base: u64 = ((n - 1) as u64) *% 16
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 13, aux) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 14, atlas) }
+        unsafe {
+            let uBuf: *inout u32 = self.buffer as *inout u32
+            uBuf[base +% 13] = aux
+            uBuf[base +% 14] = atlas
+        }
     }
 
     /// Sets corner curve `mode` (`0` = Apple continuous, `1` = circular, `2` = superellipse) and
@@ -229,8 +249,12 @@ pub linear struct DisplayList {
         }
         let base: u64 = ((n - 1) as u64) *% 16
         let safeExp: f32 = FloatMath.clamp(FloatMath.sanitize(exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
-        unsafe { UnsafeRawBuffer.store<u32>(self.buffer, at: base +% 13, mode) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.buffer, at: base +% 15, safeExp) }
+        unsafe {
+            let uBuf: *inout u32 = self.buffer as *inout u32
+            let fBuf: *inout f32 = self.buffer as *inout f32
+            uBuf[base +% 13] = mode
+            fBuf[base +% 15] = safeExp
+        }
     }
 
     /// Records a solid or circular-rounded rectangle fill command.

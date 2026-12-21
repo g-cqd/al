@@ -11,12 +11,11 @@ use al.std.ui.motion.animation
 /// Internal 8-float stride slot layout for `UIAnimator` (`32` bytes/slot x `64` slots = `2 KiB`).
 /// Lanes: `0=key, 1=target, 2=initDisp, 3=initVel, 4=elapsed, 5=stiffness, 6=damping, 7=value`.
 struct AnimatorSlot {
-    static fun findOrAlloc(_ slots: u64, key: u32) -> u32
+    static fun findOrAlloc(_ keys: *u32, key: u32) -> u32
     spec { effects unsafe } {
         var freeSlot: u32 = 0xFFFF_FFFF
         for i in 0..64 {
-            let base: u64 = (i as u64) * 8
-            let k: u32 = UnsafeRawBuffer.load<u32>(slots, at: base)
+            let k: u32 = keys[(i as u64) * 8]
             if k == key {
                 return i as u32
             }
@@ -27,34 +26,34 @@ struct AnimatorSlot {
         freeSlot
     }
 
-    static fun stepSlot(_ slots: u64, idx: u32, dt: f32) -> bool
+    static fun stepSlot(_ keys: *u32, _ vals: *inout f32, idx: u32, dt: f32) -> bool
     spec { effects unsafe } {
         let base: u64 = (idx as u64) * 8
-        if UnsafeRawBuffer.load<u32>(slots, at: base) == 0 {
+        if keys[base] == 0 {
             return false
         }
-        let target: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 1)
-        let disp0: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 2)
-        let vel0: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 3)
-        let prevT: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 4)
-        let stiff: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 5)
-        let damp: f32 = UnsafeRawBuffer.load<f32>(slots, at: base + 6)
+        let target: f32 = vals[base + 1]
+        let disp0: f32 = vals[base + 2]
+        let vel0: f32 = vals[base + 3]
+        let prevT: f32 = vals[base + 4]
+        let stiff: f32 = vals[base + 5]
+        let damp: f32 = vals[base + 6]
         if FloatMath.abs(disp0) < 0.0005 && FloatMath.abs(vel0) < 0.0005 {
-            UnsafeRawBuffer.store<f32>(slots, at: base + 7, target)
+            vals[base + 7] = target
             return false
         }
         let nextT: f32 = prevT + dt
         let params = SpringParameters(mass: 1.0, stiffness: stiff, damping: damp)
         let st: Point2D = SpringSolver.evaluate(params, displacement: disp0, velocity: vel0, elapsed: nextT)
         if FloatMath.abs(st.x) < 0.001 && FloatMath.abs(st.y) < 0.005 {
-            UnsafeRawBuffer.store<f32>(slots, at: base + 2, 0.0)
-            UnsafeRawBuffer.store<f32>(slots, at: base + 3, 0.0)
-            UnsafeRawBuffer.store<f32>(slots, at: base + 4, 0.0)
-            UnsafeRawBuffer.store<f32>(slots, at: base + 7, target)
+            vals[base + 2] = 0.0
+            vals[base + 3] = 0.0
+            vals[base + 4] = 0.0
+            vals[base + 7] = target
             return false
         }
-        UnsafeRawBuffer.store<f32>(slots, at: base + 4, nextT)
-        UnsafeRawBuffer.store<f32>(slots, at: base + 7, target + st.x)
+        vals[base + 4] = nextT
+        vals[base + 7] = target + st.x
         true
     }
 }
@@ -87,46 +86,44 @@ pub linear struct UIAnimator {
         if self.slots == 0 || key == 0 {
             return safeTarget
         }
-        let idx: u32 = unsafe { AnimatorSlot.findOrAlloc(self.slots, key: key) }
-        if idx == 0xFFFF_FFFF {
-            return safeTarget
+        unsafe {
+            let keys: *inout u32 = self.slots as *inout u32
+            let vals: *inout f32 = self.slots as *inout f32
+            let idx: u32 = AnimatorSlot.findOrAlloc(self.slots as *u32, key: key)
+            if idx == 0xFFFF_FFFF {
+                return safeTarget
+            }
+            let base: u64 = (idx as u64) * 8
+            let params = SpringParameters.response(response, dampingFraction: dampingFraction)
+            if keys[base] == 0 {
+                keys[base] = key
+                vals[base + 1] = safeTarget
+                vals[base + 2] = 0.0
+                vals[base + 3] = 0.0
+                vals[base + 4] = 0.0
+                vals[base + 5] = params.stiffness
+                vals[base + 6] = params.damping
+                vals[base + 7] = safeTarget
+                return safeTarget
+            }
+            let prevTarget: f32 = vals[base + 1]
+            if FloatMath.abs(safeTarget - prevTarget) > 0.0001 {
+                let oldP = SpringParameters(mass: 1.0, stiffness: vals[base + 5], damping: vals[base + 6])
+                let cur: Point2D = SpringSolver.evaluate(
+                    oldP, displacement: vals[base + 2], velocity: vals[base + 3], elapsed: vals[base + 4]
+                )
+                let curVal: f32 = prevTarget + cur.x
+                vals[base + 1] = safeTarget
+                vals[base + 2] = curVal - safeTarget
+                vals[base + 3] = cur.y
+                vals[base + 4] = 0.0
+                vals[base + 5] = params.stiffness
+                vals[base + 6] = params.damping
+                vals[base + 7] = curVal
+                return curVal
+            }
+            vals[base + 7]
         }
-        let base: u64 = (idx as u64) * 8
-        let existing: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.slots, at: base) }
-        let params = SpringParameters.response(response, dampingFraction: dampingFraction)
-        if existing == 0 {
-            unsafe { UnsafeRawBuffer.store<u32>(self.slots, at: base, key) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 1, safeTarget) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 2, 0.0) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 3, 0.0) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 4, 0.0) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 5, params.stiffness) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 6, params.damping) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 7, safeTarget) }
-            return safeTarget
-        }
-        let prevTarget: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 1) }
-        if FloatMath.abs(safeTarget - prevTarget) > 0.0001 {
-            let oldDisp: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 2) }
-            let oldVel: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 3) }
-            let oldT: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 4) }
-            let oldP = SpringParameters(
-                mass: 1.0,
-                stiffness: unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 5) },
-                damping: unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 6) }
-            )
-            let cur: Point2D = SpringSolver.evaluate(oldP, displacement: oldDisp, velocity: oldVel, elapsed: oldT)
-            let curVal: f32 = prevTarget + cur.x
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 1, safeTarget) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 2, curVal - safeTarget) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 3, cur.y) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 4, 0.0) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 5, params.stiffness) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 6, params.damping) }
-            unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 7, curVal) }
-            return curVal
-        }
-        unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 7) }
     }
 
     /// Advances all active springs by `deltaTime` seconds; returns `true` iff any spring is still moving.
@@ -136,9 +133,13 @@ pub linear struct UIAnimator {
         }
         let dt: f32 = FloatMath.clamp(FloatMath.sanitize(deltaTime, fallback: 0.016), lower: 0.0001, upper: 0.1)
         var anyActive = false
-        for i in 0..64 {
-            if unsafe { AnimatorSlot.stepSlot(self.slots, idx: i as u32, dt: dt) } {
-                anyActive = true
+        unsafe {
+            let keys: *u32 = self.slots as *u32
+            let vals: *inout f32 = self.slots as *inout f32
+            for i in 0..64 {
+                if AnimatorSlot.stepSlot(keys, vals, idx: i as u32, dt: dt) {
+                    anyActive = true
+                }
             }
         }
         anyActive
