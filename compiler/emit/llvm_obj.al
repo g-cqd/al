@@ -355,7 +355,7 @@ pub struct LlvmObjOps {
     /// Inserts scalar field `val` (widened/bitcast to `i64`) into slot `field_idx` (`0..31`) of `%al_obj`.
     /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub static fun objectSet(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, _ val: LlvmVal) -> LlvmVal {
-        if fieldIndex >= 32 {
+        if fieldIndex >= 64 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
@@ -370,7 +370,7 @@ pub struct LlvmObjOps {
     /// Extracts slot `field_idx` (`0..31`) from `%al_obj` and coerces/bitcasts to `field_ty`.
     /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub static fun objectGet(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
-        if fieldIndex >= 32 {
+        if fieldIndex >= 64 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
@@ -387,7 +387,7 @@ pub struct LlvmObjOps {
             return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, val)
         }
         let w: u32 = width > 0 ? width : 1
-        if fieldIndex +% w > 32 {
+        if fieldIndex +% w > 64 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
@@ -410,7 +410,7 @@ pub struct LlvmObjOps {
             return LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: fieldType)
         }
         let w: u32 = width > 0 ? width : 1
-        if fieldIndex +% w > 32 {
+        if fieldIndex +% w > 64 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }

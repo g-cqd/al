@@ -323,7 +323,7 @@ pub struct SemaIndex {
                 syms[sb +% 5] = wordOff as u64
                 syms[sb +% 6] = packedOffs
                 syms[sb +% 7] = packedWids
-                if markCycles && (prevW != (wordOff as u64) || wordOff > 32) {
+                if markCycles && (prevW != (wordOff as u64) || wordOff > 64) {
                     syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << 41)
                 }
             }

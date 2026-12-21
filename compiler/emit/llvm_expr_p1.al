@@ -205,7 +205,22 @@ pub struct LlvmExprP1 {
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: depth +% 1)
         : 0
         let sym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHashFromPrefix(rPfx, src, tokens, nameToken: ctok))
-        sym != 0xFFFF_FFFF ? SemaTable.symbolReturnOwnerHash(syms, sym) : 0
+        if sym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, sym) & 0x40) == 0 {
+            return SemaTable.symbolReturnOwnerHash(syms, sym)
+        }
+        if rPfx != 0 {
+            let argc = AstArena.nodeAux(ast, exprNode) as usize
+            let argOff = AstArena.nodeB(ast, exprNode) as usize
+            let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOff, argc: argc)
+            let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: rPfx, nameToken: ctok, pCount: (argc +% 1) as u32, allLblHash: allLblH)
+            let ovSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], ovH)
+            if ovSym != 0xFFFF_FFFF {
+                let ts: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.overloadAliasTargetKey(ovH))
+                let effSym: u32 = ts != 0xFFFF_FFFF ? SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.symbolPackedWord(syms, ts)) : ovSym
+                if effSym != 0xFFFF_FFFF { return SemaTable.symbolReturnOwnerHash(syms, effSym) }
+            }
+        }
+        0
     }
 
     pub static fun inferMemberBasePrefix(

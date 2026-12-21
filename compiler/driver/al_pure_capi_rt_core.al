@@ -221,7 +221,7 @@ pub struct PureCapiRtCore {
         f2[1] = lt
         let _s3: u64 = PureCapiRtCore.c4(api[22], lv, unsafe { UnsafeRawBuffer.pointerToU64(f2.ptr) }, 2, 0)
         ct[12] = lv
-        ct[13] = PureCapiRtCore.c2(api[23], ct[5], 32)
+        ct[13] = PureCapiRtCore.c2(api[23], ct[5], 64)
         ct[14] = PureCapiRtCore.c3(api[27], modVal, ct[1], unsafe { UnsafeRawBuffer.pointerToU64("__al_err_flag") })
         ct[15] = PureCapiRtCore.c3(api[27], modVal, ct[13], unsafe { UnsafeRawBuffer.pointerToU64("__al_err_val") })
         if shardMode == 0 {

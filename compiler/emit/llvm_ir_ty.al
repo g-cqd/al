@@ -177,13 +177,13 @@ pub struct LlvmTy {
         }
     }
 
-    /// Returns element byte size (`1`, `4`, `8`, `256`) for a `Span<T>`, or `0`.
+    /// Returns element byte size (`1`, `4`, `8`, `512`) for a `Span<T>`, or `0`.
     pub static fun spanElementBytes(_ ty: LlvmTy) -> u64 {
         switch ty.id {
             case 7 { 1 }
             case 8, 23, 25 { 4 }
             case 9, 24, 26 { 8 }
-            case 27 { 256 }
+            case 27 { 512 }
             default { 0 }
         }
     }

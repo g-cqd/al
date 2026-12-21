@@ -116,7 +116,7 @@ pub struct LlvmExprLower {
         }
         let effOwner: u32 = ((nameToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[nameToken as usize], 0x666C6553, len: 4) && bst.count >= 29) ? bst[28] : nameToken
         let ss: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: effOwner))
-        if argc > 32 {
+        if argc > 64 {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmObjOps.objectZero(&ir, &bst)
         }

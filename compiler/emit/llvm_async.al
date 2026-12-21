@@ -73,7 +73,7 @@ pub struct LlvmAsync {
         let reg = (lvars[base +% 1] & 0xFFFF) as u32
         let tyId = (lvars[base +% 2] & 0x00FF_FFFF) as u32
         let nw: u32 = LlvmAsync.capturableWords(tyId: tyId, isSlot: isSlot)
-        if nw == 0 || wordOff +% nw > 31 { return 0 }
+        if nw == 0 || wordOff +% nw > 63 { return 0 }
         if isSlot {
             let addr: LlvmVal = LlvmAsync.ptrToU64(&ir, &bst, &cpool, LlvmVal(reg: reg, ty: LlvmTy.pointerType()))
             LlvmAsync.storeCapWord(&ir, &bst, ctx: ctx, wordIdx: wordOff, addr)
@@ -262,7 +262,7 @@ pub struct LlvmAsync {
             let isSlot: bool = LlvmAsync.isSlotLocal(parentLvars, at: base)
             let tyId = (parentLvars[base +% 2] & 0x00FF_FFFF) as u32
             let nw: u32 = LlvmAsync.capturableWords(tyId: tyId, isSlot: isSlot)
-            if nw == 0 || wordOff +% nw > 31 { continue }
+            if nw == 0 || wordOff +% nw > 63 { continue }
             let wb: usize = (bst[5] as usize) *% 3
             if wb +% 2 >= wLvars.count { break }
             wLvars[wb] = parentLvars[base]

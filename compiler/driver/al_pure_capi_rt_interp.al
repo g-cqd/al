@@ -235,7 +235,7 @@ pub struct PureCapiRtInterp {
         let pjFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("pthread_join") }, pjTy)
 
         let _af: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_alloc", fty: PureCapiRtCore.c4(api[13], ct[6], 0, 0, 0))
-        ca[0] = PureCapiRtCore.c3(api[24], ct[5], 32, 0)
+        ca[0] = PureCapiRtCore.c3(api[24], ct[5], 64, 0)
         ca[1] = PureCapiRtCore.c3(api[24], ct[5], 8, 0)
         let _ra: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, calTy, calFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty))
 

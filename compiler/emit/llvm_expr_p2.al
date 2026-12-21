@@ -45,6 +45,9 @@ pub struct LlvmExprP2 {
             return 0xFFFF_FFFF
         }
         let isym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: innerO, nameToken: itok))
+        if isym != 0xFFFF_FFFF && (SemaTable.symbolFlags(syms, isym) & 0x40) != 0 {
+            return 0xFFFF_FFFF
+        }
         isym != 0xFFFF_FFFF ? LlvmExprP1.matchChainedRetOwner(src, tokens, syms, bst, isym: isym, innerO: innerO) : 0xFFFF_FFFF
     }
 
@@ -67,7 +70,7 @@ pub struct LlvmExprP2 {
         if eo != 0xFFFF_FFFF {
             return eo
         }
-        let lo: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
+        let lo: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident() ? LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst) : 0xFFFF_FFFF
         if lo != 0xFFFF_FFFF {
             return lo
         }
