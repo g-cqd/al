@@ -108,7 +108,9 @@ pub struct LlvmAstAssign {
     pub static fun lowerAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let lhs: u32 = AstArena.nodeA(ast, node)
         let ak: u32 = AstArena.nodeAux(ast, node)
+        let prevAo: u32 = LlvmExprEmit2.pushAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
         let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool)
+        if bst.count >= 22 { bst[21] = prevAo }
         if AstArena.nodeKind(ast, lhs) == AstKind.index() {
             let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
             let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), &ir, &bst, &cpool)

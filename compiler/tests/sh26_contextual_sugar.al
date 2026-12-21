@@ -37,8 +37,20 @@ pub fun selectPoint(_ pickFirst: bool) -> GridPoint {
     pickFirst ? .(x: 3, y: 4) : .origin
 }
 
+pub fun pointManhattan(_ p: GridPoint) -> i64 {
+    p.manhattan
+}
+
+pub fun makeHeapSpan(_ n: usize) -> Span<u64> {
+    return .(heap: n)
+}
+
+pub fun spanCountU64(_ s: Span<u64>) -> usize {
+    s.count
+}
+
 suite "Contextual Sugar & Computed Properties (sh26)" {
-    test "contextual static var, factory, and ternary .(...) work end-to-end" {
+    test "contextual static var, factory, reassignment, call-arg, return, and Span .(...) work end-to-end" {
         let mode: SignalMode = .active
         expect(mode == .active)
         expect(.active == mode)
@@ -55,6 +67,21 @@ suite "Contextual Sugar & Computed Properties (sh26)" {
         expect(p2.x == 3 && p2.y == 4 && p2.manhattan == 7)
         expect(p3.manhattan == 0)
 
+        // Call-argument contextual dot sugar (`.unit(6)`, `.origin`, `.(x: 4, y: 5)`)
+        expect(pointManhattan(.unit(6)) == 12)
+        expect(pointManhattan(.origin) == 0)
+        expect(pointManhattan(.(x: 4, y: 5)) == 9)
+
+        // Reassignment contextual dot sugar
+        var cur: GridPoint = .origin
+        cur = .(x: 2, y: 8)
+        expect(cur.manhattan == 10)
+        cur = .unit(3)
+        expect(cur.manhattan == 6)
+        cur = .origin
+        expect(cur.manhattan == 0)
+
+        // Contextual Span<T> .(...) in let/var, return, and call-arg positions
         var spStack: Span<u64> = .(stack: 128)
         spStack[0] = 42
         spStack[127] = 99
@@ -63,10 +90,14 @@ suite "Contextual Sugar & Computed Properties (sh26)" {
         let n: usize = 8
         var spCap: Span<u8> = .(capacity: n)
         spCap[7] = 55
+        var spRet: Span<u64> = makeHeapSpan(6)
         expect(spStack.count == 128 && spStack[0] == 42 && spStack[127] == 99)
         expect(spHeap.count == 16 && spHeap[15] == 777)
         expect(spCap.count == 8 && spCap[7] == 55)
+        expect(spRet.count == 6)
+        expect(spanCountU64(.(stack: 12)) == 12)
         spHeap.deallocate()
         spCap.deallocate()
+        spRet.deallocate()
     }
 }

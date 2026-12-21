@@ -14,6 +14,84 @@ use compiler.emit.llvm_obj_render
 use compiler.sema.symbols
 
 pub struct LlvmExprEmit2 {
+    /// Checks contextual `Span<T>` `.(stack:/heap:/capacity:/mapped:)` calls: returns stack span directly
+    /// (`outMeta[0] = 0`) or `[1, isMapped, argExpr]` when heap/mapped count needs expression lowering.
+    pub static fun checkDotSpanCtor(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        initializeN: u32, ty: LlvmTy, outMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let argOff: usize = AstArena.nodeB(ast, initializeN) as usize
+        let aw: u32 = argOff < extra.count ? extra[argOff] : 0
+        let rawLbl: u32 = AstArena.nodeToken(ast, aw)
+        let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
+        let argExpr: u32 = AstArena.nodeA(ast, aw)
+        let isHeap: bool = LlvmExprP5.isHeapSpanLabel(src, tokens, ast, labelTok: lblTok, argExpr: argExpr)
+        let isMapped: bool = (lblTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[lblTok as usize], 0x64657070616D, len: 6)
+        if !isHeap && !isMapped {
+            outMeta[0] = 0
+            if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
+                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
+                return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: 0)
+            }
+            return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)))
+        }
+        outMeta[0] = 1
+        outMeta[1] = isMapped ? 1 : 0
+        outMeta[2] = argExpr
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    /// Emits heap/mapped `Span<T>` allocation call for a pre-lowered element count `cntRaw` with target `ty`.
+    pub static fun finishDotSpanHeap(
+        ty: LlvmTy, isMapped: bool, cntRaw: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64())
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = argVal.reg
+        at[0] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
+    }
+
+    /// Pushes parameter owner token into `bst[21]` (when in same file) for call-arg leading-dot sugar (`readN(.fast())`, `readN(.(n: 1))`).
+    pub static fun pushCallArgOwner(
+        _ syms: Span<u64>, symIdx: u32, argIdx: usize, bst: inout Span<u32>
+    ) -> u32 {
+        let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        if bst.count < 22 || symIdx == 0xFFFF_FFFF {
+            return prev
+        }
+        let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
+        if fnKey == 0 {
+            return prev
+        }
+        let epSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.paramEnumPrefixKey(fnKey, argIdx))
+        if epSym != 0xFFFF_FFFF && SemaTable.symbolFileIdentifier(syms, epSym) == bst[78] {
+            let ot: u32 = SemaTable.symbolOwnerToken(syms, epSym)
+            if ot != 0xFFFF_FFFF {
+                bst[21] = ot
+            }
+        }
+        prev
+    }
+
+    /// Pushes assignment LHS variable owner token into `bst[21]` for `p = .(x: 3, y: 4)` / `p = .zero`.
+    pub static fun pushAssignOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        lhs: u32, bst: inout Span<u32>
+    ) -> u32 {
+        let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        if bst.count < 22 || AstArena.nodeKind(ast, lhs) != AstKind.ident() {
+            return prev
+        }
+        let ot: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
+        if ot != 0xFFFF_FFFF {
+            bst[21] = ot
+        }
+        prev
+    }
+
     /// Checks `Span(...)` constructor; sets `outMeta = [0]` if stack-span handled, `[1, isMapped, argExpr]` if heap/mapped.
     pub static fun checkSpanCtor(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -250,6 +328,11 @@ pub struct LlvmExprEmit2 {
         if AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral() && exp.id == 7 {
             outKind[0] = 2
             outKind[1] = 7
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        if AstArena.nodeKind(ast, argNode) == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(exp.id) {
+            outKind[0] = 2
+            outKind[1] = exp.id
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         outKind[0] = 0

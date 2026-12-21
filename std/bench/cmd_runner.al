@@ -235,8 +235,7 @@ suite "CmdBenchRunner Subprocess Telemetry" {
         expect(!failSample.succeeded)
         expect(failSample.exitCode == 7)
 
-        let cfg: CmdBenchConfig = .fast()
-        let res: CmdBenchResult = CmdBenchRunner.run(cfg, "true")
+        let res: CmdBenchResult = CmdBenchRunner.run(.fast(), "true")
         expect(res.allSucceeded)
         expect(res.rounds == 5)
         expect(res.wallMedianMs > 0.0)

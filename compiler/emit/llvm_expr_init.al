@@ -100,35 +100,6 @@ pub struct LlvmExprInit {
         outV
     }
 
-    /// Lowers contextual `Span<T>` constructor `.(stack: N)` / `.(heap: N)` / `.(capacity: N)` / `.(mapped: N)`.
-    private static fun lowerDotSpanCtor(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
-        let argOff: usize = AstArena.nodeB(ast, initializeN) as usize
-        let aw: u32 = argOff < extra.count ? extra[argOff] : 0
-        let rawLbl: u32 = AstArena.nodeToken(ast, aw)
-        let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
-        let argExpr: u32 = AstArena.nodeA(ast, aw)
-        let isHeap: bool = LlvmExprP5.isHeapSpanLabel(src, tokens, ast, labelTok: lblTok, argExpr: argExpr)
-        let isMapped: bool = (lblTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[lblTok as usize], 0x64657070616D, len: 6)
-        if !isHeap && !isMapped {
-            if AstArena.nodeKind(ast, argExpr) != AstKind.intLiteral() {
-                if bst.count >= 32 { bst[31] = bst[31] +% 1 }
-                return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: 0)
-            }
-            return LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: LlvmObjOps.parseInt(src, tokens, AstArena.nodeToken(ast, argExpr)))
-        }
-        let cntRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argExpr, &ir, &bst, &cpool)
-        let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64())
-        var ar = Span<u32>(stack: 2)
-        var at = Span<u32>(stack: 2)
-        ar[0] = argVal.reg
-        at[0] = LlvmTy.i64().id
-        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
-    }
-
     /// Lowers a typed binding initializer with optional owner-type hint (`ownerToken`).
     pub static fun lowerTypedInitWithOwner(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -138,9 +109,6 @@ pub struct LlvmExprInit {
         if ty.id == 19 {
             let fv: LlvmVal = LlvmExprP5.lowerF64LiteralInit(ast, initializeN: initializeN, &ir, &bst)
             if fv.ty.id == 19 { return fv }
-        }
-        if LlvmExprP1.isSpanType(ty.id) && AstArena.nodeKind(ast, initializeN) == AstKind.call() && AstArena.nodeA(ast, initializeN) == 0 {
-            return LlvmExprInit.lowerDotSpanCtor(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
         }
         if ty.id == 13 && ownerToken != 0xFFFF_FFFF {
             let sv: LlvmVal = LlvmExprInit.tryLowerStructSpecialInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)

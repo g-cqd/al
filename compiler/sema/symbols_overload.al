@@ -269,11 +269,16 @@ pub struct SemaOverload {
             }
             let pn: u32 = extra[pOffset +% i]
             let ptn: u32 = AstArena.nodeA(ast, pn)
-            if ptn != 0 && SemaMeta.isEnumOwner(src, tokens, syms, symCount: symbolState[0], ownerToken: AstArena.nodeToken(ast, ptn)) {
-                let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, i)
-                let prefH: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, ptn))
-                if prefH != 0 {
-                    SemaDefaults.registerEntry(epKey, returnType: SemaTy.typeU32(), parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
+            if ptn != 0 {
+                let ptok: u32 = AstArena.nodeToken(ast, ptn)
+                let isEn: bool = SemaMeta.isEnumOwner(src, tokens, syms, symCount: symbolState[0], ownerToken: ptok)
+                let isSt: bool = !isEn && SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], ptn) == SemaTy.typeUser()
+                if isEn || isSt {
+                    let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, i)
+                    let prefH: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ptok)
+                    if prefH != 0 {
+                        SemaDefaults.registerEntry(epKey, returnType: isEn ? SemaTy.typeU32() : SemaTy.typeUser(), parameterCount: 0, flags: isEn ? 0x80 : 0x20, fileIdentifier: fileIdentifier, ownerToken: ptok, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
+                    }
                 }
             }
         }
