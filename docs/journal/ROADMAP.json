@@ -101,6 +101,16 @@
       "exit_criteria": "Stage-1 al_pure check & verify 252/252 (100%), Wheeler DDC fixed-point green, al format --check & al lint 0 violations across std/ & bootstrap/, MacrosAndDynamicAPIsWave4Tests 10/10, PerfAndCacheSlice9BTests 2/2, scripts/gate.sh all green.",
       "entries": ["J-016"],
       "studies": ["S-01", "S-02", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P6",
+      "name": "Phase 6 — Stage-0/Stage-1 LLVM IR Optimization, 252/252 Stage-1 emit-llvm Parity & Pure-al Consolidation",
+      "window": "2026-12-21",
+      "status": "shipped",
+      "objective": "Harden Stage-0 & Stage-1 LLVM IR attributes (cold/noreturn traps, noalias/nounwind heap externs, alwaysinline Stage-1 runtime helpers, !prof !9 weights), bring Stage-1 al_pure emit-llvm to 252/252 (100%) across std/, eliminate duplicated Swift directive parsing via FormalSAT-proven CAlBootstrap style_directives, and ship al selfhost pure CLI delegation.",
+      "exit_criteria": "Stage-1 al_pure check=252/252, verify=252/252, emit-llvm=252/252 (100%), Wheeler DDC + OPEN-06 + 130/130 Pure-al ORC LLJIT green, SelfHostTests 5/5 (12-file CAlBootstrap seed byte-for-byte & FormalSAT verified), scripts/gate.sh all green.",
+      "entries": ["J-017"],
+      "studies": ["S-01", "S-08", "S-10", "S-21"]
     }
   ]
 }
