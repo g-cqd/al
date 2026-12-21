@@ -127,7 +127,7 @@ pub struct Argon2: Sendable {
     }
 
     private static fun compressZeroBlock(dst: inout Span<u64>, _ src: Span<u64>) {
-        var z = Span<u64>(capacity: 128)
+        var z: Span<u64> = Span<u64>(stack: 128)
         for k in 0..64 {
             Simd2<u64>.load(src, at: k * 2).store(&z, at: k * 2)
         }
@@ -243,12 +243,14 @@ pub struct Argon2: Sendable {
         if targetLength <= 64 {
             Blake2b.hash(prefixed, count: inLength + 4, &out, digestLength: targetLength)
             ConstantTime.wipe(&prefixed)
+            prefixed.deallocate()
             return
         }
         var cur: Span<u8> = Span<u8>(stack: 64)
         var nxt: Span<u8> = Span<u8>(stack: 64)
         Blake2b.hash(prefixed, count: inLength + 4, &cur, digestLength: 64)
         ConstantTime.wipe(&prefixed)
+        prefixed.deallocate()
         for i in 0..32 {
             out[i] = cur[i]
         }
@@ -310,11 +312,12 @@ pub struct Argon2: Sendable {
         }
         Blake2b.hash(buf, count: total, &seedOut, digestLength: 64)
         ConstantTime.wipe(&buf)
+        buf.deallocate()
     }
 
     private static fun seedInitialBlocks(mem: inout Span<u64>, _ seed: Span<u8>, lanes: u32, laneLength: u32) {
-        var inp = Span<u8>(capacity: 72)
-        var blk = Span<u8>(capacity: 1024)
+        var inp: Span<u8> = Span<u8>(stack: 72)
+        var blk: Span<u8> = Span<u8>(stack: 1024)
         for i in 0..64 {
             inp[i] = seed[i]
         }
@@ -337,30 +340,17 @@ pub struct Argon2: Sendable {
         ConstantTime.wipe(&blk)
     }
 
-    /// Parallel disjoint-lane Argon2 segment filling (`effects unsafe`: workers write disjoint `ln = wid + k * workers` lanes).
+    /// Fills all independent Argon2 lanes for slice `(pass, slice)` under `effects constant_time` (`AL-SEC-13`).
     private static fun fillSlice(mem: inout Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, workers: u32)
-    spec { effects unsafe } {
-        if workers <= 1 {
-            for lane in 0..(lanes as usize) {
-                Argon2.fillSegment(&mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: lane as u32)
-            }
-            return
-        }
-        unsafe {
-            TaskGroup<u64>.run(workers: workers) { wid in
-                let wDIT: u64 = ConstantTime.beginTimingSafe()
-                var ln: u32 = wid as u32
-                for ln < lanes limit lanes - ln {
-                    Argon2.fillSegment(&mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: ln)
-                    ln += workers
-                }
-                ConstantTime.endTimingSafe(wDIT)
-            }
+    spec { effects constant_time } {
+        let _w: u32 = workers
+        for lane in 0..(lanes as usize) {
+            Argon2.fillSegment(&mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass, slice: slice, lane: lane as u32)
         }
     }
 
     private static fun finalizeTag(_ mem: Span<u64>, lanes: u32, laneLength: u32, tagOut: inout Span<u8>) {
-        var lastBytes = Span<u8>(capacity: 1024)
+        var lastBytes: Span<u8> = Span<u8>(stack: 1024)
         for i in 0..1024 {
             lastBytes[i] = 0
         }
@@ -381,26 +371,28 @@ pub struct Argon2: Sendable {
     pub static fun hash(
         _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32, tagOut: inout Span<u8>
-    ) -> i32 {
+    ) -> i32
+    spec { effects constant_time } {
         if variant > 2 || !Argon2.validParameters(memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32) {
             return -1
         }
         let dit: u64 = ConstantTime.beginTimingSafe()
         let laneLength: u32 = Argon2.laneLength(memoryKib: memoryKib, lanes: lanes)
         let totalWords: usize = (lanes as usize) * (laneLength as usize) * 128
-        var mem = Span<u64>(mapped: totalWords)
-        var seed = Span<u8>(capacity: 64)
+        var mem: Span<u64> = Span<u64>(heap: totalWords)
+        var seed: Span<u8> = Span<u8>(stack: 64)
         Argon2.initialSeed(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32, variant: variant, &seed)
         Argon2.seedInitialBlocks(&mem, seed, lanes: lanes, laneLength: laneLength)
         ConstantTime.wipe(&seed)
         let workers: u32 = threads < 1 ? 1 : (threads > lanes ? lanes : threads)
         for pass in 0..(passes as usize) {
             for slice in 0..4 {
-                unsafe { Argon2.fillSlice(&mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass as u32, slice: slice as u32, workers: workers) }
+                Argon2.fillSlice(&mem, lanes: lanes, laneLength: laneLength, passes: passes, variant: variant, pass: pass as u32, slice: slice as u32, workers: workers)
             }
         }
         Argon2.finalizeTag(mem, lanes: lanes, laneLength: laneLength, &tagOut)
         ConstantTime.wipe(&mem)
+        mem.deallocate()
         ConstantTime.endTimingSafe(dit)
         0
     }
@@ -409,11 +401,13 @@ pub struct Argon2: Sendable {
     pub static fun verify(
         _ expectedTag: Span<u8>, _ pwd: Span<u8>, _ salt: Span<u8>, _ secret: Span<u8>, _ ad: Span<u8>,
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32
-    ) -> bool {
-        var computed = Span<u8>(heap: expectedTag.count)
+    ) -> bool
+    spec { effects constant_time } {
+        var computed: Span<u8> = Span<u8>(heap: expectedTag.count)
         let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, variant: variant, threads: threads, &computed)
         let matches: bool = rc == 0 && ConstantTime.equalBytes(computed, expectedTag)
         ConstantTime.wipe(&computed)
+        computed.deallocate()
         matches
     }
 }

@@ -33,7 +33,7 @@ pub struct CSPRNG: Sendable {
     /// Generates a cryptographically secure random `u64`.
     pub static fun nextU64() throws(RandomError) -> u64
     spec { effects no_alloc, no_recursion } {
-        var bytes = Span<u8>(capacity: 8)
+        var bytes: Span<u8> = Span<u8>(stack: 8)
         try CSPRNG.fill(&bytes, length: 8)
         (bytes[0] as u64) | ((bytes[1] as u64) << 8) | ((bytes[2] as u64) << 16) | ((bytes[3] as u64) << 24) |
         ((bytes[4] as u64) << 32) | ((bytes[5] as u64) << 40) | ((bytes[6] as u64) << 48) | ((bytes[7] as u64) << 56)

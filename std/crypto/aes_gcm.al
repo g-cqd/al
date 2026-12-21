@@ -27,7 +27,7 @@ pub struct AES128GCM: Sendable {
             rk176[i] = key16[i]
         }
         let zero: Simd16<u8> = Simd16<u8>.splat(0)
-        var tmp = Span<u8>(capacity: 16)
+        var tmp: Span<u8> = Span<u8>(stack: 16)
         for round in 0..10 {
             let prev: usize = round * 16
             let dst: usize = prev + 16
@@ -202,7 +202,7 @@ pub struct AES128GCM: Sendable {
         }
         let tailOff: usize = (length >> 4) << 4
         if tailOff < length {
-            var blk = Span<u8>(capacity: 16)
+            var blk: Span<u8> = Span<u8>(stack: 16)
             for j in 0..16 {
                 let idx: usize = tailOff +% j
                 blk[j] = idx < length ? data[idx] : 0
@@ -223,18 +223,18 @@ pub struct AES128GCM: Sendable {
         requires rk176.count >= 176 && iv12.count >= 12 && tag16.count >= 16
         requires aadLen <= 65_536 && aadLen <= aad.count && ctLen <= 65_536 && ctLen <= ct.count
     } {
-        var zeroBlk = Span<u8>(capacity: 16)
-        var hBytes = Span<u8>(capacity: 16)
+        var zeroBlk: Span<u8> = Span<u8>(stack: 16)
+        var hBytes: Span<u8> = Span<u8>(stack: 16)
         for i in 0..16 {
             zeroBlk[i] = 0
         }
         AES128GCM.encryptBlock(rk176, zeroBlk, &hBytes)
-        var h = Span<u64>(capacity: 2)
+        var h: Span<u64> = Span<u64>(stack: 2)
         h[0] = AES128GCM.loadBE64(hBytes, at: 0)
         h[1] = AES128GCM.loadBE64(hBytes, at: 8)
         // Precompute H^1, H^2, H^3, H^4 once per message for 4-way aggregated PMULL GHASH.
-        var hPow = Span<u64>(capacity: 8)
-        var cur = Span<u64>(capacity: 2)
+        var hPow: Span<u64> = Span<u64>(stack: 8)
+        var cur: Span<u64> = Span<u64>(stack: 2)
         hPow[0] = h[0]
         hPow[1] = h[1]
         cur[0] = h[0]
@@ -248,7 +248,7 @@ pub struct AES128GCM: Sendable {
         AES128GCM.ghashMul(&cur, h)
         hPow[6] = cur[0]
         hPow[7] = cur[1]
-        var acc = Span<u64>(capacity: 2)
+        var acc: Span<u64> = Span<u64>(stack: 2)
         acc[0] = 0
         acc[1] = 0
         AES128GCM.ghashUpdate(&acc, h, hPow, aad, length: aadLen)
@@ -257,8 +257,8 @@ pub struct AES128GCM: Sendable {
         acc[1] = acc[1] ^ ((ctLen as u64) << 3)
         AES128GCM.ghashMul(&acc, h)
 
-        var j0 = Span<u8>(capacity: 16)
-        var s0 = Span<u8>(capacity: 16)
+        var j0: Span<u8> = Span<u8>(stack: 16)
+        var s0: Span<u8> = Span<u8>(stack: 16)
         for i in 0..12 {
             j0[i] = iv12[i]
         }
@@ -365,8 +365,8 @@ pub struct AES128GCM: Sendable {
         }
         let baseOff: usize = quads << 6
         let remBlocks: usize = ((length -% baseOff) +% 15) >> 4
-        var ctrBlk = Span<u8>(capacity: 16)
-        var ks = Span<u8>(capacity: 16)
+        var ctrBlk: Span<u8> = Span<u8>(stack: 16)
+        var ks: Span<u8> = Span<u8>(stack: 16)
         for i in 0..12 {
             ctrBlk[i] = iv12[i]
         }
@@ -404,7 +404,7 @@ pub struct AES128GCM: Sendable {
         requires aadLen <= 65_536 && aadLen <= aad.count
         requires ptLen <= 65_536 && ptLen <= plaintext.count && ptLen <= ciphertext.count
     } {
-        var rk = Span<u8>(capacity: 176)
+        var rk: Span<u8> = Span<u8>(stack: 176)
         AES128GCM.expandKey(key16, &rk)
         AES128GCM.ctrCrypt(rk, iv12, plaintext, length: ptLen, &ciphertext)
         AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ptLen, &tag16)
@@ -422,8 +422,8 @@ pub struct AES128GCM: Sendable {
         requires aadLen <= 65_536 && aadLen <= aad.count
         requires ctLen <= 65_536 && ctLen <= ciphertext.count && ctLen <= plaintext.count
     } {
-        var rk = Span<u8>(capacity: 176)
-        var expected = Span<u8>(capacity: 16)
+        var rk: Span<u8> = Span<u8>(stack: 176)
+        var expected: Span<u8> = Span<u8>(stack: 16)
         AES128GCM.expandKey(key16, &rk)
         AES128GCM.computeTag(rk, iv12, aad, aadLen: aadLen, ciphertext, ctLen: ctLen, &expected)
         var diff: u8 = 0

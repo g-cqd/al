@@ -56,14 +56,14 @@ pub struct SwissLayout: Sendable {
         }
     }
 
-    /// Draws 16 bytes of OS CSPRNG entropy into `seedOut`; fails closed (`trap()`) on CSPRNG error
+    /// Draws 16 bytes of OS CSPRNG entropy into `seedOut`; fails closed (`UnsafeRawBuffer.trap()`) on CSPRNG error
     /// for security-critical hash-DoS-resistant tables (`AL-SEC-14`).
     pub static fun fillRandomSeedStrict(seedOut: inout Span<u8>)
     spec { requires seedOut.count >= 16 } {
         do {
             try CSPRNG.fill(&seedOut, length: 16)
         } catch _ {
-            trap()
+            unsafe { UnsafeRawBuffer.trap() }
         }
     }
 
