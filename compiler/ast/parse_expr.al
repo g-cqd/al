@@ -107,7 +107,10 @@ pub struct AstExprParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
     ) -> u32 {
         let ifTok: u32 = AstArena.bump(tokens, &st)
+        let savedNT: u32 = st[5]
+        st[5] = 1
         let cond: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+        st[5] = savedNT
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
@@ -348,30 +351,43 @@ pub struct AstExprParser {
         base
     }
 
+    private static fun parseBareTrailingCall(_ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, expr: u32, cur: u64) -> u32 {
+        let ek: u32 = AstArena.nodeKind(ast, expr)
+        if tokenNewline(cur) || st[5] != 0 || (ek != AstKind.ident() && ek != AstKind.member()) { return 0 }
+        let trArg: u32 = AstTypeParser.tryParseTrailingNoop(tokens, &ast, &st)
+        if trArg == 0 { return 0 }
+        let argOff: u32 = st[2]
+        AstArena.pushExtra(&extra, &st, trArg)
+        AstArena.alloc(&ast, &st, kind: AstKind.call(), aux: 1, tok: AstArena.nodeToken(ast, trArg), a: expr, b: argOff)
+    }
+
+    private static fun parsePostfixStep(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, expr: u32, cur: u64, k: u8) -> u32 {
+        if k == 42 {
+            let _dot: u32 = AstArena.bump(tokens, &st)
+            return AstArena.alloc(&ast, &st, kind: AstKind.member(), aux: 0, tok: AstArena.bump(tokens, &st), a: expr, b: 0)
+        }
+        if k == 45 && AstParseExt.looksLikeGenericArgs(tokens, st) { return AstExprParser.parseGenericPostfix(src, tokens, &ast, &extra, &st, base: expr) }
+        if k == 35 && !tokenNewline(cur) {
+            let lpToken: u32 = AstArena.bump(tokens, &st)
+            let argumentStart: u32 = AstExprParser.parseCallArguments(src, tokens, &ast, &extra, &st)
+            return AstArena.alloc(&ast, &st, kind: AstKind.call(), aux: st[7], tok: lpToken, a: expr, b: argumentStart)
+        }
+        if k == 33 { return AstExprParser.parseBareTrailingCall(tokens, &ast, &extra, &st, expr: expr, cur: cur) }
+        if k == 37 { return AstExprParser.parseIndexOrSlice(src, tokens, &ast, &extra, &st, base: expr) }
+        if k == 21 {
+            let asToken: u32 = AstArena.bump(tokens, &st)
+            return AstArena.alloc(&ast, &st, kind: AstKind.castExpression(), aux: 0, tok: asToken, a: expr, b: AstTypeParser.parseType(src, tokens, &ast, &st))
+        }
+        0
+    }
+
     private static fun parsePostfix(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         var expr: u32 = AstExprParser.parsePrimary(src, tokens, &ast, &extra, &st)
         for true limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
-            let k: u8 = tokenKind(cur)
-            if k == 42 {
-                let _dot: u32 = AstArena.bump(tokens, &st)
-                let memberToken: u32 = AstArena.bump(tokens, &st)
-                expr = AstArena.alloc(&ast, &st, kind: AstKind.member(), aux: 0, tok: memberToken, a: expr, b: 0)
-            } else if k == 45 && AstParseExt.looksLikeGenericArgs(tokens, st) {
-                expr = AstExprParser.parseGenericPostfix(src, tokens, &ast, &extra, &st, base: expr)
-            } else if k == 35 && !tokenNewline(cur) {
-                let lpToken: u32 = AstArena.bump(tokens, &st)
-                let argumentStart: u32 = AstExprParser.parseCallArguments(src, tokens, &ast, &extra, &st)
-                expr = AstArena.alloc(&ast, &st, kind: AstKind.call(), aux: st[7], tok: lpToken, a: expr, b: argumentStart)
-            } else if k == 37 {
-                expr = AstExprParser.parseIndexOrSlice(src, tokens, &ast, &extra, &st, base: expr)
-            } else if k == 21 {
-                let asToken: u32 = AstArena.bump(tokens, &st)
-                let ty: u32 = AstTypeParser.parseType(src, tokens, &ast, &st)
-                expr = AstArena.alloc(&ast, &st, kind: AstKind.castExpression(), aux: 0, tok: asToken, a: expr, b: ty)
-            } else {
-                break
-            }
+            let next: u32 = AstExprParser.parsePostfixStep(src, tokens, &ast, &extra, &st, expr: expr, cur: cur, k: tokenKind(cur))
+            if next == 0 { break }
+            expr = next
         }
         expr
     }

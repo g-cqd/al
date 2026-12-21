@@ -49,6 +49,10 @@ SUITES=(
     examples/http-server/src/lib.al
     std/testing/clock.al
     std/testing/probe.al
+    std/ui/core/surface.al
+    std/ui/dsl/accessibility_tree.al
+    std/ui/dsl/app.al
+    std/ui/dsl/dsl.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

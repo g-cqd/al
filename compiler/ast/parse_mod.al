@@ -113,7 +113,10 @@ pub struct AstModParser {
             if tokenKind(AstArena.cur(tokens, st)) == 20 {
                 let _ik: u32 = AstArena.bump(tokens, &st)
             }
+            let savedNT: u32 = st[5]
+            st[5] = 1
             let iterExpr: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+            st[5] = savedNT
             let body: u32 = AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st)
             let paramFor: u32 = AstArena.alloc(&ast, &st, kind: AstKind.forIn(), aux: 0, tok: varToken, a: iterExpr, b: body)
             return AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration(), aux: 1, tok: nameToken, a: paramFor, b: body)

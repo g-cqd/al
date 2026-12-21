@@ -5,6 +5,7 @@ mod compiler.emit.llvm_lower_expr
 
 use compiler.ast.arena
 use compiler.ast.parse_expr
+use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_expr_emit
@@ -489,7 +490,7 @@ pub struct LlvmExprLower {
                 LlvmStrOps.packEvalCfg(off: AstArena.nodeA(ast, node) as usize, cnt: cnt <= 8 ? cnt : 8, maxN: 8, unwrap: 0, &cfg)
                 return LlvmExprEmit2.emitTupleObj(pk[0..8], pk[8..16], lim: LlvmExprLower.evalPackedList(src, tokens, ast, extra, syms, lvars, cfg, &pk, &ir, &bst, &cpool), &ir, &bst)
             }
-            case 54 { return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40) }
+            case 54 { return LlvmAsync.lowerClosureExpr(tokens, ast, lvars, node, &ir, &bst, &cpool) }
             default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
         }
     }

@@ -23,11 +23,13 @@ pub struct LlvmAsync {
     /// Synthetic `ownerToken` marking an outlined `@__al_async_<id>` worker function reference.
     pub static fun asyncFnOwnerTag() -> u32 { 0xFFFF_FFDD }
 
-    /// Synthetic `nameToken`s under `0xFFFF_FFDF` for async runtime helpers.
+    /// Synthetic `nameToken`s under `0xFFFF_FFDF` for async & closure runtime helpers.
     pub static fun synthAsyncAlloc() -> u32 { 0xFFFF_FF30 }
     pub static fun synthAsyncSpawn() -> u32 { 0xFFFF_FF31 }
     pub static fun synthAsyncJoin() -> u32 { 0xFFFF_FF32 }
     pub static fun synthAsyncSpan() -> u32 { 0xFFFF_FF33 }
+    pub static fun synthClsSet() -> u32 { 0xFFFF_FF35 }
+    pub static fun synthClsGet() -> u32 { 0xFFFF_FF36 }
 
     /// `lvars[base+1]` flag marking a local as an `async let` handle (auto-joined on first `await x` / read).
     pub static fun asyncHandleFlag() -> u64 { 0x20000 }
@@ -128,6 +130,69 @@ pub struct LlvmAsync {
         LlvmBuilder.coerce(&ir, &bst, w, to: ty)
     }
 
+    /// Packs all capturable `lvars[0..lvarN)` into a 256B `ctx` frame starting at word 2.
+    private static fun packCapturesIntoCtx(
+        _ lvars: Span<u64>, lvarN: usize, ctx: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> u32 {
+        var wordOff: u32 = 2
+        var cCnt: u32 = 0
+        for i in 0..lvarN {
+            let base: usize = i *% 3
+            if base +% 2 >= lvars.count { break }
+            if (lvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 { continue }
+            let nw: u32 = LlvmAsync.packSingleCapture(lvars, base: base, ctx: ctx, wordOff: wordOff, &ir, &bst, &cpool)
+            if nw == 0 { continue }
+            wordOff = wordOff +% nw
+            cCnt = cCnt +% 1
+        }
+        cCnt
+    }
+
+    /// Returns `true` iff the `{ ... }` closure starting at `lbTok` has an explicit parameter list (`{ x, y in ... }`).
+    private static fun hasClosureParams(_ tokens: Span<u64>, lbTok: u32) -> bool {
+        var j = (lbTok as usize) +% 1
+        for j < tokens.count limit 12 {
+            let tk: u8 = tokenKind(tokens[j])
+            if tk == 20 { return true }
+            if tk != 25 && tk != 39 { return false }
+            j = j +% 1
+        }
+        false
+    }
+
+    /// Lowers a `() -> void` closure expression (`AstKind.closureExpression()`, `tok = lbTok`) into an outlined
+    /// `@__al_async_<id>() -> void` thunk backed by a stack capture box (`__al_cls_set(id, &capBox)`).
+    pub static fun lowerClosureExpr(
+        _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>, _ node: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let lbTok: u32 = AstArena.nodeToken(ast, node)
+        if bst.count < 256 || (bst[184] as usize) >= 16 || LlvmAsync.hasClosureParams(tokens, lbTok: lbTok) {
+            return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40)
+        }
+        let qIdx = bst[184] as usize
+        let clsId: u32 = bst[183]
+        bst[183] = clsId +% 1
+        let lvarN = bst[5] as usize
+        let ctx: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.userObject())
+        let _cCnt: u32 = LlvmAsync.packCapturesIntoCtx(lvars, lvarN: lvarN, ctx: ctx, &ir, &bst, &cpool)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), clsId as u64).reg
+        at[0] = LlvmTy.i64().id
+        ar[1] = ctx.reg
+        at[1] = LlvmTy.pointerType().id
+        let _s: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthClsSet(), ar, at, argc: 2, returnType: LlvmTy.voidType())
+        let cb: usize = 188 +% (qIdx *% 4)
+        bst[cb] = clsId
+        bst[cb +% 1] = lbTok
+        bst[cb +% 2] = 0x8000_0000
+        bst[cb +% 3] = lvarN as u32
+        bst[184] = (qIdx +% 1) as u32
+        LlvmBuilder.fnRef(&ir, &bst, ownerToken: LlvmAsync.asyncFnOwnerTag(), nameToken: clsId)
+    }
+
     /// Lowers `async let name: T = { block }` in the parent function:
     /// packs active locals into a 256B capture frame, spawns a real pthread running `@__al_async_<id>`,
     /// and binds `name` as an async handle (auto-joined on `await name`!).
@@ -137,7 +202,7 @@ pub struct LlvmAsync {
     ) {
         if bst.count < 256 { return }
         let qIdx = bst[184] as usize
-        if qIdx >= 4 {
+        if qIdx >= 16 {
             if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return
         }
@@ -146,36 +211,20 @@ pub struct LlvmAsync {
         var ar = Span<u32>(stack: 2)
         var at = Span<u32>(stack: 2)
         let ctx: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncAlloc(), ar, at, argc: 0, returnType: LlvmTy.pointerType())
-        // Capture slots start at word 2 (`ctx[0]` = pthread_t handle, `ctx[1]` = result word!).
-        var wordOff: u32 = 2
-        let capBase: usize = 188 +% (qIdx *% 16)
         let lvarN = bst[5] as usize
-        var cCnt: u32 = 0
-        for i in 0..lvarN {
-            let base: usize = i *% 3
-            if base +% 2 >= lvars.count { break }
-            if (lvars[base +% 1] & LlvmAsync.asyncHandleFlag()) != 0 { continue }
-            let nw: u32 = LlvmAsync.packSingleCapture(lvars, base: base, ctx: ctx, wordOff: wordOff, &ir, &bst, &cpool)
-            if nw == 0 { continue }
-            // Record capture slot metadata into `bst[188..]` via external thunk metadata table (re-read from `lvars` snapshot!)
-            wordOff = wordOff +% nw
-            cCnt = cCnt +% 1
-        }
+        let _cCnt: u32 = LlvmAsync.packCapturesIntoCtx(lvars, lvarN: lvarN, ctx: ctx, &ir, &bst, &cpool)
         let fnPtr: LlvmVal = LlvmBuilder.fnRef(&ir, &bst, ownerToken: LlvmAsync.asyncFnOwnerTag(), nameToken: asyncId)
         ar[0] = fnPtr.reg
         at[0] = LlvmTy.pointerType().id
         ar[1] = ctx.reg
         at[1] = LlvmTy.pointerType().id
         let _sp: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthAsyncSpawn(), ar, at, argc: 2, returnType: LlvmTy.voidType())
-        // Record pending thunk `(asyncId, bodyNode, retTyId, lvarSnapshotCount)` in `bst[capBase..capBase+4]`.
+        let capBase: usize = 188 +% (qIdx *% 4)
         bst[capBase] = asyncId
         bst[capBase +% 1] = AstArena.nodeB(ast, node)
         bst[capBase +% 2] = declarationType.id
         bst[capBase +% 3] = lvarN as u32
-        bst[capBase +% 4] = cCnt
         bst[184] = (qIdx +% 1) as u32
-        // Bind `name` in `lvars` with `asyncHandleFlag()` storing `ctx.reg` and `declarationType.id`,
-        // AND register `ctx` with `LlvmRaii` (`__al_async_drop`) for guaranteed structured-concurrency join + free!
         let nt: u32 = AstArena.nodeToken(ast, node)
         if (nt as usize) < tokens.count {
             let n = bst[5] as usize
@@ -188,6 +237,15 @@ pub struct LlvmAsync {
             }
             LlvmRaii.registerAsyncHandle(src, tokens, nameToken: nt, ctxReg: ctx.reg, &ir, &bst)
         }
+    }
+
+    /// Emits `let ctx = __al_cls_get(clsId)` inside an outlined `() -> void` closure thunk.
+    pub static fun loadClosureEnv(clsId: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        ar[0] = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), clsId as u64).reg
+        at[0] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmAsync.synthClsGet(), ar, at, argc: 1, returnType: LlvmTy.pointerType())
     }
 
     /// Unpacks captured parent `lvars[0..snapCount)` from worker param `%0` (`ptr %ctx`) into `wLvars`.

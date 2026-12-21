@@ -266,9 +266,25 @@ pub struct PureCapiRtInterp {
         let s0: u64 = PureCapiRtCore.c5(api[52], b, PureCapiRtCore.c1(api[26], ct[7]), PureCapiRtCore.c2(api[5], spf, 0), 0, empty)
         let s1: u64 = PureCapiRtCore.c5(api[52], b, s0, PureCapiRtCore.c2(api[5], spf, 1), 1, empty)
         let _rsp: u64 = PureCapiRtCore.c2(api[55], b, s1)
+        // __al_cls_set(i64 %id, ptr %ctx) & __al_cls_get(i64 %id) -> ptr (256-slot table for outlined closures!)
+        let arrTy: u64 = PureCapiRtCore.c2(api[23], ct[6], 256)
+        let clsTbl: u64 = PureCapiRtCore.c3(api[27], ct[18], arrTy, unsafe { UnsafeRawBuffer.pointerToU64("__al_cls_envs") })
+        let _cg0: u64 = PureCapiRtCore.c2(api[6], clsTbl, 8)
+        let _cg1: u64 = PureCapiRtCore.c2(api[28], clsTbl, PureCapiRtCore.c1(api[25], arrTy))
+        ps[0] = ct[5]
+        ps[1] = ct[6]
+        let csf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_cls_set", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        ca[0] = PureCapiRtCore.c4(api[40], b, PureCapiRtCore.c2(api[5], csf, 0), PureCapiRtCore.c3(api[24], ct[5], 255, 0), empty)
+        let sp0: u64 = PureCapiRtCore.c6(api[50], b, ct[6], clsTbl, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _cs1: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c2(api[5], csf, 1), sp0)
+        let _cs2: u64 = PureCapiRtCore.c1(api[56], b)
+        let cgf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_cls_get", fty: PureCapiRtCore.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        ca[0] = PureCapiRtCore.c4(api[40], b, PureCapiRtCore.c2(api[5], cgf, 0), PureCapiRtCore.c3(api[24], ct[5], 255, 0), empty)
+        let gp0: u64 = PureCapiRtCore.c6(api[50], b, ct[6], clsTbl, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _cg2: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c4(api[33], b, ct[6], gp0, empty))
     }
 
-    /// Initializes all 8 string interpolation runtime helpers + 3 POSIX pthread async helpers in the LLVM module.
+    /// Initializes all 8 string interpolation runtime helpers + 5 POSIX pthread async & closure helpers in the LLVM module.
     pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
         var fns = Span<u64>(stack: 2)
         PureCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, &fns)

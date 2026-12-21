@@ -195,6 +195,10 @@ pub struct LlvmExprP1 {
         let ck: u32 = AstArena.nodeKind(ast, callee)
         let ctok: u32 = AstArena.nodeToken(ast, callee)
         if ck == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: callee, nameToken: ctok) {
+            let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ctok))
+            if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
+                return SemaTable.symbolReturnOwnerHash(syms, s0)
+            }
             return SemaTable.ownerPrefixHash(src, tokens, ownerToken: ctok)
         }
         let rPfx: u64 = ck == AstKind.member()

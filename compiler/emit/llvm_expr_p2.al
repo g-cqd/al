@@ -31,6 +31,10 @@ pub struct LlvmExprP2 {
         let ik: u32 = AstArena.nodeKind(ast, inner)
         let itok: u32 = AstArena.nodeToken(ast, inner)
         if ik == AstKind.ident() && LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: inner, nameToken: itok) {
+            let s0: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: itok))
+            if s0 != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, s0) != 0x20 {
+                return 0xFFFF_FFFF
+            }
             return LlvmExprP1.resolveSelfType(src, tokens, bst, tok: itok)
         }
         if ik != AstKind.member() || depth >= 8 {

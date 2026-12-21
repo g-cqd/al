@@ -264,6 +264,8 @@ pub struct LlvmRenderNames {
             case 0xFFFF_FF32 { "__al_async_join" }
             case 0xFFFF_FF33 { "__al_async_span" }
             case 0xFFFF_FF34 { "__al_async_drop" }
+            case 0xFFFF_FF35 { "__al_cls_set" }
+            case 0xFFFF_FF36 { "__al_cls_get" }
             case 0xFFFF_FF40 { "__al_noop_fn" }
             case 0xFFFF_FF41 { "ConstantTime__beginTimingSafe" }
             case 0xFFFF_FF42 { "ConstantTime__endTimingSafe" }

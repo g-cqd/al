@@ -7,6 +7,7 @@
 mod compiler.emit.llvm_bin
 
 use compiler.ast.arena
+use compiler.ast.parse_stmt
 use compiler.emit.llvm_ast
 use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_async
@@ -177,13 +178,33 @@ pub struct LlvmBinEmit {
         false
     }
 
-    private static fun packOneAsyncThunk(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        _ parentLvars: Span<u64>, _ qMeta: Span<u32>,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
-        binaryOutput: inout Span<u64>, cur: inout Span<u32>
-    ) {
-        let qb: usize = (qMeta[16] as usize) *% 4
+    private static fun packOneClosureThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ parentLvars: Span<u64>, clsId: u32, lbTok: u32, snapN: usize, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        var cAst = Span<u32>(stack: 4096)
+        var cExt = Span<u32>(stack: 2048)
+        var cSt = Span<u32>(stack: 8)
+        AstArena.initializeState(&cSt)
+        cSt[0] = lbTok
+        let blkN: u32 = AstStmtParser.parseBlock(src, tokens, &cAst, &cExt, &cSt)
+        var wLvars = Span<u64>(stack: 256)
+        LlvmBuilder.initialize(&bst)
+        bst[24] = LlvmTy.voidType().id
+        bst[26] = cur.count >= 10 ? cur[9] : 0
+        let ctxPtr: LlvmVal = LlvmAsync.loadClosureEnv(clsId: clsId, &ir, &bst, &cpool)
+        LlvmAsync.unpackCapturesIntoWorker(parentLvars, snapCount: snapN, ctxParam: ctxPtr, &wLvars, &ir, &bst, &cpool)
+        LlvmAstLower.lowerBlock(src, tokens, cAst, cExt, syms, &wLvars, blkN, tailReturn: false, &ir, &bst, &cpool)
+        if bst[3] == 0 { LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.voidType()) }
+        LlvmBinEmit.flushMeta(bst, &cur)
+        let w0: u64 = LlvmBinEmit.packHeader(flags: 17, returnIdentifier: LlvmTy.voidType().id, pCount: 0, testIdentifier: clsId)
+        LlvmBinEmit.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), 0, 0, ir, cpool, &binaryOutput, &cur)
+        LlvmBinEmit.packPendingAsyncThunks(src, tokens, cAst, cExt, syms, wLvars, &ir, &bst, &cpool, &binaryOutput, &cur)
+    }
+
+    private static fun packOneAsyncThunk(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, _ qMeta: Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        let qb: usize = (qMeta[64] as usize) *% 4
+        if (qMeta[qb +% 2] & 0x8000_0000) != 0 {
+            LlvmBinEmit.packOneClosureThunk(src, tokens, syms, parentLvars, clsId: qMeta[qb], lbTok: qMeta[qb +% 1], snapN: qMeta[qb +% 3] as usize, &ir, &bst, &cpool, &binaryOutput, &cur)
+            return
+        }
         let retTy = LlvmTy.fromIdentifier(qMeta[qb +% 2])
         var wLvars = Span<u64>(stack: 256)
         LlvmBuilder.initialize(&bst)
@@ -202,17 +223,17 @@ pub struct LlvmBinEmit {
     private static fun packPendingAsyncThunks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let qCnt = (bst.count >= 256 ? bst[184] : 0) as usize
         if qCnt == 0 { return }
-        var qMeta = Span<u32>(stack: 20)
-        let lim: usize = qCnt <= 4 ? qCnt : 4
+        var qMeta = Span<u32>(stack: 66)
+        let lim: usize = qCnt <= 16 ? qCnt : 16
         for q in 0..lim {
-            let cb: usize = 188 +% (q *% 16)
+            let cb: usize = 188 +% (q *% 4)
             qMeta[q *% 4] = bst[cb]
             qMeta[q *% 4 +% 1] = bst[cb +% 1]
             qMeta[q *% 4 +% 2] = bst[cb +% 2]
             qMeta[q *% 4 +% 3] = bst[cb +% 3]
         }
         for q in 0..lim {
-            qMeta[16] = q as u32
+            qMeta[64] = q as u32
             LlvmBinEmit.packOneAsyncThunk(src, tokens, ast, extra, syms, parentLvars, qMeta, &ir, &bst, &cpool, &binaryOutput, &cur)
         }
     }
