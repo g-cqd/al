@@ -173,7 +173,7 @@ suite "AlBenchCliFormat String/Number Parsing & Formatters" {
         )
         let nCmd: usize = AlBenchCliFormat.formatCmdJson(&buf, label: "echo", cmd)
         let subCmd: Substring = Substring.fromRange(buf, start: 0, end: nCmd)
-        expect(subCmd.equalsLiteral(#"{"name":"echo","rounds":5,"wall_ms_median":12.50,"wall_ms_moe95":0.40,"cpu_ms_median":10.00,"max_rss_kib":2048.00,"allocs_per_op":38.00,"bytes_per_op":4846.00}"#))
+        expect(subCmd == #"{"name":"echo","rounds":5,"wall_ms_median":12.50,"wall_ms_moe95":0.40,"cpu_ms_median":10.00,"max_rss_kib":2048.00,"allocs_per_op":38.00,"bytes_per_op":4846.00}"#)
 
         let nLine: usize = AlBenchCliFormat.formatCmdLine(&buf, label: "echo", cmd)
         let subLine: Substring = Substring.fromRange(buf, start: 0, end: nLine)

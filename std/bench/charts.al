@@ -4,8 +4,9 @@ mod al.std.bench.charts
 use al.std.bench.hdr_histogram
 use al.std.bench.report
 use al.std.bench.runner
+use al.std.text.string_builder
 
-/// Zero-allocation Markdown tables and ASCII horizontal bar charts for benchmark reports.
+/// Markdown tables and ASCII horizontal bar charts for benchmark reports.
 pub struct BenchCharts: Sendable {
     /// Writes a GitHub-Flavored Markdown table header for scientific benchmark summaries into `out[pos..)`.
     pub static fun writeMarkdownHeader(out: inout Span<u8>, pos: usize) -> usize
@@ -14,7 +15,7 @@ pub struct BenchCharts: Sendable {
             | Benchmark | Median ± MoE95 (ns/op) | 95% CI | p99 | Instr/op | IPC | Allocs/op | Energy (nJ/op) | zE |
             |---|---:|---:|---:|---:|---:|---:|---:|---:|
             """
-        var c: usize = BenchReport.writeBytes(&out, pos: pos, hdr)
+        let c: usize = BenchReport.writeBytes(&out, pos: pos, hdr)
         BenchReport.writeBytes(&out, pos: c, "\n")
     }
 
@@ -24,32 +25,32 @@ pub struct BenchCharts: Sendable {
         pos: usize,
         name: Span<u8>,
         _ res: BenchResult
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = pos
-        c = BenchReport.writeBytes(&out, pos: c, "| `")
-        c = BenchReport.writeBytes(&out, pos: c, name)
-        c = BenchReport.writeBytes(&out, pos: c, "` | ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeMedianNs)
-        c = BenchReport.writeBytes(&out, pos: c, " ± ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeMoE95Ns)
-        c = BenchReport.writeBytes(&out, pos: c, " | [")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeCi95LowNs)
-        c = BenchReport.writeBytes(&out, pos: c, ", ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeCi95HighNs)
-        c = BenchReport.writeBytes(&out, pos: c, "] | ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeP99Ns)
-        c = BenchReport.writeBytes(&out, pos: c, " | ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.instrMedian)
-        c = BenchReport.writeBytes(&out, pos: c, " | ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.medianIpc)
-        c = BenchReport.writeBytes(&out, pos: c, " | ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp)
-        c = BenchReport.writeBytes(&out, pos: c, " | ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjMedian)
-        c = BenchReport.writeBytes(&out, pos: c, " | ")
-        c = BenchReport.writeU64(&out, pos: c, res.zeroEnergyRounds as u64)
-        BenchReport.writeBytes(&out, pos: c, " |\n")
+    ) -> usize {
+        var sb = StringBuilder(capacity: 256)
+        sb.append("| `")
+        sb.append(name)
+        sb.append("` | ")
+        sb.appendFixed2(res.timeMedianNs)
+        sb.append(" ± ")
+        sb.appendFixed2(res.timeMoE95Ns)
+        sb.append(" | [")
+        sb.appendFixed2(res.timeCi95LowNs)
+        sb.append(", ")
+        sb.appendFixed2(res.timeCi95HighNs)
+        sb.append("] | ")
+        sb.appendFixed2(res.timeP99Ns)
+        sb.append(" | ")
+        sb.appendFixed2(res.instrMedian)
+        sb.append(" | ")
+        sb.appendFixed2(res.medianIpc)
+        sb.append(" | ")
+        sb.appendFixed2(res.allocsPerOp)
+        sb.append(" | ")
+        sb.appendFixed2(res.energyNjMedian)
+        sb.append(" | ")
+        sb.appendU64(res.zeroEnergyRounds as u64)
+        sb.appendLine(" |")
+        sb.copyInto(&out, at: pos)
     }
 
     /// Renders an `oha`-style ASCII horizontal bar chart of non-empty HDR histogram buckets into `out[pos..)`.
@@ -61,10 +62,7 @@ pub struct BenchCharts: Sendable {
         barWidth: usize,
         maxRows: usize
     ) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires buckets.count >= 512
-    } {
+    spec { requires buckets.count >= 512 } {
         var peak: u64 = 0
         for i in 0..512 {
             if buckets[i] > peak {
@@ -75,7 +73,7 @@ pub struct BenchCharts: Sendable {
             return BenchReport.writeBytes(&out, pos: pos, "(empty histogram)\n")
         }
         let width: usize = barWidth > 0 && barWidth <= 64 ? barWidth : 32
-        var c: usize = pos
+        var sb = StringBuilder(capacity: 1024)
         var rows: usize = 0
         for i in 0..512 {
             let cnt: u64 = buckets[i]
@@ -85,21 +83,18 @@ pub struct BenchCharts: Sendable {
             if rows >= maxRows {
                 break
             }
-            let ub: u64 = HdrHistogram.bucketUpperBound(i)
-            c = BenchReport.writeBytes(&out, pos: c, "  <= ")
-            c = BenchReport.writeU64(&out, pos: c, ub)
-            c = BenchReport.writeBytes(&out, pos: c, " [")
-            c = BenchReport.writeU64(&out, pos: c, cnt)
-            c = BenchReport.writeBytes(&out, pos: c, "] |")
+            sb.append("  <= ")
+            sb.appendU64(HdrHistogram.bucketUpperBound(i))
+            sb.append(" [")
+            sb.appendU64(cnt)
+            sb.append("] |")
             let filled: usize = ((cnt *% (width as u64)) / peak) as usize
             let stars: usize = filled == 0 ? 1 : (filled <= width ? filled : width)
-            for _ in 0..stars {
-                c = BenchReport.writeBytes(&out, pos: c, "#")
-            }
-            c = BenchReport.writeBytes(&out, pos: c, "\n")
+            sb.appendRepeated('#', count: stars)
+            sb.appendByte('\n')
             rows = rows +% 1
         }
-        c
+        sb.copyInto(&out, at: pos)
     }
 }
 
@@ -110,7 +105,7 @@ suite "BenchCharts Markdown Tables & HDR Bar Charts" {
         var md = Span<u8>(capacity: 1024)
         var pos: usize = BenchCharts.writeMarkdownHeader(&md, pos: 0)
         pos = BenchCharts.writeMarkdownRow(&md, pos: pos, name: "lcg_128", res)
-        expect(pos > 160 && md[0] == 124)
+        expect(pos > 160 && md[0] == '|')
 
         var buckets = Span<u64>(capacity: 512)
         var meta = Span<u64>(capacity: 4)

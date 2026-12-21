@@ -70,8 +70,8 @@ pub struct BenchBaseline: Sendable {
         var i: usize = start
         var frac: f64 = 0.0
         var scale: f64 = 0.1
-        while i < len && data[i] >= 48 && data[i] <= 57 limit 16 {
-            frac = frac + ((data[i] -% 48) as f64) * scale
+        while i < len && data[i] >= '0' && data[i] <= '9' limit 16 {
+            frac = frac + ((data[i] -% '0') as f64) * scale
             scale = scale * 0.1
             i = i +% 1
         }
@@ -81,20 +81,20 @@ pub struct BenchBaseline: Sendable {
     private static fun parseNumberAt(_ data: Span<u8>, len: usize, start: usize) -> f64
     spec { effects no_alloc, no_recursion } {
         var i: usize = start
-        while i < len && (data[i] == 32 || data[i] == 58 || data[i] == 9) limit 32 {
+        while i < len && (data[i] == ' ' || data[i] == ':' || data[i] == '\t') limit 32 {
             i = i +% 1
         }
         var neg: bool = false
-        if i < len && data[i] == 45 {
+        if i < len && data[i] == '-' {
             neg = true
             i = i +% 1
         }
         var whole: f64 = 0.0
-        while i < len && data[i] >= 48 && data[i] <= 57 limit 32 {
-            whole = whole * 10.0 + ((data[i] -% 48) as f64)
+        while i < len && data[i] >= '0' && data[i] <= '9' limit 32 {
+            whole = whole * 10.0 + ((data[i] -% '0') as f64)
             i = i +% 1
         }
-        let frac: f64 = (i < len && data[i] == 46)
+        let frac: f64 = (i < len && data[i] == '.')
             ? BenchBaseline.parseFracAt(data, len: len, start: i +% 1)
             : 0.0
         let val: f64 = whole + frac
@@ -111,7 +111,7 @@ pub struct BenchBaseline: Sendable {
         let stop: usize = lim -% key.count -% 2
         var i: usize = 0
         while i <= stop limit 16384 {
-            if data[i] == 34 && data[i +% key.count +% 1] == 34 {
+            if data[i] == '"' && data[i +% key.count +% 1] == '"' {
                 var matched: bool = true
                 for k in 0..key.count {
                     if data[i +% 1 +% k] != key[k] {

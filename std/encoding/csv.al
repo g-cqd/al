@@ -50,12 +50,12 @@ pub struct CSV: Sendable {
         var o: usize = 0
         for p < limit invariant p > start && p <= limit && o <= out.count limit limit - p + 1 {
             let c: u8 = buf[p]
-            if c == 34 {
-                if p + 1 < limit && buf[p + 1] == 34 {
+            if c == '"' {
+                if p + 1 < limit && buf[p + 1] == '"' {
                     if o >= out.count {
                         return CSV.failField(CSVStatus.bufferTooSmall, next: p)
                     }
-                    out[o] = 34
+                    out[o] = '"'
                     o = o + 1
                     p = p + 2
                 } else {
@@ -84,10 +84,10 @@ pub struct CSV: Sendable {
         if buf[p] == delimiter {
             return CSVField(status: CSVStatus.field, length: written, nextOffset: p + 1)
         }
-        if buf[p] == 10 {
+        if buf[p] == '\n' {
             return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 1)
         }
-        if buf[p] == 13 && p + 1 < limit && buf[p + 1] == 10 {
+        if buf[p] == '\r' && p + 1 < limit && buf[p + 1] == '\n' {
             return CSVField(status: CSVStatus.endOfRow, length: written, nextOffset: p + 2)
         }
         CSV.failField(CSVStatus.invalidQuote, next: p)
@@ -108,17 +108,17 @@ pub struct CSV: Sendable {
         var o: usize = 0
         for p < limit invariant p >= start && p <= limit && o <= out.count limit limit - p + 1 {
             let c: u8 = buf[p]
-            if c == 34 {
+            if c == '"' {
                 return CSV.failField(CSVStatus.invalidQuote, next: p)
             }
             if c == delimiter {
                 return CSVField(status: CSVStatus.field, length: o, nextOffset: p + 1)
             }
-            if c == 10 {
+            if c == '\n' {
                 return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: p + 1)
             }
-            if c == 13 {
-                let next: usize = (p + 1 < limit && buf[p + 1] == 10) ? (p + 2) : (p + 1)
+            if c == '\r' {
+                let next: usize = (p + 1 < limit && buf[p + 1] == '\n') ? (p + 2) : (p + 1)
                 return CSVField(status: CSVStatus.endOfRow, length: o, nextOffset: next)
             }
             if o >= out.count {
@@ -146,7 +146,7 @@ pub struct CSV: Sendable {
         if start >= limit {
             return CSV.failField(CSVStatus.eof, next: limit)
         }
-        if buf[start] == 34 {
+        if buf[start] == '"' {
             return CSV.parseQuoted(buf, from: start, end: limit, delimiter: delimiter, &out)
         }
         CSV.parseUnquoted(buf, from: start, end: limit, delimiter: delimiter, &out)
@@ -159,7 +159,7 @@ pub struct CSV: Sendable {
     } {
         for i in 0..n {
             let c: u8 = src[i]
-            if c == delimiter || c == 34 || c == 10 || c == 13 {
+            if c == delimiter || c == '"' || c == '\n' || c == '\r' {
                 return true
             }
         }
@@ -188,16 +188,16 @@ pub struct CSV: Sendable {
         if o >= out.count {
             return out.count + 1
         }
-        out[o] = 34
+        out[o] = '"'
         o = o + 1
         for i in 0..n invariant o <= out.count {
             let c: u8 = src[i]
-            if c == 34 {
+            if c == '"' {
                 if o + 2 > out.count {
                     return out.count + 1
                 }
-                out[o] = 34
-                out[o + 1] = 34
+                out[o] = '"'
+                out[o + 1] = '"'
                 o = o + 2
             } else {
                 if o >= out.count {
@@ -210,7 +210,7 @@ pub struct CSV: Sendable {
         if o >= out.count {
             return out.count + 1
         }
-        out[o] = 34
+        out[o] = '"'
         o + 1
     }
 }
@@ -218,18 +218,18 @@ pub struct CSV: Sendable {
 test "CSV parses quoted, escaped-quote, multiline and empty fields and round-trips RFC 4180 output" {
     let row: Span<u8> = "a,\"b,\"\"c\"\"\",d\r\n"
     var f = Span<u8>(capacity: 32)
-    let f1: CSVField = CSV.nextField(row, from: 0, end: row.count, delimiter: 44, &f)
-    let ok1: bool = f1.status == CSVStatus.field && f1.length == 1 && f[0] == 97
-    let f2: CSVField = CSV.nextField(row, from: f1.nextOffset, end: row.count, delimiter: 44, &f)
-    let ok2: bool = f2.status == CSVStatus.field && f2.length == 5 && Bytes.equals(f, at: 0, len: 5, "b,\"c\"")
-    let f3: CSVField = CSV.nextField(row, from: f2.nextOffset, end: row.count, delimiter: 44, &f)
-    let ok3: bool = f3.status == CSVStatus.endOfRow && f3.length == 1 && f[0] == 100 && f3.nextOffset == row.count
+    let f1: CSVField = CSV.nextField(row, from: 0, end: row.count, delimiter: ',', &f)
+    let ok1: bool = f1.status == CSVStatus.field && f1.length == 1 && f[0] == 'a'
+    let f2: CSVField = CSV.nextField(row, from: f1.nextOffset, end: row.count, delimiter: ',', &f)
+    let ok2: bool = f2.status == CSVStatus.field && f2.length == 5 && Bytes.equals(f, at: 0, len: 5, #"b,"c""#)
+    let f3: CSVField = CSV.nextField(row, from: f2.nextOffset, end: row.count, delimiter: ',', &f)
+    let ok3: bool = f3.status == CSVStatus.endOfRow && f3.length == 1 && f[0] == 'd' && f3.nextOffset == row.count
     var out = Span<u8>(capacity: 32)
-    let val: Span<u8> = "b,\"c\""
-    let w: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: 44)
+    let val: Span<u8> = #"b,"c""#
+    let w: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: ',')
     expect(ok1)
     expect(ok2)
     expect(ok3)
     expect(w == 9)
-    expect(Bytes.equals(out, at: 0, len: w, "\"b,\"\"c\"\"\""))
+    expect(Bytes.equals(out, at: 0, len: w, #""b,""c""""#))
 }

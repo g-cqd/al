@@ -16,10 +16,10 @@ pub struct JSONScan {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        let vSp = Simd16<u8>.splat(32)
-        let vTab = Simd16<u8>.splat(9)
-        let vLf = Simd16<u8>.splat(10)
-        let vCr = Simd16<u8>.splat(13)
+        let vSp = Simd16<u8>.splat(' ')
+        let vTab = Simd16<u8>.splat('\t')
+        let vLf = Simd16<u8>.splat('\n')
+        let vCr = Simd16<u8>.splat('\r')
         let vAll = Simd16<u8>.splat(0xFF)
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
             let chunk = Simd16<u8>.load(buf, at: p)
@@ -47,8 +47,8 @@ pub struct JSONScan {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        let vQuote = Simd16<u8>.splat(34)
-        let vSlash = Simd16<u8>.splat(92)
+        let vQuote = Simd16<u8>.splat('"')
+        let vSlash = Simd16<u8>.splat('\\')
         let vCtrlMask = Simd16<u8>.splat(0xE0)
         let vZero = Simd16<u8>.zero()
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
@@ -73,19 +73,19 @@ pub struct JSONScan {
         var escaped: u64 = 0
         for p < end invariant p >= start + 1 && p <= end && escaped <= 1 limit end - p {
             let c: u8 = buf[p]
-            if c == 34 {
+            if c == '"' {
                 return (((p + 1) as u64) << 1) | escaped
             }
-            if c < 32 {
+            if c < 0x20 {
                 return 0
             }
-            if c == 92 {
+            if c == '\\' {
                 escaped = 1
                 if p + 1 >= end {
                     return 0
                 }
                 let e: u8 = buf[p + 1]
-                if e == 117 {
+                if e == 'u' {
                     if p + 5 >= end {
                         return 0
                     }
@@ -98,7 +98,7 @@ pub struct JSONScan {
                     }
                     p = p + 6
                     if unit >= 0xD800 && unit <= 0xDBFF {
-                        if p + 5 >= end || buf[p] != 92 || buf[p + 1] != 117 {
+                        if p + 5 >= end || buf[p] != '\\' || buf[p + 1] != 'u' {
                             return 0
                         }
                         if !ASCII.isHexDigit(buf[p + 2]) || !ASCII.isHexDigit(buf[p + 3]) || !ASCII.isHexDigit(buf[p + 4]) || !ASCII.isHexDigit(buf[p + 5]) {
@@ -110,7 +110,7 @@ pub struct JSONScan {
                         }
                         p = p + 6
                     }
-                } else if e == 34 || e == 92 || e == 47 || e == 98 || e == 102 || e == 110 || e == 114 || e == 116 {
+                } else if e == '"' || e == '\\' || e == '/' || e == 'b' || e == 'f' || e == 'n' || e == 'r' || e == 't' {
                     p = p + 2
                 } else {
                     return 0
@@ -132,41 +132,41 @@ pub struct JSONScan {
     } {
         var p: usize = start
         var integer: u64 = 1
-        if p < end && buf[p] == 45 {
+        if p < end && buf[p] == '-' {
             p = p + 1
         }
         if p >= end {
             return 0
         }
-        if buf[p] == 48 {
+        if buf[p] == '0' {
             p = p + 1
-        } else if buf[p] >= 49 && buf[p] <= 57 {
+        } else if buf[p] >= '1' && buf[p] <= '9' {
             p = p + 1
-            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p {
+            for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start + 1 && p <= end limit end - p {
                 p = p + 1
             }
         } else {
             return 0
         }
-        if p < end && buf[p] == 46 {
+        if p < end && buf[p] == '.' {
             integer = 0
             p = p + 1
             let fractionStart: usize = p
-            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p {
+            for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start + 1 && p <= end limit end - p {
                 p = p + 1
             }
             if p == fractionStart {
                 return 0
             }
         }
-        if p < end && (buf[p] == 101 || buf[p] == 69) {
+        if p < end && (buf[p] == 'e' || buf[p] == 'E') {
             integer = 0
             p = p + 1
-            if p < end && (buf[p] == 43 || buf[p] == 45) {
+            if p < end && (buf[p] == '+' || buf[p] == '-') {
                 p = p + 1
             }
             let exponentStart: usize = p
-            for p < end && buf[p] >= 48 && buf[p] <= 57 invariant p >= start + 1 && p <= end limit end - p {
+            for p < end && buf[p] >= '0' && buf[p] <= '9' invariant p >= start + 1 && p <= end limit end - p {
                 p = p + 1
             }
             if p == exponentStart {
@@ -183,13 +183,13 @@ pub struct JSONScan {
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
         ensures result == 0 || ((result >> 4) > (start as u64) && (result >> 4) <= (end as u64) && (result >> 4) <= (start as u64) + 5)
     } {
-        if start + 4 <= end && buf[start] == 116 && buf[start + 1] == 114 && buf[start + 2] == 117 && buf[start + 3] == 101 {
+        if start + 4 <= end && buf[start] == 't' && buf[start + 1] == 'r' && buf[start + 2] == 'u' && buf[start + 3] == 'e' {
             return (((start + 4) as u64) << 4) | 2
         }
-        if start + 5 <= end && buf[start] == 102 && buf[start + 1] == 97 && buf[start + 2] == 108 && buf[start + 3] == 115 && buf[start + 4] == 101 {
+        if start + 5 <= end && buf[start] == 'f' && buf[start + 1] == 'a' && buf[start + 2] == 'l' && buf[start + 3] == 's' && buf[start + 4] == 'e' {
             return (((start + 5) as u64) << 4) | 1
         }
-        if start + 4 <= end && buf[start] == 110 && buf[start + 1] == 117 && buf[start + 2] == 108 && buf[start + 3] == 108 {
+        if start + 4 <= end && buf[start] == 'n' && buf[start + 1] == 'u' && buf[start + 2] == 'l' && buf[start + 3] == 'l' {
             return (((start + 4) as u64) << 4) | 8
         }
         0

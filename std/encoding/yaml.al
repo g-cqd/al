@@ -53,7 +53,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -66,7 +66,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 {
+        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
             e = e - 1
         }
         e
@@ -83,10 +83,10 @@ pub struct YAML: Sendable {
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if inQuote == 0 {
-                if c == 35 && (p == start || buf[p - 1] == 32 || buf[p - 1] == 9) {
+                if c == '#' && (p == start || buf[p - 1] == ' ' || buf[p - 1] == '\t') {
                     return YAML.trimRight(buf, start: start, end: p)
                 }
-                if c == 34 || c == 39 {
+                if c == '"' || c == '\'' {
                     inQuote = c
                 }
             } else if c == inQuote {
@@ -107,10 +107,10 @@ pub struct YAML: Sendable {
         var inQuote: u8 = 0
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if inQuote == 0 && c == 58 && (p + 1 == limit || buf[p + 1] == 32 || buf[p + 1] == 9) {
+            if inQuote == 0 && c == ':' && (p + 1 == limit || buf[p + 1] == ' ' || buf[p + 1] == '\t') {
                 return p
             }
-            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote {
+            if inQuote == 0 && (c == '"' || c == '\'') { inQuote = c } else if c == inQuote {
                 inQuote = 0
             }
             p = p + 1
@@ -125,7 +125,7 @@ pub struct YAML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (buf[p] == 32 || (allowTab && buf[p] == 9)) invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && (buf[p] == ' ' || (allowTab && buf[p] == '\t')) invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -141,7 +141,7 @@ pub struct YAML: Sendable {
                 return YAML.emptyEntry(YAMLLineKind.documentMarker, indent: 0, next: nextLine)
             }
         }
-        if buf[start] == 45 && (start + 1 == end || buf[start + 1] == 32) {
+        if buf[start] == '-' && (start + 1 == end || buf[start + 1] == ' ') {
             let vs: usize = YAML.skipSpaces(buf, from: start + 1, end: end, allowTab: false)
             return YAMLEntry(kind: YAMLLineKind.sequenceItem, indent: indent, keyStart: 0, keyEnd: 0, valueStart: vs, valueEnd: end, nextOffset: nextLine)
         }
@@ -166,10 +166,10 @@ pub struct YAML: Sendable {
             let eol: usize = YAML.lineEnd(buf, from: p, end: limit)
             let nextLine: usize = eol < limit ? (eol + 1) : limit
             var s: usize = p
-            for s < eol && buf[s] == 32 invariant s >= p && s <= eol limit eol - s + 1 {
+            for s < eol && buf[s] == ' ' invariant s >= p && s <= eol limit eol - s + 1 {
                 s = s + 1
             }
-            if s < eol && buf[s] == 9 {
+            if s < eol && buf[s] == '\t' {
                 return YAML.emptyEntry(YAMLLineKind.invalid, indent: s - p, next: nextLine)
             }
             let e: usize = YAML.stripComment(buf, from: s, end: eol)
@@ -193,12 +193,18 @@ pub struct YAML: Sendable {
         o = JSONBuilder.raw(&out, at: o, key)
         o = JSONBuilder.raw(&out, at: o, ": ")
         o = JSONBuilder.raw(&out, at: o, value)
-        JSONBuilder.byte(&out, at: o, 10)
+        JSONBuilder.byte(&out, at: o, '\n')
     }
 }
 
 test "YAML parses document markers, indented mappings, sequence items, comments and rejects tab indentation" {
-    let doc: Span<u8> = "---\nserver:\n  port: 8080 # web\n  hosts:\n    - 127.0.0.1\n"
+    let doc: Span<u8> = """
+        ---
+        server:
+          port: 8080 # web
+          hosts:
+            - 127.0.0.1
+        """
     let e1: YAMLEntry = YAML.nextEntry(doc, from: 0, end: doc.count)
     let e2: YAMLEntry = YAML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
     let e3: YAMLEntry = YAML.nextEntry(doc, from: e2.nextOffset, end: doc.count)

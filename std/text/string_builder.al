@@ -282,7 +282,7 @@ suite "StringBuilder Zero-Cursor-Math Formatting & JSON Escaping" {
 
         let sub: Substring = sb.asSubstring()
         expect(!sb.didOverflow && !sb.isEmpty)
-        expect(sub.equalsLiteral(#"{"name":"a\"b\\c","val":-12.35,"n":42,"ok":true}"#))
+        expect(sub == #"{"name":"a\"b\\c","val":-12.35,"n":42,"ok":true}"#)
 
         sb.clear()
         expect(sb.isEmpty)
@@ -291,7 +291,7 @@ suite "StringBuilder Zero-Cursor-Math Formatting & JSON Escaping" {
         sb.append(" ")
         sb.appendFixed(3.14159, decimals: 4)
         let s2: Substring = sb.asSubstring()
-        expect(s2.equalsLiteral("####-7 3.1416"))
+        expect(s2 == "####-7 3.1416")
 
         // Verify automatic realloc growth AND P0 scope-exit RAII auto-release (0 manual release() needed!)
         var small = StringBuilder(capacity: 64)

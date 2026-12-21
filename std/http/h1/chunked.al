@@ -19,14 +19,14 @@ pub struct ChunkDecodeResult: Sendable {
 pub struct ChunkedCodec: Sendable {
     private static fun hexValue(_ b: u8) -> u8
     spec { effects no_alloc, no_recursion } {
-        if b >= 48 && b <= 57 {
-            return b -% 48
+        if b >= '0' && b <= '9' {
+            return b -% '0'
         }
-        if b >= 65 && b <= 70 {
-            return (b -% 65) +% 10
+        if b >= 'A' && b <= 'F' {
+            return (b -% 'A') +% 10
         }
-        if b >= 97 && b <= 102 {
-            return (b -% 97) +% 10
+        if b >= 'a' && b <= 'f' {
+            return (b -% 'a') +% 10
         }
         255
     }
@@ -34,11 +34,11 @@ pub struct ChunkedCodec: Sendable {
     /// RFC 9110 `tchar`.
     private static fun isTokenByte(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) {
+        if (b >= '0' && b <= '9') || (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') {
             return true
         }
         switch b {
-            case 33, 35, 36, 37, 38, 39, 42, 43, 45, 46, 94, 95, 96, 124, 126 { true }
+            case '!', '#', '$', '%', '&', '\'', '*', '+', '-', '.', '^', '_', '`', '|', '~' { true }
             default { false }
         }
     }
@@ -50,7 +50,7 @@ pub struct ChunkedCodec: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (source[p] == 32 || source[p] == 9) invariant p >= start && p <= limit limit (limit -% p) +% 1 {
+        for p < limit && (source[p] == ' ' || source[p] == '\t') invariant p >= start && p <= limit limit (limit -% p) +% 1 {
             p = p +% 1
         }
         p
@@ -79,19 +79,19 @@ pub struct ChunkedCodec: Sendable {
         var p: usize = start +% 1
         for p < limit invariant p > start && p <= limit limit (limit -% p) +% 1 {
             let c: u8 = source[p]
-            if c == 34 {
+            if c == '"' {
                 return p +% 1
             }
-            if c == 92 {
+            if c == '\\' {
                 if p +% 1 >= limit {
                     return limit +% 1
                 }
                 let q: u8 = source[p +% 1]
-                if !(q == 9 || (q >= 32 && q <= 126) || q >= 128) {
+                if !(q == '\t' || (q >= ' ' && q <= '~') || q >= 0x80) {
                     return limit +% 1
                 }
                 p = p +% 2
-            } else if c == 9 || c == 32 || c == 33 || (c >= 35 && c <= 91) || (c >= 93 && c <= 126) || c >= 128 {
+            } else if c == '\t' || c == ' ' || c == '!' || (c >= '#' && c <= '[') || (c >= ']' && c <= '~') || c >= 0x80 {
                 p = p +% 1
             } else {
                 return limit +% 1
@@ -111,11 +111,11 @@ pub struct ChunkedCodec: Sendable {
     } {
         var position: usize = start
         for position < limit invariant position >= start && position <= limit limit (limit -% position) +% 1 {
-            if source[position] == 13 {
+            if source[position] == '\r' {
                 return position
             }
             position = ChunkedCodec.skipBWS(source, from: position, limit: limit)
-            if position >= limit || source[position] != 59 {
+            if position >= limit || source[position] != ';' {
                 return limit +% 1
             }
             position = ChunkedCodec.skipBWS(source, from: position +% 1, limit: limit)
@@ -125,12 +125,12 @@ pub struct ChunkedCodec: Sendable {
             }
             position = nameEnd
             let afterBWS: usize = ChunkedCodec.skipBWS(source, from: position, limit: limit)
-            if afterBWS < limit && source[afterBWS] == 61 {
+            if afterBWS < limit && source[afterBWS] == '=' {
                 position = ChunkedCodec.skipBWS(source, from: afterBWS +% 1, limit: limit)
                 if position >= limit {
                     return limit +% 1
                 }
-                if source[position] == 34 {
+                if source[position] == '"' {
                     position = ChunkedCodec.skipQuotedString(source, from: position, limit: limit)
                     if position > limit {
                         return limit +% 1
@@ -154,17 +154,17 @@ pub struct ChunkedCodec: Sendable {
         effects no_alloc, no_recursion
         requires start < end && end <= source.count && end <= 1_000_000
     } {
-        if source[start] == 32 || source[start] == 9 {
+        if source[start] == ' ' || source[start] == '\t' {
             return false
         }
         let nameEnd: usize = ChunkedCodec.skipToken(source, from: start, limit: end)
-        if nameEnd == start || nameEnd >= end || source[nameEnd] != 58 {
+        if nameEnd == start || nameEnd >= end || source[nameEnd] != ':' {
             return false
         }
         var p: usize = nameEnd +% 1
         for p < end invariant p > nameEnd && p <= end limit (end -% p) +% 1 {
             let c: u8 = source[p]
-            if !(c == 9 || (c >= 32 && c <= 126) || c >= 128) {
+            if !(c == '\t' || (c >= ' ' && c <= '~') || c >= 0x80) {
                 return false
             }
             p = p +% 1
@@ -185,15 +185,15 @@ pub struct ChunkedCodec: Sendable {
             if p +% 1 >= limit {
                 return ((HTTPError.incomplete as u64) << 32) | (p as u64)
             }
-            if source[p] == 13 {
-                if source[p +% 1] != 10 {
+            if source[p] == '\r' {
+                if source[p +% 1] != '\n' {
                     return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
                 }
                 return ((HTTPError.ok as u64) << 32) | ((p +% 2) as u64)
             }
             var e: usize = p
-            for e < limit && source[e] != 13 invariant e >= p && e <= limit limit (limit -% e) +% 1 {
-                if source[e] == 10 {
+            for e < limit && source[e] != '\r' invariant e >= p && e <= limit limit (limit -% e) +% 1 {
+                if source[e] == '\n' {
                     return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
                 }
                 e = e +% 1
@@ -201,7 +201,7 @@ pub struct ChunkedCodec: Sendable {
             if e +% 1 >= limit || e >= limit {
                 return ((HTTPError.incomplete as u64) << 32) | (p as u64)
             }
-            if e == p || source[e +% 1] != 10 || !ChunkedCodec.isValidTrailerLine(source, from: p, to: e) {
+            if e == p || source[e +% 1] != '\n' || !ChunkedCodec.isValidTrailerLine(source, from: p, to: e) {
                 return ((HTTPError.invalidChunk as u64) << 32) | (p as u64)
             }
             if (e +% 2) -% start > 65_536 {
@@ -232,7 +232,7 @@ pub struct ChunkedCodec: Sendable {
         if chunkResult +% 1 >= limit {
             return HTTPError.incomplete
         }
-        if source[chunkResult] != 13 || source[chunkResult + 1] != 10 {
+        if source[chunkResult] != '\r' || source[chunkResult + 1] != '\n' {
             return HTTPError.invalidChunk
         }
         sizeOutput[0] = accumulator
@@ -259,7 +259,7 @@ pub struct ChunkedCodec: Sendable {
         invariant position >= start && position <= limit
         limit (limit -% position) +% 1 {
             let b: u8 = source[position]
-            if b == 13 || b == 59 || b == 32 || b == 9 {
+            if b == '\r' || b == ';' || b == ' ' || b == '\t' {
                 break
             }
             let d: u8 = ChunkedCodec.hexValue(b)
@@ -331,7 +331,7 @@ pub struct ChunkedCodec: Sendable {
         if dataStart +% chunkSizeUsize +% 2 > n {
             return HTTPError.incomplete
         }
-        if source[dataStart +% chunkSizeUsize] != 13 || source[dataStart +% chunkSizeUsize +% 1] != 10 {
+        if source[dataStart +% chunkSizeUsize] != '\r' || source[dataStart +% chunkSizeUsize +% 1] != '\n' {
             return HTTPError.invalidChunk
         }
         HTTPError.ok
@@ -384,42 +384,15 @@ pub struct ChunkedCodec: Sendable {
 }
 
 test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trailer" {
-    // "5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n" (26 bytes)
-    var s = Span<u8>(capacity: 32)
-    s[0]=53
-    s[1]=13
-    s[2]=10
-    s[3]=72
-    s[4]=101
-    s[5]=108
-    s[6]=108
-    s[7]=111
-    s[8]=13
-    s[9]=10
-    s[10]=54
-    s[11]=13
-    s[12]=10
-    s[13]=32
-    s[14]=87
-    s[15]=111
-    s[16]=114
-    s[17]=108
-    s[18]=100
-    s[19]=13
-    s[20]=10
-    s[21]=48
-    s[22]=13
-    s[23]=10
-    s[24]=13
-    s[25]=10
+    let s: Span<u8> = "5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n"
     var destination = Span<u8>(capacity: 32)
-    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, &destination, maximumBody: 1024)
+    let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: s.count, &destination, maximumBody: 1024)
     expect(r.status == HTTPError.ok)
     expect(r.written == 11)
     expect(r.consumed == 26)
-    expect(destination[0] == 72)
-    expect(destination[5] == 32)
-    expect(destination[10] == 100)
+    expect(destination[0] == 'H')
+    expect(destination[5] == ' ')
+    expect(destination[10] == 'd')
 }
 
 test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control octets/empty names/bad quoting refused; trailers validated and skipped" {
@@ -434,7 +407,7 @@ test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control
     let r3: ChunkDecodeResult = ChunkedCodec.decode(bare, length: bare.count, &dst, maximumBody: 1000)
     let r4: ChunkDecodeResult = ChunkedCodec.decode(withTrailer, length: withTrailer.count, &dst, maximumBody: 1000)
     ok = ok && r1.status == HTTPError.ok && r1.written == 1 && r2.status == HTTPError.ok && r3.status == HTTPError.ok
-    ok = ok && r4.status == HTTPError.ok && r4.written == 1 && r4.consumed == withTrailer.count && dst[0] == 120
+    ok = ok && r4.status == HTTPError.ok && r4.written == 1 && r4.consumed == withTrailer.count && dst[0] == 'x'
     let emptyName: Span<u8> = "1;\r\nx\r\n0\r\n\r\n"
     let noName: Span<u8> = "1;=b\r\nx\r\n0\r\n\r\n"
     let noValue: Span<u8> = "1;a=\r\nx\r\n0\r\n\r\n"

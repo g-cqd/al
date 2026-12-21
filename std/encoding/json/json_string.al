@@ -62,7 +62,7 @@ pub struct JSONString {
                 return out.count + 1
             }
             let c: u8 = buf[p]
-            if c != 92 {
+            if c != '\\' {
                 out[o] = c
                 o = o + 1
                 p = p + 1
@@ -71,13 +71,13 @@ pub struct JSONString {
                     return out.count + 1
                 }
                 let e: u8 = buf[p + 1]
-                if e == 117 {
+                if e == 'u' {
                     if p + 6 > end {
                         return out.count + 1
                     }
                     var cp: u32 = JSONString.hex4(buf, at: p + 2)
                     p = p + 6
-                    if cp >= 0xD800 && cp <= 0xDBFF && p + 6 <= end && buf[p] == 92 && buf[p + 1] == 117 {
+                    if cp >= 0xD800 && cp <= 0xDBFF && p + 6 <= end && buf[p] == '\\' && buf[p + 1] == 'u' {
                         let low: u32 = JSONString.hex4(buf, at: p + 2)
                         if low >= 0xDC00 && low <= 0xDFFF {
                             cp = 0x10000 + ((cp - 0xD800) << 10) + (low - 0xDC00)
@@ -90,20 +90,20 @@ pub struct JSONString {
                     o = JSONString.putUTF8(&out, at: o, cp)
                 } else {
                     var r: u8 = e
-                    if e == 98 {
+                    if e == 'b' {
                         r = 8
                     }
-                    if e == 102 {
+                    if e == 'f' {
                         r = 12
                     }
-                    if e == 110 {
-                        r = 10
+                    if e == 'n' {
+                        r = '\n'
                     }
-                    if e == 114 {
-                        r = 13
+                    if e == 'r' {
+                        r = '\r'
                     }
-                    if e == 116 {
-                        r = 9
+                    if e == 't' {
+                        r = '\t'
                     }
                     out[o] = r
                     o = o + 1
@@ -129,35 +129,35 @@ pub struct JSONString {
                 return out.count + 1
             }
             let c: u8 = src[i]
-            if c == 34 || c == 92 {
-                out[p] = 92
+            if c == '"' || c == '\\' {
+                out[p] = '\\'
                 out[p + 1] = c
                 p = p + 2
-            } else if c == 10 {
-                out[p] = 92
-                out[p + 1] = 110
+            } else if c == '\n' {
+                out[p] = '\\'
+                out[p + 1] = 'n'
                 p = p + 2
-            } else if c == 13 {
-                out[p] = 92
-                out[p + 1] = 114
+            } else if c == '\r' {
+                out[p] = '\\'
+                out[p + 1] = 'r'
                 p = p + 2
-            } else if c == 9 {
-                out[p] = 92
-                out[p + 1] = 116
+            } else if c == '\t' {
+                out[p] = '\\'
+                out[p + 1] = 't'
                 p = p + 2
             } else if c == 8 {
-                out[p] = 92
-                out[p + 1] = 98
+                out[p] = '\\'
+                out[p + 1] = 'b'
                 p = p + 2
             } else if c == 12 {
-                out[p] = 92
-                out[p + 1] = 102
+                out[p] = '\\'
+                out[p + 1] = 'f'
                 p = p + 2
-            } else if c < 32 {
-                out[p] = 92
-                out[p + 1] = 117
-                out[p + 2] = 48
-                out[p + 3] = 48
+            } else if c < 0x20 {
+                out[p] = '\\'
+                out[p + 1] = 'u'
+                out[p + 2] = '0'
+                out[p + 3] = '0'
                 out[p + 4] = hexDigits[(c >> 4) as usize]
                 out[p + 5] = hexDigits[(c & 15) as usize]
                 p = p + 6
@@ -176,12 +176,12 @@ suite "JSONString RFC 8259 Escaping & Unescaping" {
         var out = Span<u8>(capacity: 64)
         let n: usize = JSONString.appendEscaped(&out, at: 0, raw, length: raw.count)
         expect(n == 11)
-        expect(out[0] == 97 && out[1] == 92 && out[2] == 34)
-        expect(out[7] == 92 && out[8] == 110 && out[9] == 92 && out[10] == 116)
+        expect(out[0] == 'a' && out[1] == '\\' && out[2] == '"')
+        expect(out[7] == '\\' && out[8] == 'n' && out[9] == '\\' && out[10] == 't')
 
         var ctrl = Span<u8>(capacity: 1)
         ctrl[0] = 0x01
         let nCtrl: usize = JSONString.appendEscaped(&out, at: 0, ctrl, length: 1)
-        expect(nCtrl == 6 && out[0] == 92 && out[1] == 117 && out[4] == 48 && out[5] == 49)
+        expect(nCtrl == 6 && out[0] == '\\' && out[1] == 'u' && out[4] == '0' && out[5] == '1')
     }
 }

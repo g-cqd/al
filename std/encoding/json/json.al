@@ -96,10 +96,10 @@ pub struct JSONTape {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
                 let isObject: bool = (tape[open] >> 60) == 5
-                if c == 44 {
+                if c == ',' {
                     pos = pos + 1
                     state = isObject ? 3 : 0
-                } else if (c == 125 && isObject) || (c == 93 && !isObject) {
+                } else if (c == '}' && isObject) || (c == ']' && !isObject) {
                     let count: u64 = stack[(depth - 1) * 2 + 1] as u64
                     if count > 268_435_455 {
                         return JSONTape.result(JSONStatus.tooLarge, t)
@@ -122,7 +122,7 @@ pub struct JSONTape {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
                 let c: u8 = buf[pos]
-                if state == 2 && c == 125 {
+                if state == 2 && c == '}' {
                     if depth == 0 {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
@@ -141,7 +141,7 @@ pub struct JSONTape {
                         stack[parent] = stack[parent] + 1
                     }
                     state = 1
-                } else if c == 34 {
+                } else if c == '"' {
                     let scanned: u64 = JSONScan.scanString(buf, from: pos, end: n)
                     if scanned == 0 {
                         return JSONTape.result(JSONStatus.invalid, t)
@@ -156,7 +156,7 @@ pub struct JSONTape {
                     tape[t] = TapeSlot.packScalar(4, offset: (pos + 1) as u64, length: (after - pos - 2) as u64, flags: scanned & 1)
                     t = t + 1
                     pos = JSONScan.skipWhitespace(buf, from: after, end: n)
-                    if pos >= n || buf[pos] != 58 {
+                    if pos >= n || buf[pos] != ':' {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
                     pos = pos + 1
@@ -169,7 +169,7 @@ pub struct JSONTape {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
                 let c: u8 = buf[pos]
-                if state == 4 && c == 93 {
+                if state == 4 && c == ']' {
                     if depth == 0 {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
@@ -188,27 +188,27 @@ pub struct JSONTape {
                         stack[parent] = stack[parent] + 1
                     }
                     state = 1
-                } else if c == 123 || c == 91 {
+                } else if c == '{' || c == '[' {
                     if TapeDepth.isExceeding(deepest: (depth + 1) as i64, limit: maxDepth as i64) {
                         return JSONTape.result(JSONStatus.tooDeep, t)
                     }
                     if t >= tape.count {
                         return JSONTape.result(JSONStatus.tapeFull, t)
                     }
-                    let tag: u64 = c == 123 ? 5 : 6
+                    let tag: u64 = c == '{' ? 5 : 6
                     tape[t] = TapeSlot.packContainer(tag, count: 0, next: 0)
                     stack[depth * 2] = t as u32
                     stack[depth * 2 + 1] = 0
                     t = t + 1
                     depth = depth + 1
                     pos = pos + 1
-                    state = c == 123 ? 2 : 4
+                    state = c == '{' ? 2 : 4
                 } else {
                     var finished = true
                     if t >= tape.count {
                         return JSONTape.result(JSONStatus.tapeFull, t)
                     }
-                    if c == 34 {
+                    if c == '"' {
                         let scanned: u64 = JSONScan.scanString(buf, from: pos, end: n)
                         if scanned == 0 {
                             return JSONTape.result(JSONStatus.invalid, t)
@@ -219,7 +219,7 @@ pub struct JSONTape {
                         }
                         tape[t] = TapeSlot.packScalar(4, offset: (pos + 1) as u64, length: (after - pos - 2) as u64, flags: scanned & 1)
                         pos = after
-                    } else if c == 45 || (c >= 48 && c <= 57) {
+                    } else if c == '-' || (c >= '0' && c <= '9') {
                         let scanned: u64 = JSONScan.scanNumber(buf, from: pos, end: n)
                         if scanned == 0 {
                             return JSONTape.result(JSONStatus.invalid, t)
@@ -314,7 +314,7 @@ pub struct JSONTape {
 
 suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
     test "parses nested JSON object, resolves members by key, and rejects malformed trailing tokens" {
-        let src: Span<u8> = "{\"ok\":true,\"n\":42,\"arr\":[1,2]}"
+        let src: Span<u8> = #"{"ok":true,"n":42,"arr":[1,2]}"#
         var tape = Span<u64>(capacity: 32)
         var stack = Span<u32>(capacity: 32)
         let rc: u64 = JSONTape.parse(src, length: src.count, &tape, &stack, maxDepth: 16)
@@ -330,7 +330,7 @@ suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
         expect(arrIdx != 0xFFFF_FFFF && JSONTape.kind(tape, index: arrIdx) == JSONKind.array)
         expect(missIdx == 0xFFFF_FFFF)
 
-        let bad: Span<u8> = "{\"a\":1} trailing"
+        let bad: Span<u8> = #"{"a":1} trailing"#
         expect((JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 16) >> 32) != JSONStatus.ok)
     }
 }

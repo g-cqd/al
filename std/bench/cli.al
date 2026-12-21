@@ -102,7 +102,7 @@ pub struct AlBenchCLI: Sendable {
             } else {
                 let cVal: Substring = cur.matchOption("--cluster", short: "", &hit)
                 if hit[0] != 0 {
-                    opts[2] = cVal.equalsLiteral("e") ? 2 : 1
+                    opts[2] = cVal == "e" ? 2 : 1
                 } else {
                     let _skip: Substring = cur.next()
                 }
@@ -327,7 +327,7 @@ pub struct AlBenchCLI: Sendable {
     private static fun runCompletion(cur: inout ArgCursor) -> i32 {
         let shell: Substring = cur.next()
         var out = Span<u8>(capacity: 512)
-        let n: usize = shell.equalsLiteral("bash")
+        let n: usize = shell == "bash"
             ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
             : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
         let _w: bool = Console.writeStdout(out, len: n)
@@ -349,11 +349,14 @@ pub struct AlBenchCLI: Sendable {
             return AlBenchCLI.runCompletion(&cur)
         }
         let sub: Substring = cur.next()
-        if sub.equalsLiteral("self") { return AlBenchCLI.runSelf(&cur) }
-        if sub.equalsLiteral("cmd") { return AlBenchCLI.runCmd(&cur) }
-        if sub.equalsLiteral("http") { return AlBenchCLI.runHttp(&cur) }
-        if sub.equalsLiteral("compare") { return AlBenchCLI.runCompare(&cur) }
-        CLIDiagnostics.printUnknownOption(sub, suggestion: Substring.fromSpan("self"))
+        switch sub {
+            case "self" { return AlBenchCLI.runSelf(&cur) }
+            case "cmd" { return AlBenchCLI.runCmd(&cur) }
+            case "http" { return AlBenchCLI.runHttp(&cur) }
+            case "compare" { return AlBenchCLI.runCompare(&cur) }
+            default {}
+        }
+        CLIDiagnostics.printUnknownOption(sub, suggestion: "self")
         AlBenchCLI.printHelp()
         2
     }

@@ -36,31 +36,23 @@ pub struct ProtoTextToken: Sendable {
 pub struct ProtoTextFormat: Sendable {
     private static fun isSpace(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        c == 32 || c == 9 || c == 10 || c == 13
+        c == ' ' || c == '\t' || c == '\n' || c == '\r'
     }
 
     private static fun isIdentStart(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95
+        (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'
     }
 
     private static fun isIdentContinue(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        ProtoTextFormat.isIdentStart(c) || (c >= 48 && c <= 57)
+        ProtoTextFormat.isIdentStart(c) || (c >= '0' && c <= '9')
     }
 
     private static fun isPunct(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
         switch c {
-            case 58 { true }
-            case 123 { true }
-            case 125 { true }
-            case 91 { true }
-            case 93 { true }
-            case 60 { true }
-            case 62 { true }
-            case 44 { true }
-            case 59 { true }
+            case ':', '{', '}', '[', ']', '<', '>', ',', ';' { true }
             default { false }
         }
     }
@@ -72,7 +64,7 @@ pub struct ProtoTextFormat: Sendable {
         ensures result > start && result <= limit
     } {
         var p: usize = start + 1
-        for p < limit && buf[p] != 10 invariant p > start && p <= limit limit limit - p + 1 {
+        for p < limit && buf[p] != '\n' invariant p > start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -88,7 +80,7 @@ pub struct ProtoTextFormat: Sendable {
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             if ProtoTextFormat.isSpace(buf[p]) {
                 p = p + 1
-            } else if buf[p] == 35 {
+            } else if buf[p] == '#' {
                 let next: usize = ProtoTextFormat.skipLineComment(buf, from: p, end: limit)
                 if next <= p || next > limit {
                     return limit
@@ -110,13 +102,13 @@ pub struct ProtoTextFormat: Sendable {
         var p: usize = start + 1
         for p < limit invariant p > start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
-            if c == 10 || c == 13 {
+            if c == '\n' || c == '\r' {
                 return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: p)
             }
             if c == quote {
                 return ProtoTextToken(kind: ProtoTextTokenKind.string, start: start, end: p + 1)
             }
-            if c == 92 {
+            if c == '\\' {
                 if p + 1 >= limit {
                     return ProtoTextToken(kind: ProtoTextTokenKind.invalid, start: start, end: limit)
                 }
@@ -130,7 +122,7 @@ pub struct ProtoTextFormat: Sendable {
 
     private static fun isNumberByte(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        if (c >= 48 && c <= 57) || c == 46 || c == 43 || c == 45 {
+        if (c >= '0' && c <= '9') || c == '.' || c == '+' || c == '-' {
             return true
         }
         ProtoTextFormat.isHexOrExp(c)
@@ -138,7 +130,7 @@ pub struct ProtoTextFormat: Sendable {
 
     private static fun isHexOrExp(_ c: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        c == 120 || c == 88 || (c >= 97 && c <= 102) || (c >= 65 && c <= 70)
+        c == 'x' || c == 'X' || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
     }
 
     private static fun scanIdentOrNumber(_ buf: Span<u8>, from p: usize, end limit: usize) -> ProtoTextToken
@@ -154,7 +146,7 @@ pub struct ProtoTextFormat: Sendable {
             }
             return ProtoTextToken(kind: ProtoTextTokenKind.identifier, start: p, end: e)
         }
-        if (c >= 48 && c <= 57) || c == 45 || c == 46 {
+        if (c >= '0' && c <= '9') || c == '-' || c == '.' {
             var e: usize = p + 1
             for e < limit && ProtoTextFormat.isNumberByte(buf[e]) invariant e > p && e <= limit limit limit - e + 1 {
                 e = e + 1
@@ -178,7 +170,7 @@ pub struct ProtoTextFormat: Sendable {
         if ProtoTextFormat.isPunct(c) {
             return ProtoTextToken(kind: ProtoTextTokenKind.punctuation, start: p, end: p + 1)
         }
-        if c == 34 || c == 39 {
+        if c == '"' || c == '\'' {
             return ProtoTextFormat.scanQuoted(buf, from: p, end: limit)
         }
         ProtoTextFormat.scanIdentOrNumber(buf, from: p, end: limit)
@@ -194,7 +186,7 @@ pub struct ProtoTextFormat: Sendable {
         var o: usize = JSONBuilder.raw(&out, at: cursor, name)
         o = JSONBuilder.raw(&out, at: o, ": ")
         o = JSONBuilder.int64(&out, at: o, value)
-        JSONBuilder.byte(&out, at: o, 10)
+        JSONBuilder.byte(&out, at: o, '\n')
     }
 
     /// Emits `fieldName: "<escaped>"\n` in canonical protobuf text format.
@@ -208,7 +200,7 @@ pub struct ProtoTextFormat: Sendable {
         var o: usize = JSONBuilder.raw(&out, at: cursor, name)
         o = JSONBuilder.raw(&out, at: o, ": ")
         o = JSONBuilder.string(&out, at: o, value, length: n)
-        JSONBuilder.byte(&out, at: o, 10)
+        JSONBuilder.byte(&out, at: o, '\n')
     }
 
     private static fun isFixed64Type(_ dt: u32) -> bool
@@ -248,7 +240,11 @@ pub struct ProtoTextFormat: Sendable {
 }
 
 test "ProtoTextFormat tokenizes textproto with comments, emits fields, and validates descriptor wire types" {
-    let src: Span<u8> = "# header\nid: 42\nname: \"hi\"\n"
+    let src: Span<u8> = """
+        # header
+        id: 42
+        name: "hi"
+        """
     let t1: ProtoTextToken = ProtoTextFormat.nextToken(src, from: 0, end: src.count)
     let t2: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t1.end, end: src.count)
     let t3: ProtoTextToken = ProtoTextFormat.nextToken(src, from: t2.end, end: src.count)

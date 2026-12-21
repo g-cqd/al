@@ -64,15 +64,15 @@ pub struct URLRules: Sendable {
             if b <= 0x20 || b == 0x7F {
                 continue
             }
-            let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
+            let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
             if n < 256 {
                 clean[n] = low
                 n = n +% 1
             } else {
-                if low == 47 || low == 63 || low == 35 {
+                if low == '/' || low == '?' || low == '#' {
                     break
                 }
-                if low == 58 {
+                if low == ':' {
                     sawLongColon = true
                     break
                 }
@@ -81,8 +81,8 @@ pub struct URLRules: Sendable {
         n
     }
 
-    private static fun isSlash(_ b: u8) -> bool { b == 47 || b == 92 }
-    private static fun isPathDelim(_ c: u8) -> bool { c == 47 || c == 63 || c == 35 }
+    private static fun isSlash(_ b: u8) -> bool { b == '/' || b == '\\' }
+    private static fun isPathDelim(_ c: u8) -> bool { c == '/' || c == '?' || c == '#' }
 
     /// Validates byte slice `[start..end)` of `valSlot` as a safe URL (strips ASCII controls `<= 0x20`
     /// and `0x7F`, rejects protocol-relative `//`, `/\`, and leading `\`, and allows only `#fragment`,
@@ -97,13 +97,13 @@ pub struct URLRules: Sendable {
             return false
         }
         let n: usize = rawN <= 256 ? rawN : 256
-        if n == 0 || clean[0] == 35 {
+        if n == 0 || clean[0] == '#' {
             return true
         }
-        if clean[0] == 92 {
+        if clean[0] == '\\' {
             return false
         }
-        if clean[0] == 47 {
+        if clean[0] == '/' {
             return !(n >= 2 && URLRules.isSlash(clean[1]))
         }
         for k in 0..n {
@@ -111,7 +111,7 @@ pub struct URLRules: Sendable {
             if URLRules.isPathDelim(c) {
                 return k > 0
             }
-            if c == 58 {
+            if c == ':' {
                 return URLRules.isAllowedScheme(clean, schemeLen: k, totalLen: n, allowData: allowDataImages)
             }
         }
@@ -120,17 +120,17 @@ pub struct URLRules: Sendable {
 
     private static fun hasDataPrefix(_ doc: MarkupDocument, _ valSlot: u64, at uStart: u32, len: u32) -> bool {
         uStart +% 5 <= len
-            && (doc.rangeByte(valSlot, at: uStart) | 32) == 100
-            && (doc.rangeByte(valSlot, at: uStart +% 1) | 32) == 97
-            && (doc.rangeByte(valSlot, at: uStart +% 2) | 32) == 116
-            && (doc.rangeByte(valSlot, at: uStart +% 3) | 32) == 97
-            && doc.rangeByte(valSlot, at: uStart +% 4) == 58
+            && (doc.rangeByte(valSlot, at: uStart) | 32) == 'd'
+            && (doc.rangeByte(valSlot, at: uStart +% 1) | 32) == 'a'
+            && (doc.rangeByte(valSlot, at: uStart +% 2) | 32) == 't'
+            && (doc.rangeByte(valSlot, at: uStart +% 3) | 32) == 'a'
+            && doc.rangeByte(valSlot, at: uStart +% 4) == ':'
     }
 
     /// WHATWG HTML5 §4.8.4.3.7 ASCII whitespace (`SP`, `HT`, `LF`, `FF`, `CR`), excluding `0x7F`/C0.
     private static fun isHTMLSpace(_ b: u8) -> bool
     spec { ensures result == (b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D) } {
-        b == 0x20 || b == 0x09 || b == 0x0A || b == 0x0C || b == 0x0D
+        b == ' ' || b == '\t' || b == '\n' || b == 0x0C || b == '\r'
     }
 
     private static fun scanURLToken(_ doc: MarkupDocument, _ valSlot: u64, pos: inout u32, len: u32, hitCap: inout bool) -> u32 {
@@ -141,7 +141,7 @@ pub struct URLRules: Sendable {
             if URLRules.isHTMLSpace(b) {
                 return pos
             }
-            if b == 44 {
+            if b == ',' {
                 if dataCommas == 0 {
                     return pos
                 }
@@ -160,7 +160,7 @@ pub struct URLRules: Sendable {
     ) -> bool {
         for pos < len limit 4096 {
             let b: u8 = doc.rangeByte(valSlot, at: pos)
-            if !URLRules.isHTMLSpace(b) && b != 44 {
+            if !URLRules.isHTMLSpace(b) && b != ',' {
                 break
             }
             pos = pos +% 1
@@ -175,7 +175,7 @@ pub struct URLRules: Sendable {
             return false
         }
         for pos < len limit 4096 {
-            let hit: bool = doc.rangeByte(valSlot, at: pos) == 44
+            let hit: bool = doc.rangeByte(valSlot, at: pos) == ','
             pos = pos +% 1
             if hit {
                 break

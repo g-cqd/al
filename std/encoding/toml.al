@@ -49,7 +49,7 @@ pub struct TOML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && (buf[p] == 32 || buf[p] == 9) invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && (buf[p] == ' ' || buf[p] == '\t') invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -62,7 +62,7 @@ pub struct TOML: Sendable {
         ensures result >= start && result <= limit
     } {
         var e: usize = limit
-        for e > start && (buf[e - 1] == 32 || buf[e - 1] == 9 || buf[e - 1] == 13) invariant e >= start && e <= limit limit e - start + 1 {
+        for e > start && (buf[e - 1] == ' ' || buf[e - 1] == '\t' || buf[e - 1] == '\r') invariant e >= start && e <= limit limit e - start + 1 {
             e = e - 1
         }
         e
@@ -75,7 +75,7 @@ pub struct TOML: Sendable {
         ensures result >= start && result <= limit
     } {
         var p: usize = start
-        for p < limit && buf[p] != 10 invariant p >= start && p <= limit limit limit - p + 1 {
+        for p < limit && buf[p] != '\n' invariant p >= start && p <= limit limit limit - p + 1 {
             p = p + 1
         }
         p
@@ -92,14 +92,14 @@ pub struct TOML: Sendable {
         for p < limit invariant p >= start && p <= limit limit limit - p + 1 {
             let c: u8 = buf[p]
             if inQuote == 0 {
-                if c == 35 {
+                if c == '#' {
                     return TOML.trimRightWS(buf, start: start, end: p)
                 }
-                if c == 34 || c == 39 {
+                if c == '"' || c == '\'' {
                     inQuote = c
                 }
                 p = p + 1
-            } else if inQuote == 34 && c == 92 && p + 1 < limit {
+            } else if inQuote == '"' && c == '\\' && p + 1 < limit {
                 p = p + 2
             } else {
                 if c == inQuote {
@@ -116,12 +116,12 @@ pub struct TOML: Sendable {
         effects no_alloc, no_recursion
         requires start < end && end <= buf.count && buf.count <= 1_000_000_000
     } {
-        let isArray: bool = start + 1 < end && buf[start + 1] == 91
+        let isArray: bool = start + 1 < end && buf[start + 1] == '['
         let openLen: usize = isArray ? 2 : 1
-        if end < start + openLen * 2 || buf[end - 1] != 93 {
+        if end < start + openLen * 2 || buf[end - 1] != ']' {
             return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
         }
-        if isArray && buf[end - 2] != 93 {
+        if isArray && buf[end - 2] != ']' {
             return TOML.emptyEntry(TOMLLineKind.invalid, next: nextLine)
         }
         let ks: usize = TOML.skipWS(buf, from: start + openLen, end: end - openLen)
@@ -148,10 +148,10 @@ pub struct TOML: Sendable {
         var inQuote: u8 = 0
         for eq < end invariant eq >= start && eq <= end limit end - eq + 1 {
             let c: u8 = buf[eq]
-            if inQuote == 0 && c == 61 {
+            if inQuote == 0 && c == '=' {
                 break
             }
-            if inQuote == 0 && (c == 34 || c == 39) { inQuote = c } else if c == inQuote {
+            if inQuote == 0 && (c == '"' || c == '\'') { inQuote = c } else if c == inQuote {
                 inQuote = 0
             }
             eq = eq + 1
@@ -180,7 +180,7 @@ pub struct TOML: Sendable {
             let s: usize = TOML.skipWS(buf, from: p, end: eol)
             let e: usize = TOML.stripComment(buf, from: s, end: eol)
             if s < e {
-                if buf[s] == 91 {
+                if buf[s] == '[' {
                     return TOML.parseTableHeader(buf, start: s, end: e, nextLine: nextLine)
                 }
                 return TOML.parseKeyValue(buf, start: s, end: e, nextLine: nextLine)
@@ -201,12 +201,18 @@ pub struct TOML: Sendable {
         var o: usize = JSONBuilder.raw(&out, at: cursor, key)
         o = JSONBuilder.raw(&out, at: o, " = ")
         o = JSONBuilder.string(&out, at: o, value, length: n)
-        JSONBuilder.byte(&out, at: o, 10)
+        JSONBuilder.byte(&out, at: o, '\n')
     }
 }
 
 test "TOML scans table headers, array-of-tables, key=value with inline comments and emits entries" {
-    let doc: Span<u8> = "# config\n[server]\nport = 8080 # http\n[[workers]]\nname = \"w1\"\n"
+    let doc: Span<u8> = """
+        # config
+        [server]
+        port = 8080 # http
+        [[workers]]
+        name = "w1"
+        """
     let e1: TOMLEntry = TOML.nextEntry(doc, from: 0, end: doc.count)
     let e2: TOMLEntry = TOML.nextEntry(doc, from: e1.nextOffset, end: doc.count)
     let e3: TOMLEntry = TOML.nextEntry(doc, from: e2.nextOffset, end: doc.count)

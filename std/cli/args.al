@@ -85,8 +85,7 @@ pub struct ArgCursor: Sendable {
         if self.pastTerminator {
             return false
         }
-        let cur: Substring = self.peek()
-        if cur.equalsLiteral("--") {
+        if self.peek() == "--" {
             self.pastTerminator = true
             self.index = self.index +% 1
             return true
@@ -101,8 +100,8 @@ pub struct ArgCursor: Sendable {
             return false
         }
         let cur: Substring = self.peek()
-        let hitLong: bool = longName.count > 0 && cur.equalsLiteral(longName)
-        let hitShort: bool = shortName.count > 0 && cur.equalsLiteral(shortName)
+        let hitLong: bool = longName.count > 0 && cur == longName
+        let hitShort: bool = shortName.count > 0 && cur == shortName
         if hitLong || hitShort {
             self.index = self.index +% 1
             return true
@@ -129,8 +128,8 @@ pub struct ArgCursor: Sendable {
             return cur.dropFirst(longName.count +% 1)
         }
         // Case 2: `--key value` or `-k value`
-        let hitLong: bool = longName.count > 0 && cur.equalsLiteral(longName)
-        let hitShort: bool = shortName.count > 0 && cur.equalsLiteral(shortName)
+        let hitLong: bool = longName.count > 0 && cur == longName
+        let hitShort: bool = shortName.count > 0 && cur == shortName
         if hitLong || hitShort {
             matched[0] = 1
             self.index = self.index +% 1
@@ -198,9 +197,9 @@ suite "ArgCursor & CLIDiagnostics Option Parsing" {
         var cur = ArgCursor(argc: 8, argv: argvPtrs.ptr, startIndex: 1)
 
         let prog: Substring = cur.programName
-        expect(prog.equalsLiteral("al-bench"))
+        expect(prog == "al-bench")
         let sub: Substring = cur.next()
-        expect(sub.equalsLiteral("self"))
+        expect(sub == "self")
 
         var rounds: Span<u64> = [0]
         var count: Span<u64> = [0]
@@ -210,7 +209,7 @@ suite "ArgCursor & CLIDiagnostics Option Parsing" {
         expect(cur.consumeTerminator() && cur.pastTerminator)
         expect(!cur.matchFlag("--not-a-flag", short: ""))
         let posArg: Substring = cur.next()
-        expect(posArg.equalsLiteral("--not-a-flag"))
+        expect(posArg == "--not-a-flag")
         expect(cur.isAtEnd)
     }
 

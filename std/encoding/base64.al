@@ -26,18 +26,18 @@ pub struct Base64: Sendable {
         requires v < 64
     } {
         if v < 26 {
-            return (v + 65) as u8
+            return 'A' +% (v as u8)
         }
         if v < 52 {
-            return (v - 26 + 97) as u8
+            return 'a' +% ((v - 26) as u8)
         }
         if v < 62 {
-            return (v - 52 + 48) as u8
+            return '0' +% ((v - 52) as u8)
         }
         if v == 62 {
-            return url ? 45 : 43
+            return url ? '-' : '+'
         }
-        url ? 95 : 47
+        url ? '_' : '/'
     }
 
     /// 6-bit value of an alphabet character, or 64 when `c` is not in the alphabet.
@@ -46,19 +46,19 @@ pub struct Base64: Sendable {
         effects no_alloc, no_recursion
         ensures result <= 64
     } {
-        if c >= 65 && c <= 90 {
-            return (c as u32) - 65
+        if c >= 'A' && c <= 'Z' {
+            return (c - 'A') as u32
         }
-        if c >= 97 && c <= 122 {
-            return (c as u32) - 97 + 26
+        if c >= 'a' && c <= 'z' {
+            return ((c - 'a') as u32) + 26
         }
-        if c >= 48 && c <= 57 {
-            return (c as u32) - 48 + 52
+        if c >= '0' && c <= '9' {
+            return ((c - '0') as u32) + 52
         }
-        if c == (url ? 45 : 43) {
+        if c == (url ? '-' : '+') {
             return 62
         }
-        if c == (url ? 95 : 47) {
+        if c == (url ? '_' : '/') {
             return 63
         }
         64
@@ -158,8 +158,8 @@ pub struct Base64: Sendable {
         let w: u32 = ((src[i] as u32) << 16) | (b1 << 8)
         out[o] = Base64.symbol((w >> 18) & 63, url: url)
         out[o + 1] = Base64.symbol((w >> 12) & 63, url: url)
-        out[o + 2] = rest == 2 ? Base64.symbol((w >> 6) & 63, url: url) : 61
-        out[o + 3] = 61
+        out[o + 2] = rest == 2 ? Base64.symbol((w >> 6) & 63, url: url) : '='
+        out[o + 3] = '='
         o + 4
     }
 
@@ -172,8 +172,8 @@ pub struct Base64: Sendable {
         if i + 4 != count {
             return 0
         }
-        let pad2: bool = src[i + 2] == 61
-        let pad3: bool = src[i + 3] == 61
+        let pad2: bool = src[i + 2] == '='
+        let pad3: bool = src[i + 3] == '='
         if pad2 && !pad3 {
             throw .badCharacter
         }
@@ -293,7 +293,7 @@ pub struct Hex: Sendable {
     spec {
         effects no_alloc, no_recursion
         requires v < 16
-    } { v < 10 ? v + 48 : v - 10 + 97 }
+    } { v < 10 ? ('0' +% v) : ('a' +% (v -% 10)) }
 
     /// Value of a hex digit (either case), or 16 when `c` is not one.
     pub static fun value(_ c: u8) -> u8
@@ -301,14 +301,14 @@ pub struct Hex: Sendable {
         effects no_alloc, no_recursion
         ensures result <= 16
     } {
-        if c >= 48 && c <= 57 {
-            return c - 48
+        if c >= '0' && c <= '9' {
+            return c - '0'
         }
-        if c >= 97 && c <= 102 {
-            return c - 97 + 10
+        if c >= 'a' && c <= 'f' {
+            return c - 'a' + 10
         }
-        if c >= 65 && c <= 70 {
-            return c - 65 + 10
+        if c >= 'A' && c <= 'F' {
+            return c - 'A' + 10
         }
         16
     }
@@ -376,14 +376,14 @@ suite "RFC 4648 Base64 and hex" {
         let e4: usize = Base64.encode(src, len: 4, &enc, url: false)
         expect(ok)
         expect(e4 == 8)
-        expect(enc[0] == 90)
-        expect(enc[1] == 109)
-        expect(enc[2] == 57)
-        expect(enc[3] == 118)
-        expect(enc[4] == 89)
-        expect(enc[5] == 103)
-        expect(enc[6] == 61)
-        expect(enc[7] == 61)
+        expect(enc[0] == 'Z')
+        expect(enc[1] == 'm')
+        expect(enc[2] == '9')
+        expect(enc[3] == 'v')
+        expect(enc[4] == 'Y')
+        expect(enc[5] == 'g')
+        expect(enc[6] == '=')
+        expect(enc[7] == '=')
     }
 
     test "malformed Base64 is rejected (scalar & SIMD paths)" {
@@ -413,7 +413,7 @@ suite "RFC 4648 Base64 and hex" {
         Hex.encode(src, len: 3, &enc)
         var dec = Span<u8>(capacity: 3)
         let n: usize = try Hex.decode(enc, len: 6, &dec)
-        enc[2] = 120
+        enc[2] = 'x'
         let rejected: bool = do {
             let _m: usize = try Hex.decode(enc, len: 6, &dec)
             false
@@ -421,8 +421,8 @@ suite "RFC 4648 Base64 and hex" {
         expect(n == 3)
         expect(dec[1] == 171)
         expect(dec[2] == 255)
-        expect(enc[0] == 48)
-        expect(enc[3] == 98)
+        expect(enc[0] == '0')
+        expect(enc[3] == 'b')
         expect(rejected)
     }
 }
