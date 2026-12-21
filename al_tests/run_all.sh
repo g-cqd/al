@@ -69,6 +69,7 @@ SUITES=(
     std/core/ops.al
     std/core/path.al
     std/core/protocols.al
+    std/core/region_slab.al
     std/core/tape.al
     std/core/units.al
     std/crypto/aes_gcm.al

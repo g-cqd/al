@@ -203,13 +203,28 @@ pub struct PureCapiRt {
         ca[0] = PureCapiRtCore.c2(api[5], tzFn, 0)
         ca[1] = PureCapiRtCore.c3(api[24], ct[1], 0, 0)
         let _rtz: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], cttzTy, cttzFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
-        // Math__sqrt32(float) -> float via @llvm.sqrt.f32
+        // Bits__trailingZeros64(i64) -> i64 via @llvm.cttz.i64(x, i1 false)
+        ps[0] = ct[5]
+        ps[1] = ct[1]
+        let cttz64Ty: u64 = PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        let cttz64Fn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.cttz.i64") }, cttz64Ty)
+        let tz64Fn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Bits__trailingZeros64", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        ca[0] = PureCapiRtCore.c2(api[5], tz64Fn, 0)
+        ca[1] = PureCapiRtCore.c3(api[24], ct[1], 0, 0)
+        let _rtz64: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], cttz64Ty, cttz64Fn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, em))
+        // Math__sqrt32(float) -> float & Math__sqrt64(double) -> double
         ps[0] = ct[24]
         let f32Ty: u64 = PureCapiRtCore.c4(api[13], ct[24], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
         let sqI: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.sqrt.f32") }, f32Ty)
         let sqF: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Math__sqrt32", fty: f32Ty)
         ca[0] = PureCapiRtCore.c2(api[5], sqF, 0)
         let _rsq: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], f32Ty, sqI, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
+        ps[0] = ct[25]
+        let f64Ty: u64 = PureCapiRtCore.c4(api[13], ct[25], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let sq64I: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.sqrt.f64") }, f64Ty)
+        let sq64F: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Math__sqrt64", fty: f64Ty)
+        ca[0] = PureCapiRtCore.c2(api[5], sq64F, 0)
+        let _rsq64: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c6(api[57], ct[19], f64Ty, sq64I, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, em))
         // Simd16__splat(i8) -> <16 x i8>
         ps[0] = ct[2]
         let spFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "Simd16__splat", fty: PureCapiRtCore.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))

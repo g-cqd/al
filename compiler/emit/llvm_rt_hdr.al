@@ -65,7 +65,7 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.putS("define internal i64 @ConstantTime__select_u64(i1 %c, i64 %a, i64 %b) {\nentry:\n  %cw = zext i1 %c to i64\n  %r = call i64 asm sideeffect \"cmp $1, #0\\0Acsel $0, $2, $3, ne\", \"=&r,r,r,r,~{cc}\"(i64 %cw, i64 %a, i64 %b)\n  ret i64 %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("declare i64 @timingsafe_enable_if_supported()\ndeclare void @timingsafe_restore_if_supported(i64)\ndefine internal i64 @ConstantTime__begin_timing_safe() {\nentry:\n  %t = call i64 @timingsafe_enable_if_supported()\n  ret i64 %t\n}\ndefine internal i64 @ConstantTime__beginTimingSafe() {\nentry:\n  %t = call i64 @timingsafe_enable_if_supported()\n  ret i64 %t\n}\ndefine internal void @ConstantTime__end_timing_safe(i64 %p) {\nentry:\n  call void asm sideeffect \"csdb\", \"~{memory}\"()\n  call void @timingsafe_restore_if_supported(i64 %p)\n  ret void\n}\ndefine internal void @ConstantTime__endTimingSafe(i64 %p) {\nentry:\n  call void asm sideeffect \"csdb\", \"~{memory}\"()\n  call void @timingsafe_restore_if_supported(i64 %p)\n  ret void\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal i1 @ConstantTime__is_dit_enabled() {\nentry:\n  %d = call i64 asm sideeffect \"mrs $0, s3_3_c4_c2_5\", \"=r\"()\n  %m = and i64 %d, 16777216\n  %r = icmp ne i64 %m, 0\n  ret i1 %r\n}\ndefine internal i1 @ConstantTime__isDITEnabled() {\nentry:\n  %d = call i64 asm sideeffect \"mrs $0, s3_3_c4_c2_5\", \"=r\"()\n  %m = and i64 %d, 16777216\n  %r = icmp ne i64 %m, 0\n  ret i1 %r\n}\n", &out, &cur)
-        LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare float @llvm.sqrt.f32(float)\ndefine internal float @Math__sqrt32(float %x) {\nentry:\n  %r = call float @llvm.sqrt.f32(float %x)\n  ret float %r\n}\n", &out, &cur)
+        LlvmRtHeader.putS("declare i32 @llvm.cttz.i32(i32, i1)\ndefine internal i32 @Bits__trailingZeros32(i32 %x) {\nentry:\n  %r = call i32 @llvm.cttz.i32(i32 %x, i1 false)\n  ret i32 %r\n}\ndeclare i64 @llvm.cttz.i64(i64, i1)\ndefine internal i64 @Bits__trailingZeros64(i64 %x) {\nentry:\n  %r = call i64 @llvm.cttz.i64(i64 %x, i1 false)\n  ret i64 %r\n}\ndeclare float @llvm.sqrt.f32(float)\ndefine internal float @Math__sqrt32(float %x) {\nentry:\n  %r = call float @llvm.sqrt.f32(float %x)\n  ret float %r\n}\ndeclare double @llvm.sqrt.f64(double)\ndefine internal double @Math__sqrt64(double %x) {\nentry:\n  %r = call double @llvm.sqrt.f64(double %x)\n  ret double %r\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__splat(i8 %x) alwaysinline nounwind {\nentry:\n  %v0 = insertelement <16 x i8> undef, i8 %x, i32 0\n  %v = shufflevector <16 x i8> %v0, <16 x i8> undef, <16 x i32> zeroinitializer\n  ret <16 x i8> %v\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal <16 x i8> @Simd16__load(%al_span %s, i64 %i) alwaysinline nounwind {\nentry:\n  %n = extractvalue %al_span %s, 1\n  %r1 = icmp ule i64 %i, %n\n  %rem = sub i64 %n, %i\n  %r2 = icmp uge i64 %rem, 16\n  %ok = and i1 %r1, %r2\n  br i1 %ok, label %good, label %bad\nbad:\n  call void @llvm.trap()\n  unreachable\ngood:\n  %b = extractvalue %al_span %s, 0\n  %p = getelementptr inbounds i8, ptr %b, i64 %i\n  %v = load <16 x i8>, ptr %p, align 1\n  ret <16 x i8> %v\n}\n", &out, &cur)
         LlvmRtHeader.putS("define internal i64 @UnsafeRawBuffer__atomicLoad(ptr %p, i64 %i) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  %v = load atomic i64, ptr %e monotonic, align 8\n  ret i64 %v\n}\ndefine internal void @UnsafeRawBuffer__atomicStore(ptr %p, i64 %i, i64 %v) {\nentry:\n  %e = getelementptr inbounds i64, ptr %p, i64 %i\n  store atomic i64 %v, ptr %e monotonic, align 8\n  ret void\n}\n", &out, &cur)
@@ -379,17 +379,24 @@ pub struct LlvmRtHeader {
         LlvmRtHeader.isObjCFloatArg(src, mt, m0: m0, argIdx: argIdx) ? LlvmTy.f64() : LlvmTy.i64()
     }
 
+    private static fun bitsIs64(_ src: Span<u8>, _ tokens: Span<u64>, mtok: u32) -> bool {
+        let mt: u64 = (mtok as usize) < tokens.count ? tokens[mtok as usize] : 0
+        let ml: usize = tokenLength(mt)
+        let mo: usize = tokenOffset(mt)
+        ml >= 2 && mo +% ml <= src.count && src[mo +% ml -% 2] == 54 && src[mo +% ml -% 1] == 52
+    }
+
     /// Expected parameter type for built-in runtime calls (`UnsafeRawBuffer`, `HeapBuf`, `ConstantTime`, `Bits`, `Simd16`, `Simd4`, `Simd2`, `Math`, `ObjC`).
     pub static fun builtinParamType(_ src: Span<u8>, _ tokens: Span<u64>, rtKind: u32, mtok: u32, argIdx: usize, fallbackId: u32) -> LlvmTy {
         switch rtKind {
             case 1 { LlvmRtHeader.rawbufParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 2, 4 { LlvmTy.i64() }
             case 5 { LlvmRtHeader.ctParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
-            case 6 { LlvmTy.i32() }
+            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64() : LlvmTy.i32() }
             case 7 { LlvmRtHeader.simd16ParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             case 8 { LlvmRtHeader.simd4ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
             case 9 { LlvmRtHeader.simd2ParamType(src, tokens, mtok: mtok, argIdx: argIdx, fallbackId: fallbackId) }
-            case 10 { LlvmTy.f32() }
+            case 10 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.f64() : LlvmTy.f32() }
             case 11 { LlvmRtHeader.objcParamType(src, tokens, mtok: mtok, argIdx: argIdx) }
             default { LlvmTy.fromIdentifier(fallbackId) }
         }
@@ -400,7 +407,7 @@ pub struct LlvmRtHeader {
             case 7 { LlvmRtHeader.simd16ReturnId(src, tokens, mtok) }
             case 8 { LlvmTy.simd4().id }
             case 9 { LlvmTy.simd2().id }
-            case 10 { LlvmTy.f32().id }
+            case 10 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.f64().id : LlvmTy.f32().id }
             case 11 { LlvmRtHeader.objcReturnId(src, tokens, mtok) }
             default { LlvmRtHeader.rawbufReturnId(src, tokens, mtok) }
         }
@@ -413,7 +420,7 @@ pub struct LlvmRtHeader {
             case 2 { LlvmRtHeader.spanTypeFromName(src, tokens, mtok).id }
             case 4 { LlvmTy.pointerType().id }
             case 5 { LlvmRtHeader.ctReturnId(src, tokens, mtok) }
-            case 6 { LlvmTy.i32().id }
+            case 6 { LlvmRtHeader.bitsIs64(src, tokens, mtok: mtok) ? LlvmTy.i64().id : LlvmTy.i32().id }
             default { LlvmRtHeader.builtinReturnIdExt(src, tokens, rtKind: rtKind, mtok: mtok) }
         }
     }
