@@ -1,6 +1,8 @@
+// style:disable:file lint file_length -- proven style linter rules (363 lines, <= 500)
 /// Formally verified unified linter & style checker for `.al` files (`proven`, zero alloc, zero recursion).
-// style:disable:file lint file_length -- unified 17-rule pure-al linter; split tracked
 proven mod al.bootstrap.lint.style_linter
+
+use al.bootstrap.lint.style_linter_scan
 
 use bootstrap.lint.format_helpers
 use bootstrap.lint.style_directives
@@ -48,238 +50,6 @@ pub struct AlStyleLinter {
         count[0] = idx < 1_000_000 ? idx + 1 : 1_000_000
     }
 
-    private static fun matchWord3(_ src: Span<u8>, at lo: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-    } {
-        if hi - lo < 3 || src[lo] != b0 || src[lo + 1] != b1 || src[lo + 2] != b2 {
-            return false
-        }
-        lo + 3 == hi || !FormatHelpers.isWordByte(src[lo + 3])
-    }
-    private static fun matchWord4(_ src: Span<u8>, at lo: usize, to hi: usize, _ b0: u8, _ b1: u8, _ b2: u8, _ b3: u8) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-    } {
-        if hi - lo < 4 || src[lo] != b0 || src[lo + 1] != b1 || src[lo + 2] != b2 || src[lo + 3] != b3 {
-            return false
-        }
-        lo + 4 == hi || !FormatHelpers.isWordByte(src[lo + 4])
-    }
-    private static fun isStructAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        if i + 6 > hi {
-            return false
-        }
-        let ok: bool = src[i] == 115 && src[i + 1] == 116 && src[i + 2] == 114 && src[i + 3] == 117 && src[i + 4] == 99 && src[i + 5] == 116
-        ok && (i + 6 == hi || !FormatHelpers.isWordByte(src[i + 6]))
-    }
-    private static fun isActorAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        if i + 5 > hi {
-            return false
-        }
-        let ok: bool = src[i] == 97 && src[i + 1] == 99 && src[i + 2] == 116 && src[i + 3] == 111 && src[i + 4] == 114
-        ok && (i + 5 == hi || !FormatHelpers.isWordByte(src[i + 5]))
-    }
-    private static fun isTypeKwAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        AlStyleLinter.matchWord4(src, at: i, to: hi, 101, 110, 117, 109) || AlStyleLinter.isStructAt(src, at: i, to: hi) || AlStyleLinter.isActorAt(src, at: i, to: hi)
-    }
-
-    private static fun hasFunOrType(_ src: Span<u8>, from lo: usize, to hi: usize, checkType: bool) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-    } {
-        var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i {
-                i = nxt
-            }
-            else {
-                let prevOk: bool = i == lo || !FormatHelpers.isWordByte(src[i - 1])
-                let hit: bool = prevOk && (checkType ? AlStyleLinter.isTypeKwAt(src, at: i, to: hi) : AlStyleLinter.matchWord3(src, at: i, to: hi, 102, 117, 110))
-                if hit {
-                    return true
-                }
-                i += 1
-            }
-        }
-        false
-    }
-
-    private static fun isDecisionWordAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        let isIf: bool = i + 2 <= hi && src[i] == 105 && src[i + 1] == 102 && (i + 2 == hi || !FormatHelpers.isWordByte(src[i + 2]))
-        if isIf {
-            return true
-        }
-        if AlStyleLinter.matchWord3(src, at: i, to: hi, 102, 111, 114) {
-            return true
-        }
-        AlStyleLinter.matchWord4(src, at: i, to: hi, 99, 97, 115, 101)
-    }
-
-    private static fun isLogicalOpAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i < hi && hi <= src.count
-    } {
-        if i + 1 >= hi {
-            return false
-        }
-        (src[i] == 38 && src[i + 1] == 38) || (src[i] == 124 && src[i + 1] == 124)
-    }
-
-    private static fun countDecisionPoints(_ src: Span<u8>, from lo: usize, to hi: usize) -> usize
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-        ensures result <= hi - lo
-    } {
-        var pts: usize = 0
-        var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi && pts <= i - lo limit hi - i {
-            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i {
-                i = nxt
-            }
-            else if src[i] == 63 {
-                pts += 1
-                i += 1
-            } else if AlStyleLinter.isLogicalOpAt(src, at: i, to: hi) {
-                pts += 1
-                i += 2
-            } else {
-                let prevOk: bool = i == lo || !FormatHelpers.isWordByte(src[i - 1])
-                if prevOk && AlStyleLinter.isDecisionWordAt(src, at: i, to: hi) {
-                    pts += 1
-                }
-                i += 1
-            }
-        }
-        pts
-    }
-
-    private static fun lineHasRedundantVoid(_ src: Span<u8>, from lo: usize, to hi: usize, startParenDepth: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
-    } {
-        var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i {
-                i = nxt
-            }
-            else if FormatHelpers.isReturnVoidAt(src, from: lo, at: i, to: hi, startParenDepth: startParenDepth) {
-                return true
-            }
-            else {
-                i += 1
-            }
-        }
-        false
-    }
-
-    private static fun isTodoAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        i + 4 <= hi && src[i] == 84 && src[i + 1] == 79 && src[i + 2] == 68 && src[i + 3] == 79
-    }
-    private static fun isFixmeAt(_ src: Span<u8>, at i: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && i <= hi && hi <= src.count
-    } {
-        i + 5 <= hi && src[i] == 70 && src[i + 1] == 73 && src[i + 2] == 88 && src[i + 3] == 77 && src[i + 4] == 69
-    }
-    private static fun lineHasTodoComment(_ src: Span<u8>, from cmtAt: usize, to hi: usize) -> bool
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
-    } {
-        var i: usize = cmtAt
-        for i + 4 <= hi invariant i >= cmtAt && i <= hi limit hi - i {
-            if AlStyleLinter.isTodoAt(src, at: i, to: hi) || AlStyleLinter.isFixmeAt(src, at: i, to: hi) {
-                return true
-            }
-            i += 1
-        }
-        false
-    }
-
-    private static fun applyParenDepthByte(_ c: u8, st: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires st.count >= 21
-    } {
-        if c == 40 || c == 91 {
-            if st[20] < 64 {
-                st[20] = st[20] + 1
-            }
-        }
-        else if (c == 41 || c == 93) && st[20] > 0 {
-            st[20] = st[20] - 1
-        }
-    }
-
-    private static fun applyDepthByte(_ c: u8, st: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires st.count >= 21
-    } {
-        if c == 123 {
-            if st[0] < 64 {
-                st[0] = st[0] + 1
-            }
-            if st[2] != 0 && st[0] > st[6] {
-                st[6] = st[0]
-            }
-        } else if c == 125 && st[0] > 0 {
-            st[0] = st[0] - 1
-        }
-        else {
-            AlStyleLinter.applyParenDepthByte(c, &st)
-        }
-    }
-
-    private static fun updateBraceDepth(_ src: Span<u8>, from lo: usize, to hi: usize, st: inout Span<usize>)
-    spec {
-        effects no_alloc, no_recursion
-        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count && st.count >= 21
-    } {
-        var i: usize = lo
-        for i < hi invariant i >= lo && i <= hi limit hi - i {
-            let nxt: usize = FormatHelpers.scanNonCodeAt(src, at: i, to: hi)
-            if nxt > i {
-                i = nxt
-            }
-            else {
-                AlStyleLinter.applyDepthByte(src[i], &st)
-                i += 1
-            }
-        }
-    }
-
     private static fun checkOneLineFlagRule(
         _ cond: bool, lineNo: u32, code: u32, suppressMask: u32, diagLines: inout Span<u32>, diagCodes: inout Span<u32>, dCount: inout Span<usize>
     )
@@ -322,9 +92,9 @@ pub struct AlStyleLinter {
         AlStyleLinter.checkOneLineFlagRule(cfg[1] > 0 && cleanHi - lo > (cfg[1] as usize), lineNo: lineNo, code: 1, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule(hasSemi, lineNo: lineNo, code: 10, suppressMask: sup, &diagLines, &diagCodes, &dCount)
-        AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleLinter.lineHasRedundantVoid(src, from: tLo, to: codeHi, startParenDepth: st[20]), lineNo: lineNo, code: 11, suppressMask: sup, &diagLines, &diagCodes, &dCount)
+        AlStyleLinter.checkOneLineFlagRule((flags & 64) != 0 && AlStyleScan.lineHasRedundantVoid(src, from: tLo, to: codeHi, startParenDepth: st[20]), lineNo: lineNo, code: 11, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 128) != 0 && FormatHelpers.lineHasTrailingComma(src, from: tLo, to: codeHi), lineNo: lineNo, code: 14, suppressMask: sup, &diagLines, &diagCodes, &dCount)
-        AlStyleLinter.checkOneLineFlagRule(cmtAt < tHi && AlStyleLinter.lineHasTodoComment(src, from: cmtAt, to: tHi), lineNo: lineNo, code: 15, suppressMask: sup, &diagLines, &diagCodes, &dCount)
+        AlStyleLinter.checkOneLineFlagRule(cmtAt < tHi && AlStyleScan.lineHasTodoComment(src, from: cmtAt, to: tHi), lineNo: lineNo, code: 15, suppressMask: sup, &diagLines, &diagCodes, &dCount)
     }
 
     private static fun closeFnScope(
@@ -428,12 +198,12 @@ pub struct AlStyleLinter {
         requires src.count <= 200_000_000 && tLo <= codeHi && codeHi <= src.count && st.count >= 16
     } {
         let depthBefore: usize = st[0] <= 64 ? st[0] : 64
-        if st[7] == 0 && AlStyleLinter.hasFunOrType(src, from: tLo, to: codeHi, checkType: true) {
+        if st[7] == 0 && AlStyleScan.hasFunOrType(src, from: tLo, to: codeHi, checkType: true) {
             st[7] = 1
             st[8] = depthBefore
             st[9] = lineNo as usize
         }
-        if st[2] == 0 && AlStyleLinter.hasFunOrType(src, from: tLo, to: codeHi, checkType: false) {
+        if st[2] == 0 && AlStyleScan.hasFunOrType(src, from: tLo, to: codeHi, checkType: false) {
             st[2] = 1
             st[3] = depthBefore
             st[4] = lineNo as usize
@@ -442,7 +212,7 @@ pub struct AlStyleLinter {
             st[15] = effMask as usize
         }
         if st[2] != 0 {
-            st[5] = AlStyleLinter.satAdd100k(st[5], AlStyleLinter.countDecisionPoints(src, from: tLo, to: codeHi))
+            st[5] = AlStyleLinter.satAdd100k(st[5], AlStyleScan.countDecisionPoints(src, from: tLo, to: codeHi))
         }
     }
 
@@ -547,7 +317,7 @@ pub struct AlStyleLinter {
             st[10] = 0
         }
         AlStyleLinter.scanDecls(src, from: tLo, to: codeHi, lineNo: lineNo, effMask: effMask, &st)
-        AlStyleLinter.updateBraceDepth(src, from: tLo, to: codeHi, &st)
+        AlStyleScan.updateBraceDepth(src, from: tLo, to: codeHi, &st)
         AlStyleLinter.checkScopeClosings(lineNo: lineNo, suppressMask: effMask, cfg, &st, &diagLines, &diagCodes, &dCount)
         FormatHelpers.scanMultilineState(src, from: tLo, to: codeHi, &st, tqSlot: 18, bcSlot: 19)
     }
