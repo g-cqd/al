@@ -343,7 +343,7 @@ pub struct SemaIndex {
                 break
             }
             let d: u32 = extra[dOff +% i]
-            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() {
+            if AstArena.nodeKind(ast, d) == AstKind.structDeclaration() && (AstArena.nodeAux(ast, d) & 32) == 0 {
                 SemaIndex.refreshOneStruct(src, tokens, ast, extra, stateNode: d, symCount: symCount, markCycles: markCycles, &syms)
             }
         }

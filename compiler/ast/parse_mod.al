@@ -84,7 +84,7 @@ pub struct AstModParser {
             return AstModParser.parseMacroDecl(src, tokens, &ast, &extra, &st)
         }
         if AstArena.tokenIsWord(src, cur, 0x646E65747865, len: 6) {
-            return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags)
+            return AstModMembers.parseStruct(src, tokens, &ast, &extra, &st, isPublic: flags | 32)
         }
         if AstArena.tokenIsWord(src, cur, 0x6C6F636F746F7270, len: 8) {
             return AstProtocolParser.parseProtocol(src, tokens, &ast, &extra, &st)

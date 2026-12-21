@@ -56,16 +56,23 @@ pub struct LlvmExprInit {
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
         let isArr: bool = ik == AstKind.structLiteral()
+        let isBool: bool = ik == AstKind.boolLiteral()
         var tokOut = Span<u32>(stack: 2)
-        let symIdx: u32 = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, &tokOut)
+        var symIdx: u32 = 0xFFFF_FFFF
+        if isBool {
+            symIdx = SemaTable.lookup(syms, symbolCount: bst[25], LlvmExprP2.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: 2))
+            tokOut[0] = LlvmExprP2.initLiteralSynthTokByKind(litKind: 2)
+        } else {
+            symIdx = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, &tokOut)
+        }
         if symIdx == 0xFFFF_FFFF {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
-        let paramTy: LlvmTy = isArr ? LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, 0)) : LlvmTy.i64()
+        let paramTy: LlvmTy = isArr ? LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, 0)) : (isBool ? LlvmTy.i1() : LlvmTy.i64())
         let spanTy: LlvmTy = LlvmExprP1.isSpanType(paramTy.id) ? paramTy : LlvmTy.spanU64()
         let argVal: LlvmVal = isArr
         ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: spanTy, &ir, &bst, &cpool)
-        : LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, &ir, &bst, &cpool), to: LlvmTy.i64())
+        : LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, &ir, &bst, &cpool), to: paramTy)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = argVal.reg
@@ -82,7 +89,8 @@ pub struct LlvmExprInit {
         if dv.ty.id == 13 {
             return dv
         }
-        if LlvmExprP5.isIntOrNegIntLiteral(ast, initializeN) || AstArena.nodeKind(ast, initializeN) == AstKind.structLiteral() {
+        let ik: u32 = AstArena.nodeKind(ast, initializeN)
+        if LlvmExprP5.isIntOrNegIntLiteral(ast, initializeN) || ik == AstKind.structLiteral() || ik == AstKind.boolLiteral() {
             return LlvmExprInit.lowerStructLiteralInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ownerToken: ownerToken, &ir, &bst, &cpool)
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())

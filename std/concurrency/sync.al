@@ -2,8 +2,12 @@
 /// linear lock tokens (`Lock`, `ReadLock`, `WriteLock`, `Permit`), and deterministic lock testing (`LockSpy`).
 mod al.std.concurrency.sync
 
-/// Direct POSIX scheduler yield syscall (`libSystem.B.dylib`, zero Swift bridge).
+/// Direct POSIX scheduler yield & Darwin libdispatch semaphore syscalls (`libSystem.B.dylib`, zero Swift bridge).
 native fun sched_yield() -> i32
+native fun dispatch_semaphore_create(_ value: i64) -> u64
+native fun dispatch_semaphore_wait(_ dsema: u64, _ timeout: u64) -> i64
+native fun dispatch_semaphore_signal(_ dsema: u64) -> i64
+native fun dispatch_release(_ object: u64)
 
 /// Protocol seam for lock-rank deadlock prevention enforced by `FormalSAT` on every lock type.
 pub protocol Lockable {
@@ -109,8 +113,43 @@ pub struct LockSpy: Lockable {
 /// Bounded counting semaphore (`Semaphore`) backed directly by Darwin `dispatch_semaphore`
 /// (`libSystem.B.dylib`, zero Swift runtime!) with FormalSAT-proven permit invariants.
 pub struct Semaphore {
-    let handle: u64
+    var handle: u64
     let capacity: u32
+
+    /// Creates an OS counting semaphore with `initialCount` permits backed by Darwin `dispatch_semaphore_create`.
+    pub static fun create(_ initialCount: i64) -> Semaphore {
+        let clamped: i64 = initialCount < 0 ? 0 : initialCount
+        Semaphore(handle: dispatch_semaphore_create(clamped), capacity: clamped as u32)
+    }
+
+    /// Creates an OS counting semaphore with explicit `(initial:, capacity:)` permit bounds.
+    pub static fun create(initial: i64, capacity: u32) -> Semaphore {
+        let clamped: i64 = initial < 0 ? 0 : initial
+        Semaphore(handle: dispatch_semaphore_create(clamped), capacity: capacity)
+    }
+
+    /// Blocks until a permit is available (`DISPATCH_TIME_FOREVER = ~0`); returns `-1` if already destroyed.
+    pub mutating fun wait() -> i64 {
+        self.handle == 0 ? -1 : dispatch_semaphore_wait(self.handle, 0xFFFF_FFFF_FFFF_FFFF)
+    }
+
+    /// Non-blocking permit acquisition (`DISPATCH_TIME_NOW = 0`); returns `true` iff acquired.
+    pub mutating fun tryWait() -> bool {
+        self.handle != 0 && dispatch_semaphore_wait(self.handle, 0) == 0
+    }
+
+    /// Releases one permit, waking a waiting thread if any; returns `0` if already destroyed.
+    pub mutating fun signal() -> i64 {
+        self.handle == 0 ? 0 : dispatch_semaphore_signal(self.handle)
+    }
+
+    /// Releases the underlying Darwin `dispatch_semaphore_t` object idempotently (`self.handle = 0`).
+    pub mutating fun destroy() {
+        if self.handle != 0 {
+            dispatch_release(self.handle)
+            self.handle = 0
+        }
+    }
 
     /// Acquires one permit when `available > 0`; never underflows.
     pub static fun tryAcquire(_ available: u32, capacity: u32) -> u32

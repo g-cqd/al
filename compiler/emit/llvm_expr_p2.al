@@ -144,17 +144,21 @@ pub struct LlvmExprP2 {
         LlvmExprP2.hashSuffixBytes(h, "fromIntegerLiteral", len: 18)
     }
 
-    pub static fun initLiteralSynthTok(isArray: bool) -> u32 {
+    pub static fun initLiteralSynthTokByKind(litKind: u32) -> u32 {
         var h: u64 = 14_695_981_039_346_656_037 ^ 1
-        let s: Str = isArray ? "arrayLiteral" : "integerLiteral"
-        let n: usize = isArray ? 12 : 14
+        let s: Str = litKind == 1 ? "arrayLiteral" : (litKind == 2 ? "booleanLiteral" : "integerLiteral")
+        let n: usize = litKind == 1 ? 12 : 14
         for i in 0..n {
             h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
         }
         0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
     }
 
-    pub static fun initLiteralCtorHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, isArray: bool) -> u64 {
+    pub static fun initLiteralSynthTok(isArray: bool) -> u32 {
+        LlvmExprP2.initLiteralSynthTokByKind(litKind: isArray ? 1 : 0)
+    }
+
+    pub static fun initLiteralCtorHashByKind(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, litKind: u32) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
         if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
             let ot: u64 = tokens[ownerToken as usize]
@@ -167,10 +171,13 @@ pub struct LlvmExprP2 {
             }
             h = (h ^ 0x2E) *% 1_099_511_628_211
         }
-        if isArray {
-            return LlvmExprP2.hashSuffixBytes(h, "init#1:arrayLiteral", len: 19)
-        }
+        if litKind == 1 { return LlvmExprP2.hashSuffixBytes(h, "init#1:arrayLiteral", len: 19) }
+        if litKind == 2 { return LlvmExprP2.hashSuffixBytes(h, "init#1:booleanLiteral", len: 21) }
         LlvmExprP2.hashSuffixBytes(h, "init#1:integerLiteral", len: 21)
+    }
+
+    pub static fun initLiteralCtorHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, isArray: bool) -> u64 {
+        LlvmExprP2.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: isArray ? 1 : 0)
     }
 
     pub static fun lookupLiteralCtor(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32, ownerToken: u32, isArray: bool, outTok: inout Span<u32>) -> u32 {
@@ -187,15 +194,22 @@ pub struct LlvmExprP2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>,
         val: LlvmVal, ownerToken: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if val.ty.id == 13 {
-            return val
-        }
+        if val.ty.id == 13 { return val }
         var tokOut = Span<u32>(stack: 2)
-        let symIdx: u32 = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: false, &tokOut)
-        if symIdx == 0xFFFF_FFFF {
-            return val
+        var argTy = LlvmTy.i64()
+        var symIdx: u32 = 0xFFFF_FFFF
+        if val.ty.id == 1 {
+            symIdx = SemaTable.lookup(syms, symbolCount: bst[25], LlvmExprP2.initLiteralCtorHashByKind(src, tokens, ownerToken: ownerToken, litKind: 2))
+            if symIdx != 0xFFFF_FFFF {
+                tokOut[0] = LlvmExprP2.initLiteralSynthTokByKind(litKind: 2)
+                argTy = LlvmTy.i1()
+            }
         }
-        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+        if symIdx == 0xFFFF_FFFF {
+            symIdx = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: false, &tokOut)
+        }
+        if symIdx == 0xFFFF_FFFF { return val }
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: argTy)
         var ar = Span<u32>(stack: 1)
         var at = Span<u32>(stack: 1)
         ar[0] = iv.reg

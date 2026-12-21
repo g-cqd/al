@@ -47,6 +47,8 @@ SUITES=(
     std/io/atomic_file.al
     std/http/client.al
     examples/http-server/src/lib.al
+    std/testing/clock.al
+    std/testing/probe.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al
