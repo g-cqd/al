@@ -5,29 +5,32 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/al-bench.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-if [[ -n "${AL_BIN:-}" && -x "$AL_BIN" ]]; then
-    echo "=== Using AL_BIN=$AL_BIN ==="
-else
-    echo "=== Building release al compiler (--scratch-path .build-release) ==="
-    (cd "$ROOT" && swift build -c release --scratch-path .build-release --product al >/dev/null)
-    AL_BIN="$ROOT/.build-release/release/al"
+AL_BIN="${AL_BIN:-$ROOT/build/al}"
+if [[ ! -x "$AL_BIN" ]]; then
+    echo "=== Bootstrapping pure-al compiler -> $AL_BIN (ZERO Swift!) ==="
+    bash "$ROOT/seed/bootstrap.sh" "$AL_BIN"
 fi
+echo "=== Using AL_BIN=$AL_BIN ==="
 
-echo "=== 1. Compiling al kernels via LLVM -O3 (arm64+NEON) ==="
-"$AL_BIN" build "$ROOT/Benchmarks/kernels.al" --target llvm -o "$TMP/al_kernels.ll" >/dev/null
+echo "=== 1. Compiling al kernels via pure-al emit-llvm (-O3 arm64+NEON) ==="
+"$AL_BIN" emit-llvm --auto "$ROOT/Benchmarks/kernels.al" -o "$TMP/al_kernels.ll" >/dev/null
 
-echo "=== 2. Compiling self-hosted al lexer (3 files) via LLVM -O3 ==="
-"$AL_BIN" build "$ROOT/bootstrap/lexer/lexer.al" --target llvm -o "$TMP/al_lex.ll" >/dev/null
+echo "=== 2. Compiling self-hosted al lexer (compiler/lexer/lexer.al) ==="
+"$AL_BIN" emit-llvm --auto "$ROOT/compiler/lexer/lexer.al" -o "$TMP/al_lex.ll" >/dev/null
 
 echo "=== 3. Linking al + C ABAB CPU-time benchmark harness (-O3 -mcpu=native) ==="
 clang -O3 -mcpu=native -Wno-override-module "$ROOT/Benchmarks/bench_al_and_c.c" "$TMP/al_kernels.ll" "$TMP/al_lex.ll" -o "$TMP/bench_al_c"
 
 echo "=== 4. Compiling Rust benchmark (rustc -C opt-level=3 -C target-cpu=native) ==="
-rustc -C opt-level=3 -C target-cpu=native "$ROOT/Benchmarks/bench_rust.rs" -o "$TMP/bench_rust"
+if command -v rustc >/dev/null 2>&1; then
+    rustc -C opt-level=3 -C target-cpu=native "$ROOT/Benchmarks/bench_rust.rs" -o "$TMP/bench_rust"
+fi
 
 echo ""
 echo "=== Running Apple Silicon Throughput Benchmarks (warmup + interleaved ABAB CPU-time median of 7) ==="
 uptime
-cat "$ROOT/bootstrap/lexer/token.al" "$ROOT/bootstrap/lexer/scanners.al" "$ROOT/bootstrap/lexer/lexer.al" > "$TMP/corpus.al"
+cat "$ROOT/compiler/lexer/token.al" "$ROOT/compiler/lexer/scanners.al" "$ROOT/compiler/lexer/lexer.al" > "$TMP/corpus.al"
 "$TMP/bench_al_c" "$TMP/corpus.al"
-"$TMP/bench_rust"
+if [[ -x "$TMP/bench_rust" ]]; then
+    "$TMP/bench_rust"
+fi
