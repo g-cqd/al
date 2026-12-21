@@ -189,14 +189,16 @@ pub struct Argon2: Sendable {
         address[(idx & 127) as usize]
     }
 
-    private static fun fillSegment(mem: inout Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, lane: u32) {
+    private static fun fillSegment(mem: inout Span<u64>, lanes: u32, laneLength: u32, passes: u32, variant: u32, pass: u32, slice: u32, lane: u32)
+    spec { effects constant_time } {
         let seg: u32 = laneLength >> 2
         let indep: bool = variant == 1 || (variant == 2 && pass == 0 && slice < 2)
-        var address = Span<u64>(capacity: 128)
-        var input = Span<u64>(capacity: 128)
-        var scratch = Span<u64>(capacity: 128)
-        var rBuffer = Span<u64>(capacity: 128)
-        var zBuffer = Span<u64>(capacity: 128)
+        // AL-SEC-13 / zero-heap scratch: strictly stack-allocated & wiped before return!
+        var address: Span<u64> = Span<u64>(stack: 128)
+        var input: Span<u64> = Span<u64>(stack: 128)
+        var scratch: Span<u64> = Span<u64>(stack: 128)
+        var rBuffer: Span<u64> = Span<u64>(stack: 128)
+        var zBuffer: Span<u64> = Span<u64>(stack: 128)
         if indep {
             Argon2.initializeAddressState(
                 &address, &input, &scratch,
@@ -243,8 +245,8 @@ pub struct Argon2: Sendable {
             ConstantTime.wipe(&prefixed)
             return
         }
-        var cur = Span<u8>(capacity: 64)
-        var nxt = Span<u8>(capacity: 64)
+        var cur: Span<u8> = Span<u8>(stack: 64)
+        var nxt: Span<u8> = Span<u8>(stack: 64)
         Blake2b.hash(prefixed, count: inLength + 4, &cur, digestLength: 64)
         ConstantTime.wipe(&prefixed)
         for i in 0..32 {

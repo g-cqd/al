@@ -27,6 +27,9 @@ jobs:
       - name: Verify live journal & evidence registry
         run: python3 scripts/verify_journal.py
 
+      - name: Generate pure-al std/ API index (ZERO Swift compiler required)
+        run: python3 scripts/gen_api_index.py docs-site/api-index.json
+
       - name: Build & audit static site via Esperluette (docs-site)
         working-directory: docs-site
         run: |

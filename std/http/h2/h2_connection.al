@@ -45,6 +45,8 @@ pub struct HTTP2Connection {
     pub var activeStreamCount: u32
     /// Stream ID currently expecting a `CONTINUATION` frame (`0` if none).
     pub var expectingContinuationStream: u32
+    /// Consecutive `CONTINUATION` frames received in the current header block (CVE-2024-27316 / `HIGH-06` flood guard).
+    pub var continuationCount: u32
     /// Cumulative `RST_STREAM` frames observed (Rapid Reset CVE-2023-44487 guard).
     pub var resetCount: u32
     /// Maximum permitted `RST_STREAM` frames before emitting `ENHANCE_YOUR_CALM`.
@@ -72,7 +74,7 @@ pub struct HTTP2Connection {
             isServer: isServer, headerTableSize: 4096, enablePush: false, maxConcurrentStreams: maxConcurrentStreams,
             initialWindowSize: 65_535, maxFrameSize: 16_384, maxHeaderListSize: 16_384,
             connSendWindow: 65_535, connRecvWindow: 65_535, lastPeerStreamId: 0, activeStreamCount: 0,
-            expectingContinuationStream: 0, resetCount: 0, maxResetsAllowed: maxResetsAllowed,
+            expectingContinuationStream: 0, continuationCount: 0, resetCount: 0, maxResetsAllowed: maxResetsAllowed,
             goawaySent: false, goawayReceived: false
         )
     }
@@ -253,6 +255,7 @@ pub struct HTTP2Connection {
         }
         if (hdr.flags & HTTP2Flags.endHeaders) == 0 {
             self.expectingContinuationStream = hdr.streamIdentifier
+            self.continuationCount = 0
         }
         if hdr.streamIdentifier > self.lastPeerStreamId {
             self.lastPeerStreamId = hdr.streamIdentifier
@@ -289,6 +292,7 @@ pub struct HTTP2Connection {
         }
         if (hdr.flags & HTTP2Flags.endHeaders) == 0 {
             self.expectingContinuationStream = hdr.streamIdentifier
+            self.continuationCount = 0
         }
         HTTP2Connection.pass(start: fragStart +% 4, length: (fragLen -% 4) -% padLen)
     }
@@ -335,8 +339,14 @@ pub struct HTTP2Connection {
         if hdr.frameType != HTTP2FrameType.continuation || hdr.streamIdentifier != self.expectingContinuationStream {
             return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
         }
+        // CVE-2024-27316 / HIGH-06: cap consecutive CONTINUATION frames per header block to stop flood DoS!
+        self.continuationCount = self.continuationCount +% 1
+        if self.continuationCount > 16 {
+            return HTTP2Connection.fail(HTTP2ErrorCode.enhanceYourCalm, conn: true)
+        }
         if (hdr.flags & HTTP2Flags.endHeaders) != 0 {
             self.expectingContinuationStream = 0
+            self.continuationCount = 0
         }
         HTTP2Connection.pass(start: rawStart, length: payLen)
     }
@@ -388,6 +398,15 @@ test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44
     let r1: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r2: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r3: HTTP2FrameCheck = conn.validateIncomingFrame(frame, at: 0, available: rstLen)
+    // CVE-2024-27316 / HIGH-06: verify >16 consecutive CONTINUATION frames trigger ENHANCE_YOUR_CALM!
+    var floodConn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 10)
+    HTTP2Codec.encodeHeader(&frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers, flags: 0, streamIdentifier: 1))
+    let fhOk: bool = floodConn.validateIncomingFrame(frame, at: 0, available: 11).ok
+    HTTP2Codec.encodeHeader(&frame, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.continuation, flags: 0, streamIdentifier: 1))
+    for _c in 0..16 {
+        let _okC: bool = floodConn.validateIncomingFrame(frame, at: 0, available: 10).ok
+    }
+    let floodCheck: HTTP2FrameCheck = floodConn.validateIncomingFrame(frame, at: 0, available: 10)
     expect(setOk)
     expect(hOk)
     expect(interleaveBlocked)
@@ -396,4 +415,5 @@ test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44
     expect(r2)
     expect(!r3.ok)
     expect(r3.errorCode == HTTP2ErrorCode.enhanceYourCalm)
+    expect(fhOk && !floodCheck.ok && floodCheck.errorCode == HTTP2ErrorCode.enhanceYourCalm)
 }

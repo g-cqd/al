@@ -19,18 +19,16 @@ Unlike systems where unproved dev builds weaken memory safety, **`draft` and `sa
 
 To accept a `proven` or `sealed` verdict today, you trust:
 
-1. **Front End & Type Checker (`AlLex`, `AlParse`, `AlCheck`):** Rust/Swift-style Swift 6.4 Stage-0 compiler (or self-hosted `bootstrap/` verified by Wheeler DDC: `Stage-1 == Stage-2 == C11` in `bootstrap/selfhost_verify.sh`). Surface-to-SMT semantic equivalence is tested via differential and red-team suites, not mechanically proved.
-2. **VC Encoder (`AlVerify`):** Translates `CheckedModule` to `QF_BV` / `QF_ABV` SMT-LIB2 obligations with cone-of-influence slicing (`Verifier+Slice.swift`), temporal prefix slicing (`assumptionPrefix`), vacuity/satisfiability checks (`Verifier+Vacuity.swift`, `Verifier+SpecSat.swift`), and sound havoc for unmodeled values (`Verifier+Havoc.swift`).
-3. **Solver & Proof Checker (`AemiFormal`):**
-   - Under `proven`: `FormalSAT.SMTSolver` (pure Swift, zero Z3 dependency).
-   - Under `sealed` / `--rup`: `FormalSAT` is **removed from the TCB for UNSAT** because `AemiFormal.RUPChecker` independently validates the emitted RUP UNSAT proof trace.
-4. **Proof Cache (`ProofCache.swift`, `Verifier+FnCache.swift`):**
-   - In-process and disk cache (`proofs.json`) uses SHA-256 integrity envelopes, `O_NOFOLLOW`, constant-time digest checks, and refuses to restore `::rup::` keys from disk.
-   - **Audit rule:** For a verdict of record, pass `--no-proof-cache` (cache is excluded from the TCB).
-5. **Backends & Toolchain (`AlEmitLLVM`, `AlEmitC`, `AlEmitMetal`, `AlLink`, LLVM/Clang, OS kernel):**
-   - `ConstantTimeIRAuditor` audits emitted LLVM IR for `speculative_load_hardening`, DIT/CSDB (`darwinArm64`) or `lfence` (`linuxX86_64`), absence of `sdiv`/`udiv`/`srem`/`urem`, VellSSLH `%slh_idx` span masking, and unmasked 64-bit Apple Silicon DMP secret stores.
-   - Native LLVM backend passes (`opt`/`llc`), system linker, libc, and OS kernel are trusted unless separately translation-validated.
-6. **Self-Hosted Bootstrap Seed (`Sources/CAlBootstrap/`):** Verified against Stage-0 and `al_pure` via `scripts/gate.sh seed selfhost` (Wheeler Diverse Double-Compiling).
+1. **Pure-`al` Self-Hosted Compiler (`compiler/`):** 116 transitive pure-`al` modules (`lexer/`, `ast/`, `parser/`, `sema/`, `semir/`, `verify/`, `emit/`, `driver/`, all `<= 500` lines, ZERO Swift or C compiler source) verified via **3-Compiler Wheeler Diverse Double-Compiling** (`seed/verify_ddc.sh`: `Apple Clang 21` == `Homebrew LLVM Clang 23` == `GNU GCC 16` == `Stage-2 pure-al` bit-identical ARM64 object SHA-256).
+2. **Formal Proof Checkers & Kernels (`std/formal/`):**
+   - Under `sealed` / `--rup` / LRAT: the CDCL solver (`std/formal/cdcl.al`) is **removed from the TCB for UNSAT** because `std/formal/lrat.al` (strictly linear `O(|proof|)` checker) and `std/formal/rup.al` independently verify UNSAT proof certificates.
+   - Dependent-type proof terms are checked by the small trusted predicative MLTT kernel (`std/formal/kernel.al`, `kernel_term.al`, `kernel_conv.al`) with trustless `ReflectLRAT` bridge.
+   - Weak-memory atomics & floating-point bit-exact models are available in `std/formal/weak_memory.al` (GenMC/TruSt RC11/ARMv8) and `std/formal/ieee_fp.al` (`QF_FP`).
+3. **Minimal Reproducible Bootstrap Seed (`seed/`):**
+   - `seed/al_seed.c.gz` (`232 KB`, timestamp-free) pinned by `seed/al_seed.sha256` and independently cross-compiled by 3 distinct C11 compilers in `seed/verify_ddc.sh`.
+4. **Backends & Toolchain (`compiler/emit/`, `libLLVM` 23, `ld_prime`, OS kernel):**
+   - Direct `LLVMBuild*` C-API + in-process ORC LLJIT + cross-target `x86_64` ELF & `wasm32` emitters, plus `std/compiler/` (`egraph`, `wasm_emit`, `metal_emit` with `AL-SEC-05` GPU race checker, `tpde_arm64` + `SeamTable`).
+   - Native LLVM backend passes, system linker, libc, and OS kernel are trusted unless separately translation-validated.
 
 ## 3. Assets, Adversaries & Trust Boundaries
 
@@ -56,5 +54,5 @@ To keep every claim honest and auditable, `al` does **not** currently claim:
 
 ## 5. Verification & Reproducibility
 
-- Local CI mirror: `scripts/gate.sh` (workflows, build, swift-format, swiftlint, `swift test`, `al lint`, `al test std/`, `al doc --check`, `al coverage`, seed drift, Wheeler DDC `selfhost_verify.sh`, `al pkg check`).
-- Soundness history and open items are tracked live in [`SOUNDNESS_RECORD.md`](SOUNDNESS_RECORD.md).
+- Local CI mirror (ZERO Swift): `bash scripts/gate.sh` (`workflows`, `journal`, zero-Swift `seed/bootstrap.sh`, 3-compiler Wheeler DDC `seed/verify_ddc.sh`, pure-`al` lint + 500-line ceiling, `compiler/selfhost_verify.sh`, and `al_tests/run_all.sh`).
+- Soundness history and closed/open items are tracked live in [`SOUNDNESS_RECORD.md`](SOUNDNESS_RECORD.md).

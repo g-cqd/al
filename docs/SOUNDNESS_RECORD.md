@@ -29,13 +29,23 @@ A living ledger of every confirmed soundness defect (accepted invalid program, f
 | **SR-12** | `AlCheck` / `AlEmitLLVM` (RT-53..RT-55) | `defer`/linear/heap safety on `require()` & detached closures | `1b63bdb`, `3228752`, `694b900` | Fixed linear/defer cleanup on `require()` aborts and rejected `require()` inside detached closures, `TaskGroup`, `async let`, and `expectTrap`. |
 | **SR-13** | `AlTest` / `AlProcess` (RT-41) | ORC worker FD leak & SIGPIPE crash | `ccc153e` | Serialized worker spawn with `FD_CLOEXEC` / `POSIX_SPAWN_CLOEXEC_DEFAULT` and `F_SETNOSIGPIPE`. |
 
-### 1.3 Self-Hosted `bootstrap/` (`al_pure`) Soundness
+### 1.3 Self-Hosted `compiler/` (`al_pure`) Soundness
 
 | ID | Component | Failure Class | Fix Commit | Root Cause & Fix |
 |---|---|---|---|---|
-| **SR-14** | `bootstrap/semir/` (RT-AX-1A) | Proof-opt bitwidth/signedness, CT operand & narrow AbstractBV masking | `7e23335`, `2181ab7` | Fixed exact-width/signedness arithmetic, `zext` source bitwidth, `lshr` bitwidth, removed unsafe index-only `align 16`, hardened transitive secret taint and CT operand audit. |
-| **SR-15** | `bootstrap/verify/` (RT-AX-2P1 / v2) | Invariant check bypasses in `al_pure` | `0e24499`, `1048fbb` | Fixed LIFO `defer`, field-vs-field fail-closed predicates, `extend`, memberwise constructors, ternary/switch/doCatch ctor scan, 17th-defer fail-closed bound, and 2-field cycles. |
-| **SR-16** | `bootstrap/verify/` (RT-69..RT-70) | Linear-value & skipped-expression fail-open gaps in `al_pure` | `f409592`, `7fc4a1d`, `d373cf5` | Added fail-closed handling for skipped expressions, lexical block scoping, ownership exclusivity, and linear-value tracking before codegen. |
+| **SR-14** | `compiler/semir/` (RT-AX-1A) | Proof-opt bitwidth/signedness, CT operand & narrow AbstractBV masking | `7e23335`, `2181ab7` | Fixed exact-width/signedness arithmetic, `zext` source bitwidth, `lshr` bitwidth, removed unsafe index-only `align 16`, hardened transitive secret taint and CT operand audit. |
+| **SR-15** | `compiler/verify/` (RT-AX-2P1 / v2) | Invariant check bypasses in `al_pure` | `0e24499`, `1048fbb` | Fixed LIFO `defer`, field-vs-field fail-closed predicates, `extend`, memberwise constructors, ternary/switch/doCatch ctor scan, 17th-defer fail-closed bound, and 2-field cycles. |
+| **SR-16** | `compiler/verify/` (RT-69..RT-70) | Linear-value & skipped-expression fail-open gaps in `al_pure` | `f409592`, `7fc4a1d`, `d373cf5` | Added fail-closed handling for skipped expressions, lexical block scoping, ownership exclusivity, and linear-value tracking before codegen. |
+
+### 1.4 Security Audit Remediation & Pure-`al` Cutover (`AL-SEC-02..45`, `HIGH-06/07/08`)
+
+| ID | Component | Failure Class | Fix Commit | Root Cause & Fix |
+|---|---|---|---|---|
+| **SR-17** | `std/net/{quic,io_uring,tls}`, `std/http/h2/` (`AL-SEC-03/04/12`, `HIGH-06`) | QUIC PN nonce wrap, `io_uring` cancel UAF, asymmetric TLS padding strip, HTTP/2 `CONTINUATION` flood | `50cda37`, `a7d23ca` | Added RFC 9000 Appendix A.3 62-bit `DecodePacketNumber` + Key Phase + DCID check, `PBUF_RING` generation epoch + cancel quarantine + release tail, symmetric CT TLS padding strip, and CVE-2024-27316 `CONTINUATION` frame cap (`>16` → `ENHANCE_YOUR_CALM`). |
+| **SR-18** | `std/compiler/{metal_emit,wasm_emit,tpde_arm64}` (`AL-SEC-05/28/29`, `HIGH-07/08`) | GPU race/deadlock 4-bypass, Wasm/TPDE signed shift miscompile, Seam TOCTOU/effect escalation | `50cda37`, `bb19743` | Implemented dataflow uniformity lattice + affine GCD collision + back-edge + barrier scope checks (`AL-SEC-05`), signed-aware Wasm `i64.shr_s`/`shr_u` (`HIGH-07`), ARM64 `ASRV` + overflow traps + Seam behavioral subtyping + Epoch-QSBR (`AL-SEC-28/29`). |
+| **SR-19** | `std/meta/macros.al`, `std/tools/{pkg,mutate,bindgen,harness}` (`AL-SEC-08/23/24/36/37/41/42`) | Macro string/dot-member injection, diamond capability bypass, cross-FFI invariant bypass, vacuous/timeout mutation oracle inflation, blind `dudect` | `b7a39a7`, `37d1395` | Upgraded `MacroExpander` to token-aware + Sets-of-Scopes hygiene + `escapeStringLiteral`, diamond greatest-fixpoint capability attenuation, proof-carrying C11/Swift FFI boundary wrappers, concrete-refutation-only + `SAT(requires)` mutation oracle, and 5-crop `dudect` with mandatory positive control (`max_ct_welch_t = 4.5`). |
+| **SR-20** | `std/http/h1/`, `std/crypto/{ml_kem_ntt,argon2}`, `std/collections/`, `std/graphics/` (`AL-SEC-09/11/13/14/33/45`, `AL-BUG-34`) | Hidden heap allocs in `no_alloc`/CT paths, corrupted `tnum` vacuity, world-writable `/tmp/` Metal PSO cache, `smoothstep` NaN | `a7d23ca`, `bb19743`, `37d1395` | Replaced hidden `Span(capacity:)` with `Span(stack:)` across HTTP/1.1, TLS 1.3, ML-KEM NTT, and Argon2, enforced `SemTnum` `(v & m) == 0`, moved Metal PSO cache to `NSCachesDirectory`, added `Dictionary.releaseZeroized`, and guarded `smoothstep` for `edge1 <= edge0`. |
+| **SR-21** | `compiler/` & `seed/` (`t319`, `t320`) | 100% pure-`al` zero-Swift cutover & 3-compiler Wheeler DDC trust root | `4f23a38`, `3c2b77b`, `d0dc11e` | Retired all `619` Stage-0 Swift/C compiler files (`-145,360` LOC), renamed `bootstrap/` → `compiler/`, verified 3-compiler Wheeler DDC (`Apple Clang 21 == LLVM Clang 23 == GCC 16 == Stage-2 pure-al`) on `seed/al_seed.c.gz`, and enforced a strict 500-line ceiling across all `.al` files. |
 
 ## 2. Known Open Soundness & Assurance Hardening Items
 

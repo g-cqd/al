@@ -121,6 +121,16 @@
       "exit_criteria": "Zero AemiDigest/TLC/Symbolic/TLACore in Package.swift, SelfHostTests 5/5 (15-file CAlBootstrap seed byte-for-byte & FormalSAT verified), Stage-1 al_pure 260/260 (100%) std/ check/verify/emit-llvm, Wheeler DDC fixed-point + al format/lint + scripts/gate.sh green.",
       "entries": ["J-018"],
       "studies": ["S-01", "S-06", "S-07", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P8",
+      "name": "Phases 11B–14B — 100% Pure-al Self-Hosted Cutover (Zero Swift/C), 3-Compiler Wheeler DDC Seed & Security Hardening",
+      "window": "2026-12-21",
+      "status": "shipped",
+      "objective": "Retire AemiFormal and all 619 Stage-0 Swift/C compiler files (-145K LOC), rename bootstrap/ -> compiler/, ship pure-al std/{formal,compiler,meta,diagnostics,tools,bench}, close AL-SEC-02..45 & HIGH-06/07/08, enforce a strict 500-line ceiling across all .al files, and verify 3-compiler Wheeler Diverse Double-Compiling from reproducible seed/al_seed.c.gz.",
+      "exit_criteria": "Zero Sources/ or Package.swift compiler code, 3-Compiler Wheeler DDC (Apple Clang == LLVM Clang == GCC == Stage-2 pure-al) bit-identical SHA-256, 0 .al files > 500 lines, scripts/gate.sh all 7 steps green (workflows, journal, bootstrap, ddc, lint, selfhost 130+ ORC LLJIT suites, 44/44 al_tests/run_all.sh).",
+      "entries": ["J-019"],
+      "studies": ["S-01", "S-06", "S-07", "S-08", "S-10", "S-21"]
     }
   ]
 }
