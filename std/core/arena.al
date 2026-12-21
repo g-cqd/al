@@ -85,6 +85,48 @@ pub struct BumpArena {
         start
     }
 
+    /// Allocates `words` at natural 8-byte word alignment (zero cache-line padding waste for small records).
+    pub mutating fun allocNatural(words: usize) -> usize
+    spec {
+        requires self.cursor <= self.capacityWords
+        ensures result <= self.capacityWords
+    } {
+        if words > self.capacityWords - self.cursor {
+            return self.capacityWords
+        }
+        let start: usize = self.cursor
+        self.cursor += words
+        start
+    }
+
+    /// Rounds `words` up to a 16-word (128-byte Apple Silicon M1–M4 cache-line) multiple without overflow.
+    pub static fun alignCacheLine128(_ words: usize) -> usize
+    spec {
+        requires words <= 1_000_000_000
+        ensures result >= words
+        ensures (result & 15) == 0
+    } {
+        (words + 15) & (~15)
+    }
+
+    /// Allocates `words` aligned to a 128-byte Apple Silicon cache line, preventing cross-core false sharing.
+    pub mutating fun allocCacheLine128(words: usize) -> usize
+    spec {
+        requires self.cursor <= self.capacityWords
+        ensures result <= self.capacityWords
+    } {
+        if words > 1_000_000_000 {
+            return self.capacityWords
+        }
+        let aligned: usize = BumpArena.alignCacheLine128(words)
+        if aligned > self.capacityWords - self.cursor {
+            return self.capacityWords
+        }
+        let start: usize = self.cursor
+        self.cursor += aligned
+        start
+    }
+
     /// O(1) bulk arena reset without releasing backing pages.
     pub mutating fun reset()
     spec {

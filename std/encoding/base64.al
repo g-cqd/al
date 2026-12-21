@@ -90,6 +90,7 @@ pub struct Base64: Sendable {
     }
 
     /// Decodes 16 Base64 ASCII bytes at `src[i..i+16]` into 12 bytes at `out[o..o+16]`; returns `false` on bad char.
+    @inline(always)
     private static fun decodeSimdChunk(_ src: Span<u8>, at i: usize, out: inout Span<u8>, outAt o: usize, url: bool) -> bool
     spec {
         effects no_alloc, no_recursion

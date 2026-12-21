@@ -20,8 +20,12 @@ pub struct HTTP1Scanner: Sendable {
         invariant i >= start && i <= limit
         limit (limit - i) + 1 {
             let chunk: Simd16<u8> = Simd16<u8>.load(buffer, at: i)
-            if chunk.eq_mask(lineFeedVector).any_nonzero() {
-                return HTTP1Scanner.findByte(buffer, from: i, limit: limit, 10)
+            let mask: u32 = chunk.eq_mask(lineFeedVector).movemask()
+            if mask != 0 {
+                let off: usize = Bits.trailingZeros32(mask) as usize
+                if off < 16 {
+                    return i + off
+                }
             }
             i = i + 16
         }

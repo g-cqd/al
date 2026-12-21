@@ -120,6 +120,21 @@ pub struct RegionSlab {
         (guardPageBytes as u64) + (slot as u64) * (slotBytes as u64)
     }
 
+    /// O(1) hardware `ctz` (`Bits.trailingZeros64`) scan for the lowest available (non-allocated, non-quarantined) slot,
+    /// returning `self.slotCount` when the slab is full.
+    pub fun nextAvailableSlot() -> u32
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= self.slotCount
+    } {
+        let freeMask: u64 = ~(self.allocBitmap | self.quarantineBitmap)
+        if freeMask == 0 {
+            return self.slotCount
+        }
+        let idx: u32 = (Bits.trailingZeros64(freeMask) & 0xFFFF_FFFF) as u32
+        idx < self.slotCount ? idx : self.slotCount
+    }
+
     /// Returns `true` iff `slot` is currently free and not quarantined.
     pub fun isSlotAvailable(_ slot: u32) -> bool
     spec {

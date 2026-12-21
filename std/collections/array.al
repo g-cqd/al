@@ -117,23 +117,32 @@ pub linear struct Array<T>: RandomAccessCollection, MutableCollection, Releasabl
     }
 
     /// Consumes this linear `Array<T>` and frees its backing heap buffer if allocated.
+    /// Zero-copy borrowed byte view of the live initialized element bytes `[0..self.count * stride<T>())`.
+    /// Valid while `self` is not mutated or released.
+    pub fun asRawByteSpan() -> Span<u8>
+    spec { effects unsafe } {
+        let stride: u64 = UnsafeRawBuffer.stride<T>()
+        let byteLen: u64 = (self.elementCount as u64) *% stride
+        UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.dataPtr), byteLen)
+    }
+
     pub consuming fun release() {
         if self.dataPtr != 0 {
             unsafe { UnsafeRawBuffer.free(self.dataPtr) }
         }
     }
 
-    /// Securely scrubs all allocated element bytes with a compiler optimization barrier (`ConstantTime.barrier`)
-    /// before releasing backing storage — use for arrays holding cryptographic material, keys, or tokens.
+    /// Securely scrubs all allocated element bytes with volatile `ConstantTime.wipe` + memory barrier
+    /// (`MED-09`, non-eliminable under `-O3` DSE) before releasing backing storage.
     pub consuming fun releaseZeroized() {
         if self.dataPtr != 0 {
             let stride: u64 = unsafe { UnsafeRawBuffer.stride<T>() }
             if stride > 0 && (self.elementCapacity as u64) <= (0x3FFF_FFFF_FFFF_FFFF / stride) {
                 let totalBytes: u64 = (self.elementCapacity as u64) * stride
-                for i in 0..(totalBytes as usize) {
-                    let zeroByte: u32 = ConstantTime.barrier(0 as u32)
-                    unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: i as u64, (zeroByte & 255) as u8) }
+                var raw: Span<u8> = unsafe {
+                    UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.dataPtr), totalBytes)
                 }
+                ConstantTime.wipe(&raw)
             }
             unsafe { UnsafeRawBuffer.free(self.dataPtr) }
         }

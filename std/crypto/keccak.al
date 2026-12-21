@@ -98,7 +98,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// One θ, ρ, π, χ, ι round with round constant `rc`.
     private static fun round(a: inout Span<u64>, b: inout Span<u64>, c: inout Span<u64>, rc: u64)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 25 && b.count >= 25 && c.count >= 5
     } {
         for x in 0..5 {
@@ -127,7 +127,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// The full 24-round Keccak-f[1600] permutation applied in place to `a[0..25]`.
     pub static fun permute(a: inout Span<u64>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 25
     } {
         var b = Span<u64>(capacity: 25)
@@ -142,26 +142,26 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// XORs `byte` into byte position `pos` (`< 200`) of the little-endian lane state.
     private static fun xorByte(a: inout Span<u64>, at pos: usize, _ byte: u8)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 25 && pos < 200
     } {
-        a[pos / 8] = a[pos / 8] ^ ((byte as u64) << ((8 * (pos % 8)) as u64))
+        a[pos >> 3] = a[pos >> 3] ^ ((byte as u64) << (((pos & 7) << 3) as u64))
     }
 
     /// Byte `pos` (`< 200`) of the little-endian lane state.
     private static fun stateByte(_ a: Span<u64>, at pos: usize) -> u8
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires a.count >= 25 && pos < 200
     } {
-        ((a[pos / 8] >> ((8 * (pos % 8)) as u64)) & 0xff) as u8
+        ((a[pos >> 3] >> (((pos & 7) << 3) as u64)) & 0xff) as u8
     }
 
     /// Keccak sponge: absorbs `msg[0..len]` at byte rate `rate`, pads with domain byte `pad`,
     /// and squeezes `out_len` bytes into `out`.
     pub static fun sponge(_ msg: Span<u8>, len count: usize, rate: usize, pad: u8, out: inout Span<u8>, outputLength: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires rate >= 8 && rate <= 168 && rate % 8 == 0
         requires outputLength <= out.count && outputLength <= 1_000_000_000
@@ -202,7 +202,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// SHA3-256 (FIPS 202): 32-byte digest of `msg[0..len]` into `out[0..32]`.
     pub static fun sha3Digest256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 32
     } {
         Keccak.sponge(msg, len: count, rate: 136, pad: 0x06, &out, outputLength: 32)
@@ -211,7 +211,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// SHA3-512 (FIPS 202): 64-byte digest of `msg[0..len]` into `out[0..64]`.
     pub static fun sha3Digest512(_ msg: Span<u8>, len count: usize, out: inout Span<u8>)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000 && out.count >= 64
     } {
         Keccak.sponge(msg, len: count, rate: 72, pad: 0x06, &out, outputLength: 64)
@@ -220,7 +220,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// SHAKE128 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
     pub static fun shake128(_ msg: Span<u8>, len count: usize, out: inout Span<u8>, outputLength: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
@@ -230,7 +230,7 @@ pub struct Keccak: CryptographicDigest, Sendable {
     /// SHAKE256 (FIPS 202): `out_len` bytes of output for `msg[0..len]`.
     pub static fun shake256(_ msg: Span<u8>, len count: usize, out: inout Span<u8>, outputLength: usize)
     spec {
-        effects no_alloc, no_recursion
+        effects constant_time, no_alloc, no_recursion
         requires count <= msg.count && count <= 1_000_000_000
         requires outputLength <= out.count && outputLength <= 1_000_000_000
     } {
