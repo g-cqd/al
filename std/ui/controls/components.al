@@ -29,17 +29,17 @@ pub struct ComponentFormat: Sendable {
         var pos: usize = 0
         var mag: u64 = value < 0 ? (0 -% (value as u64)) : (value as u64)
         if value < 0 {
-            out[0] = 45
+            out[0] = '-'
             pos = 1
         }
         var rev = Span<u8>(capacity: 22)
         var n: usize = 0
         if mag == 0 {
-            rev[0] = 48
+            rev[0] = '0'
             n = 1
         } else {
             for mag > 0 && n < 20 limit 22 {
-                rev[n] = (48 + (mag % 10)) as u8
+                rev[n] = '0' + ((mag % 10) as u8)
                 mag = mag / 10
                 n += 1
             }
@@ -66,7 +66,7 @@ pub fun TextPercent(_ fraction: f32, size: f32 = 14.0) -> View {
     var buf = Span<u8>(capacity: 24)
     let n: usize = ComponentFormat.signed64(pct, &buf)
     if n < buf.count {
-        buf[n] = 37
+        buf[n] = '%'
         return TextBytes(buf, count: n + 1).font(size: size)
     }
     TextBytes(buf, count: n).font(size: size)
