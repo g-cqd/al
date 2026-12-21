@@ -62,7 +62,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if ptr == 0 {
             return String()
         }
-        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: 0, 0) }
+        var p: *u8 = ptr
+        unsafe { p[0] = 0 }
         String(dataPtr: ptr, byteCount: 0, byteCapacity: capacity)
     }
 
@@ -84,23 +85,25 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if ptr == 0 {
             return String()
         }
+        var p: *u8 = ptr
         for i in 0..n {
-            unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, bytes[i]) }
+            unsafe { p[i] = bytes[i] }
         }
-        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
+        unsafe { p[n] = 0 }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
     /// Initializes a linear [[String]] from a NUL-terminated `Str` (`<= 16` bytes: ZERO heap allocation!).
     pub init(stringLiteral text: Str) {
+        let raw = text as *u8
         var n: usize = 0
-        for unsafe { UnsafeRawBuffer.stringByte(text, at: n as u64) } != 0 limit 1_000_000 {
+        for unsafe { raw[n] } != 0 limit 1_000_000 {
             n = n +% 1
         }
         if n <= 16 {
             var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
             for i in 0..n {
-                s.setInlineByte(at: i, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) })
+                s.setInlineByte(at: i, unsafe { raw[i] })
             }
             return s
         }
@@ -109,10 +112,11 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if ptr == 0 {
             return String()
         }
+        var p: *u8 = ptr
         for i in 0..n {
-            unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }) }
+            unsafe { p[i] = raw[i] }
         }
-        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
+        unsafe { p[n] = 0 }
         String(dataPtr: ptr, byteCount: n, byteCapacity: initialCapacity)
     }
 
@@ -128,7 +132,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if ptr == 0 {
             throw .allocationFailed
         }
-        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: 0, 0) }
+        var p: *u8 = ptr
+        unsafe { p[0] = 0 }
         String(dataPtr: ptr, byteCount: 0, byteCapacity: initialCapacity)
     }
 
@@ -150,7 +155,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.isInline() {
             return index < self.inlineLen() ? self.inlineByte(at: index) : 0
         }
-        index < self.byteCount && self.dataPtr != 0 ? unsafe { UnsafeRawBuffer.load<u8>(self.dataPtr, at: index as u64) } : 0
+        let p: *u8 = self.dataPtr
+        index < self.byteCount && self.dataPtr != 0 ? unsafe { p[index] } : 0
     }
 
     /// `MutableCollection` byte subscript setter (`string[index] = byte`).
@@ -162,7 +168,8 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             return
         }
         if index < self.byteCount && self.dataPtr != 0 {
-            unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: index as u64, value) }
+            var p: *u8 = self.dataPtr
+            unsafe { p[index] = value }
         }
     }
 
@@ -198,11 +205,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if ptr == 0 {
             return false
         }
+        var p: *u8 = ptr
         let n: usize = self.inlineLen()
         for i in 0..n {
-            unsafe { UnsafeRawBuffer.store<u8>(ptr, at: i as u64, self.inlineByte(at: i)) }
+            unsafe { p[i] = self.inlineByte(at: i) }
         }
-        unsafe { UnsafeRawBuffer.store<u8>(ptr, at: n as u64, 0) }
+        unsafe { p[n] = 0 }
         self.dataPtr = ptr
         self.byteCount = n
         self.byteCapacity = nextCapacity
@@ -278,9 +286,10 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if (needed > self.byteCapacity || self.dataPtr == 0) && !self.growHeap(minCapacity: needed) {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, byte) }
+        var p: *u8 = self.dataPtr
+        unsafe { p[self.byteCount] = byte }
         self.byteCount = needed
-        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0) }
+        unsafe { p[self.byteCount] = 0 }
     }
 
     /// Appends a single byte and keeps the buffer NUL-terminated.
@@ -292,16 +301,18 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             self.byteCapacity = String.ssoHeader(cur +% 1)
             return
         }
-        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, byte) }
+        var p: *u8 = self.dataPtr
+        unsafe { p[self.byteCount] = byte }
         self.byteCount = self.byteCount +% 1
-        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0) }
+        unsafe { p[self.byteCount] = 0 }
     }
 
     /// Appends up to `length` bytes from a NUL-terminated `Str` literal, stopping cleanly at NUL (prevents `.rodata` OOB reads!).
     pub mutating fun pushString(_ text: Str, count length: usize) throws(StringError) {
+        let raw = text as *u8
         var actual: usize = 0
         for actual < length && actual < 1_000_000 limit 1_000_000 {
-            if unsafe { UnsafeRawBuffer.stringByte(text, at: actual as u64) } == 0 {
+            if unsafe { raw[actual] } == 0 {
                 break
             }
             actual = actual +% 1
@@ -310,30 +321,30 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.isInline() {
             let base: usize = self.inlineLen()
             for i in 0..actual {
-                self.setInlineByte(at: base +% i, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) })
+                self.setInlineByte(at: base +% i, unsafe { raw[i] })
             }
             self.byteCapacity = String.ssoHeader(base +% actual)
             return
         }
+        var p: *u8 = self.dataPtr
         for i in 0..actual {
-            let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
-            unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: (self.byteCount +% i) as u64, ch) }
+            unsafe { p[self.byteCount +% i] = raw[i] }
         }
         self.byteCount = self.byteCount +% actual
-        unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: self.byteCount as u64, 0) }
+        unsafe { p[self.byteCount] = 0 }
     }
 
     /// Formats an unsigned 64-bit integer in base-10 and appends it to this [[String]].
     pub mutating fun pushU64(_ value: u64) throws(StringError) {
         if value == 0 {
-            try self.pushByte(48)
+            try self.pushByte('0')
             return
         }
         var digits = Span<u8>(capacity: 24)
         var n: u64 = value
         var digitCount: usize = 0
         for n > 0 && digitCount < 24 limit 24 - digitCount invariant digitCount <= 24 {
-            digits[digitCount] = (48 + ((n % 10) as u8))
+            digits[digitCount] = '0' + ((n % 10) as u8)
             n = n / 10
             digitCount += 1
         }
@@ -381,8 +392,9 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         if self.count() != otherCount {
             return false
         }
+        let raw = other as *u8
         for i in 0..otherCount {
-            let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(other, at: i as u64) }
+            let ch: u8 = unsafe { raw[i] }
             if ch == 0 || self[i] != ch {
                 return false
             }
@@ -412,9 +424,10 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             return
         }
         let cap: usize = self.byteCapacity <= 1_000_000_000 ? self.byteCapacity : 0
+        var p: *u8 = self.dataPtr
         for i in 0..(cap +% 1) {
             let z: u32 = ConstantTime.barrier(0 as u32)
-            unsafe { UnsafeRawBuffer.store<u8>(self.dataPtr, at: i as u64, (z & 255) as u8) }
+            unsafe { p[i] = (z & 255) as u8 }
         }
         unsafe { UnsafeRawBuffer.free(self.dataPtr) }
     }
@@ -429,12 +442,12 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         let firstByte: u8 = try s.byteAt(at: 0)
         var commas: usize = 0
         for ch in s {
-            if ch == 44 {
+            if ch == ',' {
                 commas = commas +% 1
             }
         }
         var reserved = String(capacity: 64)
-        reserved.append(65)
+        reserved.append('A')
         let hello: String = "Hello"
         let hello2: String = "Hello"
         let rawSpan: Span<u8> = "Hello"
@@ -444,22 +457,22 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         let a1 = Array(hello)
         let a2 = Array(hello.utf8)
         let a3 = [...hello]
-        let a4 = [60, ...hello, 62]
+        let a4 = ['<', ...hello, '>']
         let rebuilt = String(a1)
 
-        expect(s.count == 20 && firstByte == 112 && commas == 1 && s.containsByte(61) && s.countSplits(by: 44) == 2)
+        expect(s.count == 20 && firstByte == 'p' && commas == 1 && s.containsByte('=') && s.countSplits(by: ',') == 2)
         expect(s.equalsString("port=8080,workers=16", count: 20) && reserved.capacity == 64 && reserved.count == 1)
-        expect(reserved[0] == 65 && hello.capacity == 16 && hello == hello2 && hello[0] == 72 && rawSpan.count == 5)
-        expect(utf8View.count == 5 && utf8View[0] == 72 && utf8View[4] == 111 && middleSlice.count == 3)
-        expect(middleSlice[0] == 101 && middleSlice[2] == 108 && firstChar == 72 && remainingChars.count == 4)
-        expect(remainingChars[0] == 101 && a1.count == 5 && a1[0] == 72 && a1[4] == 111 && a2.count == 5)
-        expect(a2[1] == 101 && a3.count == 5 && a3[4] == 111 && a4.count == 7 && a4[0] == 60 && a4[1] == 72)
-        expect(a4[6] == 62 && rebuilt == hello)
+        expect(reserved[0] == 'A' && hello.capacity == 16 && hello == hello2 && hello[0] == 'H' && rawSpan.count == 5)
+        expect(utf8View.count == 5 && utf8View[0] == 'H' && utf8View[4] == 'o' && middleSlice.count == 3)
+        expect(middleSlice[0] == 'e' && middleSlice[2] == 'l' && firstChar == 'H' && remainingChars.count == 4)
+        expect(remainingChars[0] == 'e' && a1.count == 5 && a1[0] == 'H' && a1[4] == 'o' && a2.count == 5)
+        expect(a2[1] == 'e' && a3.count == 5 && a3[4] == 'o' && a4.count == 7 && a4[0] == '<' && a4[1] == 'H')
+        expect(a4[6] == '>' && rebuilt == hello)
     }
 
     test "releaseZeroized scrubs heap-promoted secret String safely" {
         var secret: String = "super-secret-bearer-token-1234567890"
-        let ok: bool = secret.count == 36 && secret[0] == 115
+        let ok: bool = secret.count == 36 && secret[0] == 's'
         secret.releaseZeroized()
         expect(ok)
     }
