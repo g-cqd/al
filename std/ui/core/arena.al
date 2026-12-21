@@ -251,11 +251,13 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return 0
         }
-        let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
+        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return 0
         }
-        UnsafeRawBuffer.load<u32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64))
+        let cols: *u32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *u32
+        cols[col * cap + (index as u64)]
     }
 
     /// Writes a `u32` column cell (no-op if out of bounds).
@@ -263,11 +265,13 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return
         }
-        let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
+        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return
         }
-        UnsafeRawBuffer.store<u32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64), value)
+        let cols: *inout u32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *inout u32
+        cols[col * cap + (index as u64)] = value
     }
 
     /// Reads an `f32` column cell (returns `0.0` if out of bounds).
@@ -275,11 +279,13 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return 0.0
         }
-        let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
+        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return 0.0
         }
-        UnsafeRawBuffer.load<f32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64))
+        let cols: *f32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *f32
+        cols[col * cap + (index as u64)]
     }
 
     /// Writes an `f32` column cell (no-op if out of bounds).
@@ -287,11 +293,13 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return
         }
-        let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
+        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let cap: u64 = hdr[4]
         if (index as u64) >= cap || col >= 37 {
             return
         }
-        UnsafeRawBuffer.store<f32>(UnsafeRawBuffer.load<u64>(header, at: 0), at: col * cap + (index as u64), value)
+        let cols: *inout f32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *inout f32
+        cols[col * cap + (index as u64)] = value
     }
 
     /// Appends a new node under the current stack top; returns `0xFFFF_FFFF` when full.
@@ -300,15 +308,16 @@ pub struct UISceneStore: Sendable {
         if header == 0 {
             return 0xFFFF_FFFF
         }
-        let cap: u32 = UnsafeRawBuffer.load<u64>(header, at: 4) as u32
-        let count: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
+        let hdr: *inout u64 = UnsafeRawBuffer.u64ToPointer(header) as *inout u64
+        let cap: u32 = hdr[4] as u32
+        let count: u32 = hdr[6] as u32
         if count >= cap {
             return 0xFFFF_FFFF
         }
-        let depth: u32 = UnsafeRawBuffer.load<u64>(header, at: 8) as u32
-        let stk: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
-        let parent: u32 = depth > 0 ? UnsafeRawBuffer.load<u32>(stk, at: (depth - 1) as u64) : 0xFFFF_FFFF
-        UnsafeRawBuffer.store<u64>(header, at: 6, (count + 1) as u64)
+        let depth: u32 = hdr[8] as u32
+        let stk: *u32 = UnsafeRawBuffer.u64ToPointer(hdr[3]) as *u32
+        let parent: u32 = depth > 0 ? stk[(depth - 1) as u64] : 0xFFFF_FFFF
+        hdr[6] = (count + 1) as u64
         UISceneStore.initNodeColumns(header, index: count, kind: kind, parent: parent)
         if parent != 0xFFFF_FFFF && parent < count {
             let last: u32 = UISceneStore.loadU32(header, parent, UIColumn.lastChild)
@@ -324,11 +333,12 @@ pub struct UISceneStore: Sendable {
 
     private static fun initNodeColumns(_ header: u64, index: u32, kind: u32, parent: u32)
     spec { effects unsafe } {
-        let cap: u64 = UnsafeRawBuffer.load<u64>(header, at: 4)
-        let cols: u64 = UnsafeRawBuffer.load<u64>(header, at: 0)
+        let hdr: *u64 = UnsafeRawBuffer.u64ToPointer(header) as *u64
+        let cap: u64 = hdr[4]
+        let cols: *inout u32 = UnsafeRawBuffer.u64ToPointer(hdr[0]) as *inout u32
         let idx: u64 = index as u64
         for col in 0..37 {
-            UnsafeRawBuffer.store<u32>(cols, at: (col as u64) * cap + idx, 0)
+            cols[(col as u64) * cap + idx] = 0
         }
         UISceneStore.storeU32(header, index, UIColumn.kind, kind)
         UISceneStore.storeU32(header, index, UIColumn.parent, parent)
@@ -353,21 +363,23 @@ pub struct UISceneStore: Sendable {
         if header == 0 || index == 0xFFFF_FFFF {
             return
         }
-        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
-        let tUsed: u32 = UnsafeRawBuffer.load<u64>(header, at: 7) as u32
-        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let hdr: *inout u64 = UnsafeRawBuffer.u64ToPointer(header) as *inout u64
+        let tCap: u32 = hdr[5] as u32
+        let tUsed: u32 = hdr[7] as u32
+        let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(hdr[2]) as *inout u8
+        let src: *u8 = text as *u8
         var written: u32 = 0
         for pos in 0..256 {
-            let byte: u8 = UnsafeRawBuffer.stringByte(text, at: pos as u64)
+            let byte: u8 = src[pos]
             if byte == 0 {
                 break
             }
             if tUsed + written < tCap {
-                UnsafeRawBuffer.store<u8>(tBuf, at: (tUsed + written) as u64, byte)
+                dst[(tUsed + written) as u64] = byte
                 written += 1
             }
         }
-        UnsafeRawBuffer.store<u64>(header, at: 7, (tUsed + written) as u64)
+        hdr[7] = (tUsed + written) as u64
         UISceneStore.storeU32(header, index, UIColumn.textOffset, tUsed)
         UISceneStore.storeU32(header, index, UIColumn.textLength, written)
     }
@@ -378,18 +390,19 @@ pub struct UISceneStore: Sendable {
         if header == 0 || index == 0xFFFF_FFFF {
             return
         }
-        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
-        let tUsed: u32 = UnsafeRawBuffer.load<u64>(header, at: 7) as u32
-        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let hdr: *inout u64 = UnsafeRawBuffer.u64ToPointer(header) as *inout u64
+        let tCap: u32 = hdr[5] as u32
+        let tUsed: u32 = hdr[7] as u32
+        let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(hdr[2]) as *inout u8
         let lim: usize = count <= bytes.count ? (count <= 256 ? count : 256) : bytes.count
         var written: u32 = 0
         for pos in 0..lim {
             if tUsed + written < tCap {
-                UnsafeRawBuffer.store<u8>(tBuf, at: (tUsed + written) as u64, bytes[pos])
+                dst[(tUsed + written) as u64] = bytes[pos]
                 written += 1
             }
         }
-        UnsafeRawBuffer.store<u64>(header, at: 7, (tUsed + written) as u64)
+        hdr[7] = (tUsed + written) as u64
         UISceneStore.storeU32(header, index, UIColumn.textOffset, tUsed)
         UISceneStore.storeU32(header, index, UIColumn.textLength, written)
     }

@@ -93,9 +93,12 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         if !self.ensureSpace(1) {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: self.lengthBytes as u64, b) }
-        self.lengthBytes = self.lengthBytes +% 1
-        unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: self.lengthBytes as u64, 0) }
+        unsafe {
+            let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(self.bufferAddr) as *inout u8
+            dst[self.lengthBytes] = b
+            self.lengthBytes = self.lengthBytes +% 1
+            dst[self.lengthBytes] = 0
+        }
     }
 
     /// Appends literal/slice bytes `text`, automatically growing the buffer if needed.
@@ -107,11 +110,14 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
             return
         }
         let base: usize = self.lengthBytes
-        for i in 0..text.count {
-            unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: (base +% i) as u64, text[i]) }
+        unsafe {
+            let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(self.bufferAddr) as *inout u8
+            for i in 0..text.count {
+                dst[base +% i] = text[i]
+            }
+            self.lengthBytes = base +% text.count
+            dst[self.lengthBytes] = 0
         }
-        self.lengthBytes = base +% text.count
-        unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: self.lengthBytes as u64, 0) }
     }
 
     /// Appends `text` followed by `'\n'`.
@@ -129,11 +135,15 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
             return
         }
         let base: usize = self.lengthBytes
-        for i in 0..sub.count {
-            unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: (base +% i) as u64, sub.byteAt(i)) }
+        unsafe {
+            let src: *u8 = UnsafeRawBuffer.u64ToPointer(sub.address) as *u8
+            let dst: *inout u8 = UnsafeRawBuffer.u64ToPointer(self.bufferAddr) as *inout u8
+            for i in 0..sub.count {
+                dst[base +% i] = src[i]
+            }
+            self.lengthBytes = base +% sub.count
+            dst[self.lengthBytes] = 0
         }
-        self.lengthBytes = base +% sub.count
-        unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: self.lengthBytes as u64, 0) }
     }
 
     /// Appends an unsigned 64-bit decimal integer (`u64`).

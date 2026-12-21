@@ -103,12 +103,6 @@ pub struct BenchReport: Sendable {
         Substring.fromSpan(json).copyInto(&out, at: pos)
     }
 
-    private static fun verdictLabel(_ v: u32) -> Substring {
-        if v == CompareVerdict.faster { return "FASTER" }
-        if v == CompareVerdict.slower { return "SLOWER" }
-        "NO_CHANGE"
-    }
-
     /// Formats a paired A/B comparison verdict line (`speedup`, `ratio`, `95% CI`, `verdict`).
     pub static fun formatCompareLine(
         out: inout Span<u8>,
@@ -116,7 +110,9 @@ pub struct BenchReport: Sendable {
         label: Span<u8>,
         _ cmp: PairedComparison
     ) -> usize {
-        let verdict: Substring = BenchReport.verdictLabel(cmp.verdict)
+        let verdict: Span<u8> = cmp.verdict == CompareVerdict.faster
+            ? "FASTER"
+            : (cmp.verdict == CompareVerdict.slower ? "SLOWER" : "NO_CHANGE")
         let line: Span<u8> = "\(label): ratio=\(cmp.ratioMedian, fixed: 2) [\(cmp.ci95Low, fixed: 2), \(cmp.ci95High, fixed: 2)] (\(cmp.speedup, fixed: 2)x) -> \(verdict)"
         Substring.fromSpan(line).copyInto(&out, at: pos)
     }

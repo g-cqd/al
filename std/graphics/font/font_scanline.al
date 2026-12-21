@@ -7,15 +7,13 @@ use al.std.math.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
 pub struct TrueTypeRasterizer: Sendable {
-    private static fun addPixelArea(_ scanBuf: u64, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
+    private static fun addPixelArea(_ scanBuf: *inout f32, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
         let base: u64 = col << 1
-        UnsafeRawBuffer.store<f32>(scanBuf, at: base, UnsafeRawBuffer.load<f32>(scanBuf, at: base) + area)
-        UnsafeRawBuffer.store<f32>(
-            scanBuf, at: base +% 1, UnsafeRawBuffer.load<f32>(scanBuf, at: base +% 1) + (signedDy - area)
-        )
+        scanBuf[base] = scanBuf[base] + area
+        scanBuf[base +% 1] = scanBuf[base +% 1] + (signedDy - area)
     }
 
-    private static fun accumulateSpan(_ scanBuf: u64, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
+    private static fun accumulateSpan(_ scanBuf: *inout f32, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
         if ix0 == ix1 {
             let rf: f32 = FloatMath.clamp(((ix0 as f32) + 1.0) - (xLeft + xRight) * 0.5, lower: 0.0, upper: 1.0)
             TrueTypeRasterizer.addPixelArea(scanBuf, col: ix0 as u64, area: signedDy * rf, signedDy: signedDy)
@@ -36,7 +34,7 @@ pub struct TrueTypeRasterizer: Sendable {
         }
     }
 
-    private static fun accumulateRow(_ scanBuf: u64, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
+    private static fun accumulateRow(_ scanBuf: *inout f32, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
         // Keeps `FixedPoint.clamp`'s `lower <= upper` true locally (`maxCol = width - 1`), not only via the caller.
         if width == 0 {
             return
@@ -61,7 +59,7 @@ pub struct TrueTypeRasterizer: Sendable {
         let xRight: f32 = FloatMath.max(rx0, rx1)
         let sdy: f32 = (inv ? -1.0 : 1.0) * dy
         if xRight <= 0.0 {
-            UnsafeRawBuffer.store<f32>(scanBuf, at: 0, UnsafeRawBuffer.load<f32>(scanBuf, at: 0) + sdy)
+            scanBuf[0] = scanBuf[0] + sdy
             return
         }
         if xLeft >= (width as f32) {
@@ -92,25 +90,23 @@ pub struct TrueTypeRasterizer: Sendable {
             atlasPtr: atlasPtr, edgeCount: edgeCount, maxWidth: scratch.maxWidth,
             atlasWidth: atlasWidth, dstX: dstX, dstY: dstY, width: width, height: height, atlasHeight: atlasHeight
         ) { return }
-        let eb: u64 = scratch.rawEdges()
-        let sb: u64 = scratch.rawScan()
+        let edges: *f32 = UnsafeRawBuffer.u64ToPointer(scratch.rawEdges()) as *f32
+        let scan: *inout f32 = UnsafeRawBuffer.u64ToPointer(scratch.rawScan()) as *inout f32
+        let atlas: *inout u8 = UnsafeRawBuffer.u64ToPointer(atlasPtr) as *inout u8
         let w2: usize = (width as usize) << 1
         let aw64: u64 = atlasWidth as u64
         let dx64: u64 = dstX as u64
         let dy64: u64 = dstY as u64
         for row in 0..(height as usize) {
             for c in 0..w2 {
-                UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0)
+                scan[c] = 0.0
             }
             let rowY: f32 = row as f32
             for e in 0..(edgeCount as usize) {
                 let b: u64 = (e as u64) << 2
                 TrueTypeRasterizer.accumulateRow(
-                    sb, width: width,
-                    x0: UnsafeRawBuffer.load<f32>(eb, at: b),
-                    y0: UnsafeRawBuffer.load<f32>(eb, at: b +% 1),
-                    x1: UnsafeRawBuffer.load<f32>(eb, at: b +% 2),
-                    y1: UnsafeRawBuffer.load<f32>(eb, at: b +% 3),
+                    scan, width: width,
+                    x0: edges[b], y0: edges[b +% 1], x1: edges[b +% 2], y1: edges[b +% 3],
                     rowY: rowY
                 )
             }
@@ -118,10 +114,10 @@ pub struct TrueTypeRasterizer: Sendable {
             let rowBase: u64 = (dy64 +% (row as u64)) *% aw64 +% dx64
             for col in 0..(width as usize) {
                 let cb: u64 = (col as u64) << 1
-                let cov: f32 = winding + UnsafeRawBuffer.load<f32>(sb, at: cb)
-                winding = cov + UnsafeRawBuffer.load<f32>(sb, at: cb +% 1)
+                let cov: f32 = winding + scan[cb]
+                winding = cov + scan[cb +% 1]
                 let px: u8 = (FloatMath.clamp(FloatMath.abs(cov), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8
-                UnsafeRawBuffer.store<u8>(atlasPtr, at: rowBase +% (col as u64), px)
+                atlas[rowBase +% (col as u64)] = px
             }
         }
     }
@@ -130,17 +126,17 @@ pub struct TrueTypeRasterizer: Sendable {
 suite "TrueTypeRasterizer Analytical Scanline Coverage" {
     test "rasterizes a 4x4 filled square contour into R8 atlas with full interior coverage" {
         let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
-        let eb: u64 = unsafe { sc.rawEdges() }
-        // Edge 0: left side (1,1) -> (1,5) (+winding); Edge 1: right side (5,5) -> (5,1) (-winding)
         unsafe {
-            UnsafeRawBuffer.store<f32>(eb, at: 0, 1.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 1, 1.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 2, 1.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 3, 5.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 4, 5.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 5, 5.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 6, 5.0)
-            UnsafeRawBuffer.store<f32>(eb, at: 7, 1.0)
+            let eb: *inout f32 = UnsafeRawBuffer.u64ToPointer(sc.rawEdges()) as *inout f32
+            // Edge 0: left side (1,1) -> (1,5) (+winding); Edge 1: right side (5,5) -> (5,1) (-winding)
+            eb[0] = 1.0
+            eb[1] = 1.0
+            eb[2] = 1.0
+            eb[3] = 5.0
+            eb[4] = 5.0
+            eb[5] = 5.0
+            eb[6] = 5.0
+            eb[7] = 1.0
         }
         var atlas = Span<u8>(stack: 64)
         for i in 0..64 { atlas[i] = 0 }

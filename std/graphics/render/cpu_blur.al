@@ -32,8 +32,8 @@ pub struct CPUBlur: Sendable {
         ((r > 255 ? 255 : r) << 24) | ((g > 255 ? 255 : g) << 16) | ((b > 255 ? 255 : b) << 8) | 255
     }
 
-    /// Separable horizontal O(W*H) running-sum box blur over `RGBA8` `src -> dst` (integer fixed-point reciprocal).
-    pub static fun boxBlurH(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
+    /// Typed-pointer separable horizontal O(W*H) running-sum box blur over `RGBA8` `src -> dst`.
+    pub static fun boxBlurHPixels(_ src: *u32, _ dst: *inout u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
         if w == 0 || h == 0 || rad < 0 {
             return
         }
@@ -47,16 +47,16 @@ pub struct CPUBlur: Sendable {
             var sB: u32 = 0
             var k: i32 = 0 - rad
             for k <= rad limit 64 {
-                let p: u32 = UnsafeRawBuffer.load<u32>(src, at: rowOff +% CPUBlur.clampIndex(k, maxVal: maxX))
+                let p: u32 = src[rowOff +% CPUBlur.clampIndex(k, maxVal: maxX)]
                 sR = sR +% ((p >> 24) & 255)
                 sG = sG +% ((p >> 16) & 255)
                 sB = sB +% ((p >> 8) & 255)
                 k = k +% 1
             }
             for x in 0..(w as usize) {
-                UnsafeRawBuffer.store<u32>(dst, at: rowOff +% (x as u64), CPUBlur.packRgbFixed(sR: sR, sG: sG, sB: sB, inv16: inv16))
-                let pRem: u32 = UnsafeRawBuffer.load<u32>(src, at: rowOff +% CPUBlur.clampIndex((x as i32) - rad, maxVal: maxX))
-                let pAdd: u32 = UnsafeRawBuffer.load<u32>(src, at: rowOff +% CPUBlur.clampIndex((x as i32) + rad + 1, maxVal: maxX))
+                dst[rowOff +% (x as u64)] = CPUBlur.packRgbFixed(sR: sR, sG: sG, sB: sB, inv16: inv16)
+                let pRem: u32 = src[rowOff +% CPUBlur.clampIndex((x as i32) - rad, maxVal: maxX)]
+                let pAdd: u32 = src[rowOff +% CPUBlur.clampIndex((x as i32) + rad + 1, maxVal: maxX)]
                 sR = sR +% ((pAdd >> 24) & 255) -% ((pRem >> 24) & 255)
                 sG = sG +% ((pAdd >> 16) & 255) -% ((pRem >> 16) & 255)
                 sB = sB +% ((pAdd >> 8) & 255) -% ((pRem >> 8) & 255)
@@ -64,9 +64,15 @@ pub struct CPUBlur: Sendable {
         }
     }
 
-    /// Separable vertical O(W*H) running-sum box blur over `RGBA8` `src -> dst` in **row-major** L1-friendly order
-    /// with integer fixed-point reciprocal (eliminates column-strided cache/TLB thrashing!).
-    pub static fun boxBlurV(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
+    /// Address-based wrapper for `boxBlurHPixels` (legacy `u64` buffer handles).
+    pub static fun boxBlurH(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
+        let sPtr: *u32 = UnsafeRawBuffer.u64ToPointer(src) as *u32
+        let dPtr: *inout u32 = UnsafeRawBuffer.u64ToPointer(dst) as *inout u32
+        CPUBlur.boxBlurHPixels(sPtr, dPtr, w: w, h: h, rad: rad)
+    }
+
+    /// Typed-pointer separable vertical O(W*H) running-sum box blur over `RGBA8` `src -> dst` in row-major order.
+    pub static fun boxBlurVPixels(_ src: *u32, _ dst: *inout u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
         if w == 0 || h == 0 || rad < 0 {
             return
         }
@@ -83,7 +89,7 @@ pub struct CPUBlur: Sendable {
         for k <= rad limit 64 {
             let rowOff: u64 = CPUBlur.clampIndex(k, maxVal: maxY) *% w64
             for x in 0..wu {
-                let p: u32 = UnsafeRawBuffer.load<u32>(src, at: rowOff +% (x as u64))
+                let p: u32 = src[rowOff +% (x as u64)]
                 let bx: usize = x *% 3
                 acc[bx] = acc[bx] +% ((p >> 24) & 255)
                 acc[bx +% 1] = acc[bx +% 1] +% ((p >> 16) & 255)
@@ -100,9 +106,9 @@ pub struct CPUBlur: Sendable {
                 let sR: u32 = acc[bx]
                 let sG: u32 = acc[bx +% 1]
                 let sB: u32 = acc[bx +% 2]
-                UnsafeRawBuffer.store<u32>(dst, at: dstRow +% (x as u64), CPUBlur.packRgbFixed(sR: sR, sG: sG, sB: sB, inv16: inv16))
-                let pRem: u32 = UnsafeRawBuffer.load<u32>(src, at: remRow +% (x as u64))
-                let pAdd: u32 = UnsafeRawBuffer.load<u32>(src, at: addRow +% (x as u64))
+                dst[dstRow +% (x as u64)] = CPUBlur.packRgbFixed(sR: sR, sG: sG, sB: sB, inv16: inv16)
+                let pRem: u32 = src[remRow +% (x as u64)]
+                let pAdd: u32 = src[addRow +% (x as u64)]
                 acc[bx] = sR +% ((pAdd >> 24) & 255) -% ((pRem >> 24) & 255)
                 acc[bx +% 1] = sG +% ((pAdd >> 16) & 255) -% ((pRem >> 16) & 255)
                 acc[bx +% 2] = sB +% ((pAdd >> 8) & 255) -% ((pRem >> 8) & 255)
@@ -110,15 +116,22 @@ pub struct CPUBlur: Sendable {
         }
     }
 
-    /// Pre-shades a downsampled backdrop buffer in-place (saturation boost + neutral optical veil + tint).
-    pub static fun preShade(_ buf: u64, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
+    /// Address-based wrapper for `boxBlurVPixels` (legacy `u64` buffer handles).
+    pub static fun boxBlurV(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
+        let sPtr: *u32 = UnsafeRawBuffer.u64ToPointer(src) as *u32
+        let dPtr: *inout u32 = UnsafeRawBuffer.u64ToPointer(dst) as *inout u32
+        CPUBlur.boxBlurVPixels(sPtr, dPtr, w: w, h: h, rad: rad)
+    }
+
+    /// Pre-shades a downsampled backdrop buffer in-place via typed `*inout u32` pointer.
+    pub static fun preShadePixels(_ buf: *inout u32, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
         let ta: f32 = ((mat.tintRGBA & 255) as f32) / 255.0
         let tr: f32 = ((((mat.tintRGBA >> 24) & 255) as f32) / 255.0) * ta
         let tg: f32 = ((((mat.tintRGBA >> 16) & 255) as f32) / 255.0) * ta
         let tb: f32 = ((((mat.tintRGBA >> 8) & 255) as f32) / 255.0) * ta
         let invTa: f32 = 1.0 - ta
         for i in 0..count {
-            let bg: u32 = UnsafeRawBuffer.load<u32>(buf, at: i as u64)
+            let bg: u32 = buf[i]
             var r: f32 = (((bg >> 24) & 255) as f32) / 255.0
             var g: f32 = (((bg >> 16) & 255) as f32) / 255.0
             var b: f32 = (((bg >> 8) & 255) as f32) / 255.0
@@ -127,22 +140,30 @@ pub struct CPUBlur: Sendable {
             r = FloatMath.clamp(luma + (r - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tr
             g = FloatMath.clamp(luma + (g - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tg
             b = FloatMath.clamp(luma + (b - luma) * mat.saturation + veil, lower: 0.0, upper: 1.0) * invTa + tb
-            let out: u32 = ((CPUBlur.clampU8(r * 255.0)) << 24)
-            | ((CPUBlur.clampU8(g * 255.0)) << 16)
-            | ((CPUBlur.clampU8(b * 255.0)) << 8) | 255
-            UnsafeRawBuffer.store<u32>(buf, at: i as u64, out)
+            buf[i] = ((CPUBlur.clampU8(r * 255.0)) << 24)
+                | ((CPUBlur.clampU8(g * 255.0)) << 16)
+                | ((CPUBlur.clampU8(b * 255.0)) << 8) | 255
         }
+    }
+
+    /// Address-based wrapper for `preShadePixels` (legacy `u64` buffer handle).
+    pub static fun preShade(_ buf: u64, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
+        let p: *inout u32 = UnsafeRawBuffer.u64ToPointer(buf) as *inout u32
+        CPUBlur.preShadePixels(p, count: count, mat: mat)
     }
 }
 
 suite "CPUBlur Separable Box Blur & Pre-Shade" {
-    test "boxBlurV preserves a uniform solid-color image and preShade maintains opaque alpha" {
+    test "boxBlurHPixels, boxBlurVPixels, and preShadePixels operate via *u32 / *inout u32 pointers" {
         var src = Span<u32>(capacity: 16)
         var dst = Span<u32>(capacity: 16)
         for i in 0..16 { src[i] = 0x4080_C0FF }
         unsafe {
-            CPUBlur.boxBlurV(UnsafeRawBuffer.pointerToU64(src.ptr), UnsafeRawBuffer.pointerToU64(dst.ptr), w: 4, h: 4, rad: 1)
+            CPUBlur.boxBlurHPixels(src.rawPtr, dst.rawPtr, w: 4, h: 4, rad: 1)
+            CPUBlur.boxBlurVPixels(dst.rawPtr, src.rawPtr, w: 4, h: 4, rad: 1)
+            CPUBlur.preShadePixels(src.rawPtr, count: 16, mat: SurfaceMaterial.clearGlass())
         }
         expect(dst[0] == 0x4080_C0FF && dst[15] == 0x4080_C0FF)
+        expect((src[0] & 0xFF) == 0xFF && (src[15] & 0xFF) == 0xFF)
     }
 }

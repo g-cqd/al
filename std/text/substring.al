@@ -63,9 +63,10 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
         if base == 0 {
             return Substring.empty
         }
+        let bytes: *u8 = raw as *u8
         var n: usize = 0
         while n < maxLen limit 65_536 {
-            if unsafe { UnsafeRawBuffer.load<u8>(base, at: n as u64) } == 0 {
+            if bytes[n] == 0 {
                 break
             }
             n = n +% 1
@@ -76,9 +77,13 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
     /// Returns the byte at `index` (or `0` if out of bounds).
     pub fun byteAt(_ index: usize) -> u8
     spec { effects no_alloc, no_recursion } {
-        (index < self.count && self.address != 0)
-            ? unsafe { UnsafeRawBuffer.load<u8>(self.address, at: index as u64) }
-            : 0
+        if index >= self.count || self.address == 0 {
+            return 0
+        }
+        unsafe {
+            let bytes: *u8 = UnsafeRawBuffer.u64ToPointer(self.address) as *u8
+            bytes[index]
+        }
     }
 
     /// Returns a sub-slice `[start..end)` clamped safely to `self.count` (`result.count <= self.count`).
