@@ -1,4 +1,3 @@
-internal import AemiDigest
 internal import Foundation
 
 #if canImport(Darwin)
@@ -77,7 +76,7 @@ extension ProofCache {
         guard fd >= 0 else { return sha256Hex("fallback|\(schemaVersion)") }
         defer { _ = close(fd) }
 
-        var hasher = ContentDigest.SHA256()
+        var payload: [UInt8] = []
         var buffer = [UInt8](repeating: 0, count: 65_536)
         while true {
             let count = buffer.withUnsafeMutableBytes { raw -> Int in
@@ -89,10 +88,9 @@ extension ProofCache {
                 return sha256Hex("fallback|\(schemaVersion)")
             }
             if count == 0 { break }
-            hasher.update(buffer[0 ..< count])
+            payload.append(contentsOf: buffer[0 ..< count])
         }
-        let digest = hasher.finalize()
-        return digest.map { String(format: "%02x", $0) }.joined()
+        return sha256Hex(payload)
     }
 
     private static func resolveExecutablePath() -> String? {

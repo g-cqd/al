@@ -130,7 +130,6 @@ let package = Package(
                 "AlCheck",
                 "AlProcess",
                 .product(name: "Contracts", package: "Contracts"),
-                .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "FormalSAT", package: "AemiFormal"),
                 .product(name: "FormalSupport", package: "AemiFormal")
@@ -249,7 +248,6 @@ let package = Package(
                 "AlEmitMetal",
                 "AlLink",
                 .product(name: "Contracts", package: "Contracts"),
-                .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiFileSystem", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiTOML", package: "AemiHMMML")
@@ -313,9 +311,9 @@ let package = Package(
         .target(
             name: "AlAuditKernel",
             dependencies: [
+                "CAlBootstrap",
                 .product(name: "FormalSAT", package: "AemiFormal"),
                 .product(name: "FormalSupport", package: "AemiFormal"),
-                .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON")
             ],
             swiftSettings: strictSettings
@@ -342,7 +340,6 @@ let package = Package(
                 "AlEmitLLVM",
                 "AlLink",
                 "AlPackage",
-                .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
                 .product(name: "AemiTOML", package: "AemiHMMML"),
                 .product(name: "FormalSAT", package: "AemiFormal"),

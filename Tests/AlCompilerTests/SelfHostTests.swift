@@ -26,7 +26,8 @@ struct SelfHostTests {
         "std/formal/sat.al",
         "bootstrap/analyze/cfg.al",
         "bootstrap/analyze/deadcode.al",
-        "bootstrap/analyze/clones.al"
+        "bootstrap/analyze/clones.al",
+        "bootstrap/crypto/sha256.al"
     ]
 
     private static let seedPublicSymbols = [
@@ -43,7 +44,9 @@ struct SelfHostTests {
         "al_dead_leveled_reach",
         "al_dead_group_roots",
         "al_clone_normalize_tokens",
-        "al_clone_find_pairs"
+        "al_clone_find_pairs",
+        "al_sha256_bytes",
+        "al_sha256_hex"
     ]
 
     @Test(

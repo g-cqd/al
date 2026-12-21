@@ -1,6 +1,6 @@
-internal import AemiDigest
 public import AlCheck
 public import AlParse
+internal import AlVerify
 internal import Synchronization
 
 /// Query-driven incremental compilation engine with **verifying traces** (`Build Systems à la Carte`,
@@ -118,6 +118,6 @@ public final class IncrementalQueryEngine: Sendable {
     }
 
     private func canonicalDigest(of fn: FunctionDecl) -> String {
-        ContentDigest.sha256Hex(Array("\(fn)".utf8))
+        ProofCache.sha256Hex("\(fn)")
     }
 }

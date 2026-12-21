@@ -1,4 +1,4 @@
-internal import AemiDigest
+internal import AlVerify
 internal import Foundation
 
 /// Content-addressed build & proof receipt cache (`.al-cache/`).
@@ -143,8 +143,8 @@ public struct BuildCache: Sendable {
         }
     }
 
-    /// Hardware-accelerated FIPS 180-4 SHA-256 hex digest via `AemiDigest`.
+    /// FIPS 180-4 SHA-256 hex digest via FormalSAT-proven pure-`al` `CAlBootstrap.al_sha256_hex`.
     public static func sha256Hex(_ message: [UInt8]) -> String {
-        ContentDigest.sha256Hex(message)
+        ProofCache.sha256Hex(message)
     }
 }

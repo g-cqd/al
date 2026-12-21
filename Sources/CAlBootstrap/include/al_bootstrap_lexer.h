@@ -26,6 +26,8 @@ size_t al_dead_leveled_reach(size_t n, al_span_u32 rowOffsets, al_span_u32 colum
 size_t al_dead_group_roots(size_t n, al_span_u32 rowOffsets, al_span_u32 columnIndices, al_span_u8 status, uint8_t targetStatus, al_span_u32 inDegree, al_span_u32 queue, al_span_u32 groupRoots);
 size_t al_clone_normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t count, uint8_t mode, al_span_u32 outputIdentifiers);
 size_t al_clone_find_pairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples);
+void al_sha256_bytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest);
+void al_sha256_hex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex);
 
 #ifdef __cplusplus
 }

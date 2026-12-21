@@ -1,8 +1,8 @@
-internal import AemiDigest
 internal import AlCheck
 internal import AlEmitLLVM
 internal import AlLink
 internal import AlParse
+internal import AlVerify
 internal import Foundation
 
 /// Axis F — Efficiency (Compile Throughput KLOC/s, Code-Size Density, Reproducible `.o` Builds, Peak RSS, Zero FD Leaks):
@@ -220,7 +220,7 @@ public struct EfficiencyProvider: CheckProvider {
                         emitKind: .objectFile
                     )
                     let data2 = try Data(contentsOf: URL(fileURLWithPath: obj2))
-                    repro = ContentDigest.sha256Hex(Array(data1)) == ContentDigest.sha256Hex(Array(data2))
+                    repro = ProofCache.sha256Hex(Array(data1)) == ProofCache.sha256Hex(Array(data2))
                 }
                 return (data1.count, repro)
             } catch {

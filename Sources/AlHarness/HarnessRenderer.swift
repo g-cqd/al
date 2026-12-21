@@ -1,5 +1,5 @@
-internal import AemiDigest
 internal import AemiJSON
+internal import AlVerify
 internal import Foundation
 
 /// Deterministic JSON, SARIF 2.1.0, and Markdown scorecard renderer for `HarnessReport`.
@@ -83,8 +83,8 @@ public enum HarnessRenderer {
         for v in report.verdicts {
             for f in v.findings {
                 ruleIDs.insert(f.ruleID)
-                let fp = ContentDigest.sha256Hex(
-                    Array("\(v.axis.rawValue)|\(v.targetID)|\(f.ruleID)|\(f.file)|\(f.line)|\(f.message)".utf8)
+                let fp = ProofCache.sha256Hex(
+                    "\(v.axis.rawValue)|\(v.targetID)|\(f.ruleID)|\(f.file)|\(f.line)|\(f.message)"
                 )
                 results.append(
                     SarifResult(
@@ -107,7 +107,7 @@ public enum HarnessRenderer {
         for d in report.baselineDeltas where d.regressed {
             let rid = "harness.baseline.regression"
             ruleIDs.insert(rid)
-            let fp = ContentDigest.sha256Hex(Array("\(d.targetID)|\(d.key)|\(d.currentValue)".utf8))
+            let fp = ProofCache.sha256Hex("\(d.targetID)|\(d.key)|\(d.currentValue)")
             results.append(
                 SarifResult(
                     ruleId: rid,

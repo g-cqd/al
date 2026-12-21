@@ -233,6 +233,16 @@ AL_INTERNAL size_t CloneKernel__extendLongestCommonPrefix(al_span_u32 ids, size_
 AL_INTERNAL void CloneKernel__buildLongestCommonPrefix(al_span_u32 ids, al_span_u32 sa, size_t n, al_span_u32 inv, al_span_u32 lcp);
 AL_INTERNAL bool CloneKernel__isRepetitiveTable(al_span_u32 ids, size_t start, size_t n);
 AL_INTERNAL size_t CloneKernel__findClonePairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples);
+AL_INTERNAL uint32_t SelfHostSha256__rotr(uint32_t x, uint32_t n);
+AL_INTERNAL uint32_t SelfHostSha256__loadBe32(al_span_u8 buf, size_t off);
+AL_INTERNAL void SelfHostSha256__storeBe32(al_span_u8 out, size_t off, uint32_t v);
+AL_INTERNAL void SelfHostSha256__fillKLow(al_span_u32 k);
+AL_INTERNAL void SelfHostSha256__fillKHigh(al_span_u32 k);
+AL_INTERNAL void SelfHostSha256__compressAt(al_span_u32 h, al_span_u8 buf, size_t base, al_span_u32 k, al_span_u32 w);
+AL_INTERNAL void SelfHostSha256__initHash(al_span_u32 h);
+AL_INTERNAL void SelfHostSha256__hashBytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest);
+AL_INTERNAL uint8_t SelfHostSha256__nibbleHex(uint8_t nib);
+AL_INTERNAL void SelfHostSha256__hashHex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex);
 
 AL_INTERNAL uint64_t packToken(uint8_t kind, uint8_t flags, size_t offset, size_t length) {
     const uint64_t clamped = (((length > 1048575)) ? (1048575) : (((uint64_t)(length))));
@@ -3734,5 +3744,220 @@ size_t al_clone_normalize_tokens(al_span_u8 src, al_span_u64 tokens, size_t coun
 
 size_t al_clone_find_pairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_span_u32 sa, al_span_u32 rank, al_span_u32 tmp, al_span_u32 lcp, al_span_u32 outputTriples) {
     return CloneKernel__findClonePairs(ids, n, minimumTokens, sa, rank, tmp, lcp, outputTriples);
+}
+
+AL_INTERNAL uint32_t SelfHostSha256__rotr(uint32_t x, uint32_t n) {
+    return ((x >> n) | (x << (32 - n)));
+}
+
+AL_INTERNAL uint32_t SelfHostSha256__loadBe32(al_span_u8 buf, size_t off) {
+    const uint32_t b0 = (((uint32_t)(buf.ptr[off])) << 24);
+    const uint32_t b1 = (((uint32_t)(buf.ptr[(off + 1)])) << 16);
+    const uint32_t b2 = (((uint32_t)(buf.ptr[(off + 2)])) << 8);
+    const uint32_t b3 = ((uint32_t)(buf.ptr[(off + 3)]));
+    return (((b0 | b1) | b2) | b3);
+}
+
+AL_INTERNAL void SelfHostSha256__storeBe32(al_span_u8 out, size_t off, uint32_t v) {
+    out.ptr[off] = ((uint8_t)(((v >> 24) & 255)));
+    out.ptr[(off + 1)] = ((uint8_t)(((v >> 16) & 255)));
+    out.ptr[(off + 2)] = ((uint8_t)(((v >> 8) & 255)));
+    out.ptr[(off + 3)] = ((uint8_t)((v & 255)));
+}
+
+AL_INTERNAL void SelfHostSha256__fillKLow(al_span_u32 k) {
+    k.ptr[0] = 1116352408;
+    k.ptr[1] = 1899447441;
+    k.ptr[2] = 3049323471ULL;
+    k.ptr[3] = 3921009573ULL;
+    k.ptr[4] = 961987163;
+    k.ptr[5] = 1508970993;
+    k.ptr[6] = 2453635748ULL;
+    k.ptr[7] = 2870763221ULL;
+    k.ptr[8] = 3624381080ULL;
+    k.ptr[9] = 310598401;
+    k.ptr[10] = 607225278;
+    k.ptr[11] = 1426881987;
+    k.ptr[12] = 1925078388;
+    k.ptr[13] = 2162078206ULL;
+    k.ptr[14] = 2614888103ULL;
+    k.ptr[15] = 3248222580ULL;
+    k.ptr[16] = 3835390401ULL;
+    k.ptr[17] = 4022224774ULL;
+    k.ptr[18] = 264347078;
+    k.ptr[19] = 604807628;
+    k.ptr[20] = 770255983;
+    k.ptr[21] = 1249150122;
+    k.ptr[22] = 1555081692;
+    k.ptr[23] = 1996064986;
+    k.ptr[24] = 2554220882ULL;
+    k.ptr[25] = 2821834349ULL;
+    k.ptr[26] = 2952996808ULL;
+    k.ptr[27] = 3210313671ULL;
+    k.ptr[28] = 3336571891ULL;
+    k.ptr[29] = 3584528711ULL;
+    k.ptr[30] = 113926993;
+    k.ptr[31] = 338241895;
+}
+
+AL_INTERNAL void SelfHostSha256__fillKHigh(al_span_u32 k) {
+    k.ptr[32] = 666307205;
+    k.ptr[33] = 773529912;
+    k.ptr[34] = 1294757372;
+    k.ptr[35] = 1396182291;
+    k.ptr[36] = 1695183700;
+    k.ptr[37] = 1986661051;
+    k.ptr[38] = 2177026350ULL;
+    k.ptr[39] = 2456956037ULL;
+    k.ptr[40] = 2730485921ULL;
+    k.ptr[41] = 2820302411ULL;
+    k.ptr[42] = 3259730800ULL;
+    k.ptr[43] = 3345764771ULL;
+    k.ptr[44] = 3516065817ULL;
+    k.ptr[45] = 3600352804ULL;
+    k.ptr[46] = 4094571909ULL;
+    k.ptr[47] = 275423344;
+    k.ptr[48] = 430227734;
+    k.ptr[49] = 506948616;
+    k.ptr[50] = 659060556;
+    k.ptr[51] = 883997877;
+    k.ptr[52] = 958139571;
+    k.ptr[53] = 1322822218;
+    k.ptr[54] = 1537002063;
+    k.ptr[55] = 1747873779;
+    k.ptr[56] = 1955562222;
+    k.ptr[57] = 2024104815;
+    k.ptr[58] = 2227730452ULL;
+    k.ptr[59] = 2361852424ULL;
+    k.ptr[60] = 2428436474ULL;
+    k.ptr[61] = 2756734187ULL;
+    k.ptr[62] = 3204031479ULL;
+    k.ptr[63] = 3329325298ULL;
+}
+
+AL_INTERNAL void SelfHostSha256__compressAt(al_span_u32 h, al_span_u8 buf, size_t base, al_span_u32 k, al_span_u32 w) {
+    for (size_t i = 0; i < 16; ++i) {
+        w.ptr[i] = SelfHostSha256__loadBe32(buf, (base + (i * 4)));
+    }
+    for (size_t i = 16; i < 64; ++i) {
+        const uint32_t w15 = w.ptr[(i - 15)];
+        const uint32_t w2 = w.ptr[(i - 2)];
+        const uint32_t s0 = ((SelfHostSha256__rotr(w15, 7) ^ SelfHostSha256__rotr(w15, 18)) ^ (w15 >> 3));
+        const uint32_t s1 = ((SelfHostSha256__rotr(w2, 17) ^ SelfHostSha256__rotr(w2, 19)) ^ (w2 >> 10));
+        w.ptr[i] = (((w.ptr[(i - 16)] + s0) + w.ptr[(i - 7)]) + s1);
+    }
+    uint32_t a = h.ptr[0];
+    uint32_t b = h.ptr[1];
+    uint32_t c = h.ptr[2];
+    uint32_t d = h.ptr[3];
+    uint32_t e = h.ptr[4];
+    uint32_t f = h.ptr[5];
+    uint32_t g = h.ptr[6];
+    uint32_t hh = h.ptr[7];
+    for (size_t i = 0; i < 64; ++i) {
+        const uint32_t sig1 = ((SelfHostSha256__rotr(e, 6) ^ SelfHostSha256__rotr(e, 11)) ^ SelfHostSha256__rotr(e, 25));
+        const uint32_t ch = ((e & f) ^ ((~(e)) & g));
+        const uint32_t temp1 = ((((hh + sig1) + ch) + k.ptr[i]) + w.ptr[i]);
+        const uint32_t sig0 = ((SelfHostSha256__rotr(a, 2) ^ SelfHostSha256__rotr(a, 13)) ^ SelfHostSha256__rotr(a, 22));
+        const uint32_t maj = (((a & b) ^ (a & c)) ^ (b & c));
+        const uint32_t temp2 = (sig0 + maj);
+        hh = g;
+        g = f;
+        f = e;
+        e = (d + temp1);
+        d = c;
+        c = b;
+        b = a;
+        a = (temp1 + temp2);
+    }
+    h.ptr[0] = (h.ptr[0] + a);
+    h.ptr[1] = (h.ptr[1] + b);
+    h.ptr[2] = (h.ptr[2] + c);
+    h.ptr[3] = (h.ptr[3] + d);
+    h.ptr[4] = (h.ptr[4] + e);
+    h.ptr[5] = (h.ptr[5] + f);
+    h.ptr[6] = (h.ptr[6] + g);
+    h.ptr[7] = (h.ptr[7] + hh);
+}
+
+AL_INTERNAL void SelfHostSha256__initHash(al_span_u32 h) {
+    h.ptr[0] = 1779033703;
+    h.ptr[1] = 3144134277ULL;
+    h.ptr[2] = 1013904242;
+    h.ptr[3] = 2773480762ULL;
+    h.ptr[4] = 1359893119;
+    h.ptr[5] = 2600822924ULL;
+    h.ptr[6] = 528734635;
+    h.ptr[7] = 1541459225;
+}
+
+AL_INTERNAL void SelfHostSha256__hashBytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest) {
+    uint32_t __al_stack_h[8] = { 0 };
+    al_span_u32 h = { .ptr = __al_stack_h, .count = 8u };
+    uint32_t __al_stack_k[64] = { 0 };
+    al_span_u32 k = { .ptr = __al_stack_k, .count = 64u };
+    uint32_t __al_stack_w[64] = { 0 };
+    al_span_u32 w = { .ptr = __al_stack_w, .count = 64u };
+    uint8_t __al_stack_blk[64] = { 0 };
+    al_span_u8 blk = { .ptr = __al_stack_blk, .count = 64u };
+    SelfHostSha256__initHash(h);
+    SelfHostSha256__fillKLow(k);
+    SelfHostSha256__fillKHigh(k);
+    size_t off = 0;
+    while ((off + 64) <= totalLen) {
+        SelfHostSha256__compressAt(h, msg, off, k, w);
+        off += 64;
+    }
+    for (size_t i = 0; i < 64; ++i) {
+        blk.ptr[i] = 0;
+    }
+    const size_t rem = (totalLen - off);
+    if (rem < 64) {
+        for (size_t i = 0; i < rem; ++i) {
+            blk.ptr[i] = msg.ptr[(off + i)];
+        }
+        blk.ptr[rem] = 128;
+        if (rem >= 56) {
+            SelfHostSha256__compressAt(h, blk, 0, k, w);
+            for (size_t i = 0; i < 64; ++i) {
+                blk.ptr[i] = 0;
+            }
+        }
+        const uint64_t bitLen = (((uint64_t)(totalLen)) * 8);
+        SelfHostSha256__storeBe32(blk, 56, ((uint32_t)(((bitLen >> 32) & 4294967295ULL))));
+        SelfHostSha256__storeBe32(blk, 60, ((uint32_t)((bitLen & 4294967295ULL))));
+        SelfHostSha256__compressAt(h, blk, 0, k, w);
+    }
+    for (size_t i = 0; i < 8; ++i) {
+        SelfHostSha256__storeBe32(outDigest, (i * 4), h.ptr[i]);
+    }
+}
+
+AL_INTERNAL uint8_t SelfHostSha256__nibbleHex(uint8_t nib) {
+    const uint8_t lo = (nib & 15);
+    if (lo < 10) {
+        return (48 + lo);
+    } else {
+        return (87 + lo);
+    }
+}
+
+AL_INTERNAL void SelfHostSha256__hashHex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex) {
+    uint8_t __al_stack_dig[32] = { 0 };
+    al_span_u8 dig = { .ptr = __al_stack_dig, .count = 32u };
+    SelfHostSha256__hashBytes(msg, totalLen, dig);
+    for (size_t i = 0; i < 32; ++i) {
+        const uint8_t b = dig.ptr[i];
+        outHex.ptr[(i * 2)] = SelfHostSha256__nibbleHex((b >> 4));
+        outHex.ptr[((i * 2) + 1)] = SelfHostSha256__nibbleHex(b);
+    }
+}
+
+void al_sha256_bytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest) {
+    SelfHostSha256__hashBytes(msg, totalLen, outDigest);
+}
+
+void al_sha256_hex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex) {
+    SelfHostSha256__hashHex(msg, totalLen, outHex);
 }
 

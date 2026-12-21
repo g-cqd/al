@@ -327,7 +327,11 @@ pub struct SelfHostGraph {
             onStack[i] = 0
             outCompId[i] = 0
         }
-        var state: Span<u32> = [1, 0, 0, 0]
+        var state: Span<u32> = Span<u32>(capacity: 4)
+        state[0] = 1
+        state[1] = 0
+        state[2] = 0
+        state[3] = 0
         let stepBudget: usize = (nodeCount2 *% 4) +% (colIndex.count *% 2) +% 4
         for start in 0..nodeCount2 {
             if disc[start] != 0 {

@@ -1,5 +1,5 @@
-internal import AemiDigest
 internal import AemiJSON
+internal import AlVerify
 internal import Foundation
 
 /// Generates a deterministic CycloneDX 1.5 JSON Software Bill of Materials (SBOM)
@@ -48,7 +48,7 @@ public enum SbomGenerator {
             let caps = Set(node.auditSpecs.flatMap(\.allowedEffects)).sorted().joined(separator: ",")
             let entryPath = node.directory.appendingPathComponent("src/lib.al").path
             let entrySrc = (try? String(contentsOfFile: entryPath, encoding: .utf8)) ?? ""
-            let digest = ContentDigest.sha256Hex(Array(entrySrc.utf8))
+            let digest = ProofCache.sha256Hex(entrySrc)
 
             components.append(
                 CycloneDXComponent(
@@ -72,7 +72,7 @@ public enum SbomGenerator {
 
         let rootName = nodes.last?.name ?? "root"
         let serialDigest = String(
-            ContentDigest.sha256Hex(Array(nodes.map(\.name).joined(separator: "|").utf8)).prefix(16)
+            ProofCache.sha256Hex(nodes.map(\.name).joined(separator: "|")).prefix(16)
         )
         let bom = CycloneDXBom(
             bomFormat: "CycloneDX",

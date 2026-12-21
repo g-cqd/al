@@ -1,4 +1,3 @@
-internal import AemiDigest
 internal import AemiJSON
 internal import AlCheck
 internal import AlParse
@@ -391,6 +390,6 @@ public enum TrustBoundaryAuditor {
     }
 
     private static func digestHex(_ text: String) -> String {
-        ContentDigest.sha256Hex(Array(text.utf8))
+        ProofCache.sha256Hex(text)
     }
 }

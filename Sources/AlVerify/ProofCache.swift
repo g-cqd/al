@@ -1,5 +1,5 @@
-internal import AemiDigest
 internal import AemiJSON
+internal import CAlBootstrap
 internal import Foundation
 
 #if canImport(Darwin)
@@ -16,7 +16,7 @@ public struct VerificationIOError: Error, Sendable, Equatable {
     public init(_ message: String) { self.message = message }
 }
 
-/// Content-addressed in-memory + disk-persisted proof cache keyed by `AemiDigest` SHA-256 SMT-LIB / TLA+ digest
+/// Content-addressed in-memory + disk-persisted proof cache keyed by pure-`al` `CAlBootstrap` SHA-256 SMT-LIB digest
 /// and serialized via `AemiJSON` inside a versioned SHA-256 integrity envelope with LRU capping and `flock` merge-on-save.
 public final class ProofCache: @unchecked Sendable {
     public static let shared = ProofCache()
@@ -60,9 +60,24 @@ public final class ProofCache: @unchecked Sendable {
     /// A separate cache (tests and tools that must not share state with the process-wide one).
     public init() {}
 
-    /// Hardware-accelerated FIPS 180-4 SHA-256 hex digest via `AemiDigest`.
+    /// FIPS 180-4 SHA-256 lowercase hex digest backed directly by FormalSAT-proven pure-`al`
+    /// `bootstrap/crypto/sha256.al` (`CAlBootstrap.al_sha256_hex`). Zero `AemiDigest` dependency.
+    public static func sha256Hex(_ bytes: [UInt8]) -> String {
+        var hex = [UInt8](repeating: 0, count: 64)
+        var input = bytes.isEmpty ? [UInt8(0)] : bytes
+        input.withUnsafeMutableBufferPointer { inPtr in
+            hex.withUnsafeMutableBufferPointer { outPtr in
+                let inSpan = al_span_u8(ptr: inPtr.baseAddress, count: bytes.count)
+                let outSpan = al_span_u8(ptr: outPtr.baseAddress, count: 64)
+                al_sha256_hex(inSpan, bytes.count, outSpan)
+            }
+        }
+        return String(decoding: hex, as: UTF8.self)
+    }
+
+    /// FIPS 180-4 SHA-256 lowercase hex digest of UTF-8 text via pure-`al` `CAlBootstrap.al_sha256_hex`.
     public static func sha256Hex(_ text: String) -> String {
-        ContentDigest.sha256Hex(Array(text.utf8))
+        sha256Hex(Array(text.utf8))
     }
 
     private static func envelopeDigest(version: Int, schema: String, buildStamp: String, keys: [String]) -> String {

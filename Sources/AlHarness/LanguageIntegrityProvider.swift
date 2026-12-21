@@ -1,9 +1,9 @@
-internal import AemiDigest
 internal import AlCheck
 internal import AlEmitLLVM
 internal import AlLint
 internal import AlParse
 internal import AlProcess
+internal import AlVerify
 internal import Foundation
 
 /// Axis A — Language, Determinism & Front-End Integrity:
@@ -172,8 +172,8 @@ public struct LanguageIntegrityProvider: CheckProvider {
     private func checkIRReproducibility(checked: CheckedModule, rel: String, findings: inout [CheckFinding]) -> Int {
         var mismatches = 0
         for plat in [LLVMEmitter.TargetPlatform.darwinArm64, .linuxX86_64] {
-            let h1 = ContentDigest.sha256Hex(Array(LLVMEmitter.emit(checked, platform: plat).utf8))
-            let h2 = ContentDigest.sha256Hex(Array(LLVMEmitter.emit(checked, platform: plat).utf8))
+            let h1 = ProofCache.sha256Hex(LLVMEmitter.emit(checked, platform: plat))
+            let h2 = ProofCache.sha256Hex(LLVMEmitter.emit(checked, platform: plat))
             if h1 != h2 {
                 mismatches += 1
                 findings.append(

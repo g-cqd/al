@@ -1,17 +1,31 @@
-internal import AemiDigest
 internal import AemiJSON
+internal import CAlBootstrap
 internal import FormalSAT
 internal import FormalSupport
 public import Foundation
 
 /// Elaborator-free, cache-free kernel auditor.
 ///
-/// Links **only** `FormalSAT`/`FormalSupport`, `AemiDigest`, and `AemiJSON` (zero `AlParse`, `AlCheck`,
-/// `AlEmitLLVM`, or `ProofCache`) so every verdict is derived strictly from exported SMT-LIB2 obligations
-/// and `AemiFormal.RUPChecker` plus canonical manifest diffing.
+/// Links **only** `CAlBootstrap` (pure-`al` FIPS 180-4 SHA-256), `FormalSAT`/`FormalSupport`,
+/// and `AemiJSON` (zero `AlParse`, `AlCheck`, `AlEmitLLVM`, `ProofCache`, or `AemiDigest`).
 public enum KernelAuditor {
+    /// FIPS 180-4 SHA-256 lowercase hex digest backed directly by FormalSAT-proven pure-`al`
+    /// `bootstrap/crypto/sha256.al` (`CAlBootstrap.al_sha256_hex`).
+    public static func sha256Hex(_ bytes: [UInt8]) -> String {
+        var hex = [UInt8](repeating: 0, count: 64)
+        var input = bytes.isEmpty ? [UInt8(0)] : bytes
+        input.withUnsafeMutableBufferPointer { inPtr in
+            hex.withUnsafeMutableBufferPointer { outPtr in
+                let inSpan = al_span_u8(ptr: inPtr.baseAddress, count: bytes.count)
+                let outSpan = al_span_u8(ptr: outPtr.baseAddress, count: 64)
+                al_sha256_hex(inSpan, bytes.count, outSpan)
+            }
+        }
+        return String(decoding: hex, as: UTF8.self)
+    }
+
     public static func sha256Hex(_ text: String) -> String {
-        ContentDigest.sha256Hex(Array(text.utf8))
+        sha256Hex(Array(text.utf8))
     }
 
     public static func decodeManifest(from data: Data) throws -> AuditManifest {

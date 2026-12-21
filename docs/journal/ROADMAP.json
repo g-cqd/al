@@ -111,6 +111,16 @@
       "exit_criteria": "Stage-1 al_pure check=252/252, verify=252/252, emit-llvm=252/252 (100%), Wheeler DDC + OPEN-06 + 130/130 Pure-al ORC LLJIT green, SelfHostTests 5/5 (12-file CAlBootstrap seed byte-for-byte & FormalSAT verified), scripts/gate.sh all green.",
       "entries": ["J-017"],
       "studies": ["S-01", "S-08", "S-10", "S-21"]
+    },
+    {
+      "id": "P7",
+      "name": "Phases 7–9 — &x Cutover, Pure-al SOTA Formal Backbone, Target Dispatch & Zero-AemiDigest CAlBootstrap",
+      "window": "2026-12-21",
+      "status": "shipped",
+      "objective": "Cut over exclusive call-site arguments to &x, replace external TLC/Symbolic/TLACore/AemiDigest with FormalSAT-proven pure-al CAlBootstrap modules (TarjanSCC, SatSolver, SessionSafetyChecker, SelfHostSha256) and std/formal SOTA engines (2WL CDCL + RUP + SwissTable FingerprintSet + QF_BV + DPOR), ship Stage-1 --whole-program atomic demotion (4.24x) and AVX-512->AVX2->scalar CPUID cascade + NEON dual-body std/math/simd kernels (3.01x).",
+      "exit_criteria": "Zero AemiDigest/TLC/Symbolic/TLACore in Package.swift, SelfHostTests 5/5 (15-file CAlBootstrap seed byte-for-byte & FormalSAT verified), Stage-1 al_pure 260/260 (100%) std/ check/verify/emit-llvm, Wheeler DDC fixed-point + al format/lint + scripts/gate.sh green.",
+      "entries": ["J-018"],
+      "studies": ["S-01", "S-06", "S-07", "S-08", "S-10", "S-21"]
     }
   ]
 }
