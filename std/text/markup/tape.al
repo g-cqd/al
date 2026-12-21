@@ -113,8 +113,9 @@ pub struct MarkupCodec: Sendable {
         if pos +% 2 >= len {
             return 0
         }
-        let b1: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)
-        let b2: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 2)
+        let p: *u8 = ptr
+        let b1: u8 = p[pos +% 1]
+        let b2: u8 = p[pos +% 2]
         if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 {
             return 0
         }
@@ -129,9 +130,10 @@ pub struct MarkupCodec: Sendable {
         if pos +% 3 >= len {
             return 0
         }
-        let b1: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)
-        let b2: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 2)
-        let b3: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% 3)
+        let p: *u8 = ptr
+        let b1: u8 = p[pos +% 1]
+        let b2: u8 = p[pos +% 2]
+        let b3: u8 = p[pos +% 3]
         if (b1 & 0xC0) != 0x80 || (b2 & 0xC0) != 0x80 || (b3 & 0xC0) != 0x80 {
             return 0
         }
@@ -140,12 +142,13 @@ pub struct MarkupCodec: Sendable {
 
     private static fun utf8SeqLen(_ ptr: u64, pos: u64, len: u64) -> u64
     spec { effects unsafe } {
-        let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+        let p: *u8 = ptr
+        let b0: u8 = p[pos]
         if b0 < 0x80 {
             return 1
         }
         if b0 >= 0xC2 && b0 <= 0xDF {
-            return (pos +% 1 < len && (UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1) & 0xC0) == 0x80) ? 2 : 0
+            return (pos +% 1 < len && (p[pos +% 1] & 0xC0) == 0x80) ? 2 : 0
         }
         if b0 >= 0xE0 && b0 <= 0xEF {
             return MarkupCodec.utf8Seq3(ptr, pos: pos, len: len, b0: b0)
@@ -161,13 +164,14 @@ pub struct MarkupCodec: Sendable {
     /// overlong UTF-8, surrogates, `U+FFFE`, and `U+FFFF`. Never silently skips un-scanned tails.
     pub static fun validateXML10(_ ptr: u64, start: u64, len: u64) throws(MarkupError)
     spec { effects unsafe } {
+        let p: *u8 = ptr
         var j: u64 = start
         for j < len limit 16_777_216 {
             let next: u64 = ByteScan.findControlOrNonASCII(ptr, from: j, to: len)
             if next >= len {
                 return
             }
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: next)
+            let b: u8 = p[next]
             if b < 0x80 {
                 if b < 0x20 && b != 0x09 && b != 0x0A && b != 0x0D {
                     throw .illegalCharacter(next as u32)
@@ -189,13 +193,15 @@ pub struct MarkupCodec: Sendable {
     /// Checks whether raw slice `ptr[start..end]` equals static string `lit` (case-sensitive).
     pub static fun eqBytes(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
     spec { effects unsafe } {
+        let p: *u8 = ptr
+        let l = lit as *u8
         let len: u64 = end -% start
         for i in 0..64 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            let b: u8 = l[i]
             if b == 0 {
                 return (i as u64) == len
             }
-            if (i as u64) >= len || UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64)) != b {
+            if (i as u64) >= len || p[start +% (i as u64)] != b {
                 return false
             }
         }
@@ -205,16 +211,18 @@ pub struct MarkupCodec: Sendable {
     /// Checks whether raw slice `ptr[start..end]` equals lowercase ASCII `lit` case-insensitively.
     pub static fun eqLowerASCII(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
     spec { effects unsafe } {
+        let p: *u8 = ptr
+        let l = lit as *u8
         let len: u64 = end -% start
         for i in 0..64 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            let b: u8 = l[i]
             if b == 0 {
                 return (i as u64) == len
             }
             if (i as u64) >= len {
                 return false
             }
-            let r: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64))
+            let r: u8 = p[start +% (i as u64)]
             let low: u8 = (r >= 'A' && r <= 'Z') ? (r + 32) : r
             if low != b {
                 return false
@@ -250,9 +258,10 @@ pub struct MarkupCodec: Sendable {
 
     private static fun skipZeros(_ ptr: u64, from start: u64, end: u64) -> u64
     spec { effects unsafe } {
+        let p: *u8 = ptr
         var pos: u64 = start
         for pos < end limit 64 {
-            if UnsafeRawBuffer.load<u8>(ptr, at: pos) != '0' {
+            if p[pos] != '0' {
                 break
             }
             pos = pos +% 1
@@ -265,7 +274,8 @@ pub struct MarkupCodec: Sendable {
         if start >= end {
             return 0
         }
-        let b0: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start)
+        let p: *u8 = ptr
+        let b0: u8 = p[start]
         let hex: bool = strict ? (b0 == 'x') : (b0 == 'x' || b0 == 'X')
         var pos: u64 = MarkupCodec.skipZeros(ptr, from: hex ? (start +% 1) : start, end: end)
         if pos >= end || (end -% pos) > 8 {
@@ -274,7 +284,7 @@ pub struct MarkupCodec: Sendable {
         let base: u32 = hex ? 16 : 10
         var acc: u32 = 0
         for pos < end limit 8 {
-            let d: u32 = MarkupCodec.digitVal(UnsafeRawBuffer.load<u8>(ptr, at: pos), hex: hex)
+            let d: u32 = MarkupCodec.digitVal(p[pos], hex: hex)
             if d >= base {
                 return 0
             }
@@ -289,11 +299,12 @@ pub struct MarkupCodec: Sendable {
 
     private static fun emitUTF8(_ dst: u64, pos: inout u64, cap: u64, cp: u32) -> bool
     spec { effects unsafe } {
+        var out: *u8 = dst
         if cp < 0x80 {
             if pos >= cap {
                 return false
             }
-            UnsafeRawBuffer.store<u8>(dst, at: pos, cp as u8)
+            out[pos] = cp as u8
             pos = pos +% 1
             return true
         }
@@ -301,8 +312,8 @@ pub struct MarkupCodec: Sendable {
             if pos +% 2 > cap {
                 return false
             }
-            UnsafeRawBuffer.store<u8>(dst, at: pos, (0xC0 | (cp >> 6)) as u8)
-            UnsafeRawBuffer.store<u8>(dst, at: pos +% 1, (0x80 | (cp & 0x3F)) as u8)
+            out[pos] = (0xC0 | (cp >> 6)) as u8
+            out[pos +% 1] = (0x80 | (cp & 0x3F)) as u8
             pos = pos +% 2
             return true
         }
@@ -310,19 +321,19 @@ pub struct MarkupCodec: Sendable {
             if pos +% 3 > cap {
                 return false
             }
-            UnsafeRawBuffer.store<u8>(dst, at: pos, (0xE0 | (cp >> 12)) as u8)
-            UnsafeRawBuffer.store<u8>(dst, at: pos +% 1, (0x80 | ((cp >> 6) & 0x3F)) as u8)
-            UnsafeRawBuffer.store<u8>(dst, at: pos +% 2, (0x80 | (cp & 0x3F)) as u8)
+            out[pos] = (0xE0 | (cp >> 12)) as u8
+            out[pos +% 1] = (0x80 | ((cp >> 6) & 0x3F)) as u8
+            out[pos +% 2] = (0x80 | (cp & 0x3F)) as u8
             pos = pos +% 3
             return true
         }
         if pos +% 4 > cap {
             return false
         }
-        UnsafeRawBuffer.store<u8>(dst, at: pos, (0xF0 | (cp >> 18)) as u8)
-        UnsafeRawBuffer.store<u8>(dst, at: pos +% 1, (0x80 | ((cp >> 12) & 0x3F)) as u8)
-        UnsafeRawBuffer.store<u8>(dst, at: pos +% 2, (0x80 | ((cp >> 6) & 0x3F)) as u8)
-        UnsafeRawBuffer.store<u8>(dst, at: pos +% 3, (0x80 | (cp & 0x3F)) as u8)
+        out[pos] = (0xF0 | (cp >> 18)) as u8
+        out[pos +% 1] = (0x80 | ((cp >> 12) & 0x3F)) as u8
+        out[pos +% 2] = (0x80 | ((cp >> 6) & 0x3F)) as u8
+        out[pos +% 3] = (0x80 | (cp & 0x3F)) as u8
         pos = pos +% 4
         true
     }
@@ -343,7 +354,7 @@ pub struct MarkupCodec: Sendable {
             cp = '\'' as u32
         } else if MarkupCodec.eqBytes(src, start: start, end: end, "quot") {
             cp = '"' as u32
-        } else if start < end && UnsafeRawBuffer.load<u8>(src, at: start) == '#' {
+        } else if start < end && (src as *u8)[start] == '#' {
             cp = MarkupCodec.parseCharRefCode(src, start: start +% 1, end: end, strict: strict)
         }
         if cp == 0 {
@@ -367,14 +378,14 @@ suite "TapeSlot Bit-Packing & MarkupCodec XML Entities" {
         expect(TapeSlot.inScratch(slot))
 
         var out = Span<u8>(capacity: 16)
-        let dst: u64 = unsafe { UnsafeRawBuffer.pointerToU64(out.ptr) }
+        let dst: u64 = out.rawPtr
         var pos: u64 = 0
         let amp: Str = "amp"
         let hexRef: Str = "#x41"
         var ok: bool = true
         do {
-            unsafe { try MarkupCodec.expandEntity(UnsafeRawBuffer.pointerToU64(amp), start: 0, end: 3, dst: dst, &pos, cap: 16, strict: true) }
-            unsafe { try MarkupCodec.expandEntity(UnsafeRawBuffer.pointerToU64(hexRef), start: 0, end: 4, dst: dst, &pos, cap: 16, strict: true) }
+            unsafe { try MarkupCodec.expandEntity(amp as u64, start: 0, end: 3, dst: dst, &pos, cap: 16, strict: true) }
+            unsafe { try MarkupCodec.expandEntity(hexRef as u64, start: 0, end: 4, dst: dst, &pos, cap: 16, strict: true) }
         } catch _ {
             ok = false
         }

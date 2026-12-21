@@ -42,42 +42,39 @@ struct SVGStateStack {
             return
         }
         let b: u64 = (depth as u64) *% 16
-        UnsafeRawBuffer.store<f32>(self.buf, at: b, st.transform.a)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 1, st.transform.b)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 2, st.transform.c)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 3, st.transform.d)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 4, st.transform.e)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 5, st.transform.f)
-        UnsafeRawBuffer.store<u32>(self.buf, at: b +% 6, (st.idHash & 0xFFFF_FFFF) as u32)
-        UnsafeRawBuffer.store<u32>(self.buf, at: b +% 7, (st.idHash >> 32) as u32)
-        UnsafeRawBuffer.store<u32>(self.buf, at: b +% 8, st.fillColor)
-        UnsafeRawBuffer.store<u32>(self.buf, at: b +% 9, st.strokeColor)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 10, st.strokeWidth)
-        UnsafeRawBuffer.store<f32>(self.buf, at: b +% 11, st.opacity)
-        UnsafeRawBuffer.store<u32>(self.buf, at: b +% 12, ((st.motionGroup as u32) << 8) | (st.fillRule as u32))
+        var bf: *f32 = self.buf
+        var bu: *u32 = self.buf
+        bf[b] = st.transform.a
+        bf[b +% 1] = st.transform.b
+        bf[b +% 2] = st.transform.c
+        bf[b +% 3] = st.transform.d
+        bf[b +% 4] = st.transform.e
+        bf[b +% 5] = st.transform.f
+        bu[b +% 6] = (st.idHash & 0xFFFF_FFFF) as u32
+        bu[b +% 7] = (st.idHash >> 32) as u32
+        bu[b +% 8] = st.fillColor
+        bu[b +% 9] = st.strokeColor
+        bf[b +% 10] = st.strokeWidth
+        bf[b +% 11] = st.opacity
+        bu[b +% 12] = ((st.motionGroup as u32) << 8) | (st.fillRule as u32)
     }
 
     fun loadAt(depth: usize) -> SVGGroupState
     spec { effects unsafe } {
         let d: usize = depth < 128 ? depth : 127
         let b: u64 = (d as u64) *% 16
-        let lo = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 6) as u64
-        let hi = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 7) as u64
-        let meta: u32 = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 12)
+        let bf: *f32 = self.buf
+        let bu: *u32 = self.buf
+        let meta: u32 = bu[b +% 12]
         SVGGroupState(
             transform: SVGMatrix(
-                a: UnsafeRawBuffer.load<f32>(self.buf, at: b),
-                b: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 1),
-                c: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 2),
-                d: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 3),
-                e: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 4),
-                f: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 5)
+                a: bf[b], b: bf[b +% 1], c: bf[b +% 2], d: bf[b +% 3], e: bf[b +% 4], f: bf[b +% 5]
             ),
-            idHash: lo | (hi << 32),
-            fillColor: UnsafeRawBuffer.load<u32>(self.buf, at: b +% 8),
-            strokeColor: UnsafeRawBuffer.load<u32>(self.buf, at: b +% 9),
-            strokeWidth: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 10),
-            opacity: UnsafeRawBuffer.load<f32>(self.buf, at: b +% 11),
+            idHash: (bu[b +% 6] as u64) | ((bu[b +% 7] as u64) << 32),
+            fillColor: bu[b +% 8],
+            strokeColor: bu[b +% 9],
+            strokeWidth: bf[b +% 10],
+            opacity: bf[b +% 11],
             fillRule: (meta & 0xFF) as u8,
             motionGroup: ((meta >> 8) & 0xFFFF) as u16
         )
@@ -324,30 +321,20 @@ pub struct SVGImporter: Sendable {
 
 suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.markup" {
     test "imports viewBox, grouped layers with idHash, transforms, fill-rule, shapes, and path M/L/C/Q/A/Z" {
-        let s1: Str = "<svg viewBox=\"0 0 100 100\"><g id=\"ring\" transform=\"translate(10,5)\" fill=\"#0A84FF\""
-        let s2: Str = " fill-rule=\"evenodd\"><path d=\"M0,0L40,0A20,20 0 0,1 60,20Q60,40 40,40C20,40 0,30 0,0Z\"/>"
-        let s3: Str = "</g><g id=\"check\" fill=\"none\" stroke=\"#30D158\" stroke-width=\"4\" data-motion-group=\"2\">"
-        let s4: Str = "<polyline points=\"20,50 80,28\"/></g><circle id=\"dot\" cx=\"50\" cy=\"50\" r=\"8\"/></svg>"
+        let svgDoc: Span<u8> = """
+            <svg viewBox="0 0 100 100">
+              <g id="ring" transform="translate(10,5)" fill="#0A84FF" fill-rule="evenodd">
+                <path d="M0,0L40,0A20,20 0 0,1 60,20Q60,40 40,40C20,40 0,30 0,0Z"/>
+              </g>
+              <g id="check" fill="none" stroke="#30D158" stroke-width="4" data-motion-group="2">
+                <polyline points="20,50 80,28"/>
+              </g>
+              <circle id="dot" cx="50" cy="50" r="8"/>
+            </svg>
+            """
         let sk: u32 = VectorSourceKind.svg
         let out = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 8, sourceKind: sk)
-        let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 512) }
-        defer {
-            unsafe { UnsafeRawBuffer.free(buf) }
-            out.release()
-        }
-        var len: u64 = 0
-        for partIdx in 0..4 {
-            let s: Str = partIdx == 0 ? s1 : (partIdx == 1 ? s2 : (partIdx == 2 ? s3 : s4))
-            for i in 0..200 {
-                let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-                if b == 0 {
-                    break
-                }
-                unsafe { UnsafeRawBuffer.store<u8>(buf, at: len, b) }
-                len = len +% 1
-            }
-        }
-        let ok: bool = unsafe { SVGImporter.parseBytes(buf, length: len, into: out) }
+        let ok: bool = unsafe { SVGImporter.parseBytes(svgDoc.rawPtr as u64, length: svgDoc.count as u64, into: out) }
         let ringIdx: u32 = out.findLayerByHash(VectorHash.str64("ring"))
         let checkIdx: u32 = out.findLayerByHash(VectorHash.str64("check"))
         let dotIdx: u32 = out.findLayerByHash(VectorHash.str64("dot"))

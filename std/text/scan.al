@@ -102,8 +102,9 @@ pub struct ByteScan: Sendable {
         if end -% p >= 16 {
             return p
         }
+        let bytes: *u8 = ptr
         for p < end limit 16 {
-            if UnsafeRawBuffer.load<u8>(ptr, at: p) == needle {
+            if bytes[p] == needle {
                 return p
             }
             p = p +% 1
@@ -131,8 +132,9 @@ pub struct ByteScan: Sendable {
         if end -% p >= 16 {
             return p
         }
+        let bytes: *u8 = ptr
         for p < end limit 16 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
+            let b: u8 = bytes[p]
             if b == n0 || b == n1 {
                 return p
             }
@@ -165,8 +167,9 @@ pub struct ByteScan: Sendable {
         if end -% p >= 16 {
             return p
         }
+        let bytes: *u8 = ptr
         for p < end limit 16 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
+            let b: u8 = bytes[p]
             if b == n0 || b == n1 || b == n2 || b == n3 {
                 return p
             }
@@ -183,10 +186,10 @@ pub struct ByteScan: Sendable {
             return start
         }
         var p: u64 = start
-        let vSP = Simd16<u8>.splat(0x20)
-        let vHT = Simd16<u8>.splat(0x09)
-        let vLF = Simd16<u8>.splat(0x0A)
-        let vCR = Simd16<u8>.splat(0x0D)
+        let vSP = Simd16<u8>.splat(' ')
+        let vHT = Simd16<u8>.splat('\t')
+        let vLF = Simd16<u8>.splat('\n')
+        let vCR = Simd16<u8>.splat('\r')
         for end -% p >= 16 limit 16_777_216 {
             let c: Simd16<u8> = UnsafeRawBuffer.loadSIMD16(ptr, at: p)
             let wsMask: u32 = (c.eq_mask(vSP) | c.eq_mask(vHT) | c.eq_mask(vLF) | c.eq_mask(vCR)).movemask()
@@ -199,9 +202,10 @@ pub struct ByteScan: Sendable {
         if end -% p >= 16 {
             return p
         }
+        let bytes: *u8 = ptr
         for p < end limit 16 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
-            if b != 0x20 && b != 0x09 && b != 0x0A && b != 0x0D {
+            let b: u8 = bytes[p]
+            if b != ' ' && b != '\t' && b != '\n' && b != '\r' {
                 return p
             }
             p = p +% 1
@@ -234,8 +238,9 @@ pub struct ByteScan: Sendable {
         if end -% p >= 16 {
             return p
         }
+        let bytes: *u8 = ptr
         for p < end limit 16 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: p)
+            let b: u8 = bytes[p]
             if b < 0x20 || b >= 0x80 {
                 return p
             }
@@ -247,24 +252,22 @@ pub struct ByteScan: Sendable {
 
 suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
     test "Simd16 findByte, findAny4, skipSpaces, findControlOrNonASCII, and SWAR match exact offsets" {
-        let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 96) }
-        defer {
-            unsafe { UnsafeRawBuffer.free(buf) }
-        }
+        var data = Span<u8>(capacity: 96)
         for i in 0..96 {
-            unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 65) }
+            data[i] = 'A'
         }
         for i in 0..20 {
-            unsafe { UnsafeRawBuffer.store<u8>(buf, at: i as u64, 32) }
+            data[i] = ' '
         }
-        unsafe { UnsafeRawBuffer.store<u8>(buf, at: 37, 60) }
-        unsafe { UnsafeRawBuffer.store<u8>(buf, at: 53, 38) }
-        unsafe { UnsafeRawBuffer.store<u8>(buf, at: 79, 0x07) }
+        data[37] = '<'
+        data[53] = '&'
+        data[79] = 0x07
+        let buf: u64 = data.rawPtr
         let s0: u64 = unsafe { ByteScan.skipSpaces(buf, from: 0, to: 96) }
-        let f1: u64 = unsafe { ByteScan.findByte(buf, from: 0, to: 96, needle: 60) }
-        let f2: u64 = unsafe { ByteScan.findAny4(buf, from: 38, to: 96, 38, 13, 10, 9) }
+        let f1: u64 = unsafe { ByteScan.findByte(buf, from: 0, to: 96, needle: '<') }
+        let f2: u64 = unsafe { ByteScan.findAny4(buf, from: 38, to: 96, '&', '\r', '\n', '\t') }
         let f3: u64 = unsafe { ByteScan.findControlOrNonASCII(buf, from: 0, to: 96) }
-        let sw: u64 = SWAR.equals(0x4141_3C41_4141_4141, 0x3C)
+        let sw: u64 = SWAR.equals(0x4141_3C41_4141_4141, '<')
         expect(s0 == 20)
         expect(f1 == 37)
         expect(f2 == 53)

@@ -14,20 +14,23 @@ pub struct UISceneInput: Sendable {
     pub static fun setFocused(_ scene: UIScene, id: u32) {
         let h: u64 = unsafe { scene.headerAddress() }
         if h != 0 {
-            unsafe { UnsafeRawBuffer.store<u32>(h, at: 35, id) }
+            unsafe {
+                var hp: *u32 = h
+                hp[35] = id
+            }
         }
     }
 
     /// Returns the currently focused control ID (`0` = none).
     pub static fun focusedID(_ scene: UIScene) -> u32 {
         let h: u64 = unsafe { scene.headerAddress() }
-        h == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) }
+        h == 0 ? 0 : unsafe { (h as *u32)[35] }
     }
 
     /// Returns the focused ID for the active thread-local `UIScene` (`0` outside `renderScene`).
     pub static fun activeFocusedID() -> u32 {
         let h: u64 = unsafe { UISceneStore.activeHeader() }
-        h == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) }
+        h == 0 ? 0 : unsafe { (h as *u32)[35] }
     }
 
     /// Sets the pending key event for this frame (`keyCode = 0xFFFF_FFFF` clears it).
@@ -36,8 +39,11 @@ pub struct UISceneInput: Sendable {
         if h == 0 {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u32>(h, at: 36, keyCode) }
-        unsafe { UnsafeRawBuffer.store<u32>(h, at: 37, modifiers) }
+        unsafe {
+            var hp: *u32 = h
+            hp[36] = keyCode
+            hp[37] = modifiers
+        }
     }
 
     /// Consumes the pending key if `targetID` is currently focused; returns `(modifiers << 32) | keyCode`
@@ -47,17 +53,20 @@ pub struct UISceneInput: Sendable {
         if h == 0 || targetID == 0 {
             return 0xFFFF_FFFF_FFFF_FFFF
         }
-        if unsafe { UnsafeRawBuffer.load<u32>(h, at: 35) } != targetID {
-            return 0xFFFF_FFFF_FFFF_FFFF
+        unsafe {
+            var hp: *u32 = h
+            if hp[35] != targetID {
+                return 0xFFFF_FFFF_FFFF_FFFF
+            }
+            let code: u32 = hp[36]
+            if code == 0xFFFF_FFFF {
+                return 0xFFFF_FFFF_FFFF_FFFF
+            }
+            let mods: u32 = hp[37]
+            hp[36] = 0xFFFF_FFFF
+            hp[37] = 0
+            ((mods as u64) << 32) | (code as u64)
         }
-        let code: u32 = unsafe { UnsafeRawBuffer.load<u32>(h, at: 36) }
-        if code == 0xFFFF_FFFF {
-            return 0xFFFF_FFFF_FFFF_FFFF
-        }
-        let mods: u32 = unsafe { UnsafeRawBuffer.load<u32>(h, at: 37) }
-        unsafe { UnsafeRawBuffer.store<u32>(h, at: 36, 0xFFFF_FFFF) }
-        unsafe { UnsafeRawBuffer.store<u32>(h, at: 37, 0) }
-        ((mods as u64) << 32) | (code as u64)
     }
 
     /// Sets a pending scroll wheel delta targeting `scrollHitID` (`0` clears).
@@ -66,8 +75,12 @@ pub struct UISceneInput: Sendable {
         if h == 0 {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u32>(h, at: 41, targetHitID) }
-        unsafe { UnsafeRawBuffer.store<f32>(h, at: 38, FloatMath.sanitize(deltaY, fallback: 0.0)) }
+        unsafe {
+            var hu: *u32 = h
+            var hf: *f32 = h
+            hu[41] = targetHitID
+            hf[38] = FloatMath.sanitize(deltaY, fallback: 0.0)
+        }
     }
 
     /// Consumes and returns the pending scroll deltaY if it targets `scrollHitID` (else `0.0`).
@@ -76,13 +89,17 @@ pub struct UISceneInput: Sendable {
         if h == 0 || scrollHitID == 0 {
             return 0.0
         }
-        if unsafe { UnsafeRawBuffer.load<u32>(h, at: 41) } != scrollHitID {
-            return 0.0
+        unsafe {
+            var hu: *u32 = h
+            var hf: *f32 = h
+            if hu[41] != scrollHitID {
+                return 0.0
+            }
+            let dy: f32 = hf[38]
+            hu[41] = 0
+            hf[38] = 0.0
+            dy
         }
-        let dy: f32 = unsafe { UnsafeRawBuffer.load<f32>(h, at: 38) }
-        unsafe { UnsafeRawBuffer.store<u32>(h, at: 41, 0) }
-        unsafe { UnsafeRawBuffer.store<f32>(h, at: 38, 0.0) }
-        dy
     }
 
     /// Modulates the alpha channel of RGBA8 color `rgba` by `opacity` in `[0.0, 1.0]`.

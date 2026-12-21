@@ -14,11 +14,11 @@ pub struct ContourFlattener: Sendable {
             return count
         }
         let base: u64 = (count as u64) * 4
-        let eb: u64 = scratch.rawEdges()
-        UnsafeRawBuffer.store<f32>(eb, at: base, x0)
-        UnsafeRawBuffer.store<f32>(eb, at: base + 1, y0)
-        UnsafeRawBuffer.store<f32>(eb, at: base + 2, x1)
-        UnsafeRawBuffer.store<f32>(eb, at: base + 3, y1)
+        var eb: *f32 = scratch.rawEdges()
+        eb[base] = x0
+        eb[base + 1] = y0
+        eb[base + 2] = x1
+        eb[base + 3] = y1
         count + 1
     }
 
@@ -59,16 +59,16 @@ pub struct ContourFlattener: Sendable {
         if !ContourFlattener.validContourRange(first, last, scratch.maxPoints) {
             return edgeCount
         }
-        let pxBuf: u64 = scratch.rawPtX()
-        let pyBuf: u64 = scratch.rawPtY()
-        let flBuf: u64 = scratch.rawFlags()
+        let pxBuf: *f32 = scratch.rawPtX()
+        let pyBuf: *f32 = scratch.rawPtY()
+        let flBuf: *u8 = scratch.rawFlags()
         let n: u32 = last - first + 1
-        let f0 = UnsafeRawBuffer.load<u8>(flBuf, at: first as u64) as u32
-        let x0: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: first as u64) * scale + ox
-        let y0: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: first as u64) * scale
-        let fL = UnsafeRawBuffer.load<u8>(flBuf, at: last as u64) as u32
-        let xL: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: last as u64) * scale + ox
-        let yL: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: last as u64) * scale
+        let f0 = flBuf[first as u64] as u32
+        let x0: f32 = pxBuf[first as u64] * scale + ox
+        let y0: f32 = oy - pyBuf[first as u64] * scale
+        let fL = flBuf[last as u64] as u32
+        let xL: f32 = pxBuf[last as u64] * scale + ox
+        let yL: f32 = oy - pyBuf[last as u64] * scale
         var curX: f32 = (f0 & 1) != 0 ? x0 : ((fL & 1) != 0 ? xL : (x0 + xL) * 0.5)
         var curY: f32 = (f0 & 1) != 0 ? y0 : ((fL & 1) != 0 ? yL : (y0 + yL) * 0.5)
         let sX: f32 = curX
@@ -79,10 +79,10 @@ pub struct ContourFlattener: Sendable {
         var count: u32 = edgeCount
         var step: u32 = (f0 & 1) != 0 ? 1 : 0
         for step < n limit 4096 {
-            let i: u32 = first + step
-            let onCurve: bool = ((UnsafeRawBuffer.load<u8>(flBuf, at: i as u64) as u32) & 1) != 0
-            let x: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: i as u64) * scale + ox
-            let y: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: i as u64) * scale
+            let i = (first + step) as u64
+            let onCurve: bool = ((flBuf[i] as u32) & 1) != 0
+            let x: f32 = pxBuf[i] * scale + ox
+            let y: f32 = oy - pyBuf[i] * scale
             if onCurve {
                 count = hasCtrl
                 ? ContourFlattener.flattenQuad(scratch, edgeCount: count, p0x: curX, p0y: curY, cx: ctrlX, cy: ctrlY, p1x: x, p1y: y)

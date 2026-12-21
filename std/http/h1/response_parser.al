@@ -153,7 +153,8 @@ suite "HTTP1ResponseParser Framing & Smuggling Rejection" {
         let ok: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"
         let lim = HTTPLimits(
             maximumRequestLine: 8192, maximumHeaderCount: 100,
-            maximumHeaderBytes: 65_536, maximumFieldBytes: 8192, maximumBodyBytes: 16_777_216
+            maximumHeaderBytes: 65_536, maximumFieldBytes: 8192, maximumBodyBytes: 16_777_216,
+            allowHTTP09: false
         )
         var hdrs = Span<u64>(stack: 8)
         let res: HTTP1ResponseHead = HTTP1ResponseParser.parseResponse(ok, length: ok.count, limits: lim, &hdrs)

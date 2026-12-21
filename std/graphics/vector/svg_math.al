@@ -62,8 +62,8 @@ pub struct SVGAttrParser: Sendable {
 
     private static fun hexPair(_ ptr: u64, _ off: u64) -> u32
     spec { effects unsafe } {
-        (SVGAttrParser.hexNibble(UnsafeRawBuffer.load<u8>(ptr, at: off)) << 4)
-        | SVGAttrParser.hexNibble(UnsafeRawBuffer.load<u8>(ptr, at: off +% 1))
+        let p: *u8 = ptr
+        (SVGAttrParser.hexNibble(p[off]) << 4) | SVGAttrParser.hexNibble(p[off +% 1])
     }
 
     private static fun parseHexColor(_ ptr: u64, pos: u64, hexLen: u64, fallback: u32) -> u32
@@ -76,9 +76,10 @@ pub struct SVGAttrParser: Sendable {
             return (r << 24) | (g << 16) | (bl << 8) | a
         }
         if hexLen >= 3 {
-            let r: u32 = SVGAttrParser.hexNibble(UnsafeRawBuffer.load<u8>(ptr, at: pos)) *% 17
-            let g: u32 = SVGAttrParser.hexNibble(UnsafeRawBuffer.load<u8>(ptr, at: pos +% 1)) *% 17
-            let bl: u32 = SVGAttrParser.hexNibble(UnsafeRawBuffer.load<u8>(ptr, at: pos +% 2)) *% 17
+            let p: *u8 = ptr
+            let r: u32 = SVGAttrParser.hexNibble(p[pos]) *% 17
+            let g: u32 = SVGAttrParser.hexNibble(p[pos +% 1]) *% 17
+            let bl: u32 = SVGAttrParser.hexNibble(p[pos +% 2]) *% 17
             return (r << 24) | (g << 16) | (bl << 8) | 255
         }
         fallback
@@ -86,16 +87,18 @@ pub struct SVGAttrParser: Sendable {
 
     private static fun eqLower(_ ptr: u64, start: u64, end: u64, _ lit: Str) -> bool
     spec { effects unsafe } {
+        let p: *u8 = ptr
+        let l = lit as *u8
         let len: u64 = end -% start
         for i in 0..32 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            let b: u8 = l[i]
             if b == 0 {
                 return (i as u64) == len
             }
             if (i as u64) >= len {
                 return false
             }
-            let r: u8 = UnsafeRawBuffer.load<u8>(ptr, at: start +% (i as u64))
+            let r: u8 = p[start +% (i as u64)]
             let low: u8 = (r >= 'A' && r <= 'Z') ? (r + 32) : r
             if low != b {
                 return false
@@ -106,10 +109,10 @@ pub struct SVGAttrParser: Sendable {
 
     private static fun trimEnd(_ ptr: u64, start: u64, end: u64) -> u64
     spec { effects unsafe } {
+        let p: *u8 = ptr
         var e: u64 = end
         for e > start limit 256 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: e -% 1)
-            if !SVGScanner.isSep(b) {
+            if !SVGScanner.isSep(p[e -% 1]) {
                 break
             }
             e = e -% 1
@@ -126,7 +129,7 @@ pub struct SVGAttrParser: Sendable {
         if pos >= stop {
             return fallback
         }
-        if UnsafeRawBuffer.load<u8>(ptr, at: pos) == '#' {
+        if (ptr as *u8)[pos] == '#' {
             return SVGAttrParser.parseHexColor(ptr, pos: pos +% 1, hexLen: stop -% pos -% 1, fallback: fallback)
         }
         if SVGAttrParser.eqLower(ptr, start: pos, end: stop, "none")
@@ -220,11 +223,11 @@ pub struct SVGAttrParser: Sendable {
         if pos >= end {
             return SVGMatrix.identity()
         }
+        let p: *u8 = ptr
         let nameStart: u64 = pos
         var nameEnd: u64 = pos
         for pos < end limit 32 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
-            if b == '(' {
+            if p[pos] == '(' {
                 nameEnd = pos
                 pos = pos +% 1
                 break
@@ -250,7 +253,7 @@ pub struct SVGAttrParser: Sendable {
             mask = mask | 32
         }
         for pos < end limit 32 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+            let b: u8 = p[pos]
             pos = pos +% 1
             if b == ')' {
                 break
@@ -289,8 +292,9 @@ pub struct SVGScanner: Sendable {
     /// Advances `pos` past ASCII whitespace and commas inside `[pos..end]`.
     pub static fun skipSep(_ ptr: u64, pos: inout u64, end: u64)
     spec { effects unsafe } {
+        let p: *u8 = ptr
         for pos < end limit 8192 {
-            if !SVGScanner.isSep(UnsafeRawBuffer.load<u8>(ptr, at: pos)) {
+            if !SVGScanner.isSep(p[pos]) {
                 break
             }
             pos = pos +% 1
@@ -299,8 +303,9 @@ pub struct SVGScanner: Sendable {
 
     private static fun drainDigits(_ ptr: u64, pos: inout u64, end: u64)
     spec { effects unsafe } {
+        let p: *u8 = ptr
         for pos < end limit 1024 {
-            if !SVGScanner.isDigit(UnsafeRawBuffer.load<u8>(ptr, at: pos)) {
+            if !SVGScanner.isDigit(p[pos]) {
                 break
             }
             pos = pos +% 1
@@ -312,14 +317,15 @@ pub struct SVGScanner: Sendable {
         if pos >= end {
             return 0
         }
-        let eb: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+        let p: *u8 = ptr
+        let eb: u8 = p[pos]
         if eb != 'e' && eb != 'E' {
             return 0
         }
         pos = pos +% 1
         var sign: i32 = 1
         if pos < end {
-            let sb: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+            let sb: u8 = p[pos]
             if sb == '-' {
                 sign = -1
                 pos = pos +% 1
@@ -329,7 +335,7 @@ pub struct SVGScanner: Sendable {
         }
         var expVal: i32 = 0
         for pos < end limit 8 {
-            let db: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+            let db: u8 = p[pos]
             if !SVGScanner.isDigit(db) {
                 break
             }
@@ -342,14 +348,15 @@ pub struct SVGScanner: Sendable {
 
     private static fun readFraction(_ ptr: u64, pos: inout u64, end: u64, ok: inout bool) -> f32
     spec { effects unsafe } {
-        if pos >= end || UnsafeRawBuffer.load<u8>(ptr, at: pos) != '.' {
+        let p: *u8 = ptr
+        if pos >= end || p[pos] != '.' {
             return 0.0
         }
         pos = pos +% 1
         var frac: f32 = 0.0
         var scale: f32 = 0.1
         for pos < end limit 16 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+            let b: u8 = p[pos]
             if !SVGScanner.isDigit(b) {
                 break
             }
@@ -370,8 +377,9 @@ pub struct SVGScanner: Sendable {
         if pos >= end {
             return 0.0
         }
+        let p: *u8 = ptr
         var sign: f32 = 1.0
-        let first: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+        let first: u8 = p[pos]
         if first == '-' {
             sign = -1.0
             pos = pos +% 1
@@ -380,7 +388,7 @@ pub struct SVGScanner: Sendable {
         }
         var val: f32 = 0.0
         for pos < end limit 32 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+            let b: u8 = p[pos]
             if !SVGScanner.isDigit(b) {
                 break
             }
@@ -409,7 +417,7 @@ pub struct SVGScanner: Sendable {
         if pos >= end {
             return false
         }
-        let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+        let b: u8 = (ptr as *u8)[pos]
         if b == '0' || b == '1' {
             ok = true
             pos = pos +% 1
@@ -421,16 +429,16 @@ pub struct SVGScanner: Sendable {
 
 suite "SVGScanner Float & Arc Flag Parsing" {
     test "parseFloat and parseArcFlag parse SVG path numbers and tight arc flags" {
-        let src: Str = "-12.5,01"
-        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
+        let src: Span<u8> = "-12.5,01"
+        let ptr: u64 = src.rawPtr
         var pos: u64 = 0
         var ok = false
-        let num: f32 = unsafe { SVGScanner.parseFloat(ptr, &pos, end: 8, &ok) }
+        let num: f32 = unsafe { SVGScanner.parseFloat(ptr, &pos, end: src.count as u64, &ok) }
         expect(ok)
         expect(FloatMath.abs(num + 12.5) < 0.001)
-        let f0: bool = unsafe { SVGScanner.parseArcFlag(ptr, &pos, end: 8, &ok) }
+        let f0: bool = unsafe { SVGScanner.parseArcFlag(ptr, &pos, end: src.count as u64, &ok) }
         expect(ok && !f0)
-        let f1: bool = unsafe { SVGScanner.parseArcFlag(ptr, &pos, end: 8, &ok) }
+        let f1: bool = unsafe { SVGScanner.parseArcFlag(ptr, &pos, end: src.count as u64, &ok) }
         expect(ok && f1)
     }
 }

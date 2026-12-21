@@ -17,7 +17,11 @@ pub struct BigEndian: Sendable {
     /// Reads an unsigned byte at `offset` (returns `0` if out of range).
     pub static fun readU8(_ buffer: u64, _ length: u64, _ offset: u64) -> u32
     spec { effects unsafe } {
-        offset >= length ? 0 : (UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32)
+        if offset >= length {
+            return 0
+        }
+        let bytes: *u8 = buffer
+        bytes[offset] as u32
     }
 
     /// Reads a big-endian `u16` at `offset` (returns `0` if out of range).
@@ -26,9 +30,8 @@ pub struct BigEndian: Sendable {
         if !BigEndian.fits(offset, 2, length) {
             return 0
         }
-        let hi = UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32
-        let lo = UnsafeRawBuffer.load<u8>(buffer, at: offset + 1) as u32
-        (hi << 8) | lo
+        let bytes: *u8 = buffer
+        ((bytes[offset] as u32) << 8) | (bytes[offset + 1] as u32)
     }
 
     /// Reads a big-endian signed `i16` at `offset` (returns `0` if out of range).

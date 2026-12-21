@@ -205,51 +205,42 @@ pub linear struct TransitionStore {
 
     private static fun writeSlot(_ buf: u64, slot: u32, gen: u32, snap: GeometrySnapshot) spec { effects unsafe } {
         let base: u64 = (slot as u64) * 16
-        UnsafeRawBuffer.store<u32>(buf, at: base, (snap.id & 0xFFFF_FFFF) as u32)
-        UnsafeRawBuffer.store<u32>(buf, at: base + 1, ((snap.id >> 32) & 0xFFFF_FFFF) as u32)
-        UnsafeRawBuffer.store<u32>(buf, at: base + 2, (snap.symbolHash & 0xFFFF_FFFF) as u32)
-        UnsafeRawBuffer.store<u32>(buf, at: base + 3, ((snap.symbolHash >> 32) & 0xFFFF_FFFF) as u32)
-        UnsafeRawBuffer.store<u32>(buf, at: base + 4, gen)
-        UnsafeRawBuffer.store<u32>(buf, at: base + 5, snap.shapeKind)
-        UnsafeRawBuffer.store<u32>(buf, at: base + 6, snap.cornerCurve.mode)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 8, snap.frame.x)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 9, snap.frame.y)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 10, snap.frame.width)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 11, snap.frame.height)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 12, snap.radius)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 13, snap.cornerCurve.exponent)
-        UnsafeRawBuffer.store<f32>(buf, at: base + 14, snap.opacity)
+        var bu: *u32 = buf
+        var bf: *f32 = buf
+        bu[base] = (snap.id & 0xFFFF_FFFF) as u32
+        bu[base + 1] = ((snap.id >> 32) & 0xFFFF_FFFF) as u32
+        bu[base + 2] = (snap.symbolHash & 0xFFFF_FFFF) as u32
+        bu[base + 3] = ((snap.symbolHash >> 32) & 0xFFFF_FFFF) as u32
+        bu[base + 4] = gen
+        bu[base + 5] = snap.shapeKind
+        bu[base + 6] = snap.cornerCurve.mode
+        bf[base + 8] = snap.frame.x
+        bf[base + 9] = snap.frame.y
+        bf[base + 10] = snap.frame.width
+        bf[base + 11] = snap.frame.height
+        bf[base + 12] = snap.radius
+        bf[base + 13] = snap.cornerCurve.exponent
+        bf[base + 14] = snap.opacity
     }
 
     private static fun readId(_ buf: u64, slot: u32) -> u64 spec { effects unsafe } {
         let base: u64 = (slot as u64) * 16
-        let lo = UnsafeRawBuffer.load<u32>(buf, at: base) as u64
-        let hi = UnsafeRawBuffer.load<u32>(buf, at: base + 1) as u64
-        lo | (hi << 32)
+        let bu: *u32 = buf
+        (bu[base] as u64) | ((bu[base + 1] as u64) << 32)
     }
 
     private static fun readSlot(_ buf: u64, slot: u32) -> GeometrySnapshot spec { effects unsafe } {
         let base: u64 = (slot as u64) * 16
-        let id: u64 = TransitionStore.readId(buf, slot: slot)
-        let symLo = UnsafeRawBuffer.load<u32>(buf, at: base + 2) as u64
-        let symHi = UnsafeRawBuffer.load<u32>(buf, at: base + 3) as u64
-        let kind: u32 = UnsafeRawBuffer.load<u32>(buf, at: base + 5)
-        let mode: u32 = UnsafeRawBuffer.load<u32>(buf, at: base + 6)
-        let x: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 8)
-        let y: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 9)
-        let w: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 10)
-        let h: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 11)
-        let r: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 12)
-        let exp: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 13)
-        let op: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 14)
+        let bu: *u32 = buf
+        let bf: *f32 = buf
         GeometrySnapshot(
-            id: id,
-            frame: Rect(x: x, y: y, width: w, height: h),
-            radius: r,
-            cornerCurve: CornerCurve(mode: mode, exponent: exp),
-            opacity: op,
-            shapeKind: kind,
-            symbolHash: symLo | (symHi << 32)
+            id: TransitionStore.readId(buf, slot: slot),
+            frame: Rect(x: bf[base + 8], y: bf[base + 9], width: bf[base + 10], height: bf[base + 11]),
+            radius: bf[base + 12],
+            cornerCurve: CornerCurve(mode: bu[base + 6], exponent: bf[base + 13]),
+            opacity: bf[base + 14],
+            shapeKind: bu[base + 5],
+            symbolHash: (bu[base + 2] as u64) | ((bu[base + 3] as u64) << 32)
         )
     }
 
@@ -266,7 +257,7 @@ pub linear struct TransitionStore {
         var probe: u32 = 0
         for probe < 16 limit 16 {
             let slot: u32 = (start + probe) & self.mask
-            let gen: u32 = unsafe { UnsafeRawBuffer.load<u32>(buf, at: ((slot as u64) * 16) + 4) }
+            let gen: u32 = unsafe { (buf as *u32)[((slot as u64) * 16) + 4] }
             if gen != self.generation || unsafe { TransitionStore.readId(buf, slot: slot) } == snapshot.id {
                 unsafe { TransitionStore.writeSlot(buf, slot: slot, gen: self.generation, snap: snapshot) }
                 return true
@@ -280,12 +271,12 @@ pub linear struct TransitionStore {
         if buf == 0 || id == 0 || targetGen == 0 {
             return GeometrySnapshot.empty()
         }
+        let bu: *u32 = buf
         let start: u32 = ((id ^ (id >> 17)) as u32) & mask
         var probe: u32 = 0
         for probe < 16 limit 16 {
             let slot: u32 = (start + probe) & mask
-            let gen: u32 = UnsafeRawBuffer.load<u32>(buf, at: ((slot as u64) * 16) + 4)
-            if gen != targetGen {
+            if bu[((slot as u64) * 16) + 4] != targetGen {
                 return GeometrySnapshot.empty()
             }
             if TransitionStore.readId(buf, slot: slot) == id {
@@ -357,7 +348,6 @@ suite "al.std.ui.motion.transition_identity cross-frame store" {
         // Advance to frame 3 without re-recording sA: previous() must now be empty (no stale leak).
         store.beginFrame()
         let expiredA: GeometrySnapshot = store.previous(id: sA.raw)
-        store.release()
 
         expect(sA.isValid())
         expect(sB.isValid())

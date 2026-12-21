@@ -155,9 +155,9 @@ let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
 | **B. `let *T` / `var *T`** *(Mutability on the binding/param)* | `src: *u32` (read-only) | `dst: inout *u32` or `var dst: *u32` | `(*T)?` | `*p`, `p[i]`, `p[i] = v` | Shortest syntax (`*T` is the ONLY pointer type!), **caveat:** confounds "can I reassign the pointer variable `p = p + 1`?" vs "can I write through `*p = v`?" |
 | **C. `*T` / `*inout T`** *(Matches `al` parameter mutability)* | `*T` | `*inout T` | `(*T)?` | `*p`, `p[i]`, `p[i] = v` | Consistent with `inout Span<T>`, slightly longer than `*var T` |
 
-**Selected Convention (User Approved): Option B (`*T` read-only, `*inout T` mutable, `(*T)?` / `(*inout T)?` nullable, `*void` opaque FFI):**
+**Shipped Convention (User Approved): `*T` with `let` / `var` / `inout` (100% symmetric with `Span<T>`, zero `*inout`, zero `*mut`, `*void` opaque FFI, `u64 <-> *T` type/cast coalescing):**
 ```al
-// Before (current verbose untyped u64 intrinsics):
+// Before (verbose untyped u64 intrinsics):
 pub static fun copyPixels(_ src: u64, _ dst: u64, count: usize) spec { effects unsafe } {
     for i in 0..count {
         let p: u32 = UnsafeRawBuffer.load<u32>(src, at: i as u64)
@@ -165,12 +165,17 @@ pub static fun copyPixels(_ src: u64, _ dst: u64, count: usize) spec { effects u
     }
 }
 
-// After (Option B — *T / *inout T, matches `inout Span<T>`, element type u32 inferred automatically!):
-pub static fun copyPixels(_ src: *u32, _ dst: *inout u32, count: usize) spec { effects unsafe } {
+// After (*T + let/var/inout + coalescing — zero `*mut`, zero `*inout`, zero redundant casts!):
+pub static fun copyPixels(_ src: *u32, _ dst: inout *u32, count: usize) spec { effects unsafe } {
     for i in 0..count {
         dst[i] = src[i]
     }
 }
+
+// Local bindings & coalescing:
+let ro: *u32 = addr       // read-only (`ro[0] = v` compile-time rejected by `al-pure-check`!)
+var rw: *u32 = addr       // writable (`rw[0] = v`, `rw[0] += 1`, `*rw = v`)
+let back: u64 = rw        // direct ptr -> u64 coalescing
 ```
 
 ---

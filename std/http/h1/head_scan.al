@@ -268,7 +268,8 @@ suite "HTTP1Scanner Header Parsing & Smuggling Defenses" {
         let valid: Span<u8> = "Host: example.com\r\nContent-Length: 42\r\n\r\n"
         let lim = HTTPLimits(
             maximumRequestLine: 8192, maximumHeaderCount: 100,
-            maximumHeaderBytes: 65_536, maximumFieldBytes: 8192, maximumBodyBytes: 16_777_216
+            maximumHeaderBytes: 65_536, maximumFieldBytes: 8192, maximumBodyBytes: 16_777_216,
+            allowHTTP09: false
         )
         var hdrs = Span<u64>(stack: 8)
         var meta = Span<u64>(stack: 9)

@@ -22,10 +22,12 @@ pub struct TrueTypeOutline: Sendable {
         sameMask: u32
     ) -> u64
     spec { effects unsafe } {
+        let flags: *u8 = flagsBuf
+        var coords: *f32 = outCoords
         var off: u64 = startOffset
         var acc: i32 = 0
         for idx in 0..(nPts as usize) {
-            let f = UnsafeRawBuffer.load<u8>(flagsBuf, at: idx as u64) as u32
+            let f = flags[idx] as u32
             if (f & shortMask) != 0 {
                 let d = BigEndian.readU8(buf, len, off) as i32
                 off = off +% 1
@@ -34,26 +36,27 @@ pub struct TrueTypeOutline: Sendable {
                 acc = acc +% BigEndian.readI16(buf, len, off)
                 off = off +% 2
             }
-            UnsafeRawBuffer.store<f32>(outCoords, at: idx as u64, acc as f32)
+            coords[idx] = acc as f32
         }
         off
     }
 
     private static fun decodeFlags(buf: u64, len: u64, startOffset: u64, flBuf: u64, nPts: u32) -> u64
     spec { effects unsafe } {
+        var flags: *u8 = flBuf
         var off: u64 = startOffset
         var pIdx: u32 = 0
         for pIdx < nPts limit 16_384 {
             let flag: u32 = BigEndian.readU8(buf, len, off)
             off = off +% 1
-            UnsafeRawBuffer.store<u8>(flBuf, at: pIdx as u64, flag as u8)
+            flags[pIdx as u64] = flag as u8
             pIdx += 1
             if (flag & 8) != 0 {
                 let rep: u32 = BigEndian.readU8(buf, len, off)
                 off = off +% 1
                 var r: u32 = 0
                 for r < rep && pIdx < nPts limit 256 {
-                    UnsafeRawBuffer.store<u8>(flBuf, at: pIdx as u64, flag as u8)
+                    flags[pIdx as u64] = flag as u8
                     pIdx += 1
                     r += 1
                 }

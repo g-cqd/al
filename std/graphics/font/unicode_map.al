@@ -76,33 +76,42 @@ pub linear struct UnicodeCoverage {
     }
 
     private static fun scanRange(_ face: FontFace, startCP: u32, endCP: u32, cps: u64, bkts: u64, firsts: u64, state: u64) {
-        var total: u32 = unsafe { UnsafeRawBuffer.load<u32>(state, at: 0) }
-        var maxD: u32 = unsafe { UnsafeRawBuffer.load<u32>(state, at: 1) }
-        var c: u32 = startCP
-        for c < endCP limit 65_536 {
-            if (c < 0xD800 || c > 0xDFFF) && face.glyphIndex(c) != 0 && total < 65_536 {
-                unsafe { UnsafeRawBuffer.store<u32>(cps, at: total as u64, c) }
-                let b: u32 = UnicodeCoverage.bucketForCodePoint(c)
-                let nextD: u32 = unsafe { UnsafeRawBuffer.load<u32>(bkts, at: b as u64) } +% 1
-                unsafe { UnsafeRawBuffer.store<u32>(bkts, at: b as u64, nextD) }
-                if nextD > maxD {
-                    maxD = nextD
+        unsafe {
+            var cpPtr: *u32 = cps
+            var bktPtr: *u32 = bkts
+            var firstPtr: *u32 = firsts
+            var stPtr: *u32 = state
+            var total: u32 = stPtr[0]
+            var maxD: u32 = stPtr[1]
+            var c: u32 = startCP
+            for c < endCP limit 65_536 {
+                if (c < 0xD800 || c > 0xDFFF) && face.glyphIndex(c) != 0 && total < 65_536 {
+                    cpPtr[total as u64] = c
+                    let b = UnicodeCoverage.bucketForCodePoint(c) as u64
+                    let nextD: u32 = bktPtr[b] +% 1
+                    bktPtr[b] = nextD
+                    if nextD > maxD {
+                        maxD = nextD
+                    }
+                    if firstPtr[b] == 0xFFFF_FFFF {
+                        firstPtr[b] = total
+                    }
+                    total = total +% 1
                 }
-                if unsafe { UnsafeRawBuffer.load<u32>(firsts, at: b as u64) } == 0xFFFF_FFFF {
-                    unsafe { UnsafeRawBuffer.store<u32>(firsts, at: b as u64, total) }
-                }
-                total = total +% 1
+                c = c +% 1
             }
-            c = c +% 1
+            stPtr[0] = total
+            stPtr[1] = maxD
         }
-        unsafe { UnsafeRawBuffer.store<u32>(state, at: 0, total) }
-        unsafe { UnsafeRawBuffer.store<u32>(state, at: 1, maxD) }
     }
 
     /// Allocates reusable buffers for Unicode coverage & 256-bucket minimap (zero realloc on font switch).
     pub static fun empty() -> UnicodeCoverage {
         let m: u64 = unsafe { allocateZeroed(4, stride: 4) }
-        unsafe { UnsafeRawBuffer.store<u32>(m, at: 1, 1) }
+        unsafe {
+            var mp: *u32 = m
+            mp[1] = 1
+        }
         UnicodeCoverage(
             codePoints: unsafe { allocateZeroed(65_536, stride: 4) },
             buckets: unsafe { allocateZeroed(256, stride: 4) },
@@ -116,19 +125,25 @@ pub linear struct UnicodeCoverage {
         if self.codePoints == 0 || self.buckets == 0 || self.bucketFirstIdx == 0 || self.meta == 0 {
             return
         }
-        for i in 0..256 {
-            unsafe { UnsafeRawBuffer.store<u32>(self.buckets, at: i as u64, 0) }
-            unsafe { UnsafeRawBuffer.store<u32>(self.bucketFirstIdx, at: i as u64, 0xFFFF_FFFF) }
+        unsafe {
+            var bkts: *u32 = self.buckets
+            var firsts: *u32 = self.bucketFirstIdx
+            var mp: *u32 = self.meta
+            for i in 0..256 {
+                bkts[i] = 0
+                firsts[i] = 0xFFFF_FFFF
+            }
+            mp[0] = 0
+            mp[1] = 1
         }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 1) }
         UnicodeCoverage.scanRange(face, startCP: 32, endCP: 65_536, cps: self.codePoints, bkts: self.buckets, firsts: self.bucketFirstIdx, state: self.meta)
         UnicodeCoverage.scanRange(face, startCP: 0x1_0000, endCP: 0x2_0000, cps: self.codePoints, bkts: self.buckets, firsts: self.bucketFirstIdx, state: self.meta)
-        var lastValid: u32 = 0
-        for i in 0..256 {
-            let v: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.bucketFirstIdx, at: i as u64) }
-            if v != 0xFFFF_FFFF { lastValid = v } else {
-                unsafe { UnsafeRawBuffer.store<u32>(self.bucketFirstIdx, at: i as u64, lastValid) }
+        unsafe {
+            var firsts: *u32 = self.bucketFirstIdx
+            var lastValid: u32 = 0
+            for i in 0..256 {
+                let v: u32 = firsts[i]
+                if v != 0xFFFF_FFFF { lastValid = v } else { firsts[i] = lastValid }
             }
         }
     }
@@ -158,27 +173,27 @@ pub linear struct UnicodeCoverage {
 
     /// Total number of mapped Unicode scalar values in the active font.
     pub fun count() -> u32 {
-        self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
+        self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
     }
 
     /// Maximum mapped character density across all 256 minimap buckets (`>= 1`).
     pub fun maxBucketDensity() -> u32 {
-        self.meta == 0 ? 1 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) }
+        self.meta == 0 ? 1 : unsafe { (self.meta as *u32)[1] }
     }
 
     /// Returns the `index`-th compatible Unicode scalar value (`0` if out of bounds).
     pub fun codePointAt(_ index: u32) -> u32 {
-        index >= self.count() ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.codePoints, at: index as u64) }
+        index >= self.count() ? 0 : unsafe { (self.codePoints as *u32)[index as u64] }
     }
 
     /// Returns the mapped glyph count inside minimap bucket `0..255`.
     pub fun bucketDensity(_ bucket: u32) -> u32 {
-        bucket >= 256 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.buckets, at: bucket as u64) }
+        bucket >= 256 ? 0 : unsafe { (self.buckets as *u32)[bucket as u64] }
     }
 
     /// Returns the first character index at or before minimap bucket `0..255` (for click/drag scrubbing).
     pub fun jumpIndexForBucket(_ bucket: u32) -> u32 {
-        bucket >= 256 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.bucketFirstIdx, at: bucket as u64) }
+        bucket >= 256 ? 0 : unsafe { (self.bucketFirstIdx as *u32)[bucket as u64] }
     }
 }
 
@@ -186,7 +201,7 @@ suite "Pure-al System Font Discovery & Full-Unicode Minimap Coverage" {
     throws test "discovers macOS Typefaces & computes full-Unicode coverage + 256-bucket minimap" {
         var hex = Span<u8>(capacity: 12)
         let hl: usize = FontDraw.formatCodePoint(0x2192, &hex)
-        expect(hl == 6 && hex[0] == 85 && hex[2] == 50)
+        expect(hl == 6 && hex[0] == 'U' && hex[2] == '2')
         if Target.os != .macOS {
             return
         }

@@ -13,9 +13,13 @@ pub linear struct UndoHistory {
     pub init(initial: i64) {
         let e: u64 = unsafe { allocateZeroed(64, stride: 8) }
         let m: u64 = unsafe { allocateZeroed(4, stride: 4) }
-        unsafe { UnsafeRawBuffer.store<i64>(e, at: 0, initial) }
-        unsafe { UnsafeRawBuffer.store<u32>(m, at: 0, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(m, at: 1, 1) }
+        unsafe {
+            var ep: *i64 = e
+            var mp: *u32 = m
+            ep[0] = initial
+            mp[0] = 0
+            mp[1] = 1
+        }
         Self(entries: e, meta: m)
     }
 
@@ -31,7 +35,7 @@ pub linear struct UndoHistory {
 
     /// Returns `true` when `undo()` can step back to a previous state.
     pub fun canUndo() -> bool {
-        self.meta != 0 && unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) } > 0
+        self.meta != 0 && unsafe { (self.meta as *u32)[0] } > 0
     }
 
     /// Returns `true` when `redo()` can step forward to a previously undone state.
@@ -39,9 +43,10 @@ pub linear struct UndoHistory {
         if self.meta == 0 {
             return false
         }
-        let cur: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
-        let cnt: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) }
-        cur +% 1 < cnt
+        unsafe {
+            let mp: *u32 = self.meta
+            mp[0] +% 1 < mp[1]
+        }
     }
 
     /// Records a new state snapshot (truncating any abandoned redo branch; shifts oldest at 64).
@@ -49,18 +54,21 @@ pub linear struct UndoHistory {
         if self.entries == 0 || self.meta == 0 {
             return
         }
-        var cur: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
-        if cur >= 63 {
-            for i in 0..63 {
-                let nextVal: i64 = unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: (i + 1) as u64) }
-                unsafe { UnsafeRawBuffer.store<i64>(self.entries, at: i as u64, nextVal) }
+        unsafe {
+            var ep: *i64 = self.entries
+            var mp: *u32 = self.meta
+            var cur: u32 = mp[0]
+            if cur >= 63 {
+                for i in 0..63 {
+                    ep[i] = ep[i + 1]
+                }
+                cur = 62
             }
-            cur = 62
+            let nextIdx: u32 = cur +% 1
+            ep[nextIdx as u64] = value
+            mp[0] = nextIdx
+            mp[1] = nextIdx +% 1
         }
-        let nextIdx: u32 = cur +% 1
-        unsafe { UnsafeRawBuffer.store<i64>(self.entries, at: nextIdx as u64, value) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, nextIdx) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, nextIdx +% 1) }
     }
 
     /// Steps backward one snapshot and returns the restored value.
@@ -68,13 +76,17 @@ pub linear struct UndoHistory {
         if self.entries == 0 || self.meta == 0 {
             return fallback
         }
-        let cur: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
-        if cur == 0 {
-            return unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: 0) }
+        unsafe {
+            let ep: *i64 = self.entries
+            var mp: *u32 = self.meta
+            let cur: u32 = mp[0]
+            if cur == 0 {
+                return ep[0]
+            }
+            let prev: u32 = cur - 1
+            mp[0] = prev
+            ep[prev as u64]
         }
-        let prev: u32 = cur - 1
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, prev) }
-        unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: prev as u64) }
     }
 
     /// `true` when `undo()` can step back to a previous state (computed property).
@@ -88,14 +100,18 @@ pub linear struct UndoHistory {
         if self.entries == 0 || self.meta == 0 {
             return fallback
         }
-        let cur: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
-        let cnt: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) }
-        if cur +% 1 >= cnt || cur >= 63 {
-            return unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: cur as u64) }
+        unsafe {
+            let ep: *i64 = self.entries
+            var mp: *u32 = self.meta
+            let cur: u32 = mp[0]
+            let cnt: u32 = mp[1]
+            if cur +% 1 >= cnt || cur >= 63 {
+                return ep[cur as u64]
+            }
+            let nxt: u32 = cur +% 1
+            mp[0] = nxt
+            ep[nxt as u64]
         }
-        let nxt: u32 = cur +% 1
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, nxt) }
-        unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: nxt as u64) }
     }
 }
 

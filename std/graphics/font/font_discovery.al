@@ -58,15 +58,15 @@ pub linear struct SystemFontIndex {
 
     /// Total number of discovered unique Typeface families.
     pub fun familyCount() -> u32 {
-        unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 1) }
+        unsafe { (self.counts as *u32)[1] }
     }
     /// Total number of discovered TrueType font files across all families.
     pub fun fontCount() -> u32 {
-        unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 0) }
+        unsafe { (self.counts as *u32)[0] }
     }
     /// Number of font styles/faces inside Typeface family `familyIdx`.
     pub fun faceCount(familyIdx: u32) -> u32 {
-        familyIdx >= self.familyCount() ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.families, at: (familyIdx as u64) * 4 + 3) }
+        familyIdx >= self.familyCount() ? 0 : unsafe { (self.families as *u32)[(familyIdx as u64) * 4 + 3] }
     }
 
     /// Copies the Typeface family name into `out`; returns byte count.
@@ -75,17 +75,20 @@ pub linear struct SystemFontIndex {
             return 0
         }
         let b: u64 = (familyIdx as u64) * 4
-        self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 1) }, &out)
+        let fams: *u32 = self.families
+        self.copyStr(off: unsafe { fams[b] }, len: unsafe { fams[b + 1] }, &out)
     }
 
     private fun resolveFontIndex(familyIdx: u32, faceIdx: u32) -> u32 {
         if familyIdx >= self.familyCount() {
             return 0xFFFF_FFFF
         }
-        var cur: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.families, at: (familyIdx as u64) * 4 + 2) }
+        let fams: *u32 = self.families
+        let fnts: *u32 = self.fonts
+        var cur: u32 = unsafe { fams[(familyIdx as u64) * 4 + 2] }
         var k: u32 = 0
         for cur != 0xFFFF_FFFF && k < faceIdx limit 64 {
-            cur = unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: (cur as u64) * 8 + 6) }
+            cur = unsafe { fnts[(cur as u64) * 8 + 6] }
             k += 1
         }
         cur
@@ -98,7 +101,8 @@ pub linear struct SystemFontIndex {
             return 0
         }
         let b: u64 = (fi as u64) * 8
-        self.copyStr(off: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 3) }, len: unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: b + 4) }, &out)
+        let fnts: *u32 = self.fonts
+        self.copyStr(off: unsafe { fnts[b + 3] }, len: unsafe { fnts[b + 4] }, &out)
     }
 
     /// Memory-maps the `.ttf` file for `(familyIdx, faceIdx)` as a zero-copy `FontData`.
@@ -107,7 +111,7 @@ pub linear struct SystemFontIndex {
         if fi == 0xFFFF_FFFF {
             throw .ioFailed
         }
-        let pOff: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.fonts, at: (fi as u64) * 8) }
+        let pOff: u32 = unsafe { (self.fonts as *u32)[(fi as u64) * 8] }
         try unsafe { SystemFontIndex.mmapPath(self.strings +% (pOff as u64)) }
     }
 
@@ -133,8 +137,9 @@ pub linear struct SystemFontIndex {
 
     private fun copyStr(off: u32, len: u32, out: inout Span<u8>) -> usize {
         let lim: usize = (len as usize) < out.count ? (len as usize) : out.count
+        let strs: *u8 = self.strings
         for i in 0..lim {
-            out[i] = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (off as u64) +% (i as u64)) }
+            out[i] = unsafe { strs[(off as u64) +% (i as u64)] }
         }
         lim
     }
@@ -144,13 +149,15 @@ pub linear struct SystemFontIndex {
         defer {
             unsafe { UnsafeRawBuffer.free(dirBuf) }
         }
+        let src = dir as *u8
+        var dst: *u8 = dirBuf
         var n: usize = 0
         for i in 0..255 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(dir, at: i as u64) }
+            let b: u8 = unsafe { src[i] }
             if b == 0 {
                 break
             }
-            unsafe { UnsafeRawBuffer.store<u8>(dirBuf, at: i as u64, b) }
+            unsafe { dst[i] = b }
             n = i + 1
         }
         self.scanDirRaw(dirBuf, len: n)
@@ -165,22 +172,24 @@ pub linear struct SystemFontIndex {
         defer {
             unsafe { UnsafeRawBuffer.free(dirBuf) }
         }
+        let hp: *u8 = home
+        let suf = "/Library/Fonts" as *u8
+        var dst: *u8 = dirBuf
         var n: usize = 0
         for i in 0..200 {
-            let b: u8 = unsafe { UnsafeRawBuffer.load<u8>(home, at: i as u64) }
+            let b: u8 = unsafe { hp[i] }
             if b == 0 {
                 break
             }
-            unsafe { UnsafeRawBuffer.store<u8>(dirBuf, at: n as u64, b) }
+            unsafe { dst[n] = b }
             n = n +% 1
         }
-        let suf: Str = "/Library/Fonts"
         for i in 0..32 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(suf, at: i as u64) }
+            let b: u8 = unsafe { suf[i] }
             if b == 0 || n >= 254 {
                 break
             }
-            unsafe { UnsafeRawBuffer.store<u8>(dirBuf, at: n as u64, b) }
+            unsafe { dst[n] = b }
             n = n +% 1
         }
         self.scanDirRaw(dirBuf, len: n)
@@ -191,12 +200,12 @@ pub linear struct SystemFontIndex {
         if nLen < 5 || nLen > 240 {
             return false
         }
+        let ep: *u8 = ent
         let base: u64 = 21 +% (nLen as u64) -% 4
-        let e0: u8 = UnsafeRawBuffer.load<u8>(ent, at: base)
-        let e1: u8 = UnsafeRawBuffer.load<u8>(ent, at: base +% 1) | 32
-        let e2: u8 = UnsafeRawBuffer.load<u8>(ent, at: base +% 2) | 32
-        let e3: u8 = UnsafeRawBuffer.load<u8>(ent, at: base +% 3) | 32
-        e0 == 46 && e1 == 116 && e2 == 116 && e3 == 102
+        ep[base] == '.'
+            && (ep[base +% 1] | 32) == 't'
+            && (ep[base +% 2] | 32) == 't'
+            && (ep[base +% 3] | 32) == 'f'
     }
 
     private fun scanDirRaw(_ dirBuf: u64, len: usize) {
@@ -211,6 +220,8 @@ pub linear struct SystemFontIndex {
         defer {
             unsafe { UnsafeRawBuffer.free(fullBuf) }
         }
+        let dirP: *u8 = dirBuf
+        var fullP: *u8 = fullBuf
         for _ in 0..4096 {
             let ent: u64 = readdir(d)
             if ent == 0 {
@@ -220,14 +231,17 @@ pub linear struct SystemFontIndex {
             if !unsafe { SystemFontIndex.isTtfEntry(ent, nLen: nLen) } {
                 continue
             }
-            for i in 0..len {
-                unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: i as u64, unsafe { UnsafeRawBuffer.load<u8>(dirBuf, at: i as u64) }) }
+            let entP: *u8 = ent
+            unsafe {
+                for i in 0..len {
+                    fullP[i] = dirP[i]
+                }
+                fullP[len] = '/'
+                for i in 0..(nLen as usize) {
+                    fullP[len + 1 + i] = entP[21 + (i as u64)]
+                }
+                fullP[len + 1 + (nLen as usize)] = 0
             }
-            unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: len as u64, 47) }
-            for i in 0..(nLen as usize) {
-                unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: (len + 1 + i) as u64, unsafe { UnsafeRawBuffer.load<u8>(ent, at: 21 + (i as u64)) }) }
-            }
-            unsafe { UnsafeRawBuffer.store<u8>(fullBuf, at: (len + 1 + (nLen as usize)) as u64, 0) }
             self.inspectAndRegister(pathPtr: fullBuf, pathLen: (len as u32) +% 1 +% nLen)
         }
     }
@@ -251,8 +265,9 @@ pub linear struct SystemFontIndex {
     }
 
     private fun inspectAndRegister(pathPtr: u64, pathLen: u32) {
-        let fCount: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 0) }
-        let famOff: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 2) }
+        var cnts: *u32 = self.counts
+        let fCount: u32 = unsafe { cnts[0] }
+        let famOff: u32 = unsafe { cnts[2] }
         if fCount >= 1536 || pathLen >= 510 || famOff >= 261_200 {
             return
         }
@@ -262,21 +277,25 @@ pub linear struct SystemFontIndex {
             return
         }
         let famLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer() }, len: data.byteCount, nameOff: nameOff, primary: 16, fallback: 1, dstOff: famOff, maxOut: 64)
-        if famLen == 0 || famLen >= 64 || unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: famOff as u64) } == 46 {
+        var strs: *u8 = self.strings
+        if famLen == 0 || famLen >= 64 || unsafe { strs[famOff as u64] } == '.' {
             return
         }
         let styleOff: u32 = famOff +% famLen +% 1
         var styleLen: u32 = self.readNameOrFallback(buf: unsafe { data.rawPointer() }, len: data.byteCount, nameOff: nameOff, primary: 17, fallback: 2, dstOff: styleOff, maxOut: 48)
         if styleLen == 0 || styleLen >= 48 {
-            unsafe { UnsafeRawBuffer.store<u8>(self.strings, at: styleOff as u64, 82) }
+            unsafe { strs[styleOff as u64] = 'R' }
             styleLen = 1
         }
         let pOff: u32 = styleOff +% styleLen +% 1
-        for i in 0..(pathLen as usize) {
-            unsafe { UnsafeRawBuffer.store<u8>(self.strings, at: (pOff as u64) +% (i as u64), unsafe { UnsafeRawBuffer.load<u8>(pathPtr, at: i as u64) }) }
+        let srcP: *u8 = pathPtr
+        unsafe {
+            for i in 0..(pathLen as usize) {
+                strs[(pOff as u64) +% (i as u64)] = srcP[i]
+            }
+            strs[(pOff +% pathLen) as u64] = 0
+            cnts[2] = pOff +% pathLen +% 1
         }
-        unsafe { UnsafeRawBuffer.store<u8>(self.strings, at: (pOff +% pathLen) as u64, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.counts, at: 2, pOff +% pathLen +% 1) }
         self.registerFontRecord(fCount: fCount, pOff: pOff, famOff: famOff, famLen: famLen, styleOff: styleOff, styleLen: styleLen)
     }
 
@@ -286,23 +305,30 @@ pub linear struct SystemFontIndex {
             return
         }
         let fb: u64 = (fCount as u64) * 8
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb, pOff) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 1, famOff) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 2, famLen) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 3, styleOff) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 4, styleLen) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 5, famIdx) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.fonts, at: fb + 6, UnsafeRawBuffer.load<u32>(self.families, at: (famIdx as u64) * 4 + 2)) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.families, at: (famIdx as u64) * 4 + 2, fCount) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.families, at: (famIdx as u64) * 4 + 3, UnsafeRawBuffer.load<u32>(self.families, at: (famIdx as u64) * 4 + 3) +% 1) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.counts, at: 0, fCount +% 1) }
+        let famB: u64 = (famIdx as u64) * 4
+        unsafe {
+            var fnts: *u32 = self.fonts
+            var fams: *u32 = self.families
+            var cnts: *u32 = self.counts
+            fnts[fb] = pOff
+            fnts[fb + 1] = famOff
+            fnts[fb + 2] = famLen
+            fnts[fb + 3] = styleOff
+            fnts[fb + 4] = styleLen
+            fnts[fb + 5] = famIdx
+            fnts[fb + 6] = fams[famB + 2]
+            fams[famB + 2] = fCount
+            fams[famB + 3] = fams[famB + 3] +% 1
+            cnts[0] = fCount +% 1
+        }
     }
 
     private fun cmpStr(aOff: u32, aLen: u32, bOff: u32, bLen: u32) -> i32 {
         let minL = (aLen < bLen ? aLen : bLen) as usize
+        let strs: *u8 = self.strings
         for i in 0..minL {
-            let ca: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (aOff as u64) +% (i as u64)) }
-            let cb: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (bOff as u64) +% (i as u64)) }
+            let ca: u8 = unsafe { strs[(aOff as u64) +% (i as u64)] }
+            let cb: u8 = unsafe { strs[(bOff as u64) +% (i as u64)] }
             if ca != cb {
                 return ca < cb ? -1 : 1
             }
@@ -312,17 +338,22 @@ pub linear struct SystemFontIndex {
 
     private fun writeFamilyRow(idx: u32, k0: u32, k1: u32, k2: u32, k3: u32) {
         let db: u64 = (idx as u64) * 4
-        unsafe { UnsafeRawBuffer.store<u32>(self.families, at: db, k0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.families, at: db + 1, k1) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.families, at: db + 2, k2) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.families, at: db + 3, k3) }
+        unsafe {
+            var fams: *u32 = self.families
+            fams[db] = k0
+            fams[db + 1] = k1
+            fams[db + 2] = k2
+            fams[db + 3] = k3
+        }
     }
 
     private fun findOrInsertFamily(nameOff: u32, nameLen: u32) -> u32 {
-        let famCount: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.counts, at: 1) }
+        var cnts: *u32 = self.counts
+        let fams: *u32 = self.families
+        let famCount: u32 = unsafe { cnts[1] }
         for i in 0..(famCount as usize) {
             let b: u64 = (i as u64) * 4
-            if self.cmpStr(aOff: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b) }, aLen: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 1) }, bOff: nameOff, bLen: nameLen) == 0 {
+            if self.cmpStr(aOff: unsafe { fams[b] }, aLen: unsafe { fams[b + 1] }, bOff: nameOff, bLen: nameLen) == 0 {
                 return i as u32
             }
         }
@@ -330,7 +361,7 @@ pub linear struct SystemFontIndex {
             return 0xFFFF_FFFF
         }
         self.writeFamilyRow(idx: famCount, k0: nameOff, k1: nameLen, k2: 0xFFFF_FFFF, k3: 0)
-        unsafe { UnsafeRawBuffer.store<u32>(self.counts, at: 1, famCount +% 1) }
+        unsafe { cnts[1] = famCount +% 1 }
         famCount
     }
 
@@ -339,21 +370,24 @@ pub linear struct SystemFontIndex {
         if n < 2 {
             return
         }
+        var fams: *u32 = self.families
         var i: u32 = 1
         for i < n limit 512 {
             let b: u64 = (i as u64) * 4
-            let k0: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b) }
-            let k1: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 1) }
-            let k2: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 2) }
-            let k3: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.families, at: b + 3) }
+            let k0: u32 = unsafe { fams[b] }
+            let k1: u32 = unsafe { fams[b + 1] }
+            let k2: u32 = unsafe { fams[b + 2] }
+            let k3: u32 = unsafe { fams[b + 3] }
             var j: u32 = i
             for j > 0 limit 512 {
                 let pb: u64 = ((j - 1) as u64) * 4
-                if self.cmpStr(aOff: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb) }, aLen: unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb + 1) }, bOff: k0, bLen: k1) <= 0 {
+                if self.cmpStr(aOff: unsafe { fams[pb] }, aLen: unsafe { fams[pb + 1] }, bOff: k0, bLen: k1) <= 0 {
                     break
                 }
-                for w in 0..4 {
-                    unsafe { UnsafeRawBuffer.store<u32>(self.families, at: (j as u64) * 4 + (w as u64), unsafe { UnsafeRawBuffer.load<u32>(self.families, at: pb + (w as u64)) }) }
+                unsafe {
+                    for w in 0..4 {
+                        fams[(j as u64) * 4 + (w as u64)] = fams[pb + (w as u64)]
+                    }
                 }
                 j -= 1
             }
