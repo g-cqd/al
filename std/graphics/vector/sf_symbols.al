@@ -105,8 +105,9 @@ pub struct SFSymbols: Sendable {
             unsafe { UnsafeRawBuffer.free(scratch) }
         }
         unsafe { finalImg.callPoint("size", scratch: scratch) }
-        let rawW = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 0) } as f32
-        let rawH = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 1) } as f32
+        let sf: *f64 = scratch
+        let rawW = unsafe { sf[0] } as f32
+        let rawH = unsafe { sf[1] } as f32
         let pt: f32 = FloatMath.clamp(FloatMath.sanitize(pointSize as f32, fallback: 24.0), lower: 6.0, upper: 256.0)
         let wtC: f32 = FloatMath.clamp(FloatMath.sanitize(weight as f32, fallback: 0.0), lower: -0.8, upper: 0.8)
         let factor: f32 = (pt / 16.0) * (1.0 + wtC * 0.06)
@@ -138,28 +139,16 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
     test "queries macOS system SF Symbol 'wifi' via public NSImage API and imports custom symbol SVG template" {
         let wifi: SFSymbolInfo = SFSymbols.query("wifi", pointSize: 32.0, weight: SFSymbolWeight.regular)
         let missing: SFSymbolInfo = SFSymbols.query("nonexistent.symbol.al.test.9999")
-        let tpl: Str = "<svg viewBox=\"0 0 24 24\"><g id=\"arc1\" fill=\"none\" stroke=\"#0A84FF\""
-        let tplEnd: Str = " stroke-width=\"2\" data-motion-group=\"1\"><path d=\"M4,12 A8,8 0 0,1 20,12\"/></g></svg>"
-        let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 256) }
+        let tpl: Span<u8> = """
+            <svg viewBox="0 0 24 24">
+              <g id="arc1" fill="none" stroke="#0A84FF" stroke-width="2" data-motion-group="1">
+                <path d="M4,12 A8,8 0 0,1 20,12"/>
+              </g>
+            </svg>
+            """
         let sk: u32 = VectorSourceKind.sfSymbol
         let out = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
-        defer {
-            out.release()
-            unsafe { UnsafeRawBuffer.free(buf) }
-        }
-        var len: u64 = 0
-        for pIdx in 0..2 {
-            let s: Str = pIdx == 0 ? tpl : tplEnd
-            for i in 0..128 {
-                let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-                if b == 0 {
-                    break
-                }
-                unsafe { UnsafeRawBuffer.store<u8>(buf, at: len, b) }
-                len = len +% 1
-            }
-        }
-        let tplOK: bool = unsafe { SVGImporter.parseBytes(buf, length: len, into: out) }
+        let tplOK: bool = unsafe { SVGImporter.parseBytes(tpl.rawPtr as u64, length: tpl.count as u64, into: out) }
         let hostOK: bool = !SFSymbols.isSupportedHost() || (wifi.available && wifi.width > 16.0 && wifi.height > 12.0)
         expect(hostOK)
         expect(!missing.available)

@@ -199,20 +199,18 @@ pub struct URLRules: Sendable {
 
 suite "URLRules Safe URL & Srcset Sanitization" {
     test "allows https/relative URLs and blocks javascript/vbscript/data-html payloads" {
-        let safeRaw: Str = "https://example.com/a.png 1x, /img/b.png 2x"
-        let badRaw: Str = "javascript:alert(1)"
+        let safeRaw: Span<u8> = "https://example.com/a.png 1x, /img/b.png 2x"
+        let badRaw: Span<u8> = "javascript:alert(1)"
         let d1: MarkupDocument = unsafe {
-            MarkupDocument.create(source: UnsafeRawBuffer.pointerToU64(safeRaw), sourceLen: 43, ownsSource: false)
+            MarkupDocument.create(source: safeRaw.rawPtr as u64, sourceLen: safeRaw.count as u64, ownsSource: false)
         }
-        let s1: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: 43, inScratch: false)
+        let s1: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: safeRaw.count as u32, inScratch: false)
         expect(URLRules.isSafeSrcset(d1, s1))
-        d1.release()
 
         let d2: MarkupDocument = unsafe {
-            MarkupDocument.create(source: UnsafeRawBuffer.pointerToU64(badRaw), sourceLen: 19, ownsSource: false)
+            MarkupDocument.create(source: badRaw.rawPtr as u64, sourceLen: badRaw.count as u64, ownsSource: false)
         }
-        let s2: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: 19, inScratch: false)
+        let s2: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: badRaw.count as u32, inScratch: false)
         expect(!URLRules.isSafeSrcset(d2, s2))
-        d2.release()
     }
 }

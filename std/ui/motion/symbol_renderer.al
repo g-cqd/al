@@ -87,9 +87,10 @@ pub linear struct SymbolRenderer {
     }
 
     private fun clearTile(width: u32, height: u32) spec { effects unsafe } {
+        var tile: *u8 = self.tileBuf
         let total: u64 = (width as u64) * (height as u64)
         for i in 0..(total as usize) {
-            UnsafeRawBuffer.store<u8>(self.tileBuf, at: i as u64, 0)
+            tile[i] = 0
         }
     }
 
@@ -99,6 +100,7 @@ pub linear struct SymbolRenderer {
         if (colorRGBA & 255) == 0 {
             return 0
         }
+        let tile: *u8 = self.tileBuf
         var shaded: u64 = 0
         for row in 0..(tileH as usize) {
             let py: i32 = dstY + (row as i32)
@@ -107,7 +109,7 @@ pub linear struct SymbolRenderer {
                 for col in 0..(tileW as usize) {
                     let px: i32 = dstX + (col as i32)
                     if px >= 0 && (px as u32) < fb.width {
-                        let cov = UnsafeRawBuffer.load<u8>(self.tileBuf, at: rowOff + (col as u64)) as u32
+                        let cov = tile[rowOff + (col as u64)] as u32
                         if cov > 0 {
                             let cur: u32 = fb.get(px as u32, py as u32)
                             fb.set(px as u32, py as u32, SymbolRenderer.blendOver(cur, src: colorRGBA, cov: cov))

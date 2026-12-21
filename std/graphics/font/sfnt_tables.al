@@ -138,7 +138,7 @@ suite "FontTables SFNT Directory & Table Lookup" {
             0x68, 0x65, 0x61, 0x64, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 4,
             1, 2, 3, 4
         ]
-        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(sfnt.ptr) }
+        let ptr: u64 = sfnt.rawPtr
         let found: u64 = unsafe { FontTables.optional(ptr, 32, tag: 0x6865_6164) }
         let missing: u64 = unsafe { FontTables.optional(ptr, 32, tag: 0x4142_4344) }
         expect((found >> 32) == 28 && (found & 0xFFFF_FFFF) == 4)

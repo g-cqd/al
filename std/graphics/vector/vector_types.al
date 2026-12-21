@@ -160,10 +160,10 @@ pub struct VectorHash: Sendable {
         if ptr == 0 {
             return h
         }
+        let bytes: *u8 = ptr
         let lim: usize = length <= 256 ? (length as usize) : 256
         for i in 0..lim {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: offset +% (i as u64))
-            h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3
+            h = (h ^ (bytes[offset +% (i as u64)] as u64)) *% 0x0000_0100_0000_01B3
         }
         h
     }
@@ -177,7 +177,7 @@ suite "VectorMetrics Interpolation & VectorHash FNV-1a" {
         expect(mid.maxX == 50.0 && mid.maxY == 100.0 && mid.advanceWidth == 40.0)
         let s: Str = "layer0"
         let h1: u64 = VectorHash.str64(s)
-        let h2: u64 = unsafe { VectorHash.raw64(UnsafeRawBuffer.pointerToU64(s), offset: 0, length: 6) }
+        let h2: u64 = unsafe { VectorHash.raw64(s as u64, offset: 0, length: 6) }
         expect(h1 == h2 && h1 != VectorHash.str64("layer1"))
     }
 }

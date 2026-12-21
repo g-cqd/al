@@ -300,7 +300,7 @@ pub struct SVGPathParser: Sendable {
             if pos >= end {
                 break
             }
-            let ch: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos)
+            let ch: u8 = (ptr as *u8)[pos]
             if (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z') {
                 cmd = ch
                 pos = pos +% 1
@@ -335,10 +335,10 @@ pub struct SVGPathParser: Sendable {
 
 suite "SVGPathParser Path Data Parsing (M/L/Q/C/Z)" {
     test "parses closed triangle and quadratic curve SVG path commands into VectorOutline" {
-        let pathData: Str = "M 0 0 L 10 0 L 10 10 Z M 0 0 Q 5 10 10 0 Z"
+        let pathData: Span<u8> = "M 0 0 L 10 0 L 10 10 Z M 0 0 Q 5 10 10 0 Z"
         let out = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
         let n: u32 = unsafe {
-            SVGPathParser.parseData(UnsafeRawBuffer.pointerToU64(pathData), start: 0, end: 43, transform: SVGMatrix.identity(), into: out)
+            SVGPathParser.parseData(pathData.rawPtr as u64, start: 0, end: pathData.count as u64, transform: SVGMatrix.identity(), into: out)
         }
         expect(n == 2 && out.contourCount() == 2 && out.pointCount() >= 6)
     }

@@ -1,6 +1,6 @@
 /// Built-in crisp 5x7 ASCII bitmap glyph rasterizer and 128x64 RGBA8 `GlyphAtlas` for `al.std.ui`.
 ///
-/// Packs all printable ASCII glyphs (`32..126`) into a 16x8 grid of 8x8 cells (zero external font
+/// Packs all printable ASCII glyphs (`' '..'~'`) into a 16x8 grid of 8x8 cells (zero external font
 /// files required, 100% deterministic across macOS, iOS, and headless CI) and emits GPU glyph quads
 /// directly into a [[DisplayList]] via `GlyphAtlas.drawText` / `GlyphAtlas.drawInt`.
 mod al.std.graphics.render.glyph
@@ -8,21 +8,21 @@ mod al.std.graphics.render.glyph
 use al.std.graphics.render.render
 use al.std.math.geometry
 
-/// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`32..126`).
+/// Compact 35-bit (5 cols x 7 rows, MSB = top-left) bitmap table for printable ASCII (`' '..'~'`).
 pub struct BuiltinFont5x7: Sendable {
     /// Returns the 35-bit 5x7 bitmap for ASCII byte `byte` (rows 0..6, 5 bits/row).
     pub static fun bitmap(_ byte: u8) -> u64 {
-        let upper: u8 = (byte >= 97 && byte <= 122) ? (byte - 32) : byte
-        if upper <= 47 {
+        let upper: u8 = (byte >= 'a' && byte <= 'z') ? (byte - 32) : byte
+        if upper <= '/' {
             return BuiltinFont5x7.punctuationLow(upper)
         }
-        if upper <= 64 {
+        if upper <= '@' {
             return BuiltinFont5x7.digitsAndMid(upper)
         }
-        if upper <= 78 {
+        if upper <= 'N' {
             return BuiltinFont5x7.lettersAM(upper)
         }
-        if upper <= 90 {
+        if upper <= 'Z' {
             return BuiltinFont5x7.lettersNZ(upper)
         }
         BuiltinFont5x7.punctuationHigh(upper)
@@ -30,82 +30,82 @@ pub struct BuiltinFont5x7: Sendable {
 
     private static fun punctuationLow(_ byte: u8) -> u64 {
         switch byte {
-            case 33 { 0x108421004 }
-            case 37 { 0x674222173 }
-            case 40 { 0x088842082 }
-            case 41 { 0x208210888 }
-            case 42 { 0x009575480 }
-            case 43 { 0x0084F9080 }
-            case 44 { 0x000000088 }
-            case 45 { 0x0000F8000 }
-            case 46 { 0x00000018C }
-            case 47 { 0x044222110 }
+            case '!' { 0x108421004 }
+            case '%' { 0x674222173 }
+            case '(' { 0x088842082 }
+            case ')' { 0x208210888 }
+            case '*' { 0x009575480 }
+            case '+' { 0x0084F9080 }
+            case ',' { 0x000000088 }
+            case '-' { 0x0000F8000 }
+            case '.' { 0x00000018C }
+            case '/' { 0x044222110 }
             default { 0 }
         }
     }
 
     private static fun digitsAndMid(_ byte: u8) -> u64 {
         switch byte {
-            case 48 { 0x3A33AE62E }
-            case 49 { 0x11842109F }
-            case 50 { 0x3A213221F }
-            case 51 { 0x3A213062E }
-            case 52 { 0x08CA97C42 }
-            case 53 { 0x7E1E0862E }
-            case 54 { 0x3A1E8C62E }
-            case 55 { 0x7C2222108 }
-            case 56 { 0x3A317462E }
-            case 57 { 0x3A317844C }
-            case 58 { 0x008401080 }
-            case 61 { 0x001F07C00 }
-            case 62 { 0x410411110 }
+            case '0' { 0x3A33AE62E }
+            case '1' { 0x11842109F }
+            case '2' { 0x3A213221F }
+            case '3' { 0x3A213062E }
+            case '4' { 0x08CA97C42 }
+            case '5' { 0x7E1E0862E }
+            case '6' { 0x3A1E8C62E }
+            case '7' { 0x7C2222108 }
+            case '8' { 0x3A317462E }
+            case '9' { 0x3A317844C }
+            case ':' { 0x008401080 }
+            case '=' { 0x001F07C00 }
+            case '>' { 0x410411110 }
             default { 0 }
         }
     }
 
     private static fun lettersAM(_ byte: u8) -> u64 {
         switch byte {
-            case 65 { 0x3A31FC631 }
-            case 66 { 0x7A31F463E }
-            case 67 { 0x3A308422E }
-            case 68 { 0x7A318C63E }
-            case 69 { 0x7E10F421F }
-            case 70 { 0x7E10F4210 }
-            case 71 { 0x3A30BC62E }
-            case 72 { 0x4631FC631 }
-            case 73 { 0x38842108E }
-            case 74 { 0x1C4214A4C }
-            case 75 { 0x4654C5251 }
-            case 76 { 0x42108421F }
-            case 77 { 0x47758C631 }
-            case 78 { 0x47359C631 }
+            case 'A' { 0x3A31FC631 }
+            case 'B' { 0x7A31F463E }
+            case 'C' { 0x3A308422E }
+            case 'D' { 0x7A318C63E }
+            case 'E' { 0x7E10F421F }
+            case 'F' { 0x7E10F4210 }
+            case 'G' { 0x3A30BC62E }
+            case 'H' { 0x4631FC631 }
+            case 'I' { 0x38842108E }
+            case 'J' { 0x1C4214A4C }
+            case 'K' { 0x4654C5251 }
+            case 'L' { 0x42108421F }
+            case 'M' { 0x47758C631 }
+            case 'N' { 0x47359C631 }
             default { 0 }
         }
     }
 
     private static fun lettersNZ(_ byte: u8) -> u64 {
         switch byte {
-            case 79 { 0x3A318C62E }
-            case 80 { 0x7A31F4210 }
-            case 81 { 0x3A318D64D }
-            case 82 { 0x7A31F5251 }
-            case 83 { 0x3E107043E }
-            case 84 { 0x7C8421084 }
-            case 85 { 0x46318C62E }
-            case 86 { 0x46318C544 }
-            case 87 { 0x46318D771 }
-            case 88 { 0x462A22A31 }
-            case 89 { 0x462A21084 }
-            case 90 { 0x7C222221F }
+            case 'O' { 0x3A318C62E }
+            case 'P' { 0x7A31F4210 }
+            case 'Q' { 0x3A318D64D }
+            case 'R' { 0x7A31F5251 }
+            case 'S' { 0x3E107043E }
+            case 'T' { 0x7C8421084 }
+            case 'U' { 0x46318C62E }
+            case 'V' { 0x46318C544 }
+            case 'W' { 0x46318D771 }
+            case 'X' { 0x462A22A31 }
+            case 'Y' { 0x462A21084 }
+            case 'Z' { 0x7C222221F }
             default { 0 }
         }
     }
 
     private static fun punctuationHigh(_ byte: u8) -> u64 {
         switch byte {
-            case 91 { 0x39084210E }
-            case 93 { 0x38421084E }
-            case 95 { 0x00000001F }
+            case '[' { 0x39084210E }
+            case ']' { 0x38421084E }
+            case '_' { 0x00000001F }
             default { 0 }
         }
     }
@@ -155,8 +155,9 @@ pub struct GlyphAtlas: Sendable {
         if destinationPointer == 0 {
             return
         }
+        var dst: *u32 = destinationPointer
         for index in 0..8192 {
-            UnsafeRawBuffer.store<u32>(destinationPointer, at: index as u64, 0)
+            dst[index] = 0
         }
         for codePoint in 32..127 {
             let bits: u64 = BuiltinFont5x7.bitmap(codePoint as u8)
@@ -169,8 +170,7 @@ pub struct GlyphAtlas: Sendable {
                 for column in 0..5 {
                     let bitIndex: u64 = (6 - (row as u64)) * 5 + (4 - (column as u64))
                     if ((bits >> bitIndex) & 1) != 0 {
-                        let pixelIndex: u64 = (cellY + (row as u64)) * 128 + (cellX + (column as u64))
-                        UnsafeRawBuffer.store<u32>(destinationPointer, at: pixelIndex, 0xFFFF_FFFF)
+                        dst[(cellY + (row as u64)) * 128 + (cellX + (column as u64))] = 0xFFFF_FFFF
                     }
                 }
             }
@@ -184,12 +184,13 @@ pub struct GlyphAtlas: Sendable {
         let glyphWidth: f32 = 5.0 * clampedScale
         let glyphHeight: f32 = 7.0 * clampedScale
         let advance: f32 = 6.0 * clampedScale
+        let src = text as *u8
         for index in 0..256 {
-            let byte: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: index as u64) }
+            let byte: u8 = unsafe { src[index] }
             if byte == 0 {
                 break
             }
-            if byte > 32 && byte < 127 {
+            if byte > ' ' && byte < 0x7F {
                 let atlasX: u32 = ((byte as u32) & 15) * 8
                 let atlasY: u32 = ((byte as u32) >> 4) * 8
                 let _ok: bool = displayList.glyph(
@@ -224,7 +225,7 @@ pub struct GlyphAtlas: Sendable {
         let advance: f32 = 6.0 * clampedScale
         for index in 0..limitCount {
             let byte: u8 = bytes[index]
-            if byte > 32 && byte < 127 {
+            if byte > ' ' && byte < 0x7F {
                 let atlasX: u32 = ((byte as u32) & 15) * 8
                 let atlasY: u32 = ((byte as u32) >> 4) * 8
                 let _ok: bool = displayList.glyph(
@@ -264,11 +265,11 @@ pub struct GlyphAtlas: Sendable {
         var digits = Span<u8>(capacity: 24)
         var digitCount: usize = 0
         if magnitude == 0 {
-            digits[0] = 48
+            digits[0] = '0'
             digitCount = 1
         } else {
             for magnitude > 0 && digitCount < 20 limit 24 {
-                digits[digitCount] = (48 + (magnitude % 10)) as u8
+                digits[digitCount] = '0' +% ((magnitude % 10) as u8)
                 magnitude = magnitude / 10
                 digitCount = digitCount +% 1
             }

@@ -58,7 +58,10 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         self.lengthBytes = 0
         self.overflowed = false
         if self.bufferAddr != 0 {
-            unsafe { UnsafeRawBuffer.store<u8>(self.bufferAddr, at: 0, 0) }
+            unsafe {
+                var dst: *u8 = self.bufferAddr
+                dst[0] = 0
+            }
         }
     }
 

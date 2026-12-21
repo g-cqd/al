@@ -15,7 +15,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
 
     /// Constructs a `Substring` directly from a string literal (`let s: Substring = "hello"`, O(1) zero-`strlen`).
     pub init(stringLiteral value: Span<u8>) {
-        let addr: u64 = value.count > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(value.ptr) } : 0
+        let addr: u64 = value.count > 0 ? (value.rawPtr as u64) : 0
         Self(address: addr, count: value.count)
     }
 
@@ -27,20 +27,20 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
 
     /// First byte of the slice, or `0` if empty.
     pub var firstByte: u8 {
-        self.count > 0 && self.address != 0 ? unsafe { UnsafeRawBuffer.load<u8>(self.address, at: 0) } : 0
+        self.count > 0 && self.address != 0 ? unsafe { *(self.address as *u8) } : 0
     }
 
     /// Last byte of the slice, or `0` if empty.
     pub var lastByte: u8 {
         self.count > 0 && self.address != 0
-            ? unsafe { UnsafeRawBuffer.load<u8>(self.address, at: (self.count -% 1) as u64) }
+            ? unsafe { (self.address as *u8)[(self.count -% 1) as u64] }
             : 0
     }
 
     /// Creates a `Substring` viewing `bytes[0..bytes.count)` (O(1), zero copy).
     pub static fun fromSpan(_ bytes: Span<u8>) -> Substring
     spec { effects no_alloc, no_recursion } {
-        let addr: u64 = bytes.count > 0 ? unsafe { UnsafeRawBuffer.pointerToU64(bytes.ptr) } : 0
+        let addr: u64 = bytes.count > 0 ? (bytes.rawPtr as u64) : 0
         Substring(address: addr, count: bytes.count)
     }
 
@@ -51,7 +51,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
             return Substring.empty
         }
         let hi: usize = end <= bytes.count ? end : bytes.count
-        let base: u64 = unsafe { UnsafeRawBuffer.pointerToU64(bytes.ptr) } +% (start as u64)
+        let base: u64 = (bytes.rawPtr as u64) +% (start as u64)
         Substring(address: base, count: hi -% start)
     }
 
@@ -59,7 +59,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
     /// Replaces manual `UnsafeRawBuffer.stringByte` loops across the codebase!
     pub static fun fromCString(_ raw: Str, maxLen: usize = 65_536) -> Substring
     spec { effects no_alloc, no_recursion } {
-        let base: u64 = unsafe { UnsafeRawBuffer.pointerToU64(raw) }
+        let base = raw as u64
         if base == 0 {
             return Substring.empty
         }

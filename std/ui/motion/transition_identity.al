@@ -184,9 +184,10 @@ pub linear struct TransitionStore {
         if buf == 0 {
             return
         }
+        var bu: *u32 = buf
         var i: u32 = 0
         for i < cap limit 4096 {
-            UnsafeRawBuffer.store<u32>(buf, at: ((i as u64) * 16) + 4, 0)
+            bu[((i as u64) * 16) + 4] = 0
             i += 1
         }
     }

@@ -131,15 +131,17 @@ pub struct MetalUIRenderer: Sendable {
         if buf.isNull() || pixels == 0 || byteCount == 0 {
             return
         }
-        let dst: u64 = buf.callUInt64("contents")
-        if dst == 0 {
+        let dstAddr: u64 = buf.callUInt64("contents")
+        if dstAddr == 0 {
             return
         }
+        var dst: *u64 = dstAddr
+        let src: *u64 = pixels
         let startWord: u64 = byteOffset / 8
         let words = (byteCount / 8) as usize
         for i in 0..words {
             let w: u64 = startWord +% (i as u64)
-            UnsafeRawBuffer.store<u64>(dst, at: w, UnsafeRawBuffer.load<u64>(pixels, at: w))
+            dst[w] = src[w]
         }
     }
 
@@ -250,14 +252,16 @@ pub struct MetalUIRenderer: Sendable {
         if gpuBase == 0 || sourcePointer == 0 {
             return
         }
-        let rawSlot: u64 = UnsafeRawBuffer.load<u64>(scratch, at: 6)
+        var sc: *u64 = scratch
+        let rawSlot: u64 = sc[6]
         let slot: u64 = rawSlot <= 2 ? rawSlot : 0
-        UnsafeRawBuffer.store<u64>(scratch, at: 6, slot >= 2 ? 0 : slot + 1)
+        sc[6] = slot >= 2 ? 0 : slot + 1
         let byteOffset: u64 = slot * ((commandCapacity as u64) * 64)
-        let destinationPointer: u64 = gpuBase +% byteOffset
+        var dst: *u64 = gpuBase +% byteOffset
+        let src: *u64 = sourcePointer
         let quadWords: u64 = (count as u64) * 8
         for index in 0..quadWords {
-            UnsafeRawBuffer.store<u64>(destinationPointer, at: index, UnsafeRawBuffer.load<u64>(sourcePointer, at: index))
+            dst[index] = src[index]
         }
         let enc = ObjCObject.fromRaw(encoder)
         let viewportPointer: u64 = scratch +% 32
