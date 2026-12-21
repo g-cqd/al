@@ -273,14 +273,11 @@ pub struct HTTPServer: Sendable {
 }
 
 test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 9110 error codes" {
+    let oneGet: Span<u8> = "GET /plaintext HTTP/1.1\r\nHost: x\r\n\r\n"
     var receiveBuffer = Span<u8>(capacity: 1_024)
     var p: usize = 0
     for _ in 0..16 {
-        p = HTTP1Serializer.writeWord(&receiveBuffer, at: p, 0x616C702F20544547, length: 8)
-        p = HTTP1Serializer.writeWord(&receiveBuffer, at: p, 0x4820747865746E69, length: 8)
-        p = HTTP1Serializer.writeWord(&receiveBuffer, at: p, 0x312E312F505454, length: 7)
-        p = HTTP1Serializer.writeWord(&receiveBuffer, at: p, 0x74736F480A0D, length: 6)
-        p = HTTP1Serializer.writeWord(&receiveBuffer, at: p, 0x0A0D0A0D78203A, length: 7)
+        p = HTTP1Serializer.writeBytes(&receiveBuffer, at: p, oneGet, length: oneGet.count)
     }
     var dateHeader = Span<u8>(capacity: 32)
     let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
@@ -292,19 +289,15 @@ test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 91
     )
     let pipelineValid: bool = resultBox[0] == (p as u64) && resultBox[2] == 16 && resultBox[3] == 0 && resultBox[1] > 1_600
 
-    var headReceiveBuffer = Span<u8>(capacity: 64)
-    var headPosition: usize = HTTP1Serializer.writeWord(&headReceiveBuffer, at: 0, 0x6C702F2044414548, length: 8)
-    headPosition = HTTP1Serializer.writeWord(&headReceiveBuffer, at: headPosition, 0x20747865746E6961, length: 8)
-    headPosition = HTTP1Serializer.writeWord(&headReceiveBuffer, at: headPosition, 0x312E312F50545448, length: 8)
-    headPosition = HTTP1Serializer.writeWord(&headReceiveBuffer, at: headPosition, 0x3A74736F480A0D, length: 7)
-    headPosition = HTTP1Serializer.writeWord(&headReceiveBuffer, at: headPosition, 0x0A0D0A0D7820, length: 6)
+    let headReq: Span<u8> = "HEAD /plaintext HTTP/1.1\r\nHost: x\r\n\r\n"
     HTTPServer.processConnectionReceive(
-        headReceiveBuffer, receiveLength: headPosition, limits: HTTPLimits.defaults,
+        headReq, receiveLength: headReq.count, limits: HTTPLimits.defaults,
         dateHeader, maximumPipelined: 1, &transmitBuffer, transmitStart: 0, &resultBox
     )
     let headTransmitLength = resultBox[1] as usize
-    let headValid: bool = resultBox[2] == 1 && headTransmitLength > 4 && transmitBuffer[headTransmitLength - 1] == 10 && transmitBuffer[headTransmitLength - 2] == 13
-        && transmitBuffer[headTransmitLength - 3] == 10 && transmitBuffer[headTransmitLength - 4] == 13
+    let headValid: bool = resultBox[2] == 1 && headTransmitLength > 4
+        && transmitBuffer[headTransmitLength - 1] == '\n' && transmitBuffer[headTransmitLength - 2] == '\r'
+        && transmitBuffer[headTransmitLength - 3] == '\n' && transmitBuffer[headTransmitLength - 4] == '\r'
     expect(pipelineValid)
     expect(headValid)
 }

@@ -125,10 +125,12 @@ pub struct CmdBenchRunner: Sendable {
         var pidBuf = Span<u32>(stack: 2)
         var statusBuf = Span<u32>(stack: 2)
         var ru = Span<u64>(stack: 18)
+        let shPath: Str = "/bin/sh"
+        let dashC: Str = "-c"
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
-        argv[0] = unsafe { UnsafeRawBuffer.pointerToU64("/bin/sh") }
-        argv[1] = unsafe { UnsafeRawBuffer.pointerToU64("-c") }
-        argv[2] = unsafe { UnsafeRawBuffer.pointerToU64(command) }
+        argv[0] = shPath as u64
+        argv[1] = dashC as u64
+        argv[2] = command as u64
         argv[3] = 0
 
         let t0: u64 = BenchClock.nowNanoseconds()

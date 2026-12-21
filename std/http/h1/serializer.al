@@ -322,44 +322,44 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
     // 1. writeU64Decimal(0) and multi-digit (123456)
     let dec0: usize = HTTP1Serializer.writeU64Decimal(&out, at: 0, 0)
     let decBig: usize = HTTP1Serializer.writeU64Decimal(&out, at: 4, 123_456)
-    let decValid: bool = dec0 == 1 && out[0] == 48 && decBig == 10 && out[4] == 49 && out[9] == 54
+    let decValid: bool = dec0 == 1 && out[0] == '0' && decBig == 10 && out[4] == '1' && out[9] == '6'
 
     // 2. HTTP/1.1 200 text/plain keepAlive + HTTP/1.0 404 json close + octet-stream + HTTP/0.9 raw body
     let n11: usize = HTTP1Serializer.writeResponse(
         &out, version: HTTPVersion.http11, status: 200, contentTypeKind: 0,
         dateHeader, keepAlive: true, body, bodyLength: 5
     )
-    let valid11: bool = n11 > 95 && out[7] == 49 && out[9] == 50 && out[10] == 48 && out[11] == 48
-        && out[n11 - 5] == 72 && out[n11 - 1] == 111
+    let valid11: bool = n11 > 95 && out[7] == '1' && out[9] == '2' && out[10] == '0' && out[11] == '0'
+        && out[n11 - 5] == 'H' && out[n11 - 1] == 'o'
 
     let n10: usize = HTTP1Serializer.writeResponse(
         &out, version: HTTPVersion.http10, status: 404, contentTypeKind: 1,
         dateHeader, keepAlive: false, body, bodyLength: 5
     )
-    let valid10: bool = n10 > 120 && out[7] == 48 && out[9] == 52 && out[10] == 48 && out[11] == 52
+    let valid10: bool = n10 > 120 && out[7] == '0' && out[9] == '4' && out[10] == '0' && out[11] == '4'
 
     let nBin: usize = HTTP1Serializer.writeHeadAt(
         &out, at: 0, version: HTTPVersion.http11, status: 503, contentTypeKind: 2, bodyLength: 0, dateHeader, keepAlive: false
     )
-    let validBin: bool = nBin > 110 && out[9] == 53 && out[11] == 51
+    let validBin: bool = nBin > 110 && out[9] == '5' && out[11] == '3'
 
     // 3. All fail-closed error status codes via writeErrorAt (400, 408, 413, 414, 431, 501, 505, default 500)
     let e400: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.smugglingContentLengthTransferEncoding, dateHeader)
-    let c400: bool = e400 > 90 && out[9] == 52 && out[10] == 48 && out[11] == 48
+    let c400: bool = e400 > 90 && out[9] == '4' && out[10] == '0' && out[11] == '0'
     let e408: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.requestTimeout, dateHeader)
-    let c408: bool = e408 > 90 && out[9] == 52 && out[10] == 48 && out[11] == 56
+    let c408: bool = e408 > 90 && out[9] == '4' && out[10] == '0' && out[11] == '8'
     let e413: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.bodyTooLarge, dateHeader)
-    let c413: bool = e413 > 90 && out[9] == 52 && out[10] == 49 && out[11] == 51
+    let c413: bool = e413 > 90 && out[9] == '4' && out[10] == '1' && out[11] == '3'
     let e414: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.requestLineTooLong, dateHeader)
-    let c414: bool = e414 > 90 && out[9] == 52 && out[10] == 49 && out[11] == 52
+    let c414: bool = e414 > 90 && out[9] == '4' && out[10] == '1' && out[11] == '4'
     let e431: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.headersTooLarge, dateHeader)
-    let c431: bool = e431 > 90 && out[9] == 52 && out[10] == 51 && out[11] == 49
+    let c431: bool = e431 > 90 && out[9] == '4' && out[10] == '3' && out[11] == '1'
     let e501: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.unsupportedTransferEncoding, dateHeader)
-    let c501: bool = e501 > 90 && out[9] == 53 && out[10] == 48 && out[11] == 49
+    let c501: bool = e501 > 90 && out[9] == '5' && out[10] == '0' && out[11] == '1'
     let e505: usize = HTTP1Serializer.writeErrorAt(&out, at: 0, errorCode: HTTPError.unsupportedVersion, dateHeader)
-    let c505: bool = e505 > 90 && out[9] == 53 && out[10] == 48 && out[11] == 53
+    let c505: bool = e505 > 90 && out[9] == '5' && out[10] == '0' && out[11] == '5'
     let e500: usize = HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 500, contentTypeKind: 0, bodyLength: 0, dateHeader, keepAlive: false)
-    let c500: bool = e500 > 90 && out[9] == 53 && out[10] == 48 && out[11] == 48
+    let c500: bool = e500 > 90 && out[9] == '5' && out[10] == '0' && out[11] == '0'
 
     // 4. HTTP/0.9 raw body + POST & GET writeClientRequest
     var out09 = Span<u8>(capacity: 32)
@@ -367,19 +367,19 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
         &out09, version: HTTPVersion.http09, status: 200, contentTypeKind: 0,
         dateHeader, keepAlive: false, body, bodyLength: 5
     )
-    let valid09: bool = n09 == 5 && out09[0] == 72 && out09[4] == 111
+    let valid09: bool = n09 == 5 && out09[0] == 'H' && out09[4] == 'o'
 
     let path: Span<u8> = "/echo"
     let host: Span<u8> = "localhost"
     let nPost: usize = HTTP1Serializer.writeClientRequest(
         &out, method: HTTPMethod.post, path, pathLength: 5, host, hostLength: 9, body, bodyLength: 5
     )
-    let validPost: bool = nPost == 64 && out[0] == 80 && out[3] == 84 && out[nPost - 5] == 72 && out[nPost - 1] == 111
+    let validPost: bool = nPost == 64 && out[0] == 'P' && out[3] == 'T' && out[nPost - 5] == 'H' && out[nPost - 1] == 'o'
 
     let nGet: usize = HTTP1Serializer.writeClientRequest(
         &out, method: HTTPMethod.get, path, pathLength: 5, host, hostLength: 9, body, bodyLength: 0
     )
-    let validGet: bool = nGet == 39 && out[0] == 71 && out[nGet - 1] == 10 && out[nGet - 2] == 13
+    let validGet: bool = nGet == 39 && out[0] == 'G' && out[nGet - 1] == '\n' && out[nGet - 2] == '\r'
 
     expect(decValid)
     expect(valid11)
@@ -403,9 +403,9 @@ test "H1Serializer emits 201 Created, 204, 401 Unauthorized, 403 and 405 status 
     var out = Span<u8>(capacity: 512)
     var ok = true
     let wanted: Span<u32> = [201, 204, 401, 403, 405]
-    let digitsHundreds: Span<u8> = [50, 50, 52, 52, 52]
-    let digitsTens: Span<u8> = [48, 48, 48, 48, 48]
-    let digitsOnes: Span<u8> = [49, 52, 49, 51, 53]
+    let digitsHundreds: Span<u8> = ['2', '2', '4', '4', '4']
+    let digitsTens: Span<u8> = ['0', '0', '0', '0', '0']
+    let digitsOnes: Span<u8> = ['1', '4', '1', '3', '5']
     for i in 0..5 {
         let n: usize = HTTP1Serializer.writeHeadAt(
             &out, at: 0, version: HTTPVersion.http11, status: wanted[i] as u16,

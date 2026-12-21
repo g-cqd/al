@@ -175,15 +175,10 @@ pub struct CLIDiagnostics: Sendable {
 
 suite "ArgCursor & CLIDiagnostics Option Parsing" {
     test "parses --key=val, --key val, short options, flags, and -- passthrough cleanly" {
-        var argvPtrs = Span<u64>(stack: 8)
-        argvPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64("al-bench") }
-        argvPtrs[1] = unsafe { UnsafeRawBuffer.pointerToU64("self") }
-        argvPtrs[2] = unsafe { UnsafeRawBuffer.pointerToU64("--rounds=21") }
-        argvPtrs[3] = unsafe { UnsafeRawBuffer.pointerToU64("-n") }
-        argvPtrs[4] = unsafe { UnsafeRawBuffer.pointerToU64("50") }
-        argvPtrs[5] = unsafe { UnsafeRawBuffer.pointerToU64("--json") }
-        argvPtrs[6] = unsafe { UnsafeRawBuffer.pointerToU64("--") }
-        argvPtrs[7] = unsafe { UnsafeRawBuffer.pointerToU64("--not-a-flag") }
+        var argvPtrs: Span<u64> = [
+            "al-bench" as u64, "self" as u64, "--rounds=21" as u64, "-n" as u64,
+            "50" as u64, "--json" as u64, "--" as u64, "--not-a-flag" as u64
+        ]
         var cur = ArgCursor(argc: 8, argv: argvPtrs.ptr, startIndex: 1)
 
         let prog: Substring = cur.programName
@@ -204,17 +199,11 @@ suite "ArgCursor & CLIDiagnostics Option Parsing" {
     }
 
     test "parses cmd flags, --alloc-interpose path, and -- command passthrough without confusion" {
-        var argvPtrs = Span<u64>(stack: 10)
-        argvPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64("al-bench") }
-        argvPtrs[1] = unsafe { UnsafeRawBuffer.pointerToU64("cmd") }
-        argvPtrs[2] = unsafe { UnsafeRawBuffer.pointerToU64("--warmup") }
-        argvPtrs[3] = unsafe { UnsafeRawBuffer.pointerToU64("1") }
-        argvPtrs[4] = unsafe { UnsafeRawBuffer.pointerToU64("--rounds") }
-        argvPtrs[5] = unsafe { UnsafeRawBuffer.pointerToU64("5") }
-        argvPtrs[6] = unsafe { UnsafeRawBuffer.pointerToU64("--alloc-interpose") }
-        argvPtrs[7] = unsafe { UnsafeRawBuffer.pointerToU64("/tmp/lib.dylib") }
-        argvPtrs[8] = unsafe { UnsafeRawBuffer.pointerToU64("--") }
-        argvPtrs[9] = unsafe { UnsafeRawBuffer.pointerToU64("/tmp/ext") }
+        var argvPtrs: Span<u64> = [
+            "al-bench" as u64, "cmd" as u64, "--warmup" as u64, "1" as u64,
+            "--rounds" as u64, "5" as u64, "--alloc-interpose" as u64, "/tmp/lib.dylib" as u64,
+            "--" as u64, "/tmp/ext" as u64
+        ]
         var cur = ArgCursor(argc: 10, argv: argvPtrs.ptr, startIndex: 2)
         var w: u64 = 0
         var r: u64 = 0

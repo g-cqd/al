@@ -142,9 +142,10 @@ pub struct VectorMetrics: Sendable {
 pub struct VectorHash: Sendable {
     /// Computes deterministic 64-bit FNV-1a hash of a static string `name` (layer `idHash`).
     pub static fun str64(_ name: Str) -> u64 {
+        let np = name as *u8
         var h: u64 = 0xCBF2_9CE4_8422_2325
         for i in 0..256 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(name, at: i as u64) }
+            let b: u8 = unsafe { np[i] }
             if b == 0 {
                 break
             }

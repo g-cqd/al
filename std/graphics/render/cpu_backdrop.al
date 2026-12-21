@@ -281,10 +281,11 @@ pub struct CPUMaterialRenderer: Sendable {
         let invS: f32 = 1.0 / s
         let hdr: u64 = unsafe { atlas.headerAddress() }
         let atlasPix: u64 = unsafe { atlas.rawPixels() }
+        let src = text as *u8
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0
         for i in 0..256 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
+            let b: u8 = unsafe { src[i] }
             if b == 0 {
                 break
             }

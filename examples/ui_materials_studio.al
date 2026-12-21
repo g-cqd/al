@@ -28,7 +28,7 @@ private linear struct StageCache {
     consuming fun release() {
         unsafe {
             if self.meta != 0 {
-                let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+                let buf: u64 = (self.meta as *u64)[0]
                 if buf != 0 {
                     UnsafeRawBuffer.free(buf)
                 }
@@ -38,13 +38,16 @@ private linear struct StageCache {
     }
 
     fun isValidFor(w: u32, h: u32, opaque: bool, scale: f32) -> bool {
+        if self.meta == 0 {
+            return false
+        }
         unsafe {
-            self.meta != 0
-                && UnsafeRawBuffer.load<u64>(self.meta, at: 0) != 0
-                && UnsafeRawBuffer.load<u64>(self.meta, at: 2) == (w as u64)
-                && UnsafeRawBuffer.load<u64>(self.meta, at: 3) == (h as u64)
-                && UnsafeRawBuffer.load<u64>(self.meta, at: 4) == (opaque ? 1 : 0)
-                && UnsafeRawBuffer.load<u64>(self.meta, at: 5) == ((scale * 100.0) as u64)
+            let mp: *u64 = self.meta
+            mp[0] != 0
+                && mp[2] == (w as u64)
+                && mp[3] == (h as u64)
+                && mp[4] == (opaque ? 1 : 0)
+                && mp[5] == ((scale * 100.0) as u64)
         }
     }
 
@@ -53,26 +56,28 @@ private linear struct StageCache {
             if self.meta == 0 {
                 return
             }
+            var mp: *u64 = self.meta
             let count: u64 = (fb.width as u64) *% (fb.height as u64)
-            var buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
-            let cap: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 1)
+            var buf: u64 = mp[0]
+            let cap: u64 = mp[1]
             if buf == 0 || cap < count {
                 if buf != 0 {
                     UnsafeRawBuffer.free(buf)
                 }
                 buf = allocateZeroed(count, stride: 4)
-                UnsafeRawBuffer.store<u64>(self.meta, at: 0, buf)
-                UnsafeRawBuffer.store<u64>(self.meta, at: 1, count)
+                mp[0] = buf
+                mp[1] = count
             }
-            let src: u64 = fb.rawPixels()
+            let src: *u64 = fb.rawPixels()
+            var dst: *u64 = buf
             let words = (count / 2) as usize
             for i in 0..words {
-                UnsafeRawBuffer.store<u64>(buf, at: i as u64, UnsafeRawBuffer.load<u64>(src, at: i as u64))
+                dst[i] = src[i]
             }
-            UnsafeRawBuffer.store<u64>(self.meta, at: 2, fb.width as u64)
-            UnsafeRawBuffer.store<u64>(self.meta, at: 3, fb.height as u64)
-            UnsafeRawBuffer.store<u64>(self.meta, at: 4, opaque ? 1 : 0)
-            UnsafeRawBuffer.store<u64>(self.meta, at: 5, (scale * 100.0) as u64)
+            mp[2] = fb.width as u64
+            mp[3] = fb.height as u64
+            mp[4] = opaque ? 1 : 0
+            mp[5] = (scale * 100.0) as u64
         }
     }
 
@@ -81,14 +86,15 @@ private linear struct StageCache {
             if self.meta == 0 {
                 return
             }
-            let buf: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+            let buf: u64 = (self.meta as *u64)[0]
             if buf == 0 {
                 return
             }
-            let dst: u64 = fb.rawPixels()
+            let src: *u64 = buf
+            var dst: *u64 = fb.rawPixels()
             let words = (((fb.width as u64) *% (fb.height as u64)) / 2) as usize
             for i in 0..words {
-                UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(buf, at: i as u64))
+                dst[i] = src[i]
             }
         }
     }
@@ -275,9 +281,9 @@ private fun paintHeaderPills(_ dl: DisplayList, st: StudioState) {
 private fun paintHeaderFast(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: FontAtlas, st: StudioState, sz: Size, scale: f32, opaque: bool) {
     let hdrPxH = FloatMath.clamp(132.0 * scale + 0.5, lower: 1.0, upper: fb.height as f32) as u32
     let bgCol: u32 = opaque ? 0x1112_18FF : 0x0000_0000
-    let pix: u64 = fb.rawPixels()
+    var pix: *u32 = fb.rawPixels()
     let totalHdrPx = ((hdrPxH as u64) *% (fb.width as u64)) as usize
-    unsafe { for i in 0..totalHdrPx { UnsafeRawBuffer.store<u32>(pix, at: i as u64, bgCol) } }
+    unsafe { for i in 0..totalHdrPx { pix[i] = bgCol } }
     dl.reset(width: sz.width, height: sz.height)
     paintHeaderPills(dl, st: st)
     let _n: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: fb.width as i32, height: hdrPxH as i32), scale: scale)

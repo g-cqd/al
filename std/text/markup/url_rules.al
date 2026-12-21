@@ -8,9 +8,10 @@ use al.std.text.markup.document
 /// slash protocol-relative URLs (`//`, `/\`, `\\`), >256-byte scheme smuggling, and unsafe schemes.
 pub struct URLRules: Sendable {
     private static fun eqSpanPrefix(_ buf: Span<u8>, from off: usize, count: usize, _ lit: Str) -> bool {
+        let lp = lit as *u8
         let cap: usize = count <= 256 ? count : 256
         for i in 0..16 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
+            let b: u8 = unsafe { lp[i] }
             if b == 0 {
                 return true
             }

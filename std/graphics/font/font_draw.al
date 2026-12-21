@@ -87,10 +87,11 @@ pub struct FontDraw: Sendable {
         x: f32, baselineY: f32, fontSize: f32, rgba: u32,
         scale: f32 = 2.0, fontSlot: u32 = 0, maxWidth: f32 = 100_000.0
     ) -> f32 {
+        let src = text as *u8
         var buf = Span<u8>(capacity: 256)
         var n: usize = 0
         for i in 0..256 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
+            let b: u8 = unsafe { src[i] }
             if b == 0 {
                 break
             }

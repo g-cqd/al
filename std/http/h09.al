@@ -27,7 +27,7 @@ pub struct HTTP09: Sendable {
         ensures result <= limit
     } {
         for i in 0..limit {
-            if buffer[i] == 10 {
+            if buffer[i] == '\n' {
                 return i
             }
         }
@@ -41,7 +41,7 @@ pub struct HTTP09: Sendable {
     } {
         for j in 0..n {
             let b: u8 = buffer[offset + j]
-            if b <= 32 || b >= 127 {
+            if b <= ' ' || b >= 0x7F {
                 return false
             }
         }
@@ -53,7 +53,7 @@ pub struct HTTP09: Sendable {
         effects no_alloc, no_recursion
         requires lineEnd <= buffer.count
     } {
-        lineEnd >= 5 && buffer[0] == 71 && buffer[1] == 69 && buffer[2] == 84 && buffer[3] == 32
+        lineEnd >= 5 && buffer[0] == 'G' && buffer[1] == 'E' && buffer[2] == 'T' && buffer[3] == ' '
     }
 
     /// Parses an HTTP/0.9 Simple-Request from `buf[0..n)`.
@@ -73,7 +73,7 @@ pub struct HTTP09: Sendable {
             let stepIndex: u32 = n > (maximumLine as usize) ? HTTPError.invalidRequestLine : HTTPError.incomplete
             return H09Request(status: stepIndex, pathOffset: 0, pathLength: 0, consumed: 0)
         }
-        let lineEnd: usize = (lineFeedPosition > 0 && buffer[lineFeedPosition - 1] == 13) ? (lineFeedPosition - 1) : lineFeedPosition
+        let lineEnd: usize = (lineFeedPosition > 0 && buffer[lineFeedPosition - 1] == '\r') ? (lineFeedPosition - 1) : lineFeedPosition
         if !HTTP09.isGetPrefix(buffer, lineEnd: lineEnd) {
             return H09Request(status: HTTPError.invalidRequestLine, pathOffset: 0, pathLength: 0, consumed: 0)
         }
@@ -91,15 +91,15 @@ pub struct HTTP09: Sendable {
         requires plen <= path.count && plen <= 8_192 && plen + 6 <= out.count
         ensures result == plen + 6
     } {
-        out[0] = 71
-        out[1] = 69
-        out[2] = 84
-        out[3] = 32 // "GET "
+        out[0] = 'G'
+        out[1] = 'E'
+        out[2] = 'T'
+        out[3] = ' '
         for i in 0..plen {
             out[4 + i] = path[i]
         }
-        out[4 + plen] = 13 // '\r'
-        out[5 + plen] = 10 // '\n'
+        out[4 + plen] = '\r'
+        out[5 + plen] = '\n'
         plen + 6
     }
 
@@ -118,31 +118,16 @@ pub struct HTTP09: Sendable {
 }
 
 test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" {
-    var path = Span<u8>(capacity: 6)
-    path[0]=47
-    path[1]=105
-    path[2]=110
-    path[3]=100
-    path[4]=101
-    path[5]=120 // "/index"
+    let path: Span<u8> = "/index"
     var request = Span<u8>(capacity: 32)
-    let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: 6, &request)
+    let responseLength: usize = HTTP09.writeClientRequest(path, pathLength: path.count, &request)
 
     let denied: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: false, maximumLine: 1024)
     let parsed: H09Request = HTTP09.parseRequest(request, length: responseLength, allowHTTP09: true, maximumLine: 1024)
 
     // "GET / HTTP/1.1\r\n" has a second space -> must be rejected by Http09!
-    var h1 = Span<u8>(capacity: 16)
-    h1[0]=71
-    h1[1]=69
-    h1[2]=84
-    h1[3]=32
-    h1[4]=47
-    h1[5]=32
-    h1[6]=72
-    h1[7]=13
-    h1[8]=10
-    let bad: H09Request = HTTP09.parseRequest(h1, length: 9, allowHTTP09: true, maximumLine: 1024)
+    let h1: Span<u8> = "GET / H\r\n"
+    let bad: H09Request = HTTP09.parseRequest(h1, length: h1.count, allowHTTP09: true, maximumLine: 1024)
 
     expect(denied.status == HTTPError.http09Disabled)
     expect(parsed.status == HTTPError.ok)

@@ -347,21 +347,25 @@ pub struct MarkupParser: Sendable {
         _ source: Str, options: MarkupOptions = MarkupOptions.xmlStrict()
     ) throws(MarkupError) -> MarkupDocument {
         var len: u64 = 0
+        let srcP = source as *u8
         for i in 0..16_777_216 {
-            if unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) } == 0 {
+            if unsafe { srcP[i] } == 0 {
                 break
             }
             len = len +% 1
         }
-        if unsafe { UnsafeRawBuffer.stringByte(source, at: len) } != 0 {
+        if unsafe { srcP[len] } != 0 {
             throw .capacityExceeded(len as u32)
         }
         let copyBuf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: len +% 1) }
         if copyBuf == 0 {
             throw .capacityExceeded(0)
         }
-        for i in 0..(len as usize) {
-            unsafe { UnsafeRawBuffer.store<u8>(copyBuf, at: i as u64, unsafe { UnsafeRawBuffer.stringByte(source, at: i as u64) }) }
+        unsafe {
+            var dstP: *u8 = copyBuf
+            for i in 0..(len as usize) {
+                dstP[i] = srcP[i]
+            }
         }
         let doc: MarkupDocument = unsafe { MarkupDocument.create(source: copyBuf, sourceLen: len, ownsSource: true) }
         do {

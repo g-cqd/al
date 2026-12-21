@@ -142,22 +142,22 @@ pub struct JSONQuery: Sendable {
         if length == 0 {
             return JSONQuery.none
         }
-        if token[0] == 48 {
+        if token[0] == '0' {
             return length == 1 ? 0 : JSONQuery.none
         }
-        if token[0] < 49 || token[0] > 57 {
+        if token[0] < '1' || token[0] > '9' {
             return JSONQuery.none
         }
         var v: usize = 0
         for i in 0..length invariant v <= 4_294_967_295 && i <= length {
             let c: u8 = token[i]
-            if c < 48 || c > 57 {
+            if c < '0' || c > '9' {
                 return JSONQuery.none
             }
             if v >= 429_496_729 { // beyond any tape index (keeps v * 10 + 9 below 2^32)
                 return JSONQuery.none
             }
-            v = v * 10 + ((c - 48) as usize)
+            v = v * 10 + ((c - '0') as usize)
         }
         v
     }
@@ -178,7 +178,7 @@ pub struct JSONQuery: Sendable {
         if pointerLength == 0 {
             return 0
         }
-        if pointer[0] != 47 {
+        if pointer[0] != '/' {
             return ((JSONQueryStatus.invalidSyntax as u64) << 32)
         }
         let half: usize = scratch.count / 2
@@ -189,7 +189,7 @@ pub struct JSONQuery: Sendable {
         for _ in 0..(pointerLength + 1) invariant position >= 1 && position <= pointerLength + 1 && node <= tape.count {
             // one reference token: pointer[position .. end), unescaped `~1` -> `/`, `~0` -> `~` (other `~x` stay as written)
             var end: usize = position
-            for end < pointerLength && pointer[end] != 47 invariant end >= position && end <= pointerLength limit pointerLength - end + 1 {
+            for end < pointerLength && pointer[end] != '/' invariant end >= position && end <= pointerLength limit pointerLength - end + 1 {
                 end = end + 1
             }
             var length: usize = 0
@@ -199,11 +199,11 @@ pub struct JSONQuery: Sendable {
                     return ((JSONQueryStatus.scratchTooSmall as u64) << 32)
                 }
                 let c: u8 = pointer[i]
-                if c == 126 && i + 1 < end && pointer[i + 1] == 49 {
-                    tokenBuf[length] = 47
+                if c == '~' && i + 1 < end && pointer[i + 1] == '1' {
+                    tokenBuf[length] = '/'
                     i = i + 2
-                } else if c == 126 && i + 1 < end && pointer[i + 1] == 48 {
-                    tokenBuf[length] = 126
+                } else if c == '~' && i + 1 < end && pointer[i + 1] == '0' {
+                    tokenBuf[length] = '~'
                     i = i + 2
                 } else {
                     tokenBuf[length] = c
@@ -283,17 +283,17 @@ pub struct JSONQuery: Sendable {
         }
         var i: usize = 0
         var negative = false
-        if buf[start] == 45 {
+        if buf[start] == '-' {
             negative = true
             i = 1
         }
         var magnitude: u64 = 0
         for k in i..length invariant magnitude <= 9_223_372_036_854_775_808 {
             let c: u8 = buf[start + k]
-            if c < 48 || c > 57 {
+            if c < '0' || c > '9' {
                 return 1
             }
-            let d = (c - 48) as u64
+            let d = (c - '0') as u64
             if magnitude > 922_337_203_685_477_580 {
                 return 3
             }
@@ -322,20 +322,20 @@ pub struct JSONQuery: Sendable {
         }
         var negative = false
         var i: usize = 0
-        if buf[start] == 45 {
+        if buf[start] == '-' {
             negative = true
             i = 1
         }
         var magnitude: u64 = 0
         for k in i..length {
             let c: u8 = buf[start + k]
-            if c < 48 || c > 57 {
+            if c < '0' || c > '9' {
                 return 0
             }
             if magnitude > 922_337_203_685_477_580 {
                 return 0
             }
-            magnitude = magnitude * 10 + ((c - 48) as u64)
+            magnitude = magnitude * 10 + ((c - '0') as u64)
         }
         if negative {
             if magnitude == 9_223_372_036_854_775_808 {
@@ -354,7 +354,7 @@ test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplica
     var tape = Span<u64>(capacity: 64)
     var stack = Span<u32>(capacity: 16)
     var scratch = Span<u8>(capacity: 128)
-    let doc: Span<u8> = "{\"a/b\":1,\"m~n\":2,\"k\\u0065y\":3,\"dup\":10,\"dup\":20,\"arr\":[5,6,7],\"\":9}"
+    let doc: Span<u8> = #"{"a/b":1,"m~n":2,"k\u0065y":3,"dup":10,"dup":20,"arr":[5,6,7],"":9}"#
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
     var ok: bool = (r >> 32) == 0
     let slash: Span<u8> = "/a~1b"

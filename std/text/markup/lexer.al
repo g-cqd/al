@@ -41,12 +41,14 @@ pub struct MarkupParseState {
     /// Returns `true` when `ptr[pos..]` starts with static literal `lit`.
     pub fun matches(at pos: u64, _ lit: Str) -> bool
     spec { effects unsafe } {
+        let lp = lit as *u8
+        let sp: *u8 = self.ptr
         for i in 0..32 {
-            let b: u8 = UnsafeRawBuffer.stringByte(lit, at: i as u64)
+            let b: u8 = lp[i]
             if b == 0 {
                 return true
             }
-            if pos +% (i as u64) >= self.len || UnsafeRawBuffer.load<u8>(self.ptr, at: pos +% (i as u64)) != b {
+            if pos +% (i as u64) >= self.len || sp[pos +% (i as u64)] != b {
                 return false
             }
         }
@@ -56,7 +58,7 @@ pub struct MarkupParseState {
     /// SIMD-accelerated search for literal `lit` starting at `start` (`0xFFFF_FFFF_FFFF_FFFF` if absent).
     pub fun findBytes(from start: u64, _ lit: Str) -> u64
     spec { effects unsafe } {
-        let b0: u8 = UnsafeRawBuffer.stringByte(lit, at: 0)
+        let b0: u8 = *(lit as *u8)
         var p: u64 = start
         for p < self.len limit 1_048_576 {
             p = ByteScan.findByte(self.ptr, from: p, to: self.len, needle: b0)
@@ -83,9 +85,10 @@ pub struct MarkupParseState {
     /// Unwinds `openStack` in HTML mode when a closing tag matches an open ancestor.
     pub fun unwindHTMLOpenStack(startB: u64, endB: u64)
     spec { effects unsafe } {
+        let stk: *u64 = self.openStack
         var d: u32 = self.depth()
         for d > 0 limit 256 {
-            let slot: u64 = UnsafeRawBuffer.load<u64>(self.openStack, at: (d - 1) as u64)
+            let slot: u64 = stk[(d - 1) as u64]
             if self.sameSlice(slot, startB: startB, endB: endB) {
                 self.setDepth(d - 1)
                 return

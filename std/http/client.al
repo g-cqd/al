@@ -112,15 +112,12 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
         defer {
             Reactor.closeFileDescriptor(cfd1)
         }
-        var path = Span<u8>(capacity: 16)
-        let plen: usize = HTTP1Serializer.writeWord(&path, at: 0, 0x65746E69616C702F, length: 8)
-        let plen2: usize = HTTP1Serializer.writeWord(&path, at: plen, 0x7478, length: 2)
-        var host = Span<u8>(capacity: 16)
-        let hostLength: usize = HTTP1Serializer.writeWord(&host, at: 0, 0x74736F686C61636F, length: 8) // "ocalhost"
-        var empty = Span<u8>(capacity: 4)
+        let path: Span<u8> = "/plaintext"
+        let host: Span<u8> = "localhost"
+        let empty: Span<u8> = ""
         var requestTransmitBuffer = Span<u8>(capacity: 512)
         let requestLength: usize = HTTP1Serializer.writeClientRequest(
-            &requestTransmitBuffer, method: HTTPMethod.get, path, pathLength: plen2, host, hostLength: hostLength, empty, bodyLength: 0
+            &requestTransmitBuffer, method: HTTPMethod.get, path, pathLength: path.count, host, hostLength: host.count, empty, bodyLength: 0
         )
         let _s1: i64 = Reactor.sendSpan(cfd1, requestTransmitBuffer, length: requestLength)
 
@@ -151,7 +148,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
             clientReceiveBuffer, length: clientReadCount, limits: HTTPLimits.defaults, &chdrs
         )
         ok = response.status == HTTPError.ok && response.httpStatus == 200 && response.contentLength == 13
-            && response.consumed + 13 <= clientReadCount && clientReceiveBuffer[response.consumed] == 72 && clientReceiveBuffer[response.consumed + 12] == 33
+            && response.consumed + 13 <= clientReadCount && clientReceiveBuffer[response.consumed] == 'H' && clientReceiveBuffer[response.consumed + 12] == '!'
     } catch _ {
         ok = false
     }
@@ -206,9 +203,9 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
         )
         let serverDone: bool = await servedBoth
         ok = serverDone
-            && r09.status == HTTPError.ok && r09.httpStatus == 200 && r09.bodyLength == 13 && rx09[0] == 72 && rx09[12] == 33
+            && r09.status == HTTPError.ok && r09.httpStatus == 200 && r09.bodyLength == 13 && rx09[0] == 'H' && rx09[12] == '!'
             && r11.status == HTTPError.ok && r11.httpStatus == 200 && r11.bodyLength == 13
-            && r11.bodyOffset + 13 <= rx11.count && rx11[r11.bodyOffset] == 72 && rx11[r11.bodyOffset + 12] == 33
+            && r11.bodyOffset + 13 <= rx11.count && rx11[r11.bodyOffset] == 'H' && rx11[r11.bodyOffset + 12] == '!'
     } catch _ {
         ok = false
     }

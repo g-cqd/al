@@ -10,34 +10,12 @@ use al.std.text.substring
 pub struct AlBenchCliFormat: Sendable {
     /// Returns `true` iff NUL-terminated C string `a` equals `b`.
     pub static fun strEq(_ a: Str, _ b: Span<u8>) -> bool {
-        var i: usize = 0
-        while i < b.count limit 256 {
-            let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(a, at: i as u64) }
-            if ch != b[i] {
-                return false
-            }
-            i = i +% 1
-        }
-        let tail: u8 = unsafe { UnsafeRawBuffer.stringByte(a, at: i as u64) }
-        tail == 0
+        Substring.fromCString(a) == b
     }
 
     /// Parses an unsigned decimal integer from NUL-terminated string `s` (or `fallback` on invalid input).
     pub static fun parseU64(_ s: Str, fallback: u64) -> u64 {
-        var acc: u64 = 0
-        var seen = false
-        for i in 0..20 {
-            let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
-            if ch == 0 {
-                break
-            }
-            if ch < '0' || ch > '9' {
-                return fallback
-            }
-            seen = true
-            acc = (acc *% 10) +% ((ch -% '0') as u64)
-        }
-        seen ? acc : fallback
+        Substring.fromCString(s).parseUInt64(fallback: fallback)
     }
 
     /// Reads `argv[idx]` and parses it as `u64` (returning `fallback` if invalid).

@@ -44,11 +44,11 @@ pub struct ScrollRig {
 /// Interactive input, font-selection, drag-to-scroll, and animation helpers for Font Book.
 pub struct FontBookInput {
     private static fun isArial(_ buf: Span<u8>, len: usize) -> bool {
-        len == 5 && buf[0] == 65 && buf[1] == 114 && buf[2] == 105 && buf[3] == 97 && buf[4] == 108
+        len == 5 && buf[0] == 'A' && buf[1] == 'r' && buf[2] == 'i' && buf[3] == 'a' && buf[4] == 'l'
     }
 
     private static fun isRegular(_ buf: Span<u8>, len: usize) -> bool {
-        len == 7 && buf[0] == 82 && buf[1] == 101 && buf[2] == 103 && buf[3] == 117 && buf[4] == 108 && buf[5] == 97 && buf[6] == 114
+        len == 7 && buf[0] == 'R' && buf[1] == 'e' && buf[2] == 'g' && buf[3] == 'u' && buf[4] == 'l' && buf[5] == 'a' && buf[6] == 'r'
     }
 
     /// Picks a rich multi-style default Typeface family (`Arial` or first family with `>= 3` faces).

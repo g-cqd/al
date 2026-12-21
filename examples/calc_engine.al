@@ -242,11 +242,11 @@ pub struct CalcFormat {
         var intLen: usize = 0
         var rem: u64 = value
         if rem == 0 {
-            rev[0] = 48
+            rev[0] = '0'
             intLen = 1
         } else {
             for rem > 0 && intLen < 14 limit 16 {
-                rev[intLen] = (48 + (rem % 10)) as u8
+                rev[intLen] = '0' +% ((rem % 10) as u8)
                 rem = rem / 10
                 intLen += 1
             }
@@ -267,11 +267,11 @@ pub struct CalcFormat {
         var digits = Span<u8>(capacity: 6)
         var rem: u64 = frac
         for k in 0..6 {
-            digits[5 - k] = (48 + (rem % 10)) as u8
+            digits[5 - k] = '0' +% ((rem % 10) as u8)
             rem = rem / 10
         }
         var fLen: usize = 6
-        for fLen > 0 && digits[fLen - 1] == 48 limit 6 {
+        for fLen > 0 && digits[fLen - 1] == '0' limit 6 {
             fLen -= 1
         }
         let want: usize = minFrac > 0 ? (minFrac as usize) : 0
@@ -283,7 +283,7 @@ pub struct CalcFormat {
         }
         var pos: usize = start
         if pos < out.count {
-            out[pos] = 46
+            out[pos] = '.'
             pos += 1
         }
         for k in 0..fLen {
@@ -301,9 +301,9 @@ pub struct CalcFormat {
             return 0
         }
         if !CalcEngine.isFinite64(number) {
-            out[0] = 69
-            out[1] = 82
-            out[2] = 82
+            out[0] = 'E'
+            out[1] = 'R'
+            out[2] = 'R'
             return 3
         }
         let scale: f64 = 1_000_000.0
@@ -311,7 +311,7 @@ pub struct CalcFormat {
         var pos: usize = 0
         let mag: u64 = scaled < 0 ? (0 -% (scaled as u64)) : (scaled as u64)
         if scaled < 0 {
-            out[pos] = 45
+            out[pos] = '-'
             pos += 1
         }
         pos = CalcFormat.writeIntDigits(mag / 1_000_000, &out, at: pos)
@@ -353,7 +353,7 @@ suite "examples.calc_engine arithmetic, decimals, percent, repeated equals, and 
         c.press(15)
         var buf = Span<u8>(capacity: 24)
         let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, &buf)
-        let fmtOk: bool = n == 3 && buf[0] == 48 && buf[1] == 46 && buf[2] == 51
+        let fmtOk: bool = n == 3 && buf[0] == '0' && buf[1] == '.' && buf[2] == '3'
         expect(addOk && c.isReady)
         expect(mulOk)
         expect(repeatOk)

@@ -69,7 +69,7 @@ pub struct FDStream: Sendable {
         var written: usize = 0
         var retries: usize = 0
         while written < total && retries < 1_000_000 limit 1_000_000 {
-            let base: u64 = unsafe { UnsafeRawBuffer.pointerToU64(data.ptr) } +% (written as u64)
+            let base: u64 = (data.rawPtr as u64) +% (written as u64)
             let ptr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }
             let rc: i64 = write(fd, ptr, total -% written)
             if rc > 0 {
@@ -87,14 +87,15 @@ pub struct FDStream: Sendable {
     /// Writes all bytes of a NUL-terminated C string `text` to `fd` with `EINTR` & short-write handling.
     pub static fun writeCString(fd: i32, _ text: Str) -> bool
     spec { effects no_alloc, no_recursion } {
+        let src = text as *u8
         var total: usize = 0
-        while unsafe { UnsafeRawBuffer.stringByte(text, at: total as u64) } != 0 limit 1_048_576 {
+        while unsafe { src[total] } != 0 limit 1_048_576 {
             total = total +% 1
         }
         var written: usize = 0
         var retries: usize = 0
         while written < total && retries < 1_000_000 limit 1_000_000 {
-            let base: u64 = unsafe { UnsafeRawBuffer.pointerToU64(text) } +% (written as u64)
+            let base: u64 = (text as u64) +% (written as u64)
             let ptr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }
             let rc: i64 = write(fd, ptr, total -% written)
             if rc > 0 {

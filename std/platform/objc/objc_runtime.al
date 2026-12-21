@@ -24,14 +24,17 @@ native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
 /// Abysm-grade Objective-C runtime lookup, image provenance, signature verification, and obfuscated FFI.
 pub struct ObjCRuntime: Sendable {
     private static fun isTypeQualifier(_ b: u8) -> bool {
-        // ObjC type qualifiers: 'r'(114) 'n'(110) 'N'(78) 'o'(111) 'O'(79) 'R'(82) 'V'(86)
-        b == 114 || b == 110 || b == 78 || b == 111 || b == 79 || b == 82 || b == 86
+        switch b {
+            case 'r', 'n', 'N', 'o', 'O', 'R', 'V' { true }
+            default { false }
+        }
     }
 
     private static fun isIntegerScalarEncoding(_ b: u8) -> bool {
-        // 'B'(66) 'c'(99) 'C'(67) 's'(115) 'S'(83) 'i'(105) 'I'(73) 'l'(108) 'L'(76) 'q'(113) 'Q'(81)
-        b == 66 || b == 99 || b == 67 || b == 115 || b == 83
-            || b == 105 || b == 73 || b == 108 || b == 76 || b == 113 || b == 81
+        switch b {
+            case 'B', 'c', 'C', 's', 'S', 'i', 'I', 'l', 'L', 'q', 'Q' { true }
+            default { false }
+        }
     }
 
     /// Extracts the first non-qualifier type byte from an Objective-C type encoding C-string.
@@ -39,9 +42,10 @@ pub struct ObjCRuntime: Sendable {
         if encodingPtr == 0 {
             return 0
         }
+        let enc: *u8 = encodingPtr
         var i: u64 = 0
         for i < 16 limit 16 {
-            let b: u8 = UnsafeRawBuffer.load<u8>(encodingPtr, at: i)
+            let b: u8 = enc[i]
             if b == 0 {
                 return 0
             }
@@ -57,9 +61,11 @@ pub struct ObjCRuntime: Sendable {
         if totalLen < prefixLen {
             return false
         }
+        let path: *u8 = pathPtr
+        let pre = prefix as *u8
         var i: u64 = 0
         for i < prefixLen limit 128 {
-            if UnsafeRawBuffer.load<u8>(pathPtr, at: i) != UnsafeRawBuffer.stringByte(prefix, at: i) {
+            if path[i] != pre[i] {
                 return false
             }
             i += 1
@@ -79,10 +85,11 @@ pub struct ObjCRuntime: Sendable {
             return false
         }
         // Measure NUL-terminated path length; fail closed if >= 512 bytes (no truncation spoofing).
+        let path: *u8 = pathPtr
         var len: u64 = 0
         var hitNul = false
         for len < 512 limit 512 {
-            if UnsafeRawBuffer.load<u8>(pathPtr, at: len) == 0 {
+            if path[len] == 0 {
                 hitNul = true
                 break
             }
@@ -236,7 +243,8 @@ pub struct ObjCRuntime: Sendable {
         defer {
             UnsafeRawBuffer.free(buf)
         }
-        UnsafeRawBuffer.store<u8>(buf, at: 0, 0)
+        var bp: *u8 = buf
+        bp[0] = 0
         method_getArgumentType(method, index, buf, 32)
         ObjCRuntime.firstEncodingByte(buf)
     }
@@ -272,7 +280,7 @@ pub struct ObjCRuntime: Sendable {
             return ObjCRuntime.isIntegerScalarEncoding(a2)
         }
         if arg0Kind == 2 {
-            return a2 == 64
+            return a2 == '@'
         }
         false
     }
@@ -283,7 +291,7 @@ pub struct ObjCRuntime: Sendable {
             return false
         }
         let cls: u64 = object_getClass(object.rawAddress())
-        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 118, arg0Kind: 1) {
+        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 1) {
             return false
         }
         object.callVoidUInt(selector, value)
@@ -296,7 +304,7 @@ pub struct ObjCRuntime: Sendable {
             return false
         }
         let cls: u64 = object_getClass(object.rawAddress())
-        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 118, arg0Kind: 2) {
+        if !ObjCRuntime.verifyMethod(cls, selector: selector, isClassMethod: false, expectedArgs: 1, expectedReturn: 'v', arg0Kind: 2) {
             return false
         }
         object.callVoidObject(selector, value)
@@ -308,7 +316,7 @@ pub struct ObjCRuntime: Sendable {
         if Target.os == .linux || !cls.isValid() {
             return ObjCObject.null()
         }
-        if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: 64, arg0Kind: 0) {
+        if !ObjCRuntime.verifyMethod(cls.rawAddress(), selector: selector, isClassMethod: true, expectedArgs: 0, expectedReturn: '@', arg0Kind: 0) {
             return ObjCObject.null()
         }
         cls.send0(selector)
