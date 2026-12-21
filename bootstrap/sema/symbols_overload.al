@@ -1,0 +1,431 @@
+// style:disable:file lint file_length -- Stage-1 symbol table layer (<= 500 lines).
+/// Pure-`al` Stage-1 Symbol & Type Table (SH2).
+///
+/// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level
+/// functions and `struct` static methods into a flat L1-resident `Span<u64>` symbol table
+/// (stride-4 words per symbol: `[name_hash, meta, node_and_file, packed_param_types]`).
+mod bootstrap.sema.symbols_overload
+
+use bootstrap.sema.symbols_defaults
+use bootstrap.sema.symbols_meta
+use bootstrap.sema.symbols_ty
+
+use bootstrap.abi.wire
+use bootstrap.ast.arena
+use bootstrap.parser.cursor
+
+/// Compact 4-bit type tags (`0..15`) for Stage-1 self-hosting (`bootstrap/` subset).
+pub struct SemaOverload {
+    pub static fun overloadQualHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, ownerPrefix: u64, nameToken: u32, pCount: u32, allLblHash: u32
+    ) -> u64 {
+        let tag: u32 = SemaDefaults.overloadTag(pCount: pCount, allLblHash: allLblHash)
+        var h: u64 = ownerPrefix != 0 ? ownerPrefix : 14_695_981_039_346_656_037
+        if (nameToken as usize) < tokens.count {
+            let nt: u64 = tokens[nameToken as usize]
+            let no: usize = tokenOffset(nt)
+            let nl: usize = tokenLength(nt)
+            for i in 0..nl {
+                if no +% i < src.count {
+                    h = (h ^ (src[no +% i] as u64)) *% 1_099_511_628_211
+                }
+            }
+        }
+        h = (h ^ 95) *% 1_099_511_628_211
+        h = (h ^ 111) *% 1_099_511_628_211
+        h = (h ^ 118) *% 1_099_511_628_211
+        for i in 0..3 {
+            let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
+            let ch: u64 = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
+            h = (h ^ ch) *% 1_099_511_628_211
+        }
+        h
+    }
+
+    /// Returns a 12-bit overload tag (`1..4095`) if `functionNode` was registered as a secondary method overload, or `0`.
+    pub static fun methodOverloadTagForDecl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, ownerToken: u32, functionNode: u32, pOffset: usize, pCount: usize
+    ) -> u32 {
+        if ownerToken == 0xFFFF_FFFF {
+            return 0
+        }
+        let nameTok: u32 = AstArena.nodeToken(ast, functionNode)
+        let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+        let allLblH: u32 = SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: pOffset, pCount: pCount)
+        let ovH: u64 = SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: pCount as u32, allLblHash: allLblH)
+        let ovSym: u32 = SemaMeta.lookup(syms, symbolCount: symCount, ovH)
+        ovSym != 0xFFFF_FFFF ? SemaDefaults.overloadTag(pCount: pCount as u32, allLblHash: allLblH) : 0
+    }
+
+    /// Computes a compact 12-bit label signature token `0xFFFF_E000 | (hash & 0x0FFF)` for labeled `init(...)` overloads,
+    /// or `0xFFFF_FF80 + arity` for unlabeled `init(...)`, guaranteeing distinct same-arity labeled constructors never collide (RT-31 HIGH-2).
+    pub static fun initSynthToken(_ src: Span<u8>, _ tokens: Span<u64>, pCount: u32, firstLabelTok: u32) -> u32 {
+        if firstLabelTok == 0xFFFF_FFFF || (firstLabelTok as usize) >= tokens.count {
+            return pCount < 16 ? (0xFFFF_FF80 +% pCount) : 0xFFFF_FFDD
+        }
+        let lt: u64 = tokens[firstLabelTok as usize]
+        let lo: usize = tokenOffset(lt)
+        let ll: usize = tokenLength(lt)
+        if ll == 1 && lo < src.count && src[lo] == 95 {
+            return pCount < 16 ? (0xFFFF_FF80 +% pCount) : 0xFFFF_FFDD
+        }
+        var h: u64 = 14_695_981_039_346_656_037 ^ (pCount as u64)
+        for i in 0..ll {
+            if lo +% i < src.count {
+                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
+            }
+        }
+        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32
+        0xFFFF_E000 | tag
+    }
+
+    pub static fun hashFirstLabel(_ hIn: u64, _ src: Span<u8>, _ tokens: Span<u64>, lblTok: u32) -> u64 {
+        var h: u64 = hIn
+        if lblTok == 0xFFFF_FFFF || (lblTok as usize) >= tokens.count {
+            return h
+        }
+        let lt: u64 = tokens[lblTok as usize]
+        let lo: usize = tokenOffset(lt)
+        let ll: usize = tokenLength(lt)
+        if ll == 1 && lo < src.count && src[lo] == 95 {
+            return h
+        }
+        h = (h ^ 58) *% 1_099_511_628_211
+        for i in 0..ll {
+            if lo +% i < src.count {
+                h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
+            }
+        }
+        h
+    }
+
+    /// Computes FNV-1a hash of `Owner.init#<pCount>[:<firstLabel>]` for overloaded `init(...)`.
+    pub static fun initMethodHash(_ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, pCount: u32, firstLabelTok: u32) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037
+        if ownerToken != 0xFFFF_FFFF && (ownerToken as usize) < tokens.count {
+            let ot: u64 = tokens[ownerToken as usize]
+            let oo: usize = tokenOffset(ot)
+            let ol: usize = tokenLength(ot)
+            for i in 0..ol {
+                if oo +% i < src.count {
+                    h = (h ^ (src[oo +% i] as u64)) *% 1_099_511_628_211
+                }
+            }
+            h = (h ^ 0x2E) *% 1_099_511_628_211
+        }
+        h = (h ^ 105) *% 1_099_511_628_211
+        h = (h ^ 110) *% 1_099_511_628_211
+        h = (h ^ 105) *% 1_099_511_628_211
+        h = (h ^ 116) *% 1_099_511_628_211
+        if pCount < 16 {
+            h = (h ^ 35) *% 1_099_511_628_211
+            h = (h ^ ((48 +% (pCount & 15)) as u64)) *% 1_099_511_628_211
+        }
+        SemaOverload.hashFirstLabel(h, src, tokens, lblTok: firstLabelTok)
+    }
+
+    pub static fun funRegHash(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symCount: u32,
+        ownerToken: u32, nameToken: u32, fAux: u32, pCount: u32, firstLabelTok: u32, allLblHash: u32
+    ) -> u64 {
+        let opCode: u32 = (fAux >> 5) & 7
+        if opCode != 0 {
+            return SemaDefaults.opMethodHash(src, tokens, ownerToken: ownerToken, opCode: opCode)
+        }
+        if (fAux & 16) != 0 {
+            return SemaOverload.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: pCount, firstLabelTok: firstLabelTok)
+        }
+        let baseH: u64 = SemaMeta.qualHash(src, tokens, ownerToken: ownerToken, nameToken: nameToken)
+        if ownerToken != 0xFFFF_FFFF && (fAux & Wire.funAccessorMask()) != 0 {
+            // Computed-property accessors always take their overload key, leaving `Owner.name` to a same-named method.
+            let accPref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+            return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: accPref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
+        }
+        if ownerToken != 0xFFFF_FFFF {
+            let ex: u32 = SemaMeta.lookup(syms, symbolCount: symCount, baseH)
+            if ex != 0xFFFF_FFFF && (SemaMeta.symbolFlags(syms, ex) & 0x80) == 0 {
+                // Both method overloads AND methods sharing a name with a stored field (e.g., `WindowGroup.renderer`
+                // field + `fun renderer(_ mode: RendererMode) -> WindowGroup` fluent builder) take their overload key
+                // so the field entry at `Owner.name` is never clobbered!
+                let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: ownerToken)
+                return SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: pCount, allLblHash: allLblHash)
+            }
+        }
+        baseH
+    }
+
+    pub static fun resolveReturnOwnerPrefix(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, retTypeNode: u32, returnType: u32, ownerToken: u32
+    ) -> u64 {
+        if returnType != SemaTy.typeUser() || retTypeNode == 0 {
+            return 0
+        }
+        let rt: u32 = AstArena.nodeToken(ast, retTypeNode)
+        let isSelf: bool = (rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)
+        SemaMeta.ownerPrefixHash(src, tokens, ownerToken: isSelf ? ownerToken : rt)
+    }
+
+    pub static fun isForbiddenConstType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, resolvedTy: u32) -> bool {
+        if (resolvedTy >= 10 && resolvedTy <= 12) || (resolvedTy >= 21 && resolvedTy <= 24) {
+            return true
+        }
+        if typeNode == 0 {
+            return true
+        }
+        let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
+        ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x746572636553, len: 6)
+    }
+
+    pub static fun evalConstScalarExpr(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symCount: u32, ownerToken: u32, bodyNode: u32, retTy: u32
+    ) -> u64 {
+        let boff: usize = AstArena.nodeA(ast, bodyNode) as usize
+        if bodyNode == 0 || boff >= extra.count {
+            return 0
+        }
+        let expr: u32 = AstArena.nodeA(ast, extra[boff])
+        let k: u32 = AstArena.nodeKind(ast, expr)
+        if k == AstKind.intLiteral() || k == AstKind.boolLiteral() || k == AstKind.ident() {
+            return SemaDefaults.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: AstArena.nodeToken(ast, expr), isNeg: false, paramTy: retTy)
+        }
+        if k == AstKind.unary() && AstArena.nodeAux(ast, expr) == 53 {
+            let sub: u32 = AstArena.nodeA(ast, expr)
+            if AstArena.nodeKind(ast, sub) == AstKind.intLiteral() {
+                return SemaDefaults.packDefaultVal(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: AstArena.nodeToken(ast, sub), isNeg: true, paramTy: retTy)
+            }
+        }
+        0
+    }
+
+    pub static fun registerDotConstAlias(
+        _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, sbase: usize, stride: usize,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let dh: u64 = SemaMeta.dotHash(src, tokens, nameToken: nameToken)
+        let dKey: u64 = dh != 0 ? dh : 1
+        let dSlot: usize = SemaMeta.findInsertSlot(syms, dKey, fallbackIndex: symbolState[0] as usize)
+        let db: usize = dSlot *% stride
+        if db +% stride <= syms.count {
+            if syms[db] == 0 {
+                for w in 0..stride {
+                    syms[db +% w] = syms[sbase +% w]
+                }
+                syms[db] = dKey
+                symbolState[0] = symbolState[0] +% 1
+            } else if syms[db] == dKey {
+                // Mark colliding `.name` dot-alias slot ambiguous (bit 40, RT-42 HIGH-2)!
+                syms[db +% 9] = syms[db +% 9] | ((1 as u64) << 40)
+            }
+        }
+    }
+
+    pub static fun storeConstantMeta(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        functionNode: u32, retTypeNode: u32, _ meta: Span<u32>, sbase: usize, stride: usize,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        if stride < 10 || sbase +% 9 >= syms.count {
+            return
+        }
+        let returnType: u32 = meta[0]
+        let ownerToken: u32 = meta[1]
+        var meta9: u64 = (1 as u64) << 38
+        if meta[3] == 0 || SemaOverload.isForbiddenConstType(src, tokens, ast, typeNode: retTypeNode, resolvedTy: returnType) {
+            meta9 = meta9 | ((1 as u64) << 39)
+        }
+        let sc: u64 = SemaOverload.evalConstScalarExpr(src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, bodyNode: AstArena.nodeB(ast, functionNode), retTy: returnType)
+        syms[sbase +% 5] = sc & 0xFFFF_FFFF
+        if (sc & 0x1_0000_0000) != 0 {
+            meta9 = meta9 | ((1 as u64) << 32)
+        }
+        if returnType == SemaTy.typeUser() && retTypeNode != 0 {
+            let rt: u32 = AstArena.nodeToken(ast, retTypeNode)
+            let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? ownerToken : rt
+            syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
+        }
+        syms[sbase +% 9] = meta9
+        if ownerToken != 0xFFFF_FFFF {
+            SemaOverload.registerDotConstAlias(src, tokens, nameToken: AstArena.nodeToken(ast, functionNode), sbase: sbase, stride: stride, &syms, &symbolState)
+        }
+    }
+
+    pub static fun paramEnumPrefixKey(_ fnKey: u64, _ argIdx: usize) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 0x4550_5F50_4152_414D
+        h = (h ^ fnKey) *% 1_099_511_628_211
+        h = (h ^ (argIdx as u64)) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+
+    pub static fun registerParamEnumOwners(
+        _ pOffset: usize, _ pCount: u32, fnKey: u64, _ src: Span<u8>, _ tokens: Span<u64>,
+        _ ast: Span<u32>, _ extra: Span<u32>, fileIdentifier: u32,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
+        for i in 0..n {
+            if pOffset +% i >= extra.count {
+                break
+            }
+            let pn: u32 = extra[pOffset +% i]
+            let ptn: u32 = AstArena.nodeA(ast, pn)
+            if ptn != 0 && SemaMeta.isEnumOwner(src, tokens, syms, symCount: symbolState[0], ownerToken: AstArena.nodeToken(ast, ptn)) {
+                let epKey: u64 = SemaOverload.paramEnumPrefixKey(fnKey, i)
+                let prefH: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: AstArena.nodeToken(ast, ptn))
+                if prefH != 0 {
+                    SemaDefaults.registerEntry(epKey, returnType: SemaTy.typeU32(), parameterCount: 0, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: prefH, &syms, &symbolState)
+                }
+            }
+        }
+    }
+
+    pub static fun overloadAliasTargetKey(_ aliasKey: u64) -> u64 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 0x4F56_414C_4941_5331
+        h = (h ^ aliasKey) *% 1_099_511_628_211
+        h != 0 ? h : 1
+    }
+
+    pub static fun insertInitAlias(
+        _ src: Span<u8>, _ tokens: Span<u64>, ownerToken: u32, altA: u32, firstLabelTok: u32,
+        sbase: usize, stride: usize, syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let ah: u64 = SemaOverload.initMethodHash(src, tokens, ownerToken: ownerToken, pCount: altA, firstLabelTok: firstLabelTok)
+        let aKey: u64 = ah != 0 ? ah : 1
+        let aSlot: usize = SemaMeta.findInsertSlot(syms, aKey, fallbackIndex: symbolState[0] as usize)
+        let ab: usize = aSlot *% stride
+        if ab +% stride <= syms.count && syms[ab] == 0 {
+            for w in 0..stride {
+                syms[ab +% w] = syms[sbase +% w]
+            }
+            syms[ab] = aKey
+            symbolState[0] = symbolState[0] +% 1
+            let tk: u64 = SemaOverload.overloadAliasTargetKey(aKey)
+            SemaDefaults.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], &syms, &symbolState)
+        }
+    }
+
+    pub static fun registerInitAliases(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ meta: Span<u32>, sbase: usize, stride: usize, syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let fAux: u32 = meta[4]
+        let pOffset: usize = meta[6] as usize
+        let pCount: u32 = meta[7]
+        let defCnt: u32 = meta[9]
+        if (fAux & 16) == 0 || defCnt == 0 || pCount < defCnt {
+            return
+        }
+        let minA: u32 = pCount -% defCnt
+        var altA: u32 = minA
+        for altA < pCount limit 8 {
+            if altA == 0 {
+                SemaOverload.insertInitAlias(src, tokens, ownerToken: meta[1], altA: 0, firstLabelTok: 0xFFFF_FFFF, sbase: sbase, stride: stride, &syms, &symbolState)
+            } else {
+                let maxStart: u32 = minA == 0 ? (pCount -% altA) : 0
+                var si: u32 = 0
+                for si <= maxStart limit 8 {
+                    let lblTok: u32 = (pOffset +% (si as usize) < extra.count) ? AstArena.nodeB(ast, extra[pOffset +% (si as usize)]) : 0xFFFF_FFFF
+                    SemaOverload.insertInitAlias(src, tokens, ownerToken: meta[1], altA: altA, firstLabelTok: lblTok, sbase: sbase, stride: stride, &syms, &symbolState)
+                    si = si +% 1
+                }
+            }
+            altA = altA +% 1
+        }
+    }
+
+    pub static fun insertSymAlias(
+        aKey: u64, sbase: usize, stride: usize, syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let aSlot: usize = SemaMeta.findInsertSlot(syms, aKey, fallbackIndex: symbolState[0] as usize)
+        let ab: usize = aSlot *% stride
+        if ab +% stride > syms.count || syms[ab] != 0 {
+            return
+        }
+        for w in 0..stride {
+            syms[ab +% w] = syms[sbase +% w]
+        }
+        syms[ab] = aKey
+        symbolState[0] = symbolState[0] +% 1
+        let tk: u64 = SemaOverload.overloadAliasTargetKey(aKey)
+        SemaDefaults.registerEntry(tk, returnType: 0, parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: syms[sbase], &syms, &symbolState)
+    }
+
+    pub static fun registerOverloadDefaultAliases(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let defCnt: u32 = meta[9]
+        if meta[1] == 0xFFFF_FFFF || defCnt == 0 || (meta[4] & 0x30) != 0 {
+            return
+        }
+        let nameTok: u32 = AstArena.nodeToken(ast, functionNode)
+        let baseH: u64 = SemaMeta.qualHash(src, tokens, ownerToken: meta[1], nameToken: nameTok)
+        if syms[sbase] == (baseH != 0 ? baseH : 1) {
+            return
+        }
+        let pCount: u32 = meta[7]
+        let pref: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: meta[1])
+        let lim: u32 = defCnt <= 6 ? defCnt : 6
+        var k: u32 = 1
+        for k <= lim limit 6 {
+            if k < pCount {
+                let subP: u32 = pCount -% k
+                let subLblH: u32 = SemaDefaults.paramLabelsHash16(src, tokens, ast, extra, pOffset: meta[6] as usize, pCount: subP as usize)
+                let ah: u64 = SemaOverload.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameTok, pCount: subP, allLblHash: subLblH)
+                SemaOverload.insertSymAlias(aKey: ah != 0 ? ah : 1, sbase: sbase, stride: stride, &syms, &symbolState)
+            }
+            k = k +% 1
+        }
+    }
+
+    /// Computes the 64-bit FNV-1a hash of `"#ep:<fnKey>:<argIdx>"` for per-parameter enum owner prefix lookup.
+    pub static fun markOwnedReceiver(receiverAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
+        if stride < 10 || sbase +% 9 >= syms.count || (receiverAux & Wire.paramModeMask()) != Wire.paramModeBorrow() || (receiverAux & Wire.paramOwnedFlag()) == 0 {
+            return
+        }
+        syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symOwnedReceiverBit())
+    }
+
+    /// Returns `true` iff method symbol `symbolIndex` consumes its receiver.
+    pub static fun markComputedAccessor(fAux: u32, sbase: usize, stride: usize, syms: inout Span<u64>) {
+        if stride < 10 || sbase +% 9 >= syms.count {
+            return
+        }
+        if (fAux & Wire.funGetterFlag()) != 0 {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symGetterBit())
+        }
+        if (fAux & Wire.funSetterFlag()) != 0 {
+            syms[sbase +% 9] = syms[sbase +% 9] | ((1 as u64) << Wire.symSetterBit())
+        }
+    }
+
+    /// Marks a method whose receiver is owned (`consuming fun` / `move self`: param aux mode `2` with bit `0x8000`) in
+    /// `syms[sbase+9]` bit 44, so callers can end the receiver's lifetime.
+    pub static fun finishFunExtra(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ packed: Span<u64>, _ meta: Span<u32>, functionNode: u32, sbase: usize, stride: usize,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        if (meta[4] & 0x800) != 0 {
+            SemaOverload.storeConstantMeta(src, tokens, ast, extra, functionNode: functionNode, retTypeNode: meta[5], meta, sbase: sbase, stride: stride, &syms, &symbolState)
+            return
+        }
+        SemaDefaults.storeDefaults(meta[6] as usize, meta[7], src, tokens, ast, extra, packed, ownerToken: meta[1], sbase: sbase, stride: stride, &syms, &symbolState)
+        SemaOverload.markComputedAccessor(fAux: meta[4], sbase: sbase, stride: stride, &syms)
+        if meta[7] > 0 && (meta[6] as usize) < extra.count {
+            SemaOverload.markOwnedReceiver(receiverAux: AstArena.nodeAux(ast, extra[meta[6] as usize]), sbase: sbase, stride: stride, &syms)
+        }
+        if meta[9] == 0 && meta[0] == SemaTy.typeUser() && meta[5] != 0 && stride >= 10 && sbase +% 8 < syms.count {
+            let rt: u32 = AstArena.nodeToken(ast, meta[5])
+            let effRt: u32 = ((rt as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rt as usize], 0x666C6553, len: 4)) ? meta[1] : rt
+            syms[sbase +% 8] = (effRt as u64) | ((meta[2] as u64) << 32)
+        }
+        SemaOverload.registerParamEnumOwners(meta[6] as usize, meta[7], fnKey: syms[sbase], src, tokens, ast, extra, fileIdentifier: meta[2], &syms, &symbolState)
+        SemaOverload.registerOverloadDefaultAliases(src, tokens, ast, extra, meta, functionNode: functionNode, sbase: sbase, stride: stride, &syms, &symbolState)
+        SemaOverload.registerInitAliases(src, tokens, ast, extra, meta, sbase: sbase, stride: stride, &syms, &symbolState)
+    }
+
+    /// Computes the 64-bit FNV-1a lookup key `"#ov:<aliasKey>"` mapping an overload default-arity alias to its primary symbol key.
+}

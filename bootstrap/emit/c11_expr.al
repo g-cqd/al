@@ -12,6 +12,7 @@ use bootstrap.ast.arena
 use bootstrap.emit.c11_buf
 use bootstrap.parser.cursor
 use bootstrap.sema.symbols
+use bootstrap.sema.symbols_ty
 use bootstrap.verify.target_facts
 
 /// Expression-level C11 code generator over `AstArena` nodes.

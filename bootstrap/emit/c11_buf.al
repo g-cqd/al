@@ -6,6 +6,7 @@ mod bootstrap.emit.c11_buf
 
 use bootstrap.parser.cursor
 use bootstrap.sema.symbols
+use bootstrap.sema.symbols_ty
 
 /// Zero-allocation byte writer & C11 type/token emitter.
 pub struct C11Buf {

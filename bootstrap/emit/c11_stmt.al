@@ -7,6 +7,7 @@ use bootstrap.emit.c11_buf
 use bootstrap.emit.c11_expr
 use bootstrap.parser.cursor
 use bootstrap.sema.symbols
+use bootstrap.sema.symbols_ty
 
 /// Statement & block C11 code generator over `AstArena`.
 pub struct C11StmtEmit {
