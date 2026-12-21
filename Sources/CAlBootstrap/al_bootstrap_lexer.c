@@ -188,6 +188,10 @@ AL_INTERNAL bool SelfHostGraph__tarjanBoundsOk(size_t nodeCount2, al_span_u32 ro
 AL_INTERNAL void SelfHostGraph__tarjanFinishFrame(size_t nodeCount2, size_t u, size_t dTop, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
 AL_INTERNAL void SelfHostGraph__tarjanStepFrame(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
 AL_INTERNAL size_t SelfHostGraph__tarjanScc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
+AL_INTERNAL uint32_t SessionSafetyChecker__expandFrontier(size_t stateCount, al_span_u32 rowPtr, al_span_u32 colIdx, uint32_t curDepth, al_span_u32 dist);
+AL_INTERNAL size_t SessionSafetyChecker__findForbiddenHit(size_t stateCount, al_span_u32 dist, al_span_u8 forbiddenMask, uint32_t curDepth);
+AL_INTERNAL uint32_t SessionSafetyChecker__countReachable(size_t stateCount, al_span_u32 dist);
+AL_INTERNAL uint32_t SessionSafetyChecker__checkSessionSafety(size_t stateCount, al_span_u32 rowPtr, al_span_u32 colIdx, al_span_u8 forbiddenMask, al_span_u32 dist, al_span_u32 outMeta);
 AL_INTERNAL uint8_t SatSolver__evalLit(al_span_u8 assign, uint32_t lit);
 AL_INTERNAL void SatSolver__assignLit(uint32_t lit, al_span_u8 assign, al_span_u32 trail, al_span_u32 state);
 AL_INTERNAL void SatSolver__scanClause(al_span_u32 cnf, size_t cStart, size_t cnfLen, al_span_u8 assign, al_span_u32 res);
@@ -2777,6 +2781,86 @@ size_t al_graph_tarjan_scc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u3
 
 size_t al_graph_kahn_sort(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 indeg, al_span_u8 visited, al_span_u32 outputOrder) {
     return SelfHostGraph__kahnTopoSort(nodeCount2, rowPointer, colIndex, indeg, visited, outputOrder);
+}
+
+AL_INTERNAL uint32_t SessionSafetyChecker__expandFrontier(size_t stateCount, al_span_u32 rowPtr, al_span_u32 colIdx, uint32_t curDepth, al_span_u32 dist) {
+    uint32_t added = 0;
+    for (size_t u = 0; u < stateCount; ++u) {
+        if (dist.ptr[u] != curDepth) {
+            continue;
+        }
+        const size_t start = ((size_t)(rowPtr.ptr[u]));
+        const size_t end = ((size_t)(rowPtr.ptr[(u + 1)]));
+        if ((start > end) || (end > colIdx.count)) {
+            continue;
+        }
+        for (size_t e = start; e < end; ++e) {
+            const size_t v = ((size_t)(colIdx.ptr[e]));
+            if ((v < stateCount) && (dist.ptr[v] == 0)) {
+                dist.ptr[v] = (curDepth + 1);
+                added = (added + 1);
+            }
+        }
+    }
+    return added;
+}
+
+AL_INTERNAL size_t SessionSafetyChecker__findForbiddenHit(size_t stateCount, al_span_u32 dist, al_span_u8 forbiddenMask, uint32_t curDepth) {
+    for (size_t s = 0; s < stateCount; ++s) {
+        if ((dist.ptr[s] == curDepth) && (forbiddenMask.ptr[s] != 0)) {
+            return s;
+        }
+    }
+    return stateCount;
+}
+
+AL_INTERNAL uint32_t SessionSafetyChecker__countReachable(size_t stateCount, al_span_u32 dist) {
+    uint32_t cnt = 0;
+    for (size_t s = 0; s < stateCount; ++s) {
+        if (dist.ptr[s] != 0) {
+            cnt = (cnt + 1);
+        }
+    }
+    return cnt;
+}
+
+AL_INTERNAL uint32_t SessionSafetyChecker__checkSessionSafety(size_t stateCount, al_span_u32 rowPtr, al_span_u32 colIdx, al_span_u8 forbiddenMask, al_span_u32 dist, al_span_u32 outMeta) {
+    outMeta.ptr[0] = 0;
+    outMeta.ptr[1] = 0;
+    if ((((stateCount == 0) || (stateCount >= rowPtr.count)) || (stateCount > forbiddenMask.count)) || (stateCount > dist.count)) {
+        return 0;
+    }
+    for (size_t i = 0; i < stateCount; ++i) {
+        dist.ptr[i] = 0;
+    }
+    dist.ptr[0] = 1;
+    if (forbiddenMask.ptr[0] != 0) {
+        outMeta.ptr[0] = 0;
+        outMeta.ptr[1] = 1;
+        return 1;
+    }
+    uint32_t maxDepth = 0;
+    for (size_t step = 0; step < stateCount; ++step) {
+        const uint32_t curD = (((uint32_t)(step)) + 1);
+        const uint32_t added = SessionSafetyChecker__expandFrontier(stateCount, rowPtr, colIdx, curD, dist);
+        if (added == 0) {
+            break;
+        }
+        maxDepth = curD;
+        const size_t hit = SessionSafetyChecker__findForbiddenHit(stateCount, dist, forbiddenMask, (curD + 1));
+        if (hit < stateCount) {
+            outMeta.ptr[0] = ((uint32_t)(hit));
+            outMeta.ptr[1] = curD;
+            return (curD + 1);
+        }
+    }
+    outMeta.ptr[0] = maxDepth;
+    outMeta.ptr[1] = SessionSafetyChecker__countReachable(stateCount, dist);
+    return 0;
+}
+
+uint32_t al_session_verify_safety(size_t stateCount, al_span_u32 rowPtr, al_span_u32 colIdx, al_span_u8 forbiddenMask, al_span_u32 dist, al_span_u32 outMeta) {
+    return SessionSafetyChecker__checkSessionSafety(stateCount, rowPtr, colIdx, forbiddenMask, dist, outMeta);
 }
 
 AL_INTERNAL uint8_t SatSolver__evalLit(al_span_u8 assign, uint32_t lit) {
