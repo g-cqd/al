@@ -214,7 +214,13 @@ extension LLVMEmitter {
         retType: AlType,
         into ir: inout IRBuilder
     ) {
-        if emitBufferBindingIfNeeded(name: name, val: val, into: &ir) {
+        let expectedSpanElem: AlType? =
+            if case .named("Span", let args) = tyExpr, let first = args.first {
+                resolveTypeExpr(first)
+            } else {
+                nil
+            }
+        if emitBufferBindingIfNeeded(name: name, val: val, expectedElem: expectedSpanElem, into: &ir) {
             if let cur = ir.locals[name], case .span(let elemTy) = cur.type.unwrappedSecret, !cur.isPointer {
                 if !ir.reassignedBindings.contains(name) {
                     // Handle is never reassigned (`var buf = StackBuf.alloc(N)`): keep direct SSA ptr+len.
@@ -224,12 +230,6 @@ extension LLVMEmitter {
             }
             return
         }
-        let expectedSpanElem: AlType? =
-            if case .named("Span", let args) = tyExpr, let first = args.first {
-                resolveTypeExpr(first)
-            } else {
-                nil
-            }
         if let (sPtr, sLen, elemTy) = emitSpanPair(val, expectedElemType: expectedSpanElem, into: &ir) {
             if !ir.reassignedBindings.contains(name) {
                 ir.locals[name] = LocalSlot(irName: sPtr, type: .span(elemTy), isPointer: false, lenName: sLen)
@@ -304,46 +304,40 @@ extension LLVMEmitter {
         return true
     }
 
-    private static func emitBufferBindingIfNeeded(name: String, val: Expr, into ir: inout IRBuilder) -> Bool {
+    private static let bufferAllocSpecs: [String: (elem: AlType, irTy: String, stride: Int64)] = [
+        "alloc": (.u8, "i8", 1), "alloc_u32": (.u32, "i32", 4), "alloc_f32": (.f32, "float", 4),
+        "alloc_u64": (.u64, "i64", 8), "alloc_i64": (.i64, "i64", 8), "alloc_f64": (.f64, "double", 8)
+    ]
+
+    private static func emitBufferBindingIfNeeded(
+        name: String,
+        val: Expr,
+        expectedElem: AlType? = nil,
+        into ir: inout IRBuilder
+    ) -> Bool {
         guard case .call(.member(.ident(let base), let fn), _, let args) = val, let first = args.first?.value else {
             return false
         }
-        if base == "StackBuf", case .intLit(let cap) = first {
-            let spec: (elem: AlType, irTy: String, stride: Int64)? =
-                switch fn {
-                    case "alloc": (.u8, "i8", 1)
-                    case "alloc_u32": (.u32, "i32", 4)
-                    case "alloc_f32": (.f32, "float", 4)
-                    case "alloc_u64": (.u64, "i64", 8)
-                    case "alloc_i64": (.i64, "i64", 8)
-                    case "alloc_f64": (.f64, "double", 8)
-                    default: nil
-                }
-            guard let spec else { return false }
+        if base == "StackBuf", case .intLit(let cap) = first, let spec = bufferAllocSpecs[fn] {
             let ptr = ir.fresh("\(name)_buf")
             ir.emit("\(ptr) = alloca [\(cap) x \(spec.irTy)], align 16")
             ir.runtime.needsVolatileMemset = true
             ir.emit(
                 "call void @llvm.memset.p0.\(LLVMEmitter.usizeIR)(ptr align 16 \(ptr), i8 0, \(LLVMEmitter.usizeIR) \(cap * spec.stride), i1 false)"
             )
-            ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: "\(cap)")
+            ir.locals[name] = LocalSlot(
+                irName: ptr,
+                type: .span(expectedElem ?? spec.elem),
+                isPointer: false,
+                lenName: "\(cap)"
+            )
             return true
         }
         if base == "HeapBuf" {
             if fn == "mmap" || fn == "mmap_u64" {
                 return emitMmapAlloc(name: name, fn: fn, first: first, into: &ir)
             }
-            let spec: (elem: AlType, bytes: Int)? =
-                switch fn {
-                    case "alloc": (.u8, 1)
-                    case "alloc_u32": (.u32, 4)
-                    case "alloc_f32": (.f32, 4)
-                    case "alloc_u64": (.u64, 8)
-                    case "alloc_i64": (.i64, 8)
-                    case "alloc_f64": (.f64, 8)
-                    default: nil
-                }
-            guard let spec else { return false }
+            guard let spec = bufferAllocSpecs[fn] else { return false }
             ir.runtime.needsHeapAlloc = true
             let rawCount = emitExpr(first, hint: .usize, into: &ir)
             let count64 = coerceValue(rawCount, from: inferExprType(first, ir: ir, hint: .usize), to: .usize, into: &ir)
@@ -352,14 +346,19 @@ extension LLVMEmitter {
             if ir.checkLeaks {
                 ir.runtime.needsTestRuntime = true
                 ir.runtime.needsTestLeakCheck = true
-                ir.emit("\(ptr) = call ptr @__al_test_alloc(i64 \(count64), i64 \(spec.bytes))")
+                ir.emit("\(ptr) = call ptr @__al_test_alloc(i64 \(count64), i64 \(spec.stride))")
             } else {
-                ir.emit("\(ptr) = call ptr @calloc(\(szTy) \(count64), \(szTy) \(spec.bytes))")
+                ir.emit("\(ptr) = call ptr @calloc(\(szTy) \(count64), \(szTy) \(spec.stride))")
             }
             // calloc returns null when it cannot allocate (or when count * size overflows): trap, so a span
             // never pairs a null base with a non-zero length.
             emitAllocationFailureGuard(ptr: ptr, failure: "null", count: count64, into: &ir)
-            ir.locals[name] = LocalSlot(irName: ptr, type: .span(spec.elem), isPointer: false, lenName: count64)
+            ir.locals[name] = LocalSlot(
+                irName: ptr,
+                type: .span(expectedElem ?? spec.elem),
+                isPointer: false,
+                lenName: count64
+            )
             return true
         }
         return false

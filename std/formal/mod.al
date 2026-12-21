@@ -1,12 +1,16 @@
 /// Semantic umbrella module for `al.std.formal` — pure-`al` linear proof witnesses, SAT, SOTA 2WL CDCL,
-/// independent RUP verifier, SwissTable `FingerprintSet`, full `QF_ABV` + `EUF` SMT-LIB2 solver,
+/// independent RUP & linear-time LRAT verifiers, SwissTable `FingerprintSet`, full `QF_ABV` + `EUF` SMT-LIB2 solver,
+/// multi-theory `CDCL(T)` (EUF + exact Rational Simplex LRA/LIA + incremental unsat cores), `QF_FP` IEEE-754 theory,
 /// symbolic SAT-backed IC3/PDR + TLA+ WF/SF liveness checker, GenMC/TruSt RC11/ARMv8 weak-memory checker, and DPOR.
 safe mod al.std.formal
 
 use al.std.formal.cdcl
+use al.std.formal.cdcl_t
 use al.std.formal.dpor
 use al.std.formal.fingerprint_set
 use al.std.formal.ic3
+use al.std.formal.ieee_fp
+use al.std.formal.lrat
 use al.std.formal.rup
 use al.std.formal.sat
 use al.std.formal.smt
