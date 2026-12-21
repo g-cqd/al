@@ -237,7 +237,7 @@ suite "Expect & Confirmation" {
     }
 
     test "Confirmation tracks exact counts, computed properties, and remaining events" {
-        var conf: Confirmation = .(expectedCount: 3)
+        var conf: Confirmation = Confirmation(expectedCount: 3)
         expect(conf.remaining() == 3 && conf.pending == 3)
         expect(!conf.isSatisfied() && !conf.satisfied)
         let _c1: u64 = conf.confirm()

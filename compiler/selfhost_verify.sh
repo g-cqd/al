@@ -164,7 +164,6 @@ for tf in \
   std/platform/gpu/kernels.al \
   std/observation/signal.al \
   std/testing/expect.al \
-  std/testing/expect.al \
   std/testing/property.al \
   std/testing/registry.al \
   std/testing/simulator.al \

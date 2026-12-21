@@ -17,7 +17,7 @@ pub fun main() -> i32 {
         return 1
     }
 
-    let fd: i32 = open("bootstrap/tests/sh21_pure_al_native_cli.al", 0, 0)
+    let fd: i32 = open("compiler/tests/sh21_pure_al_native_cli.al", 0, 0)
     if fd < 0 {
         return 2
     }
