@@ -24,6 +24,7 @@ pub struct SemaTy {
     pub static fun typeF64() -> u32 { 20 }
     pub static fun typeSpanF32() -> u32 { 21 }
     pub static fun typeSpanF64() -> u32 { 22 }
+    pub static fun typeSpanObj() -> u32 { 29 }
     pub static fun typeSimd16() -> u32 { 25 }
     pub static fun typeSimd4() -> u32 { 26 }
     pub static fun typeSimd2() -> u32 { 27 }

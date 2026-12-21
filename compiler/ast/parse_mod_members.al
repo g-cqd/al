@@ -72,7 +72,7 @@ pub struct AstModMembers {
         AstArena.alloc(&ast, &st, kind: AstKind.funDeclaration(), aux: (flags & 9) | 0x800, tok: nameToken, a: metaOff, b: body)
     }
 
-    pub static fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {
+    pub static fun parseFieldMember(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, mflags: u32) -> u32 {
         let mk: u8 = tokenKind(AstArena.cur(tokens, st))
         if mk == 11 || mk == 12 {
             let _kv: u32 = AstArena.bump(tokens, &st)
@@ -82,8 +82,13 @@ pub struct AstModMembers {
             let _c: u32 = AstArena.bump(tokens, &st)
         }
         let fty: u32 = AstExprParser.parseType(src, tokens, &ast, &st)
+        var defExpr: u32 = 0
+        if tokenKind(AstArena.cur(tokens, st)) == 47 {
+            let _eq: u32 = AstArena.bump(tokens, &st)
+            defExpr = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
+        }
         // Bit 1 (`2`) encodes `var` (mutable field) alongside bit 0 (`pub`) and bit 3 (`private`).
-        AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration(), aux: mflags | (mk == 12 ? 2 : 0), tok: ftok, a: fty, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.fieldDeclaration(), aux: mflags | (mk == 12 ? 2 : 0), tok: ftok, a: fty, b: defExpr)
     }
 
     pub static fun parseInvariantBlock(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
@@ -345,7 +350,7 @@ pub struct AstModMembers {
             AstModMembers.skipOperatorMember(src, tokens, &st)
             return 0
         }
-        if AstArena.tokenIsWord(src, curM, 0x65707974, len: 4) {
+        if tokenKind(curM) == 5 || AstArena.tokenIsWord(src, curM, 0x65707974, len: 4) {
             AstParseExt.skipTypeAliasLine(tokens, &st)
             return 0
         }
@@ -358,7 +363,7 @@ pub struct AstModMembers {
             return AstModMembers.parseReceiverFun(src, tokens, &ast, &extra, &st, mflags: mflags, mode: receiverMode)
         }
         if mk == 11 || mk == 12 || mk == 25 {
-            return AstModMembers.parseFieldMember(src, tokens, &ast, &st, mflags: mflags)
+            return AstModMembers.parseFieldMember(src, tokens, &ast, &extra, &st, mflags: mflags)
         }
         let _sk2: u32 = AstArena.bump(tokens, &st)
         0

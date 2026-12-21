@@ -105,7 +105,7 @@ pub struct LlvmObjRender {
                 LlvmObjRender.putS(", 0\n  %slg_", &out, &cur)
                 C11Buf.putU32(&out, &cur, dst)
                 LlvmObjRender.putS(" = getelementptr inbounds ", &out, &cur)
-                LlvmObjRender.putS((ty.id == 9 || ty.id == 26) ? "i64" : ((ty.id == 8 || ty.id == 25) ? "i32" : "i8"), &out, &cur)
+                LlvmObjRender.putS(ty.id == 27 ? "%al_obj" : ((ty.id == 9 || ty.id == 26) ? "i64" : ((ty.id == 8 || ty.id == 25) ? "i32" : "i8")), &out, &cur)
                 LlvmObjRender.putS(", ptr %slp_", &out, &cur)
                 C11Buf.putU32(&out, &cur, dst)
                 LlvmObjRender.putS(", i64 ", &out, &cur)
@@ -249,7 +249,7 @@ pub struct LlvmObjRender {
             case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) }
             case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) }
             case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) }
-            case 7, 8, 9, 23, 24, 25, 26 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) }
+            case 7, 8, 9, 23, 24, 25, 26, 27 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) }
             case 10 { C11Buf.putW(&out, &cur, 0x79546D766C4C25, len: 7) }
             case 11 { C11Buf.putW(&out, &cur, 0x704F6D766C4C25, len: 7) }
             case 12 { C11Buf.putW(&out, &cur, 0x6C61566D766C4C25, len: 8) }
@@ -285,7 +285,9 @@ pub struct LlvmObjRender {
         if AstArena.tokenIsWord(src, tok, 0x323369, len: 3) { return 25 }
         if AstArena.tokenIsWord(src, tok, 0x343669, len: 3) { return 26 }
         if LlvmObjRender.isSpan64Elem(src, tok) { return 9 }
-        LlvmObjRender.isSpan32Elem(src, tok) ? 8 : 7
+        if LlvmObjRender.isSpan32Elem(src, tok) { return 8 }
+        let off: usize = tokenOffset(tok)
+        (off < src.count && src[off] >= 65 && src[off] <= 90) ? 27 : 7
     }
 
     /// Lowers `Span<T>(capacity: N)` to a zero-initialized stack-backed `%al_span`.

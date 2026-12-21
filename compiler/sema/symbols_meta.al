@@ -85,6 +85,7 @@ pub struct SemaMeta {
             case 8 { SemaTy.typeSpanUsize() }
             case 19 { SemaTy.typeSpanF32() }
             case 20 { SemaTy.typeSpanF64() }
+            case 16 { SemaTy.typeSpanObj() }
             default { SemaTy.typeSpanU8() }
         }
     }

@@ -50,6 +50,10 @@ pub struct AstTypeParser {
                 let _q2: u32 = AstArena.bump(tokens, &st)
                 qualBits = qualBits | 8
             }
+            else if AstArena.tokenIsWord(src, curQ, 0x656D6F73, len: 4) {
+                let _q3: u32 = AstArena.bump(tokens, &st)
+                qualBits = qualBits | 512
+            }
             else {
                 break
             }

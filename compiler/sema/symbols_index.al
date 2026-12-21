@@ -153,6 +153,25 @@ pub struct SemaIndex {
         }
     }
 
+    private static fun finalizeStructEntry(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, stateNode: u32, stateToken: u32, wordOff: u32, packedOffs: u64, packedWids: u64, defFields: u32, sh: u64, syms: inout Span<u64>, symCount: u32) {
+        let stride: usize = SemaMeta.symStride(syms)
+        let sidx: u32 = stride >= 10 ? SemaMeta.lookup(syms, symbolCount: symCount, sh) : 0xFFFF_FFFF
+        if sidx == 0xFFFF_FFFF { return }
+        let sb: usize = (sidx as usize) *% stride
+        if sb +% 7 < syms.count {
+            syms[sb +% 5] = wordOff as u64
+            syms[sb +% 6] = packedOffs
+            syms[sb +% 7] = packedWids
+        }
+        if sb +% 9 < syms.count && defFields > 0 {
+            syms[sb +% 9] = syms[sb +% 9] | (((defFields & 0xFF) as u64) << 48)
+        }
+        if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & Wire.structLinearFlag()) != 0 {
+            syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit())
+            SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symCount, stride: stride, &syms)
+        }
+    }
+
     pub static fun indexStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
@@ -161,14 +180,13 @@ pub struct SemaIndex {
         let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
         let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
         var fidx: u32 = 0
+        var defFields: u32 = 0
         var wordOff: u32 = 0
         var packedFtys: u64 = 0
         var packedOffs: u64 = 0
         var packedWids: u64 = 0
         for j in 0..mCount {
-            if mOffset +% j >= extra.count {
-                break
-            }
+            if mOffset +% j >= extra.count { break }
             let m: u32 = extra[mOffset +% j]
             let mk: u32 = AstArena.nodeKind(ast, m)
             if mk == AstKind.funDeclaration() {
@@ -189,26 +207,14 @@ pub struct SemaIndex {
                 let fEnumPref: u64 = SemaIndex.fieldTypeOwnerPrefix(src, tokens, ast, syms, symCount: symbolState[0], ftn: ftn, fty: fty, stateToken: stateToken)
                 SemaDefaults.registerEntry(fh, returnType: fty, parameterCount: wordOff, flags: 0x40 | fvis, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: m, nameToken: ftok, packed: fEnumPref, &syms, &symbolState)
                 SemaIndex.storeFieldWidth(fh, symCount: symbolState[0], width: fw, &syms)
+                defFields = defFields +% (AstArena.nodeB(ast, m) != 0 ? 1 : 0)
                 fidx = fidx +% 1
                 wordOff = wordOff +% fw
             }
         }
         let sh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken)
         SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
-        let stride: usize = SemaMeta.symStride(syms)
-        let sidx: u32 = stride >= 10 ? SemaMeta.lookup(syms, symbolCount: symbolState[0], sh) : 0xFFFF_FFFF
-        if sidx != 0xFFFF_FFFF {
-            let sb: usize = (sidx as usize) *% stride
-            if sb +% 7 < syms.count {
-                syms[sb +% 5] = wordOff as u64
-                syms[sb +% 6] = packedOffs
-                syms[sb +% 7] = packedWids
-            }
-            if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & Wire.structLinearFlag()) != 0 {
-                syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit())
-                SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symbolState[0], stride: stride, &syms)
-            }
-        }
+        SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, defFields: defFields, sh: sh, &syms, symCount: symbolState[0])
     }
 
     pub static fun enumCaseRawVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u32) -> u32 {

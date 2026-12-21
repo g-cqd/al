@@ -167,6 +167,15 @@ pub struct LlvmBinEmit {
         bst[80] = throwsN != 0 ? AstArena.nodeToken(ast, throwsN) : 0xFFFF_FFFF
     }
 
+    private static fun hasOpaqueProtocolParam(_ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> bool {
+        for i in 0..pCount {
+            if pOffset +% i >= extra.count { break }
+            let tn: u32 = AstArena.nodeA(ast, extra[pOffset +% i])
+            if tn != 0 && (AstArena.nodeAux(ast, tn) & 512) != 0 { return true }
+        }
+        false
+    }
+
     private static fun packOneFunction(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, functionNode: u32,
@@ -183,6 +192,9 @@ pub struct LlvmBinEmit {
         let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], extra[metadataOffset +% 2]))
         if body == 0 {
             LlvmBinEmit.packExternFunction(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, ir, cpool, &binaryOutput, &cur)
+            return
+        }
+        if LlvmBinEmit.hasOpaqueProtocolParam(ast, extra, pOffset: pOffset, pCount: pCount) {
             return
         }
         let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF

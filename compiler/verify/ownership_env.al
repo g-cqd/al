@@ -61,6 +61,8 @@ pub struct OwnershipEnv {
 
     pub static fun codeLinearOverwrite() -> u32 { 11 }
 
+    pub static fun codeStructInit() -> u32 { 12 }
+
     /// Returns the declaring token stored in binding flags `f`.
     pub static fun declToken(_ f: u32) -> u32 { f >> 8 }
 
@@ -105,7 +107,11 @@ pub struct OwnershipEnv {
             OwnershipEnv.writeStr(": this declaration would hide a linear value that is still owned: '", count: 67)
             return
         }
-        OwnershipEnv.writeStr(": assigning over a linear value that was never consumed: '", count: 58)
+        if code == 11 {
+            OwnershipEnv.writeStr(": assigning over a linear value that was never consumed: '", count: 58)
+            return
+        }
+        OwnershipEnv.writeStr(": struct initializer field count or label mismatch for '", count: 56)
     }
 
     private static fun writeBytes(_ src: Span<u8>, offset: usize, count: usize) {
@@ -231,6 +237,22 @@ pub struct OwnershipEnv {
     /// Returns `true` iff `typeNode` is a mutable typed pointer `*inout T` (`aux & 384 == 384`).
     pub static fun isMutPtrTypeNode(_ ast: Span<u32>, _ typeNode: u32) -> bool {
         typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() && (AstArena.nodeAux(ast, typeNode) & 384) == 384
+    }
+
+    /// Returns the `AstKind.castExpression()` node if `lhs` writes through an explicit `as *inout T` cast (`(p as *inout u32)[i] = v` or `*(p as *inout u32) = v`), else `0`.
+    pub static fun mutPtrCastBase(_ ast: Span<u32>, _ node: u32) -> u32 {
+        var cur: u32 = node
+        for cur != 0 limit 16 {
+            let k: u32 = AstArena.nodeKind(ast, cur)
+            if k == AstKind.castExpression() {
+                return OwnershipEnv.isMutPtrTypeNode(ast, AstArena.nodeB(ast, cur)) ? cur : 0
+            }
+            if k != AstKind.member() && k != AstKind.index() && !(k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 54) {
+                return 0
+            }
+            cur = AstArena.nodeA(ast, cur)
+        }
+        0
     }
 
     /// Returns the root identifier node of a place (`x`, `*p`, `x.f.g`, `x[i].f`), or `0` when the place has no root binding.

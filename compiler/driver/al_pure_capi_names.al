@@ -45,7 +45,7 @@ pub struct PureCapiNames {
             case 20 { ct[26] }
             case 21 { ct[27] }
             case 22 { ct[28] }
-            case 23, 24, 25, 26 { ct[7] }
+            case 23, 24, 25, 26, 27 { ct[7] }
             default { id <= 13 ? ct[id as usize] : ct[5] }
         }
     }

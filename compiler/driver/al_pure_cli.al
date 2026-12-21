@@ -310,7 +310,7 @@ pub struct PureCli {
             let eO: usize = fileMeta[mBase +% 4] as usize
             let eC: usize = fileMeta[mBase +% 5] as usize
             bcur[0] = 0
-            bcur[7] = (modeCode == 8 && idx +% 1 == fileCount) ? 1 : 0
+            bcur[7] = (modeCode == 8 && ((optFlags & 2048) == 0 || idx +% 1 == fileCount)) ? 1 : 0
             bcur[11] = idx as u32
             var bSlice: Span<u64> = binPool[bUsed..binPool.count]
             let wCnt: usize = al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)
@@ -439,7 +439,7 @@ pub struct PureCli {
                 PureFS.printStr("\n")
             }
         } else {
-            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: parsed[1] as u32, outPath: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[2]) }, cacheDir: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[3]) }, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta)
+            rc = PureCli.runPipeline(t0: t0, modeCode: modeCode, optFlags: (parsed[1] as u32) | (parsed[0] != 0 ? 2048 : 0), outPath: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[2]) }, cacheDir: unsafe { UnsafeRawBuffer.u64ToPointer(parsed[3]) }, fileCount: nFiles, order, pathPool, pathOffs, srcPool, srcMeta)
         }
         pathPool.deallocate()
         srcPool.deallocate()

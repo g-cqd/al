@@ -56,6 +56,7 @@ pub struct SemaTable {
     pub static fun symbolDefaultIsValidWithCount(_ syms: Span<u64>, symCount: u32, _ symbolIndex: u32, _ defIndex: usize) -> bool { SemaQuery.symbolDefaultIsValidWithCount(syms, symCount: symCount, symbolIndex, defIndex) }
     pub static fun symbolNonTrailingDefaultMask(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaQuery.symbolNonTrailingDefaultMask(syms, symbolIndex) }
     pub static fun symbolFieldWordWidth(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaQuery.symbolFieldWordWidth(syms, symbolIndex) }
+    pub static fun symbolStructDefaultFieldCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 { SemaQuery.symbolStructDefaultFieldCount(syms, symbolIndex) }
     pub static fun symbolStructFieldOffset(_ syms: Span<u64>, _ symbolIndex: u32, _ fidx: usize) -> u32 { SemaQuery.symbolStructFieldOffset(syms, symbolIndex, fidx) }
     pub static fun symbolStructFieldWidth(_ syms: Span<u64>, _ symbolIndex: u32, _ fidx: usize) -> u32 { SemaQuery.symbolStructFieldWidth(syms, symbolIndex, fidx) }
     pub static fun symbolIsConstant(_ syms: Span<u64>, _ symbolIndex: u32) -> bool { SemaDefaults.symbolIsConstant(syms, symbolIndex) }

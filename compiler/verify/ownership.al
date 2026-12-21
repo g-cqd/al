@@ -193,6 +193,13 @@ pub struct OwnershipCheck {
         if root != lhs {
             OwnershipCheck.walkPlaceIndices(src, tokens, ast, extra, syms, lhs: lhs, names, &flags, owners, &state)
         }
+        if root == 0 {
+            let castN: u32 = OwnershipEnv.mutPtrCastBase(ast, lhs)
+            if castN != 0 {
+                OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, castN), names, &flags, owners, &state, depth: 1)
+                return
+            }
+        }
         let b: u32 = root != 0 ? OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state) : OwnershipEnv.notFound()
         let rootTok: u32 = root != 0 ? AstArena.nodeToken(ast, root) : AstArena.nodeToken(ast, lhs)
         if b == OwnershipEnv.notFound() || (flags[b as usize] & OwnershipEnv.mutableFlag()) == 0 {
@@ -377,8 +384,57 @@ pub struct OwnershipCheck {
         OwnershipCheck.rejectSharedReads(src, tokens, ast, extra, node, readsReceiver: readsReceiver, readRoots, count: rootCount[1] as usize, &state)
         OwnershipCheck.consumeReceiverIfLinear(src, tokens, ast, syms, method: method, root: receiverRoot, names, &flags, &state)
         if OwnershipCheck.isConstructorCall(src, tokens, ast, callee: callee) {
+            OwnershipCheck.validateStructInit(src, tokens, ast, extra, syms, node: node, callee: callee, &state)
             OwnershipCheck.moveLinearArguments(src, tokens, ast, extra, node, names, &flags, &state)
         }
+    }
+
+    /// Validates every labeled argument of a memberwise struct constructor against declared fields (no unknown or duplicate labels).
+    private static fun validateStructInitLabels(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, ownerTok: u32, off: usize, argc: usize, state: inout Span<u32>) {
+        var seen: u64 = 0
+        for i in 0..argc {
+            if off +% i >= extra.count { break }
+            let rawLbl: u32 = AstArena.nodeToken(ast, extra[off +% i])
+            if rawLbl == 0 { continue }
+            let fs: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: ownerTok, nameToken: rawLbl -% 1))
+            if fs == OwnershipEnv.notFound() || (SemaTable.symbolFlags(syms, fs) & 0x40) == 0 {
+                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
+                return
+            }
+            let bit: u64 = (1 as u64) << ((SemaTable.symbolParameterCount(syms, fs) & 63) as u64)
+            if (seen & bit) != 0 {
+                OwnershipEnv.failAt(src, tokens, tok: rawLbl -% 1, code: OwnershipEnv.codeStructInit(), &state)
+                return
+            }
+            seen = seen | bit
+        }
+    }
+
+    private static fun hasMatchingCustomInit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symCount: u32, ownerTok: u32, off: usize, argc: usize) -> bool {
+        if argc >= 16 { return false }
+        let rawLbl0: u32 = (argc > 0 && off < extra.count) ? AstArena.nodeToken(ast, extra[off]) : 0
+        let firstLbl: u32 = rawLbl0 > 0 ? (rawLbl0 -% 1) : 0xFFFF_FFFF
+        SemaTable.lookup(syms, symbolCount: symCount, SemaTable.initMethodHash(src, tokens, ownerToken: ownerTok, pCount: argc as u32, firstLabelTok: firstLbl)) != OwnershipEnv.notFound()
+    }
+
+    /// Validates memberwise struct construction: rejects missing/extra fields, unknown labels, and duplicate field labels.
+    private static fun validateStructInit(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, node: u32, callee: u32, state: inout Span<u32>) {
+        let rawTok: u32 = AstArena.nodeToken(ast, callee)
+        let isSelf: bool = (rawTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[rawTok as usize], 0x666C6553, len: 4)
+        let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound()) ? state[3] : rawTok
+        let ss: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
+        if ss == OwnershipEnv.notFound() || SemaTable.symbolFlags(syms, ss) != 0x20 { return }
+        let off: usize = AstArena.nodeB(ast, node) as usize
+        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        if OwnershipCheck.hasMatchingCustomInit(src, tokens, ast, extra, syms, symCount: state[2], ownerTok: ownerTok, off: off, argc: argc) { return }
+        let fCount: usize = SemaTable.symbolParameterCount(syms, ss) as usize
+        let dCount: usize = SemaTable.symbolStructDefaultFieldCount(syms, ss) as usize
+        let minArgs: usize = dCount <= fCount ? (fCount -% dCount) : 0
+        if argc < minArgs || argc > fCount {
+            OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
+            return
+        }
+        OwnershipCheck.validateStructInitLabels(src, tokens, ast, extra, syms, ownerTok: ownerTok, off: off, argc: argc, &state)
     }
 
     /// `Type(...)` (an uppercase callee) builds a value that takes ownership of its arguments.

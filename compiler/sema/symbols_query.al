@@ -101,6 +101,14 @@ pub struct SemaQuery {
         w > 0 ? w : 1
     }
 
+    /// Returns the number of default-initialized stored fields in struct symbol `symbolIndex`.
+    pub static fun symbolStructDefaultFieldCount(_ syms: Span<u64>, _ symbolIndex: u32) -> u32 {
+        let stride: usize = SemaMeta.symStride(syms)
+        if stride < 10 { return 0 }
+        let idx: usize = ((symbolIndex as usize) *% stride) +% 9
+        idx < syms.count ? (((syms[idx] >> 48) & 0xFF) as u32) : 0
+    }
+
     /// Returns the flattened starting word offset for field index `fidx` (`0..7`) of a struct symbol.
     pub static fun symbolStructFieldOffset(_ syms: Span<u64>, _ symbolIndex: u32, _ fidx: usize) -> u32 {
         let stride: usize = SemaMeta.symStride(syms)

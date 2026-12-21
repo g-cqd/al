@@ -40,6 +40,7 @@ pub struct LlvmTy {
     pub static fun spanF64() -> LlvmTy { LlvmTy(id: 24) }
     pub static fun spanI32() -> LlvmTy { LlvmTy(id: 25) }
     pub static fun spanI64() -> LlvmTy { LlvmTy(id: 26) }
+    pub static fun spanObj() -> LlvmTy { LlvmTy(id: 27) }
     pub static fun isTypedPtr(_ ty: LlvmTy) -> bool {
         (ty.id >= 30 && ty.id <= 36) || (ty.id >= 40 && ty.id <= 46)
     }
@@ -75,7 +76,7 @@ pub struct LlvmTy {
         }
     }
     pub static fun isSpan(_ ty: LlvmTy) -> bool {
-        (ty.id >= 7 && ty.id <= 9) || (ty.id >= 23 && ty.id <= 26)
+        (ty.id >= 7 && ty.id <= 9) || (ty.id >= 23 && ty.id <= 27)
     }
     pub static fun isFloat(_ ty: LlvmTy) -> bool { ty.id == 18 || ty.id == 19 }
 
@@ -127,6 +128,7 @@ pub struct LlvmTy {
             case 23 { return LlvmTy.spanI64() }
             case 21 { return LlvmTy.spanF32() }
             case 22 { return LlvmTy.spanF64() }
+            case 29 { return LlvmTy.spanObj() }
             case 13 { return LlvmTy.llvmType() }
             case 14 { return LlvmTy.llvmOpcode() }
             case 15 { return LlvmTy.llvmValue() }
@@ -166,16 +168,18 @@ pub struct LlvmTy {
             case 24 { LlvmTy.f64() }
             case 25 { LlvmTy.si32() }
             case 26 { LlvmTy.si64() }
+            case 27 { LlvmTy.userObject() }
             default { LlvmTy.voidType() }
         }
     }
 
-    /// Returns element byte size (`1`, `4`, `8`) for a `Span<T>`, or `0`.
+    /// Returns element byte size (`1`, `4`, `8`, `256`) for a `Span<T>`, or `0`.
     pub static fun spanElementBytes(_ ty: LlvmTy) -> u64 {
         switch ty.id {
             case 7 { 1 }
             case 8, 23, 25 { 4 }
             case 9, 24, 26 { 8 }
+            case 27 { 256 }
             default { 0 }
         }
     }

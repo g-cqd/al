@@ -364,7 +364,8 @@ pub struct LlvmExprP3 {
         if AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return LlvmTy.spanI32() }
         if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return LlvmTy.spanU64() }
         if AstArena.tokenIsWord(src, t, 0x323375, len: 3) { return LlvmTy.spanU32() }
-        LlvmTy.spanU8()
+        let off: usize = tokenOffset(t)
+        (off < src.count && src[off] >= 65 && src[off] <= 90) ? LlvmTy.spanObj() : LlvmTy.spanU8()
     }
 
     pub static fun synthHeapToken(isMapped: bool, styId: u32) -> u32 {

@@ -63,6 +63,11 @@ suite "compiler.tests.sh32_typed_pointers — P3 *T / *inout T / *void & Span Re
         expect(floats[1] == 6.0 && rp[1] == 6.0)
         floats[0] += 0.5
         expect(floats[0] == 2.0)
+
+        // Direct cast-write `(addr as *inout f32)[0] = v` and `*(addr as *inout f32) += v`!
+        (addr as *inout f32)[0] = 9.0
+        *(addr as *inout f32) += 1.5
+        expect(floats[0] == 10.5)
     }
 
     test "var Span<u8> and Substring reassignment updates count accurately & nested ternary strings work" {

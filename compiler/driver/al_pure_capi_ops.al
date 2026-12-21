@@ -122,12 +122,13 @@ pub struct PureCapiOps {
             case 9, 26 { 5 }
             case 23 { 18 }
             case 24 { 19 }
+            case 27 { 13 }
             default { 2 }
         }
     }
 
     private static fun spanElemBytes(_ tyId: u32) -> u64 {
-        (tyId == 9 || tyId == 24 || tyId == 26) ? 8 : ((tyId == 8 || tyId == 23 || tyId == 25) ? 4 : 1)
+        tyId == 27 ? 256 : ((tyId == 9 || tyId == 24 || tyId == 26) ? 8 : ((tyId == 8 || tyId == 23 || tyId == 25) ? 4 : 1))
     }
 
     private static fun lowerSpanOps(
@@ -139,10 +140,11 @@ pub struct PureCapiOps {
         if op == 27 {
             let elemId: u32 = PureCapiOps.spanElemId(tyId)
             let eb: u64 = PureCapiOps.spanElemBytes(tyId)
+            let aln: u64 = eb > 8 ? 8 : eb
             let allocN: u64 = aux > 0 ? aux : 1
             let arr: u64 = PureCapiDecl.buildEntryAlloca(api, ct, fnVal: fnVal, ty: PureCapiNames.tyOf(ct, elemId), count: allocN)
             if aux > 0 {
-                let _ms: u64 = PureCapiNames.c5(api[60], b, arr, PureCapiNames.c3(api[24], ct[2], 0, 0), PureCapiNames.c3(api[24], ct[5], aux *% eb, 0), eb)
+                let _ms: u64 = PureCapiNames.c5(api[60], b, arr, PureCapiNames.c3(api[24], ct[2], 0, 0), PureCapiNames.c3(api[24], ct[5], aux *% eb, 0), aln)
             }
             let s0: u64 = PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ct[7]), arr, 0, em)
             return PureCapiNames.c5(api[52], b, s0, PureCapiNames.c3(api[24], ct[5], aux, 0), 1, em)
