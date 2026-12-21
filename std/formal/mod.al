@@ -6,6 +6,9 @@
 safe mod al.std.formal
 
 use al.std.formal.cdcl
+use al.std.formal.cdcl_analyze
+use al.std.formal.cdcl_bcp
+use al.std.formal.cdcl_heap
 use al.std.formal.cdcl_t
 use al.std.formal.dpor
 use al.std.formal.euf
@@ -25,6 +28,12 @@ use al.std.formal.sat
 use al.std.formal.simplex_lra
 use al.std.formal.smt
 use al.std.formal.smt_blast
+use al.std.formal.smt_blast_dag
+use al.std.formal.smt_blast_div
+use al.std.formal.smt_blast_gates
+use al.std.formal.smt_blast_ops
+use al.std.formal.smt_dag
+use al.std.formal.smt_lexer
 use al.std.formal.smt_parser
 use al.std.formal.smt_solver
 use al.std.formal.tactics

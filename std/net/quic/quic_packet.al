@@ -306,6 +306,7 @@ pub struct QUICPacket: Sendable {
         : QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
     }
 
+    /// Public fun `unprotectShortPacket`.
     pub static fun unprotectShortPacket(
         _ key16: Span<u8>, _ iv12: Span<u8>, _ hpKey16: Span<u8>,
         dcidLen: usize, _ packet: Span<u8>, packetLen: usize, payloadOut: inout Span<u8>

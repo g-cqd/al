@@ -1,0 +1,161 @@
+/// Pure-`al` Tseitin bitvector division (`bvUdivRem`/`bvSdivRem`) & signed comparator (`bvSlt`) circuits.
+safe mod al.std.formal.smt_blast_div
+
+use al.std.formal.smt_blast_gates
+
+/// Arbitrary-width (`1..260` bits) bitvector division and signed comparator circuits.
+pub struct SmtBlastDiv: Sendable {
+    /// Direct majority-gate signed comparator `a <s b` across `w` bits.
+    pub static fun bvSlt(
+        _ bitPool: Span<u32>,
+        aOff: usize,
+        bOff: usize,
+        w: usize,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>
+    ) -> u32 {
+        if w == 0 {
+            return 3
+        }
+        var lt: u32 = 3
+        for i in 0..w {
+            let isMsb: bool = i +% 1 == w
+            let ai: u32 = isMsb ? (bitPool[aOff +% i] ^ 1) : bitPool[aOff +% i]
+            let bi: u32 = isMsb ? (bitPool[bOff +% i] ^ 1) : bitPool[bOff +% i]
+            if ai == bi {
+                continue
+            }
+            if ai == 2 && bi == 3 {
+                lt = 3
+            } else if ai == 3 && bi == 2 {
+                lt = 2
+            } else if lt == 3 {
+                lt = SmtGates.gateAnd(ai ^ 1, bi, &cnf, &bs)
+            } else if lt == 2 {
+                lt = SmtGates.gateOr(ai ^ 1, bi, &cnf, &bs)
+            } else {
+                let z: u32 = SmtGates.freshVar(&bs)
+                SmtGates.addClause3(z ^ 1, ai ^ 1, bi, &cnf, &bs)
+                SmtGates.addClause3(z ^ 1, ai ^ 1, lt, &cnf, &bs)
+                SmtGates.addClause3(z ^ 1, bi, lt, &cnf, &bs)
+                SmtGates.addClause3(z, ai, bi ^ 1, &cnf, &bs)
+                SmtGates.addClause3(z, ai, lt ^ 1, &cnf, &bs)
+                SmtGates.addClause3(z, bi ^ 1, lt ^ 1, &cnf, &bs)
+                lt = z
+            }
+        }
+        lt
+    }
+
+    private static fun fullAdderBit(
+        _ a: u32,
+        _ b: u32,
+        _ carry: u32,
+        outCout: inout Span<u32>,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>
+    ) -> u32 {
+        if carry == 2 {
+            outCout[0] = SmtGates.gateOr(a, b, &cnf, &bs)
+            return SmtGates.gateXor(a, b, &cnf, &bs) ^ 1
+        }
+        if carry == 3 {
+            outCout[0] = SmtGates.gateAnd(a, b, &cnf, &bs)
+            return SmtGates.gateXor(a, b, &cnf, &bs)
+        }
+        if a == 3 {
+            outCout[0] = SmtGates.gateAnd(b, carry, &cnf, &bs)
+            return SmtGates.gateXor(b, carry, &cnf, &bs)
+        }
+        if b == 3 {
+            outCout[0] = SmtGates.gateAnd(a, carry, &cnf, &bs)
+            return SmtGates.gateXor(a, carry, &cnf, &bs)
+        }
+        outCout[0] = SmtGates.fullAdderCarry(a, b, carry, &cnf, &bs)
+        SmtGates.fullAdderSum(a, b, carry, &cnf, &bs)
+    }
+
+    /// Constant-propagating restoring division for arbitrary widths up to 260 bits.
+    pub static fun bvUdivRem(
+        bitPool: inout Span<u32>,
+        aOff: usize,
+        bOff: usize,
+        w: usize,
+        wantRem: bool,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>
+    ) -> usize {
+        if w > 260 {
+            bs[3] = 1
+            return 0
+        }
+        var rem: Span<u32> = Span<u32>(stack: 264)
+        var quot: Span<u32> = Span<u32>(stack: 264)
+        var diff: Span<u32> = Span<u32>(stack: 264)
+        var cout: Span<u32> = [0]
+        for i in 0..w {
+            rem[i] = 3
+            quot[i] = 3
+        }
+        for step in 0..w {
+            let bitIdx: usize = w -% 1 -% step
+            for j in 0..(w -% 1) {
+                let k: usize = w -% 1 -% j
+                rem[k] = rem[k -% 1]
+            }
+            rem[0] = bitPool[aOff +% bitIdx]
+            var carry: u32 = 2
+            for j in 0..w {
+                let nb: u32 = bitPool[bOff +% j] ^ 1
+                diff[j] = SmtBlastDiv.fullAdderBit(rem[j], nb, carry, &cout, &cnf, &bs)
+                carry = cout[0]
+            }
+            quot[bitIdx] = carry
+            for j in 0..w {
+                rem[j] = SmtGates.gateIte(carry, diff[j], rem[j], &cnf, &bs)
+            }
+        }
+        let outOff: usize = SmtGates.allocBits(width: w, &bs)
+        if outOff +% w > bitPool.count {
+            bs[3] = 1
+            return 0
+        }
+        for i in 0..w {
+            bitPool[outOff +% i] = wantRem ? rem[i] : quot[i]
+        }
+        outOff
+    }
+
+    /// Signed division (`bvsdiv`) / signed remainder (`bvsrem`) via sign normalization + `bvUdivRem`.
+    pub static fun bvSdivRem(
+        bitPool: inout Span<u32>,
+        aOff: usize,
+        bOff: usize,
+        w: usize,
+        wantRem: bool,
+        cnf: inout Span<u32>,
+        bs: inout Span<u32>
+    ) -> usize {
+        if w == 0 || w > 260 {
+            bs[3] = 1
+            return 0
+        }
+        let aNeg: u32 = bitPool[aOff +% w -% 1]
+        let bNeg: u32 = bitPool[bOff +% w -% 1]
+        let negA: usize = SmtGates.bvNeg(&bitPool, aOff: aOff, w: w, &cnf, &bs)
+        let negB: usize = SmtGates.bvNeg(&bitPool, aOff: bOff, w: w, &cnf, &bs)
+        let absA: usize = SmtGates.bvIte(&bitPool, cond: aNeg, tOff: negA, eOff: aOff, w: w, &cnf, &bs)
+        let absB: usize = SmtGates.bvIte(&bitPool, cond: bNeg, tOff: negB, eOff: bOff, w: w, &cnf, &bs)
+        let uRes: usize = SmtBlastDiv.bvUdivRem(&bitPool, aOff: absA, bOff: absB, w: w, wantRem: wantRem, &cnf, &bs)
+        let negRes: usize = SmtGates.bvNeg(&bitPool, aOff: uRes, w: w, &cnf, &bs)
+        if wantRem {
+            return SmtGates.bvIte(&bitPool, cond: aNeg, tOff: negRes, eOff: uRes, w: w, &cnf, &bs)
+        }
+        var bNz: u32 = 3
+        for i in 0..w {
+            bNz = SmtGates.gateOr(bNz, bitPool[bOff +% i], &cnf, &bs)
+        }
+        let wantNeg: u32 = SmtGates.gateAnd(bNz, SmtGates.gateXor(aNeg, bNeg, &cnf, &bs), &cnf, &bs)
+        SmtGates.bvIte(&bitPool, cond: wantNeg, tOff: negRes, eOff: uRes, w: w, &cnf, &bs)
+    }
+}
