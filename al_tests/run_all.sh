@@ -275,6 +275,10 @@ SUITES=(
     std/text/markup/document.al
     std/text/markup/lexer.al
     std/text/markup/url_rules.al
+    std/cli/args.al
+    std/cli/command.al
+    std/io/stdio.al
+    std/text/substring.al
 )
 
 if [ "$(uname -s)" = "Darwin" ]; then

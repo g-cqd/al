@@ -1,10 +1,6 @@
-/// Standalone 100% pure-`al` scientific benchmarking CLI (`al-bench`), usable for `al` and external projects.
-///
-/// Subcommands:
-/// - `al-bench self [--rounds N] [--min-ms M] [--cluster p|e] [--compare-clusters] [--json|--md] [--save-baseline F]`
-/// - `al-bench cmd  [--warmup W] [--rounds N] [--json] -- <cmdA> [cmdB]`
-/// - `al-bench http --port <P> [-n <N>] [-q <QPS>] [--latency-correction] [--chart] [--json]`
-/// - `al-bench compare <baseline.json> <current.json> [--max-time-pct N] [--max-instr-pct N] [--max-alloc-pct N]`
+/// Standalone 100% pure-`al` scientific benchmarking CLI (`al-bench`), dogfooding `std/io/stdio` (`Console`),
+/// `std/text/substring` (`Substring`), and `std/cli` (`ArgCursor`, `CommandConfiguration`, `CommandHelp`,
+/// `CLIDiagnostics`) — zero raw `native fun write`, zero `UnsafeRawBuffer.stringByte`, zero `argvAt`!
 mod al.std.bench.cli
 
 use al.std.bench.baseline
@@ -16,98 +12,45 @@ use al.std.bench.http_load
 use al.std.bench.report
 use al.std.bench.runner
 use al.std.bench.stats_compare
+use al.std.cli.args
+use al.std.cli.command
+use al.std.io.stdio
+use al.std.text.substring
 
-native fun write(_ fd: i32, _ buf: Span<u8>, _ len: usize) -> i64
-
-/// Pure-`al` CLI driver for `al-bench` (`self`, `cmd`, `http`, `compare`).
+/// Pure-`al` CLI driver for `al-bench` (`self`, `cmd`, `http`, `compare`, `--version`, `--generate-completion-script`).
 pub struct AlBenchCLI: Sendable {
-    private static fun writeOut(_ data: Span<u8>, len: usize) {
-        if len > 0 {
-            let _w: i64 = write(1, data, len <= data.count ? len : data.count)
-        }
+    private static fun config() -> CommandConfiguration {
+        CommandConfiguration(
+            commandName: Substring.fromSpan("al-bench"),
+            abstract: Substring.fromSpan("Scientific pure-al benchmarker (time +- MoE, instr, IPC, allocs, RSS, CPU, energy)"),
+            version: Substring.fromSpan("0.2.0"),
+            usage: Substring.fromSpan("al-bench <subcommand> [options]")
+        )
     }
 
-    private static fun println(_ text: Span<u8>) {
-        AlBenchCLI.writeOut(text, len: text.count)
-        let nl: Span<u8> = "\n"
-        AlBenchCLI.writeOut(nl, len: 1)
-    }
-
-    private static fun printUsage() {
-        AlBenchCLI.println("al-bench — scientific pure-al benchmarker (time, instr, IPC, allocs, RSS, energy, +-MoE)")
-        AlBenchCLI.println("Usage:")
-        AlBenchCLI.println("  al-bench self [--rounds N] [--min-ms M] [--cluster p|e] [--compare-clusters] [--json|--md] [--save-baseline F]")
-        AlBenchCLI.println("  al-bench cmd  [--warmup W] [--rounds N] [--json] -- <cmdA> [cmdB]")
-        AlBenchCLI.println("  al-bench http --port P [-n N] [-q QPS] [--latency-correction] [--chart] [--json]")
-        AlBenchCLI.println("  al-bench compare <baseline.json> <current.json> [--max-time-pct N] [--max-instr-pct N]")
+    private static fun printHelp() {
+        CommandHelp.printHeader(AlBenchCLI.config())
+        CommandHelp.printSection("SUBCOMMANDS")
+        CommandHelp.printRow("self", help: "Run live Apple Silicon microbenchmark showcase (time, instr, IPC, allocs, energy)")
+        CommandHelp.printRow("cmd", help: "Benchmark 1 or 2 external commands via posix_spawn + wait4 with paired 95% CIs")
+        CommandHelp.printRow("http", help: "Run oha-style HTTP/1.1 load benchmark with HDR percentiles & --chart")
+        CommandHelp.printRow("compare", help: "Evaluate saved JSON baselines against CI regression thresholds")
+        CommandHelp.printSection("OPTIONS")
+        CommandHelp.printRow("-h, --help", help: "Show this help message")
+        CommandHelp.printRow("--version", help: "Show al-bench version")
+        CommandHelp.printRow("--generate-completion", help: "Emit zsh or bash completion script (`zsh` | `bash`)")
     }
 
     private static fun printSelfRow(buf: inout Span<u8>, name: Span<u8>, _ res: BenchResult, fmtMode: u64) {
         if fmtMode == 2 {
-            AlBenchCLI.writeOut(buf, len: BenchCharts.writeMarkdownRow(&buf, pos: 0, name: name, res))
+            let _w: bool = Console.writeStdout(buf, len: BenchCharts.writeMarkdownRow(&buf, pos: 0, name: name, res))
             return
         }
         let n: usize = fmtMode == 1
             ? BenchReport.formatJson(&buf, pos: 0, name: name, res)
             : BenchReport.formatSummaryLine(&buf, pos: 0, name: name, res)
-        AlBenchCLI.writeOut(buf, len: n)
-        AlBenchCLI.println("")
-    }
-
-    private static fun parseSelfFlag(argv: Str, i: i32, opts: inout Span<u64>) -> i32 {
-        let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
-        if AlBenchCliFormat.strEq(arg, "--json") {
-            opts[3] = 1
-            return i +% 1
-        }
-        if AlBenchCliFormat.strEq(arg, "--md") {
-            opts[3] = 2
-            return i +% 1
-        }
-        if AlBenchCliFormat.strEq(arg, "--compare-clusters") {
-            opts[4] = 1
-            return i +% 1
-        }
-        0
-    }
-
-    private static fun parseSelfOne(argc: i32, argv: Str, i: i32, opts: inout Span<u64>) -> i32 {
-        let flagNext: i32 = AlBenchCLI.parseSelfFlag(argv: argv, i: i, &opts)
-        if flagNext > 0 { return flagNext }
-        let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
-        if i +% 1 >= argc { return i +% 1 }
-        if AlBenchCliFormat.strEq(arg, "--rounds") {
-            let v: u64 = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 11)
-            opts[0] = v > 0 ? v : 11
-            return i +% 2
-        }
-        if AlBenchCliFormat.strEq(arg, "--min-ms") {
-            opts[1] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 20)
-            return i +% 2
-        }
-        if AlBenchCliFormat.strEq(arg, "--cluster") {
-            let cv: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: (i +% 1) as u64) }
-            opts[2] = AlBenchCliFormat.strEq(cv, "e") ? 2 : 1
-            return i +% 2
-        }
-        if AlBenchCliFormat.strEq(arg, "--save-baseline") {
-            opts[5] = (i +% 1) as u64
-            return i +% 2
-        }
-        i +% 1
-    }
-
-    private static fun parseSelfArgs(argc: i32, argv: Str, opts: inout Span<u64>) {
-        opts[0] = 11
-        opts[1] = 20
-        opts[2] = 1
-        opts[3] = 0
-        opts[4] = 0
-        opts[5] = 0
-        var i: i32 = 2
-        while i < argc limit 64 {
-            i = AlBenchCLI.parseSelfOne(argc: argc, argv: argv, i: i, &opts)
-        }
+        let _w: bool = Console.writeStdout(buf, len: n)
+        Console.println("")
     }
 
     private static fun runSelfClusters(rounds: usize, minMs: u64, fmtMode: u64) -> i32 {
@@ -123,16 +66,54 @@ pub struct AlBenchCLI: Sendable {
         let rE: BenchResult = BenchRunner.runKernel(eCfg, kernelId: 0)
         var buf = Span<u8>(capacity: 1024)
         if fmtMode == 2 {
-            AlBenchCLI.writeOut(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
+            let _h: bool = Console.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
         }
         AlBenchCLI.printSelfRow(&buf, name: "lcg_512[P-core]", rP, fmtMode: fmtMode)
         AlBenchCLI.printSelfRow(&buf, name: "lcg_512[E-core]", rE, fmtMode: fmtMode)
         0
     }
 
-    private static fun runSelf(argc: i32, argv: Str) -> i32 {
+    private static fun parseSelfCursor(cur: inout ArgCursor, opts: inout Span<u64>) {
+        // opts: [0]=rounds, [1]=minMs, [2]=cluster(1=P,2=E), [3]=fmt(0=txt,1=json,2=md), [4]=cmpClusters, [5]=saveIdx
+        opts[0] = 11
+        opts[1] = 20
+        opts[2] = 1
+        opts[3] = 0
+        opts[4] = 0
+        opts[5] = 0
+        var tmp = Span<u64>(stack: 1)
+        var hit = Span<u8>(stack: 1)
+        while !cur.isAtEnd limit 64 {
+            if cur.matchFlag("--json", short: "") {
+                opts[3] = 1
+            } else if cur.matchFlag("--md", short: "") {
+                opts[3] = 2
+            } else if cur.matchFlag("--compare-clusters", short: "") {
+                opts[4] = 1
+            } else if cur.matchU64Option("--rounds", short: "-r", fallback: 11, &tmp) {
+                opts[0] = tmp[0] > 0 ? tmp[0] : 11
+            } else if cur.matchU64Option("--min-ms", short: "", fallback: 20, &tmp) {
+                opts[1] = tmp[0]
+            } else if cur.peek().equalsLiteral("--save-baseline") {
+                let _k: Substring = cur.next()
+                if !cur.isAtEnd {
+                    opts[5] = cur.index as u64
+                    let _v: Substring = cur.next()
+                }
+            } else {
+                let cVal: Substring = cur.matchOption("--cluster", short: "", &hit)
+                if hit[0] != 0 {
+                    opts[2] = cVal.equalsLiteral("e") ? 2 : 1
+                } else {
+                    let _skip: Substring = cur.next()
+                }
+            }
+        }
+    }
+
+    private static fun runSelf(cur: inout ArgCursor) -> i32 {
         var opts = Span<u64>(stack: 6)
-        AlBenchCLI.parseSelfArgs(argc: argc, argv: argv, &opts)
+        AlBenchCLI.parseSelfCursor(&cur, &opts)
         if opts[4] == 1 {
             return AlBenchCLI.runSelfClusters(rounds: opts[0] as usize, minMs: opts[1], fmtMode: opts[3])
         }
@@ -147,12 +128,11 @@ pub struct AlBenchCLI: Sendable {
         let rAlloc: BenchResult = BenchRunner.runKernel(cfg, kernelId: 2)
         var buf = Span<u8>(capacity: 1024)
         if opts[5] > 0 {
-            let savePath: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: opts[5]) }
             let jLen: usize = BenchReport.formatJson(&buf, pos: 0, name: "lcg_512", rA)
-            let _ok: bool = BenchBaseline.writeFile(savePath, buf, len: jLen)
+            let _ok: bool = BenchBaseline.writeFile(cur.rawAt(opts[5] as i32), buf, len: jLen)
         }
         if fmtMode == 2 {
-            AlBenchCLI.writeOut(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
+            let _h: bool = Console.writeStdout(buf, len: BenchCharts.writeMarkdownHeader(&buf, pos: 0))
         }
         AlBenchCLI.printSelfRow(&buf, name: "lcg_512", rA, fmtMode: fmtMode)
         AlBenchCLI.printSelfRow(&buf, name: "lcg_128", rB, fmtMode: fmtMode)
@@ -167,62 +147,53 @@ pub struct AlBenchCLI: Sendable {
             let cE: PairedComparison = BenchRunner.compareKernelsMetric(
                 cfg, baseKernel: 0, candKernel: 1, itA: rA.iterationsPerRound, itB: rB.iterationsPerRound, metricIndex: 2
             )
-            AlBenchCLI.writeOut(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "time_B/A", cT))
-            AlBenchCLI.println("")
-            AlBenchCLI.writeOut(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "instr_B/A", cI))
-            AlBenchCLI.println("")
-            AlBenchCLI.writeOut(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "energy_B/A", cE))
-            AlBenchCLI.println("")
+            let _t: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "time_B/A", cT))
+            Console.println("")
+            let _i: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "instr_B/A", cI))
+            Console.println("")
+            let _e: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "energy_B/A", cE))
+            Console.println("")
         }
         0
     }
 
-    private static fun parseCmdArgs(argc: i32, argv: Str, opts: inout Span<i64>) {
+    private static fun parseCmdCursor(cur: inout ArgCursor, opts: inout Span<i64>) {
         opts[0] = 2
         opts[1] = 9
         opts[2] = 0
         opts[3] = -1
         opts[4] = -1
-        var afterDash = false
-        var i: i32 = 2
-        while i < argc limit 64 {
-            let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
-            if !afterDash {
-                if AlBenchCliFormat.strEq(arg, "--") {
-                    afterDash = true
-                    i = i +% 1
-                    continue
-                }
-                if AlBenchCliFormat.strEq(arg, "--json") {
-                    opts[2] = 1
-                    i = i +% 1
-                    continue
-                }
-                if AlBenchCliFormat.strEq(arg, "--warmup") && i +% 1 < argc {
-                    opts[0] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 2) as i64
-                    i = i +% 2
-                    continue
-                }
-                if AlBenchCliFormat.strEq(arg, "--rounds") && i +% 1 < argc {
-                    opts[1] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 9) as i64
-                    i = i +% 2
-                    continue
-                }
+        var tmp = Span<u64>(stack: 1)
+        while !cur.isAtEnd limit 64 {
+            if cur.consumeTerminator() {
+                continue
             }
-            if opts[3] < 0 { opts[3] = i as i64 } else if opts[4] < 0 { opts[4] = i as i64 }
-            i = i +% 1
+            if cur.matchFlag("--json", short: "") {
+                opts[2] = 1
+            } else if cur.matchU64Option("--warmup", short: "-w", fallback: 2, &tmp) {
+                opts[0] = tmp[0] as i64
+            } else if cur.matchU64Option("--rounds", short: "-r", fallback: 9, &tmp) {
+                opts[1] = tmp[0] as i64
+            } else {
+                if opts[3] < 0 {
+                    opts[3] = cur.index as i64
+                } else if opts[4] < 0 {
+                    opts[4] = cur.index as i64
+                }
+                let _pos: Substring = cur.next()
+            }
         }
     }
 
-    private static fun runCmd(argc: i32, argv: Str) -> i32 {
+    private static fun runCmd(cur: inout ArgCursor) -> i32 {
         var opts = Span<i64>(stack: 5)
-        AlBenchCLI.parseCmdArgs(argc: argc, argv: argv, &opts)
+        AlBenchCLI.parseCmdCursor(&cur, &opts)
         if opts[3] < 0 {
-            AlBenchCLI.printUsage()
+            CLIDiagnostics.printError("cmd requires at least one command: al-bench cmd -- '<cmdA>' ['<cmdB>']")
             return 2
         }
         let jsonOut: bool = opts[2] == 1
-        let cmdA: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: opts[3] as u64) }
+        let cmdA: Str = cur.rawAt(opts[3] as i32)
         let cfg = CmdBenchConfig(
             warmupRuns: opts[0] as usize, measureRuns: opts[1] as usize,
             bootstrapResamples: 1000, seed: 0xC3DB34C40001
@@ -232,64 +203,57 @@ pub struct AlBenchCLI: Sendable {
         let nA: usize = jsonOut
             ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_A", resA)
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
-        AlBenchCLI.writeOut(buf, len: nA)
-        AlBenchCLI.println("")
+        let _wA: bool = Console.writeStdout(buf, len: nA)
+        Console.println("")
         if opts[4] < 0 { return resA.allSucceeded ? 0 : 1 }
-        let cmdB: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: opts[4] as u64) }
+        let cmdB: Str = cur.rawAt(opts[4] as i32)
         let resB: CmdBenchResult = CmdBenchRunner.run(cfg, cmdB)
         let nB: usize = jsonOut
             ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_B", resB)
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_B", resB)
-        AlBenchCLI.writeOut(buf, len: nB)
-        AlBenchCLI.println("")
+        let _wB: bool = Console.writeStdout(buf, len: nB)
+        Console.println("")
         if !jsonOut {
             let cmpW: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: cmdA, candidateCmd: cmdB, useCpu: false)
             let cmpC: PairedComparison = CmdBenchRunner.comparePaired(cfg, baselineCmd: cmdA, candidateCmd: cmdB, useCpu: true)
-            AlBenchCLI.writeOut(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "wall_B/A", cmpW))
-            AlBenchCLI.println("")
-            AlBenchCLI.writeOut(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "cpu_B/A", cmpC))
-            AlBenchCLI.println("")
+            let _ww: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "wall_B/A", cmpW))
+            Console.println("")
+            let _wc: bool = Console.writeStdout(buf, len: BenchReport.formatCompareLine(&buf, pos: 0, label: "cpu_B/A", cmpC))
+            Console.println("")
         }
         (resA.allSucceeded && resB.allSucceeded) ? 0 : 1
     }
 
-    private static fun parseHttpArgs(argc: i32, argv: Str, opts: inout Span<u64>) {
+    private static fun parseHttpCursor(cur: inout ArgCursor, opts: inout Span<u64>) {
         opts[0] = 8080
         opts[1] = 50
         opts[2] = 0
         opts[3] = 0
         opts[4] = 0
         opts[5] = 0
-        var i: i32 = 2
-        while i < argc limit 64 {
-            let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
-            if AlBenchCliFormat.strEq(arg, "--latency-correction") {
+        var tmp = Span<u64>(stack: 1)
+        while !cur.isAtEnd limit 64 {
+            if cur.matchFlag("--latency-correction", short: "") {
                 opts[3] = 1
-                i = i +% 1
-            } else if AlBenchCliFormat.strEq(arg, "--chart") {
+            } else if cur.matchFlag("--chart", short: "") {
                 opts[4] = 1
-                i = i +% 1
-            } else if AlBenchCliFormat.strEq(arg, "--json") {
+            } else if cur.matchFlag("--json", short: "") {
                 opts[5] = 1
-                i = i +% 1
-            } else if i +% 1 < argc && AlBenchCliFormat.strEq(arg, "--port") {
-                opts[0] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 8080)
-                i = i +% 2
-            } else if i +% 1 < argc && AlBenchCliFormat.strEq(arg, "-n") {
-                opts[1] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 50)
-                i = i +% 2
-            } else if i +% 1 < argc && AlBenchCliFormat.strEq(arg, "-q") {
-                opts[2] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 0)
-                i = i +% 2
+            } else if cur.matchU64Option("--port", short: "-p", fallback: 8080, &tmp) {
+                opts[0] = tmp[0]
+            } else if cur.matchU64Option("--requests", short: "-n", fallback: 50, &tmp) {
+                opts[1] = tmp[0]
+            } else if cur.matchU64Option("--qps", short: "-q", fallback: 0, &tmp) {
+                opts[2] = tmp[0]
             } else {
-                i = i +% 1
+                let _skip: Substring = cur.next()
             }
         }
     }
 
-    private static fun runHttp(argc: i32, argv: Str) -> i32 {
+    private static fun runHttp(cur: inout ArgCursor) -> i32 {
         var opts = Span<u64>(stack: 6)
-        AlBenchCLI.parseHttpArgs(argc: argc, argv: argv, &opts)
+        AlBenchCLI.parseHttpCursor(&cur, &opts)
         let cfg = HttpLoadConfig(
             port: opts[0] as u16, totalRequests: opts[1] as usize,
             targetQps: opts[2], latencyCorrection: opts[3] == 1, seed: 42
@@ -299,60 +263,43 @@ pub struct AlBenchCLI: Sendable {
         let res: HttpLoadResult = HttpLoadBench.runLoopbackInto(cfg, rawRequest: req, &buckets)
         var buf = Span<u8>(capacity: 2048)
         if opts[5] == 1 {
-            AlBenchCLI.writeOut(buf, len: AlBenchCliFormat.formatHttpJson(&buf, res))
-            AlBenchCLI.println("")
+            let _wj: bool = Console.writeStdout(buf, len: AlBenchCliFormat.formatHttpJson(&buf, res))
+            Console.println("")
             return res.errorCount == 0 ? 0 : 1
         }
-        AlBenchCLI.writeOut(buf, len: AlBenchCliFormat.formatHttpLine(&buf, res))
-        AlBenchCLI.println("")
+        let _wl: bool = Console.writeStdout(buf, len: AlBenchCliFormat.formatHttpLine(&buf, res))
+        Console.println("")
         if opts[4] == 1 {
-            AlBenchCLI.println("HDR Latency Distribution (us):")
-            AlBenchCLI.writeOut(buf, len: BenchCharts.writeHdrBarChart(&buf, pos: 0, buckets, barWidth: 32, maxRows: 16))
+            Console.println("HDR Latency Distribution (us):")
+            let _wc: bool = Console.writeStdout(buf, len: BenchCharts.writeHdrBarChart(&buf, pos: 0, buckets, barWidth: 32, maxRows: 16))
         }
         res.errorCount == 0 ? 0 : 1
     }
 
-    private static fun parseCompareThresholds(argc: i32, argv: Str, outThr: inout Span<f64>) {
-        outThr[0] = 5.0
-        outThr[1] = 2.0
-        outThr[2] = 0.0
-        outThr[3] = 10.0
-        var i: i32 = 4
-        while i +% 1 < argc limit 32 {
-            let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }
-            if AlBenchCliFormat.strEq(arg, "--max-time-pct") {
-                outThr[0] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 5) as f64
-                i = i +% 2
-            } else if AlBenchCliFormat.strEq(arg, "--max-instr-pct") {
-                outThr[1] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 2) as f64
-                i = i +% 2
-            } else if AlBenchCliFormat.strEq(arg, "--max-alloc-pct") {
-                outThr[2] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 0) as f64
-                i = i +% 2
-            } else if AlBenchCliFormat.strEq(arg, "--max-energy-pct") {
-                outThr[3] = AlBenchCliFormat.parseArgU64(argv, at: i +% 1, fallback: 10) as f64
-                i = i +% 2
-            } else {
-                i = i +% 1
-            }
-        }
-    }
-
-    private static fun runCompare(argc: i32, argv: Str) -> i32 {
-        if argc < 4 {
-            AlBenchCLI.printUsage()
+    private static fun runCompare(cur: inout ArgCursor) -> i32 {
+        if cur.remainingCount < 2 {
+            CLIDiagnostics.printError("compare requires <baseline.json> <current.json>")
             return 2
         }
-        let basePath: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: 2) }
-        let currPath: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: 3) }
-        var thrBuf = Span<f64>(stack: 4)
-        AlBenchCLI.parseCompareThresholds(argc: argc, argv: argv, &thrBuf)
+        let baseIdx: i32 = cur.index
+        let _b: Substring = cur.next()
+        let currIdx: i32 = cur.index
+        let _c: Substring = cur.next()
+        var thrBuf: Span<f64> = [5.0, 2.0, 0.0, 10.0]
+        var tmp = Span<u64>(stack: 1)
+        while !cur.isAtEnd limit 32 {
+            if cur.matchU64Option("--max-time-pct", short: "", fallback: 5, &tmp) { thrBuf[0] = tmp[0] as f64 }
+            else if cur.matchU64Option("--max-instr-pct", short: "", fallback: 2, &tmp) { thrBuf[1] = tmp[0] as f64 }
+            else if cur.matchU64Option("--max-alloc-pct", short: "", fallback: 0, &tmp) { thrBuf[2] = tmp[0] as f64 }
+            else if cur.matchU64Option("--max-energy-pct", short: "", fallback: 10, &tmp) { thrBuf[3] = tmp[0] as f64 }
+            else { let _skip: Substring = cur.next() }
+        }
         var bBuf = Span<u8>(capacity: 4096)
         var cBuf = Span<u8>(capacity: 4096)
-        let bRec: BaselineRecord = BenchBaseline.parseRecord(bBuf, len: BenchBaseline.readFile(basePath, &bBuf))
-        let cRec: BaselineRecord = BenchBaseline.parseRecord(cBuf, len: BenchBaseline.readFile(currPath, &cBuf))
+        let bRec: BaselineRecord = BenchBaseline.parseRecord(bBuf, len: BenchBaseline.readFile(cur.rawAt(baseIdx), &bBuf))
+        let cRec: BaselineRecord = BenchBaseline.parseRecord(cBuf, len: BenchBaseline.readFile(cur.rawAt(currIdx), &cBuf))
         if !bRec.valid || !cRec.valid {
-            AlBenchCLI.println("al-bench compare: invalid or unreadable baseline JSON")
+            CLIDiagnostics.printError("invalid or unreadable baseline JSON")
             return 2
         }
         let thr = RegressionThresholds(
@@ -360,24 +307,43 @@ pub struct AlBenchCLI: Sendable {
         )
         let diff: BaselineDiff = BenchBaseline.evaluate(baseline: bRec, candidate: cRec, thresholds: thr)
         var out = Span<u8>(capacity: 512)
-        AlBenchCLI.writeOut(out, len: BenchBaseline.formatDiffLine(&out, pos: 0, diff))
-        AlBenchCLI.println("")
+        let _wd: bool = Console.writeStdout(out, len: BenchBaseline.formatDiffLine(&out, pos: 0, diff))
+        Console.println("")
         diff.passed ? 0 : 1
     }
 
-    /// Dispatches `al-bench` CLI subcommands (`self`, `cmd`, `http`, `compare`, `help`).
+    private static fun runCompletion(cur: inout ArgCursor) -> i32 {
+        let shell: Substring = cur.next()
+        var out = Span<u8>(capacity: 512)
+        let n: usize = shell.equalsLiteral("bash")
+            ? CommandHelp.formatBashCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
+            : CommandHelp.formatZshCompletion(&out, commandName: "al-bench", subcommands: "self cmd http compare")
+        let _w: bool = Console.writeStdout(out, len: n)
+        0
+    }
+
+    /// Dispatches `al-bench` CLI subcommands (`self`, `cmd`, `http`, `compare`, `--help`, `--version`, `--generate-completion`).
     pub static fun run(argc: i32, argv: Str) -> i32 {
-        if argc < 2 {
-            AlBenchCLI.printUsage()
+        var cur = ArgCursor(argc: argc, argv: argv, startIndex: 1)
+        if cur.isAtEnd || cur.matchFlag("--help", short: "-h") {
+            AlBenchCLI.printHelp()
             return 0
         }
-        let sub: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: 1) }
-        if AlBenchCliFormat.strEq(sub, "self") { return AlBenchCLI.runSelf(argc: argc, argv: argv) }
-        if AlBenchCliFormat.strEq(sub, "cmd") { return AlBenchCLI.runCmd(argc: argc, argv: argv) }
-        if AlBenchCliFormat.strEq(sub, "http") { return AlBenchCLI.runHttp(argc: argc, argv: argv) }
-        if AlBenchCliFormat.strEq(sub, "compare") { return AlBenchCLI.runCompare(argc: argc, argv: argv) }
-        AlBenchCLI.printUsage()
-        0
+        if cur.matchFlag("--version", short: "-V") {
+            CommandHelp.printVersion(AlBenchCLI.config())
+            return 0
+        }
+        if cur.matchFlag("--generate-completion", short: "") {
+            return AlBenchCLI.runCompletion(&cur)
+        }
+        let sub: Substring = cur.next()
+        if sub.equalsLiteral("self") { return AlBenchCLI.runSelf(&cur) }
+        if sub.equalsLiteral("cmd") { return AlBenchCLI.runCmd(&cur) }
+        if sub.equalsLiteral("http") { return AlBenchCLI.runHttp(&cur) }
+        if sub.equalsLiteral("compare") { return AlBenchCLI.runCompare(&cur) }
+        CLIDiagnostics.printUnknownOption(sub, suggestion: Substring.fromSpan("self"))
+        AlBenchCLI.printHelp()
+        2
     }
 }
 

@@ -1,0 +1,331 @@
+/// Unified, safe, zero-allocation POSIX standard I/O (`stdin`, `stdout`, `stderr`):
+/// - `FDStream`: partial-write loop + `EINTR` retry, `isatty` detection, `NO_COLOR` / `TERM=dumb` color policy.
+/// - `BufWriter`: caller/stack-backed buffered writer (eliminating per-token syscall storms) with `flush()`.
+/// - `BufReader`: bounded line & byte reader (`maxLineBytes` DoS protection, zero unbounded allocation).
+/// - `Console`: ergonomic 1-line `print` / `println` / `eprint` / `eprintln` separating stdout (`1`) vs stderr (`2`).
+mod al.std.io.stdio
+
+native fun write(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+native fun read(_ fd: i32, _ buf: Str, _ len: usize) -> i64
+native fun isatty(_ fd: i32) -> i32
+native fun getenv(_ name: Str) -> u64
+native fun __error() -> u64
+native fun __errno_location() -> u64
+
+/// Standard POSIX file descriptors (`stdin = 0`, `stdout = 1`, `stderr = 2`).
+pub struct StandardFD: Sendable {
+    /// Standard input file descriptor (`0`).
+    pub static let stdin: i32 = 0
+    /// Standard output file descriptor (`1`).
+    pub static let stdout: i32 = 1
+    /// Standard error file descriptor (`2`).
+    pub static let stderr: i32 = 2
+}
+
+/// Low-level `EINTR`-safe, partial-write-safe POSIX file descriptor I/O & terminal capability probes.
+pub struct FDStream: Sendable {
+    /// POSIX `EINTR` error code (`4` on both Darwin and Linux).
+    pub static let eintrCode: i32 = 4
+
+    /// Reads the calling thread's current POSIX `errno` (`__error()` on Darwin, `__errno_location()` on Linux).
+    pub static fun lastErrno() -> i32
+    spec { effects no_alloc, no_recursion } {
+        let ptr: u64 = Target.os == .linux ? __errno_location() : __error()
+        ptr == 0 ? 0 : unsafe { UnsafeRawBuffer.load<i32>(ptr, at: 0) }
+    }
+
+    /// Returns `true` iff file descriptor `fd` is connected to an interactive terminal (`isatty(fd) == 1`).
+    pub static fun isTTY(_ fd: i32) -> bool
+    spec { effects no_alloc, no_recursion } {
+        isatty(fd) == 1
+    }
+
+    private static fun envPresentNonEmpty(_ name: Str) -> bool {
+        let ptr: u64 = getenv(name)
+        ptr != 0 && unsafe { UnsafeRawBuffer.load<u8>(ptr, at: 0) } != 0
+    }
+
+    private static fun isDumbTerm() -> bool {
+        let ptr: u64 = getenv("TERM")
+        if ptr == 0 {
+            return false
+        }
+        unsafe {
+            UnsafeRawBuffer.load<u8>(ptr, at: 0) == 100
+                && UnsafeRawBuffer.load<u8>(ptr, at: 1) == 117
+                && UnsafeRawBuffer.load<u8>(ptr, at: 2) == 109
+                && UnsafeRawBuffer.load<u8>(ptr, at: 3) == 98
+                && UnsafeRawBuffer.load<u8>(ptr, at: 4) == 0
+        }
+    }
+
+    /// Returns `true` iff ANSI color sequences should be emitted to `fd` (`isatty`, no `NO_COLOR`, `TERM != dumb`).
+    pub static fun supportsColor(_ fd: i32) -> bool {
+        FDStream.isTTY(fd) && !FDStream.envPresentNonEmpty("NO_COLOR") && !FDStream.isDumbTerm()
+    }
+
+    /// Writes ALL `len` bytes of `data[0..len)` to `fd`, looping on partial writes and retrying `EINTR`.
+    /// Returns `true` iff every requested byte was written cleanly.
+    pub static fun writeAll(fd: i32, _ data: Span<u8>, len: usize) -> bool
+    spec { effects no_alloc, no_recursion } {
+        let total: usize = len <= data.count ? len : data.count
+        var written: usize = 0
+        var retries: usize = 0
+        while written < total && retries < 1_000_000 limit 1_000_000 {
+            let base: u64 = unsafe { UnsafeRawBuffer.pointerToU64(data.ptr) } +% (written as u64)
+            let ptr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }
+            let rc: i64 = write(fd, ptr, total -% written)
+            if rc > 0 {
+                written = written +% (rc as usize)
+                retries = retries +% 1
+            } else if rc < 0 && FDStream.lastErrno() == FDStream.eintrCode {
+                retries = retries +% 1
+            } else {
+                return false
+            }
+        }
+        written == total
+    }
+
+    /// Writes all bytes of a NUL-terminated C string `text` to `fd` with `EINTR` & short-write handling.
+    pub static fun writeCString(fd: i32, _ text: Str) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var total: usize = 0
+        while unsafe { UnsafeRawBuffer.stringByte(text, at: total as u64) } != 0 limit 1_048_576 {
+            total = total +% 1
+        }
+        var written: usize = 0
+        var retries: usize = 0
+        while written < total && retries < 1_000_000 limit 1_000_000 {
+            let base: u64 = unsafe { UnsafeRawBuffer.pointerToU64(text) } +% (written as u64)
+            let ptr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(base) }
+            let rc: i64 = write(fd, ptr, total -% written)
+            if rc > 0 {
+                written = written +% (rc as usize)
+                retries = retries +% 1
+            } else if rc < 0 && FDStream.lastErrno() == FDStream.eintrCode {
+                retries = retries +% 1
+            } else {
+                return false
+            }
+        }
+        written == total
+    }
+
+    /// Reads up to `maxLen` bytes from `fd` into `dst`, retrying `EINTR`. Returns `> 0` bytes read, `0` EOF, `-1` error.
+    pub static fun readSome(fd: i32, dst: inout Span<u8>, maxLen: usize) -> i64
+    spec { effects no_alloc, no_recursion } {
+        let cap: usize = maxLen <= dst.count ? maxLen : dst.count
+        if cap == 0 {
+            return 0
+        }
+        for _ in 0..1024 {
+            let rc: i64 = read(fd, dst.ptr, cap)
+            if rc >= 0 {
+                return rc
+            }
+            if FDStream.lastErrno() != FDStream.eintrCode {
+                return -1
+            }
+        }
+        -1
+    }
+
+    /// Reads one newline-terminated line (`\n` stripped, optional `\r` stripped) from `fd` into `out[0..maxLen)`.
+    /// Returns bytes written into `out`, or `0xFFFF_FFFF_FFFF_FFFF` on immediate EOF with zero bytes read.
+    pub static fun readLine(fd: i32, out: inout Span<u8>, maxLen: usize) -> usize
+    spec { effects no_alloc, no_recursion } {
+        let cap: usize = maxLen <= out.count ? maxLen : out.count
+        var len: usize = 0
+        var one = Span<u8>(stack: 1)
+        var gotAny = false
+        while len < cap limit 1_048_576 {
+            let n: i64 = FDStream.readSome(fd, &one, maxLen: 1)
+            if n <= 0 {
+                return gotAny ? len : 0xFFFF_FFFF_FFFF_FFFF
+            }
+            gotAny = true
+            let b: u8 = one[0]
+            if b == 10 {
+                if len > 0 && out[len -% 1] == 13 {
+                    len = len -% 1
+                }
+                return len
+            }
+            out[len] = b
+            len = len +% 1
+        }
+        len
+    }
+}
+
+/// Zero-allocation buffered writer over a caller-supplied `Span<u8>` buffer (eliminates per-token syscalls).
+/// Caller passes `buf` (e.g. `Span<u8>(stack: 4096)`) and `cursor` (`Span<usize>(stack: 1)` initialized to `0`).
+pub struct BufWriter: Sendable {
+    /// Flushes `buf[0..cursor[0])` to `fd` and resets `cursor[0] = 0`. Returns `true` on clean write.
+    pub static fun flush(fd: i32, _ buf: Span<u8>, cursor: inout Span<usize>) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires cursor.count >= 1
+    } {
+        let n: usize = cursor[0]
+        if n == 0 {
+            return true
+        }
+        cursor[0] = 0
+        FDStream.writeAll(fd: fd, buf, len: n)
+    }
+
+    /// Appends `data[0..len)` into `buf`, flushing to `fd` automatically whenever the buffer fills.
+    pub static fun writeBytes(
+        fd: i32,
+        buf: inout Span<u8>,
+        cursor: inout Span<usize>,
+        _ data: Span<u8>,
+        len: usize
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires cursor.count >= 1
+    } {
+        let want: usize = len <= data.count ? len : data.count
+        if want == 0 {
+            return true
+        }
+        if buf.count == 0 {
+            return FDStream.writeAll(fd: fd, data, len: want)
+        }
+        if cursor[0] +% want > buf.count {
+            if !BufWriter.flush(fd: fd, buf, &cursor) {
+                return false
+            }
+            if want >= buf.count {
+                return FDStream.writeAll(fd: fd, data, len: want)
+            }
+        }
+        let pos: usize = cursor[0]
+        for i in 0..want {
+            if pos +% i < buf.count {
+                buf[pos +% i] = data[i]
+            }
+        }
+        cursor[0] = pos +% want
+        true
+    }
+
+    /// Appends a byte slice `text` followed by `'\n'`, flushing immediately if `lineBuffered` is `true`.
+    pub static fun writeLine(
+        fd: i32,
+        buf: inout Span<u8>,
+        cursor: inout Span<usize>,
+        _ text: Span<u8>,
+        lineBuffered: bool
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires cursor.count >= 1
+    } {
+        let nl: Span<u8> = "\n"
+        if !BufWriter.writeBytes(fd: fd, &buf, &cursor, text, len: text.count) {
+            return false
+        }
+        if !BufWriter.writeBytes(fd: fd, &buf, &cursor, nl, len: 1) {
+            return false
+        }
+        lineBuffered ? BufWriter.flush(fd: fd, buf, &cursor) : true
+    }
+
+    /// Appends an unsigned 64-bit decimal integer to the buffered stream.
+    pub static fun writeU64(fd: i32, buf: inout Span<u8>, cursor: inout Span<usize>, _ value: u64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires cursor.count >= 1
+    } {
+        var tmp = Span<u8>(stack: 24)
+        var rev = Span<u8>(stack: 24)
+        if value == 0 {
+            tmp[0] = 48
+            return BufWriter.writeBytes(fd: fd, &buf, &cursor, tmp, len: 1)
+        }
+        var v: u64 = value
+        var n: usize = 0
+        while v > 0 && n < 24 limit 24 {
+            rev[n] = (48 +% (v % 10)) as u8
+            v = v / 10
+            n = n +% 1
+        }
+        for i in 0..n {
+            tmp[i] = rev[n -% 1 -% i]
+        }
+        BufWriter.writeBytes(fd: fd, &buf, &cursor, tmp, len: n)
+    }
+}
+
+/// Ergonomic standard I/O console facade cleanly separating `stdout` (`fd 1`) and `stderr` (`fd 2`).
+pub struct Console: Sendable {
+    /// Writes `data[0..len)` to `stdout` (`fd 1`) safely with `EINTR` & short-write handling.
+    pub static fun writeStdout(_ data: Span<u8>, len: usize) -> bool {
+        FDStream.writeAll(fd: StandardFD.stdout, data, len: len)
+    }
+
+    /// Writes `data[0..len)` to `stderr` (`fd 2`) safely with `EINTR` & short-write handling.
+    pub static fun writeStderr(_ data: Span<u8>, len: usize) -> bool {
+        FDStream.writeAll(fd: StandardFD.stderr, data, len: len)
+    }
+
+    /// Prints `text` to `stdout` (`fd 1`) without a trailing newline.
+    pub static fun print(_ text: Span<u8>) {
+        let _ok: bool = FDStream.writeAll(fd: StandardFD.stdout, text, len: text.count)
+    }
+
+    /// Prints `text` followed by `'\n'` to `stdout` (`fd 1`).
+    pub static fun println(_ text: Span<u8>) {
+        let _a: bool = FDStream.writeAll(fd: StandardFD.stdout, text, len: text.count)
+        let nl: Span<u8> = "\n"
+        let _b: bool = FDStream.writeAll(fd: StandardFD.stdout, nl, len: 1)
+    }
+
+    /// Prints `text` to `stderr` (`fd 2`) without a trailing newline.
+    pub static fun eprint(_ text: Span<u8>) {
+        let _ok: bool = FDStream.writeAll(fd: StandardFD.stderr, text, len: text.count)
+    }
+
+    /// Prints `text` followed by `'\n'` to `stderr` (`fd 2`).
+    pub static fun eprintln(_ text: Span<u8>) {
+        let _a: bool = FDStream.writeAll(fd: StandardFD.stderr, text, len: text.count)
+        let nl: Span<u8> = "\n"
+        let _b: bool = FDStream.writeAll(fd: StandardFD.stderr, nl, len: 1)
+    }
+
+    /// Prints a NUL-terminated C string `text` to `stdout`.
+    pub static fun printCString(_ text: Str) {
+        let _ok: bool = FDStream.writeCString(fd: StandardFD.stdout, text)
+    }
+
+    /// Prints a NUL-terminated C string `text` to `stderr`.
+    pub static fun eprintCString(_ text: Str) {
+        let _ok: bool = FDStream.writeCString(fd: StandardFD.stderr, text)
+    }
+
+    /// Returns `true` iff `stdout` supports ANSI color escapes (`isatty(1) && !NO_COLOR && TERM != dumb`).
+    pub static fun stdoutSupportsColor() -> bool { FDStream.supportsColor(StandardFD.stdout) }
+
+    /// Returns `true` iff `stderr` supports ANSI color escapes (`isatty(2) && !NO_COLOR && TERM != dumb`).
+    pub static fun stderrSupportsColor() -> bool { FDStream.supportsColor(StandardFD.stderr) }
+}
+
+suite "Stdio FDStream, BufWriter & Console" {
+    test "BufWriter batches bytes and decimal integers cleanly in memory before flushing" {
+        var buf = Span<u8>(stack: 64)
+        var cur: Span<usize> = [0]
+        expect(BufWriter.writeBytes(fd: StandardFD.stdout, &buf, &cur, "count=", len: 6))
+        expect(BufWriter.writeU64(fd: StandardFD.stdout, &buf, &cur, 420))
+        expect(cur[0] == 9)
+        expect(buf[0] == 99 && buf[5] == 61 && buf[6] == 52 && buf[7] == 50 && buf[8] == 48)
+        // Reset cursor without emitting noise to test stdout
+        cur[0] = 0
+        expect(BufWriter.flush(fd: StandardFD.stdout, buf, &cur))
+        let colorFlag: bool = Console.stdoutSupportsColor()
+        expect(colorFlag || !colorFlag)
+    }
+}

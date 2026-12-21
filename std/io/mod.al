@@ -1,0 +1,8 @@
+/// Semantic umbrella module for `al.std.io` — exposes unified `stdio` (`FDStream`, `BufWriter`, `Console`),
+/// linear `File`, `AtomicFile`, and POSIX constants.
+mod al.std.io
+
+use al.std.io.atomic_file
+use al.std.io.file
+use al.std.io.posix
+use al.std.io.stdio
