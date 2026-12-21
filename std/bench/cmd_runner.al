@@ -3,9 +3,12 @@
 /// warmup rounds, interleaved A/B execution, and paired bootstrap 95%/99% confidence intervals (`± MoE`).
 mod al.std.bench.cmd_runner
 
+use al.std.bench.baseline
 use al.std.bench.clock
 use al.std.bench.stats
 use al.std.bench.stats_compare
+use al.std.text.string_builder
+use al.std.text.substring
 
 native fun posix_spawn(
     _ pidOut: Str,
@@ -16,6 +19,7 @@ native fun posix_spawn(
     _ envp: Str
 ) -> i32
 native fun wait4(_ pid: i32, _ statusOut: Str, _ options: i32, _ rusageOut: Str) -> i32
+native fun unlink(_ path: Str) -> i32
 
 /// Resource sample captured from a single subprocess invocation via `wait4(2)`.
 pub struct CmdRunSample: Sendable {
@@ -76,12 +80,19 @@ pub struct CmdBenchResult: Sendable {
     pub let minorFaultsMedian: f64
     /// Total Tukey wall-clock outliers.
     pub let outlierCount: usize
+    /// Median external-binary heap allocations captured via `libalbench_interpose` (`-1.0` when disabled).
+    pub let extAllocsMedian: f64
+    /// Median external-binary heap bytes allocated via `libalbench_interpose` (`-1.0` when disabled).
+    pub let extBytesMedian: f64
 
     /// Symmetric 95% half-width margin of error on wall-clock time (`ms`).
     pub var wallMoE95Ms: f64 { (self.wallCi95HighMs - self.wallCi95LowMs) * 0.5 }
 
     /// `true` iff every measured round exited cleanly with status `0`.
     pub var allSucceeded: bool { self.failedRounds == 0 && self.rounds > 0 }
+
+    /// `true` iff external allocator interposition telemetry was captured.
+    pub var hasAllocTelemetry: bool { self.extAllocsMedian >= 0.0 }
 }
 
 /// Configuration for subprocess benchmarking.
@@ -108,11 +119,9 @@ pub struct CmdBenchConfig: Sendable {
 
 /// Spawns and scientifically benchmarks external shell commands via `/bin/sh -c`.
 pub struct CmdBenchRunner: Sendable {
-    /// Executes one shell command string via `/bin/sh -c` and returns its `wait4(2)` [[CmdRunSample]].
-    pub static fun runOnce(_ command: Str) -> CmdRunSample {
+    /// Executes one shell command string via `/bin/sh -c` with custom `envp` and returns its `wait4(2)` [[CmdRunSample]].
+    pub static fun runOnceWithEnv(_ command: Str, _ envp: Span<u64>) -> CmdRunSample {
         var argv = Span<u64>(stack: 4)
-        var emptyEnv = Span<u64>(stack: 2)
-        emptyEnv[0] = 0
         var pidBuf = Span<u32>(stack: 2)
         var statusBuf = Span<u32>(stack: 2)
         var ru = Span<u64>(stack: 18)
@@ -123,7 +132,7 @@ pub struct CmdBenchRunner: Sendable {
         argv[3] = 0
 
         let t0: u64 = BenchClock.nowNanoseconds()
-        let spawnRc: i32 = posix_spawn(pidBuf.ptr, "/bin/sh", nullPtr, nullPtr, argv.ptr, emptyEnv.ptr)
+        let spawnRc: i32 = posix_spawn(pidBuf.ptr, "/bin/sh", nullPtr, nullPtr, argv.ptr, envp.ptr)
         if spawnRc != 0 {
             return CmdRunSample(
                 exitCode: -1, wallNs: 0, userNs: 0, systemNs: 0,
@@ -149,6 +158,52 @@ pub struct CmdBenchRunner: Sendable {
             exitCode: code, wallNs: t1 >= t0 ? (t1 -% t0) : 0, userNs: userNs, systemNs: sysNs,
             maxRssBytes: rssBytes, minorFaults: ru[8], majorFaults: ru[9], contextSwitches: ru[16] +% ru[17]
         )
+    }
+
+    /// Executes one shell command string via `/bin/sh -c` and returns its `wait4(2)` [[CmdRunSample]].
+    pub static fun runOnce(_ command: Str) -> CmdRunSample {
+        var emptyEnv = Span<u64>(stack: 2)
+        emptyEnv[0] = 0
+        CmdBenchRunner.runOnceWithEnv(command, emptyEnv)
+    }
+
+    /// Runs `command` once with `DYLD_INSERT_LIBRARIES=<dylibPath>` (`LD_PRELOAD` on Linux) and captures
+    /// external-binary `[allocs, bytes]` into `outAlloc[0..2)` (`-1.0` if interposer output unavailable).
+    pub static fun probeAllocInterpose(
+        _ command: Str,
+        interposeLib: Str,
+        outAlloc: inout Span<f64>
+    ) -> bool {
+        outAlloc[0] = -1.0
+        outAlloc[1] = -1.0
+        let tmpPath: Str = "/tmp/al_bench_ext_alloc.json"
+        let _rm0: i32 = unlink(tmpPath)
+        var sb = StringBuilder(capacity: 512)
+        if Target.os == .linux {
+            sb.append("AL_BENCH_ALLOC_OUT=")
+            sb.appendSubstring(Substring.fromCString(tmpPath))
+            sb.append(" LD_PRELOAD=")
+        } else {
+            sb.append("AL_BENCH_ALLOC_OUT=")
+            sb.appendSubstring(Substring.fromCString(tmpPath))
+            sb.append(" DYLD_INSERT_LIBRARIES=")
+        }
+        sb.appendSubstring(Substring.fromCString(interposeLib))
+        sb.append(" ")
+        sb.appendSubstring(Substring.fromCString(command))
+        let wrappedCmd: Str = unsafe { UnsafeRawBuffer.u64ToPointer(sb.asSubstring().address) }
+        let sample: CmdRunSample = CmdBenchRunner.runOnce(wrappedCmd)
+        var jBuf = Span<u8>(stack: 256)
+        let n: usize = BenchBaseline.readFile(tmpPath, &jBuf)
+        let _rm1: i32 = unlink(tmpPath)
+        if n == 0 || !sample.succeeded {
+            return false
+        }
+        let a: f64 = BenchBaseline.extractJsonNumber(jBuf, len: n, key: "allocs", fallback: -1.0)
+        let b: f64 = BenchBaseline.extractJsonNumber(jBuf, len: n, key: "bytes", fallback: -1.0)
+        outAlloc[0] = a
+        outAlloc[1] = b
+        a >= 0.0
     }
 
     private static fun medOf(_ xs: Span<f64>, count: usize, seed: u64) -> f64 {
@@ -191,7 +246,26 @@ pub struct CmdBenchRunner: Sendable {
             maxRssKiBMedian: CmdBenchRunner.medOf(sRss, count: r, seed: config.seed),
             contextSwitchesMedian: CmdBenchRunner.medOf(sCsw, count: r, seed: config.seed),
             minorFaultsMedian: CmdBenchRunner.medOf(sFlt, count: r, seed: config.seed),
-            outlierCount: ws.totalOutliers
+            outlierCount: ws.totalOutliers,
+            extAllocsMedian: -1.0,
+            extBytesMedian: -1.0
+        )
+    }
+
+    /// Runs `command` with optional external allocator interposition (`interposeLib` path); timing runs uninstrumented
+    /// so interposer overhead never biases latency, then captures external allocs/bytes in a dedicated probe pass!
+    pub static fun runWithInterpose(_ config: CmdBenchConfig, _ command: Str, interposeLib: Str) -> CmdBenchResult {
+        let base: CmdBenchResult = CmdBenchRunner.run(config, command)
+        var ext: Span<f64> = [-1.0, -1.0]
+        let _ok: bool = CmdBenchRunner.probeAllocInterpose(command, interposeLib: interposeLib, &ext)
+        CmdBenchResult(
+            rounds: base.rounds, failedRounds: base.failedRounds,
+            wallMedianMs: base.wallMedianMs, wallCi95LowMs: base.wallCi95LowMs, wallCi95HighMs: base.wallCi95HighMs,
+            wallP95Ms: base.wallP95Ms, wallP99Ms: base.wallP99Ms,
+            cpuMedianMs: base.cpuMedianMs, cpuPctMedian: base.cpuPctMedian,
+            maxRssKiBMedian: base.maxRssKiBMedian, contextSwitchesMedian: base.contextSwitchesMedian,
+            minorFaultsMedian: base.minorFaultsMedian, outlierCount: base.outlierCount,
+            extAllocsMedian: ext[0], extBytesMedian: ext[1]
         )
     }
 

@@ -271,13 +271,11 @@ suite "StringBuilder Zero-Cursor-Math Formatting & JSON Escaping" {
         let s2: Substring = sb.asSubstring()
         expect(s2.equalsLiteral("####-7"))
 
-        // Verify automatic realloc growth beyond initial 64-byte floor
+        // Verify automatic realloc growth AND P0 scope-exit RAII auto-release (0 manual release() needed!)
         var small = StringBuilder(capacity: 64)
         for _ in 0..20 {
             small.append("0123456789")
         }
         expect(!small.didOverflow && small.count == 200 && small.capacity >= 200)
-        small.release()
-        sb.release()
     }
 }

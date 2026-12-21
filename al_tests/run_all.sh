@@ -281,6 +281,13 @@ SUITES=(
     std/io/stdio.al
     std/text/substring.al
     std/text/string_builder.al
+    std/core/raw_address.al
+    std/graphics/font/font_contour.al
+    std/graphics/font/font_name.al
+    std/graphics/vector/svg_shapes.al
+    std/graphics/vector/vector_types.al
+    std/observation/undo_history.al
+    std/ui/window/appkit_events.al
 )
 
 if [ "$(uname -s)" = "Darwin" ]; then

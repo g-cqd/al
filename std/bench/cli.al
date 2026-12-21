@@ -94,8 +94,7 @@ pub struct AlBenchCLI: Sendable {
                 opts[0] = tmp[0] > 0 ? tmp[0] : 11
             } else if cur.matchU64Option("--min-ms", short: "", fallback: 20, &tmp) {
                 opts[1] = tmp[0]
-            } else if cur.peek().equalsLiteral("--save-baseline") {
-                let _k: Substring = cur.next()
+            } else if cur.matchFlag("--save-baseline", short: "") {
                 if !cur.isAtEnd {
                     opts[5] = cur.index as u64
                     let _v: Substring = cur.next()
@@ -157,12 +156,14 @@ pub struct AlBenchCLI: Sendable {
         0
     }
 
-    private static fun parseCmdCursor(cur: inout ArgCursor, opts: inout Span<i64>) {
+    private static fun parseCmdCursor(cur: inout ArgCursor, opts: inout Span<u64>) {
+        // opts: [0]=warmup, [1]=rounds, [2]=json, [3]=idxA (0=none), [4]=idxB (0=none), [5]=interposeLibIdx (0=none)
         opts[0] = 2
         opts[1] = 9
         opts[2] = 0
-        opts[3] = -1
-        opts[4] = -1
+        opts[3] = 0
+        opts[4] = 0
+        opts[5] = 0
         var tmp = Span<u64>(stack: 1)
         while !cur.isAtEnd limit 64 {
             if cur.consumeTerminator() {
@@ -171,14 +172,19 @@ pub struct AlBenchCLI: Sendable {
             if cur.matchFlag("--json", short: "") {
                 opts[2] = 1
             } else if cur.matchU64Option("--warmup", short: "-w", fallback: 2, &tmp) {
-                opts[0] = tmp[0] as i64
+                opts[0] = tmp[0]
             } else if cur.matchU64Option("--rounds", short: "-r", fallback: 9, &tmp) {
-                opts[1] = tmp[0] as i64
+                opts[1] = tmp[0]
+            } else if cur.matchFlag("--alloc-interpose", short: "") {
+                if !cur.isAtEnd {
+                    opts[5] = cur.index as u64
+                    let _v: Substring = cur.next()
+                }
             } else {
-                if opts[3] < 0 {
-                    opts[3] = cur.index as i64
-                } else if opts[4] < 0 {
-                    opts[4] = cur.index as i64
+                if opts[3] == 0 {
+                    opts[3] = cur.index as u64
+                } else if opts[4] == 0 {
+                    opts[4] = cur.index as u64
                 }
                 let _pos: Substring = cur.next()
             }
@@ -186,28 +192,34 @@ pub struct AlBenchCLI: Sendable {
     }
 
     private static fun runCmd(cur: inout ArgCursor) -> i32 {
-        var opts = Span<i64>(stack: 5)
+        var opts = Span<u64>(stack: 6)
         AlBenchCLI.parseCmdCursor(&cur, &opts)
-        if opts[3] < 0 {
+        if opts[3] == 0 {
             CLIDiagnostics.printError("cmd requires at least one command: al-bench cmd -- '<cmdA>' ['<cmdB>']")
             return 2
         }
         let jsonOut: bool = opts[2] == 1
+        let hasInterpose: bool = opts[5] > 0
+        let libPath: Str = hasInterpose ? cur.rawAt(opts[5] as i32) : ""
         let cmdA: Str = cur.rawAt(opts[3] as i32)
         let cfg = CmdBenchConfig(
             warmupRuns: opts[0] as usize, measureRuns: opts[1] as usize,
             bootstrapResamples: 1000, seed: 0xC3DB34C40001
         )
         var buf = Span<u8>(capacity: 1024)
-        let resA: CmdBenchResult = CmdBenchRunner.run(cfg, cmdA)
+        let resA: CmdBenchResult = hasInterpose
+            ? CmdBenchRunner.runWithInterpose(cfg, cmdA, interposeLib: libPath)
+            : CmdBenchRunner.run(cfg, cmdA)
         let nA: usize = jsonOut
             ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_A", resA)
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_A", resA)
         let _wA: bool = Console.writeStdout(buf, len: nA)
         Console.println("")
-        if opts[4] < 0 { return resA.allSucceeded ? 0 : 1 }
+        if opts[4] == 0 { return resA.allSucceeded ? 0 : 1 }
         let cmdB: Str = cur.rawAt(opts[4] as i32)
-        let resB: CmdBenchResult = CmdBenchRunner.run(cfg, cmdB)
+        let resB: CmdBenchResult = hasInterpose
+            ? CmdBenchRunner.runWithInterpose(cfg, cmdB, interposeLib: libPath)
+            : CmdBenchRunner.run(cfg, cmdB)
         let nB: usize = jsonOut
             ? AlBenchCliFormat.formatCmdJson(&buf, label: "cmd_B", resB)
             : AlBenchCliFormat.formatCmdLine(&buf, label: "cmd_B", resB)

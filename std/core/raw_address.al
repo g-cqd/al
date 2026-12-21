@@ -27,5 +27,14 @@ pub struct RawAddress {
 
     /// Frees memory from `allocate` (`UnsafeRawBuffer.free`).
     pub fun free() spec { effects unsafe } { UnsafeRawBuffer.free(self.raw) }
+}
 
+suite "RawAddress Allocation & Null Predicate" {
+    test "allocate returns non-null address, bits round-trips, and null address reports isNull" {
+        let nullAddr: RawAddress = unsafe { RawAddress(bits: 0) }
+        expect(nullAddr.isNull && nullAddr.bits == 0)
+        let buf: RawAddress = unsafe { RawAddress.allocate(bytes: 64) }
+        expect(!buf.isNull && buf.bits != 0)
+        unsafe { buf.free() }
+    }
 }

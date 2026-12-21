@@ -77,6 +77,12 @@ pub linear struct UndoHistory {
         unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: prev as u64) }
     }
 
+    /// `true` when `undo()` can step back to a previous state (computed property).
+    pub var hasUndo: bool { self.canUndo() }
+
+    /// `true` when `redo()` can step forward to a previously undone state (computed property).
+    pub var hasRedo: bool { self.canRedo() }
+
     /// Steps forward one snapshot and returns the redone value.
     pub fun redo(fallback: i64) -> i64 {
         if self.entries == 0 || self.meta == 0 {
@@ -90,5 +96,20 @@ pub linear struct UndoHistory {
         let nxt: u32 = cur +% 1
         unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, nxt) }
         unsafe { UnsafeRawBuffer.load<i64>(self.entries, at: nxt as u64) }
+    }
+}
+
+suite "UndoHistory Linear 64-Step Stack & Branch Truncation" {
+    test "records snapshots, undoes, redoes, and truncates abandoned redo branches cleanly" {
+        let h = UndoHistory(initial: 10)
+        expect(!h.hasUndo && !h.hasRedo)
+        h.record(20)
+        h.record(30)
+        expect(h.hasUndo && !h.hasRedo)
+        expect(h.undo(fallback: -1) == 20 && h.hasUndo && h.hasRedo)
+        expect(h.undo(fallback: -1) == 10 && !h.hasUndo && h.hasRedo)
+        expect(h.redo(fallback: -1) == 20)
+        h.record(99)
+        expect(!h.hasRedo && h.undo(fallback: -1) == 20)
     }
 }

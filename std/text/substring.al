@@ -73,9 +73,12 @@ pub struct Substring: Sendable {
             : 0
     }
 
-    /// Returns a sub-slice `[start..end)` clamped safely to `self.count`.
+    /// Returns a sub-slice `[start..end)` clamped safely to `self.count` (`result.count <= self.count`).
     pub fun slice(from start: usize, to end: usize) -> Substring
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.count <= self.count
+    } {
         if start >= self.count || end <= start || self.address == 0 {
             return Substring.empty
         }
@@ -83,15 +86,21 @@ pub struct Substring: Sendable {
         Substring(address: self.address +% (start as u64), count: hi -% start)
     }
 
-    /// Drops the first `k` bytes (returns `.empty` if `k >= self.count`).
+    /// Drops the first `k` bytes (`result.count <= self.count`).
     pub fun dropFirst(_ k: usize = 1) -> Substring
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.count <= self.count
+    } {
         self.slice(from: k, to: self.count)
     }
 
-    /// Drops the last `k` bytes (returns `.empty` if `k >= self.count`).
+    /// Drops the last `k` bytes (`result.count <= self.count`).
     pub fun dropLast(_ k: usize = 1) -> Substring
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.count <= self.count
+    } {
         k >= self.count ? Substring.empty : self.slice(from: 0, to: self.count -% k)
     }
 
@@ -180,9 +189,13 @@ pub struct Substring: Sendable {
         self.firstIndex(of: needle) != 0xFFFF_FFFF_FFFF_FFFF
     }
 
-    /// Copies up to `out.count - pos` bytes of `self` into `out[pos..]`; returns new cursor position.
+    /// Copies `self` into `out[pos..]` without writing past `out.count`; returns updated cursor `>= pos`.
     pub fun copyInto(out: inout Span<u8>, at pos: usize) -> usize
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        requires pos <= out.count
+        ensures result >= pos && result <= out.count
+    } {
         var c: usize = pos
         for i in 0..self.count {
             if c >= out.count {

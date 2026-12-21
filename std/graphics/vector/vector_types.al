@@ -114,6 +114,9 @@ pub struct VectorMetrics: Sendable {
     /// `true` when Y increases upward (TrueType/OpenType), `false` when Y increases downward (SVG).
     pub let yUp: bool
 
+    /// Empty metrics preset (`static var` enabling `let m: VectorMetrics = .emptyMetrics`).
+    pub static var emptyMetrics: VectorMetrics { VectorMetrics.empty() }
+
     /// Empty zero-initialized metrics sentinel.
     pub static fun empty() -> VectorMetrics {
         VectorMetrics(
@@ -163,5 +166,18 @@ pub struct VectorHash: Sendable {
             h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3
         }
         h
+    }
+}
+
+suite "VectorMetrics Interpolation & VectorHash FNV-1a" {
+    test "lerp interpolates bounds and VectorHash.str64 agrees with raw64" {
+        let a: VectorMetrics = .emptyMetrics
+        let b = VectorMetrics(minX: 0.0, minY: 0.0, maxX: 100.0, maxY: 200.0, unitsPerEm: 100.0, advanceWidth: 80.0, baselineY: 0.0, yUp: false)
+        let mid: VectorMetrics = VectorMetrics.lerp(from: a, to: b, progress: 0.5)
+        expect(mid.maxX == 50.0 && mid.maxY == 100.0 && mid.advanceWidth == 40.0)
+        let s: Str = "layer0"
+        let h1: u64 = VectorHash.str64(s)
+        let h2: u64 = unsafe { VectorHash.raw64(UnsafeRawBuffer.pointerToU64(s), offset: 0, length: 6) }
+        expect(h1 == h2 && h1 != VectorHash.str64("layer1"))
     }
 }

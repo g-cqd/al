@@ -213,4 +213,43 @@ suite "ArgCursor & CLIDiagnostics Option Parsing" {
         expect(posArg.equalsLiteral("--not-a-flag"))
         expect(cur.isAtEnd)
     }
+
+    test "parses cmd flags, --alloc-interpose path, and -- command passthrough without confusion" {
+        var argvPtrs = Span<u64>(stack: 10)
+        argvPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64("al-bench") }
+        argvPtrs[1] = unsafe { UnsafeRawBuffer.pointerToU64("cmd") }
+        argvPtrs[2] = unsafe { UnsafeRawBuffer.pointerToU64("--warmup") }
+        argvPtrs[3] = unsafe { UnsafeRawBuffer.pointerToU64("1") }
+        argvPtrs[4] = unsafe { UnsafeRawBuffer.pointerToU64("--rounds") }
+        argvPtrs[5] = unsafe { UnsafeRawBuffer.pointerToU64("5") }
+        argvPtrs[6] = unsafe { UnsafeRawBuffer.pointerToU64("--alloc-interpose") }
+        argvPtrs[7] = unsafe { UnsafeRawBuffer.pointerToU64("/tmp/lib.dylib") }
+        argvPtrs[8] = unsafe { UnsafeRawBuffer.pointerToU64("--") }
+        argvPtrs[9] = unsafe { UnsafeRawBuffer.pointerToU64("/tmp/ext") }
+        var cur = ArgCursor(argc: 10, argv: argvPtrs.ptr, startIndex: 2)
+        var w: u64 = 0
+        var r: u64 = 0
+        var libIdx: u64 = 0
+        var cmdIdx: u64 = 0
+        var tmp = Span<u64>(stack: 1)
+        while !cur.isAtEnd limit 32 {
+            if cur.consumeTerminator() {
+                continue
+            }
+            if cur.matchU64Option("--warmup", short: "-w", fallback: 2, &tmp) {
+                w = tmp[0]
+            } else if cur.matchU64Option("--rounds", short: "-r", fallback: 9, &tmp) {
+                r = tmp[0]
+            } else if cur.matchFlag("--alloc-interpose", short: "") {
+                if !cur.isAtEnd {
+                    libIdx = cur.index as u64
+                    let _v: Substring = cur.next()
+                }
+            } else {
+                if cmdIdx == 0 { cmdIdx = cur.index as u64 }
+                let _p: Substring = cur.next()
+            }
+        }
+        expect(w == 1 && r == 5 && libIdx == 7 && cmdIdx == 9)
+    }
 }

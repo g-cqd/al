@@ -65,3 +65,21 @@ pub struct OpenTypeName: Sendable {
         fbLen == 0 ? 0 : OpenTypeName.copyText(buf, len, off: fbOff, byteLen: fbLen, dst: dst, maxOut: maxOut, isUTF16: fbU16)
     }
 }
+
+suite "OpenTypeName Table Extraction" {
+    test "readNameID extracts UTF-16BE Windows English record and returns 0 when nameOff is 0" {
+        // Format=0(2), count=1(2), stringOffset=18(2), 12B record (pid=3,eid=1,lid=0x0409,nameID=1,len=4,off=0) + "Al" UTF-16BE
+        var tbl: Span<u8> = [
+            0, 0, 0, 0,
+            0, 0, 0, 1, 0, 18,
+            0, 3, 0, 1, 0x04, 0x09, 0, 1, 0, 4, 0, 0,
+            0, 65, 0, 108
+        ]
+        var dst = Span<u8>(stack: 16)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(tbl.ptr) }
+        let outP: u64 = unsafe { UnsafeRawBuffer.pointerToU64(dst.ptr) }
+        expect(unsafe { OpenTypeName.readNameID(ptr, 26, nameOff: 0, nameID: 1, dst: outP, maxOut: 16) } == 0)
+        let n: u32 = unsafe { OpenTypeName.readNameID(ptr, 26, nameOff: 4, nameID: 1, dst: outP, maxOut: 16) }
+        expect(n == 2 && dst[0] == 65 && dst[1] == 108 && dst[2] == 0)
+    }
+}

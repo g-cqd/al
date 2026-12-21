@@ -104,9 +104,7 @@ pub struct CommandHelp: Sendable {
         sb.append(commandName)
         sb.append(" ")
         sb.appendLine(commandName)
-        let n: usize = sb.copyInto(&out, at: 0)
-        sb.release()
-        n
+        sb.copyInto(&out, at: 0)
     }
 
     /// Emits a `bash` completion script (`complete -F _<name> <name>`) into `out[0..)`.
@@ -127,9 +125,7 @@ pub struct CommandHelp: Sendable {
         sb.append(commandName)
         sb.append("_complete ")
         sb.appendLine(commandName)
-        let n: usize = sb.copyInto(&out, at: 0)
-        sb.release()
-        n
+        sb.copyInto(&out, at: 0)
     }
 }
 

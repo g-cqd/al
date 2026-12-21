@@ -5,11 +5,10 @@ mod al.std.bench.baseline
 
 use al.std.bench.report
 use al.std.bench.runner
+use al.std.io.stdio
 
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun creat(_ path: Str, _ mode: i32) -> i32
-native fun read(_ fd: i32, _ buf: Str, _ count: usize) -> i64
-native fun write(_ fd: i32, _ buf: Span<u8>, _ count: usize) -> i64
 native fun close(_ fd: i32) -> i32
 
 /// Parsed numeric metrics extracted from one JSON benchmark record.
@@ -164,13 +163,16 @@ pub struct BenchBaseline: Sendable {
         ((cand - base) / base) * 100.0
     }
 
-    /// Evaluates candidate `cand` against `base` under `thresholds`, returning signed % deltas & breach mask.
+    /// Evaluates candidate `cand` against `base` under `thresholds`, returning signed % deltas & breach mask (`<= 15`).
     pub static fun evaluate(
         baseline base: BaselineRecord,
         candidate cand: BaselineRecord,
         thresholds: RegressionThresholds
     ) -> BaselineDiff
-    spec { effects no_alloc, no_recursion } {
+    spec {
+        effects no_alloc, no_recursion
+        ensures result.failureMask <= 15
+    } {
         let dt: f64 = BenchBaseline.pctDelta(base: base.timeMedian, cand: cand.timeMedian)
         let di: f64 = BenchBaseline.pctDelta(base: base.instrMedian, cand: cand.instrMedian)
         let da: f64 = BenchBaseline.pctDelta(base: base.allocsPerOp, cand: cand.allocsPerOp)
@@ -189,27 +191,26 @@ pub struct BenchBaseline: Sendable {
         )
     }
 
-    /// Reads up to `out.count` bytes from `path` into `out`; returns bytes read (or `0` on error).
+    /// Reads up to `out.count` bytes from `path` into `out` via `EINTR`-safe `FDStream`; returns bytes read.
     pub static fun readFile(_ path: Str, out: inout Span<u8>) -> usize {
         let fd: i32 = open(path, 0, 0)
         if fd < 0 {
             return 0
         }
-        let n: i64 = read(fd, out.ptr, out.count)
+        let n: i64 = FDStream.readSome(fd: fd, &out, maxLen: out.count)
         let _c: i32 = close(fd)
         n > 0 ? (n as usize) : 0
     }
 
-    /// Writes `data[0..len)` to `path` (mode `0644`); returns `true` on complete write.
+    /// Writes `data[0..len)` to `path` (mode `0644`) via partial-write & `EINTR`-safe `FDStream`.
     pub static fun writeFile(_ path: Str, _ data: Span<u8>, len: usize) -> bool {
         let fd: i32 = creat(path, 420)
         if fd < 0 {
             return false
         }
-        let want: usize = len <= data.count ? len : data.count
-        let n: i64 = write(fd, data, want)
+        let ok: bool = FDStream.writeAll(fd: fd, data, len: len)
         let _c: i32 = close(fd)
-        n == (want as i64)
+        ok
     }
 
     /// Formats a human-readable CI gate verdict line into `out[pos..)`.

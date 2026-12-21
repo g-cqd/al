@@ -109,3 +109,13 @@ pub struct ContourFlattener: Sendable {
         : ContourFlattener.pushEdge(scratch, count: count, x0: curX, y0: curY, x1: sX, y1: sY)
     }
 }
+
+suite "ContourFlattener Edge & Quadratic Bézier Flattening" {
+    test "pushEdge skips horizontal segments and flattenQuad subdivides curved segments adaptively" {
+        let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
+        let c0: u32 = unsafe { ContourFlattener.pushEdge(sc, count: 0, x0: 0.0, y0: 5.0, x1: 10.0, y1: 5.0) }
+        let c1: u32 = unsafe { ContourFlattener.pushEdge(sc, count: c0, x0: 0.0, y0: 0.0, x1: 10.0, y1: 10.0) }
+        let c2: u32 = unsafe { ContourFlattener.flattenQuad(sc, edgeCount: c1, p0x: 0.0, p0y: 0.0, cx: 5.0, cy: 10.0, p1x: 10.0, p1y: 0.0) }
+        expect(c0 == 0 && c1 == 1 && c2 > c1)
+    }
+}

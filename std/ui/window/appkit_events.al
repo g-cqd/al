@@ -99,3 +99,16 @@ pub struct AppKitEvents: Sendable {
         UIEvent.none()
     }
 }
+
+suite "AppKitEvents Foreign & Unknown Event Filtering" {
+    test "translate safely ignores unknown event types and clears foreign hover with null window" {
+        var scratch = Span<u64>(stack: 16)
+        scratch[10] = 1
+        let sz = Size(width: 400.0, height: 300.0)
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(scratch.ptr) }
+        let evUnknown: UIEvent = unsafe { AppKitEvents.translate(event: 0, nsWindow: 0, nsType: 99, scratch: ptr, size: sz) }
+        expect(evUnknown.kind == EventKind.none)
+        let evCleared: UIEvent = unsafe { AppKitEvents.translate(event: 0, nsWindow: 0, nsType: 5, scratch: ptr, size: sz) }
+        expect(evCleared.kind == EventKind.pointerMoved && scratch[10] == 0)
+    }
+}

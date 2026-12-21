@@ -66,7 +66,15 @@ pub struct AlBenchCliFormat: Sendable {
         c = BenchReport.writeBytes(&out, pos: c, " KiB | csw=")
         c = BenchReport.writeFixed2(&out, pos: c, res.contextSwitchesMedian)
         c = BenchReport.writeBytes(&out, pos: c, " | flt=")
-        BenchReport.writeFixed2(&out, pos: c, res.minorFaultsMedian)
+        c = BenchReport.writeFixed2(&out, pos: c, res.minorFaultsMedian)
+        if res.hasAllocTelemetry {
+            c = BenchReport.writeBytes(&out, pos: c, " | allocs=")
+            c = BenchReport.writeFixed2(&out, pos: c, res.extAllocsMedian)
+            c = BenchReport.writeBytes(&out, pos: c, " (")
+            c = BenchReport.writeFixed2(&out, pos: c, res.extBytesMedian)
+            c = BenchReport.writeBytes(&out, pos: c, " B)")
+        }
+        c
     }
 
     /// Formats one `al-bench cmd` JSON telemetry record.
@@ -84,6 +92,12 @@ pub struct AlBenchCliFormat: Sendable {
         c = BenchReport.writeFixed2(&out, pos: c, res.cpuMedianMs)
         c = BenchReport.writeBytes(&out, pos: c, ",\"max_rss_kib\":")
         c = BenchReport.writeFixed2(&out, pos: c, res.maxRssKiBMedian)
+        if res.hasAllocTelemetry {
+            c = BenchReport.writeBytes(&out, pos: c, ",\"allocs_per_op\":")
+            c = BenchReport.writeFixed2(&out, pos: c, res.extAllocsMedian)
+            c = BenchReport.writeBytes(&out, pos: c, ",\"bytes_per_op\":")
+            c = BenchReport.writeFixed2(&out, pos: c, res.extBytesMedian)
+        }
         BenchReport.writeBytes(&out, pos: c, "}")
     }
 

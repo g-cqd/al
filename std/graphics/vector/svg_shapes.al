@@ -71,3 +71,13 @@ pub struct SVGShapes: Sendable {
         }
     }
 }
+
+suite "SVGShapes Rect, Ellipse & Polygon Contour Emitters" {
+    test "emitRect and emitEllipse append expected closed contours and point counts" {
+        let out = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+        let id = SVGMatrix.identity()
+        SVGShapes.emitRect(out, id, x: 10.0, y: 20.0, w: 30.0, h: 40.0)
+        SVGShapes.emitEllipse(out, id, cx: 50.0, cy: 50.0, rx: 10.0, ry: 20.0)
+        expect(out.contourCount() == 2 && out.pointCount() == 17)
+    }
+}
