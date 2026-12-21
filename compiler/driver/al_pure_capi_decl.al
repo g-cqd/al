@@ -11,6 +11,7 @@ use compiler.abi.wire
 use compiler.driver.al_pure_capi_objc
 use compiler.driver.al_pure_capi_rt
 use compiler.driver.al_pure_fs
+use compiler.emit.string_decode
 use compiler.parser.cursor
 
 /// Pure-`al` binary-IR to `LLVMModuleRef` builder (Pass A declarations + Pass B instruction lowering).
@@ -78,31 +79,17 @@ pub struct PureCapiDecl {
             return PureCapiNames.c1(api[25], ct[6])
         }
         let tok: u64 = toks[ti as usize]
-        let off: usize = tokenOffset(tok) +% 1
-        let rawLen: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
-        var unesc = Span<u8>(stack: 1024)
-        var n: usize = 0
-        var j: usize = 0
-        for j < rawLen && n +% 1 < unesc.count limit 1024 {
-            if off +% j >= src.count {
-                break
-            }
-            let b: u8 = src[off +% j]
-            if b == 92 && j +% 1 < rawLen && off +% j +% 1 < src.count {
-                let nb: u8 = src[off +% j +% 1]
-                unesc[n] = PureCapiDecl.decodeEscape(nb)
-                n = n +% 1
-                j = j +% 2
-            } else { unesc[n] = b
-                n = n +% 1
-                j = j +% 1 }
-        }
+        let n: usize = StringDecode.decodedLength(src, tok)
+        var unesc = Span<u8>.allocate(count: n +% 1)
+        let _w: usize = StringDecode.decodeInto(src, tok, writeBytes: true, &unesc)
+        unesc[n] = 0
         var gname = Span<u8>(stack: 32)
         PureCapiDecl.formatStrGlobalName(sid: sid, &gname)
         let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), unsafe { UnsafeRawBuffer.pointerToU64(gname.ptr) })
         let _l: u64 = PureCapiNames.c2(api[6], g, 9)
         let _c: u64 = PureCapiNames.c2(api[29], g, 1)
         let _i: u64 = PureCapiNames.c2(api[28], g, PureCapiNames.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(unesc.ptr) }, n as u64, 0))
+        unesc.deallocate()
         g
     }
 

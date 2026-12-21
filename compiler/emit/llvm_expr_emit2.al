@@ -12,6 +12,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
+use compiler.emit.string_decode
 use compiler.sema.symbols
 
 pub struct LlvmExprEmit2 {
@@ -396,6 +397,13 @@ pub struct LlvmExprEmit2 {
         outInfo[1] = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF
         outInfo[2] = LlvmObjOps.lvarIsAtomic32(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst) ? 1 : 0
         2
+    }
+
+    /// Lowers a single-quoted character literal (`'a'`, `'\n'`, `'\\'`) to `i8`.
+    pub static fun emitCharConstAtom(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let ti: u32 = AstArena.nodeToken(ast, node)
+        let byteV: u64 = (ti as usize) < tokens.count ? StringDecode.decodeCharLiteral(src, tokens[ti as usize]) : 0
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i8(), byteV)
     }
 
     /// Computes SIMD instance method synthetic token (`0` if not a SIMD method).

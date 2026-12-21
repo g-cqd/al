@@ -95,7 +95,8 @@ pub struct SemaMeta {
             let innerType: u32 = SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode))
             switch innerType {
                 case 2 { return SemaTy.typeSpanU8() }
-                case 4, 6 { return SemaTy.typeSpanU32() }
+                case 4 { return SemaTy.typeSpanU32() }
+                case 6 { return SemaTy.typeSpanI32() }
                 case 5 { return SemaTy.typeSpanU64() }
                 case 7 { return SemaTy.typeSpanI64() }
                 case 8 { return SemaTy.typeSpanUsize() }
@@ -311,19 +312,21 @@ pub struct SemaMeta {
         s != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, s) == 0x80
     }
 
+    pub static fun isSpanSemaTy(_ st: u32) -> bool {
+        (st >= 10 && st <= 12) || (st >= 21 && st <= 24) || st == 28
+    }
+
     pub static fun resolvePackedParamTy(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32,
         ownerToken: u32, pnode: u32, isNative: bool
     ) -> u32 {
         let paux: u32 = AstArena.nodeAux(ast, pnode) & 3
-        if paux == 3 {
-            return SemaTy.typeString()
-        }
+        if paux == 3 { return SemaTy.typeString() }
         if paux == 2 {
             return SemaMeta.isEnumOwner(src, tokens, syms, symCount: symCount, ownerToken: ownerToken) ? SemaTy.typeU32() : SemaTy.typeUser()
         }
         let baseTy: u32 = SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symCount, AstArena.nodeA(ast, pnode))
-        let isSpan: bool = (baseTy >= 10 && baseTy <= 12) || (baseTy >= 21 && baseTy <= 24)
+        let isSpan: bool = SemaMeta.isSpanSemaTy(baseTy)
         (isNative && isSpan) || (paux == 1 && !isSpan && baseTy != SemaTy.typeString()) ? SemaTy.typeString() : baseTy
     }
 

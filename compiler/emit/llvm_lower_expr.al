@@ -441,6 +441,7 @@ pub struct LlvmExprLower {
             case 30 { return LlvmExprP2.lowerNumOrNoopLit(src, tokens, ast, node: node, &ir, &bst) }
             case 31 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), AstArena.nodeAux(ast, node) != 0 ? 1 : 0) }
             case 32 { return LlvmExprEmit2.emitStringConstAtom(ast, node: node, &ir, &bst) }
+            case 33 { return LlvmExprEmit2.emitCharConstAtom(src, tokens, ast, node: node, &ir, &bst) }
             case 34 { return LlvmExprP2.lowerIdent(src, tokens, ast, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 35 { return LlvmExprEmit.emitUnaryOp(op: AstArena.nodeAux(ast, node), sub: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst) }
             case 36 { return LlvmExprLower.lowerBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, &ir, &bst, &cpool) }

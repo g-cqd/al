@@ -38,8 +38,10 @@ pub struct LlvmTy {
     pub static fun isSigned(_ ty: LlvmTy) -> bool { ty.id == 14 || ty.id == 15 || ty.id == 17 }
     pub static fun spanF32() -> LlvmTy { LlvmTy(id: 23) }
     pub static fun spanF64() -> LlvmTy { LlvmTy(id: 24) }
+    pub static fun spanI32() -> LlvmTy { LlvmTy(id: 25) }
+    pub static fun spanI64() -> LlvmTy { LlvmTy(id: 26) }
     pub static fun isSpan(_ ty: LlvmTy) -> bool {
-        (ty.id >= 7 && ty.id <= 9) || ty.id == 23 || ty.id == 24
+        (ty.id >= 7 && ty.id <= 9) || (ty.id >= 23 && ty.id <= 26)
     }
     pub static fun isFloat(_ ty: LlvmTy) -> bool { ty.id == 18 || ty.id == 19 }
 
@@ -83,7 +85,9 @@ pub struct LlvmTy {
             case 9 { return LlvmTy.pointerType() }
             case 10 { return LlvmTy.spanU8() }
             case 11 { return LlvmTy.spanU32() }
-            case 12, 23, 24 { return LlvmTy.spanU64() }
+            case 28 { return LlvmTy.spanI32() }
+            case 12, 24 { return LlvmTy.spanU64() }
+            case 23 { return LlvmTy.spanI64() }
             case 21 { return LlvmTy.spanF32() }
             case 22 { return LlvmTy.spanF64() }
             case 13 { return LlvmTy.llvmType() }
@@ -117,30 +121,24 @@ pub struct LlvmTy {
 
     /// Returns the element `LlvmTy` of a `Span<T>`, or `LlvmTy.void_ty()` if not a span.
     pub static fun spanElement(_ ty: LlvmTy) -> LlvmTy {
-        if ty.id == 7 {
-            return LlvmTy.i8()
+        switch ty.id {
+            case 7 { LlvmTy.i8() }
+            case 8 { LlvmTy.i32() }
+            case 9 { LlvmTy.i64() }
+            case 23 { LlvmTy.f32() }
+            case 24 { LlvmTy.f64() }
+            case 25 { LlvmTy.si32() }
+            case 26 { LlvmTy.si64() }
+            default { LlvmTy.voidType() }
         }
-        if ty.id == 8 {
-            return LlvmTy.i32()
-        }
-        if ty.id == 9 {
-            return LlvmTy.i64()
-        }
-        if ty.id == 23 {
-            return LlvmTy.f32()
-        }
-        if ty.id == 24 {
-            return LlvmTy.f64()
-        }
-        LlvmTy.voidType()
     }
 
     /// Returns element byte size (`1`, `4`, `8`) for a `Span<T>`, or `0`.
     pub static fun spanElementBytes(_ ty: LlvmTy) -> u64 {
         switch ty.id {
             case 7 { 1 }
-            case 8, 23 { 4 }
-            case 9, 24 { 8 }
+            case 8, 23, 25 { 4 }
+            case 9, 24, 26 { 8 }
             default { 0 }
         }
     }

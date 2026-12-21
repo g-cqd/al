@@ -175,7 +175,7 @@ pub struct C11Buf {
                 C11Buf.putW(&out, &cur, 0x6E6170735F6C61, len: 7) // al_span
                 C11Buf.putW(&out, &cur, 0x38755F, len: 3) // _u8
             }
-            case 11 {
+            case 11, 28 {
                 C11Buf.putW(&out, &cur, 0x6E6170735F6C61, len: 7)
                 C11Buf.putW(&out, &cur, 0x3233755F, len: 4) // _u32
             }

@@ -118,8 +118,8 @@ pub struct PureCapiOps {
 
     private static fun spanElemId(_ tyId: u32) -> u32 {
         switch tyId {
-            case 8 { 4 }
-            case 9 { 5 }
+            case 8, 25 { 4 }
+            case 9, 26 { 5 }
             case 23 { 18 }
             case 24 { 19 }
             default { 2 }
@@ -127,7 +127,7 @@ pub struct PureCapiOps {
     }
 
     private static fun spanElemBytes(_ tyId: u32) -> u64 {
-        (tyId == 9 || tyId == 24) ? 8 : ((tyId == 8 || tyId == 23) ? 4 : 1)
+        (tyId == 9 || tyId == 24 || tyId == 26) ? 8 : ((tyId == 8 || tyId == 23 || tyId == 25) ? 4 : 1)
     }
 
     private static fun lowerSpanOps(

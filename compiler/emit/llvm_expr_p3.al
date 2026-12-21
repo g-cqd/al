@@ -358,23 +358,18 @@ pub struct LlvmExprP3 {
             return LlvmTy.spanU8()
         }
         let t: u64 = tokens[etok as usize]
-        if AstArena.tokenIsWord(src, t, 0x343666, len: 3) {
-            return LlvmTy.spanF64()
-        }
-        if AstArena.tokenIsWord(src, t, 0x323366, len: 3) {
-            return LlvmTy.spanF32()
-        }
-        if AstArena.tokenIsWord(src, t, 0x343675, len: 3)
-            || AstArena.tokenIsWord(src, t, 0x343669, len: 3)
-            || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return LlvmTy.spanU64() }
-        if AstArena.tokenIsWord(src, t, 0x323375, len: 3)
-            || AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return LlvmTy.spanU32() }
+        if AstArena.tokenIsWord(src, t, 0x343666, len: 3) { return LlvmTy.spanF64() }
+        if AstArena.tokenIsWord(src, t, 0x323366, len: 3) { return LlvmTy.spanF32() }
+        if AstArena.tokenIsWord(src, t, 0x343669, len: 3) { return LlvmTy.spanI64() }
+        if AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return LlvmTy.spanI32() }
+        if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return LlvmTy.spanU64() }
+        if AstArena.tokenIsWord(src, t, 0x323375, len: 3) { return LlvmTy.spanU32() }
         LlvmTy.spanU8()
     }
 
     pub static fun synthHeapToken(isMapped: bool, styId: u32) -> u32 {
-        let is64: bool = styId == 9 || styId == 24
-        let is32: bool = styId == 8 || styId == 23
+        let is64: bool = styId == 9 || styId == 24 || styId == 26
+        let is32: bool = styId == 8 || styId == 23 || styId == 25
         if isMapped {
             return is64 ? 0xFFFF_FFE4 : 0xFFFF_FFE3
         }

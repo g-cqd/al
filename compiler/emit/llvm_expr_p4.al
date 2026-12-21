@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.string_decode
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -265,29 +266,8 @@ pub struct LlvmExprP4 {
         LlvmTy.fromIdentifier(fallbackIdentifier)
     }
 
-    pub static fun isValidAlEscape(_ ch: u8) -> bool {
-        ch == 110 || ch == 114 || ch == 116 || ch == 48 || ch == 92 || ch == 34 || ch == 39
-    }
-
     pub static fun decodedStringLength(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u64 {
-        if (ti as usize) >= tokens.count {
-            return 0
-        }
-        let tok: u64 = tokens[ti as usize]
-        let off: usize = tokenOffset(tok)
-        let len: usize = tokenLength(tok)
-        if len < 2 || off +% len > src.count {
-            return 0
-        }
-        var i: usize = 1
-        var out: u64 = 0
-        for i +% 1 < len limit 65536 {
-            if src[off +% i] == 92 && i +% 2 < len && LlvmExprP4.isValidAlEscape(src[off +% i +% 1]) { i = i +% 2 } else {
-                i = i +% 1
-            }
-            out = out +% 1
-        }
-        out
+        (ti as usize) < tokens.count ? (StringDecode.decodedLength(src, tokens[ti as usize]) as u64) : 0
     }
 
     pub static fun coercePtrArg(target: LlvmTy, rawV: LlvmVal, isMutArg: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {

@@ -166,7 +166,7 @@ pub struct SemaOverload {
     }
 
     pub static fun isForbiddenConstType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, typeNode: u32, resolvedTy: u32) -> bool {
-        if (resolvedTy >= 10 && resolvedTy <= 12) || (resolvedTy >= 21 && resolvedTy <= 24) {
+        if (resolvedTy >= 10 && resolvedTy <= 12) || (resolvedTy >= 21 && resolvedTy <= 24) || resolvedTy == 28 {
             return true
         }
         if typeNode == 0 {

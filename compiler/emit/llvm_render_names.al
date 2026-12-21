@@ -11,6 +11,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.string_decode
 use compiler.parser.cursor
 
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
@@ -89,7 +90,7 @@ pub struct LlvmRenderNames {
             case 4, 14 { C11Buf.putW(&out, &cur, 0x323369, len: 3) } // i32
             case 5, 15 { C11Buf.putW(&out, &cur, 0x343669, len: 3) } // i64
             case 6 { C11Buf.putW(&out, &cur, 0x727470, len: 3) } // ptr
-            case 7, 8, 9, 23, 24 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) } // %al_span
+            case 7, 8, 9, 23, 24, 25, 26 { C11Buf.putW(&out, &cur, 0x6E6170735F6C6125, len: 8) } // %al_span
             case 10 { C11Buf.putW(&out, &cur, 0x79546D766C4C25, len: 7) } // %LlvmTy
             case 11 { C11Buf.putW(&out, &cur, 0x704F6D766C4C25, len: 7) } // %LlvmOp
             case 12 { C11Buf.putW(&out, &cur, 0x6C61566D766C4C25, len: 8) } // %LlvmVal
@@ -110,66 +111,44 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun countStringBytes(_ src: Span<u8>, _ tokens: Span<u64>, _ ti: u32) -> usize {
-        let tok: u64 = (ti as usize) < tokens.count ? tokens[ti as usize] : 0
-        let off: usize = tokenOffset(tok) +% 1
-        let rawLength: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
-        var cnt: usize = 0
-        var i: usize = 0
-        for i < rawLength limit rawLength {
-            if off +% i < src.count && src[off +% i] == 92 && i +% 1 < rawLength { i = i +% 2 } else {
-                i = i +% 1
-            }
-            cnt = cnt +% 1
-        }
-        cnt
+        (ti as usize) < tokens.count ? StringDecode.decodedLength(src, tokens[ti as usize]) : 0
     }
 
-    pub static fun emitEscapedByte(_ nb: u8, out: inout Span<u8>, cur: inout Span<u32>) {
-        switch nb {
-            case 110 { LlvmRenderNames.putS("\\0A", &out, &cur) }
-            case 34 { LlvmRenderNames.putS("\\22", &out, &cur) }
-            case 92 { LlvmRenderNames.putS("\\5C", &out, &cur) }
-            case 114 { LlvmRenderNames.putS("\\0D", &out, &cur) }
-            case 116 { LlvmRenderNames.putS("\\09", &out, &cur) }
-            case 48 { LlvmRenderNames.putS("\\00", &out, &cur) }
-            default { C11Buf.putB(&out, &cur, nb) }
+    private static fun emitIrRawByte(_ b: u8, out: inout Span<u8>, cur: inout Span<u32>) {
+        if b < 32 || b >= 127 || b == 34 || b == 92 {
+            let hi: u8 = b >> 4
+            let lo: u8 = b & 15
+            C11Buf.putB(&out, &cur, 92)
+            C11Buf.putB(&out, &cur, (hi < 10 ? (48 +% hi) : (55 +% hi)) as u8)
+            C11Buf.putB(&out, &cur, (lo < 10 ? (48 +% lo) : (55 +% lo)) as u8)
+            return
         }
+        C11Buf.putB(&out, &cur, b)
     }
 
     /// Emits global `@.str.<id>` definitions for any `LlvmOp.str_lit()` instructions in `ir`.
     pub static fun renderStringGlobals(_ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, instructionCount: usize, out: inout Span<u8>, cur: inout Span<u32>) {
         for k in 0..instructionCount {
             let base: usize = k *% 2
-            if base +% 1 >= ir.count {
-                break
-            }
+            if base +% 1 >= ir.count { break }
             let w0: u64 = ir[base]
             let opc: u32 = LlvmInstPack.instructionOpcode(w0).code
-            if opc != 35 && opc != 45 {
-                continue
-            }
+            if opc != 35 && opc != 45 { continue }
             let ti: u32 = LlvmInstPack.instructionLeft(w0)
             let sid: u32 = LlvmInstPack.instructionRight(w0)
-            let bcnt: usize = LlvmRenderNames.countStringBytes(src, tokens, ti)
             let tok: u64 = (ti as usize) < tokens.count ? tokens[ti as usize] : 0
-            let off: usize = tokenOffset(tok) +% 1
-            let rawLength: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
+            let bcnt: usize = StringDecode.decodedLength(src, tok)
+            var dec = Span<u8>.allocate(count: bcnt +% 1)
+            let _w: usize = StringDecode.decodeInto(src, tok, writeBytes: true, &dec)
             LlvmRenderNames.putS("@.str.", &out, &cur)
             C11Buf.putU32(&out, &cur, sid)
             LlvmRenderNames.putS(" = private unnamed_addr constant [", &out, &cur)
             LlvmRenderNames.putU64(&out, &cur, (bcnt +% 1) as u64)
             LlvmRenderNames.putS(" x i8] c\"", &out, &cur)
-            var j: usize = 0
-            for j < rawLength limit rawLength {
-                if off +% j >= src.count {
-                    break
-                }
-                if src[off +% j] == 92 && j +% 1 < rawLength {
-                    LlvmRenderNames.emitEscapedByte(src[off +% j +% 1], &out, &cur)
-                    j = j +% 2
-                } else { C11Buf.putB(&out, &cur, src[off +% j])
-                    j = j +% 1 }
+            for j in 0..bcnt {
+                LlvmRenderNames.emitIrRawByte(dec[j], &out, &cur)
             }
+            dec.deallocate()
             LlvmRenderNames.putS("\\00\"\n", &out, &cur)
         }
     }

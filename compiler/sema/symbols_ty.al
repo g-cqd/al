@@ -15,6 +15,7 @@ pub struct SemaTy {
     pub static fun typeSpanU8() -> u32 { 10 }
     pub static fun typeSpanU32() -> u32 { 11 }
     pub static fun typeSpanU64() -> u32 { 12 }
+    pub static fun typeSpanI32() -> u32 { 28 }
     pub static fun typeSpanI64() -> u32 { 23 }
     pub static fun typeSpanUsize() -> u32 { 24 }
     pub static fun typeU128() -> u32 { 17 }

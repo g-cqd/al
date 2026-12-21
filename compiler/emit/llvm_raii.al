@@ -62,7 +62,7 @@ pub struct LlvmRaii {
         if bst.count < 184 {
             return
         }
-        let is64: bool = styId == 9 || styId == 24
+        let is64: bool = styId == 9 || styId == 24 || styId == 26
         bst[180] = isMapped ? (is64 ? 3 : 2) : 1
     }
 
