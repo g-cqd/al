@@ -51,7 +51,7 @@ pub struct FDStream: Sendable {
             return false
         }
         unsafe {
-            let p: *u8 = addr as *u8
+            let p: *u8 = addr
             p[0] == 'd' && p[1] == 'u' && p[2] == 'm' && p[3] == 'b' && p[4] == 0
         }
     }

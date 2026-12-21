@@ -25,7 +25,7 @@ pub struct TrueTypeOutline: Sendable {
         var off: u64 = startOffset
         var acc: i32 = 0
         for idx in 0..(nPts as usize) {
-            let f: u32 = UnsafeRawBuffer.load<u8>(flagsBuf, at: idx as u64) as u32
+            let f = UnsafeRawBuffer.load<u8>(flagsBuf, at: idx as u64) as u32
             if (f & shortMask) != 0 {
                 let d = BigEndian.readU8(buf, len, off) as i32
                 off = off +% 1
@@ -114,7 +114,7 @@ pub struct TrueTypeOutline: Sendable {
         var count: u32 = edgeCount
         var first: u32 = 0
         for c in 0..(nContours as usize) {
-            let last: u32 = UnsafeRawBuffer.load<u16>(epBuf, at: c as u64) as u32
+            let last = UnsafeRawBuffer.load<u16>(epBuf, at: c as u64) as u32
             count = ContourFlattener.emitContour(scratch, edgeCount: count, first: first, last: last, scale: scale, ox: ox, oy: oy)
             first = last +% 1
         }

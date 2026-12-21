@@ -26,8 +26,8 @@ pub struct BigEndian: Sendable {
         if !BigEndian.fits(offset, 2, length) {
             return 0
         }
-        let hi: u32 = UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32
-        let lo: u32 = UnsafeRawBuffer.load<u8>(buffer, at: offset + 1) as u32
+        let hi = UnsafeRawBuffer.load<u8>(buffer, at: offset) as u32
+        let lo = UnsafeRawBuffer.load<u8>(buffer, at: offset + 1) as u32
         (hi << 8) | lo
     }
 

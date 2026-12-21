@@ -223,16 +223,16 @@ pub linear struct TransitionStore {
 
     private static fun readId(_ buf: u64, slot: u32) -> u64 spec { effects unsafe } {
         let base: u64 = (slot as u64) * 16
-        let lo: u64 = UnsafeRawBuffer.load<u32>(buf, at: base) as u64
-        let hi: u64 = UnsafeRawBuffer.load<u32>(buf, at: base + 1) as u64
+        let lo = UnsafeRawBuffer.load<u32>(buf, at: base) as u64
+        let hi = UnsafeRawBuffer.load<u32>(buf, at: base + 1) as u64
         lo | (hi << 32)
     }
 
     private static fun readSlot(_ buf: u64, slot: u32) -> GeometrySnapshot spec { effects unsafe } {
         let base: u64 = (slot as u64) * 16
         let id: u64 = TransitionStore.readId(buf, slot: slot)
-        let symLo: u64 = UnsafeRawBuffer.load<u32>(buf, at: base + 2) as u64
-        let symHi: u64 = UnsafeRawBuffer.load<u32>(buf, at: base + 3) as u64
+        let symLo = UnsafeRawBuffer.load<u32>(buf, at: base + 2) as u64
+        let symHi = UnsafeRawBuffer.load<u32>(buf, at: base + 3) as u64
         let kind: u32 = UnsafeRawBuffer.load<u32>(buf, at: base + 5)
         let mode: u32 = UnsafeRawBuffer.load<u32>(buf, at: base + 6)
         let x: f32 = UnsafeRawBuffer.load<f32>(buf, at: base + 8)

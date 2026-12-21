@@ -63,7 +63,7 @@ pub struct Substring: Sendable, ExpressibleByStringLiteral {
         if base == 0 {
             return Substring.empty
         }
-        let bytes: *u8 = raw as *u8
+        let bytes = raw as *u8
         var n: usize = 0
         while n < maxLen limit 65_536 {
             if bytes[n] == 0 {

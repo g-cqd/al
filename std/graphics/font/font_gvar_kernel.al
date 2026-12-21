@@ -278,7 +278,7 @@ pub struct GvarKernel: Sendable {
     spec { effects unsafe } {
         var cStart: u32 = 0
         for c in 0..(numC as usize) {
-            let cEnd: u32 = UnsafeRawBuffer.load<u16>(ends, at: c as u64) as u32
+            let cEnd = UnsafeRawBuffer.load<u16>(ends, at: c as u64) as u32
             if cEnd < nPts && cEnd >= cStart {
                 GvarKernel.iupContourAxis(orig: origX, delta: tmpDX, touched: touched, start: cStart, end: cEnd)
                 GvarKernel.iupContourAxis(orig: origY, delta: tmpDY, touched: touched, start: cStart, end: cEnd)

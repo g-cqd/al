@@ -135,8 +135,8 @@ struct GvarExecutor {
         for k in 0..(nDel as usize) {
             let ptIdx: u32 = ptCnt == 0 ? (k as u32) : UnsafeRawBuffer.load<u32>(ptBuf, at: k as u64)
             if ptIdx < nPts {
-                let rx: f32 = UnsafeRawBuffer.load<i32>(self.rawDX, at: k as u64) as f32
-                let ry: f32 = UnsafeRawBuffer.load<i32>(self.rawDY, at: k as u64) as f32
+                let rx = UnsafeRawBuffer.load<i32>(self.rawDX, at: k as u64) as f32
+                let ry = UnsafeRawBuffer.load<i32>(self.rawDY, at: k as u64) as f32
                 UnsafeRawBuffer.store<f32>(self.tmpDX, at: ptIdx as u64, rx)
                 UnsafeRawBuffer.store<f32>(self.tmpDY, at: ptIdx as u64, ry)
                 UnsafeRawBuffer.store<u8>(self.touched, at: ptIdx as u64, 1)
@@ -318,7 +318,7 @@ pub struct VariableGlyphOutline: Sendable {
         }
         var cStart: u32 = 0
         for c in 0..(work.numC as usize) {
-            let cEnd: u32 = UnsafeRawBuffer.load<u16>(work.ends, at: c as u64) as u32
+            let cEnd = UnsafeRawBuffer.load<u16>(work.ends, at: c as u64) as u32
             if cEnd >= cStart && cEnd < work.nPts {
                 let _ci: u32 = dest.pushContour(firstPoint: cStart, pointCount: cEnd -% cStart +% 1, isClosed: true)
             }

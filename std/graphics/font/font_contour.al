@@ -63,10 +63,10 @@ pub struct ContourFlattener: Sendable {
         let pyBuf: u64 = scratch.rawPtY()
         let flBuf: u64 = scratch.rawFlags()
         let n: u32 = last - first + 1
-        let f0: u32 = UnsafeRawBuffer.load<u8>(flBuf, at: first as u64) as u32
+        let f0 = UnsafeRawBuffer.load<u8>(flBuf, at: first as u64) as u32
         let x0: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: first as u64) * scale + ox
         let y0: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: first as u64) * scale
-        let fL: u32 = UnsafeRawBuffer.load<u8>(flBuf, at: last as u64) as u32
+        let fL = UnsafeRawBuffer.load<u8>(flBuf, at: last as u64) as u32
         let xL: f32 = UnsafeRawBuffer.load<f32>(pxBuf, at: last as u64) * scale + ox
         let yL: f32 = oy - UnsafeRawBuffer.load<f32>(pyBuf, at: last as u64) * scale
         var curX: f32 = (f0 & 1) != 0 ? x0 : ((fL & 1) != 0 ? xL : (x0 + xL) * 0.5)

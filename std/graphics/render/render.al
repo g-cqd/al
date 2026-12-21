@@ -108,7 +108,7 @@ pub linear struct DisplayList {
         var h: u64 = 0xCBF2_9CE4_8422_2325 ^ (n as u64)
         let words: usize = (n as usize) * 8
         unsafe {
-            let buf: *u64 = self.buffer as *u64
+            let buf: *u64 = self.buffer
             for i in 0..words {
                 h = (h ^ buf[i]) *% 0x0000_0100_0000_01B3
             }
@@ -119,8 +119,8 @@ pub linear struct DisplayList {
     /// Empties the list and sets the root scissor to `[0, width) x [0, height)`.
     pub fun reset(width: f32, height: f32) {
         unsafe {
-            let meta: *inout u32 = self.metadata as *inout u32
-            let clips: *inout f32 = self.clips as *inout f32
+            var meta: *u32 = self.metadata
+            var clips: *f32 = self.clips
             meta[0] = 0
             meta[1] = 0
             clips[0] = 0.0
@@ -148,7 +148,7 @@ pub linear struct DisplayList {
     pub fun currentClip() -> Rect {
         let base: u64 = (self.clipDepth() as u64) *% 4
         unsafe {
-            let clips: *f32 = self.clips as *f32
+            let clips: *f32 = self.clips
             Rect(x: clips[base], y: clips[base +% 1], width: clips[base +% 2], height: clips[base +% 3])
         }
     }
@@ -163,8 +163,8 @@ pub linear struct DisplayList {
         let depth: u32 = self.clipDepth() < 32 ? self.clipDepth() + 1 : 32
         let base: u64 = (depth as u64) * 4
         unsafe {
-            let clips: *inout f32 = self.clips as *inout f32
-            let meta: *inout u32 = self.metadata as *inout u32
+            var clips: *f32 = self.clips
+            var meta: *u32 = self.metadata
             clips[base] = x0
             clips[base + 1] = y0
             clips[base + 2] = FloatMath.max(x1 - x0, 0.0)
@@ -177,7 +177,7 @@ pub linear struct DisplayList {
     pub fun popClip() {
         let depth: u32 = self.clipDepth()
         unsafe {
-            let meta: *inout u32 = self.metadata as *inout u32
+            var meta: *u32 = self.metadata
             meta[1] = depth > 0 ? depth - 1 : 0
         }
     }
@@ -202,8 +202,9 @@ pub linear struct DisplayList {
         let rw: f32 = FloatMath.max(FloatMath.sanitize(rect.width, fallback: 0.0), 0.0)
         let rh: f32 = FloatMath.max(FloatMath.sanitize(rect.height, fallback: 0.0), 0.0)
         unsafe {
-            let uBuf: *inout u32 = self.buffer as *inout u32
-            let fBuf: *inout f32 = self.buffer as *inout f32
+            var uBuf: *u32 = self.buffer
+            var fBuf: *f32 = self.buffer
+            var meta: *u32 = self.metadata
             uBuf[base] = op
             fBuf[base +% 1] = rx
             fBuf[base +% 2] = ry
@@ -220,7 +221,6 @@ pub linear struct DisplayList {
             uBuf[base +% 13] = 0
             uBuf[base +% 14] = 0
             uBuf[base +% 15] = 0
-            let meta: *inout u32 = self.metadata as *inout u32
             meta[0] = n + 1
         }
         true
@@ -234,7 +234,7 @@ pub linear struct DisplayList {
         }
         let base: u64 = ((n - 1) as u64) *% 16
         unsafe {
-            let uBuf: *inout u32 = self.buffer as *inout u32
+            var uBuf: *u32 = self.buffer
             uBuf[base +% 13] = aux
             uBuf[base +% 14] = atlas
         }
@@ -250,8 +250,8 @@ pub linear struct DisplayList {
         let base: u64 = ((n - 1) as u64) *% 16
         let safeExp: f32 = FloatMath.clamp(FloatMath.sanitize(exponent, fallback: 4.0), lower: 1.0, upper: 32.0)
         unsafe {
-            let uBuf: *inout u32 = self.buffer as *inout u32
-            let fBuf: *inout f32 = self.buffer as *inout f32
+            var uBuf: *u32 = self.buffer
+            var fBuf: *f32 = self.buffer
             uBuf[base +% 13] = mode
             fBuf[base +% 15] = safeExp
         }

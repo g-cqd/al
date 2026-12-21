@@ -61,8 +61,8 @@ struct SVGStateStack {
     spec { effects unsafe } {
         let d: usize = depth < 128 ? depth : 127
         let b: u64 = (d as u64) *% 16
-        let lo: u64 = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 6) as u64
-        let hi: u64 = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 7) as u64
+        let lo = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 6) as u64
+        let hi = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 7) as u64
         let meta: u32 = UnsafeRawBuffer.load<u32>(self.buf, at: b +% 12)
         SVGGroupState(
             transform: SVGMatrix(

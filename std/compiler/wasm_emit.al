@@ -57,7 +57,7 @@ pub struct WasmEmitter: Sendable {
     pub static fun emitUleb128(_ val: u64, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         var v: u64 = val
         for _step in 0..10 {
-            let low: u8 = (v & 0x7F) as u8
+            let low = (v & 0x7F) as u8
             v = v >> 7
             let b: u8 = v != 0 ? (low | 0x80) : low
             if !WasmEmitter.pushByte(b, &out, &pos) {
@@ -74,7 +74,7 @@ pub struct WasmEmitter: Sendable {
     pub static fun emitSleb128(_ val: i64, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         var v: i64 = val
         for _step in 0..10 {
-            let low: u8 = (v & 0x7F) as u8
+            let low = (v & 0x7F) as u8
             let signBit: u8 = low & 0x40
             v = v >> 7
             let done: bool = (v == 0 && signBit == 0) || (v == -1 && signBit != 0)
@@ -150,7 +150,7 @@ pub struct WasmEmitter: Sendable {
     }
 
     private static fun emitExportSec(_ exportName: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        let expSecLen: u64 = (4 +% exportName.count) as u64
+        let expSecLen = (4 +% exportName.count) as u64
         if !WasmEmitter.pushByte(7, &out, &pos) || !WasmEmitter.emitUleb128(expSecLen, &out, &pos) {
             return false
         }
@@ -163,7 +163,7 @@ pub struct WasmEmitter: Sendable {
     }
 
     private static fun emitCodeSec(_ body: Span<u8>, bodyLen: usize, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        let fnSize: u64 = (bodyLen +% 2) as u64
+        let fnSize = (bodyLen +% 2) as u64
         let codeSecLen: u64 = fnSize +% 2
         if !WasmEmitter.pushByte(10, &out, &pos) || !WasmEmitter.emitUleb128(codeSecLen, &out, &pos) {
             return false

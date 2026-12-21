@@ -41,8 +41,8 @@ pub struct AppKitEvents: Sendable {
             return AppKitEvents.translateForeignPointer(nsType: nsType, scratch: scratch)
         }
         ev.callPoint("locationInWindow", scratch: scratch)
-        let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-        let y: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
+        let x = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
+        let y = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
         let inside: bool = AppKitEvents.inContent(x, y, size)
         if nsType == 1 {
             if !inside {
@@ -69,8 +69,8 @@ pub struct AppKitEvents: Sendable {
             return UIEvent.none()
         }
         ev.callPoint("locationInWindow", scratch: scratch)
-        let x: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-        let ay: f32 = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
+        let x = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
+        let ay = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
         if !AppKitEvents.inContent(x, ay, size) {
             return UIEvent.none()
         }

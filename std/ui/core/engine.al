@@ -52,7 +52,7 @@ pub struct UISceneLayout: Sendable {
         let track: f32 = UISceneStore.loadF32(header, idx, UIColumn.tracking)
         let extraLead: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing)
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
         let lim: u32 = off + len <= tCap ? (off + len) : tCap
         var cur: u32 = off

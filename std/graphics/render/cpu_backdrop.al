@@ -256,7 +256,7 @@ pub struct CPUMaterialRenderer: Sendable {
                 if fx < 0 || fx >= (fb.width as i32) {
                     continue
                 }
-                let a8: u32 = UnsafeRawBuffer.load<u8>(atlasPix, at: srcRow +% (col as u64)) as u32
+                let a8 = UnsafeRawBuffer.load<u8>(atlasPix, at: srcRow +% (col as u64)) as u32
                 if a8 > 0 {
                     let off: u64 = dstRow +% (fx as u64)
                     UnsafeRawBuffer.store<u32>(fbPix, at: off, SignedDistance.blend(rgba, (a8 as f32) / 255.0, UnsafeRawBuffer.load<u32>(fbPix, at: off)))

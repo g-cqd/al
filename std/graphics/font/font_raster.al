@@ -41,15 +41,17 @@ pub struct FontAtlasStore: Sendable {
     }
 
     private static fun probeSlot(_ table: u64, key: u32, insert: bool) -> u32 spec { effects unsafe } {
+        var tab: *u32 = table
         var slot: u32 = ((key *% 2_654_435_761) >> 21) & 2047
         for _ in 0..2048 {
-            let k: u32 = UnsafeRawBuffer.load<u32>(table, at: (slot as u64) * 8)
+            let base: u64 = (slot as u64) * 8
+            let k: u32 = tab[base]
             if k == key {
                 return slot
             }
             if k == 0 {
                 if insert {
-                    UnsafeRawBuffer.store<u32>(table, at: (slot as u64) * 8, key)
+                    tab[base] = key
                 }
                 return insert ? slot : 0xFFFF_FFFF
             }
@@ -63,13 +65,13 @@ pub struct FontAtlasStore: Sendable {
         if header == 0 || slot >= 2048 {
             return BakedGlyph(atlasX: 0, atlasY: 0, pixelWidth: 0, pixelHeight: 0, bearingX: 0.0, bearingY: 0.0, advance: 0.0)
         }
-        let t: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
+        let hdr: *u64 = header
+        let tU: *u32 = hdr[1]
+        let tF: *f32 = hdr[1]
         let b: u64 = (slot as u64) * 8
         BakedGlyph(
-            atlasX: UnsafeRawBuffer.load<u32>(t, at: b + 1), atlasY: UnsafeRawBuffer.load<u32>(t, at: b + 2),
-            pixelWidth: UnsafeRawBuffer.load<u32>(t, at: b + 3), pixelHeight: UnsafeRawBuffer.load<u32>(t, at: b + 4),
-            bearingX: UnsafeRawBuffer.load<f32>(t, at: b + 5), bearingY: UnsafeRawBuffer.load<f32>(t, at: b + 6),
-            advance: UnsafeRawBuffer.load<f32>(t, at: b + 7)
+            atlasX: tU[b + 1], atlasY: tU[b + 2], pixelWidth: tU[b + 3], pixelHeight: tU[b + 4],
+            bearingX: tF[b + 5], bearingY: tF[b + 6], advance: tF[b + 7]
         )
     }
 
@@ -78,23 +80,24 @@ pub struct FontAtlasStore: Sendable {
         if header == 0 {
             return
         }
-        let pix: u64 = UnsafeRawBuffer.load<u64>(header, at: 0)
-        let tab: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
-        let ah: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
-        let words = ((UnsafeRawBuffer.load<u64>(header, at: 2) * ah) / 8) as usize
+        var hdr: *u64 = header
+        var pix: *u64 = hdr[0]
+        var tab: *u64 = hdr[1]
+        let ah: u64 = hdr[3]
+        let words = ((hdr[2] * ah) / 8) as usize
         for i in 0..words {
-            UnsafeRawBuffer.store<u64>(pix, at: i as u64, 0)
+            pix[i] = 0
         }
         for i in 0..(2048 * 4) {
-            UnsafeRawBuffer.store<u64>(tab, at: i as u64, 0)
+            tab[i] = 0
         }
-        UnsafeRawBuffer.store<u64>(header, at: 4, 2)
-        UnsafeRawBuffer.store<u64>(header, at: 5, 2)
-        UnsafeRawBuffer.store<u64>(header, at: 6, 0)
-        UnsafeRawBuffer.store<u64>(header, at: 18, 0)
-        UnsafeRawBuffer.store<u64>(header, at: 19, 0)
-        UnsafeRawBuffer.store<u64>(header, at: 20, ah)
-        UnsafeRawBuffer.store<u64>(header, at: 7, UnsafeRawBuffer.load<u64>(header, at: 7) +% 1)
+        hdr[4] = 2
+        hdr[5] = 2
+        hdr[6] = 0
+        hdr[18] = 0
+        hdr[19] = 0
+        hdr[20] = ah
+        hdr[7] = hdr[7] +% 1
     }
 
     /// Ensures `(codePoint, pixelSize)` for `fontSlot` (`0` primary, `1` preview) is cached in `header`.
@@ -107,10 +110,11 @@ pub struct FontAtlasStore: Sendable {
         if header == 0 || codePoint == 0 {
             return FontAtlasStore.readSlot(0, 0xFFFF_FFFF)
         }
+        let hdr: *u64 = header
         let px: u32 = pixelSize < 8 ? 8 : (pixelSize > 256 ? 256 : pixelSize)
         let bin: u32 = px <= 36 ? (subpixelBin & 3) : 0
         let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: px, subpixelBin: bin, fontSlot: fontSlot)
-        let hit: u32 = FontAtlasStore.probeSlot(UnsafeRawBuffer.load<u64>(header, at: 1), key: key, insert: false)
+        let hit: u32 = FontAtlasStore.probeSlot(hdr[1], key: key, insert: false)
         if hit != 0xFFFF_FFFF {
             return FontAtlasStore.readSlot(header, hit)
         }
@@ -122,13 +126,14 @@ pub struct FontAtlasStore: Sendable {
         if header == 0 || leftCP == 0 || rightCP == 0 {
             return 0.0
         }
+        let hdr: *u64 = header
         let baseSlot: u64 = fontSlot == 1 ? 13 : 8
-        let faceBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: baseSlot)
-        let faceLen: u64 = UnsafeRawBuffer.load<u64>(header, at: baseSlot + 1)
+        let faceBuf: u64 = hdr[baseSlot]
+        let faceLen: u64 = hdr[baseSlot + 1]
         if faceBuf == 0 || faceLen < 12 {
             return 0.0
         }
-        let gposOff: u64 = UnsafeRawBuffer.load<u64>(header, at: fontSlot == 1 ? 15 : 12)
+        let gposOff: u64 = hdr[fontSlot == 1 ? 15 : 12]
         let face: FontFace = do { try FontFace.parseRaw(faceBuf, length: faceLen, owned: false) } catch _ { return 0.0 }
         let lg: u32 = face.glyphIndex(leftCP)
         let rg: u32 = face.glyphIndex(rightCP)
@@ -140,14 +145,15 @@ pub struct FontAtlasStore: Sendable {
     }
 
     private static fun allocShelfRect(_ header: u64, gw: u32, gh: u32) -> u64 spec { effects unsafe } {
-        let aw: u32 = UnsafeRawBuffer.load<u64>(header, at: 2) as u32
-        let ah: u32 = UnsafeRawBuffer.load<u64>(header, at: 3) as u32
+        var hdr: *u64 = header
+        let aw = hdr[2] as u32
+        let ah = hdr[3] as u32
         if gw + 4 > aw || gh + 4 > ah {
             return 0xFFFF_FFFF_FFFF_FFFF
         }
-        var penX: u32 = UnsafeRawBuffer.load<u64>(header, at: 4) as u32
-        var penY: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
-        var shelfH: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
+        var penX = hdr[4] as u32
+        var penY = hdr[5] as u32
+        var shelfH = hdr[6] as u32
         if penX + gw + 2 > aw {
             penX = 2
             penY = penY + shelfH + 2
@@ -156,27 +162,29 @@ pub struct FontAtlasStore: Sendable {
         if penY + gh + 2 > ah {
             return 0xFFFF_FFFF_FFFF_FFFF
         }
-        UnsafeRawBuffer.store<u64>(header, at: 4, (penX + gw + 2) as u64)
-        UnsafeRawBuffer.store<u64>(header, at: 5, penY as u64)
-        UnsafeRawBuffer.store<u64>(header, at: 6, (gh > shelfH ? gh : shelfH) as u64)
+        hdr[4] = (penX + gw + 2) as u64
+        hdr[5] = penY as u64
+        hdr[6] = (gh > shelfH ? gh : shelfH) as u64
         ((penX as u64) << 32) | (penY as u64)
     }
 
     private static fun markDirtyRows(_ header: u64, penY: u32, gh: u32) spec { effects unsafe } {
+        var hdr: *u64 = header
         let r0 = penY as u64
         let r1 = (penY +% gh +% 2) as u64
-        if r0 < UnsafeRawBuffer.load<u64>(header, at: 19) {
-            UnsafeRawBuffer.store<u64>(header, at: 19, r0)
+        if r0 < hdr[19] {
+            hdr[19] = r0
         }
-        if r1 > UnsafeRawBuffer.load<u64>(header, at: 20) {
-            UnsafeRawBuffer.store<u64>(header, at: 20, r1)
+        if r1 > hdr[20] {
+            hdr[20] = r1
         }
     }
 
     private static fun rasterizeAndInsert(_ header: u64, codePoint: u32, pixelSize: u32, subBin: u32, fontSlot: u32) -> u32 spec { effects unsafe } {
+        var hdr: *u64 = header
         let baseSlot: u64 = fontSlot == 1 ? 13 : 8
-        let faceBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: baseSlot)
-        let faceLen: u64 = UnsafeRawBuffer.load<u64>(header, at: baseSlot + 1)
+        let faceBuf: u64 = hdr[baseSlot]
+        let faceLen: u64 = hdr[baseSlot + 1]
         if faceBuf == 0 || faceLen < 12 {
             return 0xFFFF_FFFF
         }
@@ -189,14 +197,15 @@ pub struct FontAtlasStore: Sendable {
             gid = face.glyphIndex(63)
         }
         let key: u32 = FontAtlasStore.packKey(codePoint, pixelSize: pixelSize, subpixelBin: subBin, fontSlot: fontSlot)
-        let found: u32 = FontAtlasStore.probeSlot(UnsafeRawBuffer.load<u64>(header, at: 1), key: key, insert: true)
+        let found: u32 = FontAtlasStore.probeSlot(hdr[1], key: key, insert: true)
         if found == 0xFFFF_FFFF {
             return 0xFFFF_FFFF
         }
-        UnsafeRawBuffer.store<u64>(header, at: 18, UnsafeRawBuffer.load<u64>(header, at: 18) +% 1)
+        hdr[18] = hdr[18] +% 1
         let scale: f32 = (pixelSize as f32) / (face.unitsPerEm as f32)
         let b: u64 = (found as u64) * 8
-        UnsafeRawBuffer.store<f32>(UnsafeRawBuffer.load<u64>(header, at: 1), at: b + 7, (face.advance(gid) as f32) * scale)
+        var tabF: *f32 = hdr[1]
+        tabF[b + 7] = (face.advance(gid) as f32) * scale
         FontAtlasStore.renderSlot(header, face: face, gid: gid, slotBase: b, scale: scale, subShift: (subBin as f32) * 0.25)
         found
     }
@@ -218,27 +227,27 @@ pub struct FontAtlasStore: Sendable {
         }
         let penX = (packedPos >> 32) as u32
         let penY = (packedPos & 0xFFFF_FFFF) as u32
+        var hdr: *u64 = header
         let scratch = GlyphRasterScratch.borrowRaw(
-            ptX: UnsafeRawBuffer.load<u64>(header, at: 21), ptY: UnsafeRawBuffer.load<u64>(header, at: 22),
-            ptFlags: UnsafeRawBuffer.load<u64>(header, at: 23), endPts: UnsafeRawBuffer.load<u64>(header, at: 24),
-            edges: UnsafeRawBuffer.load<u64>(header, at: 25), scanCov: UnsafeRawBuffer.load<u64>(header, at: 26)
+            ptX: hdr[21], ptY: hdr[22], ptFlags: hdr[23], endPts: hdr[24], edges: hdr[25], scanCov: hdr[26]
         )
         let edges: u32 = TrueTypeOutline.extractEdges(face, scratch, glyphID: gid, scale: scale, ox: subShift - x0, oy: y1)
         TrueTypeRasterizer.rasterizeR8(
-            scratch, edgeCount: edges, atlasPtr: UnsafeRawBuffer.load<u64>(header, at: 0),
-            atlasWidth: UnsafeRawBuffer.load<u64>(header, at: 2) as u32, dstX: penX, dstY: penY,
-            width: gw, height: gh, atlasHeight: UnsafeRawBuffer.load<u64>(header, at: 3) as u32
+            scratch, edgeCount: edges, atlasPtr: hdr[0],
+            atlasWidth: hdr[2] as u32, dstX: penX, dstY: penY,
+            width: gw, height: gh, atlasHeight: hdr[3] as u32
         )
         scratch.forget()
         FontAtlasStore.markDirtyRows(header, penY: penY, gh: gh)
-        let t: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
-        UnsafeRawBuffer.store<u32>(t, at: slotBase + 1, penX)
-        UnsafeRawBuffer.store<u32>(t, at: slotBase + 2, penY)
-        UnsafeRawBuffer.store<u32>(t, at: slotBase + 3, gw)
-        UnsafeRawBuffer.store<u32>(t, at: slotBase + 4, gh)
-        UnsafeRawBuffer.store<f32>(t, at: slotBase + 5, x0)
-        UnsafeRawBuffer.store<f32>(t, at: slotBase + 6, y1)
-        UnsafeRawBuffer.store<u64>(header, at: 7, UnsafeRawBuffer.load<u64>(header, at: 7) +% 1)
+        var tU: *u32 = hdr[1]
+        var tF: *f32 = hdr[1]
+        tU[slotBase + 1] = penX
+        tU[slotBase + 2] = penY
+        tU[slotBase + 3] = gw
+        tU[slotBase + 4] = gh
+        tF[slotBase + 5] = x0
+        tF[slotBase + 6] = y1
+        hdr[7] = hdr[7] +% 1
     }
 }
 
@@ -267,31 +276,36 @@ pub linear struct FontAtlas {
         let flen: u64 = face.length
         let owned: u64 = face.isOwned() ? 1 : 0
         let _moved: u64 = unsafe { face.intoRaw() }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: bufSlot, buf) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: bufSlot + 1, flen) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: gposSlot, FontTables.optional(buf, flen, tag: 0x4750_4F53) >> 32) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: ownedSlot, owned) }
+        unsafe {
+            var h: *u64 = hdr
+            h[bufSlot] = buf
+            h[bufSlot + 1] = flen
+            h[gposSlot] = FontTables.optional(buf, flen, tag: 0x4750_4F53) >> 32
+            h[ownedSlot] = owned
+        }
     }
 
     private static fun initHeaderAndScratch(hdr: u64, pix: u64, tab: u64, aw: u32, ah: u32, ascR: f32, descR: f32, lhR: f32, capR: f32) spec { effects unsafe } {
-        UnsafeRawBuffer.store<u64>(hdr, at: 0, pix)
-        UnsafeRawBuffer.store<u64>(hdr, at: 1, tab)
-        UnsafeRawBuffer.store<u64>(hdr, at: 2, aw as u64)
-        UnsafeRawBuffer.store<u64>(hdr, at: 3, ah as u64)
-        UnsafeRawBuffer.store<u64>(hdr, at: 4, 2)
-        UnsafeRawBuffer.store<u64>(hdr, at: 5, 2)
-        UnsafeRawBuffer.store<u64>(hdr, at: 7, 1)
-        UnsafeRawBuffer.store<u64>(hdr, at: 19, ah as u64)
-        UnsafeRawBuffer.store<u64>(hdr, at: 21, allocateZeroed(2048, stride: 4))
-        UnsafeRawBuffer.store<u64>(hdr, at: 22, allocateZeroed(2048, stride: 4))
-        UnsafeRawBuffer.store<u64>(hdr, at: 23, allocateZeroed(2048, stride: 1))
-        UnsafeRawBuffer.store<u64>(hdr, at: 24, allocateZeroed(256, stride: 2))
-        UnsafeRawBuffer.store<u64>(hdr, at: 25, allocateZeroed(8192 * 4, stride: 4))
-        UnsafeRawBuffer.store<u64>(hdr, at: 26, allocateZeroed(512 * 2, stride: 4))
-        UnsafeRawBuffer.store<f32>(hdr, at: 20, ascR)
-        UnsafeRawBuffer.store<f32>(hdr, at: 21, descR)
-        UnsafeRawBuffer.store<f32>(hdr, at: 22, lhR)
-        UnsafeRawBuffer.store<f32>(hdr, at: 23, capR)
+        var h: *u64 = hdr
+        var hf: *f32 = hdr
+        h[0] = pix
+        h[1] = tab
+        h[2] = aw as u64
+        h[3] = ah as u64
+        h[4] = 2
+        h[5] = 2
+        h[7] = 1
+        h[19] = ah as u64
+        h[21] = allocateZeroed(2048, stride: 4)
+        h[22] = allocateZeroed(2048, stride: 4)
+        h[23] = allocateZeroed(2048, stride: 1)
+        h[24] = allocateZeroed(256, stride: 2)
+        h[25] = allocateZeroed(8192 * 4, stride: 4)
+        h[26] = allocateZeroed(512 * 2, stride: 4)
+        hf[20] = ascR
+        hf[21] = descR
+        hf[22] = lhR
+        hf[23] = capR
     }
 
     /// Creates a dynamic Retina `R8` glyph atlas taking exclusive ownership of `face` (zero per-glyph allocs).
@@ -312,15 +326,21 @@ pub linear struct FontAtlas {
     }
 
     private fun releaseOwnedSlot(bufSlot: u64, ownedSlot: u64) {
-        if self.header == 0 || unsafe { UnsafeRawBuffer.load<u64>(self.header, at: ownedSlot) } == 0 {
+        if self.header == 0 {
             return
         }
-        let ptr: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: bufSlot) }
-        let len: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: bufSlot + 1) }
-        if ptr != 0 && len > 0 {
-            let _rc: i32 = munmap(ptr, len as usize)
+        unsafe {
+            var h: *u64 = self.header
+            if h[ownedSlot] == 0 {
+                return
+            }
+            let ptr: u64 = h[bufSlot]
+            let len: u64 = h[bufSlot + 1]
+            if ptr != 0 && len > 0 {
+                let _rc: i32 = munmap(ptr, len as usize)
+            }
+            h[ownedSlot] = 0
         }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: ownedSlot, 0) }
     }
 
     /// Releases CPU pixel, hash-table, persistent scratch, header, and any owned `FontFace` mappings cleanly.
@@ -328,13 +348,15 @@ pub linear struct FontAtlas {
         self.releaseOwnedSlot(bufSlot: 8, ownedSlot: 16)
         self.releaseOwnedSlot(bufSlot: 13, ownedSlot: 17)
         if self.header != 0 {
-            for s in 21..27 {
-                let p: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: s as u64) }
-                if p != 0 {
-                    unsafe { UnsafeRawBuffer.free(p) }
+            unsafe {
+                let h: *u64 = self.header
+                for s in 21..27 {
+                    if h[s] != 0 {
+                        UnsafeRawBuffer.free(h[s])
+                    }
                 }
+                UnsafeRawBuffer.free(self.header)
             }
-            unsafe { UnsafeRawBuffer.free(self.header) }
         }
         if self.pixels != 0 {
             unsafe { UnsafeRawBuffer.free(self.pixels) }
@@ -350,7 +372,7 @@ pub linear struct FontAtlas {
     pub fun rawPixels() -> u64 spec { effects unsafe } { self.pixels }
     /// Monotonic version counter incremented whenever a new glyph is rasterized.
     pub fun version() -> u64 {
-        self.header == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 7) }
+        self.header == 0 ? 0 : unsafe { (self.header as *u64)[7] }
     }
 
     /// Returns `(byteOffset << 32) | byteCount` covering only dirty atlas rows since last GPU sync & resets dirty range.
@@ -358,10 +380,15 @@ pub linear struct FontAtlas {
         if self.header == 0 {
             return 0
         }
-        let r0: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 19) }
-        let r1: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 20) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 19, self.height as u64) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 20, 0) }
+        var r0: u64 = 0
+        var r1: u64 = 0
+        unsafe {
+            var h: *u64 = self.header
+            r0 = h[19]
+            r1 = h[20]
+            h[19] = self.height as u64
+            h[20] = 0
+        }
         if r0 >= r1 {
             return 0
         }
@@ -383,10 +410,13 @@ pub linear struct FontAtlas {
         if self.header == 0 {
             return
         }
-        let ah = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 3) } as u32
-        let usedY: u32 = (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 5) } as u32) +% (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 6) } as u32)
-        if usedY +% 512 > ah || unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 18) } >= 1536 {
-            unsafe { FontAtlasStore.resetCache(self.header) }
+        unsafe {
+            let h: *u64 = self.header
+            let ah = h[3] as u32
+            let usedY: u32 = (h[5] as u32) +% (h[6] as u32)
+            if usedY +% 512 > ah || h[18] >= 1536 {
+                FontAtlasStore.resetCache(self.header)
+            }
         }
     }
 

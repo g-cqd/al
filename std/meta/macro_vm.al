@@ -114,7 +114,7 @@ pub struct MacroSandboxVM: Sendable {
             return true
         }
         if op == 2 {
-            let slot: usize = imm as usize
+            let slot = imm as usize
             if sp[0] >= 128 || slot >= argCount {
                 return false
             }

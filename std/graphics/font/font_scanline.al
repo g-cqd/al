@@ -7,16 +7,16 @@ use al.std.math.geometry
 
 /// Analytical non-zero winding scanline area-coverage rasterizer (outputs crisp `R8` coverage bytes).
 pub struct TrueTypeRasterizer: Sendable {
-    private static fun addPixelArea(_ scanBuf: *inout f32, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
+    private static fun addPixelArea(_ scanBuf: inout *f32, col: u64, area: f32, signedDy: f32) spec { effects unsafe } {
         let base: u64 = col << 1
         scanBuf[base] += area
         scanBuf[base +% 1] += signedDy - area
     }
 
-    private static fun accumulateSpan(_ scanBuf: *inout f32, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
+    private static fun accumulateSpan(_ scanBuf: inout *f32, ix0: i32, ix1: i32, xLeft: f32, xRight: f32, signedDy: f32) spec { effects unsafe } {
         if ix0 == ix1 {
             let rf: f32 = FloatMath.clamp(((ix0 as f32) + 1.0) - (xLeft + xRight) * 0.5, lower: 0.0, upper: 1.0)
-            TrueTypeRasterizer.addPixelArea(scanBuf, col: ix0 as u64, area: signedDy * rf, signedDy: signedDy)
+            TrueTypeRasterizer.addPixelArea(&scanBuf, col: ix0 as u64, area: signedDy * rf, signedDy: signedDy)
             return
         }
         let invSpan: f32 = signedDy / (xRight - xLeft)
@@ -28,13 +28,13 @@ pub struct TrueTypeRasterizer: Sendable {
             if pR > pL {
                 let sdy: f32 = (pR - pL) * invSpan
                 let rf: f32 = FloatMath.clamp((cf + 1.0) - (pL + pR) * 0.5, lower: 0.0, upper: 1.0)
-                TrueTypeRasterizer.addPixelArea(scanBuf, col: col as u64, area: sdy * rf, signedDy: sdy)
+                TrueTypeRasterizer.addPixelArea(&scanBuf, col: col as u64, area: sdy * rf, signedDy: sdy)
             }
             col = col +% 1
         }
     }
 
-    private static fun accumulateRow(_ scanBuf: *inout f32, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
+    private static fun accumulateRow(_ scanBuf: inout *f32, width: u32, x0: f32, y0: f32, x1: f32, y1: f32, rowY: f32) spec { effects unsafe } {
         // Keeps `FixedPoint.clamp`'s `lower <= upper` true locally (`maxCol = width - 1`), not only via the caller.
         if width == 0 {
             return
@@ -67,7 +67,7 @@ pub struct TrueTypeRasterizer: Sendable {
         }
         let maxCol: i32 = (width as i32) -% 1
         TrueTypeRasterizer.accumulateSpan(
-            scanBuf,
+            &scanBuf,
             ix0: FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.floor(xLeft)), lower: 0, upper: maxCol),
             ix1: FixedPoint.clamp(FloatMath.roundToInt32(FloatMath.floor(xRight)), lower: 0, upper: maxCol),
             xLeft: xLeft, xRight: xRight, signedDy: sdy
@@ -90,9 +90,9 @@ pub struct TrueTypeRasterizer: Sendable {
             atlasPtr: atlasPtr, edgeCount: edgeCount, maxWidth: scratch.maxWidth,
             atlasWidth: atlasWidth, dstX: dstX, dstY: dstY, width: width, height: height, atlasHeight: atlasHeight
         ) { return }
-        let edges: *f32 = scratch.rawEdges() as *f32
-        let scan: *inout f32 = scratch.rawScan() as *inout f32
-        let atlas: *inout u8 = atlasPtr as *inout u8
+        let edges: *f32 = scratch.rawEdges()
+        var scan: *f32 = scratch.rawScan()
+        var atlas: *u8 = atlasPtr
         let w2: usize = (width as usize) << 1
         let aw64 = atlasWidth as u64
         let dx64 = dstX as u64
@@ -105,7 +105,7 @@ pub struct TrueTypeRasterizer: Sendable {
             for e in 0..(edgeCount as usize) {
                 let b: u64 = (e as u64) << 2
                 TrueTypeRasterizer.accumulateRow(
-                    scan, width: width,
+                    &scan, width: width,
                     x0: edges[b], y0: edges[b +% 1], x1: edges[b +% 2], y1: edges[b +% 3],
                     rowY: rowY
                 )
@@ -127,7 +127,7 @@ suite "TrueTypeRasterizer Analytical Scanline Coverage" {
     test "rasterizes a 4x4 filled square contour into R8 atlas with full interior coverage" {
         let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
         unsafe {
-            let eb: *inout f32 = sc.rawEdges() as *inout f32
+            var eb: *f32 = sc.rawEdges()
             // Edge 0: left side (1,1) -> (1,5) (+winding); Edge 1: right side (5,5) -> (5,1) (-winding)
             eb[0] = 1.0
             eb[1] = 1.0
@@ -141,7 +141,8 @@ suite "TrueTypeRasterizer Analytical Scanline Coverage" {
         var atlas = Span<u8>(stack: 64)
         for i in 0..64 { atlas[i] = 0 }
         unsafe {
-            TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 2, atlasPtr: atlas.rawPtr as u64, atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8)
+            let atlasAddr: u64 = atlas.rawPtr
+            TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 2, atlasPtr: atlasAddr, atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8)
         }
         expect(atlas[0] == 0 && atlas[2 *% 8 +% 2] == 255 && atlas[3 *% 8 +% 3] == 255)
     }

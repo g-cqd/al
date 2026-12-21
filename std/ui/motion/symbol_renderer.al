@@ -107,7 +107,7 @@ pub linear struct SymbolRenderer {
                 for col in 0..(tileW as usize) {
                     let px: i32 = dstX + (col as i32)
                     if px >= 0 && (px as u32) < fb.width {
-                        let cov: u32 = UnsafeRawBuffer.load<u8>(self.tileBuf, at: rowOff + (col as u64)) as u32
+                        let cov = UnsafeRawBuffer.load<u8>(self.tileBuf, at: rowOff + (col as u64)) as u32
                         if cov > 0 {
                             let cur: u32 = fb.get(px as u32, py as u32)
                             fb.set(px as u32, py as u32, SymbolRenderer.blendOver(cur, src: colorRGBA, cov: cov))

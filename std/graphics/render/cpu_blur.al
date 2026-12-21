@@ -33,7 +33,7 @@ pub struct CPUBlur: Sendable {
     }
 
     /// Typed-pointer separable horizontal O(W*H) running-sum box blur over `RGBA8` `src -> dst`.
-    pub static fun boxBlurHPixels(_ src: *u32, _ dst: *inout u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
+    pub static fun boxBlurHPixels(_ src: *u32, _ dst: inout *u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
         if w == 0 || h == 0 || rad < 0 {
             return
         }
@@ -66,11 +66,13 @@ pub struct CPUBlur: Sendable {
 
     /// Address-based wrapper for `boxBlurHPixels` (legacy `u64` buffer handles).
     pub static fun boxBlurH(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
-        CPUBlur.boxBlurHPixels(src as *u32, dst as *inout u32, w: w, h: h, rad: rad)
+        let sPtr: *u32 = src
+        var dPtr: *u32 = dst
+        CPUBlur.boxBlurHPixels(sPtr, &dPtr, w: w, h: h, rad: rad)
     }
 
     /// Typed-pointer separable vertical O(W*H) running-sum box blur over `RGBA8` `src -> dst` in row-major order.
-    pub static fun boxBlurVPixels(_ src: *u32, _ dst: *inout u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
+    pub static fun boxBlurVPixels(_ src: *u32, _ dst: inout *u32, w: u32, h: u32, rad: i32) spec { effects unsafe } {
         if w == 0 || h == 0 || rad < 0 {
             return
         }
@@ -116,11 +118,13 @@ pub struct CPUBlur: Sendable {
 
     /// Address-based wrapper for `boxBlurVPixels` (legacy `u64` buffer handles).
     pub static fun boxBlurV(_ src: u64, _ dst: u64, w: u32, h: u32, rad: i32) spec { effects unsafe } {
-        CPUBlur.boxBlurVPixels(src as *u32, dst as *inout u32, w: w, h: h, rad: rad)
+        let sPtr: *u32 = src
+        var dPtr: *u32 = dst
+        CPUBlur.boxBlurVPixels(sPtr, &dPtr, w: w, h: h, rad: rad)
     }
 
-    /// Pre-shades a downsampled backdrop buffer in-place via typed `*inout u32` pointer.
-    pub static fun preShadePixels(_ buf: *inout u32, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
+    /// Pre-shades a downsampled backdrop buffer in-place via typed `inout *u32` pointer.
+    pub static fun preShadePixels(_ buf: inout *u32, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
         let ta: f32 = ((mat.tintRGBA & 255) as f32) / 255.0
         let tr: f32 = ((((mat.tintRGBA >> 24) & 255) as f32) / 255.0) * ta
         let tg: f32 = ((((mat.tintRGBA >> 16) & 255) as f32) / 255.0) * ta
@@ -144,19 +148,22 @@ pub struct CPUBlur: Sendable {
 
     /// Address-based wrapper for `preShadePixels` (legacy `u64` buffer handle).
     pub static fun preShade(_ buf: u64, count: usize, mat: SurfaceMaterial) spec { effects unsafe } {
-        CPUBlur.preShadePixels(buf as *inout u32, count: count, mat: mat)
+        var p: *u32 = buf
+        CPUBlur.preShadePixels(&p, count: count, mat: mat)
     }
 }
 
 suite "CPUBlur Separable Box Blur & Pre-Shade" {
-    test "boxBlurHPixels, boxBlurVPixels, and preShadePixels operate via *u32 / *inout u32 pointers" {
+    test "boxBlurHPixels, boxBlurVPixels, and preShadePixels operate via *u32 / inout *u32 pointers" {
         var src = Span<u32>(capacity: 16)
         var dst = Span<u32>(capacity: 16)
         for i in 0..16 { src[i] = 0x4080_C0FF }
         unsafe {
-            CPUBlur.boxBlurHPixels(src.rawPtr, dst.rawPtr, w: 4, h: 4, rad: 1)
-            CPUBlur.boxBlurVPixels(dst.rawPtr, src.rawPtr, w: 4, h: 4, rad: 1)
-            CPUBlur.preShadePixels(src.rawPtr, count: 16, mat: SurfaceMaterial.clearGlass())
+            var srcPtr = src.rawPtr
+            var dstPtr = dst.rawPtr
+            CPUBlur.boxBlurHPixels(srcPtr, &dstPtr, w: 4, h: 4, rad: 1)
+            CPUBlur.boxBlurVPixels(dstPtr, &srcPtr, w: 4, h: 4, rad: 1)
+            CPUBlur.preShadePixels(&srcPtr, count: 16, mat: SurfaceMaterial.clearGlass())
         }
         expect(dst[0] == 0x4080_C0FF && dst[15] == 0x4080_C0FF)
         expect((src[0] & 0xFF) == 0xFF && (src[15] & 0xFF) == 0xFF)

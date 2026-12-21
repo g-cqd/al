@@ -22,7 +22,7 @@ pub linear struct VectorOutline {
             return Self(header: 0)
         }
         unsafe {
-            let hdr: *inout u64 = hdrAddr as *inout u64
+            var hdr: *u64 = hdrAddr
             hdr[0] = allocateZeroed(mp as u64, stride: 4)
             hdr[1] = allocateZeroed(mp as u64, stride: 4)
             hdr[2] = allocateZeroed(mp as u64, stride: 1)
@@ -57,7 +57,7 @@ pub linear struct VectorOutline {
             return
         }
         unsafe {
-            let hdr: *u64 = self.header as *u64
+            let hdr: *u64 = self.header
             for slot in 0..5 {
                 if hdr[slot] != 0 {
                     UnsafeRawBuffer.free(hdr[slot])
@@ -73,7 +73,7 @@ pub linear struct VectorOutline {
             return
         }
         unsafe {
-            let hdr: *inout u64 = self.header as *inout u64
+            var hdr: *u64 = self.header
             hdr[8] = 0
             hdr[9] = 0
             hdr[10] = 0
@@ -103,7 +103,7 @@ pub linear struct VectorOutline {
             return
         }
         unsafe {
-            let mf: *inout f32 = self.header as *inout f32
+            var mf: *f32 = self.header
             mf[24] = FloatMath.sanitize(m.minX, fallback: 0.0)
             mf[25] = FloatMath.sanitize(m.minY, fallback: 0.0)
             mf[26] = FloatMath.sanitize(m.maxX, fallback: 0.0)
@@ -121,7 +121,7 @@ pub linear struct VectorOutline {
             return VectorMetrics.empty()
         }
         unsafe {
-            let mf: *f32 = self.header as *f32
+            let mf: *f32 = self.header
             VectorMetrics(
                 minX: mf[24], minY: mf[25], maxX: mf[26], maxY: mf[27],
                 unitsPerEm: mf[28], advanceWidth: mf[29], baselineY: mf[30], yUp: mf[31] > 0.5
@@ -135,14 +135,14 @@ pub linear struct VectorOutline {
             return 0xFFFF_FFFF
         }
         unsafe {
-            let hdr: *inout u64 = self.header as *inout u64
+            var hdr: *u64 = self.header
             let n: u64 = hdr[8]
             if n >= hdr[5] {
                 return 0xFFFF_FFFF
             }
-            let xs: *inout f32 = hdr[0] as *inout f32
-            let ys: *inout f32 = hdr[1] as *inout f32
-            let tags: *inout u8 = hdr[2] as *inout u8
+            var xs: *f32 = hdr[0]
+            var ys: *f32 = hdr[1]
+            var tags: *u8 = hdr[2]
             xs[n] = FloatMath.sanitize(x, fallback: 0.0)
             ys[n] = FloatMath.sanitize(y, fallback: 0.0)
             tags[n] = tag
@@ -157,7 +157,7 @@ pub linear struct VectorOutline {
             return 0.0
         }
         unsafe {
-            let hdr: *u64 = self.header as *u64
+            let hdr: *u64 = self.header
             (index as u64) >= hdr[8] ? 0.0 : (hdr[0] as *f32)[index as u64]
         }
     }
@@ -168,7 +168,7 @@ pub linear struct VectorOutline {
             return 0.0
         }
         unsafe {
-            let hdr: *u64 = self.header as *u64
+            let hdr: *u64 = self.header
             (index as u64) >= hdr[8] ? 0.0 : (hdr[1] as *f32)[index as u64]
         }
     }
@@ -179,7 +179,7 @@ pub linear struct VectorOutline {
             return 0
         }
         unsafe {
-            let hdr: *u64 = self.header as *u64
+            let hdr: *u64 = self.header
             (index as u64) >= hdr[8] ? 0 : (hdr[2] as *u8)[index as u64]
         }
     }
@@ -190,7 +190,7 @@ pub linear struct VectorOutline {
             return 0xFFFF_FFFF
         }
         unsafe {
-            let hdr: *inout u64 = self.header as *inout u64
+            var hdr: *u64 = self.header
             let n: u64 = hdr[9]
             if n >= hdr[6] {
                 return 0xFFFF_FFFF
@@ -199,8 +199,8 @@ pub linear struct VectorOutline {
             if firstPoint >= totalPts || pointCount > totalPts -% firstPoint {
                 return 0xFFFF_FFFF
             }
-            let xs: *f32 = hdr[0] as *f32
-            let ys: *f32 = hdr[1] as *f32
+            let xs: *f32 = hdr[0]
+            let ys: *f32 = hdr[1]
             var arcLen: f32 = 0.0
             for i in 1..(pointCount as usize) {
                 let p0 = (firstPoint +% ((i - 1) as u32)) as u64
@@ -209,8 +209,8 @@ pub linear struct VectorOutline {
                 let dy: f32 = ys[p1] - ys[p0]
                 arcLen = arcLen + FloatMath.sqrt(dx * dx + dy * dy)
             }
-            let cbU: *inout u32 = hdr[3] as *inout u32
-            let cbF: *inout f32 = hdr[3] as *inout f32
+            var cbU: *u32 = hdr[3]
+            var cbF: *f32 = hdr[3]
             let base: u64 = n *% 4
             cbU[base] = firstPoint
             cbU[base +% 1] = pointCount
@@ -227,12 +227,12 @@ pub linear struct VectorOutline {
             return VectorContour(firstPoint: 0, pointCount: 0, isClosed: false, arcLength: 0.0)
         }
         unsafe {
-            let hdr: *u64 = self.header as *u64
+            let hdr: *u64 = self.header
             if (index as u64) >= hdr[9] {
                 return VectorContour(firstPoint: 0, pointCount: 0, isClosed: false, arcLength: 0.0)
             }
-            let cbU: *u32 = hdr[3] as *u32
-            let cbF: *f32 = hdr[3] as *f32
+            let cbU: *u32 = hdr[3]
+            let cbF: *f32 = hdr[3]
             let base: u64 = (index as u64) *% 4
             VectorContour(
                 firstPoint: cbU[base],
@@ -249,13 +249,13 @@ pub linear struct VectorOutline {
             return 0xFFFF_FFFF
         }
         unsafe {
-            let hdr: *inout u64 = self.header as *inout u64
+            var hdr: *u64 = self.header
             let n: u64 = hdr[10]
             if n >= hdr[7] {
                 return 0xFFFF_FFFF
             }
-            let lbU: *inout u32 = hdr[4] as *inout u32
-            let lbF: *inout f32 = hdr[4] as *inout f32
+            var lbU: *u32 = hdr[4]
+            var lbF: *f32 = hdr[4]
             let base: u64 = n *% 12
             let roles: u32 = ((layer.motionGroup as u32) << 16)
                 | (((layer.tintRole as u32) & 0xF) << 8)
@@ -285,15 +285,15 @@ pub linear struct VectorOutline {
             )
         }
         unsafe {
-            let hdr: *u64 = self.header as *u64
+            let hdr: *u64 = self.header
             if (index as u64) >= hdr[10] {
                 return VectorLayer(
                     idHash: 0, firstContour: 0, contourCount: 0, centerlineFirst: 0, centerlineCount: 0,
                     motionGroup: 0, tintRole: 0, fillRule: 0, renderRole: 0, colorRGBA: 0, strokeWidth: 0.0, opacity: 0.0
                 )
             }
-            let lbU: *u32 = hdr[4] as *u32
-            let lbF: *f32 = hdr[4] as *f32
+            let lbU: *u32 = hdr[4]
+            let lbF: *f32 = hdr[4]
             let base: u64 = (index as u64) *% 12
             let roles: u32 = lbU[base +% 6]
             VectorLayer(

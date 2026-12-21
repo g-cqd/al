@@ -26,7 +26,7 @@ struct AnimatorSlot {
         freeSlot
     }
 
-    static fun stepSlot(_ keys: *u32, _ vals: *inout f32, idx: u32, dt: f32) -> bool
+    static fun stepSlot(_ keys: *u32, _ vals: inout *f32, idx: u32, dt: f32) -> bool
     spec { effects unsafe } {
         let base: u64 = (idx as u64) * 8
         if keys[base] == 0 {
@@ -87,9 +87,9 @@ pub linear struct UIAnimator {
             return safeTarget
         }
         unsafe {
-            let keys: *inout u32 = self.slots as *inout u32
-            let vals: *inout f32 = self.slots as *inout f32
-            let idx: u32 = AnimatorSlot.findOrAlloc(self.slots as *u32, key: key)
+            var keys: *u32 = self.slots
+            var vals: *f32 = self.slots
+            let idx: u32 = AnimatorSlot.findOrAlloc(keys, key: key)
             if idx == 0xFFFF_FFFF {
                 return safeTarget
             }
@@ -134,10 +134,10 @@ pub linear struct UIAnimator {
         let dt: f32 = FloatMath.clamp(FloatMath.sanitize(deltaTime, fallback: 0.016), lower: 0.0001, upper: 0.1)
         var anyActive = false
         unsafe {
-            let keys: *u32 = self.slots as *u32
-            let vals: *inout f32 = self.slots as *inout f32
+            let keys: *u32 = self.slots
+            var vals: *f32 = self.slots
             for i in 0..64 {
-                if AnimatorSlot.stepSlot(keys, vals, idx: i as u32, dt: dt) {
+                if AnimatorSlot.stepSlot(keys, &vals, idx: i as u32, dt: dt) {
                     anyActive = true
                 }
             }

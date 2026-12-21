@@ -27,8 +27,8 @@ pub fun mulWide(_ a: u64, _ b: u64) -> u128
 spec {
     ensures result <= 340282366920938463426481119284349108225
 } {
-    let x: u128 = a as u128
-    let y: u128 = b as u128
+    let x = a as u128
+    let y = b as u128
     x * y
 }
 
@@ -101,7 +101,7 @@ suite "128-bit integers and exact constants" {
 
     test "literals beyond 64 bits are exact" {
         let big: u128 = 1267650600228229401496703205376
-        let casted: u128 = (1 << 100) as u128
+        let casted = (1 << 100) as u128
         expect(big == 1 << 100)
         expect(big == casted)
         expect(high64(big) == 1 << 36)
@@ -111,7 +111,7 @@ suite "128-bit integers and exact constants" {
     test "i128 extremes, casts, signed division, and saturating multiplication" {
         let minV: i128 = -170141183460469231731687303715884105728
         let maxV: i128 = (1 << 127) - 1
-        let castMin: i128 = (-170141183460469231731687303715884105728) as i128
+        let castMin = (-170141183460469231731687303715884105728) as i128
         expect(divI128(minV, by: 2) == -85070591730234615865843651857942052864)
         expect(divI128(-7, by: 2) == -3)
         expect(castMin == minV)

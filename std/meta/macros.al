@@ -46,8 +46,8 @@ pub struct MacroExpander: Sendable {
         paramCount: usize
     ) -> usize {
         for p in 0..paramCount {
-            let pOff: usize = paramSpan[p *% 2] as usize
-            let pLen: usize = paramSpan[p *% 2 +% 1] as usize
+            let pOff = paramSpan[p *% 2] as usize
+            let pLen = paramSpan[p *% 2 +% 1] as usize
             if MacroExpander.sliceEq(body, aOff: idOff, aLen: idLen, paramBuf, bOff: pOff, bLen: pLen) {
                 return p
             }
@@ -186,8 +186,8 @@ pub struct MacroExpander: Sendable {
         if pIdx == 0xFFFF_FFFF {
             return MacroExpander.emitBytes(body, off: start, len: idLen, &out, &pos)
         }
-        let aOff: usize = argSpan[pIdx *% 2] as usize
-        let aLen: usize = argSpan[pIdx *% 2 +% 1] as usize
+        let aOff = argSpan[pIdx *% 2] as usize
+        let aLen = argSpan[pIdx *% 2 +% 1] as usize
         MacroExpander.emitBytes("(".utf8, off: 0, len: 1, &out, &pos)
             && MacroExpander.emitBytes(argBuf, off: aOff, len: aLen, &out, &pos)
             && MacroExpander.emitBytes(")".utf8, off: 0, len: 1, &out, &pos)

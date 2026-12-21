@@ -152,12 +152,12 @@ pub struct TLS13RecordLayer: Sendable {
         requires innerLen <= 16_624 && innerLen <= plaintextOut.count
     } {
         let ok: bool = authOk && stripped.ok
-        let keepMask: u8 = ConstantTime.select<u32>(ok, 0xFF, 0x00) as u8
+        let keepMask = ConstantTime.select<u32>(ok, 0xFF, 0x00) as u8
         for i in 0..innerLen {
             plaintextOut[i] = plaintextOut[i] & keepMask
         }
-        let outType: u8 = ConstantTime.select<u32>(ok, stripped.contentType as u32, 0) as u8
-        let outLen: usize = ConstantTime.select<u64>(ok, stripped.plaintextLength as u64, 0) as usize
+        let outType = ConstantTime.select<u32>(ok, stripped.contentType as u32, 0) as u8
+        let outLen = ConstantTime.select<u64>(ok, stripped.plaintextLength as u64, 0) as usize
         TLS13RecordOpenResult(ok: ok, contentType: outType, plaintextLength: outLen)
     }
 

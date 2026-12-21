@@ -137,7 +137,7 @@ pub struct UITextRenderer: Sendable {
             return 1
         }
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: 1.0)
         var pos: u32 = off
@@ -221,7 +221,7 @@ pub struct UITextRenderer: Sendable {
     )
     spec { effects unsafe } {
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap: u32 = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
         let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: opacity)

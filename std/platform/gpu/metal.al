@@ -106,7 +106,7 @@ pub struct Metal: ComputeDevice, Sendable {
         enc.dispatch1D(groups: Metal.threadgroupsFor(count as u32, threadsPerGroup: threadsPerGroup), threads: threadsPerGroup)
         enc.commitAndWait()
 
-        let lastIndex: u32 = (count - 1) as u32
+        let lastIndex = (count - 1) as u32
         outputBuffer.readU32(at: 0) == 1 && outputBuffer.readU32(at: count - 1) == (lastIndex +% (lastIndex *% 2 +% 1))
     }
 
@@ -148,7 +148,7 @@ pub struct Metal: ComputeDevice, Sendable {
         )
         enc.commitAndWait()
 
-        let li: u32 = (total - 1) as u32
+        let li = (total - 1) as u32
         outputBuffer.readU32(at: 0) == 3 && outputBuffer.readU32(at: total - 1) == ((li +% 3) +% (li *% 5))
     }
 

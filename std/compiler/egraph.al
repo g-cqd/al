@@ -29,7 +29,7 @@ pub struct EGraph: Sendable {
     pub static fun find(_ c: u32, uf: inout Span<u32>) -> u32 {
         var cur: u32 = c
         for _step in 0..64 {
-            let idx: usize = cur as usize
+            let idx = cur as usize
             if idx >= uf.count {
                 return cur
             }
@@ -37,7 +37,7 @@ pub struct EGraph: Sendable {
             if par == cur {
                 return cur
             }
-            let pIdx: usize = par as usize
+            let pIdx = par as usize
             if pIdx < uf.count {
                 uf[idx] = uf[pIdx]
             }
@@ -73,7 +73,7 @@ pub struct EGraph: Sendable {
         let isLeaf: bool = op == EOp.constVal() || op == EOp.symVar()
         let cL: u64 = isLeaf ? lhs : (EGraph.find(lhs as u32, &uf) as u64)
         let cR: u64 = isLeaf ? rhs : (EGraph.find(rhs as u32, &uf) as u64)
-        let nCnt: usize = meta[0] as usize
+        let nCnt = meta[0] as usize
         for i in 0..nCnt {
             let o: usize = i *% 4
             if nodes[o] == (op as u64) && nodes[o +% 1] == cL && nodes[o +% 2] == cR {
@@ -218,14 +218,14 @@ pub struct EGraph: Sendable {
         flagB: inout Span<u8>
     ) -> bool {
         let o: usize = idx *% 4
-        let op: u32 = nodes[o] as u32
+        let op = nodes[o] as u32
         if op == EOp.constVal() || op == EOp.symVar() {
             return false
         }
         let l: u32 = EGraph.find(nodes[o +% 1] as u32, &uf)
         let r: u32 = EGraph.find(nodes[o +% 2] as u32, &uf)
         let cls: u32 = EGraph.find(nodes[o +% 3] as u32, &uf)
-        let nCnt: usize = meta[0] as usize
+        let nCnt = meta[0] as usize
         let ca: u64 = EGraph.constOfClass(l, nodes, nCnt: nCnt, &uf, &flagA)
         let cb: u64 = EGraph.constOfClass(r, nodes, nCnt: nCnt, &uf, &flagB)
         if flagA[0] != 0 && flagB[0] != 0 && EGraph.tryFoldConst(op: op, cls: cls, ca: ca, cb: cb, &nodes, &uf, &meta) {
@@ -245,7 +245,7 @@ pub struct EGraph: Sendable {
         var flagB: Span<u8> = [0]
         var iters: usize = 0
         for _it in 0..maxIters {
-            let nCnt: usize = meta[0] as usize
+            let nCnt = meta[0] as usize
             var changed = false
             for i in 0..nCnt {
                 if EGraph.applyNodeRules(idx: i, &nodes, &uf, &meta, &flagA, &flagB) {
@@ -267,7 +267,7 @@ pub struct EGraph: Sendable {
         for i in 0..nCnt {
             let o: usize = i *% 4
             if EGraph.find(nodes[o +% 3] as u32, &uf) == rc {
-                let op: u32 = nodes[o] as u32
+                let op = nodes[o] as u32
                 let cost: u32 = (op == EOp.constVal() || op == EOp.symVar()) ? 1 : (op == EOp.mul() ? 6 : 2)
                 if cost < best {
                     best = cost
@@ -290,7 +290,7 @@ suite "std.compiler.egraph — Pure-al Equality Saturation Optimizer" {
         let yXorY: u32 = EGraph.addNode(op: EOp.bitXor(), lhs: y as u64, rhs: y as u64, &nodes, &uf, &meta)
         let root: u32 = EGraph.addNode(op: EOp.add(), lhs: xMul2 as u64, rhs: yXorY as u64, &nodes, &uf, &meta)
         let _iters: usize = EGraph.saturate(maxIters: 8, &nodes, &uf, &meta)
-        let nCnt: usize = meta[0] as usize
+        let nCnt = meta[0] as usize
         let rootCost: u32 = EGraph.bestNodeCost(root, nodes, nCnt: nCnt, &uf)
         let mulCost: u32 = EGraph.bestNodeCost(xMul2, nodes, nCnt: nCnt, &uf)
         let xorCost: u32 = EGraph.bestNodeCost(yXorY, nodes, nCnt: nCnt, &uf)

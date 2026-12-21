@@ -61,7 +61,7 @@ pub struct UTF8Decoder: Sendable {
             return UTF8Scalar(codePoint: 0, byteLength: 0)
         }
         let avail: u32 = limit - offset
-        let b0: u32 = UnsafeRawBuffer.load<u8>(buf, at: offset as u64) as u32
+        let b0 = UnsafeRawBuffer.load<u8>(buf, at: offset as u64) as u32
         let b1: u32 = avail >= 2 ? (UnsafeRawBuffer.load<u8>(buf, at: (offset + 1) as u64) as u32) : 0
         let b2: u32 = avail >= 3 ? (UnsafeRawBuffer.load<u8>(buf, at: (offset + 2) as u64) as u32) : 0
         let b3: u32 = avail >= 4 ? (UnsafeRawBuffer.load<u8>(buf, at: (offset + 3) as u64) as u32) : 0

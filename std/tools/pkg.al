@@ -62,8 +62,8 @@ pub struct CapabilityGraph: Sendable {
         for _pass in 0..maxPasses {
             var changed = false
             for e in 0..edgeCount {
-                let u: usize = edges[e *% 3] as usize
-                let v: usize = edges[e *% 3 +% 1] as usize
+                let u = edges[e *% 3] as usize
+                let v = edges[e *% 3 +% 1] as usize
                 let grant: u32 = edges[e *% 3 +% 2]
                 if u >= nodeCount || v >= nodeCount {
                     return false

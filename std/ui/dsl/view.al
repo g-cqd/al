@@ -30,8 +30,8 @@ struct ViewUtil {
         if header == 0 || index == 0xFFFF_FFFF {
             return false
         }
-        let gen: u32 = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
-        let count: u32 = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
+        let gen = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
+        let count = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
         generation == gen && index < count
     }
 
