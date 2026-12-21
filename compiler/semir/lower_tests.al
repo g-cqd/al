@@ -39,10 +39,10 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     //   defer { /* block 77 */ }
     //   return a + b
     // }
-    var ast: Span<u32> = Span<u32>(stack: 128)
-    var astCnt: Span<u32> = Span<u32>(stack: 1)
+    var ast = Span<u32>(stack: 128)
+    var astCnt = Span<u32>(stack: 1)
     astCnt[0] = 1
-    var extra: Span<u32> = Span<u32>(stack: 32)
+    var extra = Span<u32>(stack: 32)
 
     let c10: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.intLit(), aux: 0, tok: 10, a: 0, b: 0)
     let c20: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.intLit(), aux: 0, tok: 20, a: 0, b: 0)
@@ -60,11 +60,11 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     extra[3] = retS
     let blk: u32 = SemLowerTestHelpers.pushNode(&ast, &astCnt, kind: SemLowerKind.block(), aux: 4, tok: 0, a: 0, b: 4)
 
-    var locals: Span<u32> = Span<u32>(stack: 64)
-    var localCnt: Span<u32> = Span<u32>(stack: 1)
-    var blocks: Span<u64> = Span<u64>(stack: 8)
-    var words: Span<u64> = Span<u64>(stack: 128)
-    var instCnt: Span<u32> = Span<u32>(stack: 1)
+    var locals = Span<u32>(stack: 64)
+    var localCnt = Span<u32>(stack: 1)
+    var blocks = Span<u64>(stack: 8)
+    var words = Span<u64>(stack: 128)
+    var instCnt = Span<u32>(stack: 1)
 
     let lastID: u32 = SemAstLower.lowerBlock(
         ast, extra, blockNode: blk, &locals, &localCnt, &blocks, blockID: 0, &words, &instCnt
@@ -76,11 +76,11 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     let defArg: u32 = SemInstBuf.unpackArg0(SemInstBuf.readWord1(words, id: 3))
     let opRet: u8 = SemInstBuf.unpackOp(SemInstBuf.readWord0(words, id: 4))
 
-    var ifcDiag: Span<u32> = Span<u32>(stack: 4)
+    var ifcDiag = Span<u32>(stack: 4)
     let ifcErr: u32 = SemIfcCheck.checkFunction(words, instCount: total as usize, retQual: 0, &ifcDiag)
-    var absBuf: Span<u64> = Span<u64>(stack: 128)
-    var penLt: Span<u64> = Span<u64>(stack: 64)
-    var penLe: Span<u64> = Span<u64>(stack: 64)
+    var absBuf = Span<u64>(stack: 128)
+    var penLt = Span<u64>(stack: 64)
+    var penLe = Span<u64>(stack: 64)
     let promoted: usize = SemVerifyPass.runPass(
         &words, instCount: total as usize, &absBuf, &penLt, &penLe
     )

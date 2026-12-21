@@ -29,7 +29,7 @@ pub linear struct WindowBackdropHost {
             return
         }
         for i in 0..2 {
-            let v: ObjCObject = ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.slots, at: i as u64))
+            let v = ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.slots, at: i as u64))
             if v.isValid() {
                 v.callVoid("removeFromSuperview")
                 v.releaseObject()
@@ -140,7 +140,7 @@ pub linear struct WindowBackdropHost {
     }
 
     private fun installBackdropViews(_ style: WindowStyle, frameView: ObjCObject, content: ObjCObject, bw: f64, bh: f64) spec { effects unsafe } {
-        var baseView: ObjCObject = ObjCObject.null()
+        var baseView = ObjCObject.null()
         if style.kind == WindowMaterialKind.systemMaterial {
             baseView = WindowBackdropHost.makeVisualEffectView(thickness: style.thickness, w: bw, h: bh)
         } else if style.kind == WindowMaterialKind.liquidGlass {
@@ -174,16 +174,16 @@ pub linear struct WindowBackdropHost {
 
     /// Applies `style` to live macOS `nsWindow` using native WindowServer hardware blur & materials.
     pub fun apply(_ style: WindowStyle, nsWindow: u64, contentLayer: u64 = 0) spec { effects unsafe } {
-        let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
+        let win = ObjCObject.fromRaw(nsWindow)
         if self.slots == 0 || win.isNull() {
             return
         }
-        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        let _pool = AutoreleaseScope.push()
         self.removeInstalled()
         let content: ObjCObject = win.send0("contentView")
         let opaque: bool = style.isOpaque()
         win.callVoidUInt("setOpaque:", opaque ? 1 : 0)
-        let layer: ObjCObject = ObjCObject.fromRaw(contentLayer)
+        let layer = ObjCObject.fromRaw(contentLayer)
         if layer.isValid() {
             layer.callVoidUInt("setOpaque:", opaque ? 1 : 0)
         }

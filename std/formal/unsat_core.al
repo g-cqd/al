@@ -40,14 +40,14 @@ pub struct IncrementalSat: Sendable {
         numVars: usize,
         outModel: inout Span<u8>
     ) -> u32 {
-        var mask: Span<u8> = Span<u8>(stack: 128)
+        var mask = Span<u8>(stack: 128)
         if activeCount > 128 {
             return 2
         }
         for i in 0..activeCount {
             mask[i] = 1
         }
-        var buf: Span<u32> = Span<u32>.allocate(count: 32_768)
+        var buf = Span<u32>.allocate(count: 32_768)
         defer { buf.deallocate() }
         let len: usize = IncrementalSat.buildSubsetCnf(
             clauses, starts, ends, numAssertions: activeCount, mask, &buf
@@ -100,8 +100,8 @@ pub struct IncrementalSat: Sendable {
         if activeCount == 0 || activeCount > 128 || activeCount > outCoreMask.count {
             return 0
         }
-        var buf: Span<u32> = Span<u32>.allocate(count: 32_768)
-        var model: Span<u8> = Span<u8>.allocate(count: numVars +% 4)
+        var buf = Span<u32>.allocate(count: 32_768)
+        var model = Span<u8>.allocate(count: numVars +% 4)
         defer {
             buf.deallocate()
             model.deallocate()
@@ -125,7 +125,7 @@ suite "std.formal.unsat_core — Incremental SAT & Minimal UNSAT Core (MUS)" {
         let clauses: Span<u32> = [2, 0, 4, 0, 3, 0, 6, 0]
         let starts: Span<usize> = [0, 2, 4, 6]
         let ends: Span<usize> = [2, 4, 6, 8]
-        var model: Span<u8> = Span<u8>(stack: 8)
+        var model = Span<u8>(stack: 8)
         let baseSat: u32 = IncrementalSat.checkActive(clauses, starts, ends, activeCount: 2, numVars: 3, &model)
         var core: Span<u8> = [0, 0, 0, 0]
         let coreSize: usize = IncrementalSat.extractUnsatCore(

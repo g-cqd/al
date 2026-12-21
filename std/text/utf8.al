@@ -161,22 +161,22 @@ pub struct UTF8: Sendable {
         ensures result <= bytes.count + 1
     } {
         let count: usize = bytes.count
-        let lut1Hi: Simd16<u8> = Simd16<u8>.make(2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73)
-        let lut1Lo: Simd16<u8> = Simd16<u8>.make(
+        let lut1Hi = Simd16<u8>.make(2, 2, 2, 2, 2, 2, 2, 2, 128, 128, 128, 128, 33, 1, 21, 73)
+        let lut1Lo = Simd16<u8>.make(
             231, 163, 131, 131, 139, 203, 203, 203, 203, 203, 203, 203, 203, 219, 203, 203
         )
-        let lut2Hi: Simd16<u8> = Simd16<u8>.make(1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1)
-        let highMask: Simd16<u8> = Simd16<u8>.splat(0x80)
-        let lowNibble: Simd16<u8> = Simd16<u8>.splat(0x0F)
-        let mE0: Simd16<u8> = Simd16<u8>.splat(0xE0)
-        let mF0: Simd16<u8> = Simd16<u8>.splat(0xF0)
-        var errAcc: Simd16<u8> = Simd16<u8>.zero()
-        var prevNonAscii: bool = false
+        let lut2Hi = Simd16<u8>.make(1, 1, 1, 1, 1, 1, 1, 1, 230, 174, 186, 186, 1, 1, 1, 1)
+        let highMask = Simd16<u8>.splat(0x80)
+        let lowNibble = Simd16<u8>.splat(0x0F)
+        let mE0 = Simd16<u8>.splat(0xE0)
+        let mF0 = Simd16<u8>.splat(0xF0)
+        var errAcc = Simd16<u8>.zero()
+        var prevNonAscii = false
         var index: usize = start
         for index + 16 <= count
         invariant index >= 3 && index <= count
         limit count - index {
-            let curr: Simd16<u8> = Simd16<u8>.load(bytes, at: index)
+            let curr = Simd16<u8>.load(bytes, at: index)
             if (curr & highMask).all_zero() {
                 if prevNonAscii {
                     if bytes[index - 1] >= 0xC0 || bytes[index - 2] >= 0xE0 || bytes[index - 3] >= 0xF0 {
@@ -185,9 +185,9 @@ pub struct UTF8: Sendable {
                     prevNonAscii = false
                 }
             } else {
-                let prev1: Simd16<u8> = Simd16<u8>.load(bytes, at: index - 1)
-                let prev2: Simd16<u8> = Simd16<u8>.load(bytes, at: index - 2)
-                let prev3: Simd16<u8> = Simd16<u8>.load(bytes, at: index - 3)
+                let prev1 = Simd16<u8>.load(bytes, at: index - 1)
+                let prev2 = Simd16<u8>.load(bytes, at: index - 2)
+                let prev3 = Simd16<u8>.load(bytes, at: index - 3)
                 let sc: Simd16<u8> = lut1Hi.tbl(prev1.shr(4)) & lut1Lo.tbl(prev1 & lowNibble) & lut2Hi.tbl(curr.shr(4))
                 let must23: Simd16<u8> = ((prev2 & mE0).eq_mask(mE0) | (prev3 & mF0).eq_mask(mF0)) & highMask
                 errAcc = errAcc | (sc ^ must23)

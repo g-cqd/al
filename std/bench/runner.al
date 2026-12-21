@@ -122,7 +122,7 @@ pub struct BenchKernels: Sendable {
             return x
         }
         if kernelId == 2 {
-            var buf: Span<u8> = Span<u8>.allocate(count: 256)
+            var buf = Span<u8>.allocate(count: 256)
             buf[0] = 0x5A
             buf[255] = 0xA5
             let acc: u64 = (buf[0] as u64) +% (buf[255] as u64)

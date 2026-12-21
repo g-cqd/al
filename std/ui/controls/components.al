@@ -309,13 +309,13 @@ pub fun Sheet(
 
 suite "al.std.ui.controls.components SwiftUI-grade declarative kit" {
     test "Toggle, ProgressBar, Stepper, Slider, Section, Sheet, and TextInt build, lay out, and dispatch clicks" {
-        let scene: UIScene = UIScene(capacity: 256)
-        let dl: DisplayList = DisplayList(capacity: 512)
-        let theme: UITheme = UITheme.dark()
-        var darkOn: bool = true
+        let scene = UIScene(capacity: 256)
+        let dl = DisplayList(capacity: 512)
+        let theme = UITheme.dark()
+        var darkOn = true
         var count: i64 = 5
         var progress: f32 = 0.5
-        var showSheet: bool = false
+        var showSheet = false
         let n1: u32 = renderScene(scene) {
             ZStack {
                 VStack(spacing: 12.0) {

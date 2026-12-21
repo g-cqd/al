@@ -202,7 +202,7 @@ pub struct SemCtDmpAudit {
         requires diagCodes.count == diagInsts.count
         ensures result <= instCount
     } {
-        var secBits: Span<u64> = Span<u64>(stack: 16)
+        var secBits = Span<u64>(stack: 16)
         for k in 0..16 {
             secBits[k] = 0
         }

@@ -12,12 +12,12 @@ pub struct ProtocolAxiomHarness {
         if bytes.count > 1_000_000 {
             return 998
         }
-        var toks: Span<u64> = Span<u64>(stack: 1024)
-        var scratch: Span<u8> = Span<u8>(stack: 16)
+        var toks = Span<u64>(stack: 1024)
+        var scratch = Span<u8>(stack: 16)
         let _tn: usize = al_lex_tokenize(bytes, &toks, &scratch)
-        var ast: Span<u32> = Span<u32>(stack: 2048)
-        var extra: Span<u32> = Span<u32>(stack: 1024)
-        var st: Span<u32> = Span<u32>(stack: 8)
+        var ast = Span<u32>(stack: 2048)
+        var extra = Span<u32>(stack: 1024)
+        var st = Span<u32>(stack: 8)
         let root: u32 = AstModParser.parseModule(bytes, toks, &ast, &extra, &st)
         if st[3] != 0 || root == 0 {
             return 999
@@ -28,7 +28,7 @@ pub struct ProtocolAxiomHarness {
 }
 
 test "AX-3 self-host protocols: Eq/Hash laws hold on a correct struct and are refuted on broken ones" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -51,7 +51,7 @@ test "AX-3 self-host protocols: Eq/Hash laws hold on a correct struct and are re
 }
 
 test "AX-3 self-host protocols: vacuous guard, impure law and unsupported field types" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -78,7 +78,7 @@ test "AX-3 self-host protocols: vacuous guard, impure law and unsupported field 
 }
 
 test "AX-3 self-host protocols: extend conformances are checked, enum conformers fail closed in proven" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }

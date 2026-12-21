@@ -383,7 +383,7 @@ pub struct HTTP2Connection {
 }
 
 test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44487 rapid-reset defense" {
-    var conn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 2)
+    var conn = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 2)
     var frame = Span<u8>(capacity: 64)
     let setLen: usize = HTTP2FrameEncoder.encodeSettings(&frame, at: 0, isAck: false, maxConcurrentStreams: 256, initialWindowSize: 131_072, maxFrameSize: 32_768)
     let setOk: bool = conn.validateIncomingFrame(frame, at: 0, available: setLen).ok && conn.maxFrameSize == 32_768
@@ -399,7 +399,7 @@ test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44
     let r2: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r3: HTTP2FrameCheck = conn.validateIncomingFrame(frame, at: 0, available: rstLen)
     // CVE-2024-27316 / HIGH-06: verify >16 consecutive CONTINUATION frames trigger ENHANCE_YOUR_CALM!
-    var floodConn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 10)
+    var floodConn = HTTP2Connection(isServer: true, maxConcurrentStreams: 100, maxResetsAllowed: 10)
     HTTP2Codec.encodeHeader(&frame, at: 0, hdr: HTTP2FrameHeader(length: 2, frameType: HTTP2FrameType.headers, flags: 0, streamIdentifier: 1))
     let fhOk: bool = floodConn.validateIncomingFrame(frame, at: 0, available: 11).ok
     HTTP2Codec.encodeHeader(&frame, at: 0, hdr: HTTP2FrameHeader(length: 1, frameType: HTTP2FrameType.continuation, flags: 0, streamIdentifier: 1))

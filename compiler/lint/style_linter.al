@@ -169,7 +169,7 @@ pub struct AlStyleLinter {
         if (flags & 32) == 0 {
             return
         }
-        var hasTab: bool = false
+        var hasTab = false
         for i in lo..tLo {
             if src[i] == 9 {
                 hasTab = true

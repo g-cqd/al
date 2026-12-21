@@ -26,7 +26,7 @@ pub struct AES128GCM: Sendable {
         for i in 0..16 {
             rk176[i] = key16[i]
         }
-        let zero: Simd16<u8> = Simd16<u8>.splat(0)
+        let zero = Simd16<u8>.splat(0)
         var tmp = Span<u8>(stack: 16)
         for round in 0..10 {
             let prev: usize = round * 16
@@ -36,7 +36,7 @@ pub struct AES128GCM: Sendable {
             let b1: u8 = rk176[prev + 13]
             let b2: u8 = rk176[prev + 14]
             let b3: u8 = rk176[prev + 15]
-            let diag: Simd16<u8> = Simd16<u8>.make(b1, 0, 0, 0, 0, b2, 0, 0, 0, 0, b3, 0, 0, 0, 0, b0)
+            let diag = Simd16<u8>.make(b1, 0, 0, 0, 0, b2, 0, 0, 0, 0, b3, 0, 0, 0, 0, b0)
             let subbed: Simd16<u8> = diag.aese(zero)
             subbed.store(&tmp, at: 0)
             rk176[dst + 0] = rk176[prev + 0] ^ tmp[0] ^ AES128GCM.rcon(round)
@@ -56,7 +56,7 @@ pub struct AES128GCM: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires rk176.count >= 176 && in16.count >= 16 && out16.count >= 16
     } {
-        var s: Simd16<u8> = Simd16<u8>.load(in16, at: 0)
+        var s = Simd16<u8>.load(in16, at: 0)
         s = s.aese(Simd16<u8>.load(rk176, at: 0)).aesmc()
         s = s.aese(Simd16<u8>.load(rk176, at: 16)).aesmc()
         s = s.aese(Simd16<u8>.load(rk176, at: 32)).aesmc()
@@ -101,11 +101,11 @@ pub struct AES128GCM: Sendable {
         let xLo: u64 = acc[1]
         let hHi: u64 = h[0]
         let hLo: u64 = h[1]
-        let vx: Simd2<u64> = Simd2<u64>.make(xLo, xHi)
-        let vh: Simd2<u64> = Simd2<u64>.make(hLo, hHi)
+        let vx = Simd2<u64>.make(xLo, xHi)
+        let vh = Simd2<u64>.make(hLo, hHi)
         let loP: Simd2<u64> = vx.pmull(vh)
         let hiP: Simd2<u64> = vx.pmull_hi(vh)
-        let midP: Simd2<u64> = Simd2<u64>.splat(xLo ^ xHi).pmull(Simd2<u64>.splat(hLo ^ hHi))
+        let midP = Simd2<u64>.splat(xLo ^ xHi).pmull(Simd2<u64>.splat(hLo ^ hHi))
         let t0Lo: u64 = loP.lane(0)
         let t0Hi: u64 = loP.lane(1)
         let t2Lo: u64 = hiP.lane(0)
@@ -134,10 +134,10 @@ pub struct AES128GCM: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires acc.count >= 2 && hPow.count >= 8 && off <= 65_536 && off + 64 <= data.count
     } {
-        let d0: Simd2<u64> = Simd2<u64>.load(data, at: off).bswap()
-        let d1: Simd2<u64> = Simd2<u64>.load(data, at: off +% 16).bswap()
-        let d2: Simd2<u64> = Simd2<u64>.load(data, at: off +% 32).bswap()
-        let d3: Simd2<u64> = Simd2<u64>.load(data, at: off +% 48).bswap()
+        let d0 = Simd2<u64>.load(data, at: off).bswap()
+        let d1 = Simd2<u64>.load(data, at: off +% 16).bswap()
+        let d2 = Simd2<u64>.load(data, at: off +% 32).bswap()
+        let d3 = Simd2<u64>.load(data, at: off +% 48).bswap()
         let x0Hi: u64 = acc[0] ^ d0.lane(0)
         let x0Lo: u64 = acc[1] ^ d0.lane(1)
         let x1Hi: u64 = d1.lane(0)
@@ -146,21 +146,21 @@ pub struct AES128GCM: Sendable {
         let x2Lo: u64 = d2.lane(1)
         let x3Hi: u64 = d3.lane(0)
         let x3Lo: u64 = d3.lane(1)
-        let vx0: Simd2<u64> = Simd2<u64>.make(x0Lo, x0Hi)
-        let vh4: Simd2<u64> = Simd2<u64>.make(hPow[7], hPow[6])
-        let vx1: Simd2<u64> = Simd2<u64>.make(x1Lo, x1Hi)
-        let vh3: Simd2<u64> = Simd2<u64>.make(hPow[5], hPow[4])
-        let vx2: Simd2<u64> = Simd2<u64>.make(x2Lo, x2Hi)
-        let vh2: Simd2<u64> = Simd2<u64>.make(hPow[3], hPow[2])
-        let vx3: Simd2<u64> = Simd2<u64>.make(x3Lo, x3Hi)
-        let vh1: Simd2<u64> = Simd2<u64>.make(hPow[1], hPow[0])
+        let vx0 = Simd2<u64>.make(x0Lo, x0Hi)
+        let vh4 = Simd2<u64>.make(hPow[7], hPow[6])
+        let vx1 = Simd2<u64>.make(x1Lo, x1Hi)
+        let vh3 = Simd2<u64>.make(hPow[5], hPow[4])
+        let vx2 = Simd2<u64>.make(x2Lo, x2Hi)
+        let vh2 = Simd2<u64>.make(hPow[3], hPow[2])
+        let vx3 = Simd2<u64>.make(x3Lo, x3Hi)
+        let vh1 = Simd2<u64>.make(hPow[1], hPow[0])
         // Accumulate 4 independent Karatsuba triples in GF(2)[x] BEFORE reducing!
         let loSum: Simd2<u64> = vx0.pmull(vh4).xor(vx1.pmull(vh3)).xor(vx2.pmull(vh2)).xor(vx3.pmull(vh1))
         let hiSum: Simd2<u64> = vx0.pmull_hi(vh4).xor(vx1.pmull_hi(vh3)).xor(vx2.pmull_hi(vh2)).xor(vx3.pmull_hi(vh1))
-        let m0: Simd2<u64> = Simd2<u64>.splat(x0Lo ^ x0Hi).pmull(Simd2<u64>.splat(hPow[7] ^ hPow[6]))
-        let m1: Simd2<u64> = Simd2<u64>.splat(x1Lo ^ x1Hi).pmull(Simd2<u64>.splat(hPow[5] ^ hPow[4]))
-        let m2: Simd2<u64> = Simd2<u64>.splat(x2Lo ^ x2Hi).pmull(Simd2<u64>.splat(hPow[3] ^ hPow[2]))
-        let m3: Simd2<u64> = Simd2<u64>.splat(x3Lo ^ x3Hi).pmull(Simd2<u64>.splat(hPow[1] ^ hPow[0]))
+        let m0 = Simd2<u64>.splat(x0Lo ^ x0Hi).pmull(Simd2<u64>.splat(hPow[7] ^ hPow[6]))
+        let m1 = Simd2<u64>.splat(x1Lo ^ x1Hi).pmull(Simd2<u64>.splat(hPow[5] ^ hPow[4]))
+        let m2 = Simd2<u64>.splat(x2Lo ^ x2Hi).pmull(Simd2<u64>.splat(hPow[3] ^ hPow[2]))
+        let m3 = Simd2<u64>.splat(x3Lo ^ x3Hi).pmull(Simd2<u64>.splat(hPow[1] ^ hPow[0]))
         let midSum: Simd2<u64> = m0.xor(m1).xor(m2).xor(m3)
         let t0Lo: u64 = loSum.lane(0)
         let t0Hi: u64 = loSum.lane(1)
@@ -195,7 +195,7 @@ pub struct AES128GCM: Sendable {
         let remFull: usize = (length -% baseOff) >> 4
         for rb in 0..remFull {
             let off: usize = baseOff +% (rb << 4)
-            let v: Simd2<u64> = Simd2<u64>.load(data, at: off).bswap()
+            let v = Simd2<u64>.load(data, at: off).bswap()
             acc[0] = acc[0] ^ v.lane(0)
             acc[1] = acc[1] ^ v.lane(1)
             AES128GCM.ghashMul(&acc, h)
@@ -207,7 +207,7 @@ pub struct AES128GCM: Sendable {
                 let idx: usize = tailOff +% j
                 blk[j] = idx < length ? data[idx] : 0
             }
-            let v: Simd2<u64> = Simd2<u64>.load(blk, at: 0).bswap()
+            let v = Simd2<u64>.load(blk, at: 0).bswap()
             acc[0] = acc[0] ^ v.lane(0)
             acc[1] = acc[1] ^ v.lane(1)
             AES128GCM.ghashMul(&acc, h)
@@ -290,18 +290,18 @@ pub struct AES128GCM: Sendable {
         let c1: u32 = c0 +% 1
         let c2: u32 = c0 +% 2
         let c3: u32 = c0 +% 3
-        let k0: Simd16<u8> = Simd16<u8>.load(rk176, at: 0)
-        let k1: Simd16<u8> = Simd16<u8>.load(rk176, at: 16)
-        let k2: Simd16<u8> = Simd16<u8>.load(rk176, at: 32)
-        let k3: Simd16<u8> = Simd16<u8>.load(rk176, at: 48)
-        let k4: Simd16<u8> = Simd16<u8>.load(rk176, at: 64)
-        let k5: Simd16<u8> = Simd16<u8>.load(rk176, at: 80)
-        let k6: Simd16<u8> = Simd16<u8>.load(rk176, at: 96)
-        let k7: Simd16<u8> = Simd16<u8>.load(rk176, at: 112)
-        let k8: Simd16<u8> = Simd16<u8>.load(rk176, at: 128)
-        let k9: Simd16<u8> = Simd16<u8>.load(rk176, at: 144)
-        let k10: Simd16<u8> = Simd16<u8>.load(rk176, at: 160)
-        let ctrBase: Simd16<u8> = Simd16<u8>.make(iv12[0], iv12[1], iv12[2], iv12[3], iv12[4], iv12[5], iv12[6], iv12[7], iv12[8], iv12[9], iv12[10], iv12[11], 0, 0, 0, 0)
+        let k0 = Simd16<u8>.load(rk176, at: 0)
+        let k1 = Simd16<u8>.load(rk176, at: 16)
+        let k2 = Simd16<u8>.load(rk176, at: 32)
+        let k3 = Simd16<u8>.load(rk176, at: 48)
+        let k4 = Simd16<u8>.load(rk176, at: 64)
+        let k5 = Simd16<u8>.load(rk176, at: 80)
+        let k6 = Simd16<u8>.load(rk176, at: 96)
+        let k7 = Simd16<u8>.load(rk176, at: 112)
+        let k8 = Simd16<u8>.load(rk176, at: 128)
+        let k9 = Simd16<u8>.load(rk176, at: 144)
+        let k10 = Simd16<u8>.load(rk176, at: 160)
+        let ctrBase = Simd16<u8>.make(iv12[0], iv12[1], iv12[2], iv12[3], iv12[4], iv12[5], iv12[6], iv12[7], iv12[8], iv12[9], iv12[10], iv12[11], 0, 0, 0, 0)
         var s0: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c0 >> 24) & 0xFF) as u8, ((c0 >> 16) & 0xFF) as u8, ((c0 >> 8) & 0xFF) as u8, (c0 & 0xFF) as u8))
         var s1: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c1 >> 24) & 0xFF) as u8, ((c1 >> 16) & 0xFF) as u8, ((c1 >> 8) & 0xFF) as u8, (c1 & 0xFF) as u8))
         var s2: Simd16<u8> = ctrBase.xor(Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, ((c2 >> 24) & 0xFF) as u8, ((c2 >> 16) & 0xFF) as u8, ((c2 >> 8) & 0xFF) as u8, (c2 & 0xFF) as u8))
@@ -470,7 +470,7 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     // Round-trip open + tamper rejection (must wipe plaintext!)
     var ptOut = Span<u8>(capacity: 16)
     let openOk: bool = AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, &ptOut)
-    var ptZero: bool = true
+    var ptZero = true
     for i in 0..16 {
         if ptOut[i] != 0 {
             ptZero = false

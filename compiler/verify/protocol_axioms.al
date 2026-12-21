@@ -100,7 +100,7 @@ pub struct ProtocolAxiomVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, meta: usize, _ env: Span<u64>, stats: inout Span<u32>
     ) {
-        var ok: Span<u32> = Span<u32>(stack: 1)
+        var ok = Span<u32>(stack: 1)
         ok[0] = 1
         let guardNode: u32 = extra[meta +% 2]
         if guardNode != 0 {
@@ -169,10 +169,10 @@ pub struct ProtocolAxiomVerifier {
         }
         let pOff: usize = extra[meta] as usize
         let pCnt: usize = extra[meta +% 1] as usize
-        var pKinds: Span<u32> = Span<u32>(stack: 4)
-        var pHashes: Span<u32> = Span<u32>(stack: 4)
-        var fKinds: Span<u32> = Span<u32>(stack: 6)
-        var fHashes: Span<u32> = Span<u32>(stack: 6)
+        var pKinds = Span<u32>(stack: 4)
+        var pHashes = Span<u32>(stack: 4)
+        var fKinds = Span<u32>(stack: 6)
+        var fHashes = Span<u32>(stack: 6)
         let fCnt: usize = ProtocolAxiomVerifier.recordFields(src, tokens, ast, extra, structNode: structNode, &fKinds, &fHashes)
         if pCnt == 0 || pCnt > 4 {
             return 1
@@ -180,8 +180,8 @@ pub struct ProtocolAxiomVerifier {
         if !ProtocolAxiomVerifier.classifyParams(src, tokens, ast, extra, pOff: pOff, pCnt: pCnt, fCnt: fCnt, &pKinds, &pHashes) {
             return (rep.count >= 6 && rep[5] >= 2) ? 1 : 0
         }
-        var env: Span<u64> = Span<u64>(stack: 64)
-        var stats: Span<u32> = Span<u32>(stack: 2)
+        var env = Span<u64>(stack: 64)
+        var stats = Span<u32>(stack: 2)
         stats[0] = 0
         stats[1] = 0
         for t in 0..512 {

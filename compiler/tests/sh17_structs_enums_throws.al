@@ -44,8 +44,8 @@ pub fun compute(_ a: u64, _ b: u64) throws(MathErr) -> u64 {
 }
 
 test "SH17 zero-Swift al3 jit-bin: structs, self methods, enums, throws/try/do-catch, Span=Str, array-lit" {
-    let a: Vec2 = Vec2(x: 3, y: 4)
-    let b: Vec2 = Vec2(x: 5, y: 6)
+    let a = Vec2(x: 3, y: 4)
+    let b = Vec2(x: 5, y: 6)
     let c: Vec2 = a.addVector(b)
     let d: i64 = a.dot(b)
 

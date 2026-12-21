@@ -152,7 +152,7 @@ suite "bootstrap.verify.session_ic3 — Pure-al Unbounded Session Safety Verifie
         let rowOk: Span<u32> = [0, 1, 2, 3, 3]
         let colOk: Span<u32> = [1, 2, 2]
         let forb: Span<u8> = [0, 0, 0, 1]
-        var dist: Span<u32> = Span<u32>(stack: 8)
+        var dist = Span<u32>(stack: 8)
         var meta: Span<u32> = [0, 0]
         let safeRes: u32 = SessionSafetyChecker.checkSessionSafety(stateCount: 4, rowOk, colOk, forb, &dist, &meta)
 

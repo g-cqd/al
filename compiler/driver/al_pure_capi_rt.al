@@ -22,10 +22,10 @@ pub struct PureCapiRt {
 
     private static fun initCallTrampolines(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var wps: Span<u64> = Span<u64>(stack: 10)
-        var tps: Span<u64> = Span<u64>(stack: 10)
-        var cargs: Span<u64> = Span<u64>(stack: 10)
-        var nm: Span<u8> = Span<u8>(stack: 24)
+        var wps = Span<u64>(stack: 10)
+        var tps = Span<u64>(stack: 10)
+        var cargs = Span<u64>(stack: 10)
+        var nm = Span<u8>(stack: 24)
         let _cp: usize = PureFS.copyStr("UnsafeRawBuffer__call0", &nm, at: 0)
         for ar in 0..8 {
             nm[21] = (48 +% ar) as u8
@@ -47,8 +47,8 @@ pub struct PureCapiRt {
 
     private static fun initConstantTimeSelects(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         for k in 0..3 {
             let ty: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
             let wty: u64 = k == 2 ? ct[5] : ct[4]
@@ -81,8 +81,8 @@ pub struct PureCapiRt {
 
     private static fun initConstantTime(_ api: Span<u64>, _ ct: Span<u64>, targetCode: u32) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         // ConstantTime__barrier(i32) -> i32 via opaque inline asm ("", "=r,0") on native targets
         ps[0] = ct[4]
         let bTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
@@ -158,8 +158,8 @@ pub struct PureCapiRt {
 
     private static fun initSimd16ScanOps(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         let v16: u64 = ct[26]
         // UnsafeRawBuffer__loadSIMD16(i64, i64) -> <16 x i8> (unaligned 16-byte SIMD load at byte offset)
         ps[0] = ct[5]
@@ -189,8 +189,8 @@ pub struct PureCapiRt {
 
     private static fun initSimd16AndBits(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         let v16: u64 = ct[26]
         let trapTy: u64 = PureCapiRtCore.c4(api[13], ct[0], 0, 0, 0)
         let trapFn: u64 = PureCapiRtCore.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.trap") })
@@ -288,7 +288,7 @@ pub struct PureCapiRt {
         out[7] = 115
         out[8] = 116
         out[9] = 95
-        var rev: Span<u8> = Span<u8>(stack: 16)
+        var rev = Span<u8>(stack: 16)
         var v: u32 = testId
         var n: usize = 0
         if v == 0 {
@@ -313,7 +313,7 @@ pub struct PureCapiRt {
             return
         }
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
         ps[0] = ct[6]
         let pfTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 1)
         let pfFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("printf") }, pfTy)
@@ -323,7 +323,7 @@ pub struct PureCapiRt {
         let gf: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_tf", "[FAIL] test #%d\n", length: 16)
         let gs: u64 = PureCapiRt.makeConstStrGlobal(api, ct, ".al_ts", "al-pure-tests: %d/%d\n", length: 21)
         var pass: u64 = PureCapiRtCore.c3(api[24], ct[4], 0, 0)
-        var tname: Span<u8> = Span<u8>(stack: 32)
+        var tname = Span<u8>(stack: 32)
         for t in 0..(totalTests as usize) {
             PureCapiRt.formatTestName(testId: t as u32, &tname)
             let tfn: u64 = PureCapiRtCore.c2(api[11], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(tname.ptr) })

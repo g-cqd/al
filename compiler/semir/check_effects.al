@@ -88,7 +88,7 @@ pub struct SemEffectCheck {
         effects no_alloc, no_recursion
         requires fnCount <= 4_096 && fnCount <= actualEffects.count
     } {
-        var changed: bool = false
+        var changed = false
         for u in 0..fnCount {
             if u + 1 >= rowPtr.count {
                 continue

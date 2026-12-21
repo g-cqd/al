@@ -220,7 +220,7 @@ pub struct JSONQuery: Sendable {
                 next = JSONQuery.member(buf, tape, object: node, tokenBuf, length: length, &keyBuf)
                 if next == JSONQuery.none {
                     // distinguish "absent" from "a key was longer than the scratch": retry with the real needed size is the caller's job
-                    var tooBig: bool = false
+                    var tooBig = false
                     let count: usize = TapeSlot.aux(tape[node]) as usize
                     var k: usize = node + 1
                     for _ in 0..count invariant k <= tape.count {
@@ -282,7 +282,7 @@ pub struct JSONQuery: Sendable {
             return 1
         }
         var i: usize = 0
-        var negative: bool = false
+        var negative = false
         if buf[start] == 45 {
             negative = true
             i = 1
@@ -320,7 +320,7 @@ pub struct JSONQuery: Sendable {
         if start > buf.count || length > buf.count - start || length == 0 {
             return 0
         }
-        var negative: bool = false
+        var negative = false
         var i: usize = 0
         if buf[start] == 45 {
             negative = true

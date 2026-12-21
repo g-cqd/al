@@ -212,7 +212,7 @@ pub struct InMemoryFileSystem: FileSystem {
 
 suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSystem)" {
     throws test "InMemoryFileSystem records writes and throws deterministic typed IOError without touching disk" {
-        var fs: InMemoryFileSystem = InMemoryFileSystem()
+        var fs = InMemoryFileSystem()
         try fs.recordWrite(64)
         fs.injectFailure(errnoCode: 13) // EACCES
         let caughtErrno: i32 = do {

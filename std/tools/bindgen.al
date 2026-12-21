@@ -104,13 +104,13 @@ pub struct BindgenEmitter: Sendable {
 
 suite "std.tools.bindgen — Proof-Carrying C/Swift FFI Wrapper Emitter (AL-SEC-37)" {
     test "emits Swift guard-checked throwing wrapper and C11 null+invariant checker" {
-        var sw: Span<u8> = Span<u8>(stack: 512)
+        var sw = Span<u8>(stack: 512)
         var swLen: Span<usize> = [0]
         let okS: bool = BindgenEmitter.emitCheckedSwiftWrapper(
             "safe_div".utf8, "a: Int64, b: Int64".utf8, "Int64".utf8,
             "b != 0".utf8, "a, b".utf8, &sw, &swLen
         )
-        var ch: Span<u8> = Span<u8>(stack: 256)
+        var ch = Span<u8>(stack: 256)
         var chLen: Span<usize> = [0]
         let okC: bool = BindgenEmitter.emitCheckedCStructInit(
             "Port".utf8, "s->value >= 1 && s->value <= 65535".utf8, &ch, &chLen

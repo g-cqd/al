@@ -209,13 +209,13 @@ pub struct OKLCH: Sendable {
 
 suite "al.std.graphics.render.oklab AemiColor OKLab/OKLCH & linear compositing parity" {
     test "sRGB primaries round-trip through OKLab/OKLCH, vivid chroma gamut-maps, and overLinear works" {
-        let s0: ColorRGB = ColorRGB.rgb(1.0, 0.0, 0.0)
-        let s1: ColorRGB = ColorRGB.rgb(0.25, 0.55, 0.85)
+        let s0 = ColorRGB.rgb(1.0, 0.0, 0.0)
+        let s1 = ColorRGB.rgb(0.25, 0.55, 0.85)
         let r0: ColorRGB = OKLab.fromRGB(s0).toRGB()
         let r1: ColorRGB = OKLCH.fromRGB(s1).toOKLab().toRGB()
         let vivid: ColorRGB = OKLCH.create(l: 0.7, c: 0.45, h: 145.0).gamutMappedRGB()
-        let back: OKLCH = OKLCH.fromRGB(vivid)
-        let halfW: ColorRGB = ColorRGB.rgb(1.0, 1.0, 1.0, a: 0.5)
+        let back = OKLCH.fromRGB(vivid)
+        let halfW = ColorRGB.rgb(1.0, 1.0, 1.0, a: 0.5)
         let linMix: ColorRGB = halfW.overLinear(ColorRGB.rgb(0.0, 0.0, 0.0))
         expect(FloatMath.abs(r0.r - 1.0) < 0.002)
         expect(FloatMath.abs(r0.g) < 0.002)

@@ -121,7 +121,7 @@ pub struct OwnershipEnv {
     }
 
     private static fun writeU32(_ value: u32) {
-        var digits: Span<u8> = Span<u8>(stack: 12)
+        var digits = Span<u8>(stack: 12)
         var v: u32 = value
         var n: usize = 0
         for n < 10 limit 10 {

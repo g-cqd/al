@@ -29,12 +29,12 @@ pub struct AxiomTestHarness {
         if bytes.count > 1_000_000 {
             return 998
         }
-        var toks: Span<u64> = Span<u64>(stack: 512)
-        var scratch: Span<u8> = Span<u8>(stack: 16)
+        var toks = Span<u64>(stack: 512)
+        var scratch = Span<u8>(stack: 16)
         let _tn: usize = al_lex_tokenize(bytes, &toks, &scratch)
-        var ast: Span<u32> = Span<u32>(stack: 1024)
-        var extra: Span<u32> = Span<u32>(stack: 512)
-        var st: Span<u32> = Span<u32>(stack: 8)
+        var ast = Span<u32>(stack: 1024)
+        var extra = Span<u32>(stack: 512)
+        var st = Span<u32>(stack: 8)
         let root: u32 = AstModParser.parseModule(bytes, toks, &ast, &extra, &st)
         if st[3] != 0 || root == 0 {
             return 999
@@ -49,7 +49,7 @@ pub struct AxiomTestHarness {
         let meta: usize = AstArena.nodeA(ast, lawFn) as usize
         let pOff: usize = extra[meta] as usize
         let pCnt: usize = extra[meta +% 1] as usize
-        var pHashes: Span<u32> = Span<u32>(stack: 4)
+        var pHashes = Span<u32>(stack: 4)
         for i in 0..pCnt {
             if i < 4 && pOff +% i < extra.count {
                 pHashes[i] = AxiomVerifier.hashTok(bytes, toks, AstArena.nodeToken(ast, extra[pOff +% i]))
@@ -62,7 +62,7 @@ pub struct AxiomTestHarness {
 }
 
 test "AX-3 self-host: reflexivity, symmetry, transitivity, commutativity, associativity & hash consistency hold on the boundary grid" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -100,7 +100,7 @@ test "AX-3 self-host: reflexivity, symmetry, transitivity, commutativity, associ
 }
 
 test "AX-3 self-host: broken symmetry, broken commutativity, broken associativity & broken hash consistency refuted" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -128,7 +128,7 @@ test "AX-3 self-host: broken symmetry, broken commutativity, broken associativit
 }
 
 test "AX-3 self-host R1 & purity: vacuous precondition & impure mut/try expressions are rejected" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }

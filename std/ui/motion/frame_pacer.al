@@ -212,7 +212,7 @@ pub struct FramePacer {
 
 suite "al.std.ui.motion.frame_pacer ProMotion VRR & idle-resume spike protection" {
     test "suppresses 10s idle-resume spike, adapts VRR cadence 120->60->30->idle & detects dropped frames" {
-        var pacer: FramePacer = FramePacer(maxRefreshRateHz: 120.0, cadence: .adaptive)
+        var pacer = FramePacer(maxRefreshRateHz: 120.0, cadence: .adaptive)
         let firstDt: f32 = pacer.beginFrame(now: 1.0, animating: true)
         pacer.enterIdle()
         let wakeDt: f32 = pacer.beginFrame(now: 11.0, animating: true)

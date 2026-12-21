@@ -221,7 +221,7 @@ pub struct RegionSlab {
 
 suite "RegionSlab StarMalloc+DisLog Hardening" {
     test "guard page layout, out-of-band alloc, secret zero-on-free & quarantine flush" {
-        var slab: RegionSlab = RegionSlab.create(
+        var slab = RegionSlab.create(
             ownerRegionId: 7,
             slotBytes: 64,
             slotCount: 16,

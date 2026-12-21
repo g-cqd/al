@@ -255,7 +255,7 @@ pub linear struct Framebuffer {
         let radius: f32 = displayList.float32Word(index, 7) * scale
         let mode: u32 = displayList.word(index, 13)
         let inset: f32 = radius * (mode == 0 ? 1.53 : 1.0)
-        let s: ShadeShape = ShadeShape(
+        let s = ShadeShape(
             op: op, x: displayList.float32Word(index, 1) * scale, y: displayList.float32Word(index, 2) * scale, w: w, h: h,
             halfW: w * 0.5, halfH: h * 0.5, c0: displayList.word(index, 5), c1: displayList.word(index, 6),
             radius: radius, param: displayList.float32Word(index, 8) * scale, cornerMode: mode, cornerExp: displayList.float32Word(index, 15),
@@ -329,8 +329,8 @@ pub linear struct Framebuffer {
 
 suite "al.std.graphics.render.raster headless CPU SDF rasterizer" {
     test "draws squircle, enforces embedded clip scissor, and renders glyphs deterministically" {
-        let displayList: DisplayList = DisplayList(capacity: 16)
-        let framebuffer: Framebuffer = Framebuffer(width: 64, height: 64)
+        let displayList = DisplayList(capacity: 16)
+        let framebuffer = Framebuffer(width: 64, height: 64)
         displayList.reset(width: 64.0, height: 64.0)
         displayList.pushClip(Rect(x: 8.0, y: 8.0, width: 32.0, height: 48.0))
         let _ok: bool = displayList.squircle(Rect(x: 8.0, y: 8.0, width: 48.0, height: 48.0), color: 0x0A84_FFFF, radius: 12.0)

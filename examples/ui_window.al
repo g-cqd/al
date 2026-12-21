@@ -58,7 +58,7 @@ pub fun renderScene(
     let cardH: f32 = 300.0
     let cardX: f32 = (width - cardW) * 0.5
     let cardY: f32 = (height - cardH) * 0.5
-    let card: Rect = Rect(x: cardX, y: cardY, width: cardW, height: cardH)
+    let card = Rect(x: cardX, y: cardY, width: cardW, height: cardH)
     let _shadow: bool = displayList.shadow(
         Rect(x: cardX, y: cardY + 10.0, width: cardW, height: cardH),
         color: 0x0000_0088,
@@ -76,7 +76,7 @@ pub fun renderScene(
     let _sub: f32 = GlyphAtlas.drawText(displayList, "PURE AL + METAL SDF", x: cardX + 28.0, y: cardY + 62.0, scale: 1.6, color: 0x8E99_B8FF)
 
     let trackW: f32 = cardW - 56.0
-    let track: Rect = Rect(x: cardX + 28.0, y: cardY + 104.0, width: trackW, height: 18.0)
+    let track = Rect(x: cardX + 28.0, y: cardY + 104.0, width: trackW, height: 18.0)
     let _track: bool = displayList.squircle(track, color: 0x1215_20FF, radius: 9.0)
     let fillW: f32 = FloatMath.clamp(barFill, lower: 0.04, upper: 1.0) * trackW
     let _fill: bool = displayList.gradient(
@@ -158,8 +158,8 @@ pub fun springTargetFor(counter: i64) -> f32 {
 
 pub fun main() -> i32
 spec { effects io<window> } {
-    let window: NativeWindow = NativeWindow.open(title: "al.std.ui - Pure-al Metal Window", width: 720.0, height: 460.0)
-    let displayList: DisplayList = DisplayList(capacity: 512)
+    let window = NativeWindow.open(title: "al.std.ui - Pure-al Metal Window", width: 720.0, height: 460.0)
+    let displayList = DisplayList(capacity: 512)
     defer {
         displayList.release()
         window.close()
@@ -169,11 +169,11 @@ spec { effects io<window> } {
     }
 
     var counter: i64 = 4
-    var barSpring: Spring = Spring(SpringParameters.response(0.32, dampingFraction: 0.78), from: 0.05, to: 0.4)
+    var barSpring = Spring(SpringParameters.response(0.32, dampingFraction: 0.78), from: 0.05, to: 0.4)
     var hoverIndex: i32 = 0
     var frame: u64 = 0
-    var running: bool = true
-    var needsDraw: bool = true
+    var running = true
+    var needsDraw = true
 
     for running && window.isOpen() limit 360_000 {
         let animating: bool = !barSpring.isSettled(tolerance: 0.0005)

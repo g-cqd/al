@@ -73,7 +73,7 @@ pub struct ContourFlattener: Sendable {
         var curY: f32 = (f0 & 1) != 0 ? y0 : ((fL & 1) != 0 ? yL : (y0 + yL) * 0.5)
         let sX: f32 = curX
         let sY: f32 = curY
-        var hasCtrl: bool = false
+        var hasCtrl = false
         var ctrlX: f32 = 0.0
         var ctrlY: f32 = 0.0
         var count: u32 = edgeCount

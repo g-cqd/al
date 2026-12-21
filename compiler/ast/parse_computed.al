@@ -76,7 +76,7 @@ pub struct AstComputedParser {
         if isStatic && selfTok != 0xFFFF_FFFF {
             AstArena.fail(&st)
         }
-        var params: Span<u32> = Span<u32>(stack: 2)
+        var params = Span<u32>(stack: 2)
         var pCount: usize = 0
         if !isStatic {
             params[0] = AstFamily1.allocReceiver(&ast, &st, mode: 2, owned: false, selfToken: selfTok, keywordToken: keywordToken)
@@ -103,7 +103,7 @@ pub struct AstComputedParser {
             valueTok = AstFamily1.findNewValueToken(src, tokens, from: st[0])
         }
         let selfTok: u32 = AstFamily1.findSelfToken(src, tokens, from: st[0])
-        var params: Span<u32> = Span<u32>(stack: 2)
+        var params = Span<u32>(stack: 2)
         params[0] = AstFamily1.allocReceiver(&ast, &st, mode: 3, owned: false, selfToken: selfTok, keywordToken: setToken)
         let vTok: u32 = valueTok != 0xFFFF_FFFF ? valueTok : setToken
         params[1] = AstArena.alloc(&ast, &st, kind: AstKind.parameterDeclaration(), aux: 0, tok: vTok, a: typeNode, b: 0xFFFF_FFFF)

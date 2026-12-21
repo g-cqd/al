@@ -35,19 +35,19 @@ pub struct PureCapiObjC {
     }
 
     private static fun ensureMsgSend(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
-        var ps: Span<u64> = Span<u64>(stack: 2)
+        var ps = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "objc_msgSend", fty: PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 1))
     }
 
     private static fun ensureSelReg(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
-        var ps: Span<u64> = Span<u64>(stack: 1)
+        var ps = Span<u64>(stack: 1)
         ps[0] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "sel_registerName", fty: PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
     }
     private static fun ensureGetClass(_ api: Span<u64>, _ ct: Span<u64>) -> u64 {
-        var ps: Span<u64> = Span<u64>(stack: 1)
+        var ps = Span<u64>(stack: 1)
         ps[0] = ct[6]
         PureCapiObjC.ensureExt(api, ct, "objc_getClass", fty: PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
     }
@@ -72,19 +72,19 @@ pub struct PureCapiObjC {
         f
     }
     private static fun buildSel(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, selStrPtr: u64) -> u64 {
-        var p1: Span<u64> = Span<u64>(stack: 1)
+        var p1 = Span<u64>(stack: 1)
         p1[0] = ct[6]
         let sTy: u64 = PureCapiObjC.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(p1.ptr) }, 1, 0)
         let sFn: u64 = PureCapiObjC.ensureSelReg(api, ct)
-        var ca: Span<u64> = Span<u64>(stack: 1)
+        var ca = Span<u64>(stack: 1)
         ca[0] = selStrPtr
         PureCapiObjC.c6(api[57], ob, sTy, sFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, unsafe { UnsafeRawBuffer.pointerToU64("") })
     }
 
     private static fun defCore(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         if PureFS.strEquals(name, "ObjC__cls") {
             ps[0] = ct[6]
             let f: u64 = PureCapiObjC.startFn(api, ct, ob: ob, name, fty: PureCapiObjC.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
@@ -137,9 +137,9 @@ pub struct PureCapiObjC {
         _ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, nExtra: usize, isFloat: bool, retMode: u32
     ) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 8)
-        var cp: Span<u64> = Span<u64>(stack: 8)
-        var ca: Span<u64> = Span<u64>(stack: 8)
+        var ps = Span<u64>(stack: 8)
+        var cp = Span<u64>(stack: 8)
+        var ca = Span<u64>(stack: 8)
         let extraTy: u64 = isFloat ? ct[25] : ct[5]
         ps[0] = ct[5]
         ps[1] = ct[6]
@@ -165,8 +165,8 @@ pub struct PureCapiObjC {
 
     private static fun defHfaOut(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, lanes: usize) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         ps[0] = ct[5]
         ps[1] = ct[6]
         ps[2] = ct[5]
@@ -196,9 +196,9 @@ pub struct PureCapiObjC {
 
     private static fun defMsgRect3(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 10)
-        var cp: Span<u64> = Span<u64>(stack: 10)
-        var ca: Span<u64> = Span<u64>(stack: 10)
+        var ps = Span<u64>(stack: 10)
+        var cp = Span<u64>(stack: 10)
+        var ca = Span<u64>(stack: 10)
         ps[0] = ct[5]
         ps[1] = ct[6]
         cp[0] = ct[6]
@@ -224,7 +224,7 @@ pub struct PureCapiObjC {
         let buf: u64 = PureCapiObjC.c3(api[31], ob, PureCapiObjC.c2(api[23], ct[5], 3), em)
         let _a: u64 = PureCapiObjC.c2(api[68], buf, 8)
         let _s0: u64 = PureCapiObjC.c3(api[34], ob, x, buf)
-        var ix: Span<u64> = Span<u64>(stack: 1)
+        var ix = Span<u64>(stack: 1)
         ix[0] = PureCapiObjC.c3(api[24], ct[5], 1, 0)
         let _s1: u64 = PureCapiObjC.c3(api[34], ob, y, PureCapiObjC.c6(api[50], ob, ct[5], buf, unsafe { UnsafeRawBuffer.pointerToU64(ix.ptr) }, 1, em))
         ix[0] = PureCapiObjC.c3(api[24], ct[5], 2, 0)
@@ -235,7 +235,7 @@ pub struct PureCapiObjC {
     private static fun defMetalDispatch(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str, is2D: bool) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let nArgs: u64 = is2D ? 5 : 3
-        var ps: Span<u64> = Span<u64>(stack: 6)
+        var ps = Span<u64>(stack: 6)
         for i in 0..5 {
             ps[i] = ct[5]
         }
@@ -243,8 +243,8 @@ pub struct PureCapiObjC {
         let one: u64 = PureCapiObjC.c3(api[24], ct[5], 1, 0)
         let gBuf: u64 = PureCapiObjC.storeMtlSize(api, ct, ob: ob, x: PureCapiObjC.c2(api[5], f, 1), y: is2D ? PureCapiObjC.c2(api[5], f, 2) : one)
         let tBuf: u64 = PureCapiObjC.storeMtlSize(api, ct, ob: ob, x: PureCapiObjC.c2(api[5], f, is2D ? 3 : 2), y: is2D ? PureCapiObjC.c2(api[5], f, 4) : one)
-        var cp: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var cp = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         for i in 0..4 {
             cp[i] = ct[6]
         }
@@ -259,9 +259,9 @@ pub struct PureCapiObjC {
 
     private static fun defMetalMisc(_ api: Span<u64>, _ ct: Span<u64>, ob: u64, _ name: Str) -> u64 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 6)
-        var cp: Span<u64> = Span<u64>(stack: 6)
-        var ca: Span<u64> = Span<u64>(stack: 6)
+        var ps = Span<u64>(stack: 6)
+        var cp = Span<u64>(stack: 6)
+        var ca = Span<u64>(stack: 6)
         if PureFS.strEquals(name, "ObjC__setBytes") || PureFS.strEquals(name, "ObjC__setBytesU32") {
             ps[0] = ct[5]
             ps[1] = ct[4]

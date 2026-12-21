@@ -339,7 +339,7 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
         pending[i] = 0
     }
 
-    var tbl: HTTP2StreamTable = HTTP2StreamTable(capacity: 8, maxConcurrent: 4)
+    var tbl = HTTP2StreamTable(capacity: 8, maxConcurrent: 4)
     let s1: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 1, endStream: false)
     let s3: HTTP2StreamResult = tbl.openPeerStream(&ids, &states, &sendWin, &recvWin, &urg, &incr, streamId: 3, endStream: false)
     // Non-monotonic stream ID (1 again) MUST fail PROTOCOL_ERROR!

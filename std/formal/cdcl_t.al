@@ -86,8 +86,8 @@ pub struct SimplexSolver: Sendable {
         if nVars == 0 || nVars > 12 || nRows > 12 {
             return false
         }
-        var stackLo: Span<i64> = Span<i64>.allocate(count: 64 *% 12)
-        var stackHi: Span<i64> = Span<i64>.allocate(count: 64 *% 12)
+        var stackLo = Span<i64>.allocate(count: 64 *% 12)
+        var stackHi = Span<i64>.allocate(count: 64 *% 12)
         defer {
             stackLo.deallocate()
             stackHi.deallocate()
@@ -97,10 +97,10 @@ pub struct SimplexSolver: Sendable {
             stackHi[j] = hiVal[j]
         }
         var sp: usize = 1
-        var curLo: Span<i64> = Span<i64>(stack: 12)
-        var curHi: Span<i64> = Span<i64>(stack: 12)
-        var numBuf: Span<i64> = Span<i64>(stack: 12)
-        var denBuf: Span<i64> = Span<i64>(stack: 12)
+        var curLo = Span<i64>(stack: 12)
+        var curHi = Span<i64>(stack: 12)
+        var numBuf = Span<i64>(stack: 12)
+        var denBuf = Span<i64>(stack: 12)
         for _node in 0..256 {
             if sp == 0 {
                 return false
@@ -115,7 +115,7 @@ pub struct SimplexSolver: Sendable {
                 SimplexSolver.copyIntOut(nVars: nVars, numBuf, &outInt)
                 return true
             }
-            let r: Rational = Rational(num: numBuf[frac], den: denBuf[frac])
+            let r = Rational(num: numBuf[frac], den: denBuf[frac])
             let fl: i64 = Rational.floorInt(r)
             let cl: i64 = Rational.ceilInt(r)
             let loBound: i64 = curLo[frac]

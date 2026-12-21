@@ -169,7 +169,7 @@ pub linear struct MarkupBuffer {
         }
         let limitPos: u64 = total -% nLen +% 1
         for i in 0..(limitPos as usize) {
-            var ok: bool = true
+            var ok = true
             for k in 0..(nLen as usize) {
                 let b: u8 = self.byte(at: (i as u64) +% (k as u64))
                 let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
@@ -256,7 +256,7 @@ pub struct HTMLScriptEscape: Sendable {
     /// SIMD-accelerated `escapeScript` over borrowed raw bytes `ptr[0..length)`.
     pub static fun escapeScriptBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
-        let out: MarkupBuffer = MarkupBuffer.create(capacity: length *% 3 +% 64)
+        let out = MarkupBuffer.create(capacity: length *% 3 +% 64)
         if ptr == 0 || !out.isValid() {
             return out
         }
@@ -311,7 +311,7 @@ pub struct HTMLScriptEscape: Sendable {
     /// SIMD-accelerated `escapeStyle` over borrowed raw bytes `ptr[0..length)`.
     pub static fun escapeStyleBytes(_ ptr: u64, length: u64) -> MarkupBuffer
     spec { effects unsafe } {
-        let out: MarkupBuffer = MarkupBuffer.create(capacity: length *% 2 +% 32)
+        let out = MarkupBuffer.create(capacity: length *% 2 +% 32)
         if ptr == 0 || !out.isValid() {
             return out
         }

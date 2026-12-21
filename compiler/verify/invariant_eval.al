@@ -133,7 +133,7 @@ pub struct InvariantEval {
         if !isNeqZero {
             return false
         }
-        var lit: Span<u64> = Span<u64>(stack: 2)
+        var lit = Span<u64>(stack: 2)
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, cond), &lit) || lit[0] != 0 {
             return false
         }
@@ -166,7 +166,7 @@ pub struct InvariantEval {
     private static fun applyLiteralGuard(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, lhs: u32, rhs: u32, effOp: u32, env: inout Span<u64>
     ) -> bool {
-        var lit: Span<u64> = Span<u64>(stack: 2)
+        var lit = Span<u64>(stack: 2)
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, &lit) {
             return false
         }
@@ -229,7 +229,7 @@ pub struct InvariantEval {
         if node == 0 || depth > 10 {
             return
         }
-        var lit: Span<u64> = Span<u64>(stack: 2)
+        var lit = Span<u64>(stack: 2)
         if InvariantEnv.evalIntLit(src, tokens, ast, node: node, &lit) {
             out[0] = lit[0]
             out[1] = lit[0]
@@ -275,16 +275,16 @@ pub struct InvariantEval {
             return
         }
         let cond: u32 = AstArena.nodeA(ast, node)
-        var tEnv: Span<u64> = Span<u64>(stack: 132)
-        var eEnv: Span<u64> = Span<u64>(stack: 132)
+        var tEnv = Span<u64>(stack: 132)
+        var eEnv = Span<u64>(stack: 132)
         for w in 0..132 {
             tEnv[w] = env[w]
             eEnv[w] = env[w]
         }
         InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: false, &tEnv, depth: 0)
         InvariantEval.applyCondToEnv(src, tokens, ast, cond: cond, negate: true, &eEnv, depth: 0)
-        var tv: Span<u64> = Span<u64>(stack: 4)
-        var ev: Span<u64> = Span<u64>(stack: 4)
+        var tv = Span<u64>(stack: 4)
+        var ev = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair], tEnv, &tv, depth: depth +% 1)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair +% 1], eEnv, &ev, depth: depth +% 1)
         let tLo: i64 = tv[0] as i64
@@ -301,7 +301,7 @@ pub struct InvariantEval {
     ) {
         let cOff: usize = AstArena.nodeA(ast, specNode) as usize
         let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
-        var tmpEnv: Span<u64> = Span<u64>(stack: 132)
+        var tmpEnv = Span<u64>(stack: 132)
         tmpEnv[0] = 0
         for ci in 0..cCnt {
             if cOff +% ci < extra.count && AstArena.nodeAux(ast, extra[cOff +% ci]) == 1 {
@@ -360,8 +360,8 @@ pub struct InvariantEval {
         if !isAdd && !isSub {
             return
         }
-        var lv: Span<u64> = Span<u64>(stack: 4)
-        var rv: Span<u64> = Span<u64>(stack: 4)
+        var lv = Span<u64>(stack: 4)
+        var rv = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), env, &lv, depth: depth +% 1)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeB(ast, node), env, &rv, depth: depth +% 1)
         if (lv[2] | rv[2]) != 0 {

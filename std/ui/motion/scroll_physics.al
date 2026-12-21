@@ -252,7 +252,7 @@ pub struct SmoothScrollAxis {
 
     private mutating fun tickSpring(safeDt: f32, hi: f32) {
         let tgt: f32 = FloatMath.clamp(self.targetPos, lower: 0.0, upper: hi)
-        let params: SpringParameters = SpringParameters.response(self.mode == 2 ? 0.34 : 0.30, dampingFraction: 1.0)
+        let params = SpringParameters.response(self.mode == 2 ? 0.34 : 0.30, dampingFraction: 1.0)
         let ev: Point2D = SpringSolver.evaluate(params, displacement: self.position - tgt, velocity: self.velocity, elapsed: safeDt)
         self.position = tgt + ev.x
         self.velocity = ev.y
@@ -286,11 +286,11 @@ suite "Apple AppKit Scroll Physics & SwiftUI ScrollBehavior Options (RT-18 Harde
         let d2000: f32 = ScrollMetrics.catesDisplacement(velocity: 2000.0, elapsed: t2000)
         let tHuge: f32 = ScrollMetrics.catesDuration(velocity: 10_000_000.0)
         let cbrt2500: f32 = ScrollMetrics.cbrt(2500.0)
-        var noOverflow: SmoothScrollAxis = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize))
+        var noOverflow = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize))
         noOverflow.onScrollEvent(deltaY: 60.0, precise: true, phase: 4, momentumPhase: 0, nowSeconds: 1.0, maxScroll: 0.0, viewportExtent: 500.0)
-        var alwaysBounce: SmoothScrollAxis = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.always))
+        var alwaysBounce = SmoothScrollAxis.initial(0.0, config: ScrollConfig.custom(bounce: ScrollBounceBehavior.always))
         alwaysBounce.onScrollEvent(deltaY: 60.0, precise: true, phase: 4, momentumPhase: 0, nowSeconds: 1.0, maxScroll: 0.0, viewportExtent: 500.0)
-        var drag: SmoothScrollAxis = SmoothScrollAxis.initial(100.0)
+        var drag = SmoothScrollAxis.initial(100.0)
         drag.dragBy(delta: 45.0, dt: 0.016, maxScroll: 800.0, viewportExtent: 500.0)
         let snapped: f32 = ScrollMetrics.snapTarget(projected: 150.0, config: ScrollConfig.custom(target: ScrollTargetBehavior.viewAligned, itemPitch: 72.0), maxScroll: 1000.0, viewportExtent: 500.0)
         expect(FloatMath.abs(t2000 - 0.7937) < 0.002)

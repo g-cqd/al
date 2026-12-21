@@ -60,7 +60,7 @@ pub struct CapabilityGraph: Sendable {
         }
         let maxPasses: usize = nodeCount +% 2
         for _pass in 0..maxPasses {
-            var changed: bool = false
+            var changed = false
             for e in 0..edgeCount {
                 let u: usize = edges[e *% 3] as usize
                 let v: usize = edges[e *% 3 +% 1] as usize
@@ -93,11 +93,11 @@ suite "std.tools.pkg — SemVer & Diamond-Safe Capability Attenuation (AL-SEC-36
             0, 2, 0,
             2, 3, 7
         ]
-        var eff: Span<u32> = Span<u32>(stack: 5)
+        var eff = Span<u32>(stack: 5)
         let ok: bool = CapabilityGraph.attenuateFixpoint(nodeCount: 5, rootCaps: 7, edges, edgeCount: 5, &eff)
-        let v1: SemVer = SemVer(major: 1, minor: 4, patch: 2)
-        let v2: SemVer = SemVer(major: 1, minor: 9, patch: 0)
-        let v3: SemVer = SemVer(major: 2, minor: 0, patch: 0)
+        let v1 = SemVer(major: 1, minor: 4, patch: 2)
+        let v2 = SemVer(major: 1, minor: 9, patch: 0)
+        let v3 = SemVer(major: 2, minor: 0, patch: 0)
         expect(ok)
         expect(eff[1] == 7)
         expect(eff[2] == 0)

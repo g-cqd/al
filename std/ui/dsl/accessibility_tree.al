@@ -355,8 +355,8 @@ pub linear struct AccessibilityTree {
 
 suite "al.std.ui.dsl.accessibility_tree VoiceOver hit-testing, focus ring & trait inheritance" {
     test "syncs UIScene roles, skips disabled/hidden nodes in Tab focus ring & hit-tests top element" {
-        let scene: UIScene = UIScene(capacity: 64)
-        let tree: AccessibilityTree = AccessibilityTree(capacity: 64)
+        let scene = UIScene(capacity: 64)
+        let tree = AccessibilityTree(capacity: 64)
         let _built: u32 = renderScene(scene) {
             let _root: View = VStack(spacing: 8.0) {
                 let _title: View = Text("Settings").frame(width: 200.0, height: 28.0)

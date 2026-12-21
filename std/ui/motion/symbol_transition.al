@@ -103,7 +103,7 @@ pub struct SymbolTransition {
         dampingFraction: f32 = 0.84
     ) {
         let damp: f32 = reducedMotion ? (1.0 as f32) : dampingFraction
-        let params: SpringParameters = SpringParameters.response(response, dampingFraction: damp)
+        let params = SpringParameters.response(response, dampingFraction: damp)
         let safeStagger: f32 = FloatMath.clamp(FloatMath.sanitize(staggerFraction, fallback: 0.12), lower: 0.0, upper: 0.4)
         Self(
             effect: effect,
@@ -261,18 +261,18 @@ pub struct SymbolTransition {
 
 suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & reduced motion" {
     test "MagicReplace layer match, DrawOn motion-group stagger, interruption & 0% CPU settle" {
-        let layerA: SymbolLayerRef = SymbolLayerRef(
+        let layerA = SymbolLayerRef(
             layerId: 0x5011, motionGroup: 0,
             bounds: Rect(x: 0.0, y: 0.0, width: 24.0, height: 24.0),
             centroidX: 12.0, centroidY: 12.0, strokeLength: 64.0
         )
-        let layerB: SymbolLayerRef = SymbolLayerRef(
+        let layerB = SymbolLayerRef(
             layerId: 0x5011, motionGroup: 1,
             bounds: Rect(x: 4.0, y: 4.0, width: 24.0, height: 24.0),
             centroidX: 16.0, centroidY: 16.0, strokeLength: 64.0
         )
 
-        var tr: SymbolTransition = SymbolTransition(
+        var tr = SymbolTransition(
             effect: SymbolEffectKind.magicReplace,
             replaceStyle: SymbolReplaceStyle.downUp(),
             scope: SymbolTransitionScope.byLayer(),
@@ -289,7 +289,7 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         }
         let sdfAtRest: bool = tr.shouldUseGlyphSDF()
 
-        var drawTr: SymbolTransition = SymbolTransition(
+        var drawTr = SymbolTransition(
             effect: SymbolEffectKind.drawOn,
             scope: SymbolTransitionScope.byLayer(),
             reducedMotion: false,
@@ -299,7 +299,7 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         let draw0: LayerTransitionPose = drawTr.evaluateDrawLayer(layer: layerA, groupCount: 2)
         let draw1: LayerTransitionPose = drawTr.evaluateDrawLayer(layer: layerB, groupCount: 2)
 
-        var reduced: SymbolTransition = SymbolTransition(
+        var reduced = SymbolTransition(
             effect: SymbolEffectKind.replace,
             reducedMotion: true
         )

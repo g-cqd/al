@@ -24,14 +24,14 @@ pub struct LogScanner {
     spec {
         ensures true
     } {
-        let mask: Simd16<u8> = Simd16<u8>.splat(target)
+        let mask = Simd16<u8>.splat(target)
         var count: usize = 0
         var i: usize = 0
         for i < buf.count
         invariant count <= i && i <= buf.count
         limit buf.count - i {
             if buf.count - i >= 16 {
-                let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: i)
+                let chunk = Simd16<u8>.load(buf, at: i)
                 let eq: Simd16<u8> = chunk.eq_mask(mask)
                 if eq.all_zero() {
                     i += 16

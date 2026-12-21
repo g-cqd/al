@@ -171,7 +171,7 @@ pub struct LlvmAstLower {
         }
         let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
         let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, fnNode))
-        var hasPref: bool = false
+        var hasPref = false
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break
@@ -195,10 +195,10 @@ pub struct LlvmAstLower {
         if cur.count > 0 && cur[0] == 0 {
             LlvmRender.emitModuleHeader(&out, &cur)
         }
-        var ir: Span<u64> = Span<u64>(stack: 4096)
-        var bst: Span<u32> = Span<u32>(stack: 84)
-        var lvars: Span<u64> = Span<u64>(stack: 256)
-        var cpool: Span<u32> = Span<u32>(stack: 1024)
+        var ir = Span<u64>(stack: 4096)
+        var bst = Span<u32>(stack: 84)
+        var lvars = Span<u64>(stack: 256)
+        var cpool = Span<u32>(stack: 1024)
         bst[25] = symbolCount
         bst[23] = moduleRoot
         bst[79] = cur.count >= 11 ? cur[10] : 0

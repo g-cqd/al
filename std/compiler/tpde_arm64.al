@@ -167,7 +167,7 @@ pub struct SeamTable: Sendable {
 
 suite "std.compiler.tpde_arm64 — Pure-al TPDE ARM64 Encoder & Seam Hot-Patch Safety (AL-SEC-28/29)" {
     test "emits ASRV for signed shr, overflow trap for unchecked add, recycles regs, and enforces Seam subtyping + QSBR" {
-        var code: Span<u32> = Span<u32>(stack: 16)
+        var code = Span<u32>(stack: 16)
         var pos: Span<usize> = [0]
         let ok1: bool = TpdeArm64.emitShr(isSigned: true, is64: true, rd: 0, rn: 0, rm: 1, &code, &pos)
         let ok2: bool = TpdeArm64.emitShr(isSigned: false, is64: true, rd: 2, rn: 0, rm: 1, &code, &pos)

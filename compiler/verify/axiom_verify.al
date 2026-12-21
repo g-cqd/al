@@ -279,7 +279,7 @@ pub struct AxiomVerifier {
         }
         let pOff: usize = extra[meta] as usize
         let pCnt: usize = extra[meta +% 1] as usize
-        var subEnv: Span<u64> = Span<u64>(stack: 48)
+        var subEnv = Span<u64>(stack: 48)
         subEnv[0] = 0
         subEnv[1] = env[1]
         var pStart: usize = 0
@@ -330,7 +330,7 @@ pub struct AxiomVerifier {
 
     private static fun evalMember(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, ok: inout Span<u32>) -> u64 {
         let base: u32 = AstArena.nodeA(ast, node)
-        var tmp: Span<u64> = Span<u64>(stack: 1)
+        var tmp = Span<u64>(stack: 1)
         if AstArena.nodeKind(ast, base) == AstKind.ident() {
             let key: u32 = AxiomEnv.fieldKey(v: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, base)), f: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node)))
             if AxiomEnv.lookup(env, h: key, &tmp) {
@@ -342,7 +342,7 @@ pub struct AxiomVerifier {
     }
 
     private static fun evalIdent(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, node: u32, _ env: Span<u64>, ok: inout Span<u32>) -> u64 {
-        var tmp: Span<u64> = Span<u64>(stack: 1)
+        var tmp = Span<u64>(stack: 1)
         if AxiomEnv.lookup(env, h: AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, node)), &tmp) {
             return tmp[0]
         }

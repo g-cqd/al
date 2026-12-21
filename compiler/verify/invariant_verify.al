@@ -13,8 +13,8 @@ pub struct InvariantVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         structNode: u32, _ mEnv: Span<u64>, _ mutatedFields: Span<u32>, _ defers: Span<u32>, deferCnt: usize, mutated: bool, rep: inout Span<u32>
     ) -> u32 {
-        var exitEnv: Span<u64> = Span<u64>(stack: 132)
-        var exitMut: Span<u32> = Span<u32>(stack: 35)
+        var exitEnv = Span<u64>(stack: 132)
+        var exitMut = Span<u32>(stack: 35)
         for w in 0..132 {
             exitEnv[w] = mEnv[w]
         }
@@ -50,7 +50,7 @@ pub struct InvariantVerifier {
         if !isCtor {
             return false
         }
-        var snap: Span<u64> = Span<u64>(stack: 132)
+        var snap = Span<u64>(stack: 132)
         for w in 0..132 {
             snap[w] = mEnv[w]
         }
@@ -111,8 +111,8 @@ pub struct InvariantVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         structNode: u32, fnNode: u32, _ fHashes: Span<u32>, fCnt: usize, _ baseEnv: Span<u64>, rep: inout Span<u32>
     ) -> u32 {
-        var mEnv: Span<u64> = Span<u64>(stack: 132)
-        var mutatedFields: Span<u32> = Span<u32>(stack: 35)
+        var mEnv = Span<u64>(stack: 132)
+        var mutatedFields = Span<u32>(stack: 35)
         InvariantVerifier.initMethodState(src, tokens, ast, extra, structNode: structNode, fnNode: fnNode, baseEnv, &mEnv, &mutatedFields)
         let blk: u32 = AstArena.nodeB(ast, fnNode)
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
@@ -120,7 +120,7 @@ pub struct InvariantVerifier {
         }
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let n: usize = AstArena.nodeB(ast, blk) as usize
-        var defers: Span<u32> = Span<u32>(stack: 17)
+        var defers = Span<u32>(stack: 17)
         defers[16] = 0
         var errs: u32 = 0
         for i in 0..n {
@@ -159,7 +159,7 @@ pub struct InvariantVerifier {
     ) -> u32 {
         let mOff: usize = AstArena.nodeA(ast, structNode) as usize
         let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
-        var fHashes: Span<u32> = Span<u32>(stack: 32)
+        var fHashes = Span<u32>(stack: 32)
         var fCnt: usize = 0
         for j in 0..mCnt {
             if mOff +% j >= extra.count {
@@ -174,10 +174,10 @@ pub struct InvariantVerifier {
                 && InvariantEnv.initMatchesCall(src, tokens, ast, extra, initNode: m, callN: callN)
             { return 0 }
         }
-        var ctxEnv: Span<u64> = Span<u64>(stack: 132)
-        var cEnv: Span<u64> = Span<u64>(stack: 132)
+        var ctxEnv = Span<u64>(stack: 132)
+        var cEnv = Span<u64>(stack: 132)
         InvariantVerifier.initCtorEnv(src, tokens, ast, extra, structNode: structNode, enclosingFn: enclosingFn, &ctxEnv, &cEnv)
-        var initMut: Span<u32> = Span<u32>(stack: 35)
+        var initMut = Span<u32>(stack: 35)
         for w in 0..35 {
             initMut[w] = 0
         }
@@ -249,7 +249,7 @@ pub struct InvariantVerifier {
         decl: u32, structNode: u32, _ fHashes: Span<u32>, fCnt: usize, _ baseEnv: Span<u64>, rep: inout Span<u32>
     ) -> u32 {
         let nameHash: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, structNode))
-        var tCtx: Span<u32> = Span<u32>(stack: 4)
+        var tCtx = Span<u32>(stack: 4)
         tCtx[0] = nameHash
         tCtx[1] = structNode
         let dk: u32 = AstArena.nodeKind(ast, decl)
@@ -288,12 +288,12 @@ pub struct InvariantVerifier {
     ) -> u32 {
         let mOff: usize = AstArena.nodeA(ast, structNode) as usize
         let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
-        var fHashes: Span<u32> = Span<u32>(stack: 32)
-        var fAux: Span<u32> = Span<u32>(stack: 32)
-        var refFlags: Span<u32> = Span<u32>(stack: 32)
+        var fHashes = Span<u32>(stack: 32)
+        var fAux = Span<u32>(stack: 32)
+        var refFlags = Span<u32>(stack: 32)
         var fCnt: usize = 0
-        var hasInv: bool = false
-        var baseEnv: Span<u64> = Span<u64>(stack: 132)
+        var hasInv = false
+        var baseEnv = Span<u64>(stack: 132)
         baseEnv[0] = 0
         for i in 0..32 {
             refFlags[i] = 0

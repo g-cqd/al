@@ -40,7 +40,7 @@ pub struct SemaIndex {
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
         let stride: usize = SemaMeta.symStride(syms)
-        var packed: Span<u64> = Span<u64>(stack: 2)
+        var packed = Span<u64>(stack: 2)
         SemaDefaults.packParams(pOffset, pCount, src, tokens, ast, extra, syms, symCount: symbolState[0], ownerToken: ownerToken, stride: stride, isNative: (fAux & 2) != 0, &packed)
 
         let nameToken: u32 = AstArena.nodeToken(ast, functionNode)
@@ -71,7 +71,7 @@ pub struct SemaIndex {
         }
         let isNewFlag: u32 = isNew ? 1 : 0
         symbolState[0] = symbolState[0] +% isNewFlag
-        var fm: Span<u32> = Span<u32>(stack: 12)
+        var fm = Span<u32>(stack: 12)
         fm[0] = returnType
         fm[1] = ownerToken
         fm[2] = fileIdentifier

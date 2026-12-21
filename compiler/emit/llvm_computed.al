@@ -43,20 +43,20 @@ pub struct LlvmComputedOps {
     pub static fun emitGetter(
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>, sym: u32, key: u64, recv: LlvmVal
     ) -> LlvmVal {
-        let recvTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
+        let recvTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, sym, 0))
         let value: LlvmVal = recv.ty.id == 6 && recvTy.id != 6 ? LlvmBuilder.load(&ir, &bst, recv, recvTy) : recv
-        var ar: Span<u32> = Span<u32>(stack: 1)
-        var at: Span<u32> = Span<u32>(stack: 1)
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
         ar[0] = value.reg
         at[0] = value.ty.id
-        let rty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
+        let rty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym))
         LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 1, returnType: rty)
     }
 
     /// Calls the receiver-less getter of a `static var` (symbol `sym`, key `key`).
     pub static fun emitStaticGetter(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>, sym: u32, key: u64) -> LlvmVal {
-        var ar: Span<u32> = Span<u32>(stack: 1)
-        var at: Span<u32> = Span<u32>(stack: 1)
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
         LlvmComputedOps.hashedCall(&ir, &bst, &cpool, key: key, ar, at, argc: 0, returnType: LlvmTy.fromSema(SemaTable.symbolReturnType(syms, sym)))
     }
 
@@ -65,10 +65,10 @@ pub struct LlvmComputedOps {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, _ syms: Span<u64>, setSym: u32, setKey: u64,
         ptr: LlvmVal, v: LlvmVal
     ) {
-        let vTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, setSym, 1))
+        let vTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, setSym, 1))
         let nv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: vTy)
-        var ar: Span<u32> = Span<u32>(stack: 2)
-        var at: Span<u32> = Span<u32>(stack: 2)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
         ar[0] = ptr.reg
         at[0] = LlvmTy.pointerType().id
         ar[1] = nv.reg

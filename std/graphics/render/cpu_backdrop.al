@@ -222,14 +222,14 @@ pub struct CPUMaterialRenderer: Sendable {
             unsafe { CPUBlur.boxBlurV(bBuf, aBuf, w: bw, h: bh, rad: radDown) }
         }
         unsafe { CPUBlur.preShade(aBuf, count: ((bw as u64) *% (bh as u64)) as usize, mat: material) }
-        let cg: ClearGlassStyle = ClearGlassStyle(
+        let cg = ClearGlassStyle(
             blurRadius: material.blurRadius, rimDepth: material.rimDepth, rimHeight: material.rimHeight,
             lift: material.veilLift, liftFalloff: 0.83, rimEdgeStrength: material.rimLightStrength,
             rimEdgeFalloff: 1.2, rimTailStrength: material.rimLightStrength * 0.42, rimTailFalloff: 3.4,
             rimBackdropGain: 1.35, outlineStrength: material.outlineStrength, outlineReach: 1.2
         )
         let cornerIn: f32 = cornerRadius * s * 1.53 + 2.0
-        let pass: SurfacePass = SurfacePass(
+        let pass = SurfacePass(
             blurBuf: aBuf, fbPix: fb.rawPixels(), fbW: fb.width as u64, bw: bw, bh: bh, rx0: rx0, ry0: ry0, rw: rw, rh: rh,
             cx: (rect.x + rect.width * 0.5) * s, cy: (rect.y + rect.height * 0.5) * s,
             hw: rect.width * 0.5 * s, hh: rect.height * 0.5 * s, rad: cornerRadius * s,

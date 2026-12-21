@@ -401,7 +401,7 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
 test "H1Serializer emits 201 Created, 204, 401 Unauthorized, 403 and 405 status lines (not the 500 fallback)" {
     let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     var out = Span<u8>(capacity: 512)
-    var ok: bool = true
+    var ok = true
     let wanted: Span<u32> = [201, 204, 401, 403, 405]
     let digitsHundreds: Span<u8> = [50, 50, 52, 52, 52]
     let digitsTens: Span<u8> = [48, 48, 48, 48, 48]

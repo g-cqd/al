@@ -226,7 +226,7 @@ pub struct SemAstAudit {
             return 0
         }
         var depth: u32 = 0
-        var sawOpen: bool = false
+        var sawOpen = false
         for i in startTok..tokens.count {
             let t: u64 = tokens[i]
             let k: u8 = tokenKind(t)
@@ -286,7 +286,7 @@ pub struct SemAstAudit {
             return edgeCursor
         }
         var depth: u32 = 0
-        var sawOpen: bool = false
+        var sawOpen = false
         var cur: usize = edgeCursor
         for i in startTok..tokens.count {
             let k: u8 = tokenKind(tokens[i])

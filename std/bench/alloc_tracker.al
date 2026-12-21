@@ -214,7 +214,7 @@ pub struct JemallocProbe: Sendable {
 
 suite "AllocTracker & JemallocProbe" {
     test "AllocTracker classifies small vs large allocations, tracks peak live bytes, and detects leaks" {
-        var tracker: AllocTracker = AllocTracker()
+        var tracker = AllocTracker()
         let s0: AllocSnapshot = tracker.snapshot()
         tracker.recordAlloc(bytes: 256)
         tracker.recordAlloc(bytes: 32_768)
@@ -242,7 +242,7 @@ suite "AllocTracker & JemallocProbe" {
     }
 
     test "empty interval reports isZeroAlloc and JemallocProbe executes cleanly without crash" {
-        var tracker: AllocTracker = AllocTracker()
+        var tracker = AllocTracker()
         let s0: AllocSnapshot = tracker.snapshot()
         let s1: AllocSnapshot = tracker.snapshot()
         let d: AllocDelta = AllocTracker.delta(from: s0, to: s1)
@@ -254,7 +254,7 @@ suite "AllocTracker & JemallocProbe" {
 
     test "captureRuntime records exact live heap allocations and frees via compiler hooks" {
         let r0: AllocSnapshot = AllocTracker.captureRuntime()
-        var buf: Span<u8> = Span<u8>.allocate(count: 512)
+        var buf = Span<u8>.allocate(count: 512)
         buf[0] = 42
         let v: u8 = buf[0]
         buf.deallocate()

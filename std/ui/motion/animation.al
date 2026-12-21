@@ -206,8 +206,8 @@ pub struct Spring {
 
 suite "al.std.ui.motion.animation analytical spring physics" {
     test "spring converges smoothly and preserves velocity across retarget" {
-        let params: SpringParameters = SpringParameters.response(0.3, dampingFraction: 0.85)
-        var spring: Spring = Spring(params, from: 0.0, to: 100.0)
+        let params = SpringParameters.response(0.3, dampingFraction: 0.85)
+        var spring = Spring(params, from: 0.0, to: 100.0)
         let positionBefore: f32 = spring.step(deltaTime: 0.05)
         let velocityBefore: f32 = spring.velocity()
         spring.retarget(to: 200.0)

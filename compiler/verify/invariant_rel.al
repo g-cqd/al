@@ -73,15 +73,15 @@ pub struct InvariantRel {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         lhs: u32, rhs: u32, _ env: Span<u64>
     ) -> bool {
-        var rLit: Span<u64> = Span<u64>(stack: 2)
+        var rLit = Span<u64>(stack: 2)
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: rhs, &rLit) || rLit[0] != 0 {
             return false
         }
         if AstArena.nodeKind(ast, lhs) != AstKind.binary() || AstArena.nodeAux(ast, lhs) != 65 {
             return false
         }
-        var aV: Span<u64> = Span<u64>(stack: 4)
-        var bV: Span<u64> = Span<u64>(stack: 4)
+        var aV = Span<u64>(stack: 4)
+        var bV = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeA(ast, lhs), env, &aV, depth: 0)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: AstArena.nodeB(ast, lhs), env, &bV, depth: 0)
         if InvariantRel.isConstBitAndZero(aV, bV) {
@@ -151,8 +151,8 @@ pub struct InvariantRel {
     private static fun isMaskMatch(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, tRhs: u32, rRhs: u32
     ) -> bool {
-        var tMask: Span<u64> = Span<u64>(stack: 2)
-        var rMask: Span<u64> = Span<u64>(stack: 2)
+        var tMask = Span<u64>(stack: 2)
+        var rMask = Span<u64>(stack: 2)
         if InvariantEnv.evalIntLit(src, tokens, ast, node: tRhs, &tMask)
             && InvariantEnv.evalIntLit(src, tokens, ast, node: rRhs, &rMask)
         { return tMask[0] == rMask[0] }
@@ -164,7 +164,7 @@ pub struct InvariantRel {
     private static fun matchBitAndZeroLeaf(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, req: u32, targetLhs: u32
     ) -> bool {
-        var rLit: Span<u64> = Span<u64>(stack: 2)
+        var rLit = Span<u64>(stack: 2)
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, req), &rLit) || rLit[0] != 0 {
             return false
         }
@@ -243,7 +243,7 @@ pub struct InvariantRel {
         }
         let fhL: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: lhs)
         let fhR: u32 = InvariantEnv.selfFieldHash(src, tokens, ast, node: AstArena.nodeA(ast, rhs))
-        var oneLit: Span<u64> = Span<u64>(stack: 2)
+        var oneLit = Span<u64>(stack: 2)
         if fhL == 0 || fhR == 0 || !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), &oneLit) || oneLit[0] != 1 {
             return false
         }

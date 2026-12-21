@@ -69,7 +69,7 @@ pub struct ShapeDescriptor: Animatable, Sendable {
     /// Constructs a circle shape descriptor inscribed in `frame` (normalized to its centered square bounds).
     pub static fun circle(_ frame: Rect) -> ShapeDescriptor {
         let d: f32 = FloatMath.min(frame.width, frame.height)
-        let sq: Rect = Rect(
+        let sq = Rect(
             x: frame.x + (frame.width - d) * 0.5,
             y: frame.y + (frame.height - d) * 0.5,
             width: d,
@@ -189,7 +189,7 @@ pub struct ShapeMorph {
         dampingFraction: f32 = 0.82
     ) {
         let damp: f32 = reducedMotion ? (1.0 as f32) : dampingFraction
-        let params: SpringParameters = SpringParameters.response(response, dampingFraction: damp)
+        let params = SpringParameters.response(response, dampingFraction: damp)
         Self(
             from: from,
             to: to,
@@ -265,21 +265,21 @@ pub struct ShapeMorph {
 
 suite "al.std.ui.motion.transition_shape SDF morphs, overshoot safety & settle" {
     test "same-family parameter morph, cross-family field blend, liquid smin & overshoot safety" {
-        let boxA: ShapeDescriptor = ShapeDescriptor.roundedRect(
+        let boxA = ShapeDescriptor.roundedRect(
             Rect(x: 0.0, y: 0.0, width: 80.0, height: 40.0),
             radius: 8.0
         )
-        let boxB: ShapeDescriptor = ShapeDescriptor.roundedRect(
+        let boxB = ShapeDescriptor.roundedRect(
             Rect(x: 20.0, y: 0.0, width: 120.0, height: 60.0),
             radius: 20.0
         )
         let over: ShapeDescriptor = boxA.interpolated(to: boxB, progress: 1.25)
         let under: ShapeDescriptor = boxA.interpolated(to: boxB, progress: -0.35)
 
-        let diamond: ShapeDescriptor = ShapeDescriptor.diamond(
+        let diamond = ShapeDescriptor.diamond(
             Rect(x: 0.0, y: 0.0, width: 80.0, height: 80.0)
         )
-        var crossMorph: ShapeMorph = ShapeMorph(from: boxA, to: diamond, mode: 0, response: 0.2, dampingFraction: 0.85)
+        var crossMorph = ShapeMorph(from: boxA, to: diamond, mode: 0, response: 0.2, dampingFraction: 0.85)
         let _active1: bool = crossMorph.step(deltaTime: 0.08)
         let velBefore: f32 = crossMorph.spring.velocity()
         crossMorph.interrupt(to: 0.0)
@@ -292,26 +292,26 @@ suite "al.std.ui.motion.transition_shape SDF morphs, overshoot safety & settle" 
         let kEnd: f32 = MorphMath.liquidBridgeRadius(progress: 1.0, maxRadius: 20.0)
 
         // Verify C0 continuity across t=0.5 for circular roundedRect -> circle (no pop).
-        let circRect: ShapeDescriptor = ShapeDescriptor.roundedRect(
+        let circRect = ShapeDescriptor.roundedRect(
             Rect(x: 0.0, y: 0.0, width: 80.0, height: 80.0),
             radius: 10.0,
             curve: CornerCurve.circular()
         )
-        let circTarget: ShapeDescriptor = ShapeDescriptor.circle(
+        let circTarget = ShapeDescriptor.circle(
             Rect(x: 0.0, y: 0.0, width: 80.0, height: 80.0)
         )
         let d49: f32 = circRect.interpolated(to: circTarget, progress: 0.49).signedDistance(px: 72.0, py: 72.0)
         let d51: f32 = circRect.interpolated(to: circTarget, progress: 0.51).signedDistance(px: 72.0, py: 72.0)
-        let appleToCirc: ShapeMorph = ShapeMorph(from: boxA, to: circTarget, mode: 0)
+        let appleToCirc = ShapeMorph(from: boxA, to: circTarget, mode: 0)
 
         // RT-22 HIGH-2 regression: non-square circle -> capsule must have zero pop at t == 0.
-        let circNonSq: ShapeDescriptor = ShapeDescriptor.circle(
+        let circNonSq = ShapeDescriptor.circle(
             Rect(x: 0.0, y: 0.0, width: 100.0, height: 40.0)
         )
-        let capTarget: ShapeDescriptor = ShapeDescriptor.capsule(
+        let capTarget = ShapeDescriptor.capsule(
             Rect(x: 0.0, y: 0.0, width: 100.0, height: 40.0)
         )
-        let morphNonSq: ShapeMorph = ShapeMorph(from: circNonSq, to: capTarget, mode: 0)
+        let morphNonSq = ShapeMorph(from: circNonSq, to: capTarget, mode: 0)
         let exactD0: f32 = circNonSq.signedDistance(px: 80.0, py: 20.0)
         let morphD0: f32 = morphNonSq.signedDistance(px: 80.0, py: 20.0)
 

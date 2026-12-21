@@ -85,7 +85,7 @@ pub struct SelfHostCheck {
     }
 
     private static fun runSemIrChecksOnWords(words: inout Span<u64>, nInst: usize, retQual: u8) -> usize {
-        var stats: Span<u32> = Span<u32>(stack: 8)
+        var stats = Span<u32>(stack: 8)
         SemPipeline.runOnWords(&words, nInst: nInst, retQual: retQual, nameHash: nInst as u64, &stats)
     }
 
@@ -99,12 +99,12 @@ pub struct SelfHostCheck {
         let pCnt: usize = metaOff +% 1 < extra.count ? (extra[metaOff +% 1] as usize) : 0
         let retQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0)
 
-        var locals: Span<u32> = Span<u32>(stack: 128)
-        var localCnt: Span<u32> = Span<u32>(stack: 1)
-        var blocks: Span<u64> = Span<u64>(stack: 4)
-        var words: Span<u64> = Span<u64>(stack: 256)
-        var instCnt: Span<u32> = Span<u32>(stack: 1)
-        var taintTbl: Span<u32> = Span<u32>(stack: 65)
+        var locals = Span<u32>(stack: 128)
+        var localCnt = Span<u32>(stack: 1)
+        var blocks = Span<u64>(stack: 4)
+        var words = Span<u64>(stack: 256)
+        var instCnt = Span<u32>(stack: 1)
+        var taintTbl = Span<u32>(stack: 65)
         localCnt[0] = 0
         instCnt[0] = 0
         taintTbl[0] = 0
@@ -152,9 +152,9 @@ pub struct SelfHostCheck {
         }
         let body: u32 = AstArena.nodeB(ast, functionNode)
         if body != 0 {
-            var lkeys: Span<u32> = Span<u32>(stack: 64)
-            var lowners: Span<u32> = Span<u32>(stack: 64)
-            var lcnt: Span<u32> = Span<u32>(stack: 2)
+            var lkeys = Span<u32>(stack: 64)
+            var lowners = Span<u32>(stack: 64)
+            var lcnt = Span<u32>(stack: 2)
             lcnt[0] = 0
             SelfHostCheck.seedParamOwners(src, tokens, ast, extra, functionNode: functionNode, &lkeys, &lowners, &lcnt)
             SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: body, depth: 0, &rep)
@@ -235,7 +235,7 @@ pub struct SelfHostCheck {
         if rep.count >= 3 {
             rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens)
         }
-        var fnNodes: Span<u32> = Span<u32>(stack: 64)
+        var fnNodes = Span<u32>(stack: 64)
         var fnIdx: usize = 0
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize

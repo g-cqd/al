@@ -306,7 +306,7 @@ pub struct WeakMemoryAxioms: Sendable {
             return false
         }
         var i: usize = len -% 2
-        var found: bool = false
+        var found = false
         for _s in 0..16 {
             if arr[i] < arr[i +% 1] {
                 found = true

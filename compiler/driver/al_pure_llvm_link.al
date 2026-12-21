@@ -22,10 +22,10 @@ native fun unlink(_ path: Str) -> i32
 pub struct PureLlvmLink {
     /// Spawns `path` with `argv` and waits for exit, returning its exit code (or `-1` on spawn error).
     pub static fun spawnAndWait(_ path: Str, _ argv: Span<u64>) -> i32 {
-        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
-        var pidBuf: Span<u32> = Span<u32>(stack: 2)
-        var statusBuf: Span<u32> = Span<u32>(stack: 2)
+        var pidBuf = Span<u32>(stack: 2)
+        var statusBuf = Span<u32>(stack: 2)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         if posix_spawn(pidBuf.ptr, path, nullPtr, nullPtr, argv.ptr, emptyEnv.ptr) != 0 {
             return -1
@@ -45,11 +45,11 @@ pub struct PureLlvmLink {
     }
 
     pub static fun linkLinuxMulti(_ objPtrs: Span<u64>, lim: usize, _ outExe: Str) -> i32 {
-        var args: Span<u64> = Span<u64>(stack: 32)
-        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        var args = Span<u64>(stack: 32)
+        var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
-        var pidBuf: Span<u32> = Span<u32>(stack: 2)
-        var statusBuf: Span<u32> = Span<u32>(stack: 2)
+        var pidBuf = Span<u32>(stack: 2)
+        var statusBuf = Span<u32>(stack: 2)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/clang") }
         args[1] = unsafe { UnsafeRawBuffer.pointerToU64("-rdynamic") }
@@ -76,11 +76,11 @@ pub struct PureLlvmLink {
         if Target.os == .linux {
             return PureLlvmLink.linkLinuxMulti(objPtrs, lim: lim, outExe)
         }
-        var args: Span<u64> = Span<u64>(stack: 32)
-        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        var args = Span<u64>(stack: 32)
+        var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
-        var pidBuf: Span<u32> = Span<u32>(stack: 2)
-        var statusBuf: Span<u32> = Span<u32>(stack: 2)
+        var pidBuf = Span<u32>(stack: 2)
+        var statusBuf = Span<u32>(stack: 2)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         let sdk: Str = PureLlvmLink.findMacOSSdk()
         args[0] = unsafe { UnsafeRawBuffer.pointerToU64("/usr/bin/ld") }

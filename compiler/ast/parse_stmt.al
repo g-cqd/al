@@ -37,7 +37,7 @@ pub struct AstStmtParser {
     ) -> u32 {
         let lb: u32 = AstArena.bump(tokens, &st)
         let closeKind: u8 = AstStmtParser.parseDecompCloseKind(tokens, openTok: lb)
-        var names: Span<u32> = Span<u32>(stack: 16)
+        var names = Span<u32>(stack: 16)
         var pcnt: usize = 0
         var hasRest: u32 = 0
         var restToken: u32 = 0
@@ -197,7 +197,7 @@ pub struct AstStmtParser {
         st: inout Span<u32>
     ) -> u32 {
         let cToken: u32 = AstArena.bump(tokens, &st)
-        var pats: Span<u32> = Span<u32>(stack: 32)
+        var pats = Span<u32>(stack: 32)
         var patternN: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 32 {
             let p: u32 = AstStmtParser.parseHeaderExpr(src, tokens, &ast, &extra, &st)
@@ -226,7 +226,7 @@ pub struct AstStmtParser {
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        var arms: Span<u32> = Span<u32>(stack: 64)
+        var arms = Span<u32>(stack: 64)
         var armN: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
             let k: u8 = tokenKind(AstArena.cur(tokens, st))
@@ -468,7 +468,7 @@ pub struct AstStmtParser {
         st: inout Span<u32>
     ) -> u32 {
         let lbToken: u32 = AstArena.bump(tokens, &st)
-        var stmts: Span<u32> = Span<u32>(stack: 128)
+        var stmts = Span<u32>(stack: 128)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             AstStmtParser.rejectSemis(tokens, &st)

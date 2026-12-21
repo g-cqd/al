@@ -117,9 +117,9 @@ suite "IPv4Address" {
         let a: IPv4Address = [127, 0, 0, 1]
         let b: IPv4Address = 0x7F000001
         let c: IPv4Address = 0
-        let s1: SocketAddressV4 = SocketAddressV4(ip: lo, port: 443)
-        let s2: SocketAddressV4 = SocketAddressV4(ip: lo, port: 443)
-        let s3: SocketAddressV4 = SocketAddressV4(ip: lo, port: 80)
+        let s1 = SocketAddressV4(ip: lo, port: 443)
+        let s2 = SocketAddressV4(ip: lo, port: 443)
+        let s3 = SocketAddressV4(ip: lo, port: 80)
         expect(IPv4Address.any() == 0)
         expect(lo == 0x7F000001)
         expect(IPv4Address.htons(p) == 8080)

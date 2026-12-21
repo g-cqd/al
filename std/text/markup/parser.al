@@ -201,7 +201,7 @@ pub struct MarkupParser: Sendable {
         }
         let headerIdx: u32 = try doc.pushSlot(0)
         let _n: u32 = try doc.pushSlot(nameSlot)
-        var selfClosing: bool = false
+        var selfClosing = false
         let attrCnt: u32 = try MarkupParser.readStartAttrs(
             st, doc, headerIdx: headerIdx, start: start, &pos, &selfClosing
         )
@@ -299,7 +299,7 @@ pub struct MarkupParser: Sendable {
             throw .capacityExceeded(0)
         }
         UnsafeRawBuffer.store<u64>(varsBuf, at: 0, 0)
-        let st: MarkupParseState = MarkupParseState(
+        let st = MarkupParseState(
             ptr: ptr, len: len, opts: options, openStack: openBuf, stateVars: varsBuf
         )
         let endPos: u64 = try MarkupParser.runLoop(st, doc, startPos: startPos)
@@ -319,7 +319,7 @@ pub struct MarkupParser: Sendable {
         if ptr == 0 {
             throw .noRoot(0)
         }
-        let doc: MarkupDocument = MarkupDocument.create(source: ptr, sourceLen: length, ownsSource: false)
+        let doc = MarkupDocument.create(source: ptr, sourceLen: length, ownsSource: false)
         do {
             try MarkupParser.parseInto(doc, ptr: ptr, len: length, options: options)
         } catch err {
@@ -371,7 +371,7 @@ pub struct MarkupParser: Sendable {
 suite "al.std.text.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance & security" {
     test "parses XML entities/CDATA/PI/comments, rejects XXE DTD/dups/mismatch, and parses HTML void tags" {
         let xml: Str = "<?xml version=\"1.0\"?><r a=\"x&amp;y\" b='&lt;1&#x32;&gt;'><!-- c --><c/>hi<![CDATA[<&>]]></r>"
-        let opts: MarkupOptions = MarkupOptions.xmlStrict()
+        let opts = MarkupOptions.xmlStrict()
         let doc: MarkupDocument = do {
             try MarkupParser.parseString(xml, options: opts)
         } catch _ {

@@ -89,9 +89,9 @@ pub struct SmtBlastDiv: Sendable {
             bs[3] = 1
             return 0
         }
-        var rem: Span<u32> = Span<u32>(stack: 264)
-        var quot: Span<u32> = Span<u32>(stack: 264)
-        var diff: Span<u32> = Span<u32>(stack: 264)
+        var rem = Span<u32>(stack: 264)
+        var quot = Span<u32>(stack: 264)
+        var diff = Span<u32>(stack: 264)
         var cout: Span<u32> = [0]
         for i in 0..w {
             rem[i] = 3

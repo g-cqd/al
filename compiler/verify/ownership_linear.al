@@ -136,7 +136,7 @@ pub struct OwnershipLinear {
         if SemaTable.symbolIsLinearType(syms, ts) {
             return 0
         }
-        var state: Span<u32> = Span<u32>(stack: 3)
+        var state = Span<u32>(stack: 3)
         state[0] = 0
         state[1] = 0
         state[2] = symbolCount

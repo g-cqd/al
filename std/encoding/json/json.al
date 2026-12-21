@@ -204,7 +204,7 @@ pub struct JSONTape {
                     pos = pos + 1
                     state = c == 123 ? 2 : 4
                 } else {
-                    var finished: bool = true
+                    var finished = true
                     if t >= tape.count {
                         return JSONTape.result(JSONStatus.tapeFull, t)
                     }

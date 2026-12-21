@@ -34,8 +34,8 @@ pub fun checkTypesAndLattice() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var table: Span<u64> = Span<u64>(stack: 32)
-    var count: Span<u32> = Span<u32>(stack: 2)
+    var table = Span<u64>(stack: 32)
+    var count = Span<u32>(stack: 2)
     SemType.initScalarTable(&table, &count)
     if count[0] != 13 {
         return false
@@ -84,11 +84,11 @@ pub fun checkInstAndCfgEdges() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var words: Span<u64> = Span<u64>(stack: 32)
-    var count: Span<u32> = Span<u32>(stack: 2)
-    var blocks: Span<u64> = Span<u64>(stack: 4)
-    var asyncHandles: Span<u32> = Span<u32>(stack: 4)
-    var deferFrames: Span<u32> = Span<u32>(stack: 4)
+    var words = Span<u64>(stack: 32)
+    var count = Span<u32>(stack: 2)
+    var blocks = Span<u64>(stack: 4)
+    var asyncHandles = Span<u32>(stack: 4)
+    var deferFrames = Span<u32>(stack: 4)
     count[0] = 0
 
     let began: bool = SemInstBuf.beginBlock(&blocks, blockID: 0, count)
@@ -129,28 +129,28 @@ pub fun checkDeterministicHashing() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var params: Span<u32> = Span<u32>(stack: 4)
+    var params = Span<u32>(stack: 4)
     params[0] = SemType.typeU64()
     params[1] = SemType.typeU32()
 
-    var sigA: Span<u64> = Span<u64>(stack: 2)
-    var sigB: Span<u64> = Span<u64>(stack: 2)
+    var sigA = Span<u64>(stack: 2)
+    var sigB = Span<u64>(stack: 2)
     SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, &sigA)
     SemHash.hashSignature(nameHash: 0xABCD_1234, returnType: SemType.typeU64(), params, paramCount: 2, effectMask: 3, &sigB)
     if !SemHash.digestsEqual(sigA, sigB) {
         return false
     }
 
-    var words: Span<u64> = Span<u64>(stack: 8)
-    var count: Span<u32> = Span<u32>(stack: 2)
+    var words = Span<u64>(stack: 8)
+    var count = Span<u32>(stack: 2)
     count[0] = 0
     let v0: u32 = SemInstBuf.append(
         &words, &count, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0,
         typeID: SemType.typeU64(), arg0: 1, arg1: 2
     )
-    var body1: Span<u64> = Span<u64>(stack: 2)
-    var body2: Span<u64> = Span<u64>(stack: 2)
-    var bodyMut: Span<u64> = Span<u64>(stack: 2)
+    var body1 = Span<u64>(stack: 2)
+    var body2 = Span<u64>(stack: 2)
+    var bodyMut = Span<u64>(stack: 2)
     SemHash.hashBody(sigA, words, startInst: 0, instCount: 1, &body1)
     SemHash.hashBody(sigB, words, startInst: 0, instCount: 1, &body2)
     let _m: bool = SemInstBuf.markFlags(&words, id: v0, addFlags: SemOp.flagOverflowProven())

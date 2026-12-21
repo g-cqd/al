@@ -95,7 +95,7 @@ pub struct SVGImporter: Sendable {
         let ptr: u64 = doc.rangeBuffer(val)
         var p: u64 = TapeSlot.low(val) as u64
         let end: u64 = p +% (TapeSlot.rangeLength(val) as u64)
-        var ok: bool = false
+        var ok = false
         let v: f32 = SVGScanner.parseFloat(ptr, &p, end: end, &ok)
         ok ? v : fallback
     }
@@ -150,10 +150,10 @@ pub struct SVGImporter: Sendable {
             let ptr: u64 = doc.rangeBuffer(vb)
             var p: u64 = TapeSlot.low(vb) as u64
             let e: u64 = p +% (TapeSlot.rangeLength(vb) as u64)
-            var o0: bool = false
-            var o1: bool = false
-            var o2: bool = false
-            var o3: bool = false
+            var o0 = false
+            var o1 = false
+            var o2 = false
+            var o3 = false
             let x: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o0)
             let y: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o1)
             let w: f32 = SVGScanner.parseFloat(ptr, &p, end: e, &o2)
@@ -263,7 +263,7 @@ pub struct SVGImporter: Sendable {
         defer {
             unsafe { UnsafeRawBuffer.free(stackBuf) }
         }
-        let stack: SVGStateStack = SVGStateStack(buf: stackBuf)
+        let stack = SVGStateStack(buf: stackBuf)
         unsafe { stack.storeAt(0, SVGGroupState(
                     transform: SVGMatrix.identity(), idHash: 0, fillColor: 0x0000_00FF, strokeColor: 0,
                     strokeWidth: 1.0, opacity: 1.0, fillRule: VectorFillRule.nonZero, motionGroup: 0
@@ -329,7 +329,7 @@ suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.mark
         let s3: Str = "</g><g id=\"check\" fill=\"none\" stroke=\"#30D158\" stroke-width=\"4\" data-motion-group=\"2\">"
         let s4: Str = "<polyline points=\"20,50 80,28\"/></g><circle id=\"dot\" cx=\"50\" cy=\"50\" r=\"8\"/></svg>"
         let sk: u32 = VectorSourceKind.svg
-        let out: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 8, sourceKind: sk)
+        let out = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 8, sourceKind: sk)
         let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 512) }
         defer {
             unsafe { UnsafeRawBuffer.free(buf) }

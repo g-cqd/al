@@ -130,7 +130,7 @@ pub linear struct UDPSocket: Releasable {
 }
 
 test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
-    var succeeded: bool = false
+    var succeeded = false
     do {
         let server: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: true)
         let client: UDPSocket = try UDPSocket.bindLoopback(port: 0, reusePort: false)

@@ -253,7 +253,7 @@ pub struct HeaderCodec: Sendable {
         requires offset <= 990_000 && n <= 4_095 && offset + n <= buffer.count && valueOutput.count >= 1
     } {
         var start: usize = 0
-        var have: bool = false
+        var have = false
         var value: u64 = 0
         for i in 0..(n + 1) invariant start <= i {
             if i == n || buffer[offset + i] == 44 {

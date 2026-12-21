@@ -129,7 +129,7 @@ pub struct CloneKernel {
         var l: usize = lo
         var r: usize = mid
         for k in lo..hi {
-            var takeLeft: bool = false
+            var takeLeft = false
             if l < mid && r < hi {
                 let a: usize = sa[l] as usize
                 let b: usize = sa[r] as usize
@@ -394,11 +394,11 @@ spec {
 test "CloneKernel finds exact & near clones via Suffix Array + Kasai LCP and filters repetitive tables" {
     // Pattern [10, 20, 30, 40, 50, 60, 70, 80] repeated across a file sentinel (0x7FFF0001)
     var ids: Span<u32> = [10, 20, 30, 40, 50, 60, 70, 80, 0x7FFF_0001, 99, 10, 20, 30, 40, 50, 60, 70, 80]
-    var sa: Span<u32> = Span<u32>(stack: 18)
-    var rank: Span<u32> = Span<u32>(stack: 18)
-    var tmp: Span<u32> = Span<u32>(stack: 18)
-    var lcp: Span<u32> = Span<u32>(stack: 18)
-    var out: Span<u32> = Span<u32>(stack: 18)
+    var sa = Span<u32>(stack: 18)
+    var rank = Span<u32>(stack: 18)
+    var tmp = Span<u32>(stack: 18)
+    var lcp = Span<u32>(stack: 18)
+    var out = Span<u32>(stack: 18)
     let cnt: usize = al_clone_find_pairs(ids, n: 18, minimumTokens: 8, &sa, &rank, &tmp, &lcp, &out)
     expect(cnt == 1)
     expect(out[0] == 0)

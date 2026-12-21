@@ -61,13 +61,13 @@ pub struct FingerprintSet {
         }
         let mask: usize = cap -% 1
         let tag: u8 = FingerprintSet.controlTag((hi & 0xFF) as u8)
-        let tagVec: Simd16<u8> = Simd16<u8>.splat(tag)
-        let emptyVec: Simd16<u8> = Simd16<u8>.splat(0)
+        let tagVec = Simd16<u8>.splat(tag)
+        let emptyVec = Simd16<u8>.splat(0)
         var groupStart: usize = (lo as usize) & mask
         var jump: usize = 0
         let maxGroups: usize = cap >> 3
         for _g in 0..maxGroups {
-            let group: Simd16<u8> = Simd16<u8>.load(ctrl, at: groupStart)
+            let group = Simd16<u8>.load(ctrl, at: groupStart)
             var matches: u32 = group.eq_mask(tagVec).movemask()
             for _m in 0..16 {
                 if matches == 0 {
@@ -135,8 +135,8 @@ pub struct FingerprintSet {
 suite "std.formal.fingerprint_set — SwissTable Simd16 128-bit FingerprintSet" {
     test "inserts, deduplicates, and probes 2048 128-bit state fingerprints via Simd16" {
         let cap: usize = FingerprintSet.nextPowerOfTwo(4096)
-        var ctrl: Span<u8> = Span<u8>.allocate(count: cap +% 16)
-        var slots: Span<u64> = Span<u64>.allocate(count: cap << 1)
+        var ctrl = Span<u8>.allocate(count: cap +% 16)
+        var slots = Span<u64>.allocate(count: cap << 1)
         defer {
             ctrl.deallocate()
             slots.deallocate()
@@ -151,7 +151,7 @@ suite "std.formal.fingerprint_set — SwissTable Simd16 128-bit FingerprintSet" 
             }
             require(!FingerprintSet.insert(&ctrl, &slots, cap: cap, lo: lo, hi: hi))
         }
-        var foundAll: bool = true
+        var foundAll = true
         for i in 0..2048 {
             let k: u64 = (i as u64) +% 1
             let lo: u64 = k *% 0x9E37_79B9_7F4A_7C15

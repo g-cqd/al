@@ -45,12 +45,12 @@ pub struct WeakMemoryChecker: Sendable {
         if numRegs == 0 || numRegs > 16 {
             return
         }
-        var cur: Span<u32> = Span<u32>(stack: 16)
+        var cur = Span<u32>(stack: 16)
         WeakMemoryChecker.extractOutcomeRow(ev, n: n, rf, numRegs: numRegs, &cur)
         let uniq: usize = outStats[1] as usize
         for u in 0..uniq {
             let base: usize = u *% numRegs
-            var same: bool = true
+            var same = true
             for r in 0..numRegs {
                 if base +% r >= outOutcomes.count || outOutcomes[base +% r] != cur[r] {
                     same = false
@@ -71,7 +71,7 @@ pub struct WeakMemoryChecker: Sendable {
     }
 
     private static fun advanceCoOdometer(numLocs: usize, _ locCnt: Span<usize>, perms: inout Span<u32>) -> bool {
-        var slice: Span<u32> = Span<u32>(stack: 8)
+        var slice = Span<u32>(stack: 8)
         for loc in 0..numLocs {
             let cnt: usize = locCnt[loc]
             for k in 0..cnt {
@@ -125,18 +125,18 @@ pub struct WeakMemoryChecker: Sendable {
         outOutcomes: inout Span<u32>,
         outStats: inout Span<u32>
     ) {
-        var poRf: Span<u8> = Span<u8>(stack: 1024)
-        var hb: Span<u8> = Span<u8>(stack: 1024)
-        var coMat: Span<u8> = Span<u8>(stack: 1024)
-        var frMat: Span<u8> = Span<u8>(stack: 1024)
-        var scMat: Span<u8> = Span<u8>(stack: 1024)
+        var poRf = Span<u8>(stack: 1024)
+        var hb = Span<u8>(stack: 1024)
+        var coMat = Span<u8>(stack: 1024)
+        var frMat = Span<u8>(stack: 1024)
+        var scMat = Span<u8>(stack: 1024)
         if !WeakMemoryAxioms.buildPoRfAndHb(ev, n: n, rf, &poRf, &hb) {
             return
         }
-        var locWrites: Span<u32> = Span<u32>(stack: 64)
-        var locCnt: Span<usize> = Span<usize>(stack: 8)
-        var perms: Span<u32> = Span<u32>(stack: 64)
-        var coRank: Span<u32> = Span<u32>(stack: 64)
+        var locWrites = Span<u32>(stack: 64)
+        var locCnt = Span<usize>(stack: 8)
+        var perms = Span<u32>(stack: 64)
+        var coRank = Span<u32>(stack: 64)
         WeakMemoryChecker.collectWritesPerLoc(ev, n: n, numLocs: numLocs, &locWrites, &locCnt, &perms, &coRank)
         for _step in 0..4096 {
             for loc in 0..numLocs {
@@ -246,19 +246,19 @@ pub struct WeakMemoryChecker: Sendable {
         outStats[0] = 0
         outStats[1] = 0
         let n: usize = numLocs +% numEvents
-        var ev: Span<u32> = Span<u32>(stack: 256)
+        var ev = Span<u32>(stack: 256)
         WeakMemoryChecker.buildEventTable(events, numEvents: numEvents, numLocs: numLocs, &ev)
-        var reads: Span<u32> = Span<u32>(stack: 32)
-        var cands: Span<u32> = Span<u32>(stack: 128)
-        var candCnt: Span<usize> = Span<usize>(stack: 8)
+        var reads = Span<u32>(stack: 32)
+        var cands = Span<u32>(stack: 128)
+        var candCnt = Span<usize>(stack: 8)
         let readCnt: usize = WeakMemoryChecker.collectReadsAndCands(ev, n: n, numLocs: numLocs, &reads, &cands, &candCnt)
-        var rf: Span<u32> = Span<u32>(stack: 64)
-        var rfChoice: Span<usize> = Span<usize>(stack: 32)
+        var rf = Span<u32>(stack: 64)
+        var rfChoice = Span<usize>(stack: 32)
         for r in 0..readCnt {
             rfChoice[r] = 0
         }
         for _rfStep in 0..65_536 {
-            var selfRf: bool = false
+            var selfRf = false
             for k in 0..readCnt {
                 let rIdx: usize = reads[k] as usize
                 let loc: usize = ev[rIdx *% 6 +% 2] as usize
@@ -311,12 +311,12 @@ suite "std.formal.weak_memory — RC11 & ARMv8 Axiomatic Weak-Memory Model Check
         let mpRa: Span<u32> = [0, 1, 0, 0, 1, 0, 0, 1, 1, 2, 1, 0, 1, 0, 1, 1, 0, 0, 1, 0, 0, 0, 0, 1]
         let lb: Span<u32> = [0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 0, 1, 0, 1, 0, 0, 1, 1, 1, 0, 0, 1, 0]
         let rmw: Span<u32> = [0, 3, 0, 0, 1, 0, 1, 3, 0, 0, 2, 1]
-        var o1: Span<u32> = Span<u32>(stack: 32)
-        var o2: Span<u32> = Span<u32>(stack: 32)
-        var o3: Span<u32> = Span<u32>(stack: 32)
-        var o4: Span<u32> = Span<u32>(stack: 32)
-        var o5: Span<u32> = Span<u32>(stack: 32)
-        var o6: Span<u32> = Span<u32>(stack: 32)
+        var o1 = Span<u32>(stack: 32)
+        var o2 = Span<u32>(stack: 32)
+        var o3 = Span<u32>(stack: 32)
+        var o4 = Span<u32>(stack: 32)
+        var o5 = Span<u32>(stack: 32)
+        var o6 = Span<u32>(stack: 32)
         var s1: Span<u32> = [0, 0]
         var s2: Span<u32> = [0, 0]
         var s3: Span<u32> = [0, 0]

@@ -135,7 +135,7 @@ pub linear struct UnicodeCoverage {
 
     /// Builds complete sorted Unicode coverage & 256-bucket density minimap directly from `face`.
     pub static fun build(_ face: FontFace) -> UnicodeCoverage {
-        let cov: UnicodeCoverage = UnicodeCoverage.empty()
+        let cov = UnicodeCoverage.empty()
         cov.reload(face)
         cov
     }
@@ -190,10 +190,10 @@ suite "Pure-al System Font Discovery & Full-Unicode Minimap Coverage" {
         if Target.os != .macOS {
             return
         }
-        let idx: SystemFontIndex = SystemFontIndex.scanMacOS()
+        let idx = SystemFontIndex.scanMacOS()
         let data: FontData = try idx.loadFontData(familyIdx: 0, faceIdx: 0)
         let face: FontFace = try FontFace.parse(consume data)
-        let cov: UnicodeCoverage = UnicodeCoverage.build(face)
+        let cov = UnicodeCoverage.build(face)
         expect(idx.familyCount() >= 20 && idx.fontCount() >= 30)
         expect(cov.count() >= 50 && cov.maxBucketDensity() >= 1)
     }

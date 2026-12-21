@@ -41,7 +41,7 @@ pub struct SSECodec: Sendable {
     } {
         var p: usize = SSECodec.writeLiteral(&out, at: startOff, "data: ")
         let limit: usize = out.count -% 16
-        var prevCR: bool = false
+        var prevCR = false
         for i in 0..dataLen {
             if p > limit || p > 950_000 {
                 return 0
@@ -254,12 +254,12 @@ test "SSECodec prevents injection & splits multiline data; SupervisionTree & Sea
     let w1: usize = SSECodec.encodeEvent(&out, "update", eventLen: 6, "42", idLen: 2, "line1\nline2", dataLen: 11)
     let injRej: usize = SSECodec.encodeEvent(&out, "bad\nevent", eventLen: 9, "1", idLen: 1, "x", dataLen: 1)
 
-    var rfo: SupervisionTree = SupervisionTree(strategy: SupervisionStrategy.restForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
+    var rfo = SupervisionTree(strategy: SupervisionStrategy.restForOne, childCount: 4, maxRestarts: 2, periodNs: 1000, nowNs: 0)
     let m1: u64 = rfo.restartMaskOnCrash(failedChild: 1, nowNs: 10)
     let m2: u64 = rfo.restartMaskOnCrash(failedChild: 2, nowNs: 20)
     let m3: u64 = rfo.restartMaskOnCrash(failedChild: 0, nowNs: 30)
 
-    var drain: SeamDrainCoordinator = SeamDrainCoordinator()
+    var drain = SeamDrainCoordinator()
     let g1: u64 = drain.enterRequest()
     let reloaded: bool = drain.beginReload()
     let secondBlocked: bool = !drain.beginReload()

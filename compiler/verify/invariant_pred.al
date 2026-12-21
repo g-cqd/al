@@ -25,7 +25,7 @@ pub struct InvariantPred {
         if fhL != 0 && fhR != 0 {
             return InvariantEnv.recordFieldRel(&edges, fhL: fhL, fhR: fhR, op: op)
         }
-        var tmp: Span<u64> = Span<u64>(stack: 2)
+        var tmp = Span<u64>(stack: 2)
         let fh: u32 = InvariantEnv.extractFieldConstCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &tmp)
         fh != 0 ? InvariantEnv.narrowByOp(&env, fh: fh, op: tmp[1] as u32, c: tmp[0] as i64) : 0
     }
@@ -83,7 +83,7 @@ pub struct InvariantPred {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         op: u32, lhs: u32, rhs: u32, _ env: Span<u64>, rep: inout Span<u32>
     ) -> u32 {
-        var tmp: Span<u64> = Span<u64>(stack: 2)
+        var tmp = Span<u64>(stack: 2)
         let fh: u32 = InvariantEnv.extractFieldConstCmp(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, &tmp)
         if fh != 0 {
             return InvariantPred.verifyConstPred(fh: fh, op: tmp[1] as u32, c: tmp[0] as i64, env, &rep)
@@ -99,8 +99,8 @@ pub struct InvariantPred {
         if InvariantRel.verifyLinearDiffEq(src, tokens, ast, op: op, lhs: lhs, rhs: rhs, env) {
             return 0
         }
-        var lv: Span<u64> = Span<u64>(stack: 4)
-        var rv: Span<u64> = Span<u64>(stack: 4)
+        var lv = Span<u64>(stack: 4)
+        var rv = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: lhs, env, &lv, depth: 0)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &rv, depth: 0)
         ((rv[2] & 3) == 0 && rv[0] == rv[1] && InvariantEnv.isBoundProven(lo: lv[0] as i64, hi: lv[1] as i64, ub: lv[2], op: op, c: rv[0] as i64)) ? 0 : 1
@@ -164,7 +164,7 @@ pub struct InvariantPred {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         mOff: usize, mCnt: usize, _ fHashes: Span<u32>, fCnt: usize, refFlags: inout Span<u32>, baseEnv: inout Span<u64>
     ) -> u32 {
-        var edges: Span<u32> = Span<u32>(stack: 52)
+        var edges = Span<u32>(stack: 52)
         edges[0] = 0
         var errs: u32 = 0
         for j in 0..mCnt {

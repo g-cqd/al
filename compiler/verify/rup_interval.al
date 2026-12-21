@@ -158,12 +158,12 @@ pub struct RupIntervalCert {
         if xLo > xHi {
             return false
         }
-        var ranks: Span<u32> = Span<u32>(stack: 4)
+        var ranks = Span<u32>(stack: 4)
         RupIntervalCert.mapRanks(xLo: xLo, xHi: xHi, c: c, &ranks)
-        var cnf: Span<u32> = Span<u32>(stack: 192)
-        var n: Span<u32> = Span<u32>(stack: 2)
-        var proof: Span<u32> = Span<u32>(stack: 192)
-        var pLen: Span<u32> = Span<u32>(stack: 2)
+        var cnf = Span<u32>(stack: 192)
+        var n = Span<u32>(stack: 2)
+        var proof = Span<u32>(stack: 192)
+        var pLen = Span<u32>(stack: 2)
         RupIntervalCert.buildAndSolve(op: op, rLo: ranks[0], rHi: ranks[1], rC: ranks[2], &cnf, &n, &proof, &pLen)
     }
 }

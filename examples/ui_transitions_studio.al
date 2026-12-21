@@ -37,8 +37,8 @@ private struct StudioState {
     var reducedMotion: bool
 
     static fun initState(reducedMotion: bool) -> StudioState {
-        let sA: ShapeDescriptor = ShapeDescriptor.circle(Rect(x: 110.0, y: 120.0, width: 120.0, height: 120.0))
-        let sB: ShapeDescriptor = ShapeDescriptor.roundedRect(Rect(x: 270.0, y: 120.0, width: 170.0, height: 120.0), radius: 28.0)
+        let sA = ShapeDescriptor.circle(Rect(x: 110.0, y: 120.0, width: 120.0, height: 120.0))
+        let sB = ShapeDescriptor.roundedRect(Rect(x: 270.0, y: 120.0, width: 170.0, height: 120.0), radius: 28.0)
         StudioState(
             effect: SymbolEffectKind.magicReplace,
             morphMode: 2,
@@ -66,7 +66,7 @@ private struct StudioState {
 
     mutating fun cycleMorphMode() {
         self.morphMode = (self.morphMode +% 1) % 3
-        let sA: ShapeDescriptor = ShapeDescriptor.roundedRect(Rect(x: 110.0, y: 120.0, width: 130.0, height: 120.0), radius: 24.0)
+        let sA = ShapeDescriptor.roundedRect(Rect(x: 110.0, y: 120.0, width: 130.0, height: 120.0), radius: 24.0)
         let sB: ShapeDescriptor = self.morphMode == 1
         ? ShapeDescriptor.diamond(Rect(x: 270.0, y: 120.0, width: 140.0, height: 120.0))
         : ShapeDescriptor.circle(Rect(x: 280.0, y: 120.0, width: 120.0, height: 120.0))
@@ -76,7 +76,7 @@ private struct StudioState {
     }
 
     mutating fun step(deltaTime: f32) -> bool {
-        var changed: bool = false
+        var changed = false
         if self.symTr.active {
             let _a: bool = self.symTr.step(deltaTime: deltaTime)
             changed = true
@@ -123,7 +123,7 @@ private fun renderFrame(
         borderRGBA: 0xFFFF_FF66, borderWidth: 2.0, pad: 36.0, into: fb
     )
     let isDraw: bool = state.effect == SymbolEffectKind.drawOn || state.effect == SymbolEffectKind.drawOff
-    let symRect: Rect = Rect(x: 520.0, y: 100.0, width: 160.0, height: 160.0)
+    let symRect = Rect(x: 520.0, y: 100.0, width: 160.0, height: 160.0)
     let _vPx: u64 = isDraw
     ? renderer.drawTransition(transition: state.symTr, from: checkDraw, to: checkDraw, destRect: symRect, colorRGBA: 0x30D1_58FF, into: fb)
     : renderer.drawTransition(transition: state.symTr, from: bell, to: bellSlash, destRect: symRect, colorRGBA: 0x0A84_FFFF, into: fb)
@@ -171,12 +171,12 @@ pub fun main() -> i32
 spec { effects io<window> } {
     let env: UIEnvironment = NativeKit.readEnvironment(colorScheme: .dark)
     let style: WindowStyle = PlatformKit.windowStyleFromGlass(env.effectiveGlass(.regular), tintRGBA: 0x1014_2240)
-    let win: CPUWindow = CPUWindow.open(title: "Al Transitions Studio (Pure CPU + Liquid Glass)", width: 760.0, height: 380.0, style: style)
-    let bell: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-    let bellSlash: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-    let checkDraw: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-    let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 256)
-    let fb: Framebuffer = Framebuffer(width: 760, height: 380)
+    let win = CPUWindow.open(title: "Al Transitions Studio (Pure CPU + Liquid Glass)", width: 760.0, height: 380.0, style: style)
+    let bell = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+    let bellSlash = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+    let checkDraw = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+    let renderer = SymbolRenderer(maxTileSize: 256)
+    let fb = Framebuffer(width: 760, height: 380)
     defer {
         win.close()
     }
@@ -185,9 +185,9 @@ spec { effects io<window> } {
     }
     parseStudioSVGs(bell: bell, bellSlash: bellSlash, checkDraw: checkDraw)
 
-    var state: StudioState = StudioState.initState(reducedMotion: env.reducedMotion)
-    var running: bool = true
-    var dirty: bool = true
+    var state = StudioState.initState(reducedMotion: env.reducedMotion)
+    var running = true
+    var dirty = true
     let dtStep: f32 = FloatMath.clamp(win.frameInterval() as f32, lower: 0.004, upper: 0.033)
 
     for running && win.isOpen() limit 3_600_000 {

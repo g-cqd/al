@@ -81,7 +81,7 @@ pub linear struct SoftwareSurface {
     /// Evaluates `body`, lays out, paints `DisplayList`, and rasterizes into `framebuffer` ONLY when
     /// the emitted `DisplayList.contentHash()` changed (returns `true` if rasterized, `false` if skipped).
     pub fun renderFrame(clearColor: u32 = 0x1013_1BFF, _ body: () -> void) -> bool {
-        let size: Size = Size(width: self.width as f32, height: self.height as f32)
+        let size = Size(width: self.width as f32, height: self.height as f32)
         let _nodes: u32 = renderScene(self.scene, body)
         let _laid: u32 = UISceneEngine.layout(self.scene, size: size)
         let _drawn: u32 = UISceneEngine.paint(self.scene, self.displayList, size: size)
@@ -95,7 +95,7 @@ pub linear struct SoftwareSurface {
             return false
         }
         self.framebuffer.clear(clearColor)
-        let dmg: IntegerRect = IntegerRect(
+        let dmg = IntegerRect(
             x: 0, y: 0, width: self.framebuffer.width as i32, height: self.framebuffer.height as i32
         )
         let _shaded: u64 = self.framebuffer.draw(self.displayList, damage: dmg, scale: self.scale)
@@ -144,7 +144,7 @@ pub linear struct SoftwareSurface {
 
 suite "al.std.ui.core.surface cross-platform CPU / Wayland wl_shm surface" {
     test "SoftwareSurface renders declarative UI pixels, converts to Wayland ARGB8888, and skips identical frames" {
-        let surface: SoftwareSurface = SoftwareSurface(width: 80, height: 60, scale: 1.0)
+        let surface = SoftwareSurface(width: 80, height: 60, scale: 1.0)
         let drew1: bool = surface.renderFrame(clearColor: 0x1010_10FF) {
             VStack(spacing: 0.0) {
                 HStack(spacing: 0.0) {}.frame(height: 60.0).background(0x0A84_FFFF)

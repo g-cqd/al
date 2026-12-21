@@ -231,7 +231,7 @@ suite "ClockSource, ControllableClock & TestClock" {
     }
 
     test "Stateful TestClock instance advances time and tracks counted vs untracked sleepers" {
-        var clk: TestClock = TestClock(nowNanoseconds: 1_000_000)
+        var clk = TestClock(nowNanoseconds: 1_000_000)
         let t1: u64 = clk.advanceBy(500_000)
         let r1: u64 = clk.parkSleeper(counted: true)
         let r2: u64 = clk.parkSleeper(counted: false)
@@ -250,9 +250,9 @@ suite "ClockSource, ControllableClock & TestClock" {
     }
 
     async test "Live virtual TestClock sleeper rendezvous across concurrent async let pthread (zero wall sleep)" {
-        var virtualNow: Atomic<u64> = Atomic<u64>(1_000_000)
-        var parkedSem: Semaphore = Semaphore.create(0)
-        var wakeSem: Semaphore = Semaphore.create(0)
+        var virtualNow = Atomic<u64>(1_000_000)
+        var parkedSem = Semaphore.create(0)
+        var wakeSem = Semaphore.create(0)
         async let wokeAt: u64 = {
             parkedSem.signal()
             wakeSem.wait()

@@ -12,7 +12,7 @@ pub struct VectorMorph: Sendable {
     /// Computes the tight bounding rectangle of layer `layerIdx` (for `Replace` / `matchedGeometry` anchors).
     pub static fun layerBounds(_ outline: VectorOutline, _ layerIdx: u32) -> Rect {
         let layer: VectorLayer = outline.layer(layerIdx)
-        var hasAny: bool = false
+        var hasAny = false
         var minX: f32 = 0.0
         var maxX: f32 = 0.0
         var minY: f32 = 0.0
@@ -116,9 +116,9 @@ pub struct VectorMorph: Sendable {
 suite "al.std.graphics.vector.vector_morph layer bounds, centroids, and overshoot-safe morphing" {
     test "computes layer bounds/centroids and interpolates matching outlines with zero allocations" {
         let sk: u32 = VectorSourceKind.svg
-        let a: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
-        let b: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
-        let mid: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
+        let a = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
+        let b = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
+        let mid = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
         defer {
             mid.release()
             b.release()

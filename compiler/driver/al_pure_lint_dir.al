@@ -126,8 +126,8 @@ pub struct PureLintDir {
     private static fun parseRuleMask(_ src: Span<u8>, from lo: usize, to reasonAt: usize) -> u64 {
         var i: usize = lo
         var mask: u64 = 0
-        var sawSpecific: bool = false
-        var sawAnyToken: bool = false
+        var sawSpecific = false
+        var sawAnyToken = false
         for i < reasonAt limit 256 {
             i = PureLintDir.skipRuleSep(src, from: i, to: reasonAt)
             if i >= reasonAt {
@@ -261,7 +261,7 @@ pub struct PureLintDir {
 
     private static fun scanLineComment(_ src: Span<u8>, from lo: usize, to hi: usize, lex: inout Span<u64>) -> usize {
         var i: usize = lo
-        var sawCode: bool = false
+        var sawCode = false
         for i < hi limit 8192 {
             if lex[0] != 0 || lex[1] > 0 {
                 i = PureLintDir.stepInTripleOrBlock(src, at: i, to: hi, &lex)
@@ -313,8 +313,8 @@ pub struct PureLintDir {
     }
 
     private static fun isLineFunctionSuppressed(_ src: Span<u8>, targetByte: usize, ruleBit: u64) -> bool {
-        var state: Span<u64> = Span<u64>(stack: 2)
-        var lex: Span<u64> = Span<u64>(stack: 2)
+        var state = Span<u64>(stack: 2)
+        var lex = Span<u64>(stack: 2)
         var lineStart: usize = 0
         var pos: usize = 0
         for pos <= src.count limit 2_097_152 {
@@ -337,7 +337,7 @@ pub struct PureLintDir {
 
     private static fun fileSuppressedMask(_ src: Span<u8>) -> u64 {
         var sup: u64 = 0
-        var lex: Span<u64> = Span<u64>(stack: 2)
+        var lex = Span<u64>(stack: 2)
         var lineStart: usize = 0
         var pos: usize = 0
         for pos <= src.count limit 2_097_152 {

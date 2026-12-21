@@ -24,7 +24,7 @@ pub struct PureCapiRtBench {
         gs[2] = PureCapiRtBench.makeZeroI64(api, ct, "__al_bench_g_bytes")
         gs[3] = PureCapiRtBench.makeZeroI64(api, ct, "__al_bench_g_small")
 
-        var ps: Span<u64> = Span<u64>(stack: 2)
+        var ps = Span<u64>(stack: 2)
         ps[0] = ct[4]
         let fty: u64 = PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
         let fnV: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_bench_alloc_stat", fty: fty)
@@ -74,8 +74,8 @@ pub struct PureCapiRtBench {
         _ api: Span<u64>, _ ct: Span<u64>, _ bgs: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64
     ) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         ps[0] = ct[5]
         let af: u64 = PureCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__alloc", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         ca[0] = PureCapiRtCore.c2(api[5], af, 0)

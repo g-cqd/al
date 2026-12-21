@@ -282,7 +282,7 @@ spec {
     requires start < src.count && src.count <= 1_000_000_000
     ensures (result & 0xFFFFFFFF) > (start as u64) && (result & 0xFFFFFFFF) <= (src.count as u64)
 } {
-    var meta: Span<u8> = Span<u8>(stack: 2)
+    var meta = Span<u8>(stack: 2)
     var end: usize = start + 1
     if cls == 0 {
         end = scanIdentifierOrByteString(src, from: start, &meta)
@@ -332,7 +332,7 @@ spec {
             return (s1 as u64) & 0xFFFFFFFF
         }
     }
-    var nl: Span<u8> = Span<u8>(stack: 2)
+    var nl = Span<u8>(stack: 2)
     let nextI: usize = skipTrivia(src, from: start, &nl)
     let nlBit: u64 = nl[0] != 0 ? (1 as u64) << 56 : 0
     let unclosedBit: u64 = nl[1] != 0 ? (1 as u64) << 52 : 0
@@ -361,13 +361,13 @@ spec {
     let _unusedScratch: usize = scratch.count
     var i: usize = 0
     var count: usize = 0
-    var firstToken2: bool = true
+    var firstToken2 = true
 
     for i < n invariant i <= n && count <= out.count limit n - i {
         let triviaStart: usize = i
         var b: u8 = src[i]
         var cls: u8 = asciiClass(b)
-        var sawNl: bool = false
+        var sawNl = false
         if cls >= 128 {
             let tr: u64 = skipTriviaPacked(src, from: i, cls: cls)
             let nextI: usize = (tr & 0xFFFFFFFF) as usize

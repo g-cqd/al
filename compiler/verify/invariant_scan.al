@@ -161,7 +161,7 @@ pub struct InvariantScan {
     ) -> bool {
         let aOff: usize = AstArena.nodeB(ast, callN) as usize
         let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
-        var m: bool = false
+        var m = false
         for i in 0..aCnt {
             if aOff +% i >= extra.count {
                 break
@@ -180,7 +180,7 @@ pub struct InvariantScan {
     private static fun havocRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, off: usize, n: usize, depth: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
-        var m: bool = false
+        var m = false
         for i in 0..n {
             if off +% i < extra.count && InvariantScan.havocSubBlock(src, tokens, ast, extra, node: extra[off +% i], depth: depth, &env, &mutatedFields) {
                 m = true
@@ -264,7 +264,7 @@ pub struct InvariantScan {
     ) {
         let aOff: usize = AstArena.nodeB(ast, callN) as usize
         let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
-        var ev: Span<u64> = Span<u64>(stack: 4)
+        var ev = Span<u64>(stack: 4)
         for i in 0..aCnt {
             if aOff +% i >= extra.count {
                 break
@@ -297,8 +297,8 @@ pub struct InvariantScan {
             }
             return tm0
         }
-        var tEnv: Span<u64> = Span<u64>(stack: 132)
-        var eEnv: Span<u64> = Span<u64>(stack: 132)
+        var tEnv = Span<u64>(stack: 132)
+        var eEnv = Span<u64>(stack: 132)
         for w in 0..132 {
             tEnv[w] = env[w]
             eEnv[w] = env[w]
@@ -325,7 +325,7 @@ pub struct InvariantScan {
         }
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let n: usize = AstArena.nodeB(ast, blk) as usize
-        var m: bool = false
+        var m = false
         for i in 0..n {
             if off +% i < extra.count && InvariantScan.applyOneStmt(src, tokens, ast, extra, st: extra[off +% i], &env, &mutatedFields) {
                 m = true
@@ -339,7 +339,7 @@ pub struct InvariantScan {
             return
         }
         let rop: u32 = AstArena.nodeAux(ast, rhs)
-        var oneL: Span<u64> = Span<u64>(stack: 2)
+        var oneL = Span<u64>(stack: 2)
         if !InvariantEnv.evalIntLit(src, tokens, ast, node: AstArena.nodeB(ast, rhs), &oneL) || oneL[0] != 1 {
             return
         }
@@ -357,14 +357,14 @@ pub struct InvariantScan {
         let aop: u32 = AstArena.nodeAux(ast, st)
         let rhs: u32 = AstArena.nodeB(ast, st)
         if aop == 47 {
-            var ev: Span<u64> = Span<u64>(stack: 4)
+            var ev = Span<u64>(stack: 4)
             InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &ev, depth: 0)
             InvariantEnv.bindField(&env, k: fh, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
             InvariantScan.recordUnitStep(src, tokens, ast, fh: fh, rhs: rhs, &env)
             return
         }
         let b: usize = aop == 77 ? InvariantEnv.findField(env, k: fh) : 0xFFFF_FFFF
-        var rv: Span<u64> = Span<u64>(stack: 4)
+        var rv = Span<u64>(stack: 4)
         if b != 0xFFFF_FFFF {
             InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &rv, depth: 0)
         }
@@ -380,7 +380,7 @@ pub struct InvariantScan {
     ) -> bool {
         let rhs: u32 = AstArena.nodeB(ast, st)
         if rhs != 0 {
-            var ev: Span<u64> = Span<u64>(stack: 4)
+            var ev = Span<u64>(stack: 4)
             InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: rhs, env, &ev, depth: 0)
             InvariantEnv.bindField(&env, k: InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, st)) ^ 0xA5A5_5A5A, lo: ev[0] as i64, hi: ev[1] as i64, ub: ev[2] as u32)
         }
@@ -421,7 +421,7 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ defers: Span<u32>, deferCnt: usize, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
-        var m: bool = false
+        var m = false
         var d: usize = deferCnt
         for d > 0 limit 16 {
             d = d -% 1

@@ -91,7 +91,7 @@ pub struct AstModMembers {
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        var preds: Span<u32> = Span<u32>(stack: 32)
+        var preds = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let before: u32 = st[0]
@@ -396,7 +396,7 @@ pub struct AstModMembers {
         let _sk: u32 = AstArena.bump(tokens, &st)
         let nameToken: u32 = AstArena.bump(tokens, &st)
         let isGeneric: u32 = tokenKind(AstArena.cur(tokens, st)) == 45 ? Wire.structGenericFlag() : 0
-        var members: Span<u32> = Span<u32>(stack: 256)
+        var members = Span<u32>(stack: 256)
         var n: usize = AstProtocolParser.parseConformances(src, tokens, &ast, &st, &members)
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
@@ -442,7 +442,7 @@ pub struct AstModMembers {
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        var cases: Span<u32> = Span<u32>(stack: 128)
+        var cases = Span<u32>(stack: 128)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
             let before: u32 = st[0]

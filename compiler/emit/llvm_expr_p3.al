@@ -201,8 +201,8 @@ pub struct LlvmExprP3 {
     }
 
     pub static fun lowerSpanDeallocate(_ sv: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
-        var ar: Span<u32> = Span<u32>(stack: 2)
-        var at: Span<u32> = Span<u32>(stack: 2)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
         ar[0] = sv.reg
         at[0] = sv.ty.id
         let _d: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF60, ar, at, argc: 1, returnType: LlvmTy.voidType())
@@ -262,7 +262,7 @@ pub struct LlvmExprP3 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, recvN: u32, _ bst: Span<u32>, info: inout Span<u32>
     ) -> bool {
-        var chain: Span<u32> = Span<u32>(stack: 8)
+        var chain = Span<u32>(stack: 8)
         var depth: usize = 0
         var cur: u32 = recvN
         for AstArena.nodeKind(ast, cur) == AstKind.member() && depth < 8 limit 8 {
@@ -313,7 +313,7 @@ pub struct LlvmExprP3 {
         if tmpReg == 0 || AstArena.nodeKind(ast, recvN) != AstKind.member() {
             return
         }
-        var info: Span<u32> = Span<u32>(stack: 4)
+        var info = Span<u32>(stack: 4)
         if !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: recvN, bst, &info) {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
@@ -327,7 +327,7 @@ pub struct LlvmExprP3 {
             }
             return
         }
-        let bptr: LlvmVal = LlvmVal(reg: bslot.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let bptr = LlvmVal(reg: bslot.reg & 0xFFFF, ty: LlvmTy.pointerType())
         let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: tmpReg, ty: LlvmTy.pointerType()), LlvmTy.userObject())
         let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, bptr, LlvmTy.userObject())
         let nextObj: LlvmVal = LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], updated)

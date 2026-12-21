@@ -60,7 +60,7 @@ pub struct UIApp: Sendable {
         _ body: () -> void
     ) -> i32
     spec { effects io<window> } {
-        let surface: RenderSurface = RenderSurface.open(
+        let surface = RenderSurface.open(
             title: title,
             width: spec.width,
             height: spec.height,
@@ -70,8 +70,8 @@ pub struct UIApp: Sendable {
             styleMask: spec.styleMask,
             transparentTitlebar: spec.transparentTitlebar
         )
-        let scene: UIScene = UIScene(capacity: spec.nodeCapacity)
-        let dl: DisplayList = DisplayList(capacity: spec.commandCapacity)
+        let scene = UIScene(capacity: spec.nodeCapacity)
+        let dl = DisplayList(capacity: spec.commandCapacity)
         defer {
             dl.release()
             scene.release()
@@ -93,7 +93,7 @@ pub struct UIApp: Sendable {
             defer {
                 fontFace.release()
             }
-            let fontAtlas: FontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
+            let fontAtlas = FontAtlas(fontFace, width: 1024, height: 1024)
             defer {
                 fontAtlas.release()
             }
@@ -119,7 +119,7 @@ pub struct UIApp: Sendable {
         _ body: () -> void
     ) -> i32
     spec { effects io<window> } {
-        let spec: WindowSpec = WindowSpec(
+        let spec = WindowSpec(
             width: width,
             height: height,
             font: font,
@@ -146,7 +146,7 @@ pub struct UIApp: Sendable {
         _ body: () -> void
     ) -> i32
     spec { effects io<window> } {
-        let spec: WindowSpec = WindowSpec(
+        let spec = WindowSpec(
             width: width,
             height: height,
             font: font,
@@ -169,13 +169,13 @@ pub struct UIApp: Sendable {
         clickY: f32 = -1.0,
         _ body: () -> void
     ) -> u32 {
-        let scene: UIScene = UIScene(capacity: 512)
-        let dl: DisplayList = DisplayList(capacity: 1024)
+        let scene = UIScene(capacity: 512)
+        let dl = DisplayList(capacity: 1024)
         defer {
             dl.release()
             scene.release()
         }
-        let size: Size = Size(width: width, height: height)
+        let size = Size(width: width, height: height)
         let _n1: u32 = renderScene(scene, body)
         let _l1: u32 = UISceneEngine.layout(scene, size: size)
         if clickX >= 0.0 && clickY >= 0.0 {

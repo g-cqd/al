@@ -70,7 +70,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
     pub init(bytes: Span<u8>) {
         let n: usize = bytes.count
         if n <= 16 {
-            var s: String = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
+            var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
             for i in 0..n {
                 s.setInlineByte(at: i, bytes[i])
             }
@@ -98,7 +98,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
             n = n +% 1
         }
         if n <= 16 {
-            var s: String = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
+            var s = String(dataPtr: 0, byteCount: 0, byteCapacity: String.ssoHeader(n))
             for i in 0..n {
                 s.setInlineByte(at: i, unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) })
             }

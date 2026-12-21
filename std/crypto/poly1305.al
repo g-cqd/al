@@ -73,7 +73,7 @@ pub struct Poly1305: Sendable {
         var a1: u64 = h[1]
         var a2: u64 = h[2]
         for blkIdx in 0..fullBlocks {
-            let v: Simd2<u64> = Simd2<u64>.load(msg, at: blkIdx << 4)
+            let v = Simd2<u64>.load(msg, at: blkIdx << 4)
             let t0: u64 = v.lane(0)
             let t1: u64 = v.lane(1)
             let h0: u128 = (a0 +% (t0 & m44)) as u128
@@ -98,7 +98,7 @@ pub struct Poly1305: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && r.count >= 5
     } {
-        let kv: Simd2<u64> = Simd2<u64>.load(key, at: 0)
+        let kv = Simd2<u64>.load(key, at: 0)
         let k0: u64 = kv.lane(0) & 0x0FFF_FFFC_0FFF_FFFF
         let k1: u64 = kv.lane(1) & 0x0FFF_FFFC_0FFF_FFFC
         let m44: u64 = 0x0FFF_FFFF_FFFF
@@ -157,7 +157,7 @@ pub struct Poly1305: Sendable {
 
         let lo: u128 = (h0 | (h1 << 44)) as u128
         let hi: u128 = ((h1 >> 20) | (h2 << 24)) as u128
-        let pad: Simd2<u64> = Simd2<u64>.load(key, at: 16)
+        let pad = Simd2<u64>.load(key, at: 16)
         let sumLo: u128 = lo +% (pad.lane(0) as u128)
         let sumHi: u64 = ((hi as u64) +% pad.lane(1)) +% ((sumLo >> 64) as u64)
         Simd2<u64>.make(sumLo as u64, sumHi).store(&tag, at: 0)
@@ -189,7 +189,7 @@ pub struct Poly1305: Sendable {
                 blk[i] = msg[tailOff + i]
             }
             blk[rem] = 1
-            let tv: Simd2<u64> = Simd2<u64>.load(blk, at: 0)
+            let tv = Simd2<u64>.load(blk, at: 0)
             Poly1305.processWords(&h, r, tv.lane(0), tv.lane(1), hibit: 0)
             ConstantTime.wipe(&blk)
         }
@@ -216,7 +216,7 @@ pub struct Poly1305: Sendable {
             for i in 0..rem {
                 blk[i] = data[tailOff + i]
             }
-            let tv: Simd2<u64> = Simd2<u64>.load(blk, at: 0)
+            let tv = Simd2<u64>.load(blk, at: 0)
             Poly1305.processWords(&h, r, tv.lane(0), tv.lane(1), hibit: (1 as u64) << 40)
             ConstantTime.wipe(&blk)
         }

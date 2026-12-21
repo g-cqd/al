@@ -65,7 +65,7 @@ pub struct RupChecker {
         ensures result <= 2
     } {
         var i: usize = pos
-        var sat: bool = false
+        var sat = false
         var undefCount: u32 = 0
         var unitLiteral: u32 = 0
         for _lit in 0..cnfLength {
@@ -103,8 +103,8 @@ pub struct RupChecker {
         requires tLength.count >= 1 && cnfLength <= 1_000_000_000
         ensures result <= 1
     } {
-        var nextPosition: Span<u32> = Span<u32>(stack: 2)
-        var changed: bool = true
+        var nextPosition = Span<u32>(stack: 2)
+        var changed = true
         for _pass in 0..4096 {
             if !changed {
                 break
@@ -215,8 +215,8 @@ pub struct RupChecker {
         let mark: u32 = tLength[0]
         var pi: usize = start
         var literalCount: usize = 0
-        var trivial: bool = false
-        var invalid: bool = false
+        var trivial = false
+        var invalid = false
         for _l in 0..proofLength invariant pi >= start && pi <= proofLength {
             if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
                 break
@@ -289,10 +289,10 @@ pub struct RupChecker {
         effects no_alloc, no_recursion
         requires origLength <= 1_000_000_000 && proofLength <= 1_000_000_000 && cnf.count <= 1_000_000_000
     } {
-        var assign: Span<u8> = Span<u8>(stack: 512)
-        var trail: Span<u32> = Span<u32>(stack: 512)
-        var tLength: Span<u32> = Span<u32>(stack: 2)
-        var stepResult: Span<u32> = Span<u32>(stack: 2)
+        var assign = Span<u8>(stack: 512)
+        var trail = Span<u32>(stack: 512)
+        var tLength = Span<u32>(stack: 2)
+        var stepResult = Span<u32>(stack: 2)
         tLength[0] = 0
         if numberVariables == 0 || numberVariables >= 512 {
             return false

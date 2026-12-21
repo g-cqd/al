@@ -4,6 +4,7 @@ mod compiler.emit.c11_stmt
 use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.c11_expr
+use compiler.emit.c11_expr_ops
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.sema.symbols_ty
@@ -153,33 +154,83 @@ pub struct C11StmtEmit {
         C11Buf.putW(&out, &cur, 0x0A7D, len: 2)
     }
 
+    private static fun emitInferredSpanType(
+        _ src: Span<u8>, _ tokens: Span<u64>, etok: u32,
+        out: inout Span<u8>, cur: inout Span<u32>
+    ) -> u32 {
+        let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: etok)
+        let sty: u32 = ek == 2 ? SemaTy.typeSpanU64() : (ek == 1 ? SemaTy.typeSpanU32() : SemaTy.typeSpanU8())
+        C11Buf.putCType(&out, &cur, sty)
+        sty
+    }
+
+    private static fun emitInferredCallType(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initNode: u32,
+        out: inout Span<u8>, cur: inout Span<u32>, inferredOwner: inout Span<u32>
+    ) -> u32 {
+        let callee: u32 = AstArena.nodeA(ast, initNode)
+        let ck: u32 = AstArena.nodeKind(ast, callee)
+        let typeTok: u32 = ck == AstKind.ident()
+            ? AstArena.nodeToken(ast, callee)
+            : (ck == AstKind.member() ? AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)) : 0xFFFF_FFFF)
+        if (typeTok as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[typeTok as usize], 0x6E617053, len: 4) {
+            return C11StmtEmit.emitInferredSpanType(src, tokens, etok: AstArena.nodeToken(ast, initNode), &out, &cur)
+        }
+        if (typeTok as usize) < tokens.count {
+            let off: usize = tokenOffset(tokens[typeTok as usize])
+            if off < src.count && src[off] >= 65 && src[off] <= 90 {
+                C11Buf.putToken(src, tokens, typeTok, &out, &cur)
+                inferredOwner[0] = typeTok
+                return SemaTy.typeUser()
+            }
+        }
+        C11Buf.putCType(&out, &cur, SemaTy.typeU64())
+        SemaTy.typeU64()
+    }
+
+    private static fun emitInferredLocalType(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, initNode: u32,
+        out: inout Span<u8>, cur: inout Span<u32>, inferredOwner: inout Span<u32>
+    ) -> u32 {
+        let ik: u32 = AstArena.nodeKind(ast, initNode)
+        if ik == AstKind.boolLiteral() {
+            C11Buf.putCType(&out, &cur, SemaTy.typeBool())
+            return SemaTy.typeBool()
+        }
+        if ik == AstKind.call() {
+            return C11StmtEmit.emitInferredCallType(src, tokens, ast, initNode: initNode, &out, &cur, &inferredOwner)
+        }
+        C11Buf.putCType(&out, &cur, SemaTy.typeU64())
+        SemaTy.typeU64()
+    }
+
     private static fun emitLetStatement(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let typeNode: u32 = AstArena.nodeA(ast, node)
+        let initNode: u32 = AstArena.nodeB(ast, node)
         let nt: u32 = AstArena.nodeToken(ast, node)
         C11Buf.putIndent(&out, &cur)
+        var inferredOwner = Span<u32>(stack: 1)
+        inferredOwner[0] = typeNode != 0 ? AstArena.nodeToken(ast, typeNode) : 0xFFFF_FFFF
         let ty: u32 = typeNode != 0
         ? C11Buf.putTypeNode(src, tokens, ast, typeNode, &out, &cur)
-        : SemaTy.typeU64()
-        if typeNode == 0 {
-            C11Buf.putCType(&out, &cur, SemaTy.typeU64())
-        }
-        if ty == SemaTy.typeUser() && typeNode != 0 && cur.count >= 32 {
+        : C11StmtEmit.emitInferredLocalType(src, tokens, ast, initNode: initNode, &out, &cur, &inferredOwner)
+        if ty == SemaTy.typeUser() && inferredOwner[0] != 0xFFFF_FFFF && cur.count >= 32 {
             let ln: usize = cur[6] as usize
             if ln < 12 {
                 cur[8 +% (ln *% 2)] = nt
-                cur[8 +% (ln *% 2) +% 1] = AstArena.nodeToken(ast, typeNode)
+                cur[8 +% (ln *% 2) +% 1] = inferredOwner[0]
                 cur[6] = (ln +% 1) as u32
             }
         }
         C11Buf.putB(&out, &cur, 32)
         C11Buf.putToken(src, tokens, nt, &out, &cur)
         C11Buf.putW(&out, &cur, 0x203D20, len: 3)
-        C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeB(ast, node), &out, &cur)
+        C11ExprEmit.emitExpression(src, tokens, ast, extra, initNode, &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A3B, len: 2)
-        if AstArena.nodeKind(ast, AstArena.nodeB(ast, node)) == AstKind.tryExpression() {
+        if AstArena.nodeKind(ast, initNode) == AstKind.tryExpression() {
             C11StmtEmit.emitTryCheck(&out, &cur)
         }
         if (nt as usize) < tokens.count {

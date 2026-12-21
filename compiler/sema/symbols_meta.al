@@ -389,7 +389,7 @@ pub struct SemaMeta {
 
     pub static fun parseSciExp(_ src: Span<u8>, from: usize, end: usize) -> i64 {
         var idx: usize = from
-        var neg: bool = false
+        var neg = false
         if idx < end && (src[idx] == 43 || src[idx] == 45) {
             neg = src[idx] == 45
             idx = idx +% 1

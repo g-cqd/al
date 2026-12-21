@@ -69,9 +69,9 @@ pub struct LlvmExprP1 {
         _ syms: Span<u64>, ownerToken: u32, nameToken: u32, symIdx: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        var ar: Span<u32> = Span<u32>(stack: 1)
-        var at: Span<u32> = Span<u32>(stack: 1)
-        let rty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symIdx))
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        let rty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, symIdx))
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: nameToken, ar, at, argc: 0, returnType: rty)
     }
 
@@ -222,7 +222,7 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         _ base: LlvmVal, baseN: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let none: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        let none = LlvmVal(reg: 0, ty: LlvmTy.voidType())
         if LlvmExprP1.isBuiltinMemberBase(base.ty.id) {
             return none
         }
@@ -274,7 +274,7 @@ pub struct LlvmExprP1 {
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], fHash)
         let fidx: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolParameterCount(syms, fs) : 0
         let fwid: u32 = fs != 0xFFFF_FFFF ? SemaTable.symbolFieldWordWidth(syms, fs) : 1
-        let fty: LlvmTy = LlvmTy.fromIdentifier(fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id : 5)
+        let fty = LlvmTy.fromIdentifier(fs != 0xFFFF_FFFF ? LlvmTy.fromSema(SemaTable.symbolReturnType(syms, fs)).id : 5)
         LlvmObjOps.objectGetRange(&ir, &bst, base, fieldIndex: fidx, width: fwid, fieldType: fty)
     }
 

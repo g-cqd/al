@@ -125,7 +125,7 @@ pub struct SemLratChecker {
         var litCount: u32 = 0
         var trivial: u32 = 0
         var invalid: u32 = 0
-        var terminated: bool = false
+        var terminated = false
         for _l in 0..4096 invariant pi >= start && pi <= proofLength {
             if pi >= proofLength || pi >= proof.count {
                 break
@@ -275,8 +275,8 @@ pub struct SemLratChecker {
         requires stepState.count >= 2 && stepState[0] <= proofLength && stepState[1] <= 1_000_000
         ensures stepState[0] <= proofLength && stepState[1] <= 1_000_000
     } {
-        var litInfo: Span<u32> = Span<u32>(stack: 4)
-        var conflictOut: Span<u32> = Span<u32>(stack: 2)
+        var litInfo = Span<u32>(stack: 4)
+        var conflictOut = Span<u32>(stack: 2)
         let pi0: usize = stepState[0]
         if pi0 >= proof.count || pi0 >= proofLength {
             return 0
@@ -334,10 +334,10 @@ pub struct SemLratChecker {
         if numVariables == 0 || numVariables >= 512 {
             return false
         }
-        var assign: Span<u8> = Span<u8>(stack: 512)
-        var trail: Span<u32> = Span<u32>(stack: 512)
-        var trailLength: Span<u32> = Span<u32>(stack: 2)
-        var stepState: Span<usize> = Span<usize>(stack: 2)
+        var assign = Span<u8>(stack: 512)
+        var trail = Span<u32>(stack: 512)
+        var trailLength = Span<u32>(stack: 2)
+        var stepState = Span<usize>(stack: 2)
         trailLength[0] = 0
         stepState[0] = 0
         stepState[1] = origCnfLength

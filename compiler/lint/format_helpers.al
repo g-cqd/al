@@ -133,7 +133,7 @@ pub struct FormatHelpers {
     } {
         let q: u8 = src[lo]
         var i: usize = lo + 1
-        var esc: bool = false
+        var esc = false
         for i < hi invariant i >= lo + 1 && i <= hi limit hi - i {
             let c: u8 = src[i]
             if esc {

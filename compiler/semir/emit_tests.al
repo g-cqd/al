@@ -11,33 +11,33 @@ use compiler.semir.types
 use compiler.semir.verify_pass
 
 test "SH-5 proof-guided LLVM & C11 emitters elide traps when proven and emit traps when unproven" {
-    var words: Span<u64> = Span<u64>(stack: 64)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var words = Span<u64>(stack: 64)
+    var cnt = Span<u32>(stack: 1)
     let c10: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 10, arg1: 0)
     let c20: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 20, arg1: 0)
     let sum: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: c10, arg1: c20)
     let _ret: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opRet(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: sum, arg1: 0)
 
     // Before SemVerifyPass: unproven opAddChecked MUST emit a runtime trap in both LLVM & C11!
-    var irBefore: Span<u64> = Span<u64>(stack: 128)
-    var irBeforeCnt: Span<u32> = Span<u32>(stack: 1)
+    var irBefore = Span<u64>(stack: 128)
+    var irBeforeCnt = Span<u32>(stack: 1)
     let checksBeforeLlvm: usize = SemLlvmEmit.emitFunction(words, instCount: cnt[0] as usize, &irBefore, &irBeforeCnt)
-    var c11Before: Span<u8> = Span<u8>(stack: 256)
-    var c11BeforeCur: Span<u32> = Span<u32>(stack: 1)
+    var c11Before = Span<u8>(stack: 256)
+    var c11BeforeCur = Span<u32>(stack: 1)
     let checksBeforeC11: usize = SemC11Emit.emitFunction(words, instCount: cnt[0] as usize, &c11Before, &c11BeforeCur)
 
     // Run 4-tier SemVerifyPass: proves 10 + 20 cannot overflow and promotes flagOverflowProven!
-    var absBuf: Span<u64> = Span<u64>(stack: 64)
-    var penLt: Span<u64> = Span<u64>(stack: 64)
-    var penLe: Span<u64> = Span<u64>(stack: 64)
+    var absBuf = Span<u64>(stack: 64)
+    var penLt = Span<u64>(stack: 64)
+    var penLe = Span<u64>(stack: 64)
     let promoted: usize = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &absBuf, &penLt, &penLe)
 
     // After SemVerifyPass: 0 runtime traps in both LLVM & C11, and binary IR shrinks!
-    var irAfter: Span<u64> = Span<u64>(stack: 128)
-    var irAfterCnt: Span<u32> = Span<u32>(stack: 1)
+    var irAfter = Span<u64>(stack: 128)
+    var irAfterCnt = Span<u32>(stack: 1)
     let checksAfterLlvm: usize = SemLlvmEmit.emitFunction(words, instCount: cnt[0] as usize, &irAfter, &irAfterCnt)
-    var c11After: Span<u8> = Span<u8>(stack: 256)
-    var c11AfterCur: Span<u32> = Span<u32>(stack: 1)
+    var c11After = Span<u8>(stack: 256)
+    var c11AfterCur = Span<u32>(stack: 1)
     let checksAfterC11: usize = SemC11Emit.emitFunction(words, instCount: cnt[0] as usize, &c11After, &c11AfterCur)
 
     expect(checksBeforeLlvm == 1)
@@ -50,16 +50,16 @@ test "SH-5 proof-guided LLVM & C11 emitters elide traps when proven and emit tra
 }
 
 test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and >52-bit secret store" {
-    var words: Span<u64> = Span<u64>(stack: 64)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var words = Span<u64>(stack: 64)
+    var cnt = Span<u32>(stack: 1)
     let secQ: u8 = SemType.qualSecret()
     let lenV: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 16, arg1: 0)
     let secIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
     let badLoad: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: lenV, arg1: secIdx)
     let badStore: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreSpan(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: lenV, arg1: secIdx)
 
-    var dCodes: Span<u32> = Span<u32>(stack: 8)
-    var dInsts: Span<u32> = Span<u32>(stack: 8)
+    var dCodes = Span<u32>(stack: 8)
+    var dInsts = Span<u32>(stack: 8)
     let badErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: cnt[0] as usize, &dCodes, &dInsts)
 
     // Promote Blade CT mask on badLoad + DMP-safe flag on badStore -> audit must now report 0 violations!
@@ -74,28 +74,28 @@ test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and
 }
 
 test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps, C11 putVreg has no mod-1000 collision" {
-    var words: Span<u64> = Span<u64>(stack: 64)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var words = Span<u64>(stack: 64)
+    var cnt = Span<u32>(stack: 1)
     let secQ: u8 = SemType.qualSecret()
     let secIdx: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: secQ, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
     let pubVal: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: 7, arg1: 0)
     let badSecStore: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU8(), arg0: secIdx, arg1: pubVal)
     let _subUnp: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opSubChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: secIdx, arg1: pubVal)
 
-    var dCodes: Span<u32> = Span<u32>(stack: 8)
-    var dInsts: Span<u32> = Span<u32>(stack: 8)
+    var dCodes = Span<u32>(stack: 8)
+    var dInsts = Span<u32>(stack: 8)
     let secStoreErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: cnt[0] as usize, &dCodes, &dInsts)
 
-    var irOut: Span<u64> = Span<u64>(stack: 128)
-    var irCnt: Span<u32> = Span<u32>(stack: 1)
+    var irOut = Span<u64>(stack: 128)
+    var irCnt = Span<u32>(stack: 1)
     let llvmChecks: usize = SemLlvmEmit.emitFunction(words, instCount: cnt[0] as usize, &irOut, &irCnt)
 
-    var c11A: Span<u8> = Span<u8>(stack: 32)
-    var c11ACur: Span<u32> = Span<u32>(stack: 1)
+    var c11A = Span<u8>(stack: 32)
+    var c11ACur = Span<u32>(stack: 1)
     SemC11Emit.putVreg(&c11A, &c11ACur, 1000)
 
-    var c11Fn: Span<u8> = Span<u8>(stack: 256)
-    var c11FnCur: Span<u32> = Span<u32>(stack: 1)
+    var c11Fn = Span<u8>(stack: 256)
+    var c11FnCur = Span<u32>(stack: 1)
     let c11Checks: usize = SemC11Emit.emitFunction(words, instCount: cnt[0] as usize, &c11Fn, &c11FnCur)
 
     expect(secStoreErrs == 1)
@@ -111,10 +111,10 @@ test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps
 }
 
 test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret inst, secret operand, OR CT fn" {
-    var words: Span<u64> = Span<u64>(stack: 16)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
-    var dCodes: Span<u32> = Span<u32>(stack: 8)
-    var dInsts: Span<u32> = Span<u32>(stack: 8)
+    var words = Span<u64>(stack: 16)
+    var cnt = Span<u32>(stack: 1)
+    var dCodes = Span<u32>(stack: 8)
+    var dInsts = Span<u32>(stack: 8)
     cnt[0] = 0
     let secP: u32 = SemInstBuf.append(
         &words, &cnt, op: SemOp.opParam(), qualifiers: SemType.qualSecret(),
@@ -154,8 +154,8 @@ test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret 
 }
 
 test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elides udiv trap, and strips flags on proofs=off & CT" {
-    var words: Span<u64> = Span<u64>(stack: 64)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var words = Span<u64>(stack: 64)
+    var cnt = Span<u32>(stack: 1)
     cnt[0] = 0
     let c4: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 4, arg1: 0)
     let c8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opConst(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: 8, arg1: 0)
@@ -173,26 +173,26 @@ test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elid
     // v8: loadSpan(len=c8, idx=c4) -> bounds proven (4 < 8) -> gep inbounds!
     let _v8: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opLoadSpan(), qualifiers: 0, flags: 0, typeID: SemType.typeU32(), arg0: c8, arg1: c4)
 
-    var slots: Span<u64> = Span<u64>(stack: 64)
-    var penLt: Span<u64> = Span<u64>(stack: 64)
-    var penLe: Span<u64> = Span<u64>(stack: 64)
+    var slots = Span<u64>(stack: 64)
+    var penLt = Span<u64>(stack: 64)
+    var penLe = Span<u64>(stack: 64)
     let _p: u32 = SemVerifyPass.runPass(&words, instCount: 9, &slots, penLt, penLe)
 
     // 1. proofsEnabled = true, isConstantTimeFn = false -> 0 traps, all 6 AX-1 flags emitted!
-    var irOpt: Span<u64> = Span<u64>(stack: 128)
-    var irOptCnt: Span<u32> = Span<u32>(stack: 1)
+    var irOpt = Span<u64>(stack: 128)
+    var irOptCnt = Span<u32>(stack: 1)
     irOptCnt[0] = 0
     let checksOpt: usize = SemLlvmEmit.emitFunctionWithOptions(words, instCount: 9, proofsEnabled: true, isConstantTimeFn: false, &irOpt, &irOptCnt)
 
     // 2. proofsEnabled = false (differential oracle) -> 3 traps (add, udiv, loadSpan) and ZERO irFlags!
-    var irOff: Span<u64> = Span<u64>(stack: 256)
-    var irOffCnt: Span<u32> = Span<u32>(stack: 1)
+    var irOff = Span<u64>(stack: 256)
+    var irOffCnt = Span<u32>(stack: 1)
     irOffCnt[0] = 0
     let checksOff: usize = SemLlvmEmit.emitFunctionWithOptions(words, instCount: 9, proofsEnabled: false, isConstantTimeFn: false, &irOff, &irOffCnt)
 
     // 3. isConstantTimeFn = true -> ZERO AX-1 opt flags even when proofsEnabled = true!
-    var irCt: Span<u64> = Span<u64>(stack: 128)
-    var irCtCnt: Span<u32> = Span<u32>(stack: 1)
+    var irCt = Span<u64>(stack: 128)
+    var irCtCnt = Span<u32>(stack: 1)
     irCtCnt[0] = 0
     let _checksCt: usize = SemLlvmEmit.emitFunctionWithOptions(words, instCount: 9, proofsEnabled: true, isConstantTimeFn: true, &irCt, &irCtCnt)
 
@@ -214,14 +214,14 @@ test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elid
     let fGep: u16 = SemLlvmEmit.readFlags(irOpt, at: 8)
 
     // Verify SemLlvmText formats "add nuw nsw" (11 bytes) and legal !range "!{i8 1, i8 0}" (wrap hi=255 -> 0!)
-    var txt: Span<u8> = Span<u8>(stack: 64)
-    var tCur: Span<u32> = Span<u32>(stack: 1)
+    var txt = Span<u8>(stack: 64)
+    var tCur = Span<u32>(stack: 1)
     tCur[0] = 0
     SemLlvmText.formatOpWithFlags(irOpt, at: 3, &txt, &tCur)
     let addStrOk: bool = tCur[0] == 11 && txt[0] == 97 && txt[4] == 110 && txt[5] == 117 && txt[8] == 110 && txt[9] == 115
 
-    var rTxt: Span<u8> = Span<u8>(stack: 64)
-    var rCur: Span<u32> = Span<u32>(stack: 1)
+    var rTxt = Span<u8>(stack: 64)
+    var rCur = Span<u32>(stack: 1)
     rCur[0] = 0
     let rangeOk: bool = SemLlvmText.formatRangeMetadata(lo: 1, hi: 255, bitWidth: 8, &rTxt, &rCur)
     // "!{i8 1, i8 0}" = 13 bytes, last 3 bytes: ' ', '0', '}'

@@ -118,7 +118,7 @@ pub struct MacroExpander: Sendable {
         nextOut: inout Span<usize>
     ) -> bool {
         var i: usize = start +% 1
-        var escaped: bool = false
+        var escaped = false
         for _s in 0..65_536 {
             if i >= body.count {
                 return false
@@ -280,7 +280,7 @@ suite "std.meta.macros — Token-Aware Hygienic Declarative Macro Expander (AL-S
         let pSpan: Span<u32> = [0, 1]
         let aBuf: Span<u8> = "x+1".utf8
         let aSpan: Span<u32> = [0, 3]
-        var out: Span<u8> = Span<u8>(stack: 128)
+        var out = Span<u8>(stack: 128)
         var outLen: Span<usize> = [0]
         let ok: bool = MacroExpander.expandDeclarative(
             body, pBuf, pSpan, aBuf, aSpan, paramCount: 1, &out, &outLen
@@ -294,7 +294,7 @@ suite "std.meta.macros — Token-Aware Hygienic Declarative Macro Expander (AL-S
                 }
             }
         }
-        var escOut: Span<u8> = Span<u8>(stack: 64)
+        var escOut = Span<u8>(stack: 64)
         var escLen: Span<usize> = [0]
         let escOk: bool = MacroExpander.escapeStringLiteral("hi\"\\x\n".utf8, &escOut, &escLen)
         // Expected: "\"hi\\\"\\\\x\\n\"" (len 11: ", h, i, \", \\, x, \n, ")

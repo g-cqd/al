@@ -155,10 +155,10 @@ suite "Civil calendar" {
         let leap: CivilDate = [2000, 2, 29]
         let year2038: CivilDate = [2038, 1, 19]
         let before: CivilDate = [1969, 12, 31]
-        let roundTrip: CivilDate = CivilDate(days: 11016)
-        var h1: Hasher = Hasher(k0: 1, k1: 2)
+        let roundTrip = CivilDate(days: 11016)
+        var h1 = Hasher(k0: 1, k1: 2)
         roundTrip.hash(into: &h1)
-        var h2: Hasher = Hasher(k0: 1, k1: 2)
+        var h2 = Hasher(k0: 1, k1: 2)
         leap.hash(into: &h2)
         expect(epoch.toDays() == 0)
         expect(leap.toDays() == 11016)
@@ -174,10 +174,10 @@ suite "Civil calendar" {
     test "round trip over every day from 1600 to 2400" {
         let start: i64 = CivilDate(year: 1600, month: 1, day: 1).toDays()
         let end: i64 = CivilDate(year: 2400, month: 12, day: 31).toDays()
-        var valid: bool = true
+        var valid = true
         var dayNumber: i64 = start
         for dayNumber <= end limit end - dayNumber + 1 {
-            let civilDate: CivilDate = CivilDate(days: dayNumber)
+            let civilDate = CivilDate(days: dayNumber)
             if !civilDate.isValid() || civilDate.toDays() != dayNumber {
                 valid = false
             }

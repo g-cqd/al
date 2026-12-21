@@ -44,7 +44,7 @@ struct AnimatorSlot {
             return false
         }
         let nextT: f32 = prevT + dt
-        let params: SpringParameters = SpringParameters(mass: 1.0, stiffness: stiff, damping: damp)
+        let params = SpringParameters(mass: 1.0, stiffness: stiff, damping: damp)
         let st: Point2D = SpringSolver.evaluate(params, displacement: disp0, velocity: vel0, elapsed: nextT)
         if FloatMath.abs(st.x) < 0.001 && FloatMath.abs(st.y) < 0.005 {
             UnsafeRawBuffer.store<f32>(slots, at: base + 2, 0.0)
@@ -93,7 +93,7 @@ pub linear struct UIAnimator {
         }
         let base: u64 = (idx as u64) * 8
         let existing: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.slots, at: base) }
-        let params: SpringParameters = SpringParameters.response(response, dampingFraction: dampingFraction)
+        let params = SpringParameters.response(response, dampingFraction: dampingFraction)
         if existing == 0 {
             unsafe { UnsafeRawBuffer.store<u32>(self.slots, at: base, key) }
             unsafe { UnsafeRawBuffer.store<f32>(self.slots, at: base + 1, safeTarget) }
@@ -110,7 +110,7 @@ pub linear struct UIAnimator {
             let oldDisp: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 2) }
             let oldVel: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 3) }
             let oldT: f32 = unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 4) }
-            let oldP: SpringParameters = SpringParameters(
+            let oldP = SpringParameters(
                 mass: 1.0,
                 stiffness: unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 5) },
                 damping: unsafe { UnsafeRawBuffer.load<f32>(self.slots, at: base + 6) }
@@ -135,7 +135,7 @@ pub linear struct UIAnimator {
             return false
         }
         let dt: f32 = FloatMath.clamp(FloatMath.sanitize(deltaTime, fallback: 0.016), lower: 0.0001, upper: 0.1)
-        var anyActive: bool = false
+        var anyActive = false
         for i in 0..64 {
             if unsafe { AnimatorSlot.stepSlot(self.slots, idx: i as u32, dt: dt) } {
                 anyActive = true
@@ -163,11 +163,11 @@ pub linear struct UIAnimator {
 
 suite "al.std.ui.motion.reactive UIAnimator and UndoHistory" {
     test "UIAnimator smoothly retargets springs and settles to 0% idle; UndoHistory undoes and redoes" {
-        let anim: UIAnimator = UIAnimator()
-        let hist: UndoHistory = UndoHistory(initial: 10)
+        let anim = UIAnimator()
+        let hist = UndoHistory(initial: 10)
         let v0: f32 = anim.animate(key: 1, target: 0.0)
         let vStart: f32 = anim.animate(key: 1, target: 100.0, response: 0.2, dampingFraction: 1.0)
-        var stillMoving: bool = false
+        var stillMoving = false
         for _ in 0..80 {
             stillMoving = anim.step(deltaTime: 0.016)
         }

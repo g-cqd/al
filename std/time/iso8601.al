@@ -41,7 +41,7 @@ pub struct RFC3339: Sendable {
         let rawDays: i64 = seconds >= 0 ? seconds / 86400 : (seconds - 86399) / 86400
         let days: i64 = rawDays < -719528 ? -719528 : (rawDays > 2932896 ? 2932896 : rawDays)
         let timeOfDay: i32 = RFC3339.clamp(seconds -% days *% 86400, 86399)
-        let date: CivilDate = CivilDate(days: days)
+        let date = CivilDate(days: days)
         RFC3339.writeFourDigits(&output, at: position, RFC3339.clamp(date.year, 9999))
         output[position + 4] = 45
         RFC3339.writeTwoDigits(&output, at: position + 5, RFC3339.clamp(date.month as i64, 12))
@@ -142,7 +142,7 @@ pub struct RFC3339: Sendable {
         if month < 1 || month > 12 || day < 1 || day > 31 {
             throw .outOfRange
         }
-        let date: CivilDate = CivilDate(year: year as i64, month: month as u32, day: day as u32)
+        let date = CivilDate(year: year as i64, month: month as u32, day: day as u32)
         if !date.isValid() {
             throw .outOfRange
         }

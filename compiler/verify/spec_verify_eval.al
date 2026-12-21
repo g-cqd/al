@@ -212,8 +212,8 @@ pub struct SpecEval {
     pub static fun evalBinaryInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
-        var lv: Span<u64> = Span<u64>(stack: 4)
-        var rv: Span<u64> = Span<u64>(stack: 4)
+        var lv = Span<u64>(stack: 4)
+        var rv = Span<u64>(stack: 4)
         let op: u32 = AstArena.nodeAux(ast, node)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, node), depth: depth +% 1, &lv)
         let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, node), depth: depth +% 1, &rv)
@@ -239,8 +239,8 @@ pub struct SpecEval {
         if pair +% 1 >= extra.count {
             return false
         }
-        var tv: Span<u64> = Span<u64>(stack: 4)
-        var ev: Span<u64> = Span<u64>(stack: 4)
+        var tv = Span<u64>(stack: 4)
+        var ev = Span<u64>(stack: 4)
         if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: depth +% 1, &tv) {
             return false
         }
@@ -301,7 +301,7 @@ pub struct SpecEval {
     }
 
     pub static fun applyOneRequireCmp(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, op: u32, lhs: u32, rhs: u32, env: inout Span<u64>) {
-        var cval: Span<u64> = Span<u64>(stack: 4)
+        var cval = Span<u64>(stack: 4)
         var varN: u32 = 0
         var effOp: u32 = op
         if AstArena.nodeKind(ast, lhs) == AstKind.ident() && SpecEval.evalIntLit(src, tokens, ast, node: rhs, &cval) {

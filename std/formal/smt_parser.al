@@ -213,7 +213,7 @@ pub struct SmtParser: Sendable {
         if SmtLexer.sliceEq(src, off: hOff, len: hLen, "let") {
             return SmtParser.parseLetExpr(src, srcLen: srcLen, &p, &syms, &symVal, &nodes, &argsPool, &st, depth: depth)
         }
-        var argIds: Span<u32> = Span<u32>(stack: 64)
+        var argIds = Span<u32>(stack: 64)
         let argc: usize = SmtParser.parseCallArgs(src, srcLen: srcLen, &p, &syms, &symVal, &nodes, &argsPool, &argIds, &st, depth: depth)
         if argc == 0xFFFF_FFFF {
             return 0xFFFF_FFFF
@@ -323,11 +323,11 @@ pub struct SmtParser: Sendable {
 suite "std.formal.smt_parser — SMT-LIB2 QF_ABV + EUF Parser" {
     test "parses QF_ABV declarations, bitvectors, extract/extend, select/store, let & asserts" {
         let bytes: Span<u8> = "(set-logic QF_ABV)\n(declare-const x (_ BitVec 8))\n(declare-const a (Array (_ BitVec 8) (_ BitVec 8)))\n(assert (let ((y (bvadd x (_ bv1 8)))) (= (select (store a x y) x) ((_ extract 7 0) ((_ zero_extend 8) y)))))\n(check-sat)\n"
-        var syms: Span<u32> = Span<u32>(stack: 128)
-        var symVal: Span<u32> = Span<u32>(stack: 32)
-        var nodes: Span<u32> = Span<u32>(stack: 512)
-        var argsPool: Span<u32> = Span<u32>(stack: 64)
-        var asserts: Span<u32> = Span<u32>(stack: 32)
+        var syms = Span<u32>(stack: 128)
+        var symVal = Span<u32>(stack: 32)
+        var nodes = Span<u32>(stack: 512)
+        var argsPool = Span<u32>(stack: 64)
+        var asserts = Span<u32>(stack: 32)
         var st: Span<u32> = [0, 0, 0, 0, 0]
         let ok: bool = SmtParser.parseScript(bytes, srcLen: bytes.count, &syms, &symVal, &nodes, &argsPool, &asserts, &st)
         expect(ok)

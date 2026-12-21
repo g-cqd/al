@@ -326,8 +326,8 @@ pub struct VectorRasterizer: Sendable {
 suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and even-odd fill" {
     test "flattens cubic contour, trims DrawOn centerline uniformly, and punches even-odd hole" {
         let sk: u32 = VectorSourceKind.svg
-        let outline: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
-        let scratch: GlyphRasterScratch = GlyphRasterScratch()
+        let outline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4, sourceKind: sk)
+        let scratch = GlyphRasterScratch()
         let pixels: u64 = unsafe { allocateZeroed(32 * 32, stride: 1) }
         defer {
             unsafe { UnsafeRawBuffer.free(pixels) }

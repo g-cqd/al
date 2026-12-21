@@ -88,7 +88,7 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
 
         ConstantTime.wipe(&a)
         ConstantTime.wipe(&b)
-        var wiped: bool = true
+        var wiped = true
         for i in 0..32 {
             if a[i] != 0 || b[i] != 0 {
                 wiped = false

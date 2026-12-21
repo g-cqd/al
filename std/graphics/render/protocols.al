@@ -172,9 +172,9 @@ pub protocol Animatable {
 
 suite "al.std.graphics.render.protocols ShapeStyle, InsettableShape, and EnvironmentKey" {
     test "RoundedRectangle.insetTwice default synthesis and some ShapeStyle .fill(style)" {
-        let rect: RoundedRectangle = RoundedRectangle(radius: 20.0, continuous: true)
+        let rect = RoundedRectangle(radius: 20.0, continuous: true)
         let inset: RoundedRectangle = rect.insetTwice(3.0)
-        let accent: AccentColorKey = AccentColorKey()
+        let accent = AccentColorKey()
         let filled: FilledShape = inset.fill(ColorStyle(rgba: accent.defaultValue()), darkMode: true)
         expect(inset.radius == 14.0)
         expect(filled.sdfKind == 2)

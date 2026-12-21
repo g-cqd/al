@@ -150,7 +150,7 @@ pub struct AstFamily1 {
     /// closing brace, at a sibling `fun`, or at the enclosing type's `}`.
     private static fun findWordToken(_ src: Span<u8>, _ tokens: Span<u64>, from: u32, word: u64, len: usize) -> u32 {
         var depth: u32 = 0
-        var inSpec: bool = false
+        var inSpec = false
         var i: usize = from as usize
         for i < tokens.count limit tokens.count {
             if AstFamily1.endsMemberScan(tokens, i, depth: depth) {

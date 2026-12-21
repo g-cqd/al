@@ -247,9 +247,9 @@ private fun drawFrame(
 
 pub fun main() -> i32
 spec { effects io<window> } {
-    let window: NativeWindow = NativeWindow.open(title: "al Calculator", width: 340.0, height: 540.0)
-    let scene: UIScene = UIScene(capacity: 256)
-    let displayList: DisplayList = DisplayList(capacity: 1024)
+    let window = NativeWindow.open(title: "al Calculator", width: 340.0, height: 540.0)
+    let scene = UIScene(capacity: 256)
+    let displayList = DisplayList(capacity: 1024)
     defer {
         displayList.release()
         scene.release()
@@ -261,20 +261,20 @@ spec { effects io<window> } {
 
     let fontData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let fontFace: FontFace = do { try FontFace.parse(consume fontData) } catch _ { return 1 }
-    let fontAtlas: FontAtlas = FontAtlas(consume fontFace, width: 1024, height: 1024)
+    let fontAtlas = FontAtlas(consume fontFace, width: 1024, height: 1024)
     defer {
         fontAtlas.release()
     }
     let _fontReady: bool = window.setFontAtlas(fontAtlas)
     scene.setFontAtlas(fontAtlas, backingScale: window.backingScale())
 
-    var engine: CalcEngine = CalcEngine()
-    var pulse: Spring = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 0.0, to: 0.0)
+    var engine = CalcEngine()
+    var pulse = Spring(SpringParameters.response(0.28, dampingFraction: 0.85), from: 0.0, to: 0.0)
     var hoveredID: u32 = 0
     var pressedID: u32 = 0
     var triggeredID: u32 = 0
-    var running: bool = true
-    var needsDraw: bool = true
+    var running = true
+    var needsDraw = true
 
     for running && window.isOpen() limit 3_600_000 {
         let animating: bool = !pulse.isSettled(tolerance: 0.002)

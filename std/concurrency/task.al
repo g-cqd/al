@@ -120,8 +120,8 @@ suite "Task<T> & TaskGroup<T>" {
     }
 
     test "Pure-al TaskGroup.run spawns 8 real POSIX threads updating Atomic<u64> and Mutex<u64> with zero C harness" {
-        var hits: Atomic<u64> = Atomic<u64>(0)
-        var widSum: Mutex<u64> = Mutex<u64>(0)
+        var hits = Atomic<u64>(0)
+        var widSum = Mutex<u64>(0)
         TaskGroup<u64>.run(workers: 8) { wid in
             for _ in 0..5000 {
                 let _ = hits.fetchAdd(1)

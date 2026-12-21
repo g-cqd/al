@@ -233,7 +233,7 @@ pub struct AlStyleDirectives {
     } {
         let stopAt: usize = AlStyleDirectives.findReasonSplit(src, from: lo, to: hi)
         var acc: Span<u32> = [0, 0, 0]
-        var sawToken: bool = false
+        var sawToken = false
         var i: usize = lo
         for i < stopAt invariant i >= lo && i <= stopAt limit stopAt - i {
             let c: u8 = src[i]

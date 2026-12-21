@@ -93,7 +93,7 @@ pub linear struct CPUWindow {
         let scratch: u64 = unsafe { allocateZeroed(16, stride: 8) }
         unsafe { UnsafeRawBuffer.store<u64>(scratch, at: 11, unsafe { ObjCRuntime.attachResizeDelegate(nsWin).rawAddress() }) }
         let mode: ObjCObject = unsafe { ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject() }
-        let bd: WindowBackdropHost = WindowBackdropHost()
+        let bd = WindowBackdropHost()
         unsafe { bd.apply(style, nsWindow: unsafe { nsWin.rawAddress() }, contentLayer: unsafe { layer.rawAddress() }) }
         CPUWindow(app: app, nsWindow: nsWin, contentView: view, layer: layer, colorSpace: cs, scratch: scratch, runLoopMode: mode, backdrop: bd)
     }

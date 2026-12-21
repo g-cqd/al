@@ -358,7 +358,7 @@ pub struct QPACKCodec: Sendable {
         if wireLen < 2 || wire[0] != 0 || wire[1] != 0 {
             return QPACKDecodeResult(ok: false, headerCount: 0, arenaUsed: 0, headerListBytes: 0)
         }
-        var cur: QPACKCursor = QPACKCursor(pos: 2, arenaUsed: 0, headerCount: 0, headerListBytes: 0)
+        var cur = QPACKCursor(pos: 2, arenaUsed: 0, headerCount: 0, headerListBytes: 0)
         let maxHeaders: usize = outMeta.count / 5
         for _ in 0..wireLen {
             if cur.pos >= wireLen {

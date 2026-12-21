@@ -179,7 +179,7 @@ pub linear struct ConcentricField {
             if !isParent && sLayer > layer {
                 continue
             }
-            let outer: Rect = Rect(
+            let outer = Rect(
                 x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b) },
                 y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 1) },
                 width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 2) },
@@ -208,11 +208,11 @@ pub linear struct ConcentricField {
             return ConcentricRadii.uniform(ConcentricMath.clampForRect(fallback, inner))
         }
         let b: u64 = (slot as u64) * 12
-        let outer: Rect = Rect(
+        let outer = Rect(
             x: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b) }, y: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 1) },
             width: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 2) }, height: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 3) }
         )
-        let oRadii: ConcentricRadii = ConcentricRadii(
+        let oRadii = ConcentricRadii(
             topLeft: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 4) },
             topRight: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 5) },
             bottomRight: unsafe { UnsafeRawBuffer.load<f32>(self.data, at: b + 6) },
@@ -248,7 +248,7 @@ pub linear struct ConcentricField {
     }
     /// Runs one-pass O(N) concentric corner propagation over laid-out `UIScene` nodes (descendants + cross-layer).
     pub static fun propagateScene(_ header: u64, count: usize, rootW: f32, rootH: f32) spec { effects unsafe } {
-        var anyConcentric: bool = false
+        var anyConcentric = false
         for i in 0..count {
             if (UISceneStore.loadU32(header, i as u32, UIColumn.flags) & 32) != 0 {
                 anyConcentric = true
@@ -258,7 +258,7 @@ pub linear struct ConcentricField {
         if !anyConcentric {
             return
         }
-        let field: ConcentricField = ConcentricField(capacity: 64)
+        let field = ConcentricField(capacity: 64)
         let _w: u32 = field.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: rootW, height: rootH), radius: 12.0, layer: 0)
         for i in 0..count {
             let idx: u32 = i as u32
@@ -266,7 +266,7 @@ pub linear struct ConcentricField {
             if (fl & 16) != 0 {
                 continue
             }
-            let rect: Rect = Rect(
+            let rect = Rect(
                 x: UISceneStore.loadF32(header, idx, UIColumn.frameX), y: UISceneStore.loadF32(header, idx, UIColumn.frameY),
                 width: UISceneStore.loadF32(header, idx, UIColumn.frameWidth), height: UISceneStore.loadF32(header, idx, UIColumn.frameHeight)
             )
@@ -283,23 +283,23 @@ pub linear struct ConcentricField {
 
 suite "Apple iOS 26 / macOS 26 Concentric Corner Propagation (Descendants & Cross-Layer)" {
     test "propagates concentric radii transitively through both descendants and distinct Z-layers" {
-        let field: ConcentricField = ConcentricField(capacity: 32)
+        let field = ConcentricField(capacity: 32)
         // Layer 0: Window surface (R = 20)
-        let winRect: Rect = Rect(x: 0.0, y: 0.0, width: 1000.0, height: 700.0)
+        let winRect = Rect(x: 0.0, y: 0.0, width: 1000.0, height: 700.0)
         let winSlot: u32 = field.publishUniform(frame: winRect, radius: 20.0, layer: 0)
         // Layer 1 (Descendant): Card inset by 8pt -> R = 12pt
-        let cardRect: Rect = Rect(x: 8.0, y: 8.0, width: 400.0, height: 300.0)
+        let cardRect = Rect(x: 8.0, y: 8.0, width: 400.0, height: 300.0)
         let cardR: f32 = field.resolveUniform(inner: cardRect, layer: 1, parentSlot: winSlot, minRadius: 2.0)
         // Layer 2 (Sibling/Overlay layer, parentSlot = none!): Floating thumb inset 3pt inside Card -> R = 9pt!
-        let overlayRect: Rect = Rect(x: 11.0, y: 11.0, width: 120.0, height: 32.0)
+        let overlayRect = Rect(x: 11.0, y: 11.0, width: 120.0, height: 32.0)
         let overlayR: f32 = field.resolveUniform(inner: overlayRect, layer: 2, minRadius: 2.0)
         // Layer 3 (Another overlay on top of Layer 2 thumb, inset 2pt): R = 7pt!
-        let badgeRect: Rect = Rect(x: 13.0, y: 13.0, width: 40.0, height: 28.0)
+        let badgeRect = Rect(x: 13.0, y: 13.0, width: 40.0, height: 28.0)
         let badgeR: f32 = field.resolveUniform(inner: badgeRect, layer: 3, minRadius: 2.0)
         // Track/Rail cross-layer sliding viewport: Rail (R=10), viewport inset 2pt horizontally at y+200 -> R = 8pt!
-        let railRect: Rect = Rect(x: 880.0, y: 80.0, width: 82.0, height: 500.0)
+        let railRect = Rect(x: 880.0, y: 80.0, width: 82.0, height: 500.0)
         let _rail: u32 = field.publishUniform(frame: railRect, radius: 10.0, layer: 1)
-        let vpRect: Rect = Rect(x: 882.0, y: 280.0, width: 78.0, height: 24.0)
+        let vpRect = Rect(x: 882.0, y: 280.0, width: 78.0, height: 24.0)
         let vpR: f32 = field.resolveUniform(inner: vpRect, layer: 2, minRadius: 2.0)
         expect(FloatMath.abs(cardR - 12.0) < 0.01)
         expect(FloatMath.abs(overlayR - 9.0) < 0.01)

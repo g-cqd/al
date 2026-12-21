@@ -200,7 +200,7 @@ pub struct HTMLRules: Sendable {
                 return len
             }
             if lt +% 2 +% tagLen < len && UnsafeRawBuffer.load<u8>(ptr, at: lt +% 1) == 47 {
-                var matched: bool = true
+                var matched = true
                 for k in 0..(tagLen as usize) {
                     let a: u8 = UnsafeRawBuffer.load<u8>(ptr, at: lt +% 2 +% (k as u64)) | 32
                     let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: tagStart +% (k as u64)) | 32

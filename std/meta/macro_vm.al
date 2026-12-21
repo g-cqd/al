@@ -154,7 +154,7 @@ pub struct MacroSandboxVM: Sendable {
             return false
         }
         let fuel: usize = maxSteps > 4096 ? 4096 : maxSteps
-        var stack: Span<i64> = Span<i64>(stack: 128)
+        var stack = Span<i64>(stack: 128)
         var sp: Span<usize> = [0]
         var pc: Span<usize> = [0]
         var okFlag: Span<u8> = [1]

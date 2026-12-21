@@ -75,7 +75,7 @@ pub struct CPUBlur: Sendable {
         let maxY: i32 = (h as i32) - 1
         let wu: usize = w as usize
         let w64: u64 = w as u64
-        var acc: Span<u32> = Span<u32>.allocate(count: wu *% 3)
+        var acc = Span<u32>.allocate(count: wu *% 3)
         defer {
             acc.deallocate()
         }

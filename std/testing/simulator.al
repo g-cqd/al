@@ -119,14 +119,14 @@ pub struct SimulationWorld {
 
 suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
     test "SimulationWorld reproduces identical fault sequences from the same 64-bit seed" {
-        let cfg: SimulationFaultConfig = SimulationFaultConfig(
+        let cfg = SimulationFaultConfig(
             dropPacketBasisPoints: 2500,
             tornWriteBasisPoints: 500,
             maximumClockSkewNanoseconds: 1_000_000
         )
-        var w1: SimulationWorld = SimulationWorld(seed: 0x1EAD_BEEF_CAFE_0001)
-        var w2: SimulationWorld = SimulationWorld(seed: 0x1EAD_BEEF_CAFE_0001)
-        var identical: bool = true
+        var w1 = SimulationWorld(seed: 0x1EAD_BEEF_CAFE_0001)
+        var w2 = SimulationWorld(seed: 0x1EAD_BEEF_CAFE_0001)
+        var identical = true
         for _step in 0..32 {
             let t1: u64 = w1.tick(stepNanoseconds: 1000)
             let t2: u64 = w2.tick(stepNanoseconds: 1000)

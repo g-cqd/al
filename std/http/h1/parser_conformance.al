@@ -6,7 +6,7 @@ use al.std.http.types
 
 test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110 §5.6.1.2/§7.2/§8.6/§9.1)" {
     var h = Span<u64>(stack: 32)
-    let lim: HTTPLimits = HTTPLimits.defaults
+    let lim = HTTPLimits.defaults
     let propfind: Span<u8> = "PROPFIND /x HTTP/1.1\r\nHost: a\r\n\r\n"
     let lower: Span<u8> = "get / HTTP/1.1\r\nHost: a\r\n\r\n"
     let longMethod: Span<u8> = "ABCDEFGHIJKLMNOPQRSTUVWXYZABCDEFGHIJKLMNOPQRSTUV / HTTP/1.1\r\nHost: a\r\n\r\n"
@@ -49,7 +49,7 @@ test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110
     let rClSame: HTTP1RequestHead = HTTP1Parser.parseRequest(clSame, length: clSame.count, limits: lim, &h)
     let rClDiff: HTTP1RequestHead = HTTP1Parser.parseRequest(clDiff, length: clDiff.count, limits: lim, &h)
     let rClEmpty: HTTP1RequestHead = HTTP1Parser.parseRequest(clEmptyElement, length: clEmptyElement.count, limits: lim, &h)
-    var forms: bool = true
+    var forms = true
     let goodForms: Span<u8> = "GET /x HTTP/1.1\r\nHost: a\r\n\r\n"
     let absolute: Span<u8> = "GET ftp://a/x HTTP/1.1\r\nHost: a\r\n\r\n"
     let optionsStar: Span<u8> = "OPTIONS * HTTP/1.1\r\nHost: a\r\n\r\n"

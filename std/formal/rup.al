@@ -142,7 +142,7 @@ pub struct RupChecker: Sendable {
     ) -> u32 {
         let numClauses: usize = st[1]
         for _fix in 0..4096 {
-            var changed: bool = false
+            var changed = false
             for ci in 0..numClauses {
                 let base: usize = ci *% 4
                 let s: usize = meta[base] as usize
@@ -258,7 +258,7 @@ pub struct RupChecker: Sendable {
             return 0
         }
         let mark: usize = st[3]
-        var tautology: bool = false
+        var tautology = false
         for k in start..end {
             let ar: u32 = RupChecker.assignLit(&vals, &trail, &st, rup[k] ^ 1)
             if ar == 3 {
@@ -326,10 +326,10 @@ pub struct RupChecker: Sendable {
         }
         let totalWords: usize = cnfLen +% rupLen +% 32
         let maxClauses: usize = (totalWords / 2) +% 64
-        var db: Span<u32> = Span<u32>.allocate(count: totalWords)
-        var meta: Span<u32> = Span<u32>.allocate(count: maxClauses *% 4)
-        var vals: Span<u8> = Span<u8>.allocate(count: numVars +% 2)
-        var trail: Span<u32> = Span<u32>.allocate(count: numVars +% 2)
+        var db = Span<u32>.allocate(count: totalWords)
+        var meta = Span<u32>.allocate(count: maxClauses *% 4)
+        var vals = Span<u8>.allocate(count: numVars +% 2)
+        var trail = Span<u32>.allocate(count: numVars +% 2)
         defer {
             db.deallocate()
             meta.deallocate()

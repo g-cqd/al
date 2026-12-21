@@ -373,7 +373,7 @@ pub struct ProtoWKT: Sendable {
         ensures result <= out.count + 1
     } {
         var ymd = Span<i64>(capacity: 3)
-        let dt: CalendarDate = CalendarDate(days: days)
+        let dt = CalendarDate(days: days)
         ymd[0] = dt.year
         ymd[1] = dt.month as i64
         ymd[2] = dt.day as i64

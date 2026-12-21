@@ -274,8 +274,8 @@ pub struct LratChecker: Sendable {
         if LratOps.indexOriginalCnf(cnf, origCnfLen: origCnfLen, numVars: numVars, &offsets) == 0xFFFF_FFFF {
             return false
         }
-        var assign: Span<u8> = Span<u8>(stack: 1024)
-        var trail: Span<u32> = Span<u32>(stack: 1024)
+        var assign = Span<u8>(stack: 1024)
+        var trail = Span<u32>(stack: 1024)
         var trailLen: Span<u32> = [0]
         var stepState: Span<usize> = [0, origCnfLen]
         for _step in 0..proofLen {

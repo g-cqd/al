@@ -116,16 +116,16 @@ pub struct HTMLExtractor: Sendable {
     /// Extracts readable plain text from an already-parsed `MarkupDocument` into a linear `MarkupBuffer`.
     /// Fails closed (returns empty buffer) if output capacity overflows.
     pub static fun extractDocument(_ doc: MarkupDocument) -> MarkupBuffer {
-        let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
+        let tree = MarkupTree.build(from: doc, isHTML: true)
         let cap: u64 = doc.sourceLength() +% (doc.scratchCount() as u64) +% 256
-        let out: MarkupBuffer = MarkupBuffer.create(capacity: cap)
+        let out = MarkupBuffer.create(capacity: cap)
         if !tree.isValid() || !out.isValid() {
             return out
         }
-        var blockStack: Span<u32> = Span<u32>(stack: 256)
+        var blockStack = Span<u32>(stack: 256)
         var blockTop: usize = 0
-        var needSpace: bool = false
-        var hasContent: bool = false
+        var needSpace = false
+        var hasContent = false
         var cur: u32 = tree.firstChild(0)
         for _ in 0..1_048_576 {
             if cur == MarkupNodeID.none {

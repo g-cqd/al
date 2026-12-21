@@ -26,7 +26,7 @@ pub linear struct VectorOutline {
         unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 2, unsafe { allocateZeroed(mp as u64, stride: 1) }) }
         unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 3, unsafe { allocateZeroed((mc as u64) * 4, stride: 4) }) }
         unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 4, unsafe { allocateZeroed((ml as u64) * 12, stride: 4) }) }
-        var ok: bool = true
+        var ok = true
         for s in 0..5 {
             if unsafe { UnsafeRawBuffer.load<u64>(hdr, at: s as u64) } == 0 {
                 ok = false
@@ -311,7 +311,7 @@ pub linear struct VectorOutline {
 suite "al.std.graphics.vector.vector_outline flat SoA storage and layer lookup" {
     test "stores points, contours, layers, and finds layers by FNV-1a idHash" {
         let sk: u32 = VectorSourceKind.svg
-        let outline: VectorOutline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4, sourceKind: sk)
+        let outline = VectorOutline(maxPoints: 32, maxContours: 8, maxLayers: 4, sourceKind: sk)
         let h: u64 = VectorHash.str64("badge-dot")
         let _p0: u32 = outline.pushPoint(x: 2.0, y: 4.0, tag: VectorPointTag.onCurve)
         let _p1: u32 = outline.pushPoint(x: 12.0, y: 4.0, tag: VectorPointTag.onCurve)

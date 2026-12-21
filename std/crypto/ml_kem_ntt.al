@@ -230,7 +230,7 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         }
         MLKEMNTT.ntt(&work)
         MLKEMNTT.inverseNTT(&work)
-        var roundTripValid: bool = true
+        var roundTripValid = true
         for i in 0..256 {
             if work[i] != orig[i] {
                 roundTripValid = false
@@ -256,7 +256,7 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
         MLKEMNTT.multiplyNTTs(a, b, &c)
         MLKEMNTT.inverseNTT(&c)
 
-        var zerosValid: bool = true
+        var zerosValid = true
         for i in 3..255 {
             if c[i] != 0 {
                 zerosValid = false

@@ -130,7 +130,7 @@ pub struct C11Buf {
             }
             return
         }
-        var started: bool = false
+        var started = false
         var div: u32 = 1_000_000_000
         for div > 0 limit 12 {
             let d: u32 = (v / div) % 10

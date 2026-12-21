@@ -247,8 +247,8 @@ pub struct LedgerPair: Sendable {
 
 suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
     throws test "Decimal64 exact addition, subtraction, banker's rounding & penny-exact split" {
-        let d: Decimal64 = Decimal64(units: 12, fracTicks: 3456)
-        let d2: Decimal64 = Decimal64(units: 0, fracTicks: 6544)
+        let d = Decimal64(units: 12, fracTicks: 3456)
+        let d2 = Decimal64(units: 0, fracTicks: 6544)
         let decimalSum: Decimal64 = d + d2
         let s: i64 = try Decimal64.add(d.rawTicks(), 6544)
         let diff: i64 = try Decimal64.sub(s, 10_000)
@@ -258,9 +258,9 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         let floored: u32 = Decimal64.multiplyBasisPointsFloor(5, bps: 5_000)
         let q: u32 = Decimal64.splitShare(100_00, parts: 3)
         let r: u32 = Decimal64.splitRemainder(100_00, parts: 3)
-        var hd1: Hasher = Hasher(k0: 7, k1: 9)
+        var hd1 = Hasher(k0: 7, k1: 9)
         d.hash(into: &hd1)
-        var hd2: Hasher = Hasher(k0: 7, k1: 9)
+        var hd2 = Hasher(k0: 7, k1: 9)
         d.hash(into: &hd2)
         expect(Decimal64.scale() == 10_000)
         expect(s == 130_000)
@@ -278,7 +278,7 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
     }
 
     test "LedgerPair transfer strictly conserves total balance across accounts" {
-        var pair: LedgerPair = LedgerPair(fromBalance: 500_0000, toBalance: 250_0000)
+        var pair = LedgerPair(fromBalance: 500_0000, toBalance: 250_0000)
         let total: u64 = pair.transferConserved(amount: 125_0000)
         expect(total == 750_0000)
         expect(pair.fromBalance == 375_0000)

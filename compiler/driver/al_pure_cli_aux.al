@@ -18,7 +18,7 @@ pub struct PureCliAux {
     /// Dispatches `al bench-suite <self|cmd|http> ...` by building `build/al-bench` if missing and running it.
     pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
         let alBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
-        var bArgv: Span<u64> = Span<u64>(stack: 8)
+        var bArgv = Span<u64>(stack: 8)
         bArgv[0] = unsafe { UnsafeRawBuffer.pointerToU64(alBin) }
         bArgv[1] = unsafe { UnsafeRawBuffer.pointerToU64("build") }
         bArgv[2] = unsafe { UnsafeRawBuffer.pointerToU64("--auto") }
@@ -30,7 +30,7 @@ pub struct PureCliAux {
         if PureLlvmLink.spawnAndWait(alBin, bArgv) != 0 {
             return 2
         }
-        var rArgv: Span<u64> = Span<u64>(stack: 64)
+        var rArgv = Span<u64>(stack: 64)
         rArgv[0] = unsafe { UnsafeRawBuffer.pointerToU64("build/al-bench") }
         var o: usize = 1
         var i: i32 = 2
@@ -205,7 +205,7 @@ pub struct PureCliAux {
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
         _ syms: Span<u64>, fnMap: inout Span<u64>, fnBuf: inout Span<u8>, bcur: inout Span<u32>
     ) {
-        var fnCur: Span<u32> = Span<u32>(stack: 2)
+        var fnCur = Span<u32>(stack: 2)
         PureCliAux.indexTextMethodNames(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &fnCur)
         let mAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
         let bAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(fnBuf.ptr) }
@@ -241,12 +241,12 @@ pub struct PureCliAux {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
         _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
-        var pout: Span<u8> = Span<u8>.allocate(count: isC11 ? 2_097_152 : 16)
-        var bout: Span<u8> = Span<u8>.allocate(count: 16_777_216)
-        var fnMap: Span<u64> = Span<u64>.allocate(count: isC11 ? 8 : 8192)
-        var fnBuf: Span<u8> = Span<u8>.allocate(count: isC11 ? 8 : 65_536)
-        var pcur: Span<u32> = Span<u32>(stack: 32)
-        var bcur: Span<u32> = Span<u32>(stack: 32)
+        var pout = Span<u8>.allocate(count: isC11 ? 2_097_152 : 16)
+        var bout = Span<u8>.allocate(count: 16_777_216)
+        var fnMap = Span<u64>.allocate(count: isC11 ? 8 : 8192)
+        var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 65_536)
+        var pcur = Span<u32>(stack: 32)
+        var bcur = Span<u32>(stack: 32)
         let optFlags: u32 = fileMeta[4104]
         let symCnt: u32 = fileMeta[4103]
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
@@ -429,8 +429,8 @@ pub struct PureCliAux {
         fileCount: usize, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>, _ syms: Span<u64>
     ) -> i32 {
-        var binPool: Span<u64> = Span<u64>.allocate(count: 4_194_304)
-        var bcur: Span<u32> = Span<u32>(stack: 32)
+        var binPool = Span<u64>.allocate(count: 4_194_304)
+        var bcur = Span<u32>(stack: 32)
         let symCnt: u32 = fileMeta[4103]
         var totalBytes: u64 = 0
         for idx in 0..fileCount {

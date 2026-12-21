@@ -26,7 +26,7 @@ pub linear struct SystemFontIndex {
 
     /// Scans macOS system & user font directories (`/System/Library/Fonts`, `Supplemental`, `/Library/Fonts`, `~/Library/Fonts`).
     pub static fun scanMacOS() -> SystemFontIndex {
-        let idx: SystemFontIndex = SystemFontIndex(
+        let idx = SystemFontIndex(
             fonts: unsafe { allocateZeroed(1536 * 8, stride: 4) },
             families: unsafe { allocateZeroed(512 * 4, stride: 4) },
             strings: unsafe { allocateZeroed(262_144, stride: 1) },

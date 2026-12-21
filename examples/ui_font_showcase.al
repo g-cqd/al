@@ -191,11 +191,11 @@ private fun handleShowcaseEvent(
 
 pub fun main() -> i32
 spec { effects io<window> } {
-    let window: NativeWindow = NativeWindow.open(
+    let window = NativeWindow.open(
         title: "al CoreFont — SF Pro & Inter (SOTA Retina)", width: 720.0, height: 560.0
     )
-    let scene: UIScene = UIScene(capacity: 256)
-    let displayList: DisplayList = DisplayList(capacity: 2048)
+    let scene = UIScene(capacity: 256)
+    let displayList = DisplayList(capacity: 2048)
     defer {
         displayList.release()
         scene.release()
@@ -207,32 +207,32 @@ spec { effects io<window> } {
 
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
-    let sfAtlas: FontAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
+    let sfAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
     defer {
         sfAtlas.release()
     }
 
     let sfRData: FontData = do { try FontCatalog.load(.rounded) } catch _ { return 1 }
     let sfRFace: FontFace = do { try FontFace.parse(consume sfRData) } catch _ { return 1 }
-    let sfRounded: FontAtlas = FontAtlas(consume sfRFace, width: 1024, height: 1024)
+    let sfRounded = FontAtlas(consume sfRFace, width: 1024, height: 1024)
     defer {
         sfRounded.release()
     }
 
     let interData: FontData = do { try FontCatalog.load(.inter) } catch _ { return 1 }
     let interFace: FontFace = do { try FontFace.parse(consume interData) } catch _ { return 1 }
-    let interAtlas: FontAtlas = FontAtlas(consume interFace, width: 1024, height: 1024)
+    let interAtlas = FontAtlas(consume interFace, width: 1024, height: 1024)
     defer {
         interAtlas.release()
     }
 
     var activeFont: i32 = 0
-    var fontChanged: bool = false
+    var fontChanged = false
     var hoveredID: u32 = 0
     var pressedID: u32 = 0
     var triggeredID: u32 = 0
-    var running: bool = true
-    var needsDraw: bool = true
+    var running = true
+    var needsDraw = true
 
     for running && window.isOpen() limit 3_600_000 {
         var event: UIEvent = window.waitEventLive(timeoutSeconds: 0.25) {

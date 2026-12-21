@@ -85,13 +85,13 @@ pub struct DocEmitter: Sendable {
 
 suite "std.tools.doc — Pure-al Symbol Graph JSON & XSS-Safe HTML Doc Emitter" {
     test "emits valid JSON symbol entry and HTML-escapes <script> in doc comments" {
-        var jOut: Span<u8> = Span<u8>(stack: 256)
+        var jOut = Span<u8>(stack: 256)
         var jPos: Span<usize> = [0]
         let okJ: bool = DocEmitter.emitJsonSymbol("fun".utf8, "add".utf8, "adds two ints".utf8, &jOut, &jPos)
-        var hOut: Span<u8> = Span<u8>(stack: 256)
+        var hOut = Span<u8>(stack: 256)
         var hPos: Span<usize> = [0]
         let okH: bool = DocEmitter.emitHtmlCard("fun".utf8, "f<T>".utf8, "a < b & c".utf8, &hOut, &hPos)
-        var hasRawLt: bool = false
+        var hasRawLt = false
         for i in 25..hPos[0] {
             // Inside `<h3>...</h3><p>...</p>` check that `<T>` was escaped (no raw `T>`!)
             if i +% 1 < hPos[0] && hOut[i] == 84 && hOut[i +% 1] == 62 {

@@ -129,8 +129,8 @@ pub struct SimplexLra: Sendable {
         let leave: usize = basicVar[row]
         let piv: Rational = SimplexLra.readRat(tabN, tabD, idx: row *% total +% enter)
         let curLeave: Rational = SimplexLra.readRat(valN, valD, idx: leave)
-        let deltaEnter: Rational = Rational.div(Rational.sub(target, curLeave), piv)
-        let newEnter: Rational = Rational.add(SimplexLra.readRat(valN, valD, idx: enter), deltaEnter)
+        let deltaEnter = Rational.div(Rational.sub(target, curLeave), piv)
+        let newEnter = Rational.add(SimplexLra.readRat(valN, valD, idx: enter), deltaEnter)
         SimplexLra.writeRat(&valN, &valD, idx: enter, newEnter)
         SimplexLra.writeRat(&valN, &valD, idx: leave, target)
         for r in 0..nRows {
@@ -139,10 +139,10 @@ pub struct SimplexLra: Sendable {
             }
             let bv: usize = basicVar[r]
             let arj: Rational = SimplexLra.readRat(tabN, tabD, idx: r *% total +% enter)
-            let upd: Rational = Rational.add(SimplexLra.readRat(valN, valD, idx: bv), Rational.mul(arj, deltaEnter))
+            let upd = Rational.add(SimplexLra.readRat(valN, valD, idx: bv), Rational.mul(arj, deltaEnter))
             SimplexLra.writeRat(&valN, &valD, idx: bv, upd)
         }
-        let negInvPiv: Rational = Rational.div(Rational.fromInt(-1), piv)
+        let negInvPiv = Rational.div(Rational.fromInt(-1), piv)
         for j in 0..total {
             if j == enter {
                 SimplexLra.writeRat(&tabN, &tabD, idx: row *% total +% j, Rational.fromInt(-1))
@@ -165,7 +165,7 @@ pub struct SimplexLra: Sendable {
                     continue
                 }
                 let oldC: Rational = SimplexLra.readRat(tabN, tabD, idx: r *% total +% j)
-                let addC: Rational = Rational.mul(factor, SimplexLra.readRat(tabN, tabD, idx: row *% total +% j))
+                let addC = Rational.mul(factor, SimplexLra.readRat(tabN, tabD, idx: row *% total +% j))
                 SimplexLra.writeRat(&tabN, &tabD, idx: r *% total +% j, Rational.add(oldC, addC))
             }
         }
@@ -208,14 +208,14 @@ pub struct SimplexLra: Sendable {
             return false
         }
         let total: usize = nVars +% nRows
-        var tabN: Span<i64> = Span<i64>(stack: 576)
-        var tabD: Span<i64> = Span<i64>(stack: 576)
-        var valN: Span<i64> = Span<i64>(stack: 32)
-        var valD: Span<i64> = Span<i64>(stack: 32)
-        var loN: Span<i64> = Span<i64>(stack: 32)
-        var hiN: Span<i64> = Span<i64>(stack: 32)
-        var basicVar: Span<usize> = Span<usize>(stack: 16)
-        var isBasic: Span<u8> = Span<u8>(stack: 32)
+        var tabN = Span<i64>(stack: 576)
+        var tabD = Span<i64>(stack: 576)
+        var valN = Span<i64>(stack: 32)
+        var valD = Span<i64>(stack: 32)
+        var loN = Span<i64>(stack: 32)
+        var hiN = Span<i64>(stack: 32)
+        var basicVar = Span<usize>(stack: 16)
+        var isBasic = Span<u8>(stack: 32)
         for j in 0..nVars {
             isBasic[j] = 0
         }
@@ -244,7 +244,7 @@ pub struct SimplexLra: Sendable {
             }
             let bv: usize = basicVar[badRow]
             let dir: i32 = dirOut[0]
-            let target: Rational = Rational.fromInt(dir > 0 ? loN[bv] : hiN[bv])
+            let target = Rational.fromInt(dir > 0 ? loN[bv] : hiN[bv])
             SimplexLra.updateValuesAndPivot(
                 row: badRow, enter: enter, target: target, nRows: nRows, total: total,
                 &basicVar, &isBasic, &tabN, &tabD, &valN, &valD

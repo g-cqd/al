@@ -344,7 +344,7 @@ test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     if Target.os == .linux {
         return
     }
-    var succeeded: bool = false
+    var succeeded = false
     do {
         let reactor: KqueueReactor = try KqueueReactor()
         var boundPort = Span<u32>(capacity: 1)

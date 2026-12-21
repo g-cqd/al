@@ -52,7 +52,7 @@ pub linear struct AutoreleaseScope {
             body()
             return
         }
-        let pool: AutoreleaseScope = AutoreleaseScope.push()
+        let pool = AutoreleaseScope.push()
         defer {
             pool.pop()
         }

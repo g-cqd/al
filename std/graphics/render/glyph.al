@@ -295,7 +295,7 @@ pub struct GlyphAtlas: Sendable {
 
 suite "al.std.graphics.render.glyph bitmap font and text emission" {
     test "populates atlas, records scaled glyph quads, and handles i64.min without overflow" {
-        let displayList: DisplayList = DisplayList(capacity: 64)
+        let displayList = DisplayList(capacity: 64)
         let textWidth: f32 = GlyphAtlas.drawText(displayList, "AL UI", x: 10.0, y: 10.0, scale: 2.0, color: 0xFFFF_FFFF)
         let intWidth: f32 = GlyphAtlas.drawInt(displayList, 42, x: 10.0, y: 30.0, scale: 2.0, color: 0x0A84_FFFF)
         let minInt64: i64 = (0 -% 9_223_372_036_854_775_807) -% 1

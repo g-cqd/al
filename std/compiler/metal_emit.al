@@ -185,7 +185,7 @@ suite "std.compiler.metal_emit — Metal MSL Emitter & AL-SEC-05 4-Bypass GPU Ra
             sameBuffer: true, writeStride: 1, writeOffset: 0, readStride: 1, readOffset: 1,
             groupSize: 64, hasBarrierAfterWrite: true, hasBarrierAtLoopLatch: true
         )
-        var msl: Span<u8> = Span<u8>(stack: 256)
+        var msl = Span<u8>(stack: 256)
         var mLen: Span<usize> = [0]
         let okMsl: bool = MetalGpuAnalyzer.emitKernelHeader("vec_add".utf8, &msl, &mLen)
         expect(disjointOk)

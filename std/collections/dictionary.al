@@ -28,7 +28,7 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     }
 
     private static fun hashKey(_ key: K, seed0: u64, seed1: u64) -> u64 {
-        var hasher: Hasher = Hasher(k0: seed0, k1: seed1)
+        var hasher = Hasher(k0: seed0, k1: seed1)
         key.hash(into: &hasher)
         hasher.finalize()
     }
@@ -125,8 +125,8 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
     private static fun findSlot(_ kp: u64, _ cp: u64, mask: usize, seed0: u64, seed1: u64, key: K) -> usize {
         let bucketCount: usize = mask +% 1
         let h: u64 = Dictionary<K, V>.hashKey(key, seed0: seed0, seed1: seed1)
-        let tagVec: Simd16<u8> = Simd16<u8>.splat(SwissLayout.h2Tag(h))
-        let emptyVec: Simd16<u8> = Simd16<u8>.splat(0x80)
+        let tagVec = Simd16<u8>.splat(SwissLayout.h2Tag(h))
+        let emptyVec = Simd16<u8>.splat(0x80)
         var group: usize = (h as usize) & mask
         var jump: usize = 0
         for _step in 0..(bucketCount / 16 +% 1) {
@@ -166,12 +166,12 @@ pub linear struct Dictionary<K, V>: Releasable, ExpressibleByDictionaryLiteral {
         let bucketCount: usize = mask +% 1
         let h: u64 = Dictionary<K, V>.hashKey(key, seed0: seed0, seed1: seed1)
         let tag: u8 = SwissLayout.h2Tag(h)
-        let tagVec: Simd16<u8> = Simd16<u8>.splat(tag)
-        let emptyVec: Simd16<u8> = Simd16<u8>.splat(0x80)
+        let tagVec = Simd16<u8>.splat(tag)
+        let emptyVec = Simd16<u8>.splat(0x80)
         var group: usize = (h as usize) & mask
         var jump: usize = 0
         var firstFree: usize = bucketCount
-        var reused: bool = false
+        var reused = false
         for _step in 0..(bucketCount / 16 +% 1) {
             let ctrl: Simd16<u8> = unsafe { UnsafeRawBuffer.loadSIMD16(cp, at: group as u64) }
             var matchMask: u32 = ctrl.eq_mask(tagVec).movemask()

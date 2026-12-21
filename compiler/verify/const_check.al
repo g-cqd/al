@@ -151,7 +151,7 @@ pub struct ConstCheck {
             return true
         }
         let nextSym: u32 = SemaTable.lookup(syms, symbolCount: ctx[0], refKey)
-        var nextCtx: Span<u32> = Span<u32>(stack: 4)
+        var nextCtx = Span<u32>(stack: 4)
         nextCtx[0] = ctx[0]
         nextCtx[1] = ctx[1]
         nextCtx[2] = nextSym != 0xFFFF_FFFF ? SemaTable.symbolOwnerToken(syms, nextSym) : 0xFFFF_FFFF
@@ -221,7 +221,7 @@ pub struct ConstCheck {
         if body == 0 || boff >= extra.count {
             return true
         }
-        var ctx: Span<u32> = Span<u32>(stack: 4)
+        var ctx = Span<u32>(stack: 4)
         ctx[0] = symCount
         ctx[1] = moduleRoot
         ctx[2] = ownerToken

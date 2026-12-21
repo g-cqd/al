@@ -246,7 +246,7 @@ pub struct QfBvBlaster {
 
 suite "std.formal.smt — Pure-al QF_BV Bit-Blaster & Counterexample Model Extraction" {
     test "proves 4-bit commutativity x + y == y + x UNSAT on negation" {
-        var cnf: Span<u32> = Span<u32>(stack: 2048)
+        var cnf = Span<u32>(stack: 2048)
         var st: Span<u32> = [1, 0]
         let x: u32 = QfBvBlaster.allocBv(&st, width: 4)
         let y: u32 = QfBvBlaster.allocBv(&st, width: 4)
@@ -266,26 +266,26 @@ suite "std.formal.smt — Pure-al QF_BV Bit-Blaster & Counterexample Model Extra
             cnf[endP] = 0
             st[1] = (endP +% 1) as u32
         }
-        var assign: Span<u8> = Span<u8>(stack: 128)
-        var trail: Span<u32> = Span<u32>(stack: 128)
-        var dec: Span<u32> = Span<u32>(stack: 128)
-        var mark: Span<u32> = Span<u32>(stack: 128)
+        var assign = Span<u8>(stack: 128)
+        var trail = Span<u32>(stack: 128)
+        var dec = Span<u32>(stack: 128)
+        var mark = Span<u32>(stack: 128)
         let r: u32 = SatSolver.solve(cnf, cnfLen: st[1] as usize, numVars: (st[0] -% 1) as usize, maxSteps: 500_000, &assign, &trail, &dec, &mark)
         expect(r == 0)
     }
 
     test "finds exact concrete counterexample model for 8-bit x + 5 == 12" {
-        var cnf: Span<u32> = Span<u32>(stack: 2048)
+        var cnf = Span<u32>(stack: 2048)
         var st: Span<u32> = [1, 0]
         let x: u32 = QfBvBlaster.allocBv(&st, width: 8)
         let five: u32 = QfBvBlaster.allocBv(&st, width: 8)
         QfBvBlaster.constrainConst(&cnf, &st, baseVar: five, width: 8, value: 5)
         let sum: u32 = QfBvBlaster.blastBvAdd(&cnf, &st, aBase: x, bBase: five, width: 8)
         QfBvBlaster.constrainConst(&cnf, &st, baseVar: sum, width: 8, value: 12)
-        var assign: Span<u8> = Span<u8>(stack: 256)
-        var trail: Span<u32> = Span<u32>(stack: 256)
-        var dec: Span<u32> = Span<u32>(stack: 256)
-        var mark: Span<u32> = Span<u32>(stack: 256)
+        var assign = Span<u8>(stack: 256)
+        var trail = Span<u32>(stack: 256)
+        var dec = Span<u32>(stack: 256)
+        var mark = Span<u32>(stack: 256)
         let r: u32 = SatSolver.solve(cnf, cnfLen: st[1] as usize, numVars: (st[0] -% 1) as usize, maxSteps: 50_000, &assign, &trail, &dec, &mark)
         let modelX: u64 = QfBvBlaster.decodeBvModel(assign, baseVar: x, width: 8)
         expect(r == 1)

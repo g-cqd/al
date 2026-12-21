@@ -256,18 +256,18 @@ pub fun RepresentableView(_ descriptor: NativeViewDescriptor) -> View {
 
 suite "al.std.ui.dsl.scene_dsl WindowGroup & SwiftUI-like DSL" {
     test "WindowGroup builder compiles typed chrome, Liquid Glass, CPU renderer & Reduce Transparency" {
-        let group: WindowGroup = WindowGroup()
+        let group = WindowGroup()
             .defaultSize(width: 960.0, height: 640.0)
             .windowStyle(.hiddenTitleBar)
             .liquidGlass(.clear)
             .renderer(.cpuSoftware)
             .colorScheme(.dark)
         let normalSpec: WindowSpec = group.toWindowSpec(environment: UIEnvironment.desktopDark())
-        let reducedEnv: UIEnvironment = UIEnvironment.desktopDark()
+        let reducedEnv = UIEnvironment.desktopDark()
             .withAccessibility(reducedMotion: true, reduceTransparency: true)
         let reducedSpec: WindowSpec = group.toWindowSpec(environment: reducedEnv)
 
-        let scene: UIScene = UIScene(capacity: 64)
+        let scene = UIScene(capacity: 64)
         let nodes: u32 = renderScene(scene) {
             let _c: View = GlassEffectContainer(spacing: 14.0) {
                 let _m: View = MaterialSurface(.ultraThin, cornerRadius: 20.0) {

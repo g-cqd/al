@@ -150,7 +150,7 @@ pub struct AstModFn {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, receiver: u32,
         allowSelf: bool
     ) -> u32 {
-        var params: Span<u32> = Span<u32>(stack: 32)
+        var params = Span<u32>(stack: 32)
         var n: usize = 0
         if receiver != 0 {
             params[0] = receiver
@@ -241,8 +241,8 @@ pub struct AstModFn {
             return 0
         }
         let _o: u32 = AstArena.bump(tokens, &st)
-        var clauses: Span<u32> = Span<u32>(stack: 32)
-        var cntBox: Span<u32> = Span<u32>(stack: 2)
+        var clauses = Span<u32>(stack: 32)
+        var cntBox = Span<u32>(stack: 2)
         cntBox[0] = 0
         var flags: u32 = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 256 {
@@ -273,7 +273,7 @@ pub struct AstModFn {
         let _fk: u32 = AstArena.bump(tokens, &st)
         let nameToken: u32 = AstArena.bump(tokens, &st)
         AstParseExt.skipAngleList(tokens, &st)
-        var selfBox: Span<u32> = Span<u32>(stack: 1)
+        var selfBox = Span<u32>(stack: 1)
         let mode: u32 = (flags & 2) != 0 ? 0 : AstFamily1.resolveReceiver(src, tokens, &st, selfMode: selfMode, isStatic: isStatic, &selfBox)
         let receiver: u32 = mode != 0 ? AstFamily1.allocReceiver(&ast, &st, mode: mode, owned: selfMode == 2, selfToken: selfBox[0], keywordToken: keywordToken) : 0
         let pOffset: u32 = AstModFn.parseParameters(src, tokens, &ast, &extra, &st, receiver: receiver, allowSelf: false)

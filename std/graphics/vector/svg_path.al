@@ -129,7 +129,7 @@ pub struct SVGPathParser: Sendable {
 
     private static fun readCoord(_ ptr: u64, pos: inout u64, end: u64, base: f32, rel: bool, allOK: inout bool) -> f32
     spec { effects unsafe } {
-        var o: bool = false
+        var o = false
         let v: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &o)
         if !o {
             allOK = false
@@ -201,8 +201,8 @@ pub struct SVGPathParser: Sendable {
         let rx: f32 = SVGPathParser.readCoord(ptr, &pos, end: end, base: 0.0, rel: false, &ok)
         let ry: f32 = SVGPathParser.readCoord(ptr, &pos, end: end, base: 0.0, rel: false, &ok)
         let rot: f32 = SVGPathParser.readCoord(ptr, &pos, end: end, base: 0.0, rel: false, &ok)
-        var f1: bool = false
-        var f2: bool = false
+        var f1 = false
+        var f2 = false
         let la: bool = SVGScanner.parseArcFlag(ptr, &pos, end: end, &f1)
         let sw: bool = SVGScanner.parseArcFlag(ptr, &pos, end: end, &f2)
         let x: f32 = SVGPathParser.readCoord(ptr, &pos, end: end, base: st.curX, rel: rel, &ok)
@@ -291,7 +291,7 @@ pub struct SVGPathParser: Sendable {
         let initialContours: u32 = out.contourCount()
         var pos: u64 = start
         var cmd: u8 = 0
-        var st: PathCursor = PathCursor(
+        var st = PathCursor(
             startX: 0.0, startY: 0.0, curX: 0.0, curY: 0.0, ctrlX: 0.0, ctrlY: 0.0,
             prevCmd: 0, contourStart: out.pointCount(), hasOpen: false
         )
@@ -316,7 +316,7 @@ pub struct SVGPathParser: Sendable {
                 cmd = 0
                 continue
             }
-            var ok: bool = false
+            var ok = false
             st = SVGPathParser.dispatchCmd(ptr, &pos, end: end, cmd: cmd, out, xf, st: st, &ok)
             if !ok {
                 break

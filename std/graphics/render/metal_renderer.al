@@ -66,7 +66,7 @@ pub struct MetalUIRenderer: Sendable {
     /// Compiles `UIShader.source()` and creates an alpha-blended `BGRA8Unorm` `MTLRenderPipelineState`.
     pub static fun buildPipeline(device: u64) -> u64
     spec { effects unsafe } {
-        let dev: ObjCObject = ObjCObject.fromRaw(device)
+        let dev = ObjCObject.fromRaw(device)
         let src: ObjCObject = ObjCRuntime.nsString(UIShader.source())
         let library: ObjCObject = dev.send3UInt("newLibraryWithSource:options:error:", src.rawAddress(), 0, 0)
         if library.isNull() {
@@ -104,7 +104,7 @@ pub struct MetalUIRenderer: Sendable {
     /// linear `MTLTexture` (`128x64` `RGBA8Unorm`, `bytesPerRow = 512`).
     pub static fun buildAtlasTexture(atlasBuffer: u64) -> u64
     spec { effects unsafe } {
-        let buf: ObjCObject = ObjCObject.fromRaw(atlasBuffer)
+        let buf = ObjCObject.fromRaw(atlasBuffer)
         if buf.isNull() {
             return 0
         }
@@ -127,7 +127,7 @@ pub struct MetalUIRenderer: Sendable {
     /// Copies a dirty byte range `[byteOffset .. byteOffset + byteCount)` of an `R8` atlas into shared `MTLBuffer`.
     pub static fun syncR8AtlasBuffer(gpuBuffer: u64, pixels: u64, byteCount: u64, byteOffset: u64 = 0)
     spec { effects unsafe } {
-        let buf: ObjCObject = ObjCObject.fromRaw(gpuBuffer)
+        let buf = ObjCObject.fromRaw(gpuBuffer)
         if buf.isNull() || pixels == 0 || byteCount == 0 {
             return
         }
@@ -146,7 +146,7 @@ pub struct MetalUIRenderer: Sendable {
     /// Creates a linear `MTLPixelFormatR8Unorm` (`10`) Metal texture backed by `gpuBuffer` (`1` byte/pixel).
     pub static fun buildR8AtlasTexture(gpuBuffer: u64, pixels: u64, width: u32, height: u32) -> u64
     spec { effects unsafe } {
-        let buf: ObjCObject = ObjCObject.fromRaw(gpuBuffer)
+        let buf = ObjCObject.fromRaw(gpuBuffer)
         if buf.isNull() || pixels == 0 || width == 0 || height == 0 {
             return 0
         }
@@ -166,7 +166,7 @@ pub struct MetalUIRenderer: Sendable {
     /// Prepares a clear-action `MTLRenderPassDescriptor` targeting `drawable` with explicit `alpha`.
     pub static fun prepareClearPassRGBA(drawable: u64, red: f64, green: f64, blue: f64, alpha: f64) -> u64
     spec { effects unsafe } {
-        let texture: ObjCObject = ObjCObject.fromRaw(drawable).send0("texture")
+        let texture = ObjCObject.fromRaw(drawable).send0("texture")
         if texture.isNull() {
             return 0
         }
@@ -194,10 +194,10 @@ pub struct MetalUIRenderer: Sendable {
         device: u64, title: Str, width: f32, height: f32
     ) -> f64
     spec { effects unsafe } {
-        let appObj: ObjCObject = ObjCObject.fromRaw(app)
-        let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
-        let view: ObjCObject = ObjCObject.fromRaw(contentView)
-        let layer: ObjCObject = ObjCObject.fromRaw(metalLayer)
+        let appObj = ObjCObject.fromRaw(app)
+        let win = ObjCObject.fromRaw(nsWindow)
+        let view = ObjCObject.fromRaw(contentView)
+        let layer = ObjCObject.fromRaw(metalLayer)
         win.callVoidObject("setTitle:", ObjCRuntime.nsString(title))
         win.callVoidUInt("setReleasedWhenClosed:", 0)
         win.callVoidUInt("setAcceptsMouseMovedEvents:", 1)
@@ -259,7 +259,7 @@ pub struct MetalUIRenderer: Sendable {
         for index in 0..quadWords {
             UnsafeRawBuffer.store<u64>(destinationPointer, at: index, UnsafeRawBuffer.load<u64>(sourcePointer, at: index))
         }
-        let enc: ObjCObject = ObjCObject.fromRaw(encoder)
+        let enc = ObjCObject.fromRaw(encoder)
         let viewportPointer: u64 = scratch +% 32
         enc.callVoidUInt("setRenderPipelineState:", pipeline)
         enc.callVoid3UInt("setVertexBuffer:offset:atIndex:", commandGpuBuffer, byteOffset, 0)
@@ -274,9 +274,9 @@ pub struct MetalUIRenderer: Sendable {
     /// handoff (`commit` -> `waitUntilScheduled` -> `[drawable present]`) when `synchronous` is true.
     pub static fun commitDrawable(metalLayer: u64, commandBuffer: u64, drawable: u64, synchronous: bool)
     spec { effects unsafe } {
-        let cmd: ObjCObject = ObjCObject.fromRaw(commandBuffer)
-        let drw: ObjCObject = ObjCObject.fromRaw(drawable)
-        let layer: ObjCObject = ObjCObject.fromRaw(metalLayer)
+        let cmd = ObjCObject.fromRaw(commandBuffer)
+        let drw = ObjCObject.fromRaw(drawable)
+        let layer = ObjCObject.fromRaw(metalLayer)
         if synchronous {
             cmd.callVoid("commit")
             cmd.callVoid("waitUntilScheduled")
@@ -293,7 +293,7 @@ pub struct MetalUIRenderer: Sendable {
         app: u64, width: f32, height: f32, styleMask: u64 = 15, transparentTitlebar: bool = false
     ) -> u64
     spec { effects unsafe } {
-        let _policy: ObjCObject = ObjCObject.fromRaw(app).send1UInt("setActivationPolicy:", 0)
+        let _policy = ObjCObject.fromRaw(app).send1UInt("setActivationPolicy:", 0)
         let allocated: ObjCObject = ObjCRuntime.lookupClass("NSWindow", image: .appKit).send0("alloc")
         let win: ObjCObject = allocated.sendRect3(
             "initWithContentRect:styleMask:backing:defer:",
@@ -316,7 +316,7 @@ pub struct MetalUIRenderer: Sendable {
     /// Queries the active macOS display's native maximum refresh rate (`120.0` ProMotion, `60.0` standard).
     pub static fun refreshRateHz(nsWindow: u64) -> f32
     spec { effects unsafe } {
-        var screen: ObjCObject = ObjCObject.fromRaw(nsWindow).send0("screen")
+        var screen = ObjCObject.fromRaw(nsWindow).send0("screen")
         if screen.isNull() {
             screen = ObjCRuntime.lookupClass("NSScreen", image: .appKit).send0("mainScreen")
         }

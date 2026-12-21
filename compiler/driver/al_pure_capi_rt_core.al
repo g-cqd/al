@@ -201,7 +201,7 @@ pub struct PureCapiRtCore {
         ct[4] = PureCapiRtCore.c1(api[18], ctx)
         ct[5] = PureCapiRtCore.c1(api[19], ctx)
         ct[6] = PureCapiRtCore.c2(api[20], ctx, 0)
-        var f2: Span<u64> = Span<u64>(stack: 2)
+        var f2 = Span<u64>(stack: 2)
         let sp: u64 = PureCapiRtCore.c2(api[21], ctx, unsafe { UnsafeRawBuffer.pointerToU64("al_span") })
         f2[0] = ct[6]
         f2[1] = ct[5]

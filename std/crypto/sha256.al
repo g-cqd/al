@@ -305,14 +305,14 @@ pub struct SHA256: CryptographicDigest, Sendable {
         effects constant_time, no_alloc, no_recursion
         requires h.count >= 8 && blk.count >= 64 && k.count >= 64
     } {
-        let h0: Simd4<u32> = Simd4<u32>.load(h, at: 0)
-        let h1: Simd4<u32> = Simd4<u32>.load(h, at: 4)
+        let h0 = Simd4<u32>.load(h, at: 0)
+        let h1 = Simd4<u32>.load(h, at: 4)
         var ab: Simd4<u32> = h0
         var ef: Simd4<u32> = h1
-        var w0: Simd4<u32> = Simd4<u32>.load(blk, at: 0).bswap()
-        var w1: Simd4<u32> = Simd4<u32>.load(blk, at: 16).bswap()
-        var w2: Simd4<u32> = Simd4<u32>.load(blk, at: 32).bswap()
-        var w3: Simd4<u32> = Simd4<u32>.load(blk, at: 48).bswap()
+        var w0 = Simd4<u32>.load(blk, at: 0).bswap()
+        var w1 = Simd4<u32>.load(blk, at: 16).bswap()
+        var w2 = Simd4<u32>.load(blk, at: 32).bswap()
+        var w3 = Simd4<u32>.load(blk, at: 48).bswap()
         var t: Simd4<u32> = w0.add(Simd4<u32>.load(k, at: 0))
         var p: Simd4<u32> = ab
         ab = ab.sha256h(ef, t)

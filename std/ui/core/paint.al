@@ -38,7 +38,7 @@ pub struct UISceneEngine: Sendable {
         if x < cx0 || x >= cx1 || y < cy0 || y >= cy1 {
             return 0
         }
-        let rect: Rect = Rect(
+        let rect = Rect(
             x: UISceneStore.loadF32(header, idx, UIColumn.frameX),
             y: UISceneStore.loadF32(header, idx, UIColumn.frameY),
             width: UISceneStore.loadF32(header, idx, UIColumn.frameWidth),

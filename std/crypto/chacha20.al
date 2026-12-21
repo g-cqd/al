@@ -181,10 +181,10 @@ pub struct ChaCha20: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && nonce.count >= 12 && out.count >= 64
     } {
-        let s0: Simd4<u32> = Simd4<u32>.make(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
-        let s1: Simd4<u32> = Simd4<u32>.load(key, at: 0)
-        let s2: Simd4<u32> = Simd4<u32>.load(key, at: 16)
-        let s3: Simd4<u32> = Simd4<u32>.make(
+        let s0 = Simd4<u32>.make(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
+        let s1 = Simd4<u32>.load(key, at: 0)
+        let s2 = Simd4<u32>.load(key, at: 16)
+        let s3 = Simd4<u32>.make(
             counter,
             ChaCha20.loadLE32(nonce, at: 0),
             ChaCha20.loadLE32(nonce, at: 4),
@@ -233,13 +233,13 @@ pub struct ChaCha20: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires key.count >= 32 && inBlk.count >= 256 && off <= 1_000_000_000 && off + 256 <= out.count
     } {
-        let s0: Simd4<u32> = Simd4<u32>.make(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
-        let s1: Simd4<u32> = Simd4<u32>.load(key, at: 0)
-        let s2: Simd4<u32> = Simd4<u32>.load(key, at: 16)
-        let a3i: Simd4<u32> = Simd4<u32>.make(ctr, n0, n1, n2)
-        let b3i: Simd4<u32> = Simd4<u32>.make(ctr +% 1, n0, n1, n2)
-        let c3i: Simd4<u32> = Simd4<u32>.make(ctr +% 2, n0, n1, n2)
-        let d3i: Simd4<u32> = Simd4<u32>.make(ctr +% 3, n0, n1, n2)
+        let s0 = Simd4<u32>.make(0x61707865, 0x3320646e, 0x79622d32, 0x6b206574)
+        let s1 = Simd4<u32>.load(key, at: 0)
+        let s2 = Simd4<u32>.load(key, at: 16)
+        let a3i = Simd4<u32>.make(ctr, n0, n1, n2)
+        let b3i = Simd4<u32>.make(ctr +% 1, n0, n1, n2)
+        let c3i = Simd4<u32>.make(ctr +% 2, n0, n1, n2)
+        let d3i = Simd4<u32>.make(ctr +% 3, n0, n1, n2)
         var a0: Simd4<u32> = s0
         var a1: Simd4<u32> = s1
         var a2: Simd4<u32> = s2

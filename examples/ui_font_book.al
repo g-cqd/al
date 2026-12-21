@@ -99,7 +99,7 @@ private fun processEvent(
 /// Runs the native macOS System Font Book & Interactive Unicode Minimap Explorer at native display refresh rate.
 pub fun main() -> i32
 spec { effects io<window> } {
-    let idx: SystemFontIndex = SystemFontIndex.scanMacOS()
+    let idx = SystemFontIndex.scanMacOS()
     defer {
         idx.release()
     }
@@ -109,15 +109,15 @@ spec { effects io<window> } {
 
     let uiData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let uiFace: FontFace = do { try FontFace.parse(consume uiData) } catch _ { return 1 }
-    let atlas: FontAtlas = FontAtlas(consume uiFace, width: 2048, height: 2048)
+    let atlas = FontAtlas(consume uiFace, width: 2048, height: 2048)
     defer {
         atlas.release()
     }
 
-    let window: NativeWindow = NativeWindow.open(title: "al Font Book — Typefaces & Unicode Minimap", width: 1120.0, height: 740.0, maxCommands: 8192)
-    let dl: DisplayList = DisplayList(capacity: 8192)
-    let cf: ConcentricField = ConcentricField(capacity: 64)
-    let cov: UnicodeCoverage = UnicodeCoverage.empty()
+    let window = NativeWindow.open(title: "al Font Book — Typefaces & Unicode Minimap", width: 1120.0, height: 740.0, maxCommands: 8192)
+    let dl = DisplayList(capacity: 8192)
+    let cf = ConcentricField(capacity: 64)
+    let cov = UnicodeCoverage.empty()
     defer {
         cov.release()
         cf.release()
@@ -130,19 +130,19 @@ spec { effects io<window> } {
     let _ready: bool = window.setFontAtlas(atlas)
 
     let defFam: u32 = FontBookInput.pickDefaultFamily(idx)
-    var st: FontBookState = FontBookState(
+    var st = FontBookState(
         familyIdx: defFam, faceIdx: FontBookInput.pickDefaultFace(idx, familyIdx: defFam), activeTab: 1, tabSlide: 1.0,
         sidebarScroll: 0.0, sampleScroll: 0.0, gridScroll: 0.0, hoverX: -1.0, hoverY: -1.0, selectedCharIdx: 0,
         draggingMinimap: false, draggingContent: 0, dragLastY: 0.0, dragMoved: false,
         faceUpem: 2048, faceAsc: 1854, faceDesc: -434, faceCap: 1466, faceGlyphs: 0
     )
-    var rig: ScrollRig = ScrollRig.create()
+    var rig = ScrollRig.create()
     FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &rig)
     rig.sidebar.jumpImmediate(to: (st.familyIdx as f32) * FontBookLayout.rowH() - 120.0, maxScroll: FontBookLayout.maxSidebarScroll(idx, 740.0))
     st.sidebarScroll = rig.sidebar.position
 
-    var running: bool = true
-    var needsDraw: bool = true
+    var running = true
+    var needsDraw = true
     var lastHash: u64 = 0
     var lastTick: f64 = MetalUIRenderer.uptimeSeconds()
     for running && window.isOpen() limit 3_600_000 {

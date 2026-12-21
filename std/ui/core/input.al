@@ -145,8 +145,8 @@ pub struct UIEvent: Sendable {
 suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {
     test "fromAppKit flips Y axis and sanitizes NaN" {
         let nan: f32 = 0.0 / 0.0
-        let event: UIEvent = UIEvent.fromAppKit(EventKind.pointerDown, x: 120.0, y: 100.0, windowHeight: 600.0)
-        let invalid: UIEvent = UIEvent.fromAppKit(EventKind.pointerMoved, x: nan, y: nan, windowHeight: 600.0)
+        let event = UIEvent.fromAppKit(EventKind.pointerDown, x: 120.0, y: 100.0, windowHeight: 600.0)
+        let invalid = UIEvent.fromAppKit(EventKind.pointerMoved, x: nan, y: nan, windowHeight: 600.0)
         expect(event.kind == EventKind.pointerDown)
         expect(event.x == 120.0)
         expect(event.y == 500.0)

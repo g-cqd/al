@@ -24,8 +24,8 @@ pub struct SmtSolver: Sendable {
     ) -> u32 {
         let numVars: usize = bs[0] as usize
         let cnfLen: usize = bs[1] as usize
-        var satVals: Span<u8> = Span<u8>.allocate(count: numVars +% 4)
-        var rupBuf: Span<u32> = Span<u32>.allocate(count: certifyRup ? 524_288 : 16)
+        var satVals = Span<u8>.allocate(count: numVars +% 4)
+        var rupBuf = Span<u32>.allocate(count: certifyRup ? 524_288 : 16)
         defer {
             satVals.deallocate()
             rupBuf.deallocate()
@@ -178,9 +178,9 @@ pub struct SmtSolver: Sendable {
         let arrBase: usize = symBitsBase +% symCount +% 4
         let ufBase: usize = arrBase +% 2048
         let argsBase: usize = ufBase +% 2048
-        var work: Span<u32> = Span<u32>.allocate(count: argsBase +% argsCount +% 16)
-        var bitPool: Span<u32> = Span<u32>.allocate(count: 524_288)
-        var cnf: Span<u32> = Span<u32>.allocate(count: 2_097_152)
+        var work = Span<u32>.allocate(count: argsBase +% argsCount +% 16)
+        var bitPool = Span<u32>.allocate(count: 524_288)
+        var cnf = Span<u32>.allocate(count: 2_097_152)
         defer {
             work.deallocate()
             bitPool.deallocate()
@@ -224,11 +224,11 @@ pub struct SmtSolver: Sendable {
         outSymMeta: inout Span<u32>,
         outStats: inout Span<u32>
     ) -> u32 {
-        var syms: Span<u32> = Span<u32>.allocate(count: 4096)
-        var symVal: Span<u32> = Span<u32>.allocate(count: 1024)
-        var nodes: Span<u32> = Span<u32>.allocate(count: 65_536)
-        var argsPool: Span<u32> = Span<u32>.allocate(count: 8192)
-        var asserts: Span<u32> = Span<u32>.allocate(count: 2048)
+        var syms = Span<u32>.allocate(count: 4096)
+        var symVal = Span<u32>.allocate(count: 1024)
+        var nodes = Span<u32>.allocate(count: 65_536)
+        var argsPool = Span<u32>.allocate(count: 8192)
+        var asserts = Span<u32>.allocate(count: 2048)
         defer {
             syms.deallocate()
             symVal.deallocate()
@@ -255,7 +255,7 @@ pub struct SmtSolver: Sendable {
         outModelVals: inout Span<u64>,
         outStats: inout Span<u32>
     ) -> u32 {
-        var dummyMeta: Span<u32> = Span<u32>(stack: 4)
+        var dummyMeta = Span<u32>(stack: 4)
         SmtSolver.checkScriptWithMeta(src, srcLen: srcLen, maxConflicts: maxConflicts, certifyRup: certifyRup, &outModelVals, &dummyMeta, &outStats)
     }
 }
@@ -286,7 +286,7 @@ pub fun al_smt_check_certified(
 suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 Solver" {
     test "proves QF_BV arithmetic identity UNSAT with independent RUP certificate" {
         let script: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 16))\n(declare-const y (_ BitVec 16))\n(assert (not (= (bvadd x y) (bvadd y x))))\n(check-sat)\n"
-        var model: Span<u64> = Span<u64>(stack: 8)
+        var model = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
         expect(r == 0)
@@ -295,7 +295,7 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
 
     test "finds concrete SAT counterexample model for QF_BV inequality" {
         let script: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(assert (= (bvadd x (_ bv5 8)) (_ bv12 8)))\n(check-sat)\n"
-        var model: Span<u64> = Span<u64>(stack: 8)
+        var model = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: false, &model, &stats)
         expect(r == 1)
@@ -305,7 +305,7 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
     test "proves QF_ABV select-over-store and EUF congruence UNSAT with RUP certification" {
         let abv: Span<u8> = "(set-logic QF_ABV)\n(declare-const a (Array (_ BitVec 8) (_ BitVec 8)))\n(declare-const i (_ BitVec 8))\n(declare-const j (_ BitVec 8))\n(declare-const v (_ BitVec 8))\n(assert (distinct i j))\n(assert (not (= (select (store (store a i v) j (_ bv9 8)) i) v)))\n(check-sat)\n"
         let euf: Span<u8> = "(set-logic QF_BV)\n(declare-fun f ((_ BitVec 8)) (_ BitVec 8))\n(declare-const x (_ BitVec 8))\n(declare-const y (_ BitVec 8))\n(assert (= x y))\n(assert (not (= (f x) (f y))))\n(check-sat)\n"
-        var model: Span<u64> = Span<u64>(stack: 8)
+        var model = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r1: u32 = SmtSolver.checkScript(abv, srcLen: abv.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
         let r2: u32 = SmtSolver.checkScript(euf, srcLen: euf.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
@@ -315,7 +315,7 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
 
     test "proves unsigned division identity x = (x/3)*3 + (x%3) UNSAT with RUP certification" {
         let divScript: Span<u8> = "(set-logic QF_BV)\n(declare-const x (_ BitVec 8))\n(assert (bvugt x (_ bv0 8)))\n(assert (not (= (bvadd (bvmul (bvudiv x (_ bv3 8)) (_ bv3 8)) (bvurem x (_ bv3 8))) x)))\n(check-sat)\n"
-        var model: Span<u64> = Span<u64>(stack: 8)
+        var model = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(divScript, srcLen: divScript.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
         expect(r == 0)
@@ -323,8 +323,8 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
 
     test "proves ((as const (Array ...)) 0) constant array read-over-write and C-ABI al_smt_check_certified" {
         let script: Span<u8> = "(set-logic QF_ABV)\n(declare-const i (_ BitVec 8))\n(assert (not (= (select (store ((as const (Array (_ BitVec 8) (_ BitVec 8))) (_ bv0 8)) (_ bv3 8) (_ bv42 8)) (_ bv5 8)) (_ bv0 8))))\n(check-sat)\n"
-        var model: Span<u64> = Span<u64>(stack: 8)
-        var symMeta: Span<u32> = Span<u32>(stack: 24)
+        var model = Span<u64>(stack: 8)
+        var symMeta = Span<u32>(stack: 24)
         var stats: Span<u32> = [0, 0, 0, 0]
         let r: u32 = al_smt_check_certified(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: 1, &model, &symMeta, &stats)
         expect(r == 0)

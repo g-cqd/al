@@ -36,7 +36,7 @@ pub struct LlvmExprInit {
             }
             return true
         }
-        var callMeta: Span<u32> = Span<u32>(stack: 9)
+        var callMeta = Span<u32>(stack: 9)
         callMeta[8] = 0
         let ptr: LlvmVal = LlvmExprLower.lowerReceiverVal(src, tokens, ast, extra, syms, lvars, symbolIndex: setSym, recvN: recvN, &callMeta, &ir, &bst, &cpool)
         let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmComputedOps.emitGetter(&ir, &bst, &cpool, syms, sym: getSym, key: getKey, recv: ptr), v)
@@ -52,7 +52,7 @@ pub struct LlvmExprInit {
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
         let isArr: bool = ik == AstKind.structLiteral()
-        var tokOut: Span<u32> = Span<u32>(stack: 2)
+        var tokOut = Span<u32>(stack: 2)
         let symIdx: u32 = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: isArr, &tokOut)
         if symIdx == 0xFFFF_FFFF {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
@@ -62,8 +62,8 @@ pub struct LlvmExprInit {
         let argVal: LlvmVal = isArr
         ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: spanTy, &ir, &bst, &cpool)
         : LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, initializeN, &ir, &bst, &cpool), to: LlvmTy.i64())
-        var ar: Span<u32> = Span<u32>(stack: 1)
-        var at: Span<u32> = Span<u32>(stack: 1)
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
         ar[0] = argVal.reg
         at[0] = argVal.ty.id
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.userObject())
@@ -122,8 +122,8 @@ pub struct LlvmExprInit {
         }
         let cntRaw: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argExpr, &ir, &bst, &cpool)
         let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64())
-        var ar: Span<u32> = Span<u32>(stack: 2)
-        var at: Span<u32> = Span<u32>(stack: 2)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
         ar[0] = argVal.reg
         at[0] = LlvmTy.i64().id
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)

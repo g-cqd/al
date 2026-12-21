@@ -36,7 +36,7 @@ pub struct PurePar {
         let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 13) }) }, 1024) }
         let outObj: Str = unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 14) }) }
         let ctx: u64 = unsafe { UnsafeRawBuffer.call0(dlsym(lib, "LLVMContextCreate")) }
-        var cfg: Span<u32> = Span<u32>(stack: 8)
+        var cfg = Span<u32>(stack: 8)
         cfg[0] = fileCount
         cfg[1] = fStart
         cfg[2] = fEnd
@@ -283,8 +283,8 @@ pub struct PurePar {
             return 20
         }
         PureLlvm.initTarget(lib, targetCode: 0)
-        var tasks: Span<u64> = Span<u64>(stack: 144)
-        var threads: Span<u64> = Span<u64>(stack: 16)
+        var tasks = Span<u64>(stack: 144)
+        var threads = Span<u64>(stack: 16)
         for s in 0..numShards {
             if shardState[s] == 0 {
                 PurePar.fillTask(&tasks, base: s *% 16, libAddr: unsafe { UnsafeRawBuffer.pointerToU64(lib) }, fileCount: fileCount, fStart: bounds[s], fEnd: bounds[s +% 1], shardMode: s == 0 ? 1 : 2, optLevel: optLevel, totalTests: totalTests, sharedPtrs, objPathAddr: objPtrs[s])
@@ -303,7 +303,7 @@ pub struct PurePar {
         let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[2]), 1024) }
         let binPool: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[5]), 4_194_304) }
         let binMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(UnsafeRawBuffer.u64ToPointer(sharedPtrs[6]), 1024) }
-        var shH: Span<u64> = Span<u64>(stack: 2)
+        var shH = Span<u64>(stack: 2)
         var hits: u32 = 0
         for s in 0..numShards {
             let pOff: usize = s *% 512
@@ -367,15 +367,15 @@ pub struct PurePar {
             }
         }
         let numShards: usize = PurePar.chooseShardCount(fileCount: fileCount)
-        var bounds: Span<u32> = Span<u32>(stack: 16)
+        var bounds = Span<u32>(stack: 16)
         PurePar.partitionByWeight(binMeta, fileCount: fileCount, numShards: numShards, &bounds)
         let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)) }, 40_960) }
-        var apiH: Span<u64> = Span<u64>(stack: 2)
-        var hcfg: Span<u32> = Span<u32>(stack: 8)
+        var apiH = Span<u64>(stack: 2)
+        var hcfg = Span<u32>(stack: 8)
         if hasCache {
             PurePar.hashApiTable(syms, &apiH)
         }
-        var sharedPtrs: Span<u64> = Span<u64>(stack: 8)
+        var sharedPtrs = Span<u64>(stack: 8)
         sharedPtrs[0] = unsafe { UnsafeRawBuffer.pointerToU64(order.ptr) }
         sharedPtrs[1] = unsafe { UnsafeRawBuffer.pointerToU64(srcPool.ptr) }
         sharedPtrs[2] = unsafe { UnsafeRawBuffer.pointerToU64(srcMeta.ptr) }
@@ -383,9 +383,9 @@ pub struct PurePar {
         sharedPtrs[4] = unsafe { UnsafeRawBuffer.pointerToU64(fileMeta.ptr) }
         sharedPtrs[5] = unsafe { UnsafeRawBuffer.pointerToU64(binPool.ptr) }
         sharedPtrs[6] = unsafe { UnsafeRawBuffer.pointerToU64(binMeta.ptr) }
-        var pathBuf: Span<u8> = Span<u8>(stack: 4096)
-        var objPtrs: Span<u64> = Span<u64>(stack: 16)
-        var shardState: Span<u8> = Span<u8>(stack: 16)
+        var pathBuf = Span<u8>(stack: 4096)
+        var objPtrs = Span<u64>(stack: 16)
+        var shardState = Span<u8>(stack: 16)
         hcfg[0] = optLevel
         hcfg[2] = totalTests
         hcfg[3] = fileCount as u32

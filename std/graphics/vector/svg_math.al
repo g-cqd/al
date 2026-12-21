@@ -232,7 +232,7 @@ pub struct SVGAttrParser: Sendable {
             pos = pos +% 1
         }
         let kind: u32 = SVGAttrParser.transformKind(ptr, start: nameStart, end: nameEnd)
-        var ok: bool = false
+        var ok = false
         let v0: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
         var mask: u32 = ok ? 1 : 0
         let v1: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &ok)
@@ -262,7 +262,7 @@ pub struct SVGAttrParser: Sendable {
     /// Parses an SVG `transform="..."` attribute list (`translate`, `scale`, `rotate`, `matrix`).
     pub static fun parseTransform(_ ptr: u64, start: u64, end: u64) -> SVGMatrix
     spec { effects unsafe } {
-        var acc: SVGMatrix = SVGMatrix.identity()
+        var acc = SVGMatrix.identity()
         var pos: u64 = start
         for _ in 0..16 {
             SVGScanner.skipSep(ptr, &pos, end: end)
@@ -424,7 +424,7 @@ suite "SVGScanner Float & Arc Flag Parsing" {
         let src: Str = "-12.5,01"
         let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
         var pos: u64 = 0
-        var ok: bool = false
+        var ok = false
         let num: f32 = unsafe { SVGScanner.parseFloat(ptr, &pos, end: 8, &ok) }
         expect(ok)
         expect(FloatMath.abs(num + 12.5) < 0.001)

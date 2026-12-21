@@ -218,7 +218,7 @@ pub struct FontAtlasStore: Sendable {
         }
         let penX: u32 = (packedPos >> 32) as u32
         let penY: u32 = (packedPos & 0xFFFF_FFFF) as u32
-        let scratch: GlyphRasterScratch = GlyphRasterScratch.borrowRaw(
+        let scratch = GlyphRasterScratch.borrowRaw(
             ptX: UnsafeRawBuffer.load<u64>(header, at: 21), ptY: UnsafeRawBuffer.load<u64>(header, at: 22),
             ptFlags: UnsafeRawBuffer.load<u64>(header, at: 23), endPts: UnsafeRawBuffer.load<u64>(header, at: 24),
             edges: UnsafeRawBuffer.load<u64>(header, at: 25), scanCov: UnsafeRawBuffer.load<u64>(header, at: 26)

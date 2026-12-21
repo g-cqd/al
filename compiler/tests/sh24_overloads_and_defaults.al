@@ -61,7 +61,7 @@ pub struct MixCfg {
 
 suite "Slice 5o: Overloaded Methods & Non-Trailing Qualified Defaults" {
     test "3 overloaded BoxMetrics.padding variants dispatch cleanly by arity and label" {
-        let m0: BoxMetrics = BoxMetrics(padH: 0.0, padV: 0.0)
+        let m0 = BoxMetrics(padH: 0.0, padV: 0.0)
         let m1: BoxMetrics = m0.padding(12.0)
         let m2: BoxMetrics = m1.padding(PadStyle.vertical, 4.0)
         let m3: BoxMetrics = m0.padding(horizontal: 6.0, vertical: 8.0)

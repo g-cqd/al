@@ -315,7 +315,7 @@ pub struct CalcFormat {
 
 suite "examples.calc_engine arithmetic, decimals, percent, repeated equals, and error handling" {
     test "chained operations, repeated equals, backspace, divide-by-zero, and 0.1+0.2 formatting" {
-        var c: CalcEngine = CalcEngine()
+        var c = CalcEngine()
         c.press(1)
         c.press(2)
         c.press(10)

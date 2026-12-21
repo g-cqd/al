@@ -76,8 +76,8 @@ pub struct LivenessChecker: Sendable {
         ) {
             return true
         }
-        var allEnabled: bool = true
-        var anyEnabled: bool = false
+        var allEnabled = true
+        var anyEnabled = false
         for u in 0..stateCount {
             if sccId[u] != targetScc {
                 continue
@@ -97,7 +97,7 @@ pub struct LivenessChecker: Sendable {
         _ sfEnabled: Span<u8>,
         active: inout Span<u8>
     ) -> bool {
-        var pruned: bool = false
+        var pruned = false
         for s in 0..stateCount {
             if sccId[s] != targetScc {
                 continue
@@ -133,7 +133,7 @@ pub struct LivenessChecker: Sendable {
         active: inout Span<u8>,
         outWitness: inout Span<u32>
     ) -> u32 {
-        var prunedAny: bool = false
+        var prunedAny = false
         for sidIdx in 1..((numSccs as usize) +% 1) {
             let sid: u32 = sidIdx as u32
             if !LivenessChecker.sccHasEdge(stateCount: stateCount, rowPtr, colIdx, sccId, targetScc: sid) {
@@ -189,9 +189,9 @@ pub struct LivenessChecker: Sendable {
         if outWitness.count > 0 {
             outWitness[0] = 0
         }
-        var reach: Span<u8> = Span<u8>.allocate(count: stateCount +% 2)
-        var sccId: Span<u32> = Span<u32>.allocate(count: stateCount +% 2)
-        var active: Span<u8> = Span<u8>.allocate(count: stateCount +% 2)
+        var reach = Span<u8>.allocate(count: stateCount +% 2)
+        var sccId = Span<u32>.allocate(count: stateCount +% 2)
+        var active = Span<u8>.allocate(count: stateCount +% 2)
         defer {
             reach.deallocate()
             sccId.deallocate()

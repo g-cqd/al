@@ -198,7 +198,7 @@ pub struct AstModParser {
     pub static fun parseModule(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         AstArena.initializeState(&st)
         var moduleToken: u32 = 0
-        var decls: Span<u32> = Span<u32>(stack: 256)
+        var decls = Span<u32>(stack: 256)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 0 limit tokens.count {
             let before: u32 = st[0]
@@ -234,7 +234,7 @@ pub fun al_parse_module_ast(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Spa
 }
 
 test "AstModParser parses mod, use, pub fun with params, let & binary expr into flat SoA AST" {
-    var src: Span<u8> = Span<u8>(stack: 80)
+    var src = Span<u8>(stack: 80)
     var p: usize = 0
     p = AstModParser.putWord(&src, at: p, 0x0A6420646F6D, len: 6)
     p = AstModParser.putWord(&src, at: p, 0x0A6120657375, len: 6)
@@ -246,12 +246,12 @@ test "AstModParser parses mod, use, pub fun with params, let & binary expr into 
     p = AstModParser.putWord(&src, at: p, 0x78203D20, len: 4)
     p = AstModParser.putWord(&src, at: p, 0x3B203120252B, len: 6)
     p = AstModParser.putWord(&src, at: p, 0x0A7D207920, len: 5)
-    var toks: Span<u64> = Span<u64>(stack: 128)
-    var scratch: Span<u8> = Span<u8>(stack: 8)
+    var toks = Span<u64>(stack: 128)
+    var scratch = Span<u8>(stack: 8)
     let tn: usize = al_lex_tokenize(src, &toks, &scratch)
-    var ast: Span<u32> = Span<u32>(stack: 512)
-    var extra: Span<u32> = Span<u32>(stack: 256)
-    var st: Span<u32> = Span<u32>(stack: 8)
+    var ast = Span<u32>(stack: 512)
+    var extra = Span<u32>(stack: 256)
+    var st = Span<u32>(stack: 8)
     let root: u32 = AstModParser.parseModule(src, toks, &ast, &extra, &st)
     expect(p == 60)
     expect(tn > 15)

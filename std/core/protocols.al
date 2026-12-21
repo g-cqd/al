@@ -147,7 +147,7 @@ pub struct FilePermissions: OptionSet, Hashable, Sendable {
 
 suite "Wave 3 Core Protocols (Error, Identifiable, RawRepresentable, OptionSet, Codable)" {
     test "OptionSet bitmask algebra (union, intersection, subtracting, contains, Equatable)" {
-        let rw: FilePermissions = FilePermissions.read.union(FilePermissions.write)
+        let rw = FilePermissions.read.union(FilePermissions.write)
         let rwx: FilePermissions = rw.union(FilePermissions.execute)
         let rOnly: FilePermissions = rwx.subtracting(FilePermissions.write).subtracting(FilePermissions.execute)
         expect(rw.contains(FilePermissions.read))

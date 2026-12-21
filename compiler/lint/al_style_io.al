@@ -54,13 +54,13 @@ pub struct AlStyleIO {
     }
 
     pub static fun printU32(_ v: u32) {
-        var buf: Span<u8> = Span<u8>(stack: 16)
+        var buf = Span<u8>(stack: 16)
         if v == 0 {
             buf[0] = 48
             let _w: i64 = write(1, buf.ptr, 1)
             return
         }
-        var rev: Span<u8> = Span<u8>(stack: 16)
+        var rev = Span<u8>(stack: 16)
         var x: u32 = v
         var n: usize = 0
         for x > 0 && n < 12 limit 12 {
@@ -102,7 +102,7 @@ pub struct AlStyleIO {
         }
         // Probe 1 extra byte when buffer is full: if more data remains, refuse to truncate!
         if total == buf.count {
-            var probe: Span<u8> = Span<u8>(stack: 1)
+            var probe = Span<u8>(stack: 1)
             let extra: i64 = read(fd, probe.ptr, 1)
             if extra != 0 {
                 let _c1: i32 = close(fd)
@@ -143,7 +143,7 @@ pub struct AlStyleIO {
             p = p +% 1
         }
         var pid: u32 = getpid() as u32
-        var rev: Span<u8> = Span<u8>(stack: 12)
+        var rev = Span<u8>(stack: 12)
         var n: usize = 0
         if pid == 0 {
             rev[0] = 48
@@ -171,7 +171,7 @@ pub struct AlStyleIO {
             return false
         }
         let _cc: i32 = close(chkFd)
-        var tmpBuf: Span<u8> = Span<u8>(stack: 4096)
+        var tmpBuf = Span<u8>(stack: 4096)
         if !AlStyleIO.buildTempPath(path, &tmpBuf) {
             return false
         }

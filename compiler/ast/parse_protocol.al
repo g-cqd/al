@@ -26,7 +26,7 @@ pub struct AstProtocolParser {
     pub static fun parseConformances(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, members: inout Span<u32>) -> usize {
         var n: usize = 0
         var angle: u32 = 0
-        var inWhere: bool = false
+        var inWhere = false
         for tokenKind(AstArena.cur(tokens, st)) != 33 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             let cur: u64 = AstArena.cur(tokens, st)
             let k: u8 = tokenKind(cur)
@@ -71,7 +71,7 @@ pub struct AstProtocolParser {
 
     /// Parses `(a: T, _ b: T)`: one `parameterDeclaration` per parameter (tok = name, a = type).
     private static fun parseAxiomParams(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        var params: Span<u32> = Span<u32>(stack: 8)
+        var params = Span<u32>(stack: 8)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
             let _lp: u32 = AstArena.bump(tokens, &st)
@@ -101,7 +101,7 @@ pub struct AstProtocolParser {
     }
 
     private static fun parsePredicates(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
-        var preds: Span<u32> = Span<u32>(stack: 16)
+        var preds = Span<u32>(stack: 16)
         var n: usize = 0
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
@@ -160,7 +160,7 @@ pub struct AstProtocolParser {
         if tokenKind(AstArena.cur(tokens, st)) == 33 {
             let _lb: u32 = AstArena.bump(tokens, &st)
         }
-        var members: Span<u32> = Span<u32>(stack: 32)
+        var members = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
             if AstProtocolParser.isAxiomWord(src, AstArena.cur(tokens, st)) {

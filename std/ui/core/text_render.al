@@ -186,7 +186,7 @@ pub struct UITextRenderer: Sendable {
             if g.pixelWidth > 0 && g.pixelHeight > 0 {
                 let gx: f32 = (floorX + g.bearingX) * style.invScale
                 let gy: f32 = UITextRenderer.snapPixel(baselineY - g.bearingY * style.invScale, scale: style.bScale)
-                let q: Rect = Rect(
+                let q = Rect(
                     x: gx, y: gy,
                     width: (g.pixelWidth as f32) * style.invScale,
                     height: (g.pixelHeight as f32) * style.invScale

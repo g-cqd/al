@@ -65,8 +65,8 @@ pub struct AxiomEnv {
         }
         let mOff: usize = AstArena.nodeA(ast, sNode) as usize
         let mCnt: usize = AstArena.nodeB(ast, sNode) as usize
-        var tmp: Span<u64> = Span<u64>(stack: 1)
-        var copied: bool = false
+        var tmp = Span<u64>(stack: 1)
+        var copied = false
         for j in 0..mCnt {
             if mOff +% j >= extra.count {
                 break

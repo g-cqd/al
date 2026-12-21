@@ -146,7 +146,7 @@ pub struct SmtDag: Sendable {
             let base: usize = i *% 4
             if base +% 4 <= syms.count && (syms[base +% 1] as usize) == len {
                 let sOff: usize = syms[base] as usize
-                var same: bool = true
+                var same = true
                 for k in 0..len {
                     if sOff +% k >= src.count || off +% k >= src.count || src[sOff +% k] != src[off +% k] {
                         same = false

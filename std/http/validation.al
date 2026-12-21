@@ -399,7 +399,7 @@ test "FieldValidation validates IPv6 Host, rejects bad port, matches absolute-fo
 }
 
 test "regression: Host reg-name follows RFC 3986 — unreserved/sub-delims/pct-encoded only; empty Host is valid" {
-    var ok: bool = true
+    var ok = true
     let good: Span<u8> = "ex-am_ple.~com!$&'()*+,;=%2e"
     ok = ok && FieldValidation.isValidHost(good, offset: 0, length: good.count) && FieldValidation.isValidHost(good, offset: 0, length: 0)
     let bad: Span<u8> = "a`b"

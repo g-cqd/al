@@ -171,7 +171,7 @@ pub struct Bytes: Sendable {
         if count == 0 {
             return 1
         }
-        var overflow: bool = false
+        var overflow = false
         var v: u64 = 0
         for i in 0..count invariant v <= 18_446_744_073_709_551_615 {
             let c: u8 = buf[position + i]

@@ -30,7 +30,7 @@ pub struct ConcurrencyChecker {
             if e1.isSuspension {
                 continue
             }
-            var sawSuspension: bool = false
+            var sawSuspension = false
             for j in (i +% 1)..count {
                 let e2: TraceEvent = events[j]
                 if e2.actorId != e1.actorId {

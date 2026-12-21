@@ -202,17 +202,17 @@ pub struct WasmEmitter: Sendable {
 
 suite "std.compiler.wasm_emit — Pure-al WebAssembly MVP + SIMD128 Binary Emitter (HIGH-07)" {
     test "emits valid .wasm binary module with signed i64.shr_s vs unsigned i64.shr_u and SIMD128" {
-        var body: Span<u8> = Span<u8>(stack: 32)
+        var body = Span<u8>(stack: 32)
         var bPos: Span<usize> = [0]
         let okB: bool = WasmEmitter.pushByte(WasmOp.localGet(), &body, &bPos)
             && WasmEmitter.emitUleb128(0, &body, &bPos)
             && WasmEmitter.pushByte(WasmOp.localGet(), &body, &bPos)
             && WasmEmitter.emitUleb128(1, &body, &bPos)
             && WasmEmitter.emitSignedAwareOp(opKind: 3, isSigned: true, is64Bit: true, &body, &bPos)
-        var wasm: Span<u8> = Span<u8>(stack: 128)
+        var wasm = Span<u8>(stack: 128)
         var wLen: Span<usize> = [0]
         let okM: bool = okB && WasmEmitter.emitSingleI64BinModule("sar".utf8, body, bodyLen: bPos[0], &wasm, &wLen)
-        var simdBuf: Span<u8> = Span<u8>(stack: 8)
+        var simdBuf = Span<u8>(stack: 8)
         var sPos: Span<usize> = [0]
         let okS: bool = WasmEmitter.emitSimd128(subOp: WasmOp.simdI32x4Add(), &simdBuf, &sPos)
         let badReject: bool = !WasmEmitter.emitSignedAwareOp(opKind: 99, isSigned: true, is64Bit: true, &simdBuf, &sPos)

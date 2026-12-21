@@ -362,7 +362,7 @@ pub linear struct MenuBar {
 
 suite "al.std.ui.dsl.menu_dsl CommandMenu, MenuBar shortcuts & live state" {
     test "dispatches standard desktop shortcuts, skips disabled items/separators & updates check state" {
-        let bar: MenuBar = MenuBar(capacity: 32)
+        let bar = MenuBar(capacity: 32)
         bar.populateStandardDesktop()
         let customID: u32 = MenuAction.customBase + 7
         let customIdx: u32 = bar.addItem(

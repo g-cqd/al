@@ -110,12 +110,12 @@ pub struct CmdBenchConfig: Sendable {
 pub struct CmdBenchRunner: Sendable {
     /// Executes one shell command string via `/bin/sh -c` and returns its `wait4(2)` [[CmdRunSample]].
     pub static fun runOnce(_ command: Str) -> CmdRunSample {
-        var argv: Span<u64> = Span<u64>(stack: 4)
-        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        var argv = Span<u64>(stack: 4)
+        var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
-        var pidBuf: Span<u32> = Span<u32>(stack: 2)
-        var statusBuf: Span<u32> = Span<u32>(stack: 2)
-        var ru: Span<u64> = Span<u64>(stack: 18)
+        var pidBuf = Span<u32>(stack: 2)
+        var statusBuf = Span<u32>(stack: 2)
+        var ru = Span<u64>(stack: 18)
         let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
         argv[0] = unsafe { UnsafeRawBuffer.pointerToU64("/bin/sh") }
         argv[1] = unsafe { UnsafeRawBuffer.pointerToU64("-c") }

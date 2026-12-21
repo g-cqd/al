@@ -313,13 +313,13 @@ pub linear struct TransitionStore {
 
 suite "al.std.ui.motion.transition_identity cross-frame store" {
     test "structural vs explicit IDs and zero-alloc double-buffered frame swap" {
-        let sA: TransitionID = TransitionID.structural(parent: 0, childIndex: 0, tag: 11)
-        let sB: TransitionID = TransitionID.structural(parent: 0, childIndex: 1, tag: 11)
-        let exp: TransitionID = TransitionID.explicit(namespaceId: 42, itemId: 7)
-        let resolved: TransitionID = TransitionID.resolve(explicitId: exp.raw, structuralId: sA.raw)
+        let sA = TransitionID.structural(parent: 0, childIndex: 0, tag: 11)
+        let sB = TransitionID.structural(parent: 0, childIndex: 1, tag: 11)
+        let exp = TransitionID.explicit(namespaceId: 42, itemId: 7)
+        let resolved = TransitionID.resolve(explicitId: exp.raw, structuralId: sA.raw)
 
-        var store: TransitionStore = TransitionStore(capacity: 64)
-        let snap1: GeometrySnapshot = GeometrySnapshot.create(
+        var store = TransitionStore(capacity: 64)
+        let snap1 = GeometrySnapshot.create(
             id: sA.raw,
             frame: Rect(x: 10.0, y: 20.0, width: 120.0, height: 44.0),
             radius: 12.0,

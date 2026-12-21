@@ -158,7 +158,7 @@ pub struct Barrier: Sendable {
 
 suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     test "Mutex and LockSpy satisfy Lockable protocol and balanced acquisition tracking" {
-        var spy: LockSpy = LockSpy()
+        var spy = LockSpy()
         spy.lock()
         let heldUnbalanced: bool = !spy.isBalanced()
         spy.unlock()
@@ -170,7 +170,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     }
 
     test "Hardware Mutex<u64> acquires Darwin os_unfair_lock and runs inline with_lock closure" {
-        var m: Mutex<u64> = Mutex<u64>(40)
+        var m = Mutex<u64>(40)
         let after: u64 = m.withLock { val in
             val += 2
             val
@@ -188,7 +188,7 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
     }
 
     test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
-        var sem: Semaphore = Semaphore.create(initial: 2, capacity: 2)
+        var sem = Semaphore.create(initial: 2, capacity: 2)
         let p1: bool = sem.tryWait()
         let p2: bool = sem.tryWait()
         let empty: bool = !sem.tryWait()

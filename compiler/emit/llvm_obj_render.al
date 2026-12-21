@@ -203,7 +203,7 @@ pub struct LlvmObjRender {
         functionNode: u32, ownerToken: u32, pOffset: usize, pCount: usize,
         out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let returnType: LlvmTy = LlvmTy.fromIdentifier(bst[24])
+        let returnType = LlvmTy.fromIdentifier(bst[24])
         let symbolCount: u32 = bst[25]
         C11Buf.putW(&out, &cur, 0x20656E69666564, len: 7)
         if ownerToken != 0xFFFF_FFFF {
@@ -295,7 +295,7 @@ pub struct LlvmObjRender {
     ) -> LlvmVal {
         let etok: u32 = AstArena.nodeToken(ast, node)
         let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
-        let sty: LlvmTy = LlvmTy.fromIdentifier(LlvmObjRender.spanCtorTypeId(src, tokens, etok: etok))
+        let sty = LlvmTy.fromIdentifier(LlvmObjRender.spanCtorTypeId(src, tokens, etok: etok))
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
         if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
             if bst.count >= 32 {

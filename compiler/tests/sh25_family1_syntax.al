@@ -91,16 +91,16 @@ pub fun peekCounter(_ c: borrowing Counter) -> i64 { c.steps }
 
 suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & consume" {
     test "static fun factories and implicit borrowing self methods" {
-        let c: Counter = Counter.make(start: 21)
+        let c = Counter.make(start: 21)
         expect(c.doubled() == 42)
         expect(c.sum(plus: Counter.zero()) == 21)
-        let start: Phase = Phase.initial()
+        let start = Phase.initial()
         expect(start.isActive() == false)
         expect(Phase.running.isActive())
     }
 
     test "mutating fun writes back through the synthesized inout self" {
-        var c: Counter = Counter.zero()
+        var c = Counter.zero()
         c.bump(by: 5)
         c.bump(by: 6)
         expect(c.value == 11 && c.steps == 2)
@@ -112,25 +112,25 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
         var total: i64 = 1
         addInto(&total, 41)
         expect(total == 42)
-        var c: Counter = Counter.make(start: 3)
+        var c = Counter.make(start: 3)
         c.bump(by: 4)
         expect(peekCounter(c) == 1)
         expect(takeCounter(consume c) == 7)
-        let d: Counter = Counter.make(start: 9)
+        let d = Counter.make(start: 9)
         expect(d.finish() == 9)
         expect(Counter.zero().discard() == 7)
         expect(incremented(41) == 42)
     }
 
     test "enum mutating fun writes 'self' back through the receiver and reads computed properties" {
-        var p: Phase = Phase.initial()
+        var p = Phase.initial()
         expect(p.isIdle)
         p.start()
         expect(p.isActive() && !p.isIdle)
     }
 
     test "computed get/set/newValue, static var, Self, compound assignment and consuming receivers" {
-        var t: Temperature = Temperature.boiling()
+        var t = Temperature.boiling()
         expect(t.fahrenheit == 212 && t.kelvin == 373 && Temperature.freezing == 32)
         t.fahrenheit = 32
         expect(t.celsius == 0)
@@ -144,7 +144,7 @@ suite "Family 1 Slice P2: static, mutating/consuming, implicit self, inout & con
     }
 
     test "setters write through nested places and nested stored fields write back" {
-        var h: Thermostat = Thermostat(mode: 1, room: Temperature(celsius: 10))
+        var h = Thermostat(mode: 1, room: Temperature(celsius: 10))
         h.room.fahrenheit = 212
         expect(h.room.celsius == 100 && h.mode == 1)
         h.room.doubled += 20

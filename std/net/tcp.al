@@ -249,7 +249,7 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
     }
 
     throws test "FakeTransport tracks connections, bytes sent, and throws deterministic NetError.sendFailed" {
-        var transport: FakeTransport = FakeTransport()
+        var transport = FakeTransport()
         let firstConnect: u32 = transport.recordConnect()
         try transport.recordSend(128)
         transport.failNextSend = true

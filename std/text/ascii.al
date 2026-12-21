@@ -101,7 +101,7 @@ pub struct ASCII: Sendable {
 
 test "ASCII classification, hex values and case-insensitive compare" {
     let hex: Span<u8> = "09afAF"
-    var ok: bool = true
+    var ok = true
     for i in 0..hex.count {
         ok = ok && ASCII.isHexDigit(hex[i])
     }

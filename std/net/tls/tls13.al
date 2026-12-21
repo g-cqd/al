@@ -113,8 +113,8 @@ test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 844
     TLS13Schedule.buildRecordNonce(iv12, seq: 0, &n0)
     TLS13Schedule.buildRecordNonce(iv12, seq: 1, &n1)
 
-    let cv: VerifiedCertVerify = VerifiedCertVerify(transcriptTag: 0xCAFE)
-    let fin: VerifiedFinishedMac = VerifiedFinishedMac(epoch: 1)
+    let cv = VerifiedCertVerify(transcriptTag: 0xCAFE)
+    let fin = VerifiedFinishedMac(epoch: 1)
     let transcriptTag: u64 = cv.consume()
     let ep: u32 = fin.consume()
 

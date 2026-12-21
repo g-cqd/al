@@ -16,13 +16,13 @@ pub struct JSONScan {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        let vSp: Simd16<u8> = Simd16<u8>.splat(32)
-        let vTab: Simd16<u8> = Simd16<u8>.splat(9)
-        let vLf: Simd16<u8> = Simd16<u8>.splat(10)
-        let vCr: Simd16<u8> = Simd16<u8>.splat(13)
-        let vAll: Simd16<u8> = Simd16<u8>.splat(0xFF)
+        let vSp = Simd16<u8>.splat(32)
+        let vTab = Simd16<u8>.splat(9)
+        let vLf = Simd16<u8>.splat(10)
+        let vCr = Simd16<u8>.splat(13)
+        let vAll = Simd16<u8>.splat(0xFF)
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
-            let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: p)
+            let chunk = Simd16<u8>.load(buf, at: p)
             let isWS: Simd16<u8> = chunk.eq_mask(vSp) | chunk.eq_mask(vTab) | chunk.eq_mask(vLf) | chunk.eq_mask(vCr)
             if (isWS ^ vAll).any_nonzero() {
                 break
@@ -47,12 +47,12 @@ pub struct JSONScan {
         ensures result >= start && result <= end
     } {
         var p: usize = start
-        let vQuote: Simd16<u8> = Simd16<u8>.splat(34)
-        let vSlash: Simd16<u8> = Simd16<u8>.splat(92)
-        let vCtrlMask: Simd16<u8> = Simd16<u8>.splat(0xE0)
-        let vZero: Simd16<u8> = Simd16<u8>.zero()
+        let vQuote = Simd16<u8>.splat(34)
+        let vSlash = Simd16<u8>.splat(92)
+        let vCtrlMask = Simd16<u8>.splat(0xE0)
+        let vZero = Simd16<u8>.zero()
         for p + 16 <= end invariant p >= start && p <= end limit end - p {
-            let chunk: Simd16<u8> = Simd16<u8>.load(buf, at: p)
+            let chunk = Simd16<u8>.load(buf, at: p)
             let special: Simd16<u8> = chunk.eq_mask(vQuote) | chunk.eq_mask(vSlash) | (chunk & vCtrlMask).eq_mask(vZero)
             if special.any_nonzero() {
                 break

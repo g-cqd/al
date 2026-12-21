@@ -11,7 +11,7 @@ pub struct JSONNumber: Sendable {
         ensures result >= -1_000_000 && result <= 1_000_000
     } {
         var p: usize = start
-        var neg: bool = false
+        var neg = false
         if p < limit && (buf[p] == 43 || buf[p] == 45) {
             neg = buf[p] == 45
             p = p + 1

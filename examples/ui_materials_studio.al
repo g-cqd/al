@@ -238,7 +238,7 @@ private fun paintStageIntoCache(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: F
     fb.clear(opaque ? 0x1112_18FF : 0x0000_0000)
     cf.reset()
     let _wSlot: u32 = cf.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: sz.width, height: sz.height), radius: 14.0, layer: 0)
-    let stage: Rect = Rect(x: 22.0, y: 136.0, width: FloatMath.max(sz.width - 44.0, 200.0), height: FloatMath.max(sz.height - 160.0, 200.0))
+    let stage = Rect(x: 22.0, y: 136.0, width: FloatMath.max(sz.width - 44.0, 200.0), height: FloatMath.max(sz.height - 160.0, 200.0))
     let _stSlot: u32 = cf.publishUniform(frame: stage, radius: 18.0, layer: 1)
     dl.reset(width: sz.width, height: sz.height)
     paintVibrantBackdrop(dl, stage: stage)
@@ -316,7 +316,7 @@ private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, 
     let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
     let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
     let opaque: bool = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset).isOpaque()
-    let fb: Framebuffer = Framebuffer(width: pw, height: ph)
+    let fb = Framebuffer(width: pw, height: ph)
     defer {
         fb.release()
     }
@@ -367,19 +367,19 @@ pub fun main() -> i32
 spec { effects io<window> } {
     let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return 1 }
     let sfFace: FontFace = do { try FontFace.parse(consume sfData) } catch _ { return 1 }
-    let atlas: FontAtlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
+    let atlas = FontAtlas(consume sfFace, width: 1024, height: 1024)
     defer {
         atlas.release()
     }
 
-    var st: StudioState = StudioState(winPreset: 0, blurPreset: 0, lastHoveredPill: -1, needsRetinaSettle: false)
-    let win: CPUWindow = CPUWindow.open(
+    var st = StudioState(winPreset: 0, blurPreset: 0, lastHoveredPill: -1, needsRetinaSettle: false)
+    let win = CPUWindow.open(
         title: "al Materials Studio — Fast 100% CPU (Zero Metal)", width: 960.0, height: 640.0,
         style: makeWindowStyle(st.winPreset, blurIdx: st.blurPreset)
     )
-    let dl: DisplayList = DisplayList(capacity: 2048)
-    let cf: ConcentricField = ConcentricField(capacity: 32)
-    let cache: StageCache = StageCache.create()
+    let dl = DisplayList(capacity: 2048)
+    let cf = ConcentricField(capacity: 32)
+    let cache = StageCache.create()
     defer {
         cache.release()
         cf.release()
@@ -390,8 +390,8 @@ spec { effects io<window> } {
         return 1
     }
 
-    var running: bool = true
-    var needsDraw: bool = true
+    var running = true
+    var needsDraw = true
     for running && win.isOpen() limit 3_600_000 {
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: st.needsRetinaSettle ? 0.04 : 0.25) {
             renderLive(win, dl, atlas, cf, cache, &st, liveResize: true)

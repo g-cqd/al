@@ -68,8 +68,8 @@ pub struct Tactics: Sendable {
             return false
         }
         let totRows: usize = nHyps +% 1
-        var augA: Span<i64> = Span<i64>(stack: 144)
-        var augB: Span<i64> = Span<i64>(stack: 16)
+        var augA = Span<i64>(stack: 144)
+        var augB = Span<i64>(stack: 16)
         for r in 0..nHyps {
             for j in 0..nVars {
                 augA[r *% nVars +% j] = matA[r *% nVars +% j]
@@ -81,7 +81,7 @@ pub struct Tactics: Sendable {
             augA[nHyps *% nVars +% j] = 0 -% goalRow[j]
         }
         augB[nHyps] = 0 -% (goalRhs +% 1)
-        var witness: Span<i64> = Span<i64>(stack: 12)
+        var witness = Span<i64>(stack: 12)
         !SimplexSolver.checkLia(nVars: nVars, nRows: totRows, augA, augB, loVal, hiVal, &witness)
     }
 
@@ -90,8 +90,8 @@ pub struct Tactics: Sendable {
     ///
     /// Returns `true` iff the negated goal is **certified UNSAT** (`0`).
     pub static fun bvDecide(_ smtNegatedGoal: Span<u8>, maxConflicts: u32) -> bool {
-        var modelVals: Span<u64> = Span<u64>(stack: 16)
-        var modelMeta: Span<u32> = Span<u32>(stack: 48)
+        var modelVals = Span<u64>(stack: 16)
+        var modelMeta = Span<u32>(stack: 48)
         var stats: Span<u32> = [0, 0, 0, 0]
         let r: u32 = SmtSolver.checkScriptWithMeta(
             smtNegatedGoal,
@@ -108,10 +108,10 @@ pub struct Tactics: Sendable {
 
 suite "std.formal.tactics — Kernel-Checked Proof Tactics (rfl, inductionNat, omega, bvDecide)" {
     test "rfl and inductionNat produce MlttKernel-verified proof terms" {
-        var nodes: Span<u32> = Span<u32>.allocate(count: 8192)
+        var nodes = Span<u32>.allocate(count: 8192)
         defer { nodes.deallocate() }
         var meta: Span<u32> = [0, 0]
-        var ctx: Span<u32> = Span<u32>(stack: 32)
+        var ctx = Span<u32>(stack: 32)
         MlttKernel.initArena(maxNodes: 2048, &meta)
         let natTy: u32 = MlttKernel.mkNode(tag: TermTag.natTy(), a: 0, b: 0, c: 0, &nodes, &meta)
         let motive: u32 = MlttKernel.mkLam(dom: natTy, body: natTy, &nodes, &meta)

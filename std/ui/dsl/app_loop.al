@@ -69,7 +69,7 @@ pub struct UIAppLoop: Sendable {
     ) -> bool {
         needsDraw = true
         let focused: u32 = UISceneInput.focusedID(scene)
-        let decodedMods: KeyModifiers = KeyModifiers.fromAppKitFlags(mods)
+        let decodedMods = KeyModifiers.fromAppKitFlags(mods)
         let cmd: bool = decodedMods.contains(KeyModifiers.command)
         if focused != 0 {
             if code == KeyCode.escape && !cmd {
@@ -204,10 +204,10 @@ pub struct UIAppLoop: Sendable {
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
         let nativeHz: f32 = surface.frameInterval() > 0.001 ? ((1.0 / surface.frameInterval()) as f32) : 60.0
-        var pacer: FramePacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
-        var running: bool = true
-        var animating: bool = false
-        var needsDraw: bool = true
+        var pacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
+        var running = true
+        var animating = false
+        var needsDraw = true
         for running && surface.isOpen() limit 3_600_000 {
             let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {
@@ -252,10 +252,10 @@ pub struct UIAppLoop: Sendable {
         var triggeredID: u32 = 0
         var lastHash: u64 = 0
         let nativeHz: f32 = surface.frameInterval() > 0.001 ? ((1.0 / surface.frameInterval()) as f32) : 60.0
-        var pacer: FramePacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
-        var running: bool = true
-        var animating: bool = false
-        var needsDraw: bool = true
+        var pacer = FramePacer(maxRefreshRateHz: nativeHz, cadence: .proMotion)
+        var running = true
+        var animating = false
+        var needsDraw = true
         for running && surface.isOpen() limit 3_600_000 {
             let waitSec: f64 = pacer.waitSeconds(now: MetalUIRenderer.uptimeSeconds(), animating: animating)
             let first: UIEvent = surface.waitEventLive(timeoutSeconds: waitSec) {

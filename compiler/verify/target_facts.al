@@ -213,7 +213,7 @@ pub struct TargetFactsEval {
         }
         let wantMask: u32 = fk == 3 ? 3 : 7
         let active: u32 = TargetFactsEval.activeCase(fk, targetCode: targetCode)
-        var state: Span<u32> = Span<u32>(stack: 4)
+        var state = Span<u32>(stack: 4)
         for i in 0..armN {
             if armOffset +% i >= extra.count {
                 break

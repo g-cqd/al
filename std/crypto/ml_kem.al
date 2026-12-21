@@ -169,7 +169,7 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
         }
         MLKEM.polyAdd(pa, pb, &psum)
         MLKEM.polySubtract(psum, pb, &back)
-        var polyValid: bool = true
+        var polyValid = true
         for i in 0..256 {
             if back[i] != pa[i] {
                 polyValid = false

@@ -198,7 +198,7 @@ pub struct UIEnvironment: Sendable {
 
 suite "al.std.ui.dsl.environment accessibility, Dynamic Type & traits" {
     test "reduceTransparency collapses materials/glass and Dynamic Type scales points" {
-        let base: UIEnvironment = UIEnvironment.desktopDark()
+        let base = UIEnvironment.desktopDark()
             .withDisplay(scale: 2.0, refreshRateHz: 120.0, gamut: .displayP3)
             .withDynamicType(.xxLarge)
             .withAccessibility(reducedMotion: true, reduceTransparency: true, increaseContrast: true)

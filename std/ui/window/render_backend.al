@@ -110,17 +110,17 @@ pub linear struct RenderSurface {
     spec { effects io<window> } {
         let resolved: u32 = backend == RenderBackend.cpuSoftware ? RenderBackend.cpuSoftware : RenderBackend.metalGPU
         if resolved == RenderBackend.cpuSoftware {
-            let cw: CPUWindow = CPUWindow.open(
+            let cw = CPUWindow.open(
                 title: title, width: width, height: height, style: style,
                 styleMask: styleMask, transparentTitlebar: transparentTitlebar
             )
             return RenderSurface(backend: resolved, gpuWindow: NativeWindow.invalidHandle(), cpuWindow: cw, backdrop: WindowBackdropHost())
         }
-        let gw: NativeWindow = NativeWindow.open(
+        let gw = NativeWindow.open(
             title: title, width: width, height: height, maxCommands: maxCommands,
             styleMask: styleMask, transparentTitlebar: transparentTitlebar
         )
-        let bd: WindowBackdropHost = WindowBackdropHost()
+        let bd = WindowBackdropHost()
         if gw.isValid() {
             unsafe { bd.apply(style, nsWindow: unsafe { gw.rawNSWindow() }, contentLayer: unsafe { gw.rawMetalLayer() }) }
         }
@@ -185,7 +185,7 @@ pub linear struct RenderSurface {
             let scale: f32 = self.cpuWindow.backingScale()
             let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 16.0, upper: 4096.0) as u32
             let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 16.0, upper: 4096.0) as u32
-            let fb: Framebuffer = Framebuffer(width: pw, height: ph)
+            let fb = Framebuffer(width: pw, height: ph)
             fb.clear(clearRGBA)
             let _n: u64 = fb.draw(dl, damage: IntegerRect(x: 0, y: 0, width: pw as i32, height: ph as i32), scale: scale)
             return self.cpuWindow.presentFramebuffer(fb)

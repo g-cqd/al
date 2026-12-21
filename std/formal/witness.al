@@ -61,8 +61,8 @@ pub linear struct VerifiedHandle {
 
 suite "std.formal.witness — Zero-Cost Linear Proof Witnesses" {
     test "mint and discharge preserve claim tag with linear single-use discipline" {
-        let w: ProofWitness = ProofWitness.mint(claimTag: 0x5349_4731)
-        let vh: VerifiedHandle = VerifiedHandle.wrap(handle: 42, witness: consume w)
+        let w = ProofWitness.mint(claimTag: 0x5349_4731)
+        let vh = VerifiedHandle.wrap(handle: 42, witness: consume w)
         expect(vh.unwrap() == 42)
     }
 }

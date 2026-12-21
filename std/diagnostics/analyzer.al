@@ -83,9 +83,9 @@ pub struct AnalyzerReport: Sendable {
 
 suite "std.diagnostics.analyzer — Unified Pure-al Analyzer Report & SARIF Export" {
     test "accumulates dead-code & dead-store findings, filters suppressions, and exports SARIF 2.1.0" {
-        var strBuf: Span<u8> = Span<u8>(stack: 512)
+        var strBuf = Span<u8>(stack: 512)
         var strPos: Span<usize> = [0]
-        var meta: Span<u32> = Span<u32>(stack: 40)
+        var meta = Span<u32>(stack: 40)
         var cnt: Span<usize> = [0]
         let ok1: bool = AnalyzerReport.pushFinding(
             severity: FindingSeverity.warning(), line: 14, col: 5, suppressed: false,
@@ -99,7 +99,7 @@ suite "std.diagnostics.analyzer — Unified Pure-al Analyzer Report & SARIF Expo
         )
         let activeWarn: usize = AnalyzerReport.countActive(meta, count: cnt[0], minSeverity: FindingSeverity.warning())
         let activeErr: usize = AnalyzerReport.countActive(meta, count: cnt[0], minSeverity: FindingSeverity.error())
-        var out: Span<u8> = Span<u8>(stack: 1024)
+        var out = Span<u8>(stack: 1024)
         let sLen: usize = AnalyzerReport.render("al-analyze".utf8, asSarif: true, strBuf, meta, count: cnt[0], &out)
         expect(ok1)
         expect(ok2)

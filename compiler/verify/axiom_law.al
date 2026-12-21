@@ -35,7 +35,7 @@ pub struct AxiomLawVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, preNode: u32, predNode: u32, _ env: Span<u64>, stats: inout Span<u32>
     ) {
-        var ok: Span<u32> = Span<u32>(stack: 1)
+        var ok = Span<u32>(stack: 1)
         ok[0] = 1
         if preNode != 0 {
             let preV: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: preNode, env, depth: 0, &ok)
@@ -58,7 +58,7 @@ pub struct AxiomLawVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, _ pHashes: Span<u32>, preNode: u32, predNode: u32, stats: inout Span<u32>
     ) {
-        var env: Span<u64> = Span<u64>(stack: 8)
+        var env = Span<u64>(stack: 8)
         env[1] = 0
         env[0] = 1
         env[2] = pHashes[0] as u64
@@ -72,7 +72,7 @@ pub struct AxiomLawVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, _ pHashes: Span<u32>, preNode: u32, predNode: u32, stats: inout Span<u32>
     ) {
-        var env: Span<u64> = Span<u64>(stack: 8)
+        var env = Span<u64>(stack: 8)
         env[1] = 0
         env[0] = 2
         env[2] = pHashes[0] as u64
@@ -90,7 +90,7 @@ pub struct AxiomLawVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, _ pHashes: Span<u32>, preNode: u32, predNode: u32, stats: inout Span<u32>
     ) {
-        var env: Span<u64> = Span<u64>(stack: 10)
+        var env = Span<u64>(stack: 10)
         env[1] = 0
         env[0] = 3
         env[2] = pHashes[0] as u64
@@ -136,7 +136,7 @@ pub struct AxiomLawVerifier {
         if impure != 0 {
             return 1
         }
-        var stats: Span<u32> = Span<u32>(stack: 2)
+        var stats = Span<u32>(stack: 2)
         stats[0] = 0
         stats[1] = 0
         AxiomLawVerifier.runGrid(src, tokens, ast, extra, moduleRoot: moduleRoot, pHashes, pCnt: pCnt, preNode: preNode, predNode: predNode, &stats)

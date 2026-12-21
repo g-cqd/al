@@ -56,8 +56,8 @@ pub struct PureCapiSimd {
     private static fun initMakeAndMem(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v4: u64 = ct[27]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 2)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 2)
         // Simd4__make(i32, i32, i32, i32) -> <4 x i32>
         for i in 0..4 {
             ps[i] = ct[4]
@@ -106,8 +106,8 @@ pub struct PureCapiSimd {
     private static fun initAluAndRot(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v4: u64 = ct[27]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         // Simd4__add & Simd4__xor
         ps[0] = v4
         ps[1] = v4
@@ -164,8 +164,8 @@ pub struct PureCapiSimd {
         }
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v4: u64 = ct[27]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         // ARMv8.2-A SHA-256 hardware crypto intrinsics (`sha256su0`, `sha256su1`, `sha256h`, `sha256h2`).
         ps[0] = v4
         ps[1] = v4
@@ -192,8 +192,8 @@ pub struct PureCapiSimd {
     private static fun initSimd16Ext(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v16: u64 = ct[26]
-        var ps: Span<u64> = Span<u64>(stack: 16)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 16)
+        var ca = Span<u64>(stack: 4)
         // Simd16__zero() -> <16 x i8> zeroinitializer
         let zFn: u64 = PureCapiSimd.defFn(api, ct, "Simd16__zero", fty: PureCapiSimd.c4(api[13], v16, 0, 0, 0))
         let _rz: u64 = PureCapiSimd.c2(api[55], ct[19], PureCapiSimd.c1(api[25], v16))

@@ -46,7 +46,7 @@ pub struct SpecVerifier {
     }
 
     private static fun evalLetStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, st: u32, env: inout Span<u64>) -> u32 {
-        var tmp: Span<u64> = Span<u64>(stack: 4)
+        var tmp = Span<u64>(stack: 4)
         let ok: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, &tmp)
         // Push a fresh lexical binding; bail out soundly (`2`) if the 32-slot env overflows (RT-37 MEDIUM-1)!
         let pushed: bool = SpecEval.pushVar(&env, k: SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, st)), lo: ok ? (tmp[0] as i64) : 0, hi: ok ? (tmp[1] as i64) : 0, ub: ok ? (tmp[2] as u32) : 7)
@@ -69,7 +69,7 @@ pub struct SpecVerifier {
             SpecEval.bindVar(&env, k: k, lo: 0, hi: 0, ub: 7)
             return
         }
-        var resV: Span<u64> = Span<u64>(stack: 4)
+        var resV = Span<u64>(stack: 4)
         let cOk: bool = binOp == 54
         ? SpecEval.combineMul(isWrap: false, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, &resV)
         : SpecEval.combineAddSub(op: binOp, aLo: env[curB +% 1] as i64, aHi: env[curB +% 2] as i64, bLo: rhsV[0] as i64, bHi: rhsV[1] as i64, &resV)
@@ -86,7 +86,7 @@ pub struct SpecVerifier {
         if AstArena.nodeKind(ast, lhs) != AstKind.ident() {
             return 2
         }
-        var rhsV: Span<u64> = Span<u64>(stack: 4)
+        var rhsV = Span<u64>(stack: 4)
         let k: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, lhs))
         let aop: u32 = AstArena.nodeAux(ast, st)
         let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeB(ast, st), depth: 0, &rhsV)
@@ -144,11 +144,11 @@ pub struct SpecVerifier {
         if pair +% 1 >= extra.count {
             return 2
         }
-        var envT: Span<u64> = Span<u64>(stack: 132)
-        var envE: Span<u64> = Span<u64>(stack: 132)
+        var envT = Span<u64>(stack: 132)
+        var envE = Span<u64>(stack: 132)
         SpecVerifier.copyEnv(env, &envT)
         SpecVerifier.copyEnv(env, &envE)
-        var tmp: Span<u64> = Span<u64>(stack: 4)
+        var tmp = Span<u64>(stack: 4)
         var hasR: bool = hasIn
         var got: u32 = 0
         let rcT: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: extra[pair], depth: depth +% 1, &envT, &tmp)
@@ -180,8 +180,8 @@ pub struct SpecVerifier {
         if pair +% 1 >= extra.count {
             return false
         }
-        var loV: Span<u64> = Span<u64>(stack: 4)
-        var hiV: Span<u64> = Span<u64>(stack: 4)
+        var loV = Span<u64>(stack: 4)
+        var hiV = Span<u64>(stack: 4)
         if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: extra[pair], depth: 0, &loV) {
             return false
         }
@@ -205,7 +205,7 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
     ) -> u32 {
-        var rInfo: Span<u64> = Span<u64>(stack: 2)
+        var rInfo = Span<u64>(stack: 2)
         if !SpecVerifier.extractSmallRange(src, tokens, ast, extra, env, st: st, &rInfo) {
             return 2
         }
@@ -214,7 +214,7 @@ pub struct SpecVerifier {
         let varK: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, st))
         var hasR: bool = hasIn
         var got: u32 = 0
-        var tmp: Span<u64> = Span<u64>(stack: 4)
+        var tmp = Span<u64>(stack: 4)
         for t in 0..trips {
             let curV: i64 = loI +% (t as i64)
             SpecEval.bindVar(&env, k: varK, lo: curV, hi: curV, ub: 0)
@@ -249,7 +249,7 @@ pub struct SpecVerifier {
             return SpecVerifier.evalForRangeStmt(src, tokens, ast, extra, st: st, depth: depth, &env, &out, hasIn: hasIn)
         }
         if sk == AstKind.returnStatement() || (sk == AstKind.expressionStatement() && isLast) {
-            var tmp: Span<u64> = Span<u64>(stack: 4)
+            var tmp = Span<u64>(stack: 4)
             if !SpecEval.evalInterval(src, tokens, ast, extra, env, node: AstArena.nodeA(ast, st), depth: 0, &tmp) {
                 return 2
             }
@@ -269,7 +269,7 @@ pub struct SpecVerifier {
         let savedN: u64 = env[0]
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let n: usize = AstArena.nodeB(ast, blk) as usize
-        var hasRet: bool = false
+        var hasRet = false
         out[0] = 0
         out[1] = 0
         out[2] = 0
@@ -357,15 +357,15 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>,
         op: u32, lhsN: u32, rhsN: u32, rep: inout Span<u32>
     ) -> u32 {
-        var norm: Span<u32> = Span<u32>(stack: 4)
+        var norm = Span<u32>(stack: 4)
         if !SpecVerifier.normalizeConstBound(ast, op: op, lhsN: lhsN, rhsN: rhsN, &norm) {
             return 0
         }
         let effLhs: u32 = norm[0]
         let effRhs: u32 = norm[1]
         let effOp: u32 = norm[2]
-        var lv: Span<u64> = Span<u64>(stack: 4)
-        var rv: Span<u64> = Span<u64>(stack: 4)
+        var lv = Span<u64>(stack: 4)
+        var rv = Span<u64>(stack: 4)
         let lOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: effLhs, depth: 0, &lv)
         let rOk: bool = SpecEval.evalInterval(src, tokens, ast, extra, env, node: effRhs, depth: 0, &rv)
         if !lOk || !rOk || (rv[2] & 3) != 0 {
@@ -442,10 +442,10 @@ pub struct SpecVerifier {
             return 0
         }
         let specNode: u32 = extra[metaOff +% 3]
-        var env: Span<u64> = Span<u64>(stack: 132)
+        var env = Span<u64>(stack: 132)
         env[0] = 0
         SpecVerifier.seedParamsAndRequires(src, tokens, ast, extra, metaOff: metaOff, specNode: specNode, &env)
-        var retInt: Span<u64> = Span<u64>(stack: 4)
+        var retInt = Span<u64>(stack: 4)
         let rrc: u32 = SpecVerifier.evalBodyReturn(src, tokens, ast, extra, blk: AstArena.nodeB(ast, functionNode), depth: 0, &env, &retInt)
         if rrc == 1 {
             SpecEval.bindVar(&env, k: 0x0A37_7624, lo: retInt[0] as i64, hi: retInt[1] as i64, ub: retInt[2] as u32)

@@ -424,7 +424,7 @@ test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trail
 
 test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control octets/empty names/bad quoting refused; trailers validated and skipped" {
     var dst = Span<u8>(capacity: 64)
-    var ok: bool = true
+    var ok = true
     let spaced: Span<u8> = "1 ; a = b\r\nx\r\n0\r\n\r\n"
     let quoted: Span<u8> = "1;a=\"q;\\\"x\"\r\nx\r\n0\r\n\r\n"
     let bare: Span<u8> = "1;a;b\r\nx\r\n0\r\n\r\n"

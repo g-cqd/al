@@ -27,14 +27,14 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
             barrierScope: GpuLattice.scopeSimdgroup(),
             memSpaceScope: GpuLattice.scopeThreadgroup()
         ) == 2
-        var mOut: Span<u8> = Span<u8>(stack: 64)
+        var mOut = Span<u8>(stack: 64)
         var mLen: Span<usize> = [0]
         let pSpan: Span<u32> = [0, 1]
         let aSpan: Span<u32> = [0, 1]
         let macroOk: bool = MacroExpander.expandDeclarative(
             "a +% s.a".utf8, "a".utf8, pSpan, "9".utf8, aSpan, paramCount: 1, &mOut, &mLen
         ) && mLen[0] == 10 && !MacroExpander.scopesResolve(defScopes: 3, refScopes: 1)
-        var code: Span<u32> = Span<u32>(stack: 4)
+        var code = Span<u32>(stack: 4)
         var pos: Span<usize> = [0]
         let tpdeOk: bool = TpdeArm64.emitShr(isSigned: true, is64: true, rd: 0, rn: 0, rm: 1, &code, &pos)
             && code[0] == 0x9AC1_2800
@@ -48,7 +48,7 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
     }
 
     test "AL-SEC-36/37/41/42: diamond attenuation, proof-carrying bindgen & mutation oracle" {
-        var eff: Span<u32> = Span<u32>(stack: 5)
+        var eff = Span<u32>(stack: 5)
         let edges: Span<u32> = [0, 1, 7, 1, 3, 7, 3, 4, 7, 0, 2, 0, 2, 3, 7]
         let pkgOk: bool = CapabilityGraph.attenuateFixpoint(
             nodeCount: 5, rootCaps: 7, edges, edgeCount: 5, &eff
@@ -59,7 +59,7 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
             && MutationOracle.classify(
             smtStatus: MutVerdict.smtProven(), equivProven: true, requiresIsSat: false, testFailed: false
         ) == MutVerdict.survived()
-        var swBuf: Span<u8> = Span<u8>(stack: 256)
+        var swBuf = Span<u8>(stack: 256)
         var swLen: Span<usize> = [0]
         let bgOk: bool = BindgenEmitter.emitCheckedSwiftWrapper(
             "f".utf8, "x: Int64".utf8, "Int64".utf8, "x >= 0".utf8, "x".utf8, &swBuf, &swLen
@@ -74,7 +74,7 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
         let h2: u64 = LspEngine.hashSpanFree("\n\n  fun f() -> i64 { 1 }\n".utf8)
         let sDeg: f32 = SignedDistance.smoothstep(5.0, 5.0, 5.0)
         let lspSdfOk: bool = h1 == h2 && sDeg == 1.0
-        var wBuf: Span<u8> = Span<u8>(stack: 8)
+        var wBuf = Span<u8>(stack: 8)
         var wPos: Span<usize> = [0]
         let wasmOk: bool = WasmEmitter.emitSignedAwareOp(opKind: 3, isSigned: true, is64Bit: true, &wBuf, &wPos)
             && wBuf[0] == WasmOp.i64ShrS()
@@ -86,16 +86,16 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
         ) && !DudectStats.verifyWithControl(
             aS, bS, sampleCount: 4, caps, capCount: 5, controlAbsT: 1.0, threshold: 4.5
         )
-        var nodes: Span<u64> = Span<u64>(stack: 64)
-        var uf: Span<u32> = Span<u32>(stack: 16)
+        var nodes = Span<u64>(stack: 64)
+        var uf = Span<u32>(stack: 16)
         var meta: Span<u32> = [0, 0]
         let x: u32 = EGraph.addNode(op: EOp.symVar(), lhs: 0, rhs: 0, &nodes, &uf, &meta)
         let xx: u32 = EGraph.addNode(op: EOp.bitXor(), lhs: x as u64, rhs: x as u64, &nodes, &uf, &meta)
         let _it: usize = EGraph.saturate(maxIters: 4, &nodes, &uf, &meta)
         let egOk: bool = EGraph.bestNodeCost(xx, nodes, nCnt: meta[0] as usize, &uf) == 1
-        var sBuf: Span<u8> = Span<u8>(stack: 128)
+        var sBuf = Span<u8>(stack: 128)
         var sPos: Span<usize> = [0]
-        var fMeta: Span<u32> = Span<u32>(stack: 10)
+        var fMeta = Span<u32>(stack: 10)
         var fCnt: Span<usize> = [0]
         let diagOk: bool = AnalyzerReport.pushFinding(
             severity: FindingSeverity.error(), line: 1, col: 1, suppressed: false,

@@ -99,7 +99,7 @@ pub struct CfgAnalysis {
 
         var iters: u32 = 0
         for _ in 0..64 {
-            var changed: bool = false
+            var changed = false
             iters = iters +% 1
             for ri in 1..blockCount {
                 let b: u32 = rpoOrder[ri]
@@ -147,7 +147,7 @@ pub struct CfgAnalysis {
         }
         var iters: u32 = 0
         for _ in 0..64 {
-            var changed: bool = false
+            var changed = false
             iters = iters +% 1
             for k in 0..blockCount {
                 let b: usize = (blockCount - 1) - k
@@ -188,7 +188,7 @@ pub struct CfgAnalysis {
         if lo > hi || hi > successorColumns.count {
             return false
         }
-        var changed: bool = false
+        var changed = false
         for e in lo..hi {
             let s: usize = successorColumns[e] as usize
             if s < blockCount {
@@ -224,7 +224,7 @@ pub struct CfgAnalysis {
             heldOut[b] = generateMasks[b]
         }
         for _ in 0..64 {
-            var changed: bool = false
+            var changed = false
             for b in 0..blockCount {
                 let heldOutValue: u64 = (heldIn[b] & (killMasks[b] ^ 0xFFFF_FFFF_FFFF_FFFF)) | generateMasks[b]
                 if heldOutValue != heldOut[b] {
@@ -313,15 +313,15 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var predecessorColumns: Span<u32> = [0, 0, 1, 2]
     var rpoOrder: Span<u32> = [0, 1, 2, 3]
     var rpoPositions: Span<u32> = [0, 1, 2, 3]
-    var idom: Span<u32> = Span<u32>(stack: 4)
+    var idom = Span<u32>(stack: 4)
     let _di: u32 = al_cfg_dominators(blockCount: 4, predecessorOffsets, predecessorColumns, rpoOrder, rpoPositions, &idom)
     let dominatorsValid: bool = idom[0] == 0 && idom[1] == 0 && idom[2] == 0 && idom[3] == 0
 
     // Liveness: bb0 defs var0 (bit 1) & var1 (bit 2); bb1 uses var0; bb3 uses nothing -> var1 is dead!
     var useMasks: Span<u64> = [0, 1, 0, 0]
     var definitionMasks: Span<u64> = [3, 0, 0, 0]
-    var lin: Span<u64> = Span<u64>(stack: 4)
-    var lout: Span<u64> = Span<u64>(stack: 4)
+    var lin = Span<u64>(stack: 4)
+    var lout = Span<u64>(stack: 4)
     let _li: u32 = al_cfg_liveness(blockCount: 4, successorOffsets, successorColumns, useMasks, definitionMasks, &lin, &lout)
     let livenessValid: bool = lout[0] == 1 && lin[1] == 1 && lout[1] == 0
 
@@ -330,8 +330,8 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var generateMasks: Span<u64> = [3, 0, 0, 0]
     var killMasks: Span<u64> = [0, 3, 1, 0]
     var exits: Span<u8> = [0, 0, 0, 1]
-    var hin: Span<u64> = Span<u64>(stack: 4)
-    var hout: Span<u64> = Span<u64>(stack: 4)
+    var hin = Span<u64>(stack: 4)
+    var hout = Span<u64>(stack: 4)
     let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, &hin, &hout)
     expect(dominatorsValid)
     expect(livenessValid)

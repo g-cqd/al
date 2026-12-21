@@ -63,13 +63,13 @@ pub struct PureFS {
 
     /// Prints an unsigned 32-bit decimal integer to stdout (fd 1).
     pub static fun printU32(_ value: u32) {
-        var digits: Span<u8> = Span<u8>(stack: 16)
+        var digits = Span<u8>(stack: 16)
         if value == 0 {
             digits[0] = 48
             let _w0: i64 = write(1, digits.ptr, 1)
             return
         }
-        var rev: Span<u8> = Span<u8>(stack: 16)
+        var rev = Span<u8>(stack: 16)
         var v: u32 = value
         var n: usize = 0
         for v > 0 && n < 12 limit 12 invariant n <= 12 {
@@ -91,7 +91,7 @@ pub struct PureFS {
 
     /// Returns monotonic uptime timestamp in nanoseconds (POSIX `clock_gettime`).
     pub static fun nowNs() -> u64 {
-        var ts: Span<u64> = Span<u64>(stack: 2)
+        var ts = Span<u64>(stack: 2)
         let cid: i32 = Target.os == .linux ? 1 : 8
         if clock_gettime(cid, ts.ptr) != 0 {
             return 0
@@ -232,12 +232,12 @@ pub struct PureFS {
         impBuf: inout Span<u8>, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
         counts: inout Span<u32>, edgeFrom: inout Span<u32>, edgeTo: inout Span<u32>
     ) {
-        var icur: Span<u32> = Span<u32>(stack: 4)
+        var icur = Span<u32>(stack: 4)
         icur[0] = 0
         let _ic: u32 = al1_extract_imports(src, &toks, &scratch, &impBuf, &icur)
         let ilen: usize = icur[0] as usize
         var p: usize = 0
-        var cand: Span<u8> = Span<u8>(stack: 256)
+        var cand = Span<u8>(stack: 256)
         for p < ilen limit 128 {
             var e: usize = p
             for e < ilen && impBuf[e] != 10 limit 256 {
@@ -260,10 +260,10 @@ pub struct PureFS {
     private static fun topoSortEdges(
         nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, order: inout Span<u32>
     ) -> usize {
-        var rowPtr: Span<u32> = Span<u32>(stack: 514)
-        var colIdx: Span<u32> = Span<u32>(stack: 4096)
-        var indeg: Span<u32> = Span<u32>(stack: 512)
-        var visited: Span<u8> = Span<u8>(stack: 512)
+        var rowPtr = Span<u32>(stack: 514)
+        var colIdx = Span<u32>(stack: 4096)
+        var indeg = Span<u32>(stack: 512)
+        var visited = Span<u8>(stack: 512)
         for i in 0..edgeCount {
             let u: usize = edgeFrom[i] as usize
             if u +% 1 < rowPtr.count {
@@ -273,7 +273,7 @@ pub struct PureFS {
         for i in 0..nodeCount {
             rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i]
         }
-        var cur: Span<u32> = Span<u32>(stack: 512)
+        var cur = Span<u32>(stack: 512)
         for i in 0..nodeCount {
             cur[i] = rowPtr[i]
         }
@@ -294,13 +294,13 @@ pub struct PureFS {
         _ entryPath: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>,
         srcPool: inout Span<u8>, srcMeta: inout Span<u32>, order: inout Span<u32>
     ) -> usize {
-        var counts: Span<u32> = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
+        var counts = Span<u32>(stack: 4) // [nodeCount, pathPoolUsed, edgeCount, srcPoolUsed]
         let _root: usize = PureFS.findOrAddPath(entryPath, &pathPool, &pathOffs, &counts)
-        var toks: Span<u64> = Span<u64>.allocate(count: 65536)
-        var scratch: Span<u8> = Span<u8>.allocate(count: 32)
-        var impBuf: Span<u8> = Span<u8>.allocate(count: 4096)
-        var edgeFrom: Span<u32> = Span<u32>.allocate(count: 4096)
-        var edgeTo: Span<u32> = Span<u32>.allocate(count: 4096)
+        var toks = Span<u64>.allocate(count: 65536)
+        var scratch = Span<u8>.allocate(count: 32)
+        var impBuf = Span<u8>.allocate(count: 4096)
+        var edgeFrom = Span<u32>.allocate(count: 4096)
+        var edgeTo = Span<u32>.allocate(count: 4096)
         var i: usize = 0
         for i < (counts[0] as usize) limit 512 {
             let pOff: usize = pathOffs[i] as usize

@@ -54,9 +54,9 @@ struct WindowEvents {
         if bytes == 0 || bytes > 16_777_216 {
             return false
         }
-        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        let _pool = AutoreleaseScope.push()
         let gpuBuf: ObjCObject = device.send2UInt("newBufferWithLength:options:", bytes, 0)
-        let tex: ObjCObject = ObjCObject.fromRaw(
+        let tex = ObjCObject.fromRaw(
             MetalUIRenderer.buildR8AtlasTexture(
                 gpuBuffer: gpuBuf.rawAddress(), pixels: atlas.rawPixels(), width: atlas.width, height: atlas.height
             )

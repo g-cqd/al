@@ -450,7 +450,7 @@ pub struct FormatEmit {
         var pos: usize = startPos
         var prevLo: usize = 0
         var prevHi: usize = 0
-        var hasPrev: bool = false
+        var hasPrev = false
         for k in 0..count {
             let lo: usize = FormatEmit.clampOff(starts[k], cap: src.count)
             let hi: usize = FormatEmit.clampEnd(ends[k], lo: lo, cap: src.count)

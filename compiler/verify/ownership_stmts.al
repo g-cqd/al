@@ -235,15 +235,15 @@ pub struct OwnershipStmts {
         let n: usize = state[0] as usize
         let ifAux: u32 = AstArena.nodeAux(ast, s)
         if ifAux == 2 {
-            var gBase: Span<u32> = Span<u32>(stack: 256)
+            var gBase = Span<u32>(stack: 256)
             OwnershipEnv.snapshot(flags, count: n, &gBase)
             let _eExits: bool = OwnershipStmts.walkBranch(src, tokens, ast, extra, syms, extra[pair +% 1], gBase, &names, &flags, &owners, &state, depth: depth)
             OwnershipEnv.restore(&flags, count: n, gBase)
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
             return
         }
-        var base: Span<u32> = Span<u32>(stack: 256)
-        var thenFlags: Span<u32> = Span<u32>(stack: 256)
+        var base = Span<u32>(stack: 256)
+        var thenFlags = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &base)
         let savedCnt: u32 = state[0]
         if ifAux == 1 {
@@ -310,12 +310,12 @@ pub struct OwnershipStmts {
     ) {
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
         let n: usize = state[0] as usize
-        var base: Span<u32> = Span<u32>(stack: 256)
-        var merged: Span<u32> = Span<u32>(stack: 256)
+        var base = Span<u32>(stack: 256)
+        var merged = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &base)
         OwnershipEnv.snapshot(flags, count: n, &merged)
-        var first: Span<u32> = Span<u32>(stack: 256)
-        var seen: bool = false
+        var first = Span<u32>(stack: 256)
+        var seen = false
         let off: usize = AstArena.nodeB(ast, s) as usize
         for i in 0..(AstArena.nodeAux(ast, s) as usize) {
             if off +% i >= extra.count {
@@ -346,7 +346,7 @@ pub struct OwnershipStmts {
         let n: usize = state[0] as usize
         let prevLoopFloor: u32 = state[4]
         state[4] = n as u32
-        var before: Span<u32> = Span<u32>(stack: 256)
+        var before = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &before)
         if ivar != 0xFFFF_FFFF {
             OwnershipEnv.push(src, tokens, tok: ivar, flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
@@ -383,10 +383,10 @@ pub struct OwnershipStmts {
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         let saved: u32 = state[0]
-        var beforeDo: Span<u32> = Span<u32>(stack: 256)
+        var beforeDo = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: saved as usize, &beforeDo)
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), &names, &flags, &owners, &state, depth: depth +% 1)
-        var afterDo: Span<u32> = Span<u32>(stack: 256)
+        var afterDo = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: saved as usize, &afterDo)
         // `catch` executes when `do` threw before reaching its trailing return/defers — restore pre-`do` outer state!
         OwnershipEnv.restore(&flags, count: saved as usize, beforeDo)
@@ -459,10 +459,10 @@ pub struct OwnershipStmts {
         if body == 0 {
             return 0
         }
-        var names: Span<u64> = Span<u64>(stack: 256)
-        var flags: Span<u32> = Span<u32>(stack: 256)
-        var owners: Span<u32> = Span<u32>(stack: 256)
-        var state: Span<u32> = Span<u32>(stack: 24)
+        var names = Span<u64>(stack: 256)
+        var flags = Span<u32>(stack: 256)
+        var owners = Span<u32>(stack: 256)
+        var state = Span<u32>(stack: 24)
         state[0] = 0
         state[1] = 0
         state[2] = symbolCount

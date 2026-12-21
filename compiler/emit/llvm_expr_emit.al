@@ -34,8 +34,8 @@ pub struct LlvmExprEmit {
     pub static fun emitCtWipe(spV: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let eb: u64 = LlvmTy.spanElementBytes(spV.ty)
         let ebV: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), eb > 0 ? eb : 1)
-        var ar: Span<u32> = Span<u32>(stack: 2)
-        var at: Span<u32> = Span<u32>(stack: 2)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
         ar[0] = spV.reg
         at[0] = spV.ty.id
         ar[1] = ebV.reg
@@ -50,8 +50,8 @@ pub struct LlvmExprEmit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let idxV: LlvmVal = LlvmBuilder.coerce(&ir, &bst, idxRaw, to: LlvmTy.i64())
-        var ar: Span<u32> = Span<u32>(stack: 4)
-        var at: Span<u32> = Span<u32>(stack: 4)
+        var ar = Span<u32>(stack: 4)
+        var at = Span<u32>(stack: 4)
         ar[0] = spV.reg
         at[0] = spV.ty.id
         ar[1] = idxV.reg
@@ -69,8 +69,8 @@ pub struct LlvmExprEmit {
     ) -> LlvmVal {
         let sty: LlvmTy = LlvmExprP3.spanElemType(src, tokens, etok: etok)
         let argVal: LlvmVal = LlvmBuilder.coerce(&ir, &bst, cntRaw, to: LlvmTy.i64())
-        var ar: Span<u32> = Span<u32>(stack: 2)
-        var at: Span<u32> = Span<u32>(stack: 2)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
         ar[0] = argVal.reg
         at[0] = LlvmTy.i64().id
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: sty.id), ar, at, argc: 1, returnType: sty)
@@ -82,11 +82,11 @@ pub struct LlvmExprEmit {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let elemTy: LlvmTy = LlvmExprP4.rawBufElemTy(ec)
-        var ar: Span<u32> = Span<u32>(stack: 4)
-        var at: Span<u32> = Span<u32>(stack: 4)
+        var ar = Span<u32>(stack: 4)
+        var at = Span<u32>(stack: 4)
         let lim: usize = argc <= 3 ? argc : 3
         for i in 0..lim {
-            let rawA: LlvmVal = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
+            let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
             let cv: LlvmVal = i == 0
             ? LlvmExprP4.coerceRawBufPtr(rawA, &ir, &bst, &cpool)
             : LlvmBuilder.coerce(&ir, &bst, rawA, to: i == 2 ? elemTy : LlvmTy.i64())
@@ -125,14 +125,14 @@ pub struct LlvmExprEmit {
         sv: LlvmVal, synthTok: u32, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        var ar: Span<u32> = Span<u32>(stack: 4)
-        var at: Span<u32> = Span<u32>(stack: 4)
+        var ar = Span<u32>(stack: 4)
+        var at = Span<u32>(stack: 4)
         ar[0] = sv.reg
         at[0] = sv.ty.id
         var finalSynth: u32 = synthTok
         let lim: usize = argc <= 3 ? argc : 3
         for i in 0..lim {
-            let rawA: LlvmVal = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
+            let rawA = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
             if i == 0 { finalSynth = LlvmExprEmit.adjustSimdStoreSynth(svTyId: sv.ty.id, synthTok: synthTok, rawTyId: rawA.ty.id) }
             let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: LlvmExprEmit.simdMethodWantType(svTyId: sv.ty.id, synthTok: synthTok, argIdx: i, rawTy: rawA.ty))
             ar[i +% 1] = cv.reg
@@ -147,8 +147,8 @@ pub struct LlvmExprEmit {
     ) -> LlvmVal {
         let synthTok: u32 = LlvmExprP3.hasherSynthForType(av.ty.id)
         let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, av, to: LlvmExprP3.hasherWantType(av.ty.id))
-        var ar: Span<u32> = Span<u32>(stack: 4)
-        var at: Span<u32> = Span<u32>(stack: 4)
+        var ar = Span<u32>(stack: 4)
+        var at = Span<u32>(stack: 4)
         ar[0] = ptrReg
         at[0] = LlvmTy.pointerType().id
         ar[1] = cv.reg
@@ -164,8 +164,8 @@ pub struct LlvmExprEmit {
         let effSynth: u32 = isA32 ? (synthTok +% 5) : synthTok
         let valTy: LlvmTy = isA32 ? LlvmTy.i32() : LlvmTy.i64()
         let wantValArgs: usize = synthTok == 0xFFFF_FF50 ? 0 : (synthTok == 0xFFFF_FF54 ? 2 : 1)
-        var ar: Span<u32> = Span<u32>(stack: 4)
-        var at: Span<u32> = Span<u32>(stack: 4)
+        var ar = Span<u32>(stack: 4)
+        var at = Span<u32>(stack: 4)
         ar[0] = ptrReg
         at[0] = LlvmTy.pointerType().id
         for i in 0..wantValArgs {

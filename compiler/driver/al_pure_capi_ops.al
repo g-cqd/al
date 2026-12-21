@@ -57,8 +57,8 @@ pub struct PureCapiOps {
             return 0
         }
         let lim: usize = argc < 16 ? argc : 16
-        var args: Span<u64> = Span<u64>(stack: 16)
-        var ptys: Span<u64> = Span<u64>(stack: 16)
+        var args = Span<u64>(stack: 16)
+        var ptys = Span<u64>(stack: 16)
         for ai in 0..lim {
             let tid: u32 = cpool[off +% 4 +% ai *% 2]
             ptys[ai] = PureCapiNames.tyOf(ct, tid)
@@ -72,7 +72,7 @@ pub struct PureCapiOps {
         _ api: Span<u64>, ct: inout Span<u64>, _ src: Span<u8>, _ toks: Span<u64>,
         fnVal: u64, _ vregs: Span<u64>, _ cpool: Span<u32>, off: usize, ot: u32, nt: u32, argc: usize, retTyId: u32
     ) -> u64 {
-        var cname: Span<u8> = Span<u8>(stack: 192)
+        var cname = Span<u8>(stack: 192)
         if (ot & Wire.calleeTagMask()) != Wire.calleeTag() {
             PureCapiNames.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, &cname)
         }
@@ -88,7 +88,7 @@ pub struct PureCapiOps {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let fnTy: u64 = PureCapiNames.c1(api[12], callee)
         let lim: usize = argc < 16 ? argc : 16
-        var args: Span<u64> = Span<u64>(stack: 16)
+        var args = Span<u64>(stack: 16)
         for ai in 0..lim {
             args[ai] = PureCapiDecl.resolveOp(api, ct, fnVal, vregs, cpool[off +% 3 +% ai *% 2], cpool[off +% 4 +% ai *% 2])
         }
@@ -161,7 +161,7 @@ pub struct PureCapiOps {
             let remV: u64 = PureCapiNames.c4(api[36], b, baseLenV, loV, em)
             let lenOk: u64 = PureCapiNames.c5(api[45], b, 37, newLenV, remV, em)
             PureCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: PureCapiNames.c4(api[40], b, loOk, lenOk, em))
-            var loA: Span<u64> = Span<u64>(stack: 2)
+            var loA = Span<u64>(stack: 2)
             loA[0] = loV
             let ety: u64 = PureCapiNames.tyOf(ct, PureCapiOps.spanElemId(tyId))
             let np: u64 = PureCapiNames.c6(api[50], b, ety, PureCapiNames.c4(api[51], b, sp, 0, em), unsafe { UnsafeRawBuffer.pointerToU64(loA.ptr) }, 1, em)
@@ -263,8 +263,8 @@ pub struct PureCapiOps {
         _ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, entryBb: u64,
         _ vregs: Span<u64>, _ bbs: Span<u64>, _ phis: Span<u64>, phiCnt: usize
     ) {
-        var vals: Span<u64> = Span<u64>(stack: 2)
-        var incBbs: Span<u64> = Span<u64>(stack: 2)
+        var vals = Span<u64>(stack: 2)
+        var incBbs = Span<u64>(stack: 2)
         for pi in 0..phiCnt {
             let pb: usize = pi *% 6
             let tyId: u32 = phis[pb +% 1] as u32
@@ -327,7 +327,7 @@ pub struct PureCapiOps {
     ) -> u64 {
         let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
         let nt: u32 = (aux & 0xFFFF_FFFF) as u32
-        var cname: Span<u8> = Span<u8>(stack: 192)
+        var cname = Span<u8>(stack: 192)
         PureCapiNames.buildFnName(src, toks, flags: 0, testId: 0, ownerTok: ot, nameTok: nt, renameMain: false, &cname)
         let callee: u64 = PureCapiOps.lookupOrDefineCallee(api, ct, ot: ot, nt: nt, cname)
         if callee == 0 {
@@ -420,7 +420,7 @@ pub struct PureCapiOps {
         renameMain: bool, vregs: inout Span<u64>, bbs: inout Span<u64>, cpool: inout Span<u32>, phis: inout Span<u64>
     ) {
         var pos: usize = 0
-        var fname: Span<u8> = Span<u8>(stack: 192)
+        var fname = Span<u8>(stack: 192)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]

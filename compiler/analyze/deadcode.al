@@ -257,11 +257,11 @@ test "DeadCodeKernel computes leveled reachability and collapses dead chains & c
     var rowOffsets: Span<u32> = [0, 1, 1, 2, 2, 3, 4]
     var columnIndices: Span<u32> = [1, 3, 5, 4]
     var rflags: Span<u8> = [1, 0, 0, 0, 0, 0]
-    var q: Span<u32> = Span<u32>(stack: 6)
-    var st: Span<u8> = Span<u8>(stack: 6)
+    var q = Span<u32>(stack: 6)
+    var st = Span<u8>(stack: 6)
     let deadCount: usize = al_dead_leveled_reach(n: 6, rowOffsets, columnIndices, rflags, &q, &st)
-    var indeg: Span<u32> = Span<u32>(stack: 6)
-    var groot: Span<u32> = Span<u32>(stack: 6)
+    var indeg = Span<u32>(stack: 6)
+    var groot = Span<u32>(stack: 6)
     let rootCount: usize = al_dead_group_roots(n: 6, rowOffsets, columnIndices, st, targetStatus: 0, &indeg, &q, &groot)
     expect(deadCount == 4)
     expect(st[0] == 2)

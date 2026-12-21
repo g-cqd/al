@@ -93,7 +93,7 @@ pub struct ObfuscatedString: Sendable {
         if count <= 1 {
             return
         }
-        var gen: SplitMix64 = SplitMix64(seed: key ^ 0xA5A5_A5A5_A5A5_A5A5)
+        var gen = SplitMix64(seed: key ^ 0xA5A5_A5A5_A5A5_A5A5)
         var i: usize = count - 1
         for i >= 1 limit 65_536 {
             let modulus: u64 = ((i as u64) & 0xFFFF) + 1
@@ -119,7 +119,7 @@ pub struct ObfuscatedString: Sendable {
         }
         var perm = Span<u32>(capacity: count)
         ObfuscatedString.buildPermutation(&perm, count: count, key: key)
-        var stream: SplitMix64 = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
+        var stream = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
         for i in 0..count {
             let srcIdx: usize = (perm[i] as usize) < count ? (perm[i] as usize) : 0
             dst[i] = plain[srcIdx] ^ ((stream.next() & 255) as u8)
@@ -135,7 +135,7 @@ pub struct ObfuscatedString: Sendable {
         }
         var perm = Span<u32>(capacity: count)
         ObfuscatedString.buildPermutation(&perm, count: count, key: key)
-        var stream: SplitMix64 = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
+        var stream = SplitMix64(seed: key ^ 0x5A5A_5A5A_5A5A_5A5A)
         for i in 0..count {
             let outIdx: usize = (perm[i] as usize) < count ? (perm[i] as usize) : 0
             dst[outIdx] = encoded[i] ^ ((stream.next() & 255) as u8)
@@ -194,7 +194,7 @@ suite "al.std.crypto.obfuscation wire-compatible SplitMix64 + linear DecodedSecr
         ObfuscatedString.encodeLayered(plain, &enc2, key1: k1, key2: k2)
         ObfuscatedString.decodeLayered(enc2, &dec2, key1: k1, key2: k2)
 
-        let sec: DecodedSecret = DecodedSecret.decodeLayered(enc2, key1: k1, key2: k2)
+        let sec = DecodedSecret.decodeLayered(enc2, key1: k1, key2: k2)
         let secOk: bool = sec.isValid() && sec.byteLength == 8 && sec.byteAt(0) == 78 && sec.byteAt(7) == 119
         sec.release()
 

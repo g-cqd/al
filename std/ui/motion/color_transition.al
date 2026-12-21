@@ -59,8 +59,8 @@ pub struct ContrastAdaptiveColor: Sendable {
     /// ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boosted), ColorRGB.fromRGBA8(darkBg)) >= 4.5
     /// ```
     pub static fun ensureWCAG(foregroundRGBA: u32, backgroundRGBA: u32, minRatio: f32 = 4.5) -> u32 {
-        let fg: ColorRGB = ColorRGB.fromRGBA8(foregroundRGBA)
-        let bg: ColorRGB = ColorRGB.fromRGBA8(backgroundRGBA)
+        let fg = ColorRGB.fromRGBA8(foregroundRGBA)
+        let bg = ColorRGB.fromRGBA8(backgroundRGBA)
         let target: f32 = FloatMath.clamp(FloatMath.sanitize(minRatio, fallback: 4.5), lower: 1.0, upper: 21.0)
         if ColorContrast.wcagRatio(fg, bg) >= target {
             return foregroundRGBA
@@ -129,7 +129,7 @@ pub struct ColorMorph {
         dampingFraction: f32 = 0.88
     ) {
         let damp: f32 = reducedMotion ? (1.0 as f32) : dampingFraction
-        let params: SpringParameters = SpringParameters.response(response, dampingFraction: damp)
+        let params = SpringParameters.response(response, dampingFraction: damp)
         Self(
             fromRGBA: fromRGBA,
             toRGBA: toRGBA,
@@ -181,7 +181,7 @@ pub struct ColorMorph {
 
 suite "al.std.ui.motion.color_transition perceptual OKLab/OKLCH morphs & WCAG contrast boost" {
     test "OKLab color morph interpolates cleanly, preserves interruption velocity, settles & boosts contrast" {
-        var morph: ColorMorph = ColorMorph(from: 0x0A84_FFFF, to: 0xFF45_3AFF, space: ColorSpace.oklab)
+        var morph = ColorMorph(from: 0x0A84_FFFF, to: 0xFF45_3AFF, space: ColorSpace.oklab)
         let startRGBA: u32 = morph.currentRGBA()
         let _a1: bool = morph.step(deltaTime: 0.08)
         let midRGBA: u32 = morph.currentRGBA()

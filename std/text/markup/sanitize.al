@@ -130,15 +130,15 @@ pub struct HTMLSanitizer: Sendable {
     /// Sanitizes an already-parsed `MarkupDocument` into an mXSS-safe, deterministic `MarkupBuffer`.
     /// Fails closed (returns empty buffer) if output capacity overflows or depth is corrupted.
     pub static fun sanitizeDocument(_ doc: MarkupDocument, allowDataImages: bool = false) -> MarkupBuffer {
-        let tree: MarkupTree = MarkupTree.build(from: doc, isHTML: true)
+        let tree = MarkupTree.build(from: doc, isHTML: true)
         let body: u32 = HTMLSanitizer.findTopLevelBody(doc, tree)
         let root: u32 = body != MarkupNodeID.none ? body : 0
         let estCap: u64 = (doc.sourceLength() +% (doc.scratchCount() as u64)) *% 6 +% 256
-        let out: MarkupBuffer = MarkupBuffer.create(capacity: estCap)
+        let out = MarkupBuffer.create(capacity: estCap)
         if !tree.isValid() || !out.isValid() {
             return out
         }
-        var closeStack: Span<u32> = Span<u32>(stack: 256)
+        var closeStack = Span<u32>(stack: 256)
         var closeTop: usize = 0
         var cur: u32 = tree.firstChild(root)
         for _ in 0..1_048_576 {

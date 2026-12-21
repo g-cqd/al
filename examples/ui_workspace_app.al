@@ -127,19 +127,19 @@ private fun inspectorPanel(theme: UITheme, selected: i32, darkMode: bool, showRe
 
 pub fun main() -> i32
 spec { effects io<window> } {
-    let query: TextBuffer = TextBuffer(capacity: 128)
+    let query = TextBuffer(capacity: 128)
     defer {
         query.release()
     }
-    var darkMode: bool = true
+    var darkMode = true
     var section: i32 = 0
     var selected: i32 = 0
     var scrollY: f32 = 0.0
-    var showReset: bool = false
+    var showReset = false
 
-    let spec: WindowSpec = WindowSpec.desktop(width: 820.0, height: 610.0)
+    let spec = WindowSpec.desktop(width: 820.0, height: 610.0)
     UIApp.runSpec(title: "al Workspace", spec) {
-        let theme: UITheme = UITheme.forMode(darkMode ? .dark : .light)
+        let theme = UITheme.forMode(darkMode ? .dark : .light)
         ZStack {
             NavigationSplitView(sidebarWidth: 215.0, theme: theme, sidebar: {
                     Text("WORKSPACE").font(size: 11.0).tracking(0.8).foregroundColor(theme.mutedText)

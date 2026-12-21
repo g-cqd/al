@@ -54,16 +54,16 @@ private fun settingsTab(theme: UITheme, darkMode: inout bool, vsync: inout bool,
 
 pub fun main() -> i32
 spec { effects io<window> } {
-    var darkMode: bool = true
-    var vsync: bool = true
-    var dense: bool = false
+    var darkMode = true
+    var vsync = true
+    var dense = false
     var activeTab: i32 = 0
     var tasksDone: i64 = 7
     var load: f32 = 0.6
-    var showAbout: bool = false
+    var showAbout = false
 
     UIApp.run(title: "al Declarative Studio", width: 520.0, height: 500.0) {
-        let theme: UITheme = UITheme.forMode(darkMode ? .dark : .light)
+        let theme = UITheme.forMode(darkMode ? .dark : .light)
         let pad: f32 = dense ? 12.0 : 18.0
         ZStack {
             VStack(spacing: dense ? 8.0 : 14.0) {

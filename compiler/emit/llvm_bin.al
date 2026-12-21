@@ -189,7 +189,7 @@ pub struct LlvmBinEmit {
         bst[26] = cur.count >= 10 ? cur[9] : 0
         LlvmBinEmit.setThrowsType(ast, extra, metadataOffset: metadataOffset, &bst)
         LlvmBinEmit.checkConstDecl(src, tokens, ast, extra, syms, ownerToken: ownerToken, functionNode: functionNode, &bst)
-        var packed: Span<u64> = Span<u64>(stack: 2)
+        var packed = Span<u64>(stack: 2)
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), &bst)
         for i in 0..pCount {
             if pOffset +% i < extra.count {
@@ -366,7 +366,7 @@ pub struct LlvmBinEmit {
         let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
         let myTok: u32 = AstArena.nodeToken(ast, fnNode)
         let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
-        var hasPref: bool = false
+        var hasPref = false
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break
@@ -411,10 +411,10 @@ pub struct LlvmBinEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) -> usize {
-        var ir: Span<u64> = Span<u64>(stack: 4096)
-        var bst: Span<u32> = Span<u32>(stack: 84)
-        var lvars: Span<u64> = Span<u64>(stack: 256)
-        var cpool: Span<u32> = Span<u32>(stack: 1024)
+        var ir = Span<u64>(stack: 4096)
+        var bst = Span<u32>(stack: 84)
+        var lvars = Span<u64>(stack: 256)
+        var cpool = Span<u32>(stack: 1024)
         bst[25] = symbolCount
         bst[23] = moduleRoot
         if cur.count >= 11 {

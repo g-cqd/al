@@ -12,12 +12,12 @@ pub struct InvariantTestHarness {
         if bytes.count > 1_000_000 {
             return 998
         }
-        var toks: Span<u64> = Span<u64>(stack: 512)
-        var scratch: Span<u8> = Span<u8>(stack: 16)
+        var toks = Span<u64>(stack: 512)
+        var scratch = Span<u8>(stack: 16)
         let _tn: usize = al_lex_tokenize(bytes, &toks, &scratch)
-        var ast: Span<u32> = Span<u32>(stack: 1024)
-        var extra: Span<u32> = Span<u32>(stack: 512)
-        var st: Span<u32> = Span<u32>(stack: 8)
+        var ast = Span<u32>(stack: 1024)
+        var extra = Span<u32>(stack: 512)
+        var st = Span<u32>(stack: 8)
         let root: u32 = AstModParser.parseModule(bytes, toks, &ast, &extra, &st)
         if st[3] != 0 || root == 0 {
             return 999
@@ -27,7 +27,7 @@ pub struct InvariantTestHarness {
 }
 
 test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP proofs" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -45,7 +45,7 @@ test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP
 }
 
 test "AX-2 self-host R3: pub var field in invariant is rejected" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -57,7 +57,7 @@ test "AX-2 self-host R3: pub var field in invariant is rejected" {
 }
 
 test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -74,7 +74,7 @@ test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
 }
 
 test "AX-2 self-host R4: mutating method violating or unprovably mutating invariant fails closed" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -111,7 +111,7 @@ test "AX-2 self-host R4: mutating method violating or unprovably mutating invari
 }
 
 test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, inout arg, self=, i64.max, false, ctor)" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }
@@ -174,7 +174,7 @@ test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, 
 }
 
 test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow & 2-field cycle" {
-    var rep: Span<u32> = Span<u32>(stack: 8)
+    var rep = Span<u32>(stack: 8)
     for i in 0..8 {
         rep[i] = 0
     }

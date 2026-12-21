@@ -44,14 +44,14 @@ pub struct Argon2: Sendable {
     }
 
     private static fun permuteStripe(z: inout Span<u64>, base: usize, s: usize) {
-        var a0: Simd2<u64> = Simd2<u64>.load(z, at: base)
-        var a1: Simd2<u64> = Simd2<u64>.load(z, at: base + s)
-        var b0: Simd2<u64> = Simd2<u64>.load(z, at: base + 2 * s)
-        var b1: Simd2<u64> = Simd2<u64>.load(z, at: base + 3 * s)
-        var c0: Simd2<u64> = Simd2<u64>.load(z, at: base + 4 * s)
-        var c1: Simd2<u64> = Simd2<u64>.load(z, at: base + 5 * s)
-        var d0: Simd2<u64> = Simd2<u64>.load(z, at: base + 6 * s)
-        var d1: Simd2<u64> = Simd2<u64>.load(z, at: base + 7 * s)
+        var a0 = Simd2<u64>.load(z, at: base)
+        var a1 = Simd2<u64>.load(z, at: base + s)
+        var b0 = Simd2<u64>.load(z, at: base + 2 * s)
+        var b1 = Simd2<u64>.load(z, at: base + 3 * s)
+        var c0 = Simd2<u64>.load(z, at: base + 4 * s)
+        var c1 = Simd2<u64>.load(z, at: base + 5 * s)
+        var d0 = Simd2<u64>.load(z, at: base + 6 * s)
+        var d1 = Simd2<u64>.load(z, at: base + 7 * s)
         for half in 0..2 {
             a0 = a0.blamka(b0)
             a1 = a1.blamka(b1)
@@ -106,7 +106,7 @@ pub struct Argon2: Sendable {
     ) {
         for k in 0..64 {
             let o: usize = k * 2
-            let x: Simd2<u64> = Simd2<u64>.load(mem, at: previousOffset + o).xor(Simd2<u64>.load(mem, at: referenceOffset + o))
+            let x = Simd2<u64>.load(mem, at: previousOffset + o).xor(Simd2<u64>.load(mem, at: referenceOffset + o))
             x.store(&r, at: o)
             x.store(&z, at: o)
         }

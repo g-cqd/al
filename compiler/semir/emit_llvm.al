@@ -204,7 +204,7 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1 && nextReg.count >= 1
         ensures result <= 1
     } {
-        var effIdx: Span<u32> = Span<u32>(stack: 1)
+        var effIdx = Span<u32>(stack: 1)
         let checksEmitted: u32 = SemLlvmEmit.emitBoundsOrCtGuard(
             &irOut, &irCount, &nextReg, baseOrLen: baseOrLen,
             idxReg: isStore ? baseOrLen : idxOrVal, flags: flags, allowProofs: allowProofs, &effIdx
@@ -404,11 +404,11 @@ pub struct SemLlvmEmit {
         requires irOut.count <= 2_000_000 && irCount.count >= 1
         ensures result <= instCount
     } {
-        var secBits: Span<u64> = Span<u64>(stack: 16)
+        var secBits = Span<u64>(stack: 16)
         for k in 0..16 {
             secBits[k] = 0
         }
-        var nextReg: Span<u32> = Span<u32>(stack: 1)
+        var nextReg = Span<u32>(stack: 1)
         nextReg[0] = (instCount + 1) as u32
         var runtimeChecks: usize = 0
         for i in 0..instCount invariant runtimeChecks <= i {

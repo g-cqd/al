@@ -28,7 +28,7 @@ pub struct AlStyleSmoke {
         if len1 == 0 || len1 > out1.count {
             return 0
         }
-        var out2: Span<u8> = Span<u8>(stack: 1024)
+        var out2 = Span<u8>(stack: 1024)
         let len2: usize = AlFormatter.formatSource(out1[0..len1], &out2, cfg)
         if !AlStyleSmoke.spansEqual(out1, lenA: len1, out2, lenB: len2) {
             return 0
@@ -38,8 +38,8 @@ pub struct AlStyleSmoke {
     }
 
     private static fun testLintAndConfig(_ messy: Span<u8>, _ formatted: Span<u8>, cfg: inout Span<u32>) -> i32 {
-        var dLines: Span<u32> = Span<u32>(stack: 64)
-        var dCodes: Span<u32> = Span<u32>(stack: 64)
+        var dLines = Span<u32>(stack: 64)
+        var dCodes = Span<u32>(stack: 64)
         if AlStyleLinter.lintSource(messy, cfg, &dLines, &dCodes) < 6 {
             return 6
         }
@@ -54,15 +54,15 @@ pub struct AlStyleSmoke {
         if AlStyleLinter.lintSource(formatted, cfg, &dLines, &dCodes) == 0 {
             return 9
         }
-        var tiny: Span<u8> = Span<u8>(stack: 8)
+        var tiny = Span<u8>(stack: 8)
         AlFormatter.formatSource(messy, &tiny, cfg) > 0 ? 0 : 10
     }
 
     pub static fun runAll() -> i32 {
-        var cfg: Span<u32> = Span<u32>(stack: 16)
+        var cfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
         let messy: Span<u8> = "mod demo\n\nuse b.mod\nuse a.mod\nuse a.mod\n\n\npub struct S{\n\n  pub fun f(_ a: u32,_ b: u32) -> void{\n    let s: Str = \"keep  ,  ; -> void {}\"\n    let x: u32 = a +% b;   \n  }\n}\n"
-        var out1: Span<u8> = Span<u8>(stack: 1024)
+        var out1 = Span<u8>(stack: 1024)
         let len1: usize = AlStyleSmoke.testFormattingAndIdempotence(messy, cfg, &out1)
         if len1 == 0 {
             return 1

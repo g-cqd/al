@@ -228,20 +228,20 @@ private fun handleStudioKey(
 
 pub fun main() -> i32
 spec { effects io<window> } {
-    let animator: UIAnimator = UIAnimator()
-    let history: UndoHistory = UndoHistory(initial: 0)
-    let cmdQuery: TextBuffer = TextBuffer(capacity: 96)
+    let animator = UIAnimator()
+    let history = UndoHistory(initial: 0)
+    let cmdQuery = TextBuffer(capacity: 96)
     defer {
         cmdQuery.release()
         history.release()
         animator.release()
     }
-    var darkMode: bool = true
+    var darkMode = true
     var preset: i32 = 0
     var viewMode: i32 = 0
-    var expanded: bool = true
-    var showPalette: bool = false
-    var toastOn: bool = false
+    var expanded = true
+    var showPalette = false
+    var toastOn = false
 
     UIApp.runInteractive(
         title: "al Command Studio",
@@ -257,7 +257,7 @@ spec { effects io<window> } {
         },
         onTick: { _dt in animator.step(deltaTime: 0.016) }
     ) {
-        let theme: UITheme = UITheme.forMode(darkMode ? .dark : .light)
+        let theme = UITheme.forMode(darkMode ? .dark : .light)
         let cpuVal: f32 = animator.animate(key: 1, target: preset == 0 ? 0.86 : (preset == 1 ? 0.98 : 0.42))
         let gpuVal: f32 = animator.animate(key: 2, target: preset == 0 ? 0.64 : (preset == 1 ? 0.92 : 0.25))
         let memVal: f32 = animator.animate(key: 3, target: preset == 0 ? 0.38 : (preset == 1 ? 0.74 : 0.18))

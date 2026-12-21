@@ -45,7 +45,7 @@ pub struct CoreLangChecks: Sendable {
 
 suite "al_tests.core_lang — Pure-al Core Language & Ownership Soundness" {
     test "mutating struct methods, signed arithmetic shift, slices, and switch dispatch" {
-        var c: Counter = Counter(value: 10)
+        var c = Counter(value: 10)
         c.add(5)
         c.add(-3)
         let negSar: i64 = CoreLangChecks.signedShiftCheck(-16, 2)

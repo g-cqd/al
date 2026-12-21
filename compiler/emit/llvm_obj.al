@@ -73,7 +73,7 @@ pub struct LlvmObjOps {
         if paux == 3 {
             return LlvmTy.pointerType()
         }
-        let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, AstArena.nodeA(ast, pn)))
+        let baseTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolCount, AstArena.nodeA(ast, pn)))
         (paux == 1 && !LlvmTy.isSpan(baseTy) && baseTy.id != 6) ? LlvmTy.pointerType() : baseTy
     }
 
@@ -85,7 +85,7 @@ pub struct LlvmObjOps {
         if paux == 3 {
             return LlvmTy.pointerType()
         }
-        let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pn)))
+        let baseTy = LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, AstArena.nodeA(ast, pn)))
         (paux == 1 && !LlvmTy.isSpan(baseTy) && baseTy.id != 6) ? LlvmTy.pointerType() : baseTy
     }
 
@@ -115,7 +115,7 @@ pub struct LlvmObjOps {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         pn: u32, pVal: LlvmVal, lvars: inout Span<u64>, bst: inout Span<u32>
     ) -> bool {
-        let baseTy: LlvmTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
+        let baseTy = LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], AstArena.nodeA(ast, pn)))
         if baseTy.id == 13 || baseTy.id == 6 || LlvmTy.isSpan(baseTy) {
             return false
         }

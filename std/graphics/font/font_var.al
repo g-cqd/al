@@ -65,7 +65,7 @@ pub struct FontVariation: Sendable {
         let buf: u64 = unsafe { face.rawBuffer() }
         let len: u64 = face.length
         let fvar: u64 = unsafe { FontTables.optional(buf, len, tag: 0x6676_6172) }
-        let empty: VariationAxis = VariationAxis(tag: 0, minValue: 0.0, defaultValue: 0.0, maxValue: 0.0)
+        let empty = VariationAxis(tag: 0, minValue: 0.0, defaultValue: 0.0, maxValue: 0.0)
         if fvar == 0 {
             return empty
         }

@@ -78,7 +78,7 @@ pub struct SmtBlast: Sendable {
         let bNz: usize = SmtBlast.countNonZeroBits(bitPool, off: bOff, w: w)
         let lhsOff: usize = aNz < bNz ? bOff : aOff
         let rhsOff: usize = aNz < bNz ? aOff : bOff
-        var acc: Span<u32> = Span<u32>(stack: 264)
+        var acc = Span<u32>(stack: 264)
         for i in 0..w {
             acc[i] = 3
         }
@@ -127,7 +127,7 @@ pub struct SmtBlast: Sendable {
             bs[3] = 1
             return
         }
-        var nxt: Span<u32> = Span<u32>(stack: 264)
+        var nxt = Span<u32>(stack: 264)
         for i in 0..w {
             let srcLit: u32 = dir == 0
             ? (i >= step ? cur[i -% step] : 3)
@@ -153,7 +153,7 @@ pub struct SmtBlast: Sendable {
             bs[3] = 1
             return 0
         }
-        var cur: Span<u32> = Span<u32>(stack: 264)
+        var cur = Span<u32>(stack: 264)
         for i in 0..w {
             cur[i] = bitPool[aOff +% i]
         }
@@ -191,8 +191,8 @@ pub struct SmtBlast: Sendable {
 
 suite "std.formal.smt_blast — Arbitrary-Width QF_BV Tseitin Bit-Blaster" {
     test "encodes 8-bit add/mul/div/shift gates without overflow" {
-        var cnf: Span<u32> = Span<u32>.allocate(count: 8192)
-        var bitPool: Span<u32> = Span<u32>.allocate(count: 4096)
+        var cnf = Span<u32>.allocate(count: 8192)
+        var bitPool = Span<u32>.allocate(count: 4096)
         defer {
             cnf.deallocate()
             bitPool.deallocate()

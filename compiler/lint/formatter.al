@@ -282,8 +282,8 @@ pub struct AlFormatter {
             return 0
         }
         var state: Span<usize> = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-        var impStarts: Span<u32> = Span<u32>(stack: 64)
-        var impEnds: Span<u32> = Span<u32>(stack: 64)
+        var impStarts = Span<u32>(stack: 64)
+        var impEnds = Span<u32>(stack: 64)
         var pos: usize = 0
         var cur: usize = 0
         for cur < src.count invariant cur <= src.count && pos <= 500_000_000 limit src.count - cur {

@@ -27,7 +27,7 @@ pub struct LlvmExprP5 {
     pub static fun emitDefaultArgVal(
         _ syms: Span<u64>, symIdx: u32, pi: usize, defSlot: usize, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let expTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
+        let expTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
         if expTy.id == 6 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
@@ -98,7 +98,7 @@ pub struct LlvmExprP5 {
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ bst: Span<u32>,
         callee: u32, nameToken: u32, node: u32, out: inout Span<u32>
     ) {
-        var df: Span<u32> = Span<u32>(stack: 1)
+        var df = Span<u32>(stack: 1)
         let ownerToken: u32 = LlvmExprP5.resolveCalleeOwner(src, tokens, ast, syms, lvars, bst, callee: callee, &df)
         let isInst: bool = df[0] == 0 && LlvmExprP5.isInstanceMemberCall(src, tokens, ast, callee: callee)
         let recvPref: u64 = ownerToken == 0xFFFF_FFFF && isInst
@@ -124,12 +124,12 @@ pub struct LlvmExprP5 {
             return
         }
         for k in 0..(callMeta[9] as usize) {
-            var info: Span<u32> = Span<u32>(stack: 4)
+            var info = Span<u32>(stack: 4)
             let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: callMeta[10 +% k *% 2], bst, &info)
             if rootPtr.ty.id != 6 {
                 continue
             }
-            let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+            let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
             let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
             let updated: LlvmVal = LlvmBuilder.load(&ir, &bst, LlvmVal(reg: callMeta[11 +% k *% 2], ty: LlvmTy.pointerType()), valTy)
             let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject())
@@ -329,7 +329,7 @@ pub struct LlvmExprP5 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         lhs: u32, ak: u32, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        var info: Span<u32> = Span<u32>(stack: 4)
+        var info = Span<u32>(stack: 4)
         let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, LlvmExprP5.memberRootToken(ast, lhs), lvars, bst)
         let isPlace: bool = si.ty.id == 6 || si.reg < 0x10000
         if !isPlace || !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: lhs, bst, &info) {
@@ -338,8 +338,8 @@ pub struct LlvmExprP5 {
             }
             return
         }
-        let ptr: LlvmVal = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
-        let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+        let ptr = LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
         let curObj: LlvmVal = LlvmBuilder.load(&ir, &bst, ptr, LlvmTy.userObject())
         let nv: LlvmVal = ak == 47 ? LlvmBuilder.coerce(&ir, &bst, v, to: info[2] > 1 ? LlvmTy.userObject() : fty) : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmObjOps.objectGetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], fieldType: fty), v)
         LlvmBuilder.store(&ir, &bst, LlvmObjOps.objectSetRange(&ir, &bst, curObj, fieldIndex: info[1], width: info[2], nv), into: ptr, ty: LlvmTy.userObject())

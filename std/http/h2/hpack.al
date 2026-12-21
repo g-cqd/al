@@ -203,7 +203,7 @@ test "Hpack prefix integer matches RFC 7541 C.1.1/C.1.2 (10 & 1337) and dynamic 
     let d2: HPACKIntegerResult = HPACK.decodeInteger(b, at: 0, limit: w2, prefixBits: 5)
 
     var sizes = Span<u32>(capacity: 8)
-    var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 8, maximumBytes: 128)
+    var tbl = HPACKDynamicTable(capacity: 8, maximumBytes: 128)
     let ins1: bool = tbl.insert(&sizes, entrySize: 64)
     let ins2: bool = tbl.insert(&sizes, entrySize: 64)
     let ins3: bool = tbl.insert(&sizes, entrySize: 64) // must evict oldest -> used_bytes == 128!

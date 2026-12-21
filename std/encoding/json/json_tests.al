@@ -38,7 +38,7 @@ test "JSONTape rejects malformed JSON, bad escapes, invalid UTF-8 and over-deep 
     var tape = Span<u64>(capacity: 64)
     var stack = Span<u32>(capacity: 16)
     let invalid: u64 = JSONStatus.invalid
-    var all: bool = true
+    var all = true
     let docs: Span<u8> = "{"
     let bad0: Span<u8> = "{"
     let bad1: Span<u8> = "[1,]"

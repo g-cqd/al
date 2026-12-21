@@ -246,7 +246,7 @@ pub struct EGraph: Sendable {
         var iters: usize = 0
         for _it in 0..maxIters {
             let nCnt: usize = meta[0] as usize
-            var changed: bool = false
+            var changed = false
             for i in 0..nCnt {
                 if EGraph.applyNodeRules(idx: i, &nodes, &uf, &meta, &flagA, &flagB) {
                     changed = true
@@ -280,8 +280,8 @@ pub struct EGraph: Sendable {
 
 suite "std.compiler.egraph — Pure-al Equality Saturation Optimizer" {
     test "rewrites (x * 2) + (y ^ y) to lower-cost shl and folds constants via equality saturation" {
-        var nodes: Span<u64> = Span<u64>(stack: 256)
-        var uf: Span<u32> = Span<u32>(stack: 64)
+        var nodes = Span<u64>(stack: 256)
+        var uf = Span<u32>(stack: 64)
         var meta: Span<u32> = [0, 0]
         let x: u32 = EGraph.addNode(op: EOp.symVar(), lhs: 0, rhs: 0, &nodes, &uf, &meta)
         let y: u32 = EGraph.addNode(op: EOp.symVar(), lhs: 1, rhs: 0, &nodes, &uf, &meta)

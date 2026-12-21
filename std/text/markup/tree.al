@@ -108,7 +108,7 @@ pub linear struct MarkupTree {
             return MarkupTree(nodes: 0, meta: 0, cap: 0)
         }
         unsafe { UnsafeRawBuffer.store<u64>(meta, at: 0, 0) }
-        let tree: MarkupTree = MarkupTree(nodes: nodes, meta: meta, cap: cap)
+        let tree = MarkupTree(nodes: nodes, meta: meta, cap: cap)
         let _root: u32 = tree.allocNode(
             kind: MarkupNodeKind.document, ns: MarkupNamespace.html, depth: 0, tokenSlot: 0
         )
@@ -362,7 +362,7 @@ suite "al.std.text.markup.tree flat Arena DOM and namespace tracking" {
         let html: Str = "<html><body><p>hi<br>there</p><svg><g/></svg><math><mtext>x</mtext></math></body></html>"
         do {
             let doc: MarkupDocument = try MarkupParser.parseString(html, options: MarkupOptions.html())
-            let tree: MarkupTree = MarkupTree.build(from: doc)
+            let tree = MarkupTree.build(from: doc)
             let body: u32 = tree.findFirstElement(doc, tagLower: "body")
             let svg: u32 = tree.findFirstElement(doc, tagLower: "svg")
             let gNode: u32 = tree.findFirstElement(doc, tagLower: "g")

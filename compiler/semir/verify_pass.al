@@ -187,7 +187,7 @@ pub struct SemVerifyPass {
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count && (instCount * 3) <= rangeOut.count
         ensures result <= 1024
     } {
-        var secBits: Span<u64> = Span<u64>(stack: 16)
+        var secBits = Span<u64>(stack: 16)
         for k in 0..16 {
             secBits[k] = 0
         }
@@ -321,7 +321,7 @@ pub struct SemVerifyPass {
         requires instCount <= (words.count >> 1) && (instCount * 4) <= slots.count
         requires ltRows.count >= 64 && leRows.count >= 64
     } {
-        var secBits: Span<u64> = Span<u64>(stack: 16)
+        var secBits = Span<u64>(stack: 16)
         for k in 0..16 {
             secBits[k] = 0
         }

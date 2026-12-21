@@ -162,8 +162,8 @@ pub struct ChaseLevDeque: Sendable {
 
 test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + last-element arbitration" {
     var ring = Span<u64>(stack: 4)
-    var topAtom: Atomic<u64> = Atomic<u64>(0)
-    var botAtom: Atomic<u64> = Atomic<u64>(0)
+    var topAtom = Atomic<u64>(0)
+    var botAtom = Atomic<u64>(0)
     var out = Span<u64>(stack: 1)
     let p1: bool = unsafe { ChaseLevDeque.pushLocal(&ring, &topAtom, &botAtom, taskID: 101) }
     let p2: bool = unsafe { ChaseLevDeque.pushLocal(&ring, &topAtom, &botAtom, taskID: 202) }

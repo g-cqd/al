@@ -212,14 +212,14 @@ pub struct CdclEngine: Sendable {
         let litsCap: usize = CdclEngine.clampArenaSize(cnfLen *% 8 +% 8192)
         let metaCap: usize = litsCap
         let watchCap: usize = litsCap *% 2
-        var cLits: Span<u32> = Span<u32>.allocate(count: litsCap)
-        var cMeta: Span<u32> = Span<u32>.allocate(count: metaCap)
-        var wHead: Span<u32> = Span<u32>.allocate(count: litSlots)
-        var wArena: Span<u32> = Span<u32>.allocate(count: watchCap)
-        var vBytes: Span<u8> = Span<u8>.allocate(count: (numVars +% 2) << 1)
-        var vData: Span<u32> = Span<u32>.allocate(count: (numVars +% 2) << 3)
-        var learnt: Span<u32> = Span<u32>.allocate(count: numVars +% 2)
-        var lbdMark: Span<u32> = Span<u32>.allocate(count: numVars +% 2)
+        var cLits = Span<u32>.allocate(count: litsCap)
+        var cMeta = Span<u32>.allocate(count: metaCap)
+        var wHead = Span<u32>.allocate(count: litSlots)
+        var wArena = Span<u32>.allocate(count: watchCap)
+        var vBytes = Span<u8>.allocate(count: (numVars +% 2) << 1)
+        var vData = Span<u32>.allocate(count: (numVars +% 2) << 3)
+        var learnt = Span<u32>.allocate(count: numVars +% 2)
+        var lbdMark = Span<u32>.allocate(count: numVars +% 2)
         defer {
             cLits.deallocate()
             cMeta.deallocate()
@@ -270,15 +270,15 @@ pub struct CdclEngine: Sendable {
         maxConflicts: u32,
         outValues: inout Span<u8>
     ) -> u32 {
-        var noRup: Span<u32> = Span<u32>(stack: 2)
-        var noLen: Span<usize> = Span<usize>(stack: 2)
+        var noRup = Span<u32>(stack: 2)
+        var noLen = Span<usize>(stack: 2)
         CdclEngine.solveWithRup(cnf, cnfLen: cnfLen, numVars: numVars, maxConflicts: maxConflicts, &outValues, &noRup, &noLen)
     }
 }
 
 suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase Saving + Luby Restarts + RUP" {
     test "proves PHP-5 (6 pigeons in 5 holes, 30 vars, 81 clauses) UNSAT in milliseconds" {
-        var cnf: Span<u32> = Span<u32>(stack: 512)
+        var cnf = Span<u32>(stack: 512)
         var pos: usize = 0
         for p in 0..6 {
             for h in 0..5 {
@@ -301,13 +301,13 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
                 }
             }
         }
-        var vals: Span<u8> = Span<u8>(stack: 64)
+        var vals = Span<u8>(stack: 64)
         let r: u32 = CdclEngine.solve(cnf, cnfLen: pos, numVars: 30, maxConflicts: 20_000, &vals)
         expect(r == 0)
     }
 
     test "emits RUP proof for PHP-4 (5 pigeons in 4 holes) independently verified by proven RupChecker" {
-        var cnf: Span<u32> = Span<u32>(stack: 512)
+        var cnf = Span<u32>(stack: 512)
         var pos: usize = 0
         for p in 0..5 {
             for h in 0..4 {
@@ -330,8 +330,8 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
                 }
             }
         }
-        var vals: Span<u8> = Span<u8>(stack: 64)
-        var rup: Span<u32> = Span<u32>(stack: 2048)
+        var vals = Span<u8>(stack: 64)
+        var rup = Span<u32>(stack: 2048)
         var rupLen: Span<usize> = [0]
         let r: u32 = CdclEngine.solveWithRup(cnf, cnfLen: pos, numVars: 20, maxConflicts: 20_000, &vals, &rup, &rupLen)
         let verified: bool = RupChecker.verifyUnsat(cnf, cnfLen: pos, rup, rupLen: rupLen[0], numVars: 20)

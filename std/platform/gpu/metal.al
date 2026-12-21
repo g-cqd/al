@@ -271,7 +271,7 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
     }
 
     test "CPUReferenceDevice conforms to ComputeDevice for deterministic headless CI tests" {
-        var dev: CPUReferenceDevice = CPUReferenceDevice()
+        var dev = CPUReferenceDevice()
         let d1: u32 = dev.recordDispatch()
         expect(!CPUReferenceDevice.isGPU())
         expect(CPUReferenceDevice.pageSize() == 128)

@@ -71,7 +71,7 @@ pub struct SarifRenderer: Sendable {
             SarifRenderer.putByte(48, &out, &pos)
             return
         }
-        var digits: Span<u8> = Span<u8>(stack: 12)
+        var digits = Span<u8>(stack: 12)
         var n: usize = 0
         var v: u32 = v0
         for _d in 0..12 {
@@ -202,8 +202,8 @@ suite "std.diagnostics.sarif — Pure-al SARIF 2.1.0 & Text Diagnostic Renderer"
             2, 12, 4, 0, 10, 10, 6, 16, 10, 0,
             1, 20, 1, 0, 10, 10, 6, 16, 10, 1
         ]
-        var sarifOut: Span<u8> = Span<u8>(stack: 1024)
-        var textOut: Span<u8> = Span<u8>(stack: 256)
+        var sarifOut = Span<u8>(stack: 1024)
+        var textOut = Span<u8>(stack: 256)
         let sLen: usize = SarifRenderer.renderSarif("al-lint".utf8, strs, meta, count: 2, &sarifOut)
         let tLen: usize = SarifRenderer.renderText(strs, meta, count: 2, &textOut)
         // Verify SARIF starts with `{"$schema"` and ends with `}]}` and escapes `\"` properly; text skips suppressed #1!

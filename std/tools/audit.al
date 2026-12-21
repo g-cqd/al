@@ -14,7 +14,7 @@ pub struct AuditBundle: Sendable {
         if expectedDigest.count < 32 {
             return false
         }
-        var actual: Span<u8> = Span<u8>(stack: 32)
+        var actual = Span<u8>(stack: 32)
         SHA256.hash(payload, len: payload.count, &actual)
         var diff: u8 = 0
         for i in 0..32 {
@@ -35,7 +35,7 @@ pub struct AuditBundle: Sendable {
         if origCnfLen > cnf.count || proofLen > proof.count || cnf.count > 1_000_000 || proofLen > 1_000_000 {
             return false
         }
-        var offsets: Span<u32> = Span<u32>(stack: 256)
+        var offsets = Span<u32>(stack: 256)
         LratChecker.verifyUnsat(
             &cnf, origCnfLen: origCnfLen, &offsets, proof, proofLen: proofLen, numVars: numVars
         )
@@ -59,11 +59,11 @@ pub struct AuditBundle: Sendable {
 suite "std.tools.audit — Pure-al Proof-Bundle SHA-256 & LRAT Verifier" {
     test "accepts valid SHA-256 + LRAT proof bundle and rejects tampered digest" {
         let payload: Span<u8> = "al-proof-bundle-v1".utf8
-        var digest: Span<u8> = Span<u8>(stack: 32)
+        var digest = Span<u8>(stack: 32)
         SHA256.hash(payload, len: payload.count, &digest)
         // UNSAT CNF over 1 var (lit 2 = +v1, lit 3 = -v1):
         // Clause 1: [2, 0], Clause 2: [3, 0]; LRAT add clause 3 = empty (0) with hints [1, 2, 0]
-        var cnf: Span<u32> = Span<u32>(stack: 16)
+        var cnf = Span<u32>(stack: 16)
         cnf[0] = 2
         cnf[1] = 0
         cnf[2] = 3

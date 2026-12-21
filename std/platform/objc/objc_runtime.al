@@ -80,7 +80,7 @@ pub struct ObjCRuntime: Sendable {
         }
         // Measure NUL-terminated path length; fail closed if >= 512 bytes (no truncation spoofing).
         var len: u64 = 0
-        var hitNul: bool = false
+        var hitNul = false
         for len < 512 limit 512 {
             if UnsafeRawBuffer.load<u8>(pathPtr, at: len) == 0 {
                 hitNul = true
@@ -135,7 +135,7 @@ pub struct ObjCRuntime: Sendable {
         if Target.os == .linux {
             return ObjCClass.missing()
         }
-        let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
+        let secret = DecodedSecret.decode(encoded, key: key)
         if !secret.isValid() {
             return ObjCClass.missing()
         }
@@ -152,7 +152,7 @@ pub struct ObjCRuntime: Sendable {
     /// Resolves a C symbol from an obfuscated span via `dlsym(RTLD_DEFAULT)`, wiping plaintext immediately.
     /// Selects Darwin `RTLD_DEFAULT` (`(void*)-2`) on macOS/iOS and `NULL` (`0`) on Linux at compile time.
     pub static fun resolveObfuscatedSymbol(_ encoded: Span<u8>, key: u64) -> u64 spec { effects unsafe } {
-        let secret: DecodedSecret = DecodedSecret.decode(encoded, key: key)
+        let secret = DecodedSecret.decode(encoded, key: key)
         if !secret.isValid() {
             return 0
         }
@@ -202,7 +202,7 @@ pub struct ObjCRuntime: Sendable {
         if Target.os == .linux {
             return 0
         }
-        let _pool: AutoreleaseScope = AutoreleaseScope.push()
+        let _pool = AutoreleaseScope.push()
         let selObj: u64 = ObjC.nsstring(name)
         if selObj == 0 {
             return 0

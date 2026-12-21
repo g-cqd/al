@@ -57,7 +57,7 @@ pub fun invokeCallback(_ x: i64, _ cb: () -> void) -> i64 {
 
 suite "Slice 5n: Nested mut self, Noop Closures, Scoped Enum & Float Underscores" {
     test "nested mut self field method mutates parent struct with and without default args" {
-        var holder: OuterHolder = OuterHolder(
+        var holder = OuterHolder(
             counter: InnerCounter(value: 10, scale: 0.000_001),
             tag: 7
         )
@@ -69,7 +69,7 @@ suite "Slice 5n: Nested mut self, Noop Closures, Scoped Enum & Float Underscores
     }
 
     test "2-level nested mut self field call writes back through parent chain" {
-        var top: TopWrapper = TopWrapper(
+        var top = TopWrapper(
             holder: OuterHolder(counter: InnerCounter(value: 100, scale: 1.0), tag: 2),
             id: 9
         )

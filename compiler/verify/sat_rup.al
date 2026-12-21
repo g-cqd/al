@@ -124,10 +124,10 @@ pub struct MiniSat {
     pub static fun solveWithRUP(
         _ cnf: Span<u32>, cnfLength: usize, numberVariables: usize, proof: inout Span<u32>, pLength: inout Span<u32>
     ) -> u32 {
-        var assign: Span<u8> = Span<u8>(stack: 512)
-        var trail: Span<u32> = Span<u32>(stack: 512)
-        var tLength: Span<u32> = Span<u32>(stack: 2)
-        var decisionLiterals: Span<u32> = Span<u32>(stack: 64)
+        var assign = Span<u8>(stack: 512)
+        var trail = Span<u32>(stack: 512)
+        var tLength = Span<u32>(stack: 2)
+        var decisionLiterals = Span<u32>(stack: 64)
         tLength[0] = 0
         pLength[0] = 0
         MiniSat.dpll(
@@ -221,11 +221,11 @@ pub struct BvVerify {
     /// + independent `RupChecker` UNSAT proof certificate verification!
     /// Returns `true` iff EVERY bit lane's counterexample is proven UNSAT AND certified by `RupChecker`!
     pub static fun proveXorInvolutionCertified() -> bool {
-        var allValid: bool = true
-        var cnf: Span<u32> = Span<u32>(stack: 128)
-        var cn: Span<u32> = Span<u32>(stack: 2)
-        var proof: Span<u32> = Span<u32>(stack: 128)
-        var plen: Span<u32> = Span<u32>(stack: 2)
+        var allValid = true
+        var cnf = Span<u32>(stack: 128)
+        var cn = Span<u32>(stack: 2)
+        var proof = Span<u32>(stack: 128)
+        var plen = Span<u32>(stack: 2)
         for lane in 0..64 {
             let _l: usize = lane
             if !BvVerify.proveOneLane(&cnf, &cn, &proof, &plen) {
@@ -242,10 +242,10 @@ test "SH8: pure-al MiniSat + independent RupChecker certify BV XOR involution UN
 
 test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
     // Formula: (x1) -> SAT, NOT UNSAT! A forged empty-clause proof `[0]` MUST be rejected!
-    var cnf: Span<u32> = Span<u32>(stack: 32)
+    var cnf = Span<u32>(stack: 32)
     cnf[0] = 2
     cnf[1] = 0
-    var forged: Span<u32> = Span<u32>(stack: 4)
+    var forged = Span<u32>(stack: 4)
     forged[0] = 0
     expect(!RupChecker.verifyRUPProof(&cnf, origLength: 2, forged, proofLength: 1, numberVariables: 1))
 }

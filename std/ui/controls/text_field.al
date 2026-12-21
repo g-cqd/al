@@ -351,9 +351,9 @@ pub fun TextField(
 
 suite "al.std.ui.controls.text_field editable TextBuffer and declarative TextField" {
     test "TextBuffer handles typing, shift, caret movement, backspace, Cmd+Backspace, and TextField focus" {
-        let buf: TextBuffer = TextBuffer(capacity: 64)
-        let scene: UIScene = UIScene(capacity: 64)
-        let dl: DisplayList = DisplayList(capacity: 128)
+        let buf = TextBuffer(capacity: 64)
+        let scene = UIScene(capacity: 64)
+        let dl = DisplayList(capacity: 128)
         let _k1: bool = buf.handleMacKey(keyCode: 4, modifiers: 0x2_0000)
         let _k2: bool = buf.handleMacKey(keyCode: 34, modifiers: 0)
         let _k3: bool = buf.handleMacKey(keyCode: 123, modifiers: 0)

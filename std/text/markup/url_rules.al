@@ -90,8 +90,8 @@ pub struct URLRules: Sendable {
     pub static fun isSafeURLSlice(
         _ doc: MarkupDocument, _ valSlot: u64, from start: u32, to end: u32, allowDataImages: bool = false
     ) -> bool {
-        var clean: Span<u8> = Span<u8>(stack: 256)
-        var sawLongColon: bool = false
+        var clean = Span<u8>(stack: 256)
+        var sawLongColon = false
         let rawN: usize = URLRules.normalizeURLSlice(doc, valSlot, from: start, to: end, &clean, &sawLongColon)
         if sawLongColon {
             return false
@@ -169,7 +169,7 @@ pub struct URLRules: Sendable {
             return true
         }
         let uStart: u32 = pos
-        var hitCap: bool = false
+        var hitCap = false
         let uEnd: u32 = URLRules.scanURLToken(doc, valSlot, &pos, len: len, &hitCap)
         if hitCap {
             return false

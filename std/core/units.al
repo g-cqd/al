@@ -347,7 +347,7 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
         let sum: Meters = alt1 + 300
         let mm: Millimeters = sum.toMillimeters()
         let us1: Microseconds = 5_000
-        let us2: Microseconds = Microseconds(milliseconds: 5)
+        let us2 = Microseconds(milliseconds: 5)
         let bps: BasisPoints = 2500
         let p443: PortNumber = 443
         let p8080: PortNumber = 8080

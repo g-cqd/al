@@ -64,7 +64,7 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         requires cnfLen <= cnf.count && cStart <= cnfLen && cnfLen <= 1_000_000_000 && res.count >= 2
     } {
-        var sat: bool = false
+        var sat = false
         var unassignedCount: u32 = 0
         var unitLit: u32 = 0
         var i: usize = cStart
@@ -111,7 +111,7 @@ pub struct SatSolver {
         var cRes: Span<u32> = [0, 0]
         let maxRounds: usize = assign.count <= 4096 ? assign.count +% 1 : 4097
         for _round in 0..maxRounds {
-            var changed: bool = false
+            var changed = false
             var pos: usize = 0
             for _clause in 0..cnfLen {
                 if pos >= cnfLen {
@@ -339,10 +339,10 @@ suite "std.formal.sat — Pure-al Iterative Zero-Alloc SAT Solver" {
     test "solves satisfiable implication chain and produces valid model" {
         // (x1) & (~x1 | x2) & (~x2 | x3)  -> SAT with x1=1, x2=1, x3=1
         let cnf: Span<u32> = [2, 0, 3, 4, 0, 5, 6, 0]
-        var assign: Span<u8> = Span<u8>(stack: 8)
-        var trail: Span<u32> = Span<u32>(stack: 8)
-        var dec: Span<u32> = Span<u32>(stack: 8)
-        var mark: Span<u32> = Span<u32>(stack: 8)
+        var assign = Span<u8>(stack: 8)
+        var trail = Span<u32>(stack: 8)
+        var dec = Span<u32>(stack: 8)
+        var mark = Span<u32>(stack: 8)
         let r: u32 = SatSolver.solve(cnf, cnfLen: 8, numVars: 3, maxSteps: 1000, &assign, &trail, &dec, &mark)
         expect(r == 1)
         expect(assign[1] == 1)
@@ -365,10 +365,10 @@ suite "std.formal.sat — Pure-al Iterative Zero-Alloc SAT Solver" {
             5, 13, 0,
             9, 13, 0
         ]
-        var assign: Span<u8> = Span<u8>(stack: 16)
-        var trail: Span<u32> = Span<u32>(stack: 16)
-        var dec: Span<u32> = Span<u32>(stack: 16)
-        var mark: Span<u32> = Span<u32>(stack: 16)
+        var assign = Span<u8>(stack: 16)
+        var trail = Span<u32>(stack: 16)
+        var dec = Span<u32>(stack: 16)
+        var mark = Span<u32>(stack: 16)
         let r: u32 = SatSolver.solve(cnf, cnfLen: 27, numVars: 6, maxSteps: 10_000, &assign, &trail, &dec, &mark)
         expect(r == 0)
     }

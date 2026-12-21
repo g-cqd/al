@@ -283,7 +283,7 @@ pub struct HPACKCodec: Sendable {
         requires dynBytes.count <= 1_048_576 && lim.dynByteCursorIn <= dynBytes.count
         requires outHeaderMeta.count <= 65_536 && arena.count <= 1_000_000
     } {
-        var cur: HPACKDecodeCursor = HPACKDecodeCursor(
+        var cur = HPACKDecodeCursor(
             pos: 0, arenaUsed: 0, headerCount: 0, headerListBytes: 0, dynByteCursor: lim.dynByteCursorIn, seenHeader: false, sizeUpdates: 0
         )
         for _ in 0..lim.wireLength {
@@ -312,18 +312,18 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     wPos = wPos +% HPACKEncoder.encodeLiteralIndexedName(&wire, at: wPos, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true)
     wPos = wPos +% HPACKEncoder.encodeIndexed(&wire, at: wPos, index: 62)
 
-    var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
+    var dynTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     var dynSizes = Span<u32>(capacity: 16)
     var dynMeta = Span<u32>(capacity: 64)
     var dynBytes = Span<u8>(capacity: 1024)
     var headerMeta = Span<u32>(capacity: 80)
     var arena = Span<u8>(capacity: 512)
-    let limOk: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
+    let limOk = HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
     let res: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, limOk, &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     let h4ValOff: usize = headerMeta[4 * 5 + 2] as usize
     let authValOk: bool = headerMeta[4 * 5 + 1] == 10 && headerMeta[4 * 5 + 3] == 15
         && arena[h4ValOff] == 119 && arena[h4ValOff + 4] == 101 && arena[h4ValOff + 14] == 109
-    var dynTable2: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
+    var dynTable2 = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     let bombBlocked: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 128, dynByteCursorIn: 0), &dynTable2, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     var badUpd = Span<u8>(capacity: 8)
     badUpd[0] = 0x82
@@ -341,7 +341,7 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
 }
 
 test "regression: at most two dynamic table size updates per block, only before the first field" {
-    var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
+    var dynTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     var dynSizes = Span<u32>(capacity: 16)
     var dynMeta = Span<u32>(capacity: 64)
     var dynBytes = Span<u8>(capacity: 1024)

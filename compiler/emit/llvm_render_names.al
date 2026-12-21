@@ -41,7 +41,7 @@ pub struct LlvmRenderNames {
             C11Buf.putU32(&out, &cur, v as u32)
             return
         }
-        var buf: Span<u8> = Span<u8>(stack: 24)
+        var buf = Span<u8>(stack: 24)
         var n: usize = 0
         var x: u64 = v
         for x > 0 limit 24 {

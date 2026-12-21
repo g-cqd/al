@@ -231,10 +231,10 @@ pub fun Spacer(minLength: f32 = 0.0) -> View {
 
 suite "Declarative SwiftUI-ergonomic UI DSL (stdlib/ui/dsl)" {
     test "VStack/HStack/ZStack/Button/Text/Spacer layout, Z-order clip hit-test, hostile NaN, and stale handle safety" {
-        let scene: UIScene = UIScene(capacity: 64)
-        let dl: DisplayList = DisplayList(capacity: 128)
+        let scene = UIScene(capacity: 64)
+        let dl = DisplayList(capacity: 128)
         var clicks: i32 = 0
-        var stale: View = View(index: 0xFFFF_FFFF, generation: 0)
+        var stale = View(index: 0xFFFF_FFFF, generation: 0)
         let count1: u32 = renderScene(scene) {
             VStack(spacing: 10.0) {
                 Text("CALC", scale: 2.0).alignment(.trailing).padding(8.0)

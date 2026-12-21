@@ -30,7 +30,7 @@ pub struct AstExprParser {
         extra: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        var args: Span<u32> = Span<u32>(stack: 32)
+        var args = Span<u32>(stack: 32)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 64 {
             var isMut: u32 = AstTypeParser.parseExclusiveArgPrefix(src, tokens, &st)
@@ -77,7 +77,7 @@ pub struct AstExprParser {
             }
             return AstArena.alloc(&ast, &st, kind: AstKind.structLiteral(), aux: 0, tok: lb, a: 0, b: 0)
         }
-        var elems: Span<u32> = Span<u32>(stack: 512)
+        var elems = Span<u32>(stack: 512)
         var n: usize = 0
         for tokenKind(AstArena.cur(tokens, st)) != 38 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 512 {
             for tokenKind(AstArena.cur(tokens, st)) == 42 || tokenKind(AstArena.cur(tokens, st)) == 76 limit 4 {
@@ -247,7 +247,7 @@ pub struct AstExprParser {
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>
     ) -> u32 {
         let lp: u32 = AstArena.bump(tokens, &st)
-        var hasLabel: bool = false
+        var hasLabel = false
         if tokenKind(AstArena.cur(tokens, st)) == 25 && tokenKind(AstArena.peek(tokens, st, 1)) == 41 {
             let _lbl: u32 = AstArena.bump(tokens, &st)
             let _cl: u32 = AstArena.bump(tokens, &st)
@@ -264,7 +264,7 @@ pub struct AstExprParser {
             }
             return first
         }
-        var elems: Span<u32> = Span<u32>(stack: 16)
+        var elems = Span<u32>(stack: 16)
         elems[0] = first
         var cnt: usize = 1
         for tokenKind(AstArena.cur(tokens, st)) == 39 limit 16 {
@@ -410,11 +410,11 @@ pub struct AstExprParser {
     private static fun parseBinaryRight(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, minimumPrec: u32
     ) -> u32 {
-        var valStack: Span<u32> = Span<u32>(stack: 64)
-        var opStack: Span<u32> = Span<u32>(stack: 64)
-        var tokStack: Span<u32> = Span<u32>(stack: 64)
-        var precStack: Span<u32> = Span<u32>(stack: 64)
-        var spBox: Span<u64> = Span<u64>(stack: 1)
+        var valStack = Span<u32>(stack: 64)
+        var opStack = Span<u32>(stack: 64)
+        var tokStack = Span<u32>(stack: 64)
+        var precStack = Span<u32>(stack: 64)
+        var spBox = Span<u64>(stack: 1)
         spBox[0] = 0
         var lhs: u32 = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
         for true limit 256 {

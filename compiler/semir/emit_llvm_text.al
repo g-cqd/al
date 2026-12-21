@@ -37,7 +37,7 @@ pub struct SemLlvmText {
             SemLlvmText.putByte(&out, &cur, 48)
             return
         }
-        var digits: Span<u8> = Span<u8>(stack: 24)
+        var digits = Span<u8>(stack: 24)
         var n: usize = 0
         var v: u64 = val
         for v > 0 && n < 24 invariant n <= 24 limit 24 {

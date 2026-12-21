@@ -304,7 +304,7 @@ pub struct HTTP2HeaderValidator: Sendable {
         effects no_alloc, no_recursion
         requires headerCount <= 1024 && headerCount * 5 <= headerMeta.count
     } {
-        var st: HTTP2PseudoState = HTTP2PseudoState(
+        var st = HTTP2PseudoState(
             seenRegular: false, seenMethod: false, seenScheme: false, seenPath: false, seenAuthority: false,
             isConnect: false, isOptions: false, isHttpScheme: false, pathIsStar: false,
             authOff: 0, authLen: 0, seenHost: false, hostOff: 0, hostLen: 0, seenCL: false, contentLength: 0

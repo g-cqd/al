@@ -56,8 +56,8 @@ pub struct SVGShapes: Sendable {
         let c0: u32 = out.pointCount()
         var pos: u64 = start
         for pos < end limit 2048 {
-            var okX: bool = false
-            var okY: bool = false
+            var okX = false
+            var okY = false
             let x: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &okX)
             let y: f32 = SVGScanner.parseFloat(ptr, &pos, end: end, &okY)
             if !okX || !okY {

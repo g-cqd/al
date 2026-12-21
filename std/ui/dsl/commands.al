@@ -169,11 +169,11 @@ pub struct ViewAccessibility: Sendable {
 
 suite "al.std.ui.dsl.commands KeyboardShortcut, KeyModifiers & Accessibility" {
     test "exact AppKit modifier decoding, shortcut matching & accessibility traits" {
-        let cmdShift: KeyModifiers = KeyModifiers.command.union(KeyModifiers.shift)
-        let decoded: KeyModifiers = KeyModifiers.fromAppKitFlags(0x12_0000)
-        let traits: AccessibilityTraits = AccessibilityTraits.selected.union(AccessibilityTraits.isHeader)
-        let acc: ViewAccessibility = ViewAccessibility(role: .button, traits: traits, sortPriority: 1.0)
-        let hiddenAcc: ViewAccessibility = ViewAccessibility(role: .image, traits: AccessibilityTraits.hidden, sortPriority: 0.0)
+        let cmdShift = KeyModifiers.command.union(KeyModifiers.shift)
+        let decoded = KeyModifiers.fromAppKitFlags(0x12_0000)
+        let traits = AccessibilityTraits.selected.union(AccessibilityTraits.isHeader)
+        let acc = ViewAccessibility(role: .button, traits: traits, sortPriority: 1.0)
+        let hiddenAcc = ViewAccessibility(role: .image, traits: AccessibilityTraits.hidden, sortPriority: 0.0)
 
         expect(decoded.equals(cmdShift))
         expect(decoded.contains(KeyModifiers.command))

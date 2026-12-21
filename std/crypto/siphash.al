@@ -104,7 +104,7 @@ pub struct SipHash: Sendable {
         requires count <= msg.count && count <= 1_000_000_000
         requires cRounds >= 1 && cRounds <= 8 && dRounds >= 1 && dRounds <= 8
     } {
-        var st: SipState = SipState(k0: k0, k1: k1)
+        var st = SipState(k0: k0, k1: k1)
         var off: usize = 0
         for off + 8 <= count
         invariant off <= count
@@ -146,7 +146,7 @@ pub struct SipHash: Sendable {
     spec {
         effects no_alloc, no_recursion
     } {
-        var st: SipState = SipState(k0: k0, k1: k1)
+        var st = SipState(k0: k0, k1: k1)
         st.absorb(x, rounds: 1)
         st.absorb(0x0800000000000000, rounds: 1)
         st.finish(rounds: 3)

@@ -208,7 +208,7 @@ pub struct HPACKStore: Sendable {
 }
 
 test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
-    var tbl: HPACKDynamicTable = HPACKDynamicTable(capacity: 8, maximumBytes: 512)
+    var tbl = HPACKDynamicTable(capacity: 8, maximumBytes: 512)
     var sizes = Span<u32>(capacity: 8)
     var meta = Span<u32>(capacity: 32)
     var bytes = Span<u8>(capacity: 256)

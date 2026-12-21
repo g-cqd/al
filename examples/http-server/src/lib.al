@@ -21,7 +21,7 @@ pub struct ExampleHTTPServer {
         let nowSeconds: i64 = Clock.unixSeconds()
         let safeSeconds: u64 = (nowSeconds >= 0 && nowSeconds <= 253_402_300_799) ? (nowSeconds as u64) : 784_111_777
         let _dateLength: usize = Clock.formatIMFFixdate(safeSeconds, &dateHeader)
-        let limits: HTTPLimits = HTTPLimits.defaults
+        let limits = HTTPLimits.defaults
 
         let count: usize = expected as usize
         for _ in 0..count {
@@ -58,7 +58,7 @@ suite "Pure-al HTTP/1.1 Server powered by al.std.http.* (Linear TCP + async let)
             }
         }
 
-        var okResponses: Atomic<u64> = Atomic<u64>(0)
+        var okResponses = Atomic<u64>(0)
         var receiveBuffer = Span<u8>(capacity: 512)
         for _ in 0..3 {
             let client: TCPStream = try TCPStream.connectLoopback(port: port)

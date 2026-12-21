@@ -42,7 +42,7 @@ pub struct CSPRNG: Sendable {
 
 test "CSPRNG.fill generates non-zero entropy bytes" {
     var buffer = Span<u8>(capacity: 32)
-    var succeeded: bool = false
+    var succeeded = false
     do {
         try CSPRNG.fill(&buffer, length: 32)
         var accumulator: u8 = 0

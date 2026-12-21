@@ -116,7 +116,7 @@ pub struct LlvmExprEmit2 {
         if l.ty.id == 13 || r.ty.id == 13 {
             return LlvmExprP2.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
         }
-        let lop: LlvmOp = LlvmOp.fromTokenOpcode(op)
+        let lop = LlvmOp.fromTokenOpcode(op)
         LlvmOp.isCmp(lop) ? LlvmBuilder.icmp(&ir, &bst, lop, l, r) : LlvmBuilder.binop(&ir, &bst, lop, l, r)
     }
 
@@ -211,7 +211,7 @@ pub struct LlvmExprEmit2 {
     pub static fun emitTupleObj(_ rawR: Span<u32>, _ rawT: Span<u32>, lim: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
         var obj: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
         for i in 0..lim {
-            let ev: LlvmVal = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
+            let ev = LlvmVal(reg: rawR[i], ty: LlvmTy.fromIdentifier(rawT[i]))
             obj = LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: i as u32, LlvmBuilder.coerce(&ir, &bst, ev, to: LlvmTy.i64()))
         }
         obj

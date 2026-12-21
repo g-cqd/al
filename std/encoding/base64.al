@@ -70,7 +70,7 @@ pub struct Base64: Sendable {
         effects no_alloc, no_recursion
         requires i <= 1_000_000_000 && o <= 2_000_000_000 && i + 16 <= src.count && o + 16 <= out.count
     } {
-        let inp: Simd16<u8> = Simd16<u8>.load(src, at: i)
+        let inp = Simd16<u8>.load(src, at: i)
         let t0: Simd16<u8> = inp.tbl(Simd16<u8>.make(0, 255, 255, 255, 3, 255, 255, 255, 6, 255, 255, 255, 9, 255, 255, 255)).shr(2)
         let t1: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 0, 255, 255, 255, 3, 255, 255, 255, 6, 255, 255, 255, 9, 255, 255)).shl(4)
         let t2: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 1, 255, 255, 255, 4, 255, 255, 255, 7, 255, 255, 255, 10, 255, 255)).shr(4)
@@ -78,9 +78,9 @@ pub struct Base64: Sendable {
         let t4: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 2, 255, 255, 255, 5, 255, 255, 255, 8, 255, 255, 255, 11, 255)).shr(6)
         let t5: Simd16<u8> = inp.tbl(Simd16<u8>.make(255, 255, 255, 2, 255, 255, 255, 5, 255, 255, 255, 8, 255, 255, 255, 11))
         let idx: Simd16<u8> = (t0 | t1 | t2 | t3 | t4 | t5) & Simd16<u8>.splat(63)
-        let r0: Simd16<u8> = Simd16<u8>.make(65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80).tbl(idx)
-        let r1: Simd16<u8> = Simd16<u8>.make(81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 97, 98, 99, 100, 101, 102).tbl(idx.sub(Simd16<u8>.splat(16)))
-        let r2: Simd16<u8> = Simd16<u8>.make(103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118).tbl(idx.sub(Simd16<u8>.splat(32)))
+        let r0 = Simd16<u8>.make(65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79, 80).tbl(idx)
+        let r1 = Simd16<u8>.make(81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 97, 98, 99, 100, 101, 102).tbl(idx.sub(Simd16<u8>.splat(16)))
+        let r2 = Simd16<u8>.make(103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118).tbl(idx.sub(Simd16<u8>.splat(32)))
         let lut3: Simd16<u8> = url
         ? Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 45, 95)
         : Simd16<u8>.make(119, 120, 121, 122, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 43, 47)
@@ -95,7 +95,7 @@ pub struct Base64: Sendable {
         effects no_alloc, no_recursion
         requires i <= 1_000_000_000 && o <= 1_000_000_000 && i + 16 <= src.count && o + 16 <= out.count
     } {
-        let inp: Simd16<u8> = Simd16<u8>.load(src, at: i)
+        let inp = Simd16<u8>.load(src, at: i)
         let l2: Simd16<u8> = url
         ? Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0)
         : Simd16<u8>.make(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 190, 0, 0, 0, 191)
@@ -103,13 +103,13 @@ pub struct Base64: Sendable {
         ? Simd16<u8>.make(143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 191)
         : Simd16<u8>.make(143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 153, 0, 0, 0, 0, 0)
         let m2: Simd16<u8> = l2.tbl(inp.sub(Simd16<u8>.splat(0x20)))
-        let m3: Simd16<u8> = Simd16<u8>.make(180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 0, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x30)))
-        let m4: Simd16<u8> = Simd16<u8>.make(0, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142).tbl(inp.sub(Simd16<u8>.splat(0x40)))
+        let m3 = Simd16<u8>.make(180, 181, 182, 183, 184, 185, 186, 187, 188, 189, 0, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x30)))
+        let m4 = Simd16<u8>.make(0, 128, 129, 130, 131, 132, 133, 134, 135, 136, 137, 138, 139, 140, 141, 142).tbl(inp.sub(Simd16<u8>.splat(0x40)))
         let m5: Simd16<u8> = l5.tbl(inp.sub(Simd16<u8>.splat(0x50)))
-        let m6: Simd16<u8> = Simd16<u8>.make(0, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168).tbl(inp.sub(Simd16<u8>.splat(0x60)))
-        let m7: Simd16<u8> = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
+        let m6 = Simd16<u8>.make(0, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168).tbl(inp.sub(Simd16<u8>.splat(0x60)))
+        let m7 = Simd16<u8>.make(169, 170, 171, 172, 173, 174, 175, 176, 177, 178, 179, 0, 0, 0, 0, 0).tbl(inp.sub(Simd16<u8>.splat(0x70)))
         let mapped: Simd16<u8> = m2 | m3 | m4 | m5 | m6 | m7
-        let hiBit: Simd16<u8> = Simd16<u8>.splat(0x80)
+        let hiBit = Simd16<u8>.splat(0x80)
         if ((mapped & hiBit) ^ hiBit).any_nonzero() {
             return false
         }
@@ -342,7 +342,7 @@ suite "RFC 4648 Base64 and hex" {
         let src: Span<u8> = "foobar"
         var enc = Span<u8>(capacity: 8)
         var dec = Span<u8>(capacity: 6)
-        var ok: bool = true
+        var ok = true
         for n in 0..7 {
             let e: usize = Base64.encode(src, len: n, &enc, url: false)
             let d: usize = try Base64.decode(enc, len: e, &dec, url: false)

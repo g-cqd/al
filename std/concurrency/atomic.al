@@ -90,7 +90,7 @@ suite "MemoryOrder & Hardware Atomic<T>" {
     }
 
     test "Hardware Atomic<u64> executes real LLVM load/store/fetch_add/fetch_sub/cmpxchg" {
-        var counter: Atomic<u64> = Atomic<u64>(10)
+        var counter = Atomic<u64>(10)
         let prev1: u64 = counter.fetchAdd(5)
         let prev2: u64 = counter.fetchSubtract(3)
         let swapped: bool = counter.compareExchange(expected: 12, desired: 99)

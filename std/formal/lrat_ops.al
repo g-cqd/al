@@ -159,7 +159,7 @@ pub struct LratOps: Sendable {
                 return 0xFFFF_FFFF
             }
             offsets[cid] = (pos +% 1) as u32
-            var foundEnd: bool = false
+            var foundEnd = false
             for _l in 0..4096 {
                 if pos >= origCnfLen {
                     return 0xFFFF_FFFF

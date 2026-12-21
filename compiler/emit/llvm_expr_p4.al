@@ -74,8 +74,8 @@ pub struct LlvmExprP4 {
         if rawA.ty.id == 6 {
             return rawA
         }
-        var a1: Span<u32> = Span<u32>(stack: 2)
-        var t1: Span<u32> = Span<u32>(stack: 2)
+        var a1 = Span<u32>(stack: 2)
+        var t1 = Span<u32>(stack: 2)
         let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: LlvmTy.i64())
         a1[0] = iv.reg
         t1[0] = LlvmTy.i64().id
@@ -202,7 +202,7 @@ pub struct LlvmExprP4 {
         if bst.count >= 32 {
             bst[31] = bst[31] +% 1
         }
-        let expTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
+        let expTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
         LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
     }
 
@@ -334,7 +334,7 @@ pub struct LlvmExprP4 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
         argNode: u32, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        var info: Span<u32> = Span<u32>(stack: 4)
+        var info = Span<u32>(stack: 4)
         let pending: usize = callMeta.count >= 18 ? (callMeta[9] as usize) : 4
         let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: argNode, bst, &info)
         if pending >= 4 || rootPtr.ty.id != 6 {
@@ -343,7 +343,7 @@ pub struct LlvmExprP4 {
             }
             return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
         }
-        let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+        let fty = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
         let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
         let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject())
         let cur: LlvmVal = LlvmObjOps.objectGetRange(&ir, &bst, obj, fieldIndex: info[1], width: info[2], fieldType: fty)
@@ -402,8 +402,8 @@ pub struct LlvmExprP4 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let ch: u64 = SemaTable.symbolPackedWord(syms, dfSym)
-        let rTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, dfSym))
-        let emptyA: Span<u32> = Span<u32>(stack: 1)
+        let rTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, dfSym))
+        let emptyA = Span<u32>(stack: 1)
         let callV: LlvmVal = LlvmBuilder.callDirect(
             &ir, &bst, &cpool,
             ownerToken: Wire.calleeTag() | ((ch & Wire.calleeKeyMask()) as u32),

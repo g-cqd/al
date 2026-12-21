@@ -131,7 +131,7 @@ pub struct LlvmBuilder {
 
     /// Computes element pointer `&span[idx]` (`LlvmTy.ptr_ty()`) with strict `i64` index coercion and bounds-check trap.
     pub static fun spanElementPointer(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
-        let elementType: LlvmTy = LlvmTy.spanElement(span.ty)
+        let elementType = LlvmTy.spanElement(span.ty)
         if LlvmTy.isEquals(elementType, LlvmTy.voidType()) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
@@ -146,14 +146,14 @@ pub struct LlvmBuilder {
 
     /// Loads `span[idx]` returning its exact element type (`i8`, `i32`, or `i64`)!
     pub static fun loadSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
-        let elementType: LlvmTy = LlvmTy.spanElement(span.ty)
+        let elementType = LlvmTy.spanElement(span.ty)
         let ep: LlvmVal = LlvmBuilder.spanElementPointer(&ir, &bst, span, idx)
         LlvmBuilder.load(&ir, &bst, ep, elementType)
     }
 
     /// Stores `val` (strictly coerced to `span`'s exact element type) into `span[idx]`.
     pub static fun storeSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal, _ val: LlvmVal) {
-        let elementType: LlvmTy = LlvmTy.spanElement(span.ty)
+        let elementType = LlvmTy.spanElement(span.ty)
         let ep: LlvmVal = LlvmBuilder.spanElementPointer(&ir, &bst, span, idx)
         LlvmBuilder.store(&ir, &bst, val, into: ep, ty: elementType)
     }
@@ -339,8 +339,8 @@ pub struct LlvmBuilder {
 }
 
 test "LlvmBuilder validates types, auto-coerces i8->i32->i64 & builds Span GEP/Load with 0 type errors" {
-    var ir: Span<u64> = Span<u64>(stack: 128)
-    var bst: Span<u32> = Span<u32>(stack: 8)
+    var ir = Span<u64>(stack: 128)
+    var bst = Span<u32>(stack: 8)
     LlvmBuilder.initialize(&bst)
     let sp: LlvmVal = LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmTy.spanU8(), count: 16)
     let idx: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i32(), 3)

@@ -14,7 +14,7 @@ pub fun testTnumDomain() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var slots: Span<u64> = Span<u64>(stack: 32)
+    var slots = Span<u64>(stack: 32)
     // Slot 0: 16-byte aligned unknown in [16, 256] -> value = 0, mask = 0x1F0 (low 4 bits known 0!)
     SemTnum.store(&slots, at: 0, lo: 16, hi: 256, value: 0, mask: 0x1F0)
     // Slot 1: constant 16
@@ -42,8 +42,8 @@ pub fun testPentagonGraph() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
 
     // Chain: 0 <= 1, 1 < 2, 2 <= 3
@@ -66,8 +66,8 @@ spec {
     effects no_alloc, no_recursion
 } {
     // UNSAT CNF: C1 = (x1) [2, 0], C2 = (~x1) [3, 0]
-    var cnf: Span<u32> = Span<u32>(stack: 32)
-    var offsets: Span<u32> = Span<u32>(stack: 16)
+    var cnf = Span<u32>(stack: 32)
+    var offsets = Span<u32>(stack: 16)
     for k in 0..16 {
         offsets[k] = 0xFFFF_FFFF
     }
@@ -79,7 +79,7 @@ spec {
     offsets[2] = 2
 
     // Valid LRAT proof: step cid=3, empty clause [], hints [1, 2, 0] -> [3, 0, 1, 2, 0]
-    var validProof: Span<u32> = Span<u32>(stack: 8)
+    var validProof = Span<u32>(stack: 8)
     validProof[0] = 3
     validProof[1] = 0
     validProof[2] = 1
@@ -90,7 +90,7 @@ spec {
     )
 
     // Forged proof with only hint [1] (does NOT conflict!) -> MUST be rejected!
-    var badProof: Span<u32> = Span<u32>(stack: 8)
+    var badProof = Span<u32>(stack: 8)
     badProof[0] = 3
     badProof[1] = 0
     badProof[2] = 1
@@ -106,11 +106,11 @@ pub fun testVerifyPassPromotion() -> bool
 spec {
     effects no_alloc, no_recursion
 } {
-    var words: Span<u64> = Span<u64>(stack: 32)
-    var cnt: Span<u32> = Span<u32>(stack: 2)
-    var slots: Span<u64> = Span<u64>(stack: 64)
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var words = Span<u64>(stack: 32)
+    var cnt = Span<u32>(stack: 2)
+    var slots = Span<u64>(stack: 64)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
@@ -158,14 +158,14 @@ test "SH-4 Verifier Pass: promotes flagOverflowProven, flagBoundsProven & flagDm
 }
 
 test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained opParam + opParam" {
-    var words: Span<u64> = Span<u64>(stack: 32)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
+    var words = Span<u64>(stack: 32)
+    var cnt = Span<u32>(stack: 1)
     let p0: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
     let p1: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 1, arg1: 0)
     let addP: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opAddChecked(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: p0, arg1: p1)
-    var slots: Span<u64> = Span<u64>(stack: 32)
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var slots = Span<u64>(stack: 32)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
     let promoted: u32 = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &slots, ltRows, leRows)
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addP))
@@ -174,11 +174,11 @@ test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained
 }
 
 test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 & LLVM-legal !range" {
-    var words: Span<u64> = Span<u64>(stack: 48)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
-    var slots: Span<u64> = Span<u64>(stack: 96)
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var words = Span<u64>(stack: 48)
+    var cnt = Span<u32>(stack: 1)
+    var slots = Span<u64>(stack: 96)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
@@ -203,7 +203,7 @@ test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 &
     let v9: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opParam(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 0, arg1: 0)
 
     let _p: u32 = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &slots, ltRows, leRows)
-    var ranges: Span<u64> = Span<u64>(stack: 48)
+    var ranges = Span<u64>(stack: 48)
     let rCnt: u32 = SemVerifyPass.extractRangeTable(words, instCount: cnt[0] as usize, slots, isConstantTimeFn: false, &ranges)
 
     let f3: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v3))
@@ -231,11 +231,11 @@ test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 &
 }
 
 test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 NEVER promoted" {
-    var words: Span<u64> = Span<u64>(stack: 48)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
-    var slots: Span<u64> = Span<u64>(stack: 96)
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var words = Span<u64>(stack: 48)
+    var cnt = Span<u32>(stack: 1)
+    var slots = Span<u64>(stack: 96)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
@@ -272,11 +272,11 @@ test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 N
 }
 
 test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range & opStoreField(fieldIdx>=instCount)" {
-    var words: Span<u64> = Span<u64>(stack: 48)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
-    var slots: Span<u64> = Span<u64>(stack: 96)
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var words = Span<u64>(stack: 48)
+    var cnt = Span<u32>(stack: 1)
+    var slots = Span<u64>(stack: 96)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
@@ -297,7 +297,7 @@ test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range 
     let sf: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opStoreField(), qualifiers: 0, flags: 0, typeID: SemType.typeU64(), arg0: 99, arg1: sec42)
 
     let _p: u32 = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &slots, ltRows, leRows)
-    var ranges: Span<u64> = Span<u64>(stack: 48)
+    var ranges = Span<u64>(stack: 48)
     let _rc: u32 = SemVerifyPass.extractRangeTable(words, instCount: cnt[0] as usize, slots, isConstantTimeFn: false, &ranges)
 
     let fDiv: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: divZero))
@@ -318,11 +318,11 @@ test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range 
 }
 
 test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags & zero !range" {
-    var words: Span<u64> = Span<u64>(stack: 32)
-    var cnt: Span<u32> = Span<u32>(stack: 1)
-    var slots: Span<u64> = Span<u64>(stack: 64)
-    var ltRows: Span<u64> = Span<u64>(stack: 64)
-    var leRows: Span<u64> = Span<u64>(stack: 64)
+    var words = Span<u64>(stack: 32)
+    var cnt = Span<u32>(stack: 1)
+    var slots = Span<u64>(stack: 64)
+    var ltRows = Span<u64>(stack: 64)
+    var leRows = Span<u64>(stack: 64)
     SemPentagon.clear(&ltRows, &leRows)
     cnt[0] = 0
 
@@ -332,7 +332,7 @@ test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags &
     let v3: u32 = SemInstBuf.append(&words, &cnt, op: SemOp.opOr(), qualifiers: SemType.qualSecret(), flags: 0, typeID: SemType.typeU64(), arg0: v0, arg1: v1)
 
     let _p: u32 = SemVerifyPass.runPassWithCt(&words, instCount: 4, isConstantTimeFn: true, &slots, ltRows, leRows)
-    var ranges: Span<u64> = Span<u64>(stack: 16)
+    var ranges = Span<u64>(stack: 16)
     let rCnt: u32 = SemVerifyPass.extractRangeTable(words, instCount: 4, slots, isConstantTimeFn: true, &ranges)
     let f2: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v2))
     let f3: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v3))

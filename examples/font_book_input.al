@@ -26,7 +26,7 @@ pub struct ScrollRig {
 
     /// Creates a default `ScrollRig` with SwiftUI `.basedOnSize` bounce behavior on every scroll pane.
     pub static fun create() -> ScrollRig {
-        let cfg: ScrollConfig = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize)
+        let cfg = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize)
         ScrollRig(
             sidebar: SmoothScrollAxis.initial(0.0, config: cfg),
             sample: SmoothScrollAxis.initial(0.0, config: cfg),
@@ -281,7 +281,7 @@ pub struct FontBookInput {
 
     /// Advances all scroll momentum, elastic rubber-band spring-backs, and the segmented control spring by `dt`.
     pub static fun stepAnimations(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, w: f32, h: f32, dt: f32) -> bool {
-        var moved: bool = false
+        var moved = false
         if rig.sidebar.tick(dt: dt, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0)) {
             st.sidebarScroll = rig.sidebar.position
             moved = true

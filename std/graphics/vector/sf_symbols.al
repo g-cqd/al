@@ -142,7 +142,7 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
         let tplEnd: Str = " stroke-width=\"2\" data-motion-group=\"1\"><path d=\"M4,12 A8,8 0 0,1 20,12\"/></g></svg>"
         let buf: u64 = unsafe { UnsafeRawBuffer.alloc(bytes: 256) }
         let sk: u32 = VectorSourceKind.sfSymbol
-        let out: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
+        let out = VectorOutline(maxPoints: 128, maxContours: 8, maxLayers: 4, sourceKind: sk)
         defer {
             out.release()
             unsafe { UnsafeRawBuffer.free(buf) }

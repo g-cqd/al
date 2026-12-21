@@ -236,14 +236,14 @@ pub fun CommandPalette(
 
 suite "al.std.ui.controls.widgets DisclosureGroup, SegmentedPicker, Chip, Toast, and CommandPalette" {
     test "widgets render, lay out, toggle DisclosureGroup, and present CommandPalette cleanly" {
-        let scene: UIScene = UIScene(capacity: 256)
-        let dl: DisplayList = DisplayList(capacity: 512)
-        let query: TextBuffer = TextBuffer(capacity: 64)
-        let theme: UITheme = UITheme.dark()
-        var open: bool = false
+        let scene = UIScene(capacity: 256)
+        let dl = DisplayList(capacity: 512)
+        let query = TextBuffer(capacity: 64)
+        let theme = UITheme.dark()
+        var open = false
         var seg: i32 = 1
-        var toastOn: bool = true
-        var paletteOn: bool = true
+        var toastOn = true
+        var paletteOn = true
         scene.setInteraction(hoveredID: 601, pressedID: 0, triggeredID: 601)
         let n: u32 = renderScene(scene) {
             ZStack {

@@ -22,7 +22,7 @@ pub struct SemaDefaults {
         }
         var mant: u64 = 0
         var exp10: i64 = 0
-        var inFrac: bool = false
+        var inFrac = false
         for i in 0..len {
             let ch: u8 = src[off +% i]
             if ch == 95 {
@@ -287,14 +287,14 @@ pub struct SemaDefaults {
             return
         }
         let fnKey: u64 = syms[sbase]
-        var out: Span<u64> = Span<u64>(stack: 6)
+        var out = Span<u64>(stack: 6)
         for w in 0..5 {
             out[w] = 0
         }
         let n: usize = (pCount as usize) <= 16 ? (pCount as usize) : 16
         var defSlot: usize = 0
-        var seenDef: bool = false
-        var nonTrailing: bool = false
+        var seenDef = false
+        var nonTrailing = false
         var defMask: u64 = 0
         for i in 0..n {
             if pOffset +% i >= extra.count {
@@ -387,7 +387,7 @@ pub struct SemaDefaults {
     /// Computes a deterministic 16-bit FNV-1a hash over ALL non-self parameter labels of a declaration!
     pub static fun paramLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, pOffset: usize, pCount: usize) -> u32 {
         var h: u64 = 14_695_981_039_346_656_037
-        var any: bool = false
+        var any = false
         for i in 0..pCount {
             if pOffset +% i >= extra.count {
                 break
@@ -410,7 +410,7 @@ pub struct SemaDefaults {
     /// Computes a deterministic 16-bit FNV-1a hash over ALL call-site argument labels (matching `paramLabelsHash16`).
     pub static fun callArgLabelsHash16(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, argOffset: usize, argc: usize) -> u32 {
         var h: u64 = 14_695_981_039_346_656_037
-        var any: bool = false
+        var any = false
         for i in 0..argc {
             if argOffset +% i >= extra.count {
                 break

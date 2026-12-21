@@ -43,7 +43,7 @@ pub struct OpenTypeName: Sendable {
         let strBase: u64 = nameOff +% (BigEndian.readU16(buf, len, nameOff +% 4) as u64)
         var fbOff: u64 = 0
         var fbLen: u32 = 0
-        var fbU16: bool = false
+        var fbU16 = false
         for i in 0..(count <= 256 ? (count as usize) : 256) {
             let rec: u64 = nameOff +% 6 +% (i as u64) *% 12
             if BigEndian.readU16(buf, len, rec +% 6) != nameID {

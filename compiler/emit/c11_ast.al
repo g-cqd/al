@@ -77,7 +77,7 @@ pub struct C11AstEmit {
     ) {
         let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
         let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
-        var hasFields: bool = false
+        var hasFields = false
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.fieldDeclaration() {
                 hasFields = true

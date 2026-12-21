@@ -136,13 +136,13 @@ pub struct HTTP2Exchange: Sendable {
         effects no_alloc, no_recursion
         requires pLen <= 4096 && pLen <= blockBuf.count
     } {
-        var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 32, maximumBytes: 4096)
+        var dynTable = HPACKDynamicTable(capacity: 32, maximumBytes: 4096)
         var dynSizes = Span<u32>(capacity: 32)
         var dynMeta = Span<u32>(capacity: 128)
         var dynBytes = Span<u8>(capacity: 2048)
         var headerMeta = Span<u32>(capacity: 160)
         var arena = Span<u8>(capacity: 2048)
-        let lim: HPACKDecodeLimits = HPACKDecodeLimits(
+        let lim = HPACKDecodeLimits(
             wireLength: pLen,
             protocolMaxTableSize: conn.headerTableSize <= 1_048_576 ? conn.headerTableSize : 1_048_576,
             maxHeaderListSize: conn.maxHeaderListSize as u64,
@@ -210,7 +210,7 @@ pub struct HTTP2Exchange: Sendable {
         if !(try HTTP2Exchange.readExact(serverStream, &preface, at: 0, exactLength: 24)) || !HTTP2FrameEncoder.isClientPreface(preface, length: 24) {
             return false
         }
-        var conn: HTTP2Connection = HTTP2Connection(isServer: true, maxConcurrentStreams: 128, maxResetsAllowed: 16)
+        var conn = HTTP2Connection(isServer: true, maxConcurrentStreams: 128, maxResetsAllowed: 16)
         var txBuf = Span<u8>(capacity: 17_000)
         var rxBuf = Span<u8>(capacity: 16_400)
         let srvSetLen: usize = HTTP2FrameEncoder.encodeSettings(&txBuf, at: 0, isAck: false, maxConcurrentStreams: 128, initialWindowSize: 65_535, maxFrameSize: 16_384)
@@ -262,12 +262,12 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
     let servedOk: bool = try HTTP2Exchange.serveSingleRequest(server, responseBody: "hello-h2-pure-al!")
 
     var rx = Span<u8>(capacity: 16_400)
-    var gotSettings: bool = false
-    var gotSettingsAck: bool = false
-    var gotPingAck: bool = false
-    var gotHeaders200: bool = false
-    var gotBody: bool = false
-    var dynTable: HPACKDynamicTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
+    var gotSettings = false
+    var gotSettingsAck = false
+    var gotPingAck = false
+    var gotHeaders200 = false
+    var gotBody = false
+    var dynTable = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)
     var dynSizes = Span<u32>(capacity: 16)
     var dynMeta = Span<u32>(capacity: 64)
     var dynBytes = Span<u8>(capacity: 1024)
@@ -291,7 +291,7 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
             for k in 0..(hdr.length as usize) {
                 hBuf[k] = rx[9 +% k]
             }
-            let cLim: HPACKDecodeLimits = HPACKDecodeLimits(wireLength: hdr.length as usize, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
+            let cLim = HPACKDecodeLimits(wireLength: hdr.length as usize, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
             let dec: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(hBuf, cLim, &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
             let vOff: usize = headerMeta[2] as usize
             gotHeaders200 = dec.ok && dec.headerCount == 2 && headerMeta[3] == 3

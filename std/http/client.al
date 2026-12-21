@@ -90,7 +90,7 @@ pub struct HTTPClient: Sendable {
 }
 
 test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over loopback TCP" {
-    var ok: bool = false
+    var ok = false
     do {
         let reactor: KqueueReactor = try KqueueReactor()
         defer {
@@ -159,7 +159,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
 }
 
 serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute live over loopback TCP via async let" {
-    var ok: bool = false
+    var ok = false
     do {
         var boundPort = Span<u32>(capacity: 1)
         let listenFD: i32 = try Reactor.listenLoopback(port: 0, backlog: 16, &boundPort)

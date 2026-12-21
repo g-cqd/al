@@ -158,7 +158,7 @@ pub struct EufSolver: Sendable {
         undoChild: inout Span<u32>,
         undoLen: inout Span<usize>
     ) -> bool {
-        var changed: bool = false
+        var changed = false
         for i in 0..numApps {
             let fnI: u32 = apps[i *% 4 +% 1]
             let a0I: u32 = EufSolver.find(parent, apps[i *% 4 +% 2])
@@ -207,8 +207,8 @@ pub struct EufSolver: Sendable {
         if numTerms == 0 || numTerms > 256 || numApps *% 4 > apps.count || numEqs *% 2 > eqs.count || numNeqs *% 2 > neqs.count {
             return false
         }
-        var parent: Span<u32> = Span<u32>(stack: 256)
-        var undoChild: Span<u32> = Span<u32>(stack: 256)
+        var parent = Span<u32>(stack: 256)
+        var undoChild = Span<u32>(stack: 256)
         var undoLen: Span<usize> = [0]
         for i in 0..numTerms {
             parent[i] = i as u32

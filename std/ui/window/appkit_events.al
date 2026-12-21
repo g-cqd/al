@@ -85,8 +85,8 @@ pub struct AppKitEvents: Sendable {
     pub static fun translate(
         event: u64, nsWindow: u64, nsType: u64, scratch: u64, size: Size
     ) -> UIEvent spec { effects unsafe } {
-        let ev: ObjCObject = ObjCObject.fromRaw(event)
-        let win: ObjCObject = ObjCObject.fromRaw(nsWindow)
+        let ev = ObjCObject.fromRaw(event)
+        let win = ObjCObject.fromRaw(nsWindow)
         if nsType == 1 || nsType == 2 || nsType == 5 || nsType == 6 || nsType == 9 {
             return AppKitEvents.translatePointer(ev: ev, win: win, nsType: nsType, scratch: scratch, size: size)
         }

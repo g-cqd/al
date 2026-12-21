@@ -31,7 +31,7 @@ pub struct SemAstLower {
         let rv: u32 = valExpr != 0
         ? SemExprLower.lowerIterative(ast, rootNode: valExpr, locals, localCount: localCount, &words, &instCount)
         : 0
-        var emptyAsync: Span<u32> = Span<u32>(stack: 1)
+        var emptyAsync = Span<u32>(stack: 1)
         let _ed: usize = SemInstBuf.emitExitEdges(
             &words, &instCount, emptyAsync, asyncCount: 0, defers, deferCount: deferCount
         )
@@ -155,11 +155,11 @@ pub struct SemAstLower {
         let rawCnt: usize = SemExprLower.readB(ast, blockNode) as usize
         let stmtCnt: usize = rawCnt <= 128 ? rawCnt : 128
 
-        var defers: Span<u32> = Span<u32>(stack: 32)
-        var deferState: Span<u64> = Span<u64>(stack: 2)
+        var defers = Span<u32>(stack: 32)
+        var deferState = Span<u64>(stack: 2)
         deferState[0] = 0
         deferState[1] = 0
-        var emptyAsync: Span<u32> = Span<u32>(stack: 1)
+        var emptyAsync = Span<u32>(stack: 1)
         var lastVal: u32 = 0xFFFF_FFFF
 
         for i in 0..stmtCnt {

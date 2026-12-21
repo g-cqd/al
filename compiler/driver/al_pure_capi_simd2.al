@@ -56,7 +56,7 @@ pub struct PureCapiSimd2 {
     private static fun initSimd2Constructors(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
-        var ps: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
         // Simd2__zero() -> <2 x i64>
         let _zf: u64 = PureCapiSimd2.defFn(api, ct, "Simd2__zero", fty: PureCapiSimd2.c4(api[13], v2, 0, 0, 0))
         let _rz: u64 = PureCapiSimd2.c2(api[55], ct[19], PureCapiSimd2.c1(api[25], v2))
@@ -78,8 +78,8 @@ pub struct PureCapiSimd2 {
     private static fun initSimd2Mem(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 2)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 2)
         // Simd2__load(%al_span, i64) [16 bytes] & Simd2__load_u64(%al_span, i64) [2 u64 elems]
         ps[0] = ct[7]
         ps[1] = ct[5]
@@ -119,8 +119,8 @@ pub struct PureCapiSimd2 {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
         let v16: u64 = ct[26]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         // Simd2__lane(<2 x i64>, i32) -> i64 (masked `& 1` to prevent LLVM poison on out-of-range lane index, RT-29)
         ps[0] = v2
         ps[1] = ct[4]
@@ -162,8 +162,8 @@ pub struct PureCapiSimd2 {
     private static fun initSimd16Aes(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v16: u64 = ct[26]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         ps[0] = v16
         ps[1] = v16
         let b16Ty: u64 = PureCapiSimd2.c4(api[13], v16, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
@@ -190,8 +190,8 @@ pub struct PureCapiSimd2 {
     private static fun initSimd2ArgonAndShuffles(_ api: Span<u64>, _ ct: Span<u64>) {
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let v2: u64 = ct[28]
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
         let c0: u64 = PureCapiSimd2.c3(api[24], ct[4], 0, 0)
         let c1: u64 = PureCapiSimd2.c3(api[24], ct[4], 1, 0)
         ps[0] = v2

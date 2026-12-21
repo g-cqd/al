@@ -188,14 +188,14 @@ pub struct LlvmExprP2 {
         if val.ty.id == 13 {
             return val
         }
-        var tokOut: Span<u32> = Span<u32>(stack: 2)
+        var tokOut = Span<u32>(stack: 2)
         let symIdx: u32 = LlvmExprP2.lookupLiteralCtor(src, tokens, syms, symCount: bst[25], ownerToken: ownerToken, isArray: false, &tokOut)
         if symIdx == 0xFFFF_FFFF {
             return val
         }
         let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
-        var ar: Span<u32> = Span<u32>(stack: 1)
-        var at: Span<u32> = Span<u32>(stack: 1)
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
         ar[0] = iv.reg
         at[0] = iv.ty.id
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: tokOut[0], ar, at, argc: 1, returnType: LlvmTy.userObject())
@@ -239,8 +239,8 @@ pub struct LlvmExprP2 {
         let retTy: LlvmTy = LlvmExprP2.structOpReturnType(syms, symCount: bst[25], h: SemaTable.opMethodHash(src, tokens, ownerToken: otok, opCode: opCode), opCode: opCode)
         let first: LlvmVal = (op == 50 || op == 46) ? cr : cl
         let second: LlvmVal = (op == 50 || op == 46) ? cl : cr
-        var ar: Span<u32> = Span<u32>(stack: 2)
-        var at: Span<u32> = Span<u32>(stack: 2)
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
         ar[0] = first.reg
         at[0] = first.ty.id
         ar[1] = second.reg

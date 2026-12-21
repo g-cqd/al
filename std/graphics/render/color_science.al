@@ -103,8 +103,8 @@ pub struct ColorMix: Sendable {
     private static fun mixOKLab(
         first: ColorRGB, second: ColorRGB, wa1: f32, wa2: f32, invAlpha: f32, finalAlpha: f32
     ) -> ColorRGB {
-        let l1: OKLab = OKLab.fromRGB(first)
-        let l2: OKLab = OKLab.fromRGB(second)
+        let l1 = OKLab.fromRGB(first)
+        let l2 = OKLab.fromRGB(second)
         let lv: f32 = (l1.l * wa1 + l2.l * wa2) * invAlpha
         let av: f32 = (l1.a * wa1 + l2.a * wa2) * invAlpha
         let bv: f32 = (l1.b * wa1 + l2.b * wa2) * invAlpha
@@ -164,8 +164,8 @@ pub struct ColorMix: Sendable {
                 first: first, second: second, wa1: wa1, wa2: wa2, invAlpha: invA, finalAlpha: finalA
             )
         }
-        let c1: OKLCH = OKLCH.fromRGB(first)
-        let c2: OKLCH = OKLCH.fromRGB(second)
+        let c1 = OKLCH.fromRGB(first)
+        let c2 = OKLCH.fromRGB(second)
         let lv: f32 = (c1.l * wa1 + c2.l * wa2) * invA
         let cv: f32 = (c1.c * wa1 + c2.c * wa2) * invA
         let hv: f32 = ColorMix.interpolateHue(c1: c1, c2: c2, t: w2, method: hue)
@@ -255,10 +255,10 @@ pub struct CVD: Sendable {
 
 suite "al.std.graphics.render.color_science AemiColor ColorMix, APCA, WCAG & CVD parity" {
     test "CSS Color 5 p1+p2<100% alpha multiplier, OKLCH shorter/longer hue, APCA polarity, WCAG 21:1 & CVD" {
-        let red: ColorRGB = ColorRGB.rgb(1.0, 0.0, 0.0)
-        let blue: ColorRGB = ColorRGB.rgb(0.0, 0.0, 1.0)
-        let white: ColorRGB = ColorRGB.rgb(1.0, 1.0, 1.0)
-        let black: ColorRGB = ColorRGB.rgb(0.0, 0.0, 0.0)
+        let red = ColorRGB.rgb(1.0, 0.0, 0.0)
+        let blue = ColorRGB.rgb(0.0, 0.0, 1.0)
+        let white = ColorRGB.rgb(1.0, 1.0, 1.0)
+        let black = ColorRGB.rgb(0.0, 0.0, 0.0)
         let m60: ColorRGB = ColorMix.mix(
             space: ColorSpace.srgb, first: red, firstPercent: 20.0, second: blue, secondPercent: 40.0
         )

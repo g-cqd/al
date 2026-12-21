@@ -18,7 +18,7 @@ pub struct Bytes {
 
 suite "Bytes" {
     test "Bytes.findByte finds present and absent bytes" {
-        var data: Span<u8> = Span<u8>(capacity: 4)
+        var data = Span<u8>(capacity: 4)
         data[0] = 65
         data[1] = 58
         data[2] = 66

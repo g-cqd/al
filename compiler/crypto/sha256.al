@@ -200,10 +200,10 @@ pub struct SelfHostSha256: Sendable {
         requires totalLen <= msg.count && totalLen <= 1_000_000_000
         requires outDigest.count >= 32
     } {
-        var h: Span<u32> = Span<u32>(capacity: 8)
-        var k: Span<u32> = Span<u32>(capacity: 64)
-        var w: Span<u32> = Span<u32>(capacity: 64)
-        var blk: Span<u8> = Span<u8>(capacity: 64)
+        var h = Span<u32>(capacity: 8)
+        var k = Span<u32>(capacity: 64)
+        var w = Span<u32>(capacity: 64)
+        var blk = Span<u8>(capacity: 64)
         SelfHostSha256.initHash(&h)
         SelfHostSha256.fillKLow(&k)
         SelfHostSha256.fillKHigh(&k)
@@ -252,7 +252,7 @@ pub struct SelfHostSha256: Sendable {
         requires totalLen <= msg.count && totalLen <= 1_000_000_000
         requires outHex.count >= 64
     } {
-        var dig: Span<u8> = Span<u8>(capacity: 32)
+        var dig = Span<u8>(capacity: 32)
         SelfHostSha256.hashBytes(msg, totalLen: totalLen, &dig)
         for i in 0..32 {
             let b: u8 = dig[i]
@@ -284,14 +284,14 @@ spec {
 
 suite "SelfHostSha256 C-ABI Seed NIST FIPS 180-4 Vectors" {
     test "empty message and abc match official NIST hex digests" {
-        var empty: Span<u8> = Span<u8>(capacity: 1)
-        var hex0: Span<u8> = Span<u8>(capacity: 64)
+        var empty = Span<u8>(capacity: 1)
+        var hex0 = Span<u8>(capacity: 64)
         al_sha256_hex(empty, totalLen: 0, &hex0)
         // e3b0c442 ... b855
         let ok0: bool = hex0[0] == 101 && hex0[1] == 51 && hex0[2] == 98 && hex0[3] == 48
             && hex0[60] == 98 && hex0[61] == 56 && hex0[62] == 53 && hex0[63] == 53
         let abc: Span<u8> = "abc"
-        var hex1: Span<u8> = Span<u8>(capacity: 64)
+        var hex1 = Span<u8>(capacity: 64)
         al_sha256_hex(abc, totalLen: 3, &hex1)
         // ba7816bf ... 15ad
         let ok1: bool = hex1[0] == 98 && hex1[1] == 97 && hex1[2] == 55 && hex1[3] == 56

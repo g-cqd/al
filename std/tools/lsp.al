@@ -23,7 +23,7 @@ pub struct LspEngine: Sendable {
     }
 
     private static fun pushDecimal(_ n0: usize, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
-        var digits: Span<u8> = Span<u8>(stack: 24)
+        var digits = Span<u8>(stack: 24)
         var dLen: usize = 0
         var n: usize = n0
         if n == 0 {
@@ -119,8 +119,8 @@ pub struct LspEngine: Sendable {
     /// and ignoring leading/trailing whitespace so blank-line shifts never thrash the cache (`AL-BUG-25`).
     pub static fun hashSpanFree(_ src: Span<u8>) -> u64 {
         var h: u64 = 0xCBF2_9CE4_8422_2325
-        var needSpace: bool = false
-        var sawToken: bool = false
+        var needSpace = false
+        var sawToken = false
         for i in 0..src.count {
             let b: u8 = src[i]
             let isWs: bool = b == 32 || b == 9 || b == 10 || b == 13
@@ -165,7 +165,7 @@ pub struct LspEngine: Sendable {
 suite "std.tools.lsp — JSON-RPC Framing & Span-Free Early-Cutoff Index (AL-BUG-25/26)" {
     test "frames/parses Content-Length, ignores blank-line shifts, and enforces Spec-Boundary Early-Cutoff" {
         let msg: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":1}".utf8
-        var wire: Span<u8> = Span<u8>(stack: 128)
+        var wire = Span<u8>(stack: 128)
         var wLen: Span<usize> = [0]
         let okF: bool = LspEngine.frameMessage(msg, &wire, &wLen)
         var span: Span<usize> = [0, 0]

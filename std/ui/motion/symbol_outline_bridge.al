@@ -124,14 +124,14 @@ pub struct SymbolOutlineBridge: Sendable {
 
 suite "al.std.ui.motion.symbol_outline_bridge VectorOutline -> SymbolTransition end-to-end" {
     test "MagicReplace matches SVG layers by idHash and DrawOn trims stroke centerline by motionGroup" {
-        let fromO: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-        let toO: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
-        let morphed: VectorOutline = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+        let fromO = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+        let toO = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
+        let morphed = VectorOutline(maxPoints: 128, maxContours: 16, maxLayers: 8)
         let sA: Str = "<svg><circle id='b' cx='8' cy='12' r='4'/></svg>"
         let sB: Str = "<svg><circle id='b' cx='16' cy='12' r='6'/><line fill='none' stroke='red' x2='9' y2='9'/></svg>"
         let okA: bool = SVGImporter.parseString(sA, into: fromO)
         let okB: bool = SVGImporter.parseString(sB, into: toO)
-        var trMagic: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.magicReplace)
+        var trMagic = SymbolTransition(effect: SymbolEffectKind.magicReplace)
         let _s1: bool = trMagic.step(deltaTime: 0.08)
         let matchedPose: LayerTransitionPose = SymbolOutlineBridge.evaluateIncomingLayer(
             transition: trMagic, from: fromO, to: toO, toLayerIdx: 0
@@ -139,7 +139,7 @@ suite "al.std.ui.motion.symbol_outline_bridge VectorOutline -> SymbolTransition 
         let newLayerPose: LayerTransitionPose = SymbolOutlineBridge.evaluateIncomingLayer(
             transition: trMagic, from: fromO, to: toO, toLayerIdx: 1
         )
-        var trDraw: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.drawOn)
+        var trDraw = SymbolTransition(effect: SymbolEffectKind.drawOn)
         let _s2: bool = trDraw.step(deltaTime: 0.14)
         let drawPose: LayerTransitionPose = SymbolOutlineBridge.evaluateIncomingLayer(
             transition: trDraw, from: fromO, to: toO, toLayerIdx: 1

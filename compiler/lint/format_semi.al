@@ -271,7 +271,7 @@ pub struct FormatSemi {
         }
         let spaces: usize = FormatSemi.computeSegSpaces(src, from: lo, to: hi, leadClose: leadClose, state, indentWidth: indentWidth)
         var pos: usize = FormatSemi.clampPos(FormatHelpers.emitSpaces(&out, at: startPos, count: spaces))
-        var emitted: bool = false
+        var emitted = false
         if leadClose {
             pos = FormatSemi.clampPos(FormatHelpers.emitByte(&out, at: pos, 125))
             emitted = true

@@ -37,7 +37,7 @@ pub struct PureCapiDecl {
         out[2] = 116
         out[3] = 114
         out[4] = 46
-        var rev: Span<u8> = Span<u8>(stack: 16)
+        var rev = Span<u8>(stack: 16)
         var v: u32 = sid
         var n: usize = 0
         if v == 0 {
@@ -80,7 +80,7 @@ pub struct PureCapiDecl {
         let tok: u64 = toks[ti as usize]
         let off: usize = tokenOffset(tok) +% 1
         let rawLen: usize = tokenLength(tok) >= 2 ? (tokenLength(tok) -% 2) : 0
-        var unesc: Span<u8> = Span<u8>(stack: 1024)
+        var unesc = Span<u8>(stack: 1024)
         var n: usize = 0
         var j: usize = 0
         for j < rawLen && n +% 1 < unesc.count limit 1024 {
@@ -97,7 +97,7 @@ pub struct PureCapiDecl {
                 n = n +% 1
                 j = j +% 1 }
         }
-        var gname: Span<u8> = Span<u8>(stack: 32)
+        var gname = Span<u8>(stack: 32)
         PureCapiDecl.formatStrGlobalName(sid: sid, &gname)
         let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), unsafe { UnsafeRawBuffer.pointerToU64(gname.ptr) })
         let _l: u64 = PureCapiNames.c2(api[6], g, 9)
@@ -130,7 +130,7 @@ pub struct PureCapiDecl {
     pub static fun fnQualHash48(_ fname: Span<u8>) -> u64 {
         var h: u64 = 14_695_981_039_346_656_037
         var i: usize = 0
-        var seenSep: bool = false
+        var seenSep = false
         for i < fname.count limit 192 {
             let b: u8 = fname[i]
             if b == 0 {
@@ -197,8 +197,8 @@ pub struct PureCapiDecl {
         isShard: bool, renameMain: bool
     ) {
         var pos: usize = 0
-        var fname: Span<u8> = Span<u8>(stack: 192)
-        var ptys: Span<u64> = Span<u64>(stack: 16)
+        var fname = Span<u8>(stack: 192)
+        var ptys = Span<u64>(stack: 16)
         for pos +% 5 <= bin.count limit 4096 {
             let w0: u64 = bin[pos]
             let w1: u64 = bin[pos +% 1]
@@ -317,7 +317,7 @@ pub struct PureCapiDecl {
             let inBounds: u64 = PureCapiNames.c5(api[45], b, 36, idxV, lenV, em)
             PureCapiDecl.emitTrapGuard(api, &ct, fnVal: fnVal, &bbs, condOk: inBounds)
         }
-        var iv: Span<u64> = Span<u64>(stack: 2)
+        var iv = Span<u64>(stack: 2)
         iv[0] = idxV
         PureCapiNames.c6(api[50], b, ty, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 6), unsafe { UnsafeRawBuffer.pointerToU64(iv.ptr) }, 1, em)
     }
@@ -429,7 +429,7 @@ pub struct PureCapiDecl {
     }
 
     pub static fun lowerFloatConst(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, tyId: u32, tokIdx: u32) -> u64 {
-        var fbuf: Span<u8> = Span<u8>(stack: 64)
+        var fbuf = Span<u8>(stack: 64)
         var p: usize = 0
         if (tokIdx as usize) < toks.count {
             let tok: u64 = toks[tokIdx as usize]

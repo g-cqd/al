@@ -39,7 +39,7 @@ pub struct Ic3Solver: Sendable {
         tmpModel: inout Span<u8>
     ) -> usize {
         var curLen: usize = cubeLen
-        var trial: Span<u32> = Span<u32>(stack: 64)
+        var trial = Span<u32>(stack: 64)
         if curLen > 64 {
             return curLen
         }
@@ -99,15 +99,15 @@ pub struct Ic3Solver: Sendable {
         model: inout Span<u8>,
         outModel: inout Span<u8>
     ) -> u32 {
-        var pobCubes: Span<u32> = Span<u32>.allocate(count: 64 *% 64)
-        var pobLen: Span<usize> = Span<usize>(stack: 64)
-        var pobFrame: Span<usize> = Span<usize>(stack: 64)
+        var pobCubes = Span<u32>.allocate(count: 64 *% 64)
+        var pobLen = Span<usize>(stack: 64)
+        var pobFrame = Span<usize>(stack: 64)
         defer { pobCubes.deallocate() }
         if initCubeLen > 64 {
             return 2
         }
         var sp: usize = Ic3Solver.pushPob(initCube, pLen: initCubeLen, frame: startFrame, sp: 0, &pobCubes, &pobLen, &pobFrame)
-        var curCube: Span<u32> = Span<u32>(stack: 64)
+        var curCube = Span<u32>(stack: 64)
         for _step in 0..4096 {
             if sp == 0 {
                 return 0
@@ -141,7 +141,7 @@ pub struct Ic3Solver: Sendable {
             } else if sp >= 64 {
                 return 2
             } else {
-                var pred: Span<u32> = Span<u32>(stack: 64)
+                var pred = Span<u32>(stack: 64)
                 let pLen: usize = Ic3Frames.extractStateCube(model, numLatches: dims.numLatches, &pred)
                 sp = Ic3Solver.pushPob(pred, pLen: pLen, frame: lvl -% 1, sp: sp, &pobCubes, &pobLen, &pobFrame)
             }
@@ -198,7 +198,7 @@ pub struct Ic3Solver: Sendable {
         model: inout Span<u8>,
         outModel: inout Span<u8>
     ) -> u32 {
-        var badCube: Span<u32> = Span<u32>(stack: 64)
+        var badCube = Span<u32>(stack: 64)
         for _inner in 0..512 {
             var qPos: Span<usize> = [0]
             let okQ: bool = Ic3Frames.appendFrameClauses(frameIdx: k, fLits, fMeta, clauseCount: st[0], &query, &qPos)
@@ -246,10 +246,10 @@ pub struct Ic3Solver: Sendable {
             outStats[0] = 0
             outStats[1] = 0
         }
-        var query: Span<u32> = Span<u32>.allocate(count: 65_536)
-        var model: Span<u8> = Span<u8>.allocate(count: dims.totalVars +% 4)
-        var fLits: Span<u32> = Span<u32>.allocate(count: 32_768)
-        var fMeta: Span<u32> = Span<u32>.allocate(count: 8192)
+        var query = Span<u32>.allocate(count: 65_536)
+        var model = Span<u8>.allocate(count: dims.totalVars +% 4)
+        var fLits = Span<u32>.allocate(count: 32_768)
+        var fMeta = Span<u32>.allocate(count: 8192)
         defer {
             query.deallocate()
             model.deallocate()
@@ -301,8 +301,8 @@ suite "std.formal.ic3 — Symbolic SAT-Backed IC3/PDR Safety Prover" {
             3, 5, 7, 0, 3, 5, 9, 0
         ]
         let badCnf: Span<u32> = [2, 0, 4, 0]
-        let dims: Ic3Dims = Ic3Dims(numLatches: 2, totalVars: 4, initLen: 4, transLen: 32, badLen: 4)
-        var model: Span<u8> = Span<u8>(stack: 8)
+        let dims = Ic3Dims(numLatches: 2, totalVars: 4, initLen: 4, transLen: 32, badLen: 4)
+        var model = Span<u8>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let rSafe: u32 = Ic3Solver.proveSafety(dims: dims, initCnf, safeTrans, badCnf, maxFrames: 16, &model, &stats)
         let rBug: u32 = Ic3Solver.proveSafety(dims: dims, initCnf, bugTrans, badCnf, maxFrames: 16, &model, &stats)

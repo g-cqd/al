@@ -214,10 +214,10 @@ pub struct PlatformRuntime: Sendable {
 
 suite "al.std.ui.window.platform capabilities and WindowSpec" {
     test "WindowSpec supports Metal GPU, Pure-CPU, Liquid Glass, and Vibrancy presets cleanly" {
-        let desk: WindowSpec = WindowSpec.desktop()
-        let glass: WindowSpec = WindowSpec.liquidGlass(clear: true)
-        let vib: WindowSpec = WindowSpec.vibrancy(thickness: MaterialThickness.sidebar)
-        let cpu: WindowSpec = WindowSpec.cpu(style: WindowStyle.translucentColor(blurRadius: 32.0))
+        let desk = WindowSpec.desktop()
+        let glass = WindowSpec.liquidGlass(clear: true)
+        let vib = WindowSpec.vibrancy(thickness: MaterialThickness.sidebar)
+        let cpu = WindowSpec.cpu(style: WindowStyle.translucentColor(blurRadius: 32.0))
         let mac: SurfaceCapabilities = PlatformRuntime.capabilities(.macOSMetalAppKit)
         let macCPU: SurfaceCapabilities = PlatformRuntime.capabilities(.macOSCPUSoftware)
         expect(desk.backend == RenderBackend.metalGPU)

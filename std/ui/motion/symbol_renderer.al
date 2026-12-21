@@ -179,7 +179,7 @@ pub linear struct SymbolRenderer {
         ? ((tileH as f32) * 0.5 + srcCY * effScale + pose.offsetY)
         : ((tileH as f32) * 0.5 - srcCY * effScale + pose.offsetY)
         let layer: VectorLayer = outline.layer(layerIdx)
-        let tx: TileTransform = TileTransform(
+        let tx = TileTransform(
             scale: effScale, ox: ox, oy: oy, tileW: tileW, tileH: tileH,
             dstX: FloatMath.roundToInt32(destRect.x) - 1, dstY: FloatMath.roundToInt32(destRect.y) - 1,
             effColor: SymbolRenderer.resolveLayerColor(layer, fallbackRGBA: colorRGBA, opacityScale: pose.opacity)
@@ -207,7 +207,7 @@ pub linear struct SymbolRenderer {
     pub fun drawOutline(
         _ outline: VectorOutline, destRect: Rect, colorRGBA: u32, opacity: f32 = 1.0, into fb: Framebuffer
     ) -> u64 {
-        let restPose: LayerTransitionPose = LayerTransitionPose(
+        let restPose = LayerTransitionPose(
             offsetX: 0.0, offsetY: 0.0, scale: 1.0,
             opacity: FloatMath.clamp(FloatMath.sanitize(opacity, fallback: 1.0), lower: 0.0, upper: 1.0),
             drawStart: 0.0, drawEnd: 1.0, morphWeight: 1.0, isExiting: false
@@ -312,11 +312,11 @@ pub linear struct SymbolRenderer {
 
 suite "al.std.ui.motion.symbol_renderer live VectorOutline + ShapeMorph Framebuffer rasterization" {
     test "renders SVG MagicReplace, DrawOn trim progression, and ShapeMorph liquid smin onto Framebuffer" {
-        let fromO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-        let toO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-        let drawO: VectorOutline = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
-        let renderer: SymbolRenderer = SymbolRenderer(maxTileSize: 96)
-        let fb: Framebuffer = Framebuffer(width: 120, height: 120)
+        let fromO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+        let toO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+        let drawO = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+        let renderer = SymbolRenderer(maxTileSize: 96)
+        let fb = Framebuffer(width: 120, height: 120)
         fb.clear(0x1013_1CFF)
         let ok1: bool = SVGImporter.parseString(
             "<svg viewBox=\"0 0 24 24\"><circle id=\"badge\" cx=\"12\" cy=\"12\" r=\"9\"/></svg>", into: fromO
@@ -328,13 +328,13 @@ suite "al.std.ui.motion.symbol_renderer live VectorOutline + ShapeMorph Framebuf
             "<svg viewBox=\"0 0 24 24\"><path id=\"stroke\" d=\"M 2 12 L 22 12\" stroke=\"#ffffff\" stroke-width=\"3\" fill=\"none\"/></svg>",
             into: drawO
         )
-        var tr: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.magicReplace)
+        var tr = SymbolTransition(effect: SymbolEffectKind.magicReplace)
         let _s1: bool = tr.step(deltaTime: 0.14)
         let magicPx: u64 = renderer.drawTransition(
             transition: tr, from: fromO, to: toO,
             destRect: Rect(x: 10.0, y: 10.0, width: 64.0, height: 64.0), colorRGBA: 0x0A84_FFFF, into: fb
         )
-        var drawTr: SymbolTransition = SymbolTransition(effect: SymbolEffectKind.drawOn)
+        var drawTr = SymbolTransition(effect: SymbolEffectKind.drawOn)
         let _d1: bool = drawTr.step(deltaTime: 0.04)
         let earlyDrawPx: u64 = renderer.drawTransition(
             transition: drawTr, from: drawO, to: drawO,
@@ -345,9 +345,9 @@ suite "al.std.ui.motion.symbol_renderer live VectorOutline + ShapeMorph Framebuf
             transition: drawTr, from: drawO, to: drawO,
             destRect: Rect(x: 10.0, y: 50.0, width: 80.0, height: 40.0), colorRGBA: 0x30D1_58FF, into: fb
         )
-        let a: ShapeDescriptor = ShapeDescriptor.circle(Rect(x: 12.0, y: 20.0, width: 36.0, height: 36.0))
-        let b: ShapeDescriptor = ShapeDescriptor.roundedRect(Rect(x: 56.0, y: 20.0, width: 44.0, height: 36.0), radius: 10.0)
-        var morph: ShapeMorph = ShapeMorph(from: a, to: b, mode: 2, liquidRadius: 18.0)
+        let a = ShapeDescriptor.circle(Rect(x: 12.0, y: 20.0, width: 36.0, height: 36.0))
+        let b = ShapeDescriptor.roundedRect(Rect(x: 56.0, y: 20.0, width: 44.0, height: 36.0), radius: 10.0)
+        var morph = ShapeMorph(from: a, to: b, mode: 2, liquidRadius: 18.0)
         let _m1: bool = morph.step(deltaTime: 0.14)
         let morphPx: u64 = SymbolRenderer.drawShapeMorph(
             morph, fillRGBA: 0x5E5C_E6FF, borderRGBA: 0xFFFF_FF66, borderWidth: 1.5, into: fb

@@ -99,8 +99,8 @@ pub struct OwnershipCheck {
             return
         }
         let n: usize = state[0] as usize
-        var base: Span<u32> = Span<u32>(stack: 256)
-        var thenFlags: Span<u32> = Span<u32>(stack: 256)
+        var base = Span<u32>(stack: 256)
+        var thenFlags = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &base)
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[pair], names, &flags, owners, &state, depth: depth +% 1)
         OwnershipEnv.snapshot(flags, count: n, &thenFlags)
@@ -338,16 +338,16 @@ pub struct OwnershipCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ node: u32,
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        var roots: Span<u64> = Span<u64>(stack: 16)
-        var readRoots: Span<u64> = Span<u64>(stack: 16)
-        var rootCount: Span<u32> = Span<u32>(stack: 2)
+        var roots = Span<u64>(stack: 16)
+        var readRoots = Span<u64>(stack: 16)
+        var rootCount = Span<u32>(stack: 2)
         rootCount[0] = 0
         rootCount[1] = 0
         let callee: u32 = AstArena.nodeA(ast, node)
         if AstArena.nodeKind(ast, callee) == AstKind.ident() {
             OwnershipCheck.readIdent(src, tokens, ast, syms, node: callee, names, flags, &state)
         }
-        var readsReceiver: bool = false
+        var readsReceiver = false
         var method: u32 = OwnershipEnv.notFound()
         var receiverRoot: u32 = 0
         if AstArena.nodeKind(ast, callee) == AstKind.member() {

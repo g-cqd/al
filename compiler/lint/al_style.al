@@ -221,7 +221,7 @@ pub struct AlStyleCLI {
                 sCnt = sCnt +% 1
             }
         }
-        var pathBuf: Span<u8> = Span<u8>(stack: 4096)
+        var pathBuf = Span<u8>(stack: 4096)
         let savedStrict: u32 = cfg[10]
         let startK: usize = sCnt > 3 ? sCnt -% 3 : 0
         for k in startK..sCnt {
@@ -279,23 +279,23 @@ pub struct AlStyleCLI {
             AlStyleCLI.printUsage()
             return 2
         }
-        var cfg: Span<u32> = Span<u32>(stack: 16)
-        var fileCfg: Span<u32> = Span<u32>(stack: 16)
+        var cfg = Span<u32>(stack: 16)
+        var fileCfg = Span<u32>(stack: 16)
         AlStyleLinter.fillDefaultConfig(&cfg)
-        var inBuf: Span<u8> = Span<u8>.allocate(count: 2_097_152)
+        var inBuf = Span<u8>.allocate(count: 2_097_152)
         defer {
             inBuf.deallocate()
         }
-        var outBuf: Span<u8> = Span<u8>.allocate(count: 4_194_304)
+        var outBuf = Span<u8>.allocate(count: 4_194_304)
         defer {
             outBuf.deallocate()
         }
-        var dLines: Span<u32> = Span<u32>(stack: 512)
-        var dCodes: Span<u32> = Span<u32>(stack: 512)
+        var dLines = Span<u32>(stack: 512)
+        var dCodes = Span<u32>(stack: 512)
         AlStyleCLI.loadConfigIfPresent(".al-style.toml", &cfg, &inBuf)
-        var inPlace: bool = false
-        var checkFmt: bool = false
-        var explicitCfg: bool = false
+        var inPlace = false
+        var checkFmt = false
+        var explicitCfg = false
         var fileCount: usize = 0
         var rc: i32 = 0
         var i: i32 = 2

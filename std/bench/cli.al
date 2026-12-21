@@ -48,7 +48,7 @@ pub struct AlBenchCLI: Sendable {
 
     private static fun parseU64(_ s: Str, fallback: u64) -> u64 {
         var acc: u64 = 0
-        var seen: bool = false
+        var seen = false
         for i in 0..20 {
             let ch: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i as u64) }
             if ch == 0 {
@@ -201,7 +201,7 @@ pub struct AlBenchCLI: Sendable {
         opts[2] = 0
         opts[3] = -1
         opts[4] = -1
-        var afterDash: bool = false
+        var afterDash = false
         var i: i32 = 2
         while i < argc limit 64 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, at: i as u64) }

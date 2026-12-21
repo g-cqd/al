@@ -224,7 +224,7 @@ pub struct VariableGlyphOutline: Sendable {
         let tvCnt: u32 = tvRaw & 0x0FFF
         var serPos: u64 = serInit
         let tp: u32 = work.nPts +% 4
-        let ws: GvarExecutor = GvarExecutor(
+        let ws = GvarExecutor(
             sharedPts: allocateZeroed(tp as u64, stride: 4), privPts: allocateZeroed(tp as u64, stride: 4),
             rawDX: allocateZeroed(tp as u64, stride: 4), rawDY: allocateZeroed(tp as u64, stride: 4),
             tmpDX: allocateZeroed(tp as u64, stride: 4), tmpDY: allocateZeroed(tp as u64, stride: 4),
@@ -241,7 +241,7 @@ pub struct VariableGlyphOutline: Sendable {
             sl.buf, sl.len, &serPos, endOff: sl.gdEnd, outPts: ws.sharedPts, maxOut: tp
         )
         : 0
-        let active: GvarSlice = GvarSlice(
+        let active = GvarSlice(
             buf: sl.buf, len: sl.len, gdEnd: sl.gdEnd, sharedOff: sl.sharedOff,
             axisCnt: sl.axisCnt, sharedCnt: sl.sharedCnt, shPtCnt: shCnt
         )
@@ -296,7 +296,7 @@ pub struct VariableGlyphOutline: Sendable {
         if (tvRaw & 0x0FFF) == 0 || serInit > gdEnd {
             return
         }
-        let sl: GvarSlice = GvarSlice(
+        let sl = GvarSlice(
             buf: buf, len: len, gdEnd: gdEnd, sharedOff: sharedOff,
             axisCnt: axisCnt, sharedCnt: sharedCnt, shPtCnt: 0
         )
@@ -342,7 +342,7 @@ pub struct VariableGlyphOutline: Sendable {
         if numC <= 0 || numC > 256 {
             return false
         }
-        let work0: GlyphPointWork = GlyphPointWork(
+        let work0 = GlyphPointWork(
             origX: unsafe { allocateZeroed(2048, stride: 4) }, origY: unsafe { allocateZeroed(2048, stride: 4) },
             accX: unsafe { allocateZeroed(2048, stride: 4) }, accY: unsafe { allocateZeroed(2048, stride: 4) },
             flags: unsafe { allocateZeroed(2048, stride: 1) }, ends: unsafe { allocateZeroed(256, stride: 2) }, nPts: 0, numC: numC as u32
@@ -357,7 +357,7 @@ pub struct VariableGlyphOutline: Sendable {
         if nPts == 0 {
             return false
         }
-        let work: GlyphPointWork = GlyphPointWork(
+        let work = GlyphPointWork(
             origX: work0.origX, origY: work0.origY, accX: work0.accX, accY: work0.accY,
             flags: work0.flags, ends: work0.ends, nPts: nPts, numC: numC as u32
         )
@@ -398,9 +398,9 @@ suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
         cB[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 900.0)
         let gid: u32 = face.glyphIndex(65)
         let sk: u32 = VectorSourceKind.fontGlyph
-        let lo: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
-        let hi: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
-        let mid: VectorOutline = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
+        let lo = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
+        let hi = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
+        let mid = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
         defer {
             mid.release()
             hi.release()

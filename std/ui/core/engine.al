@@ -211,7 +211,7 @@ pub struct UISceneLayout: Sendable {
         let crossRoom: f32 = horizontal ? inner.height : inner.width
         let totals: Size = UISceneLayout.stackTotals(header, idx, sp: sp, horizontal: horizontal)
         let slack: f32 = FloatMath.max(room - totals.width, 0.0)
-        let params: Rect = Rect(x: room, y: crossRoom, width: slack, height: totals.height)
+        let params = Rect(x: room, y: crossRoom, width: slack, height: totals.height)
         var cursor: f32 = 0.0
         var c: u32 = UISceneStore.loadU32(header, idx, UIColumn.firstChild)
         for c != 0xFFFF_FFFF limit 65_536 {
@@ -356,7 +356,7 @@ pub struct UIScenePlacer: Sendable {
         let fh: f32 = UISceneStore.loadF32(header, i, UIColumn.frameHeight)
         let ph: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.padH))
         let pv: f32 = UISceneLayout.clampExtent(UISceneStore.loadF32(header, i, UIColumn.padV))
-        let inner: Rect = Rect(
+        let inner = Rect(
             x: fx + ph, y: fy + pv, width: FloatMath.max(fw - 2.0 * ph, 0.0), height: FloatMath.max(fh - 2.0 * pv, 0.0)
         )
         let kind: u32 = UISceneStore.loadU32(header, i, UIColumn.kind)
