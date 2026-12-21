@@ -155,7 +155,7 @@ pub struct MLKEMNTT: Sendable {
         requires f.count >= 256
     } {
         // AL-SEC-45: strictly stack-allocated (zero heap alloc / zero leak inside `no_alloc` CT crypto).
-        var zetas: Span<u32> = Span<u32>(stack: 128)
+        var zetas = Span<u32>(stack: 128)
         MLKEMNTT.fillZetas(&zetas)
         var k: usize = 1
         k = MLKEMNTT.nttLayer(&f, zetas, half: 128, kStart: k)
@@ -175,7 +175,7 @@ pub struct MLKEMNTT: Sendable {
         requires f.count >= 256
     } {
         // AL-SEC-45: strictly stack-allocated (zero heap alloc / zero leak inside `no_alloc` CT crypto).
-        var zetas: Span<u32> = Span<u32>(stack: 128)
+        var zetas = Span<u32>(stack: 128)
         MLKEMNTT.fillZetas(&zetas)
         var k: usize = 128
         k = MLKEMNTT.inverseNTTLayer(&f, zetas, half: 2, kStart: k)

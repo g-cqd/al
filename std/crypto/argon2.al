@@ -127,7 +127,7 @@ pub struct Argon2: Sendable {
     }
 
     private static fun compressZeroBlock(dst: inout Span<u64>, _ src: Span<u64>) {
-        var z: Span<u64> = Span<u64>(stack: 128)
+        var z = Span<u64>(stack: 128)
         for k in 0..64 {
             Simd2<u64>.load(src, at: k * 2).store(&z, at: k * 2)
         }
@@ -194,11 +194,11 @@ pub struct Argon2: Sendable {
         let seg: u32 = laneLength >> 2
         let indep: bool = variant == 1 || (variant == 2 && pass == 0 && slice < 2)
         // AL-SEC-13 / zero-heap scratch: strictly stack-allocated & wiped before return!
-        var address: Span<u64> = Span<u64>(stack: 128)
-        var input: Span<u64> = Span<u64>(stack: 128)
-        var scratch: Span<u64> = Span<u64>(stack: 128)
-        var rBuffer: Span<u64> = Span<u64>(stack: 128)
-        var zBuffer: Span<u64> = Span<u64>(stack: 128)
+        var address = Span<u64>(stack: 128)
+        var input = Span<u64>(stack: 128)
+        var scratch = Span<u64>(stack: 128)
+        var rBuffer = Span<u64>(stack: 128)
+        var zBuffer = Span<u64>(stack: 128)
         if indep {
             Argon2.initializeAddressState(
                 &address, &input, &scratch,
@@ -246,8 +246,8 @@ pub struct Argon2: Sendable {
             prefixed.deallocate()
             return
         }
-        var cur: Span<u8> = Span<u8>(stack: 64)
-        var nxt: Span<u8> = Span<u8>(stack: 64)
+        var cur = Span<u8>(stack: 64)
+        var nxt = Span<u8>(stack: 64)
         Blake2b.hash(prefixed, count: inLength + 4, &cur, digestLength: 64)
         ConstantTime.wipe(&prefixed)
         prefixed.deallocate()
@@ -316,8 +316,8 @@ pub struct Argon2: Sendable {
     }
 
     private static fun seedInitialBlocks(mem: inout Span<u64>, _ seed: Span<u8>, lanes: u32, laneLength: u32) {
-        var inp: Span<u8> = Span<u8>(stack: 72)
-        var blk: Span<u8> = Span<u8>(stack: 1024)
+        var inp = Span<u8>(stack: 72)
+        var blk = Span<u8>(stack: 1024)
         for i in 0..64 {
             inp[i] = seed[i]
         }
@@ -350,7 +350,7 @@ pub struct Argon2: Sendable {
     }
 
     private static fun finalizeTag(_ mem: Span<u64>, lanes: u32, laneLength: u32, tagOut: inout Span<u8>) {
-        var lastBytes: Span<u8> = Span<u8>(stack: 1024)
+        var lastBytes = Span<u8>(stack: 1024)
         for i in 0..1024 {
             lastBytes[i] = 0
         }
@@ -379,8 +379,8 @@ pub struct Argon2: Sendable {
         let dit: u64 = ConstantTime.beginTimingSafe()
         let laneLength: u32 = Argon2.laneLength(memoryKib: memoryKib, lanes: lanes)
         let totalWords: usize = (lanes as usize) * (laneLength as usize) * 128
-        var mem: Span<u64> = Span<u64>(heap: totalWords)
-        var seed: Span<u8> = Span<u8>(stack: 64)
+        var mem = Span<u64>(heap: totalWords)
+        var seed = Span<u8>(stack: 64)
         Argon2.initialSeed(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, tagLength: tagOut.count as u32, variant: variant, &seed)
         Argon2.seedInitialBlocks(&mem, seed, lanes: lanes, laneLength: laneLength)
         ConstantTime.wipe(&seed)
@@ -403,7 +403,7 @@ pub struct Argon2: Sendable {
         memoryKib: u32, passes: u32, lanes: u32, variant: u32, threads: u32
     ) -> bool
     spec { effects constant_time } {
-        var computed: Span<u8> = Span<u8>(heap: expectedTag.count)
+        var computed = Span<u8>(heap: expectedTag.count)
         let rc: i32 = Argon2.hash(pwd, salt, secret, ad, memoryKib: memoryKib, passes: passes, lanes: lanes, variant: variant, threads: threads, &computed)
         let matches: bool = rc == 0 && ConstantTime.equalBytes(computed, expectedTag)
         ConstantTime.wipe(&computed)
