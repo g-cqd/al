@@ -357,6 +357,53 @@ pub struct LlvmBinEmit {
         }
     }
 
+    /// Selects whether a `target(scalar|neon|avx2|avx512)` function variant should be emitted for the active target.
+    /// `targetCode` in `bst[79] & 3`: `0` = host (`arm64` prefers `neon` over `scalar`), `1` = `x86_64` (`avx2`/`avx512` over `scalar`), `2` = `wasm32` (`scalar`).
+    private static fun shouldEmitTargetVariant(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32) -> bool {
+        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> 12) & 7
+        if tCode == 0 {
+            return true
+        }
+        let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
+        let myTok: u32 = AstArena.nodeToken(ast, fnNode)
+        let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: myTok)
+        var hasPref: bool = false
+        for i in 0..dCount {
+            if dOffset +% i >= extra.count {
+                break
+            }
+            let d: u32 = extra[dOffset +% i]
+            if AstArena.nodeKind(ast, d) != AstKind.funDeclaration() {
+                continue
+            }
+            let dt: u32 = (AstArena.nodeAux(ast, d) >> 12) & 7
+            if dt == pref && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash {
+                hasPref = true
+                break
+            }
+        }
+        hasPref ? (tCode == pref) : (tCode == 1)
+    }
+
+    private static fun packTopDecl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, dOffset: usize, dCount: usize, d: u32, tgtCode: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
+        binaryOutput: inout Span<u64>, cur: inout Span<u32>
+    ) {
+        let dk: u32 = AstArena.nodeKind(ast, d)
+        if dk == AstKind.funDeclaration() {
+            if LlvmBinEmit.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: tgtCode) {
+                bst[28] = 0xFFFF_FFFF
+                LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+            }
+        } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
+            LlvmBinEmit.packStructFunctions(src, tokens, ast, extra, syms, stateNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+        } else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
+            LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
+        }
+    }
+
     /// Lowers & packs an entire parsed module into zero-text binary `bin_out: Span<u64>`.
     pub static fun emitModuleBinary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -376,20 +423,12 @@ pub struct LlvmBinEmit {
         }
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let tgtCode: u32 = bst[79] & 3
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break
             }
-            let d: u32 = extra[dOffset +% i]
-            let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
-                bst[28] = 0xFFFF_FFFF
-                LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
-            } else if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
-                LlvmBinEmit.packStructFunctions(src, tokens, ast, extra, syms, stateNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
-            } else if dk == AstKind.testDeclaration() && cur.count >= 8 && cur[7] != 0 {
-                LlvmBinEmit.packTestFunction(src, tokens, ast, extra, syms, testNode: d, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
-            }
+            LlvmBinEmit.packTopDecl(src, tokens, ast, extra, syms, dOffset: dOffset, dCount: dCount, d: extra[dOffset +% i], tgtCode: tgtCode, &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
         cur.count > 0 ? (cur[0] as usize) : 0
     }

@@ -663,6 +663,31 @@ pub struct PureCapiOps {
         (tid == 5 || tid == 6 || tid == 15) ? 8 : ((tid == 4 || tid == 14) ? 4 : (tid == 3 ? 2 : 1))
     }
 
+    /// Hoists a static `alloca` (`count == 0`) or fixed-size `arrayAlloca` (`count > 0`) into the function's
+    /// `entry:` block so loop-local declarations never leak stack memory or defeat LLVM `mem2reg`/SROA!
+    private static fun buildEntryAlloca(_ api: Span<u64>, _ ct: Span<u64>, fnVal: u64, ty: u64, count: u64) -> u64 {
+        let b: u64 = ct[19]
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let curBb: u64 = PureCapiOps.c1(api[98], b)
+        let entryBb: u64 = PureCapiOps.c1(api[99], fnVal)
+        let moved: bool = entryBb != 0 && curBb != entryBb
+        if moved {
+            let firstInst: u64 = PureCapiOps.c1(api[96], entryBb)
+            if firstInst != 0 {
+                let _pb: u64 = PureCapiOps.c2(api[97], b, firstInst)
+            } else {
+                let _pe: u64 = PureCapiOps.c2(api[3], b, entryBb)
+            }
+        }
+        let al: u64 = count > 0
+        ? PureCapiOps.c4(api[32], b, ty, PureCapiOps.c3(api[24], ct[5], count, 0), em)
+        : PureCapiOps.c3(api[31], b, ty, em)
+        if moved && curBb != 0 {
+            let _pr: u64 = PureCapiOps.c2(api[3], b, curBb)
+        }
+        al
+    }
+
     private static fun lowerMemOrCvt(
         _ api: Span<u64>, ct: inout Span<u64>, fnVal: u64, _ vregs: Span<u64>, bbs: inout Span<u64>, op: u32, tyId: u32, lhs: u32, rhs: u32, aux: u64
     ) -> u64 {
@@ -674,7 +699,7 @@ pub struct PureCapiOps {
             return PureCapiOps.c3(api[24], ty, aux, 0)
         }
         if op == 2 {
-            let al: u64 = PureCapiOps.c3(api[31], b, ty, em)
+            let al: u64 = PureCapiOps.buildEntryAlloca(api, ct, fnVal: fnVal, ty: ty, count: 0)
             let ab: u64 = PureCapiOps.scalarAlign(safeTy)
             if ab > 1 {
                 let _aa: u64 = PureCapiOps.c2(api[68], al, ab)
@@ -828,8 +853,11 @@ pub struct PureCapiOps {
         if op == 27 {
             let elemId: u32 = PureCapiOps.spanElemId(tyId)
             let eb: u64 = PureCapiOps.spanElemBytes(tyId)
-            let arr: u64 = PureCapiOps.c4(api[32], b, PureCapiOps.tyOf(ct, elemId), PureCapiOps.c3(api[24], ct[5], aux, 0), em)
-            let _ms: u64 = PureCapiOps.c5(api[60], b, arr, PureCapiOps.c3(api[24], ct[2], 0, 0), PureCapiOps.c3(api[24], ct[5], aux *% eb, 0), eb)
+            let allocN: u64 = aux > 0 ? aux : 1
+            let arr: u64 = PureCapiOps.buildEntryAlloca(api, ct, fnVal: fnVal, ty: PureCapiOps.tyOf(ct, elemId), count: allocN)
+            if aux > 0 {
+                let _ms: u64 = PureCapiOps.c5(api[60], b, arr, PureCapiOps.c3(api[24], ct[2], 0, 0), PureCapiOps.c3(api[24], ct[5], aux *% eb, 0), eb)
+            }
             let s0: u64 = PureCapiOps.c5(api[52], b, PureCapiOps.c1(api[26], ct[7]), arr, 0, em)
             return PureCapiOps.c5(api[52], b, s0, PureCapiOps.c3(api[24], ct[5], aux, 0), 1, em)
         }

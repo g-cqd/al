@@ -390,6 +390,7 @@ pub struct AES128GCM: Sendable {
                 }
             }
         }
+        ConstantTime.wipe(&ctrBlk)
         ConstantTime.wipe(&ks)
     }
 
@@ -432,9 +433,8 @@ pub struct AES128GCM: Sendable {
         }
         let ok: bool = diff == 0
         AES128GCM.ctrCrypt(rk, iv12, ciphertext, length: ctLen, &plaintext)
-        let keepMask: u8 = ok ? 0xFF : 0x00
         for i in 0..ctLen {
-            plaintext[i] = plaintext[i] & keepMask
+            plaintext[i] = ConstantTime.select(ok, plaintext[i] as u32, 0 as u32) as u8
         }
         ConstantTime.wipe(&rk)
         ConstantTime.wipe(&expected)

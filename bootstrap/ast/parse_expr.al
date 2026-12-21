@@ -137,17 +137,14 @@ pub struct AstExprParser {
         }
     }
 
-    /// Returns Pratt binding power (`1..11`) for a binary operator code, or `0`.
+    /// Returns Pratt binding power (`1..10`) for a binary operator code, matching Stage-0 `Parser+Expr.swift`.
     private static fun binaryPrec(_ op: u32) -> u32 {
         switch op {
-            case 78 { 1 } // ??
-            case 68 { 1 } // ||
-            case 66 { 2 } // &&
-            case 67 { 3 } // |
-            case 69 { 4 } // ^
-            case 65 { 5 } // &
-            case 48, 49 { 6 } // == !=
-            case 45, 50, 46, 51 { 7 } // < <= > >=
+            case 68 { 3 } // ||
+            case 66 { 4 } // &&
+            case 78 { 5 } // ??
+            case 48, 49, 45, 50, 46, 51 { 6 } // == != < <= > >=
+            case 67, 69, 65 { 7 } // | ^ &
             case 90, 91 { 8 } // << >>
             case 52, 53, 57, 58, 60, 61 { 9 } // + - +% -% +| -|
             case 54, 55, 56, 59, 62, 63, 64 { 10 } // * / % *% *| +* ^*

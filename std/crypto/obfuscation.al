@@ -70,16 +70,14 @@ pub linear struct DecodedSecret {
     /// Raw NUL-terminated C-string address for FFI / ObjC runtime lookup (`effects unsafe`).
     pub fun cStringAddress() -> u64 spec { effects unsafe } { self.buffer }
 
-    /// Scrubs all decoded plaintext bytes to zero with an optimization barrier and frees storage.
+    /// Scrubs all decoded plaintext bytes to zero via volatile `ConstantTime.wipe` + memory barrier and frees storage.
     pub consuming fun release() {
         if self.buffer != 0 {
-            let total: u64 = (self.byteLength as u64) + 1
-            var i: u64 = 0
-            for i < total limit 65_537 {
-                let zeroWord: u32 = ConstantTime.barrier(0 as u32)
-                unsafe { UnsafeRawBuffer.store<u8>(self.buffer, at: i, (zeroWord & 255) as u8) }
-                i += 1
+            let total: usize = self.byteLength +% 1
+            var view: Span<u8> = unsafe {
+                UnsafeRawBuffer.makeSpan<u8>(UnsafeRawBuffer.u64ToPointer(self.buffer), total as u64)
             }
+            ConstantTime.wipe(&view)
             unsafe { UnsafeRawBuffer.free(self.buffer) }
         }
     }

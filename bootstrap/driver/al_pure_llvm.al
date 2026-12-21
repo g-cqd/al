@@ -152,12 +152,6 @@ pub struct PureLlvm {
         if unsafe { UnsafeRawBuffer.pointerToU64(s5) } != 0 {
             let _r5: u64 = unsafe { UnsafeRawBuffer.call2(s5, pbo, 1) }
         }
-        if optLevel >= 3 {
-            let s6: Str = dlsym(lib, "LLVMPassBuilderOptionsSetMergeFunctions")
-            if unsafe { UnsafeRawBuffer.pointerToU64(s6) } != 0 {
-                let _r6: u64 = unsafe { UnsafeRawBuffer.call2(s6, pbo, 1) }
-            }
-        }
     }
 
     private static fun runOptPasses(_ lib: Str, modVal: u64, tmVal: u64, optLevel: u32, _ passes: Str) -> bool {
@@ -205,14 +199,14 @@ pub struct PureLlvm {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>
     ) -> u64 {
-        var api: Span<u64> = Span<u64>(stack: 96)
+        var api: Span<u64> = Span<u64>(stack: 104)
         if !PureCapiRt.loadApi(lib, &api) {
             PureFS.printStr("al-pure-llvm: C-API symbol load failed\n")
             return 0
         }
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), unsafe { UnsafeRawBuffer.pointerToU64("al_pure_bin") }, ctx) }
         var ct: Span<u64> = Span<u64>(stack: 32)
-        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2), &ct)
+        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
         var fnMap: Span<u64> = Span<u64>.allocate(count: 8192)
         ct[31] = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
         let fileCount: usize = cfg[0] as usize
@@ -473,6 +467,13 @@ pub struct PureLlvm {
         }
     }
 
+    private static fun packMonoFlags(kind: u32, optLevel: u32) -> u32 {
+        let jitBits: u32 = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0)
+        let tgtBits: u32 = ((optLevel >> 5) & 3) << 2
+        let optBits: u32 = ((optLevel & 256) != 0 ? 16 : 0) | ((optLevel & 1024) != 0 ? 32 : 0)
+        jitBits | tgtBits | optBits
+    }
+
     /// Monolithic zero-text backend (`kind`: `0` = `.o`, `1` = `.o` + link, `2` = ORC JIT tests, `3` = ORC JIT `run main`).
     pub static fun executeMonolithic(
         kind: u32, optLevel: u32, _ outPath: Str, fileCount: usize, _ order: Span<u32>,
@@ -495,7 +496,7 @@ pub struct PureLlvm {
         cfg[2] = fileCount as u32
         cfg[3] = 0
         cfg[4] = totalTests
-        cfg[5] = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0) | (((optLevel >> 5) & 3) << 2) | ((optLevel & 256) != 0 ? 16 : 0)
+        cfg[5] = PureLlvm.packMonoFlags(kind: kind, optLevel: optLevel)
         let modVal: u64 = PureLlvm.buildShardModule(
             lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta
         )

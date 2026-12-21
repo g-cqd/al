@@ -118,13 +118,18 @@ pub struct PureCapiRt {
         api[92] = PureCapiRt.sym(lib, "LLVMSetOrdering")
         api[93] = PureCapiRt.sym(lib, "LLVMBuildAtomicCmpXchg")
         api[94] = PureCapiRt.sym(lib, "LLVMCountBasicBlocks")
+        api[95] = PureCapiRt.sym(lib, "LLVMSetVolatile")
+        api[96] = PureCapiRt.sym(lib, "LLVMGetFirstInstruction")
+        api[97] = PureCapiRt.sym(lib, "LLVMPositionBuilderBefore")
+        api[98] = PureCapiRt.sym(lib, "LLVMGetInsertBlock")
+        api[99] = PureCapiRt.sym(lib, "LLVMGetFirstBasicBlock")
     }
 
-    /// Loads all 95 LLVM C-API symbols from `lib` into `api[0..95]`. Returns `false` if any is missing.
+    /// Loads all 100 LLVM C-API symbols from `lib` into `api[0..100]`. Returns `false` if any is missing.
     pub static fun loadApi(_ lib: Str, api: inout Span<u64>) -> bool {
         PureCapiRt.loadPart1(lib, &api)
         PureCapiRt.loadPart2(lib, &api)
-        for i in 0..95 {
+        for i in 0..100 {
             if api[i] == 0 {
                 return false
             }
@@ -246,27 +251,72 @@ pub struct PureCapiRt {
         ct[28] = PureCapiRt.c2(api[73], ct[5], 2)
     }
 
-    private static fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun emitSplitDmpRawU64(_ api: Span<u64>, _ ct: Span<u64>, _ ps: Span<u64>) {
+        let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var idxA: Span<u64> = Span<u64>(stack: 2)
+        // UnsafeRawBuffer__load_u64: split 32+32-bit DMP-safe load & register reassembly
+        let lf: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__load_u64", fty: PureCapiRt.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        idxA[0] = PureCapiRt.c2(api[5], lf, 1)
+        let baseP: u64 = PureCapiRt.c6(api[50], b, ct[5], PureCapiRt.c2(api[5], lf, 0), unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, em)
+        let lo32: u64 = PureCapiRt.c4(api[33], b, ct[4], baseP, em)
+        idxA[0] = PureCapiRt.c3(api[24], ct[5], 1, 0)
+        let hiP: u64 = PureCapiRt.c6(api[50], b, ct[4], baseP, unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, em)
+        let hi32: u64 = PureCapiRt.c4(api[33], b, ct[4], hiP, em)
+        let lo64: u64 = PureCapiRt.c4(api[46], b, lo32, ct[5], em)
+        let hi64: u64 = PureCapiRt.c4(api[46], b, hi32, ct[5], em)
+        let hiSh: u64 = PureCapiRt.c4(api[43], b, hi64, PureCapiRt.c3(api[24], ct[5], 32, 0), em)
+        let _rl: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[41], b, lo64, hiSh, em))
+        // UnsafeRawBuffer__store_u64: split 32+32-bit volatile DMP-safe half-stores
+        var ps3: Span<u64> = Span<u64>(stack: 4)
+        ps3[0] = ct[6]
+        ps3[1] = ct[5]
+        ps3[2] = ct[5]
+        let sf: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__store_u64", fty: PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps3.ptr) }, 3, 0))
+        idxA[0] = PureCapiRt.c2(api[5], sf, 1)
+        let sBase: u64 = PureCapiRt.c6(api[50], b, ct[5], PureCapiRt.c2(api[5], sf, 0), unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, em)
+        let val64: u64 = PureCapiRt.c2(api[5], sf, 2)
+        let slo: u64 = PureCapiRt.c4(api[47], b, val64, ct[4], em)
+        let shi: u64 = PureCapiRt.c4(api[47], b, PureCapiRt.c4(api[44], b, val64, PureCapiRt.c3(api[24], ct[5], 32, 0), em), ct[4], em)
+        let stLo: u64 = PureCapiRt.c3(api[34], b, slo, sBase)
+        let _vl0: u64 = PureCapiRt.c2(api[95], stLo, 1)
+        idxA[0] = PureCapiRt.c3(api[24], ct[5], 1, 0)
+        let sHiP: u64 = PureCapiRt.c6(api[50], b, ct[4], sBase, unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, em)
+        let stHi: u64 = PureCapiRt.c3(api[34], b, shi, sHiP)
+        let _vl1: u64 = PureCapiRt.c2(api[95], stHi, 1)
+        let _rs: u64 = PureCapiRt.c1(api[56], b)
+    }
+
+    private static fun emitRawLoadStoreOne(_ api: Span<u64>, _ ct: Span<u64>, ps: inout Span<u64>, k: usize) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        var idxA: Span<u64> = Span<u64>(stack: 2)
+        let elemTy: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
+        let lNm: Str = k == 0 ? "UnsafeRawBuffer__load_u8" : (k == 1 ? "UnsafeRawBuffer__load_u32" : "UnsafeRawBuffer__load_u64")
+        let sNm: Str = k == 0 ? "UnsafeRawBuffer__store_u8" : (k == 1 ? "UnsafeRawBuffer__store_u32" : "UnsafeRawBuffer__store_u64")
+        let lf: u64 = PureCapiRt.defineInternalFn(api, ct, lNm, fty: PureCapiRt.c4(api[13], elemTy, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        idxA[0] = PureCapiRt.c2(api[5], lf, 1)
+        let lep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], lf, 0), unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, empty)
+        let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], elemTy, lep, empty))
+
+        ps[2] = elemTy
+        let sf: u64 = PureCapiRt.defineInternalFn(api, ct, sNm, fty: PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
+        idxA[0] = PureCapiRt.c2(api[5], sf, 1)
+        let sep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], sf, 0), unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, empty)
+        let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], sf, 2), sep)
+        let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+    }
+
+    private static fun initRawBufExt(_ api: Span<u64>, _ ct: Span<u64>, splitDmp: bool) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 4)
-        var idxA: Span<u64> = Span<u64>(stack: 2)
         ps[0] = ct[6]
         ps[1] = ct[5]
-        for k in 0..3 {
-            let elemTy: u64 = k == 0 ? ct[2] : (k == 1 ? ct[4] : ct[5])
-            let lNm: Str = k == 0 ? "UnsafeRawBuffer__load_u8" : (k == 1 ? "UnsafeRawBuffer__load_u32" : "UnsafeRawBuffer__load_u64")
-            let sNm: Str = k == 0 ? "UnsafeRawBuffer__store_u8" : (k == 1 ? "UnsafeRawBuffer__store_u32" : "UnsafeRawBuffer__store_u64")
-            let lf: u64 = PureCapiRt.defineInternalFn(api, ct, lNm, fty: PureCapiRt.c4(api[13], elemTy, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
-            idxA[0] = PureCapiRt.c2(api[5], lf, 1)
-            let lep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], lf, 0), unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, empty)
-            let _r0: u64 = PureCapiRt.c2(api[55], ct[19], PureCapiRt.c4(api[33], ct[19], elemTy, lep, empty))
-
-            ps[2] = elemTy
-            let sf: u64 = PureCapiRt.defineInternalFn(api, ct, sNm, fty: PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
-            idxA[0] = PureCapiRt.c2(api[5], sf, 1)
-            let sep: u64 = PureCapiRt.c6(api[50], ct[19], elemTy, PureCapiRt.c2(api[5], sf, 0), unsafe { UnsafeRawBuffer.pointerToU64(idxA.ptr) }, 1, empty)
-            let _st: u64 = PureCapiRt.c3(api[34], ct[19], PureCapiRt.c2(api[5], sf, 2), sep)
-            let _rv: u64 = PureCapiRt.c1(api[56], ct[19])
+        let lim: usize = splitDmp ? 2 : 3
+        for k in 0..lim {
+            PureCapiRt.emitRawLoadStoreOne(api, ct, &ps, k: k)
+        }
+        if splitDmp {
+            PureCapiRt.emitSplitDmpRawU64(api, ct, ps)
         }
 
         let msTy: u64 = PureCapiRt.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
@@ -793,7 +843,9 @@ pub struct PureCapiRt {
         let wp: u64 = PureCapiRt.c4(api[51], ct[19], sp, 0, em)
         let wc: u64 = PureCapiRt.c4(api[51], ct[19], sp, 1, em)
         let wBytes: u64 = PureCapiRt.c4(api[37], ct[19], wc, PureCapiRt.c2(api[5], wf, 1), em)
-        let _ms: u64 = PureCapiRt.c5(api[60], ct[19], wp, PureCapiRt.c3(api[24], ct[2], 0, 0), wBytes, 1)
+        // Use explicit volatile byte-store loop + compiler memory barrier (never eliminated by LLVM -O3 DSE!)
+        let msCall: u64 = PureCapiRt.c5(api[60], ct[19], wp, PureCapiRt.c3(api[24], ct[2], 0, 0), wBytes, 1)
+        let _msVol: u64 = PureCapiRt.c2(api[95], msCall, 1)
         if targetCode != 2 {
             ps[0] = ct[6]
             let wBarTy: u64 = PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
@@ -913,11 +965,12 @@ pub struct PureCapiRt {
 
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
     /// `shardMode`: bits 0..1 = shard kind (`0` monolithic, `1` shard 0, `2` shard >0),
-    /// bits 4..5 = targetCode (`0` arm64, `1` x86_64, `2` wasm32), bit 6 = `--whole-program` atomic demotion.
+    /// bits 4..5 = targetCode (`0` arm64, `1` x86_64, `2` wasm32), bit 6 = `--whole-program` atomic demotion,
+    /// bit 7 = `--split-secrets-dmp` 32+32-bit volatile half-load/store lowering.
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
         PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
         PureCapiRt.initRawBufCore(api, ct)
-        PureCapiRt.initRawBufExt(api, ct)
+        PureCapiRt.initRawBufExt(api, ct, splitDmp: (shardMode & 128) != 0)
         PureCapiRt.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0)
         PureCapiRt.initCallTrampolines(api, ct)
         PureCapiRt.initConstantTime(api, ct, targetCode: (shardMode >> 4) & 3)

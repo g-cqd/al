@@ -118,6 +118,8 @@ public enum ConstantTimeIRAuditor {
                     return layout.fields.contains { $0.type.isSecret }
                 }
                 return false
+            case .named(_, let args):
+                return args.contains { isSecretTypeExpr($0, structs: structs) }
             case .optional(let i), .untrusted(let i), .linear(let i): return isSecretTypeExpr(i, structs: structs)
             default: return false
         }
@@ -127,6 +129,42 @@ public enum ConstantTimeIRAuditor {
     /// tracks SSA taint forward from ALL `secret`-typed parameters (not just registers named "secret"/"key"!)
     /// through arithmetic/bitwise/select/alloca slots, clearing taint ONLY on `< (1 << 52)` masking or
     /// narrow `zext`, and flags ANY unmasked 64-bit tainted store into an escaped pointer (`Span` GEP or `inttoptr`).
+    private static func propagateAssignDmpTaint(
+        lhs: String,
+        rhs: String,
+        localAllocas: inout Set<String>,
+        taintedAllocas: inout Set<String>,
+        taintedRegs: inout Set<String>
+    ) {
+        if rhs.hasPrefix("alloca ") {
+            localAllocas.insert(lhs)
+            return
+        }
+        if isBoundedUnder52Bits(rhs) {
+            taintedRegs.remove(lhs)
+            return
+        }
+        if rhs.hasPrefix("getelementptr ") {
+            if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") })
+                || rhsContainsAnyReg(rhs, regs: taintedRegs)
+            {
+                taintedAllocas.insert(lhs)
+            }
+            return
+        }
+        if rhs.hasPrefix("load ") {
+            if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") })
+                || rhsContainsAnyReg(rhs, regs: taintedRegs)
+            {
+                taintedRegs.insert(lhs)
+            }
+            return
+        }
+        if rhsContainsAnyReg(rhs, regs: taintedRegs) {
+            taintedRegs.insert(lhs)
+        }
+    }
+
     private static func findPotentialDmpStoreValue(in body: String, secretParamNames: Set<String>) -> String? {
         var taintedRegs = secretParamNames
         var localAllocas: Set<String> = []
@@ -135,31 +173,13 @@ public enum ConstantTimeIRAuditor {
         for rawLine in body.split(separator: "\n") {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if let eq = line.range(of: " = ") {
-                let lhs = String(line[..<eq.lowerBound])
-                let rhs = String(line[eq.upperBound...])
-                if rhs.hasPrefix("alloca ") {
-                    localAllocas.insert(lhs)
-                    continue
-                }
-                if isBoundedUnder52Bits(rhs) {
-                    taintedRegs.remove(lhs)
-                    continue
-                }
-                if rhs.hasPrefix("getelementptr ") {
-                    if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") }) {
-                        taintedAllocas.insert(lhs)
-                    }
-                    continue
-                }
-                if rhs.hasPrefix("load ") {
-                    if taintedAllocas.contains(where: { rhs.contains("ptr \($0)") }) {
-                        taintedRegs.insert(lhs)
-                    }
-                    continue
-                }
-                if rhsContainsAnyReg(rhs, regs: taintedRegs) {
-                    taintedRegs.insert(lhs)
-                }
+                propagateAssignDmpTaint(
+                    lhs: String(line[..<eq.lowerBound]),
+                    rhs: String(line[eq.upperBound...]),
+                    localAllocas: &localAllocas,
+                    taintedAllocas: &taintedAllocas,
+                    taintedRegs: &taintedRegs
+                )
             } else if line.hasPrefix("store "), let comma = line.firstIndex(of: ",") {
                 let valPart = String(line[..<comma])
                 let destPart = String(line[line.index(after: comma)...]).trimmingCharacters(in: .whitespaces)

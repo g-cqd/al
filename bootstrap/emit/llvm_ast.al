@@ -1170,6 +1170,30 @@ pub struct LlvmAstLower {
         }
     }
 
+    /// Text-IR mirror of `LlvmBinEmit.shouldEmitTargetVariant`: picks the matching `target(scalar|neon|avx2|avx512)` body.
+    private static fun shouldEmitTextTargetVariant(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, dOffset: usize, dCount: usize, fnNode: u32, targetCode: u32) -> bool {
+        let tCode: u32 = (AstArena.nodeAux(ast, fnNode) >> 12) & 7
+        if tCode == 0 {
+            return true
+        }
+        let pref: u32 = targetCode == 0 ? 2 : (targetCode == 1 ? 3 : 1)
+        let myHash: u64 = SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, fnNode))
+        var hasPref: bool = false
+        for i in 0..dCount {
+            if dOffset +% i >= extra.count {
+                break
+            }
+            let d: u32 = extra[dOffset +% i]
+            if AstArena.nodeKind(ast, d) == AstKind.funDeclaration() && ((AstArena.nodeAux(ast, d) >> 12) & 7) == pref
+                && SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: AstArena.nodeToken(ast, d)) == myHash
+            {
+                hasPref = true
+                break
+            }
+        }
+        hasPref ? (tCode == pref) : (tCode == 1)
+    }
+
     /// Lowers & renders an entire parsed module using strictly-typed `LlvmBuilder` + `LlvmRender`.
     pub static fun emitModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
@@ -1188,11 +1212,18 @@ pub struct LlvmAstLower {
         bst[78] = cur.count >= 12 ? cur[11] : 0
         let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let tgtCode: u32 = bst[79] & 3
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break
             }
-            LlvmAstLower.emitTopDecl(src, tokens, ast, extra, syms, declNode: extra[dOffset +% i], &ir, &bst, &lvars, &cpool, &out, &cur)
+            let declNode: u32 = extra[dOffset +% i]
+            if AstArena.nodeKind(ast, declNode) == AstKind.funDeclaration()
+                && !LlvmAstLower.shouldEmitTextTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: declNode, targetCode: tgtCode)
+            {
+                continue
+            }
+            LlvmAstLower.emitTopDecl(src, tokens, ast, extra, syms, declNode: declNode, &ir, &bst, &lvars, &cpool, &out, &cur)
         }
         cur.count > 0 ? (cur[0] as usize) : 0
     }

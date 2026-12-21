@@ -28,7 +28,7 @@ pub struct PureCli {
     }
 
     private static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
-        modeCode == 7 && fileCount >= 6 && (optFlags & 8) == 0 && (optFlags & 256) == 0
+        modeCode == 7 && fileCount >= 16 && (optFlags & 8) == 0 && (optFlags & 256) == 0
     }
 
     private static fun isOptLevelFlag(_ arg: Str) -> bool {
@@ -333,12 +333,27 @@ pub struct PureCli {
         PureFS.printStr(")\n")
     }
 
+    private static fun totalSourceBytes(fileCount: usize, _ order: Span<u32>, _ srcMeta: Span<u32>) -> usize {
+        var total: usize = 0
+        for idx in 0..fileCount {
+            let fi: usize = order[idx] as usize
+            total = total +% (srcMeta[fi *% 2 +% 1] as usize)
+        }
+        total
+    }
+
+    private static fun cappedPoolSize(need: usize, lo: usize, hi: usize) -> usize {
+        need < lo ? lo : (need > hi ? hi : need)
+    }
+
     private static fun runZeroTextBackend(
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, fileCount: usize, _ order: Span<u32>,
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ astPool: Span<u32>,
         _ extPool: Span<u32>, _ fileMeta: Span<u32>
     ) -> i32 {
-        var binPool: Span<u64> = Span<u64>.allocate(count: 4_194_304)
+        let srcBytes: usize = PureCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
+        let binCap: usize = PureCli.cappedPoolSize(need: srcBytes *% 3 +% 65_536, lo: 131_072, hi: 4_194_304)
+        var binPool: Span<u64> = Span<u64>.allocate(count: binCap)
         var binMeta: Span<u32> = Span<u32>(stack: 1024)
         var bcur: Span<u32> = Span<u32>(stack: 32)
         bcur[7] = modeCode == 8 ? 1 : 0
@@ -375,6 +390,7 @@ pub struct PureCli {
         let optLevel: u32 = optFlags & 7
         let targetBits: u32 = optFlags & 96
         let demoteBits: u32 = optFlags & 256
+        let dmpBits: u32 = optFlags & 1024
         PureCli.emitOptNotes(optFlags)
         var cacheStats: Span<u32> = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
@@ -382,7 +398,7 @@ pub struct PureCli {
         if PureCli.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
             rc = PurePar.buildParallel(optLevel: optLevel, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
         } else {
-            rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits | demoteBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
+            rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits | demoteBits | dmpBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 {
             PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0)
@@ -610,7 +626,7 @@ pub struct PureCli {
         var bcur: Span<u32> = Span<u32>(stack: 32)
         let optFlags: u32 = fileMeta[4104]
         let symCnt: u32 = fileMeta[4103]
-        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0)
+        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
         PureCli.emitOptNotes(optFlags)
         if !isC11 {
             PureCli.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur)
@@ -649,9 +665,13 @@ pub struct PureCli {
         t0: u64, modeCode: u32, optFlags: u32, outPath: Str, cacheDir: Str, fileCount: usize, _ order: Span<u32>,
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
     ) -> i32 {
-        var tokPool: Span<u64> = Span<u64>.allocate(count: 2_097_152)
-        var astPool: Span<u32> = Span<u32>.allocate(count: 8_388_608)
-        var extPool: Span<u32> = Span<u32>.allocate(count: 4_194_304)
+        let srcBytes: usize = PureCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
+        let tokCap: usize = PureCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 2_097_152)
+        let astCap: usize = PureCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 8_388_608)
+        let extCap: usize = PureCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 4_194_304)
+        var tokPool: Span<u64> = Span<u64>.allocate(count: tokCap)
+        var astPool: Span<u32> = Span<u32>.allocate(count: astCap)
+        var extPool: Span<u32> = Span<u32>.allocate(count: extCap)
         var fileMeta: Span<u32> = Span<u32>.allocate(count: 4128)
         var syms: Span<u64> = Span<u64>.allocate(count: 40_960)
         var symSt: Span<u32> = Span<u32>(stack: 4)
