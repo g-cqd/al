@@ -62,19 +62,54 @@ public enum AlEquivalenceProver {
             spec: checkSpec,
             body: BlockExpr(statements: [], trailingExpr: eqExpr)
         )
+        let requiresList = site.originalFunction.spec?.requires ?? []
+        let vacFn = makeVacuityFunction(from: site.originalFunction, requires: requiresList)
         let synthMod = ModuleFile(
             policy: .proven,
             isSeam: false,
             name: resolvedModule.name + ["__al_equiv"],
             imports: [],
-            declarations: [.function(origFn), .function(mutFn), .function(checkFn)]
+            declarations: [.function(origFn), .function(mutFn), .function(checkFn), .function(vacFn)]
         )
         let synthChecked = Checker.check(synthMod)
-        guard synthChecked.isValid,
-            let receipt = Verifier.verifySingle(functionNamed: "__al_eq_check", in: synthChecked),
+        guard synthChecked.isValid else { return .unknown }
+        if !requiresList.isEmpty,
+            let vacReceipt = Verifier.verifySingle(functionNamed: "__al_eq_vacuity", in: synthChecked),
+            vacReceipt.status == .proven
+        {
+            return .unknown
+        }
+        guard let receipt = Verifier.verifySingle(functionNamed: "__al_eq_check", in: synthChecked),
             receipt.status == .proven
         else { return .unknown }
         return .provenEquivalent(smtHash: receipt.smtHash)
+    }
+
+    /// AL-SEC-42: Dual-polarity vacuity gate — if `requires => false` is `.proven`, `requires` is UNSAT.
+    private static func makeVacuityFunction(from fn: FunctionDecl, requires: [Expr]) -> FunctionDecl {
+        FunctionDecl(
+            visibility: .public,
+            isNative: false,
+            nativeABI: nil,
+            isAsync: false,
+            isThrows: false,
+            thrownType: nil,
+            isolation: .inherited,
+            target: nil,
+            name: "__al_eq_vacuity",
+            genericParams: [],
+            params: fn.params,
+            returnType: .named(name: "bool", args: []),
+            spec: SpecBlock(
+                effects: [],
+                requires: requires,
+                ensures: [.boolLit(false)],
+                invariants: [],
+                limits: [],
+                proves: []
+            ),
+            body: BlockExpr(statements: [], trailingExpr: .boolLit(true))
+        )
     }
 
     private static func makeSynthFunction(name: String, from fn: FunctionDecl) -> FunctionDecl {

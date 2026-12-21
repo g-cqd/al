@@ -361,8 +361,9 @@ extension AlMutationEngine {
 
         if config.oracle == .proof || config.oracle == .both {
             if let spec = site.mutatedFunction.spec, !spec.ensures.isEmpty || resolved.policy >= .proven {
+                // AL-SEC-41: Count ONLY concrete `.counterexampleFound` as `.killedByProof` — never `.deferred`/`.solverError`!
                 if let receipt = Verifier.verifySingle(functionNamed: site.functionName, in: mutChecked),
-                    receipt.status != .proven
+                    case .counterexampleFound = receipt.status
                 {
                     state.proofKilled = true
                 }

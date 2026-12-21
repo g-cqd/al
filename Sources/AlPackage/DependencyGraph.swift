@@ -116,6 +116,15 @@ public enum DependencyGraph {
             throw PackageError("package dependency cycle detected: \(traces)")
         }
 
+        // 3b. AL-SEC-36: Diamond-safe greatest-fixpoint capability attenuation in reverse topological order.
+        propagateCapabilityAttenuation(
+            topologicalOrder: analysis.topologicalOrder,
+            pathByName: pathByName,
+            urls: urls,
+            manifests: manifests,
+            auditSpecsByPath: &auditSpecsByPath
+        )
+
         // Ensure root package appears last in topological order (even when workspace members exist).
         let rootName = nameByPath[rootURL.path] ?? ""
         var orderedNames = analysis.topologicalOrder.filter { $0 != rootName }
@@ -225,6 +234,29 @@ public enum DependencyGraph {
 
         emit(root, prefix: "", isLast: true, isRoot: true)
         return lines.joined(separator: "\n")
+    }
+
+    private static func propagateCapabilityAttenuation(
+        topologicalOrder: [String],
+        pathByName: [String: String],
+        urls: [String: URL],
+        manifests: [String: PackageManifest],
+        auditSpecsByPath: inout [String: [DependencySpec]]
+    ) {
+        for pkgName in topologicalOrder.reversed() {
+            guard let pathKey = pathByName[pkgName],
+                let dir = urls[pathKey],
+                let manifest = manifests[pathKey]
+            else { continue }
+            let parentSpecs = auditSpecsByPath[pathKey] ?? []
+            for dep in manifest.dependencies {
+                let depPath = dir.appendingPathComponent(dep.path).standardizedFileURL.path
+                let tightened = tightenSpec(child: dep, parentSpecs: parentSpecs)
+                if !(auditSpecsByPath[depPath]?.contains(tightened) ?? false) {
+                    auditSpecsByPath[depPath, default: []].append(tightened)
+                }
+            }
+        }
     }
 
     private static func tightenSpec(child: DependencySpec, parentSpecs: [DependencySpec]) -> DependencySpec {
