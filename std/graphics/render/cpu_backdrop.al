@@ -52,10 +52,11 @@ pub struct CPUMaterialRenderer: Sendable {
         let y1: u32 = y0 + 1 < h ? y0 + 1 : y0
         let tx = FloatMath.clamp((fx - (x0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
         let ty = FloatMath.clamp((fy - (y0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
+        let bp: *u32 = buf
         let r0: u64 = (y0 as u64) * (w as u64)
         let r1: u64 = (y1 as u64) * (w as u64)
-        let c0: u32 = CPUBlur.fastMix(UnsafeRawBuffer.load<u32>(buf, at: r0 +% (x0 as u64)), UnsafeRawBuffer.load<u32>(buf, at: r0 +% (x1 as u64)), tx)
-        let c1: u32 = CPUBlur.fastMix(UnsafeRawBuffer.load<u32>(buf, at: r1 +% (x0 as u64)), UnsafeRawBuffer.load<u32>(buf, at: r1 +% (x1 as u64)), tx)
+        let c0: u32 = CPUBlur.fastMix(bp[r0 +% (x0 as u64)], bp[r0 +% (x1 as u64)], tx)
+        let c1: u32 = CPUBlur.fastMix(bp[r1 +% (x0 as u64)], bp[r1 +% (x1 as u64)], tx)
         CPUBlur.fastMix(c0, c1, ty)
     }
 
@@ -91,11 +92,12 @@ pub struct CPUMaterialRenderer: Sendable {
         if dist > 2.0 * p.scale {
             return
         }
-        let dstPx: u32 = UnsafeRawBuffer.load<u32>(p.fbPix, at: off)
+        var dst: *u32 = p.fbPix
+        let dstPx: u32 = dst[off]
         if dist > 0.5 {
             if mat.outlineStrength > 0.01 {
                 let ringCov: f32 = FloatMath.clamp(1.0 - (dist - 0.5) / (1.3 * p.scale), lower: 0.0, upper: 1.0) * mat.outlineStrength
-                UnsafeRawBuffer.store<u32>(p.fbPix, at: off, SignedDistance.blend(0x0000_00FF, ringCov, dstPx))
+                dst[off] = SignedDistance.blend(0x0000_00FF, ringCov, dstPx)
             }
             return
         }
@@ -105,7 +107,7 @@ pub struct CPUMaterialRenderer: Sendable {
         let luma: f32 = ((((bg >> 24) & 255) as f32) * 0.21 + (((bg >> 16) & 255) as f32) * 0.72 + (((bg >> 8) & 255) as f32) * 0.07) * 0.003_921_6
         let shaded: u32 = CPUMaterialRenderer.addRimLight(bg, rimL: cg.rimLight(depth: depthPt, normalY: ny, backdropLuma: luma))
         let cov: f32 = FloatMath.clamp(0.5 - dist, lower: 0.0, upper: 1.0)
-        UnsafeRawBuffer.store<u32>(p.fbPix, at: off, cov >= 0.995 ? shaded : SignedDistance.blend(shaded, cov, dstPx))
+        dst[off] = cov >= 0.995 ? shaded : SignedDistance.blend(shaded, cov, dstPx)
     }
 
     private static fun shadeRimPixel(_ p: SurfacePass, x: usize, y: usize, px: f32, py: f32, off: u64, mat: SurfaceMaterial, cg: ClearGlassStyle) spec { effects unsafe } {
@@ -127,6 +129,8 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun fillInteriorSpan(_ p: SurfacePass, rowBase: u64, xStart: usize, xEnd: usize, r0: u64, r1: u64, ty: u32) spec { effects unsafe } {
+        let blur: *u32 = p.blurBuf
+        var dst: *u32 = p.fbPix
         let maxBX: u32 = p.bw > 1 ? (p.bw - 1) : 0
         var fx256: u32 = (xStart as u32) *% p.stepX256
         for x in xStart..xEnd {
@@ -134,9 +138,9 @@ pub struct CPUMaterialRenderer: Sendable {
             let cx0: u32 = x0 < maxBX ? x0 : maxBX
             let cx1: u32 = cx0 < maxBX ? (cx0 +% 1) : maxBX
             let tx: u32 = fx256 & 255
-            let c0: u32 = CPUBlur.fastMix(UnsafeRawBuffer.load<u32>(p.blurBuf, at: r0 +% (cx0 as u64)), UnsafeRawBuffer.load<u32>(p.blurBuf, at: r0 +% (cx1 as u64)), tx)
-            let c1: u32 = CPUBlur.fastMix(UnsafeRawBuffer.load<u32>(p.blurBuf, at: r1 +% (cx0 as u64)), UnsafeRawBuffer.load<u32>(p.blurBuf, at: r1 +% (cx1 as u64)), tx)
-            UnsafeRawBuffer.store<u32>(p.fbPix, at: rowBase +% ((p.rx0 +% (x as u32)) as u64), CPUBlur.fastMix(c0, c1, ty))
+            let c0: u32 = CPUBlur.fastMix(blur[r0 +% (cx0 as u64)], blur[r0 +% (cx1 as u64)], tx)
+            let c1: u32 = CPUBlur.fastMix(blur[r1 +% (cx0 as u64)], blur[r1 +% (cx1 as u64)], tx)
+            dst[rowBase +% ((p.rx0 +% (x as u32)) as u64)] = CPUBlur.fastMix(c0, c1, ty)
             fx256 = fx256 +% p.stepX256
         }
     }
@@ -173,7 +177,8 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun downsampleRegion(_ fb: Framebuffer, aBuf: u64, rx0: u32, ry0: u32, bw: u32, bh: u32, down: u32) spec { effects unsafe } {
-        let fbPix: u64 = fb.rawPixels()
+        let fbPix: *u32 = fb.rawPixels()
+        var dst: *u32 = aBuf
         let fbW = fb.width as u64
         for y in 0..(bh as usize) {
             let sy: u32 = ry0 +% (y as u32) *% down
@@ -183,7 +188,7 @@ pub struct CPUMaterialRenderer: Sendable {
             for x in 0..(bw as usize) {
                 let sx: u32 = rx0 +% (x as u32) *% down
                 let cx: u32 = sx < fb.width ? sx : (fb.width - 1)
-                UnsafeRawBuffer.store<u32>(aBuf, at: dstRow +% (x as u64), UnsafeRawBuffer.load<u32>(fbPix, at: srcRow +% (cx as u64)))
+                dst[dstRow +% (x as u64)] = fbPix[srcRow +% (cx as u64)]
             }
         }
     }
@@ -242,7 +247,8 @@ pub struct CPUMaterialRenderer: Sendable {
     }
 
     private static fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
-        let fbPix: u64 = fb.rawPixels()
+        var fbPix: *u32 = fb.rawPixels()
+        let atlas: *u8 = atlasPix
         let fbW = fb.width as u64
         for row in 0..(g.pixelHeight as usize) {
             let fy: i32 = dy0 + (row as i32)
@@ -256,10 +262,10 @@ pub struct CPUMaterialRenderer: Sendable {
                 if fx < 0 || fx >= (fb.width as i32) {
                     continue
                 }
-                let a8 = UnsafeRawBuffer.load<u8>(atlasPix, at: srcRow +% (col as u64)) as u32
+                let a8 = atlas[srcRow +% (col as u64)] as u32
                 if a8 > 0 {
                     let off: u64 = dstRow +% (fx as u64)
-                    UnsafeRawBuffer.store<u32>(fbPix, at: off, SignedDistance.blend(rgba, (a8 as f32) / 255.0, UnsafeRawBuffer.load<u32>(fbPix, at: off)))
+                    fbPix[off] = SignedDistance.blend(rgba, (a8 as f32) / 255.0, fbPix[off])
                 }
             }
         }

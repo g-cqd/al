@@ -15,8 +15,9 @@ pub struct AppKitEvents: Sendable {
     }
 
     private static fun clearHoverOnce(_ scratch: u64) -> UIEvent spec { effects unsafe } {
-        if UnsafeRawBuffer.load<u64>(scratch, at: 10) != 0 {
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
+        var sc: *u64 = scratch
+        if sc[10] != 0 {
+            sc[10] = 0
             return UIEvent(kind: EventKind.pointerMoved, x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         UIEvent.none()
@@ -27,7 +28,8 @@ pub struct AppKitEvents: Sendable {
             return AppKitEvents.clearHoverOnce(scratch)
         }
         if nsType == 2 {
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 0)
+            var sc: *u64 = scratch
+            sc[10] = 0
             return UIEvent(kind: EventKind.pointerUp, x: -1.0, y: -1.0, deltaY: 0.0, keyCode: 0, modifiers: 0)
         }
         UIEvent.none()
@@ -41,21 +43,23 @@ pub struct AppKitEvents: Sendable {
             return AppKitEvents.translateForeignPointer(nsType: nsType, scratch: scratch)
         }
         ev.callPoint("locationInWindow", scratch: scratch)
-        let x = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-        let y = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
+        let pt: *f64 = scratch
+        var sc: *u64 = scratch
+        let x = pt[0] as f32
+        let y = pt[1] as f32
         let inside: bool = AppKitEvents.inContent(x, y, size)
         if nsType == 1 {
             if !inside {
                 return UIEvent.none()
             }
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
+            sc[10] = 1
             return UIEvent.fromAppKit(EventKind.pointerDown, x: x, y: y, windowHeight: size.height)
         }
         if nsType == 5 {
             if !inside {
                 return AppKitEvents.clearHoverOnce(scratch)
             }
-            UnsafeRawBuffer.store<u64>(scratch, at: 10, 1)
+            sc[10] = 1
             return UIEvent.fromAppKit(EventKind.pointerMoved, x: x, y: y, windowHeight: size.height)
         }
         if nsType == 9 {
@@ -69,8 +73,9 @@ pub struct AppKitEvents: Sendable {
             return UIEvent.none()
         }
         ev.callPoint("locationInWindow", scratch: scratch)
-        let x = UnsafeRawBuffer.load<f64>(scratch, at: 0) as f32
-        let ay = UnsafeRawBuffer.load<f64>(scratch, at: 1) as f32
+        let pt: *f64 = scratch
+        let x = pt[0] as f32
+        let ay = pt[1] as f32
         if !AppKitEvents.inContent(x, ay, size) {
             return UIEvent.none()
         }
@@ -105,7 +110,7 @@ suite "AppKitEvents Foreign & Unknown Event Filtering" {
         var scratch = Span<u64>(stack: 16)
         scratch[10] = 1
         let sz = Size(width: 400.0, height: 300.0)
-        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(scratch.ptr) }
+        let ptr: u64 = scratch.rawPtr
         let evUnknown: UIEvent = unsafe { AppKitEvents.translate(event: 0, nsWindow: 0, nsType: 99, scratch: ptr, size: sz) }
         expect(evUnknown.kind == EventKind.none)
         let evCleared: UIEvent = unsafe { AppKitEvents.translate(event: 0, nsWindow: 0, nsType: 5, scratch: ptr, size: sz) }

@@ -30,11 +30,11 @@ pub struct UISceneEngine: Sendable {
         if scrollOnly != isScroll {
             return 0
         }
-        let cHi: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
+        let cHi: *f32 = (header as *u64)[1]
         let cx0: f32 = UISceneStore.loadF32(header, idx, UIColumn.clipX)
         let cy0: f32 = UISceneStore.loadF32(header, idx, UIColumn.clipY)
-        let cx1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (idx as u64) * 2)
-        let cy1: f32 = UnsafeRawBuffer.load<f32>(cHi, at: (idx as u64) * 2 + 1)
+        let cx1: f32 = cHi[(idx as u64) * 2]
+        let cy1: f32 = cHi[(idx as u64) * 2 + 1]
         if x < cx0 || x >= cx1 || y < cy0 || y >= cy1 {
             return 0
         }
@@ -85,14 +85,15 @@ pub struct UISceneEngine: Sendable {
         if len == 0 {
             return
         }
-        let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
+        let hdr: *u64 = header
+        let atlasHdr: u64 = hdr[14]
         if atlasHdr != 0 {
             UITextRenderer.paintTrueType(header, idx, dl, rect: rect, atlasHdr: atlasHdr, len: len, opacity: opacity)
             return
         }
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
-        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let tCap = hdr[5] as u32
+        let tBuf: *u8 = hdr[2]
         let rawSc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
         let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags) & 8) != 0
         let sc: f32 = hasPt ? FloatMath.max(rawSc / 9.0, 0.5) : rawSc
@@ -112,7 +113,7 @@ pub struct UISceneEngine: Sendable {
             if pos >= tCap {
                 break
             }
-            let byte: u8 = UnsafeRawBuffer.load<u8>(tBuf, at: pos as u64)
+            let byte: u8 = tBuf[pos as u64]
             if byte > ' ' && byte < 0x7F {
                 let _ok: bool = dl.glyph(
                     Rect(x: baseX + (k as f32) * 6.0 * sc, y: baseY, width: 5.0 * sc, height: 7.0 * sc),

@@ -86,11 +86,12 @@ pub linear struct SoftwareSurface {
         let _laid: u32 = UISceneEngine.layout(self.scene, size: size)
         let _drawn: u32 = UISceneEngine.paint(self.scene, self.displayList, size: size)
         let fp: u64 = self.displayList.contentHash() ^ (clearColor as u64)
-        let prevHash: u64 = self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 0) }
-        let presented: u64 = self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 1) }
+        var st: *u64 = self.state
+        let prevHash: u64 = self.state == 0 ? 0 : unsafe { st[0] }
+        let presented: u64 = self.state == 0 ? 0 : unsafe { st[1] }
         if presented > 0 && fp == prevHash {
             if self.state != 0 {
-                unsafe { UnsafeRawBuffer.store<u64>(self.state, at: 2, unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 2) } +% 1) }
+                unsafe { st[2] += 1 }
             }
             return false
         }
@@ -100,8 +101,10 @@ pub linear struct SoftwareSurface {
         )
         let _shaded: u64 = self.framebuffer.draw(self.displayList, damage: dmg, scale: self.scale)
         if self.state != 0 {
-            unsafe { UnsafeRawBuffer.store<u64>(self.state, at: 0, fp) }
-            unsafe { UnsafeRawBuffer.store<u64>(self.state, at: 1, presented +% 1) }
+            unsafe {
+                st[0] = fp
+                st[1] = presented +% 1
+            }
         }
         true
     }
@@ -133,9 +136,10 @@ pub linear struct SoftwareSurface {
 
     /// Returns current presentation and dirty-hash skip telemetry snapshot.
     pub fun metrics() -> FrameMetrics {
+        let st: *u64 = self.state
         FrameMetrics(
-            presentedFrames: self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 1) },
-            skippedFrames: self.state == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.state, at: 2) },
+            presentedFrames: self.state == 0 ? 0 : unsafe { st[1] },
+            skippedFrames: self.state == 0 ? 0 : unsafe { st[2] },
             lastCommandCount: self.displayList.count(),
             lastNodeCount: self.scene.nodeCount()
         )
