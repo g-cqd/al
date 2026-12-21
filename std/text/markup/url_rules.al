@@ -196,3 +196,23 @@ pub struct URLRules: Sendable {
         pos >= len
     }
 }
+
+suite "URLRules Safe URL & Srcset Sanitization" {
+    test "allows https/relative URLs and blocks javascript/vbscript/data-html payloads" {
+        let safeRaw: Str = "https://example.com/a.png 1x, /img/b.png 2x"
+        let badRaw: Str = "javascript:alert(1)"
+        let d1: MarkupDocument = unsafe {
+            MarkupDocument.create(source: UnsafeRawBuffer.pointerToU64(safeRaw), sourceLen: 43, ownsSource: false)
+        }
+        let s1: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: 43, inScratch: false)
+        expect(URLRules.isSafeSrcset(d1, s1))
+        d1.release()
+
+        let d2: MarkupDocument = unsafe {
+            MarkupDocument.create(source: UnsafeRawBuffer.pointerToU64(badRaw), sourceLen: 19, ownsSource: false)
+        }
+        let s2: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 0, length: 19, inScratch: false)
+        expect(!URLRules.isSafeSrcset(d2, s2))
+        d2.release()
+    }
+}

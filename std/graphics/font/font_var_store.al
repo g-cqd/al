@@ -208,3 +208,20 @@ pub struct ItemVarStore: Sendable {
         ((outer as u64) << 32) | ((packed & innerMask) as u64)
     }
 }
+
+suite "ItemVarStore DeltaSetIndexMap Decoding" {
+    test "mapDeltaIndex returns identity when mapOff is 0 and unpacks outer/inner indices cleanly" {
+        var buf: Span<u8> = [0, 0x03, 0, 2, 0x12, 0x34] // fmt=0, entryFmt=0x03 (1B, innerBits=4), count=2
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(buf.ptr) }
+        expect(unsafe { ItemVarStore.mapDeltaIndex(ptr, 6, mapOff: 0, glyphID: 7) } == 7)
+        let m0: u64 = unsafe { ItemVarStore.mapDeltaIndex(ptr, 6, mapOff: 0, glyphID: 0) }
+        expect(m0 == 0)
+        // With non-zero offset (pad 4 bytes ahead)
+        var padded: Span<u8> = [0, 0, 0, 0, 0, 0x03, 0, 2, 0x12, 0x34]
+        let p2: u64 = unsafe { UnsafeRawBuffer.pointerToU64(padded.ptr) }
+        let e0: u64 = unsafe { ItemVarStore.mapDeltaIndex(p2, 10, mapOff: 4, glyphID: 0) }
+        let e1: u64 = unsafe { ItemVarStore.mapDeltaIndex(p2, 10, mapOff: 4, glyphID: 1) }
+        expect((e0 >> 32) == 1 && (e0 & 0xFFFF_FFFF) == 2)
+        expect((e1 >> 32) == 3 && (e1 & 0xFFFF_FFFF) == 4)
+    }
+}

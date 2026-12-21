@@ -332,5 +332,23 @@ pub struct SmtBlastOps: Sendable {
             outModelVals[sid] = val
         }
     }
+}
 
+suite "SmtBlastOps Model Extraction & Literal Evaluation" {
+    test "evalBitValue and extractModel decode SAT assignments into 64-bit bitvector values" {
+        // satVals: var 1 = TRUE(1), var 2 = FALSE(2), var 3 = TRUE(1)
+        let satVals: Span<u8> = [0, 1, 2, 1]
+        expect(SmtBlastOps.evalBitValue(satVals, 2)) // +v1
+        expect(!SmtBlastOps.evalBitValue(satVals, 3)) // -v1
+        expect(!SmtBlastOps.evalBitValue(satVals, 4)) // +v2
+        expect(SmtBlastOps.evalBitValue(satVals, 5)) // -v2
+
+        // 1 symbol of width 3 with bitPool [2 (+v1=1), 4 (+v2=0), 6 (+v3=1)] -> 0b101 = 5
+        let syms: Span<u32> = [0, 1, 3, 0]
+        let work: Span<u32> = [0]
+        let bitPool: Span<u32> = [2, 4, 6]
+        var outVals = Span<u64>(stack: 2)
+        SmtBlastOps.extractModel(syms, symCount: 1, work, symBitsBase: 0, bitPool, satVals, &outVals)
+        expect(outVals[0] == 5)
+    }
 }

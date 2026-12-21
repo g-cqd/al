@@ -260,6 +260,20 @@ SUITES=(
     std/ui/core/arena.al
     std/ui/core/layout_cache.al
     std/graphics/render/window_style.al
+    examples/calc_engine.al
+    std/bench/cli_format.al
+    std/formal/cdcl_analyze.al
+    std/formal/cdcl_bcp.al
+    std/formal/ic3_frames.al
+    std/formal/simplex_lra.al
+    std/formal/smt_blast_ops.al
+    std/graphics/font/font_draw.al
+    std/graphics/font/font_var_store.al
+    std/graphics/font/sfnt_tables.al
+    std/graphics/render/cpu_blur.al
+    std/text/markup/document.al
+    std/text/markup/lexer.al
+    std/text/markup/url_rules.al
 )
 
 if [ "$(uname -s)" = "Darwin" ]; then

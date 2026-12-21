@@ -24,6 +24,9 @@ pub struct MarkupOptions: Sendable {
     /// Maximum attributes per start element (`1..256`).
     pub let maxAttributes: u32
 
+    /// Strict XML 1.0 preset (`static var` enabling `let o: MarkupOptions = .strict`).
+    pub static var strict: MarkupOptions { MarkupOptions.xmlStrict() }
+
     /// Strict W3C XML 1.0 security-first defaults (refuses DTD, validates UTF-8 + XML 1.0 §2.2).
     pub static fun xmlStrict() -> MarkupOptions {
         MarkupOptions(strictXML: true, skipDoctype: false, maxDepth: 256, maxAttributes: 256)
@@ -293,5 +296,33 @@ pub linear struct MarkupDocument {
             }
         }
         0
+    }
+}
+
+suite "MarkupDocument Linear Tape & Bounds-Checked Attribute Queries" {
+    test "pushes startElement + attribute slots and resolves attribute values case-sensitively and insensitively" {
+        let raw: Str = "divIdVal"
+        let doc: MarkupDocument = unsafe {
+            MarkupDocument.create(source: UnsafeRawBuffer.pointerToU64(raw), sourceLen: 8, ownsSource: false)
+        }
+        var ok = true
+        do {
+            let startSlot: u64 = TapeSlot.packRange(tag: MarkupTag.startElement(), offset: 0, length: 0, inScratch: false) | ((1 as u64) << 32)
+            let nameSlot: u64 = TapeSlot.packRange(tag: MarkupTag.name(), offset: 0, length: 3, inScratch: false)
+            let attrKey: u64 = TapeSlot.packRange(tag: MarkupTag.name(), offset: 3, length: 2, inScratch: false)
+            let attrVal: u64 = TapeSlot.packRange(tag: MarkupTag.value(), offset: 5, length: 3, inScratch: false)
+            let _i0: u32 = try doc.pushSlot(startSlot)
+            let _i1: u32 = try doc.pushSlot(nameSlot)
+            let _i2: u32 = try doc.pushSlot(attrKey)
+            let _i3: u32 = try doc.pushSlot(attrVal)
+            expect(doc.isValid() && doc.slotCount() == 4)
+            expect(doc.rangeEquals(doc.elementNameSlot(0), "div"))
+            expect(doc.rangeEquals(doc.findAttributeValue(tokenIdx: 0, "Id", caseInsensitive: false), "Val"))
+            expect(doc.rangeEquals(doc.findAttributeValue(tokenIdx: 0, "id", caseInsensitive: true), "Val"))
+        } catch _ {
+            ok = false
+        }
+        doc.release()
+        expect(ok)
     }
 }

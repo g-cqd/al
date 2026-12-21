@@ -203,5 +203,21 @@ pub struct CdclBcp: Sendable {
         st[1] = tLen as u32
         st[2] = targetLevel
     }
+}
 
+suite "CdclBcp Trail Backtracking" {
+    test "backtrackTo unassigns variables above targetLevel and resets trail cursors" {
+        var vBytes = Span<u8>(capacity: 16)
+        var vData = Span<u32>(capacity: 64)
+        var st = Span<u32>(capacity: 16)
+        // Assign var 1 at level 1 (trail slot 0), decision limit at level 0 = 0
+        vBytes[2] = 1
+        vData[6] = 2 // lit +v1 at trail index 0
+        vData[7] = 0 // lim[0] = 0
+        st[0] = 1
+        st[1] = 1
+        st[2] = 1
+        CdclBcp.backtrackTo(targetLevel: 0, &vBytes, &vData, &st)
+        expect(st[0] == 0 && st[1] == 0 && st[2] == 0 && vBytes[2] == 0)
+    }
 }

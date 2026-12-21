@@ -253,3 +253,24 @@ pub struct SimplexLra: Sendable {
         false
     }
 }
+
+suite "SimplexLra Exact Rational QF_LRA Feasibility" {
+    test "solves feasible 2-variable linear system and detects infeasible contradictory bounds" {
+        // System: x + y <= 10, -x <= -2 (x >= 2), bounds 0 <= x,y <= 10
+        let matA: Span<i64> = [1, 1, -1, 0]
+        let rhsB: Span<i64> = [10, -2]
+        let lo: Span<i64> = [0, 0]
+        let hi: Span<i64> = [10, 10]
+        var num = Span<i64>(stack: 4)
+        var den = Span<i64>(stack: 4)
+        expect(SimplexLra.checkLra(nVars: 2, nRows: 2, matA, rhsB, lo, hi, &num, &den))
+        expect(den[0] > 0 && num[0] >= 2 *% den[0])
+
+        // Contradictory: x <= 1 while lo[x] = 5
+        let badA: Span<i64> = [1]
+        let badB: Span<i64> = [1]
+        let badLo: Span<i64> = [5]
+        let badHi: Span<i64> = [10]
+        expect(!SimplexLra.checkLra(nVars: 1, nRows: 1, badA, badB, badLo, badHi, &num, &den))
+    }
+}

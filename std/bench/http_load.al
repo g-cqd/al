@@ -140,18 +140,23 @@ pub struct HttpLoadBench: Sendable {
         else { counts[3] = counts[3] +% 1 }
     }
 
-    /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port` using `rawRequest`.
-    pub static fun runLoopback(_ config: HttpLoadConfig, rawRequest: Span<u8>) -> HttpLoadResult {
+    /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port`, populating `outBuckets[0..512)`
+    /// with the exact HDR latency histogram (for `oha`-style ASCII bar-chart rendering via `BenchCharts.writeHdrBarChart`).
+    pub static fun runLoopbackInto(
+        _ config: HttpLoadConfig,
+        rawRequest: Span<u8>,
+        outBuckets: inout Span<u64>
+    ) -> HttpLoadResult
+    spec { requires outBuckets.count >= 512 } {
         let n: usize = config.totalRequests > 0 ? config.totalRequests : 1
         var samples = Span<f64>(capacity: n)
-        var buckets = Span<u64>(capacity: 512)
         var meta = Span<u64>(capacity: 4)
         var rxBuf = Span<u8>(capacity: 2048)
         var bytesBox = Span<u64>(stack: 2)
         var statusCnts = Span<usize>(stack: 5)
         bytesBox[0] = 0
         for k in 0..5 { statusCnts[k] = 0 }
-        HdrHistogram.reset(&buckets, &meta)
+        HdrHistogram.reset(&outBuckets, &meta)
         let expectedIntervalUs: u64 = config.targetQps > 0 ? (1_000_000 / config.targetQps) : 0
         let wallStart: u64 = BenchClock.nowNanoseconds()
         for i in 0..n {
@@ -161,9 +166,9 @@ pub struct HttpLoadBench: Sendable {
             let dtUs: u64 = dtNs / 1_000
             samples[i] = (dtNs as f64) / 1_000.0
             if config.latencyCorrection && expectedIntervalUs > 0 {
-                HdrHistogram.recordCorrected(&buckets, &meta, value: dtUs, expectedInterval: expectedIntervalUs)
+                HdrHistogram.recordCorrected(&outBuckets, &meta, value: dtUs, expectedInterval: expectedIntervalUs)
             } else {
-                HdrHistogram.record(&buckets, &meta, value: dtUs)
+                HdrHistogram.record(&outBuckets, &meta, value: dtUs)
             }
             HttpLoadBench.classifyStatus(status, &statusCnts)
             if expectedIntervalUs > 0 && dtUs < expectedIntervalUs {
@@ -180,13 +185,19 @@ pub struct HttpLoadBench: Sendable {
             status4xx: statusCnts[2], status5xx: statusCnts[3], errorCount: statusCnts[4],
             totalBytesReceived: bytesBox[0], totalWallNs: wallTotal,
             latencyMedianUs: stats.median, latencyCi95LowUs: stats.ci95Low, latencyCi95HighUs: stats.ci95High,
-            hdrP50Us: HdrHistogram.percentile(buckets, meta, basisPoints: 5000),
-            hdrP90Us: HdrHistogram.percentile(buckets, meta, basisPoints: 9000),
-            hdrP95Us: HdrHistogram.percentile(buckets, meta, basisPoints: 9500),
-            hdrP99Us: HdrHistogram.percentile(buckets, meta, basisPoints: 9900),
-            hdrP999Us: HdrHistogram.percentile(buckets, meta, basisPoints: 9990),
+            hdrP50Us: HdrHistogram.percentile(outBuckets, meta, basisPoints: 5000),
+            hdrP90Us: HdrHistogram.percentile(outBuckets, meta, basisPoints: 9000),
+            hdrP95Us: HdrHistogram.percentile(outBuckets, meta, basisPoints: 9500),
+            hdrP99Us: HdrHistogram.percentile(outBuckets, meta, basisPoints: 9900),
+            hdrP999Us: HdrHistogram.percentile(outBuckets, meta, basisPoints: 9990),
             hdrSampleCount: meta[0]
         )
+    }
+
+    /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port` using `rawRequest`.
+    pub static fun runLoopback(_ config: HttpLoadConfig, rawRequest: Span<u8>) -> HttpLoadResult {
+        var buckets = Span<u64>(capacity: 512)
+        HttpLoadBench.runLoopbackInto(config, rawRequest: rawRequest, &buckets)
     }
 }
 

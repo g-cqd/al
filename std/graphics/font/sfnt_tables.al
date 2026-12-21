@@ -126,3 +126,19 @@ pub struct FontTables: Sendable {
         0
     }
 }
+
+suite "FontTables SFNT Directory & Table Lookup" {
+    test "find locates an SFNT table record and rejects missing tags cleanly" {
+        // Minimal SFNT header: sfntVersion(4) + numTables=1(2) + 6 pad + 16B record for 'head'(0x68656164) at off=28 len=4
+        var sfnt: Span<u8> = [
+            0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0,
+            0x68, 0x65, 0x61, 0x64, 0, 0, 0, 0, 0, 0, 0, 28, 0, 0, 0, 4,
+            1, 2, 3, 4
+        ]
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(sfnt.ptr) }
+        let found: u64 = unsafe { FontTables.optional(ptr, 32, tag: 0x6865_6164) }
+        let missing: u64 = unsafe { FontTables.optional(ptr, 32, tag: 0x4142_4344) }
+        expect((found >> 32) == 28 && (found & 0xFFFF_FFFF) == 4)
+        expect(missing == 0)
+    }
+}

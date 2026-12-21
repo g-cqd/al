@@ -417,3 +417,26 @@ pub struct MarkupLexer: Sendable {
         try MarkupLexer.decodeRange(st, doc, tag: MarkupTag.value(), start: uStart, end: pos, isAttr: true)
     }
 }
+
+suite "MarkupLexer XML Declaration Validation" {
+    test "validateXMLDecl accepts version 1.0 UTF-8 and rejects unsupported encodings" {
+        let good: Str = "version=\"1.0\" encoding=\"UTF-8\""
+        let bad: Str = "version=\"1.0\" encoding=\"ISO-8859-1\""
+        let opts: MarkupOptions = .strict
+        var okGood = true
+        var rejectedBad = false
+        do {
+            let st1 = MarkupParseState(ptr: unsafe { UnsafeRawBuffer.pointerToU64(good) }, len: 30, opts: opts)
+            unsafe { try MarkupLexer.validateXMLDecl(st1, start: 0, dataStart: 0, endIdx: 30) }
+        } catch _ {
+            okGood = false
+        }
+        do {
+            let st2 = MarkupParseState(ptr: unsafe { UnsafeRawBuffer.pointerToU64(bad) }, len: 35, opts: opts)
+            unsafe { try MarkupLexer.validateXMLDecl(st2, start: 0, dataStart: 0, endIdx: 35) }
+        } catch _ {
+            rejectedBad = true
+        }
+        expect(okGood && rejectedBad)
+    }
+}

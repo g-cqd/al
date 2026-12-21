@@ -16,6 +16,12 @@ pub struct CalcEngine {
     pub var digitCount: i32
     pub var hasError: bool
 
+    /// `true` iff the engine holds an active pending arithmetic operator (`1..4`).
+    pub var hasPendingOp: bool { self.pendingOp != 0 }
+
+    /// `true` iff the current display value is finite and no error is latched.
+    pub var isReady: bool { !self.hasError && CalcEngine.isFinite64(self.value) }
+
     pub init() {
         Self(
             value: 0.0,
@@ -348,10 +354,10 @@ suite "examples.calc_engine arithmetic, decimals, percent, repeated equals, and 
         var buf = Span<u8>(capacity: 24)
         let n: usize = CalcFormat.format(c.value, forceDot: false, minFrac: 0, &buf)
         let fmtOk: bool = n == 3 && buf[0] == 48 && buf[1] == 46 && buf[2] == 51
-        expect(addOk)
+        expect(addOk && c.isReady)
         expect(mulOk)
         expect(repeatOk)
         expect(divZeroErr)
-        expect(fmtOk)
+        expect(fmtOk && !c.hasPendingOp)
     }
 }

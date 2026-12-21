@@ -344,5 +344,17 @@ pub struct CdclAnalyze: Sendable {
         }
         st[10] = (writeCid -% origClauses) as u32
     }
+}
 
+suite "CdclAnalyze Learnt Clause Database Compaction" {
+    test "compactLearntClauses preserves original clauses and compacts live learnt clauses" {
+        // 1 original clause [2, 4] (off=0, len=2), 1 dead learnt (len=0), 1 live learnt [6, 8] (off=4, len=2)
+        var cLits: Span<u32> = [2, 4, 9, 9, 6, 8]
+        var cMeta: Span<u32> = [0, 2, 0, 0, 2, 0, 0, 0, 4, 2, 2, 0]
+        let packed: u64 = CdclAnalyze.compactLearntClauses(origClauses: 1, totalC: 3, &cLits, &cMeta)
+        let writeCid: u64 = packed >> 32
+        let writeLit: u64 = packed & 0xFFFF_FFFF
+        expect(writeCid == 2 && writeLit == 4)
+        expect(cLits[2] == 6 && cLits[3] == 8)
+    }
 }

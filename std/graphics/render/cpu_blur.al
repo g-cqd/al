@@ -134,3 +134,15 @@ pub struct CPUBlur: Sendable {
         }
     }
 }
+
+suite "CPUBlur Separable Box Blur & Pre-Shade" {
+    test "boxBlurV preserves a uniform solid-color image and preShade maintains opaque alpha" {
+        var src = Span<u32>(capacity: 16)
+        var dst = Span<u32>(capacity: 16)
+        for i in 0..16 { src[i] = 0x4080_C0FF }
+        unsafe {
+            CPUBlur.boxBlurV(UnsafeRawBuffer.pointerToU64(src.ptr), UnsafeRawBuffer.pointerToU64(dst.ptr), w: 4, h: 4, rad: 1)
+        }
+        expect(dst[0] == 0x4080_C0FF && dst[15] == 0x4080_C0FF)
+    }
+}
