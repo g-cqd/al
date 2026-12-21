@@ -20,6 +20,13 @@ use al.std.ui.window.window
 use examples.font_book_input
 use examples.font_book_views
 
+private struct EventTick {
+    let w: f32
+    let h: f32
+    let now: f64
+    let dt: f32
+}
+
 private fun drawFrame(
     _ window: NativeWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField,
     _ idx: SystemFontIndex, _ cov: UnicodeCoverage, _ st: FontBookState, lastHash: inout u64, synchronous: bool = false
@@ -48,28 +55,28 @@ private fun drawFrame(
 }
 
 private fun processPointer(
-    _ ev: UIEvent, _ sz: Size, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
-    st: inout FontBookState, rig: inout ScrollRig, dt: f32
+    _ ev: UIEvent, _ tick: EventTick, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
+    st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig
 ) -> bool {
     if ev.kind == EventKind.pointerMoved {
         st.hoverX = ev.x
         st.hoverY = ev.y
         if st.draggingMinimap && st.activeTab == 1 {
-            FontBookInput.scrubMinimap(cov, &st, &rig, y: ev.y, w: sz.width, h: sz.height)
+            FontBookInput.scrubMinimap(cov, &st, &gridRig, y: ev.y, w: tick.w, h: tick.h)
         } else if st.draggingContent != 0 {
-            FontBookInput.onDragMove(idx, cov, &st, &rig, y: ev.y, w: sz.width, h: sz.height, dt: dt)
+            FontBookInput.onDragMove(idx, cov, &st, &panes, &gridRig, y: ev.y, w: tick.w, h: tick.h, dt: tick.dt)
         }
         return true
     }
     if ev.kind == EventKind.pointerUp {
-        if FontBookInput.onPointerUp(idx, cov, &st, &rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
-            FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &rig)
+        if FontBookInput.onPointerUp(idx, cov, &st, &panes, &gridRig, x: ev.x, y: ev.y, w: tick.w, h: tick.h) {
+            FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &panes, &gridRig)
         }
         return true
     }
     if ev.kind == EventKind.pointerDown {
-        if FontBookInput.onPointerDown(idx, cov, &st, &rig, x: ev.x, y: ev.y, w: sz.width, h: sz.height) {
-            FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &rig)
+        if FontBookInput.onPointerDown(idx, cov, &st, &gridRig, x: ev.x, y: ev.y, w: tick.w, h: tick.h) {
+            FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &panes, &gridRig)
         }
         return true
     }
@@ -77,23 +84,67 @@ private fun processPointer(
 }
 
 private fun processEvent(
-    _ ev: UIEvent, _ sz: Size, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
-    st: inout FontBookState, rig: inout ScrollRig, running: inout bool, now: f64, dt: f32
+    _ ev: UIEvent, _ tick: EventTick, _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
+    st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig, running: inout bool
 ) -> bool {
     if ev.kind == EventKind.windowClosed || (ev.kind == EventKind.keyDown && ev.keyCode == KeyCode.escape) {
         running = false
         return false
     }
     if ev.kind == EventKind.scroll {
-        FontBookInput.onScroll(ev, idx, cov, &st, &rig, w: sz.width, h: sz.height, now: now)
+        FontBookInput.onScroll(ev, idx, cov, &st, &panes, &gridRig, w: tick.w, h: tick.h, now: tick.now)
         return true
     }
     if ev.kind == EventKind.keyDown && ev.keyCode == 48 {
         st.activeTab = st.activeTab == 0 ? 1 : 0
-        rig.tabAnimating = true
+        gridRig.animating = true
         return true
     }
-    processPointer(ev, sz, idx, atlas, cov, &st, &rig, dt: dt)
+    processPointer(ev, tick, idx, atlas, cov, &st, &panes, &gridRig)
+}
+
+private fun isAnyAnimating(_ panes: ScrollPair, _ gridRig: GridTabRig) -> bool {
+    panes.sidebar.isAnimating() || panes.sample.isAnimating() || gridRig.axis.isAnimating() || gridRig.animating
+}
+
+private fun runEventLoop(
+    _ window: NativeWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField,
+    _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
+    panes: inout ScrollPair, gridRig: inout GridTabRig
+) {
+    var running = true
+    var needsDraw = true
+    var lastHash: u64 = 0
+    var lastTick: f64 = MetalUIRenderer.uptimeSeconds()
+    for running && window.isOpen() limit 3_600_000 {
+        let ev: UIEvent = window.waitEventLive(timeoutSeconds: isAnyAnimating(panes, gridRig) ? window.frameInterval() : 0.25) {
+            drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash, synchronous: true)
+        }
+        let now: f64 = MetalUIRenderer.uptimeSeconds()
+        let dt: f32 = FloatMath.clamp((now - lastTick) as f32, lower: 0.001, upper: 0.05)
+        lastTick = now
+        let sz: Size = window.contentSize()
+        let tick = EventTick(w: sz.width, h: sz.height, now: now, dt: dt)
+        if processEvent(ev, tick, idx, atlas, cov, &st, &panes, &gridRig, &running) {
+            needsDraw = true
+        }
+        for _ in 0..32 {
+            let queued: UIEvent = window.pollEvent()
+            if queued.kind == EventKind.none {
+                break
+            }
+            if processEvent(queued, tick, idx, atlas, cov, &st, &panes, &gridRig, &running) {
+                needsDraw = true
+            }
+        }
+        if FontBookInput.stepAnimations(idx, cov, &st, &panes, &gridRig, w: sz.width, h: sz.height, dt: dt) {
+            needsDraw = true
+        }
+        if needsDraw {
+            drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash)
+            needsDraw = false
+        }
+    }
 }
 
 /// Runs the native macOS System Font Book & Interactive Unicode Minimap Explorer at native display refresh rate.
@@ -136,42 +187,11 @@ spec { effects io<window> } {
         draggingMinimap: false, draggingContent: 0, dragLastY: 0.0, dragMoved: false,
         faceUpem: 2048, faceAsc: 1854, faceDesc: -434, faceCap: 1466, faceGlyphs: 0
     )
-    var rig = ScrollRig.create()
-    FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &rig)
-    rig.sidebar.jumpImmediate(to: (st.familyIdx as f32) * FontBookLayout.rowH() - 120.0, maxScroll: FontBookLayout.maxSidebarScroll(idx, 740.0))
-    st.sidebarScroll = rig.sidebar.position
-
-    var running = true
-    var needsDraw = true
-    var lastHash: u64 = 0
-    var lastTick: f64 = MetalUIRenderer.uptimeSeconds()
-    for running && window.isOpen() limit 3_600_000 {
-        let ev: UIEvent = window.waitEventLive(timeoutSeconds: rig.isAnimating() ? window.frameInterval() : 0.25) {
-            drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash, synchronous: true)
-        }
-        let now: f64 = MetalUIRenderer.uptimeSeconds()
-        let dt: f32 = FloatMath.clamp((now - lastTick) as f32, lower: 0.001, upper: 0.05)
-        lastTick = now
-        let sz: Size = window.contentSize()
-        if processEvent(ev, sz, idx, atlas, cov, &st, &rig, &running, now: now, dt: dt) {
-            needsDraw = true
-        }
-        for _ in 0..32 {
-            let queued: UIEvent = window.pollEvent()
-            if queued.kind == EventKind.none {
-                break
-            }
-            if processEvent(queued, sz, idx, atlas, cov, &st, &rig, &running, now: now, dt: dt) {
-                needsDraw = true
-            }
-        }
-        if FontBookInput.stepAnimations(idx, cov, &st, &rig, w: sz.width, h: sz.height, dt: dt) {
-            needsDraw = true
-        }
-        if needsDraw {
-            drawFrame(window, dl, atlas, cf, idx, cov, st, &lastHash)
-            needsDraw = false
-        }
-    }
+    var panes = ScrollPair.initial()
+    var gridRig = GridTabRig.initial()
+    FontBookInput.reloadSelectedFace(idx, atlas, cov, &st, &panes, &gridRig)
+    panes.sidebar.jumpImmediate(to: (st.familyIdx as f32) * FontBookLayout.rowH() - 120.0, maxScroll: FontBookLayout.maxSidebarScroll(idx, 740.0))
+    st.sidebarScroll = panes.sidebar.position
+    runEventLoop(window, dl, atlas, cf, idx, cov, &st, &panes, &gridRig)
     0
 }

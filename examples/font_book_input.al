@@ -15,29 +15,32 @@ use al.std.ui.motion.scroll_metrics
 use al.std.ui.motion.scroll_physics
 use examples.font_book_views
 
-/// Multi-pane smooth scroll & tab spring animation state.
-pub struct ScrollRig {
+/// Sidebar + sample-specimen scroll axes (`30` scalar slots `<= 32`).
+pub struct ScrollPair {
     pub var sidebar: SmoothScrollAxis
     pub var sample: SmoothScrollAxis
-    pub var grid: SmoothScrollAxis
-    pub var tabSpringPos: f32
-    pub var tabSpringVel: f32
-    pub var tabAnimating: bool
 
-    /// Creates a default `ScrollRig` with SwiftUI `.basedOnSize` bounce behavior on every scroll pane.
-    pub static fun create() -> ScrollRig {
+    /// Creates both scroll axes with SwiftUI `.basedOnSize` bounce behavior.
+    pub static fun initial() -> ScrollPair {
         let cfg = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize)
-        ScrollRig(
+        ScrollPair(
             sidebar: SmoothScrollAxis.initial(0.0, config: cfg),
-            sample: SmoothScrollAxis.initial(0.0, config: cfg),
-            grid: SmoothScrollAxis.initial(0.0, config: cfg),
-            tabSpringPos: 1.0, tabSpringVel: 0.0, tabAnimating: false
+            sample: SmoothScrollAxis.initial(0.0, config: cfg)
         )
     }
+}
 
-    /// Returns `true` if any scroll axis or UI spring requires display-refresh-rate animation ticks.
-    pub fun isAnimating() -> bool {
-        self.sidebar.isAnimating() || self.sample.isAnimating() || self.grid.isAnimating() || self.tabAnimating
+/// Character-grid scroll axis + tab-switch spring animation state (`18` scalar slots `<= 32`).
+pub struct GridTabRig {
+    pub var axis: SmoothScrollAxis
+    pub var pos: f32
+    pub var vel: f32
+    pub var animating: bool
+
+    /// Creates a settled character-grid axis and tab spring aligned to tab `1`.
+    pub static fun initial() -> GridTabRig {
+        let cfg = ScrollConfig.custom(bounce: ScrollBounceBehavior.basedOnSize)
+        GridTabRig(axis: SmoothScrollAxis.initial(0.0, config: cfg), pos: 1.0, vel: 0.0, animating: false)
     }
 }
 
@@ -81,7 +84,10 @@ pub struct FontBookInput {
     }
 
     /// Memory-maps the selected font face, rebuilds Unicode coverage, and binds it into `atlas` slot `1`.
-    pub static fun reloadSelectedFace(_ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig) {
+    pub static fun reloadSelectedFace(
+        _ idx: SystemFontIndex, _ atlas: FontAtlas, _ cov: UnicodeCoverage,
+        st: inout FontBookState, panes: inout ScrollPair, gridRig: inout GridTabRig
+    ) {
         let data: FontData = do {
             try idx.loadFontData(familyIdx: st.familyIdx, faceIdx: st.faceIdx)
         } catch _ {
@@ -95,15 +101,15 @@ pub struct FontBookInput {
         st.faceGlyphs = face.glyphCount
         cov.reload(face)
         atlas.setPreviewFace(consume face)
-        rig.grid.jumpImmediate(to: 0.0, maxScroll: 0.0)
-        rig.sample.jumpImmediate(to: 0.0, maxScroll: 0.0)
+        gridRig.axis.jumpImmediate(to: 0.0, maxScroll: 0.0)
+        panes.sample.jumpImmediate(to: 0.0, maxScroll: 0.0)
         st.gridScroll = 0.0
         st.sampleScroll = 0.0
         st.selectedCharIdx = 0
     }
 
     /// Scrubs the Unicode minimap to vertical pointer position `y` (1:1 immediate while dragging).
-    pub static fun scrubMinimap(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, y: f32, w: f32, h: f32) {
+    pub static fun scrubMinimap(_ cov: UnicodeCoverage, st: inout FontBookState, gridRig: inout GridTabRig, y: f32, w: f32, h: f32) {
         let mm: Rect = FontBookLayout.minimapRect(w, h)
         let grid: Rect = FontBookLayout.gridRect(w, h)
         let innerTop: f32 = mm.y + 12.0
@@ -113,8 +119,8 @@ pub struct FontBookInput {
         let cols: u32 = FontBookLayout.gridCols(grid.width)
         let row: u32 = cols == 0 ? 0 : (targetIdx / cols)
         let maxG: f32 = FontBookLayout.maxGridScroll(cov, cols: cols, gridH: grid.height)
-        rig.grid.jumpImmediate(to: (row as f32) * FontBookLayout.cellPitch(), maxScroll: maxG)
-        st.gridScroll = rig.grid.position
+        gridRig.axis.jumpImmediate(to: (row as f32) * FontBookLayout.cellPitch(), maxScroll: maxG)
+        st.gridScroll = gridRig.axis.position
         st.selectedCharIdx = targetIdx < cov.count() ? targetIdx : 0
     }
 
@@ -145,10 +151,10 @@ pub struct FontBookInput {
         st.dragMoved = false
     }
 
-    private static fun handleTab1Down(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) {
+    private static fun handleTab1Down(_ cov: UnicodeCoverage, st: inout FontBookState, gridRig: inout GridTabRig, x: f32, y: f32, w: f32, h: f32) {
         if FontBookLayout.minimapRect(w, h).contains(x: x, y: y) {
             st.draggingMinimap = true
-            FontBookInput.scrubMinimap(cov, &st, &rig, y: y, w: w, h: h)
+            FontBookInput.scrubMinimap(cov, &st, &gridRig, y: y, w: w, h: h)
             return
         }
         if FontBookLayout.gridRect(w, h).contains(x: x, y: y) {
@@ -157,7 +163,10 @@ pub struct FontBookInput {
     }
 
     /// Handles pointer press across sidebar, segmented control, style pills, minimap, and scrollable content.
-    pub static fun onPointerDown(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
+    pub static fun onPointerDown(
+        _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
+        gridRig: inout GridTabRig, x: f32, y: f32, w: f32, h: f32
+    ) -> bool {
         if x < FontBookLayout.sidebarW() && y >= 43.0 {
             FontBookInput.startDrag(&st, pane: 1, y: y)
             return false
@@ -167,7 +176,7 @@ pub struct FontBookInput {
             let nextTab: u32 = x < (seg.x + seg.width * 0.5) ? 0 : 1
             if nextTab != st.activeTab {
                 st.activeTab = nextTab
-                rig.tabAnimating = true
+                gridRig.animating = true
             }
             return false
         }
@@ -180,36 +189,39 @@ pub struct FontBookInput {
             FontBookInput.startDrag(&st, pane: 2, y: y)
         }
         else if st.activeTab == 1 {
-            FontBookInput.handleTab1Down(cov, &st, &rig, x: x, y: y, w: w, h: h)
+            FontBookInput.handleTab1Down(cov, &st, &gridRig, x: x, y: y, w: w, h: h)
         }
         false
     }
 
     /// Handles live 1:1 pointer dragging across sidebar, sample specimen, or character grid.
-    pub static fun onDragMove(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, y: f32, w: f32, h: f32, dt: f32) {
+    pub static fun onDragMove(
+        _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
+        panes: inout ScrollPair, gridRig: inout GridTabRig, y: f32, w: f32, h: f32, dt: f32
+    ) {
         let dy: f32 = st.dragLastY - y
         st.dragLastY = y
         if FloatMath.abs(dy) > 0.5 {
             st.dragMoved = true
         }
         if st.draggingContent == 1 {
-            rig.sidebar.dragBy(delta: dy, dt: dt, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
-            st.sidebarScroll = rig.sidebar.position
+            panes.sidebar.dragBy(delta: dy, dt: dt, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
+            st.sidebarScroll = panes.sidebar.position
         } else if st.draggingContent == 2 {
             let viewH: f32 = FloatMath.max(h - FontBookLayout.headerH(), 120.0)
-            rig.sample.dragBy(delta: dy, dt: dt, maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
-            st.sampleScroll = rig.sample.position
+            panes.sample.dragBy(delta: dy, dt: dt, maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
+            st.sampleScroll = panes.sample.position
         } else if st.draggingContent == 3 {
             let grid: Rect = FontBookLayout.gridRect(w, h)
             let maxG: f32 = FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height)
-            rig.grid.dragBy(delta: dy, dt: dt, maxScroll: maxG, viewportExtent: grid.height)
-            st.gridScroll = rig.grid.position
+            gridRig.axis.dragBy(delta: dy, dt: dt, maxScroll: maxG, viewportExtent: grid.height)
+            st.gridScroll = gridRig.axis.position
         }
     }
 
-    private static fun releaseSidebar(_ idx: SystemFontIndex, st: inout FontBookState, rig: inout ScrollRig, y: f32, h: f32, moved: bool) -> bool {
+    private static fun releaseSidebar(_ idx: SystemFontIndex, st: inout FontBookState, panes: inout ScrollPair, y: f32, h: f32, moved: bool) -> bool {
         if moved {
-            rig.sidebar.endDrag(maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
+            panes.sidebar.endDrag(maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
             return false
         }
         let row = FloatMath.floor((y - 49.0 + st.sidebarScroll) / FontBookLayout.rowH()) as i32
@@ -221,10 +233,10 @@ pub struct FontBookInput {
         false
     }
 
-    private static fun releaseGrid(_ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32, moved: bool) {
+    private static fun releaseGrid(_ cov: UnicodeCoverage, st: inout FontBookState, gridRig: inout GridTabRig, x: f32, y: f32, w: f32, h: f32, moved: bool) {
         let grid: Rect = FontBookLayout.gridRect(w, h)
         if moved {
-            rig.grid.endDrag(maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height)
+            gridRig.axis.endDrag(maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height)
             return
         }
         let pitch: f32 = FontBookLayout.cellPitch()
@@ -240,73 +252,82 @@ pub struct FontBookInput {
     }
 
     /// Handles pointer release: completes selection click OR hands drag velocity off to Cates momentum / elastic snap.
-    pub static fun onPointerUp(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, x: f32, y: f32, w: f32, h: f32) -> bool {
+    pub static fun onPointerUp(
+        _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
+        panes: inout ScrollPair, gridRig: inout GridTabRig, x: f32, y: f32, w: f32, h: f32
+    ) -> bool {
         let pane: u32 = st.draggingContent
         let moved: bool = st.dragMoved
         st.draggingMinimap = false
         st.draggingContent = 0
         st.dragMoved = false
         if pane == 1 {
-            return FontBookInput.releaseSidebar(idx, &st, &rig, y: y, h: h, moved: moved)
+            return FontBookInput.releaseSidebar(idx, &st, &panes, y: y, h: h, moved: moved)
         }
         if pane == 2 && moved {
             let viewH: f32 = FloatMath.max(h - FontBookLayout.headerH(), 120.0)
-            rig.sample.endDrag(maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
+            panes.sample.endDrag(maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
         } else if pane == 3 {
-            FontBookInput.releaseGrid(cov, &st, &rig, x: x, y: y, w: w, h: h, moved: moved)
+            FontBookInput.releaseGrid(cov, &st, &gridRig, x: x, y: y, w: w, h: h, moved: moved)
         }
         false
     }
 
     /// Routes trackpad & mouse-wheel scroll events into the hovered pane's `SmoothScrollAxis`.
-    pub static fun onScroll(_ ev: UIEvent, _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, w: f32, h: f32, now: f64) {
+    pub static fun onScroll(
+        _ ev: UIEvent, _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
+        panes: inout ScrollPair, gridRig: inout GridTabRig, w: f32, h: f32, now: f64
+    ) {
         let precise: bool = ev.isPreciseScroll()
         let ph: u32 = ev.scrollPhase()
         let mph: u32 = ev.scrollMomentumPhase()
         if ev.x < FontBookLayout.sidebarW() {
-            rig.sidebar.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
-            st.sidebarScroll = rig.sidebar.position
+            panes.sidebar.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
+            st.sidebarScroll = panes.sidebar.position
             return
         }
         if st.activeTab == 0 {
             let viewH: f32 = FloatMath.max(h - FontBookLayout.headerH(), 120.0)
-            rig.sample.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
-            st.sampleScroll = rig.sample.position
+            panes.sample.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH)
+            st.sampleScroll = panes.sample.position
             return
         }
         let grid: Rect = FontBookLayout.gridRect(w, h)
-        rig.grid.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height)
-        st.gridScroll = rig.grid.position
+        gridRig.axis.onScrollEvent(deltaY: ev.deltaY, precise: precise, phase: ph, momentumPhase: mph, nowSeconds: now, maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height)
+        st.gridScroll = gridRig.axis.position
     }
 
     /// Advances all scroll momentum, elastic rubber-band spring-backs, and the segmented control spring by `dt`.
-    pub static fun stepAnimations(_ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState, rig: inout ScrollRig, w: f32, h: f32, dt: f32) -> bool {
+    pub static fun stepAnimations(
+        _ idx: SystemFontIndex, _ cov: UnicodeCoverage, st: inout FontBookState,
+        panes: inout ScrollPair, gridRig: inout GridTabRig, w: f32, h: f32, dt: f32
+    ) -> bool {
         var moved = false
-        if rig.sidebar.tick(dt: dt, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0)) {
-            st.sidebarScroll = rig.sidebar.position
+        if panes.sidebar.tick(dt: dt, maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0)) {
+            st.sidebarScroll = panes.sidebar.position
             moved = true
         }
         let viewH: f32 = FloatMath.max(h - FontBookLayout.headerH(), 120.0)
-        if rig.sample.tick(dt: dt, maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH) {
-            st.sampleScroll = rig.sample.position
+        if panes.sample.tick(dt: dt, maxScroll: FloatMath.max(FontBookViews.sampleContentHeight(st) - viewH, 0.0), viewportExtent: viewH) {
+            st.sampleScroll = panes.sample.position
             moved = true
         }
         let grid: Rect = FontBookLayout.gridRect(w, h)
-        if rig.grid.tick(dt: dt, maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height) {
-            st.gridScroll = rig.grid.position
+        if gridRig.axis.tick(dt: dt, maxScroll: FontBookLayout.maxGridScroll(cov, cols: FontBookLayout.gridCols(grid.width), gridH: grid.height), viewportExtent: grid.height) {
+            st.gridScroll = gridRig.axis.position
             moved = true
         }
-        if rig.tabAnimating {
+        if gridRig.animating {
             let tgt: f32 = st.activeTab == 1 ? 1.0 : 0.0
-            let ev: Point2D = SpringSolver.evaluate(SpringParameters.response(0.24, dampingFraction: 0.92), displacement: rig.tabSpringPos - tgt, velocity: rig.tabSpringVel, elapsed: dt)
-            rig.tabSpringPos = tgt + ev.x
-            rig.tabSpringVel = ev.y
+            let ev: Point2D = SpringSolver.evaluate(SpringParameters.response(0.24, dampingFraction: 0.92), displacement: gridRig.pos - tgt, velocity: gridRig.vel, elapsed: dt)
+            gridRig.pos = tgt + ev.x
+            gridRig.vel = ev.y
             if FloatMath.abs(ev.x) < 0.002 && FloatMath.abs(ev.y) < 0.01 {
-                rig.tabSpringPos = tgt
-                rig.tabSpringVel = 0.0
-                rig.tabAnimating = false
+                gridRig.pos = tgt
+                gridRig.vel = 0.0
+                gridRig.animating = false
             }
-            st.tabSlide = rig.tabSpringPos
+            st.tabSlide = gridRig.pos
             moved = true
         }
         moved

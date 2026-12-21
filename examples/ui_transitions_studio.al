@@ -31,70 +31,59 @@ private struct StudioState {
     var effect: u32
     var morphMode: u32
     var toggled: bool
-    var symTr: SymbolTransition
-    var shapeMorph: ShapeMorph
-    var colorMorph: ColorMorph
     var reducedMotion: bool
+}
 
-    static fun initState(reducedMotion: bool) -> StudioState {
-        let sA = ShapeDescriptor.circle(Rect(x: 110.0, y: 120.0, width: 120.0, height: 120.0))
-        let sB = ShapeDescriptor.roundedRect(Rect(x: 270.0, y: 120.0, width: 170.0, height: 120.0), radius: 28.0)
-        StudioState(
-            effect: SymbolEffectKind.magicReplace,
-            morphMode: 2,
-            toggled: false,
-            symTr: SymbolTransition(effect: SymbolEffectKind.magicReplace, reducedMotion: reducedMotion),
-            shapeMorph: ShapeMorph(from: sA, to: sB, mode: 2, liquidRadius: 28.0, reducedMotion: reducedMotion),
-            colorMorph: ColorMorph(from: 0x0A84_FFCC, to: 0xBF5A_F2CC, reducedMotion: reducedMotion),
-            reducedMotion: reducedMotion
-        )
-    }
+private fun makeInitialShapeMorph(reducedMotion: bool) -> ShapeMorph {
+    let sA = ShapeDescriptor.circle(Rect(x: 110.0, y: 120.0, width: 120.0, height: 120.0))
+    let sB = ShapeDescriptor.roundedRect(Rect(x: 270.0, y: 120.0, width: 170.0, height: 120.0), radius: 28.0)
+    ShapeMorph(from: sA, to: sB, mode: 2, liquidRadius: 28.0, reducedMotion: reducedMotion)
+}
 
-    mutating fun trigger() {
-        self.toggled = !self.toggled
-        let target: f32 = self.toggled ? 1.0 : 0.0
-        self.symTr.interrupt(to: target)
-        self.shapeMorph.interrupt(to: target)
-        self.colorMorph.interrupt(to: target)
-    }
+private fun triggerTransitions(
+    state: inout StudioState,
+    symTr: inout SymbolTransition,
+    shapeMorph: inout ShapeMorph,
+    colorMorph: inout ColorMorph
+) {
+    state.toggled = !state.toggled
+    let target: f32 = state.toggled ? 1.0 : 0.0
+    symTr.interrupt(to: target)
+    shapeMorph.interrupt(to: target)
+    colorMorph.interrupt(to: target)
+}
 
-    mutating fun setEffect(_ eff: u32) {
-        self.effect = eff
-        self.toggled = true
-        self.symTr = SymbolTransition(effect: eff, reducedMotion: self.reducedMotion)
-    }
+private fun cycleMorphMode(state: inout StudioState, shapeMorph: inout ShapeMorph) {
+    state.morphMode = (state.morphMode +% 1) % 3
+    let sA = ShapeDescriptor.roundedRect(Rect(x: 110.0, y: 120.0, width: 130.0, height: 120.0), radius: 24.0)
+    let sB: ShapeDescriptor = state.morphMode == 1
+    ? ShapeDescriptor.diamond(Rect(x: 270.0, y: 120.0, width: 140.0, height: 120.0))
+    : ShapeDescriptor.circle(Rect(x: 280.0, y: 120.0, width: 120.0, height: 120.0))
+    shapeMorph = ShapeMorph(
+        from: sA, to: sB, mode: state.morphMode, liquidRadius: 30.0, reducedMotion: state.reducedMotion
+    )
+}
 
-    mutating fun cycleMorphMode() {
-        self.morphMode = (self.morphMode +% 1) % 3
-        let sA = ShapeDescriptor.roundedRect(Rect(x: 110.0, y: 120.0, width: 130.0, height: 120.0), radius: 24.0)
-        let sB: ShapeDescriptor = self.morphMode == 1
-        ? ShapeDescriptor.diamond(Rect(x: 270.0, y: 120.0, width: 140.0, height: 120.0))
-        : ShapeDescriptor.circle(Rect(x: 280.0, y: 120.0, width: 120.0, height: 120.0))
-        self.shapeMorph = ShapeMorph(
-            from: sA, to: sB, mode: self.morphMode, liquidRadius: 30.0, reducedMotion: self.reducedMotion
-        )
+private fun stepTransitions(
+    symTr: inout SymbolTransition,
+    shapeMorph: inout ShapeMorph,
+    colorMorph: inout ColorMorph,
+    deltaTime: f32
+) -> bool {
+    var changed = false
+    if symTr.active {
+        let _a: bool = symTr.step(deltaTime: deltaTime)
+        changed = true
     }
-
-    mutating fun step(deltaTime: f32) -> bool {
-        var changed = false
-        if self.symTr.active {
-            let _a: bool = self.symTr.step(deltaTime: deltaTime)
-            changed = true
-        }
-        if self.shapeMorph.active {
-            let _b: bool = self.shapeMorph.step(deltaTime: deltaTime)
-            changed = true
-        }
-        if self.colorMorph.active {
-            let _c: bool = self.colorMorph.step(deltaTime: deltaTime)
-            changed = true
-        }
-        changed
+    if shapeMorph.active {
+        let _b: bool = shapeMorph.step(deltaTime: deltaTime)
+        changed = true
     }
-
-    fun isAnimating() -> bool {
-        self.symTr.active || self.shapeMorph.active || self.colorMorph.active
+    if colorMorph.active {
+        let _c: bool = colorMorph.step(deltaTime: deltaTime)
+        changed = true
     }
+    changed
 }
 
 private fun parseStudioSVGs(bell: VectorOutline, bellSlash: VectorOutline, checkDraw: VectorOutline) {
@@ -115,27 +104,34 @@ private fun parseStudioSVGs(bell: VectorOutline, bellSlash: VectorOutline, check
 private fun renderFrame(
     _ fb: Framebuffer, _ renderer: SymbolRenderer,
     bell: VectorOutline, bellSlash: VectorOutline, checkDraw: VectorOutline,
-    state: StudioState
+    effect: u32, symTr: SymbolTransition, shapeMorph: ShapeMorph, colorMorph: ColorMorph
 ) {
     fb.clear(0x0D11_1ACC)
     let _sPx: u64 = SymbolRenderer.drawShapeMorph(
-        state.shapeMorph, fillRGBA: state.colorMorph.currentRGBA(),
+        shapeMorph, fillRGBA: colorMorph.currentRGBA(),
         borderRGBA: 0xFFFF_FF66, borderWidth: 2.0, pad: 36.0, into: fb
     )
-    let isDraw: bool = state.effect == SymbolEffectKind.drawOn || state.effect == SymbolEffectKind.drawOff
+    let isDraw: bool = effect == SymbolEffectKind.drawOn || effect == SymbolEffectKind.drawOff
     let symRect = Rect(x: 520.0, y: 100.0, width: 160.0, height: 160.0)
     let _vPx: u64 = isDraw
-    ? renderer.drawTransition(transition: state.symTr, from: checkDraw, to: checkDraw, destRect: symRect, colorRGBA: 0x30D1_58FF, into: fb)
-    : renderer.drawTransition(transition: state.symTr, from: bell, to: bellSlash, destRect: symRect, colorRGBA: 0x0A84_FFFF, into: fb)
+    ? renderer.drawTransition(transition: symTr, from: checkDraw, to: checkDraw, destRect: symRect, colorRGBA: 0x30D1_58FF, into: fb)
+    : renderer.drawTransition(transition: symTr, from: bell, to: bellSlash, destRect: symRect, colorRGBA: 0x0A84_FFFF, into: fb)
 }
 
-private fun handleStudioEvent(_ ev: UIEvent, state: inout StudioState, running: inout bool) -> bool {
+private fun handleStudioEvent(
+    _ ev: UIEvent,
+    state: inout StudioState,
+    symTr: inout SymbolTransition,
+    shapeMorph: inout ShapeMorph,
+    colorMorph: inout ColorMorph,
+    running: inout bool
+) -> bool {
     if ev.kind == EventKind.windowClosed {
         running = false
         return false
     }
     if ev.kind == EventKind.pointerDown {
-        state.trigger()
+        triggerTransitions(&state, &symTr, &shapeMorph, &colorMorph)
         return true
     }
     if ev.kind == EventKind.keyDown {
@@ -144,22 +140,30 @@ private fun handleStudioEvent(_ ev: UIEvent, state: inout StudioState, running: 
             return false
         }
         if ev.keyCode == KeyCode.space {
-            state.trigger()
+            triggerTransitions(&state, &symTr, &shapeMorph, &colorMorph)
         }
         if ev.keyCode == KeyCode.digit1 {
-            state.setEffect(SymbolEffectKind.magicReplace)
+            state.effect = SymbolEffectKind.magicReplace
+            state.toggled = true
+            symTr = SymbolTransition(effect: state.effect, reducedMotion: state.reducedMotion)
         }
         if ev.keyCode == KeyCode.digit2 {
-            state.setEffect(SymbolEffectKind.replace)
+            state.effect = SymbolEffectKind.replace
+            state.toggled = true
+            symTr = SymbolTransition(effect: state.effect, reducedMotion: state.reducedMotion)
         }
         if ev.keyCode == KeyCode.digit3 {
-            state.setEffect(SymbolEffectKind.drawOn)
+            state.effect = SymbolEffectKind.drawOn
+            state.toggled = true
+            symTr = SymbolTransition(effect: state.effect, reducedMotion: state.reducedMotion)
         }
         if ev.keyCode == KeyCode.digit4 {
-            state.setEffect(SymbolEffectKind.drawOff)
+            state.effect = SymbolEffectKind.drawOff
+            state.toggled = true
+            symTr = SymbolTransition(effect: state.effect, reducedMotion: state.reducedMotion)
         }
         if ev.keyCode == KeyCode.keyM {
-            state.cycleMorphMode()
+            cycleMorphMode(&state, &shapeMorph)
         }
         return true
     }
@@ -185,22 +189,29 @@ spec { effects io<window> } {
     }
     parseStudioSVGs(bell: bell, bellSlash: bellSlash, checkDraw: checkDraw)
 
-    var state = StudioState.initState(reducedMotion: env.reducedMotion)
+    var state = StudioState(effect: SymbolEffectKind.magicReplace, morphMode: 2, toggled: false, reducedMotion: env.reducedMotion)
+    var symTr = SymbolTransition(effect: SymbolEffectKind.magicReplace, reducedMotion: env.reducedMotion)
+    var shapeMorph: ShapeMorph = makeInitialShapeMorph(reducedMotion: env.reducedMotion)
+    var colorMorph = ColorMorph(from: 0x0A84_FFCC, to: 0xBF5A_F2CC, reducedMotion: env.reducedMotion)
     var running = true
     var dirty = true
     let dtStep: f32 = FloatMath.clamp(win.frameInterval() as f32, lower: 0.004, upper: 0.033)
 
     for running && win.isOpen() limit 3_600_000 {
-        let timeout: f64 = state.isAnimating() ? win.frameInterval() : 0.25
+        let animating: bool = symTr.active || shapeMorph.active || colorMorph.active
+        let timeout: f64 = animating ? win.frameInterval() : 0.25
         let ev: UIEvent = win.waitEventLive(timeoutSeconds: timeout) { return }
-        if handleStudioEvent(ev, &state, &running) {
+        if handleStudioEvent(ev, &state, &symTr, &shapeMorph, &colorMorph, &running) {
             dirty = true
         }
-        if state.step(deltaTime: dtStep) {
+        if stepTransitions(&symTr, &shapeMorph, &colorMorph, deltaTime: dtStep) {
             dirty = true
         }
         if dirty {
-            renderFrame(fb, renderer, bell: bell, bellSlash: bellSlash, checkDraw: checkDraw, state: state)
+            renderFrame(
+                fb, renderer, bell: bell, bellSlash: bellSlash, checkDraw: checkDraw,
+                effect: state.effect, symTr: symTr, shapeMorph: shapeMorph, colorMorph: colorMorph
+            )
             let _ok: bool = win.presentFramebuffer(fb)
             dirty = false
         }
