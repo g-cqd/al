@@ -126,9 +126,10 @@ extension CEmitter {
             )
         }
         if case .call(.member(.ident("StackBuf"), let fn), _, let args) = val,
-            let spanSpec = stackBufSpec(fn),
+            let rawSpec = stackBufSpec(fn),
             case .intLit(let cap) = args.first?.value, cap >= 0
         {
+            let spanSpec = spanArraySpec(for: ty) ?? rawSpec
             let qual = isImmutable ? "const " : ""
             if cap == 0 {
                 if name == "_" {

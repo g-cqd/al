@@ -18,6 +18,8 @@ struct SelfHostTests {
         "bootstrap/lexer/lexer.al",
         "bootstrap/parser/cursor.al",
         "bootstrap/checker/check.al",
+        "bootstrap/lint/format_helpers.al",
+        "bootstrap/lint/style_directives.al",
         "bootstrap/lint/linter.al",
         "bootstrap/graph/scc.al",
         "bootstrap/analyze/cfg.al",
@@ -27,6 +29,7 @@ struct SelfHostTests {
 
     private static let seedPublicSymbols = [
         "al_lex_tokenize",
+        "al_style_parse_comment",
         "al_lint_module_with_limits",
         "al_graph_kahn_sort",
         "al_cfg_dominators",

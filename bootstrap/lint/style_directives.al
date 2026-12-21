@@ -101,7 +101,9 @@ pub struct AlStyleDirectives {
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "file_length") {
             return 4
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length") {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_body_length")
+            || AlStyleDirectives.wordEquals(src, from: lo, to: hi, "function_length")
+        {
             return 8
         }
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "type_body_length") {
@@ -144,6 +146,28 @@ pub struct AlStyleDirectives {
         s < hi
     }
 
+    private static fun matchRuleBitExtra(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
+    spec {
+        effects no_alloc, no_recursion
+        requires src.count <= 200_000_000 && lo <= hi && hi <= src.count
+    } {
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "missing_doc_comment") {
+            return 131072
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "parameter_count")
+            || AlStyleDirectives.wordEquals(src, from: lo, to: hi, "max_parameters")
+        {
+            return 262144
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "redundant_total") {
+            return 524288
+        }
+        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "naming_convention") {
+            return 1048576
+        }
+        0
+    }
+
     private static fun matchRuleBitHigh(_ src: Span<u8>, from lo: usize, to hi: usize) -> u32
     spec {
         effects no_alloc, no_recursion
@@ -176,10 +200,7 @@ pub struct AlStyleDirectives {
         if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "todo_comment") {
             return 32768
         }
-        if AlStyleDirectives.wordEquals(src, from: lo, to: hi, "missing_doc_comment") {
-            return 131072
-        }
-        0
+        AlStyleDirectives.matchRuleBitExtra(src, from: lo, to: hi)
     }
 
     private static fun applyRuleBit(_ bit: u32, acc: inout Span<u32>)
@@ -235,9 +256,9 @@ pub struct AlStyleDirectives {
             }
         }
         if !sawToken {
-            return 0x2_FFFF
+            return 0x1E_FFFF
         }
-        let effLint: u32 = acc[2] != 0 ? acc[2] : (acc[1] != 0 ? 0x2_FFFE : 0)
+        let effLint: u32 = acc[2] != 0 ? acc[2] : (acc[1] != 0 ? 0x1E_FFFE : 0)
         acc[0] | effLint
     }
 
@@ -379,4 +400,14 @@ pub struct AlStyleDirectives {
         let missingReason: u32 = (action == 1 || action == 3 || action == 4 || action == 5) && !hasReason ? 0x1_0000 : 0
         (AlStyleDirectives.stepLineDirectivesAt(packed, inout st, offset: offset) & 0x2_FFFF) | missingReason
     }
+}
+
+/// Top-level C-ABI export of the FormalSAT-proven unified `// style:...` comment parser
+/// (eliminating duplicated Swift directive parsing in `Sources/AlLint/AlLintDirectives.swift`).
+pub fun al_style_parse_comment(_ src: Span<u8>, cmtAt: usize, hi: usize, isTrailing: bool) -> u64
+spec {
+    effects no_alloc, no_recursion
+    requires src.count <= 200_000_000 && cmtAt <= hi && hi <= src.count
+} {
+    AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing)
 }

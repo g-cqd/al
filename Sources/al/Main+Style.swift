@@ -62,7 +62,7 @@ extension AlCLI {
         exit(execAlStyle(binPath: binPath, args: forwardedArgs))
     }
 
-    private static func findAlStyleSourceRoot() -> URL? {
+    static func findAlStyleSourceRoot() -> URL? {
         let fm = FileManager.default
         var candidates: [URL] = []
 
@@ -119,7 +119,7 @@ extension AlCLI {
         return (st.st_mode & S_IFMT) == S_IFREG && st.st_uid == geteuid()
     }
 
-    private static func sha256StyleHex(_ data: Data) -> String {
+    static func sha256StyleHex(_ data: Data) -> String {
         BuildCache.sha256Hex([UInt8](data))
     }
 
@@ -132,7 +132,7 @@ extension AlCLI {
         return diff == 0
     }
 
-    private static func computeStyleSourcesDigest(sourceURLs: [URL]) -> String? {
+    static func computeStyleSourcesDigest(sourceURLs: [URL]) -> String? {
         var payload = Data("al-style-src-v1\0".utf8)
         for url in sourceURLs {
             guard let bytes = try? Data(contentsOf: url) else { return nil }
@@ -143,7 +143,7 @@ extension AlCLI {
         return sha256StyleHex(payload)
     }
 
-    private static func verifyStyleCachedBinary(cacheDir: String, binPath: String, srcDigest: String) -> Bool {
+    static func verifyStyleCachedBinary(cacheDir: String, binPath: String, srcDigest: String) -> Bool {
         guard !isStyleSymlink(cacheDir),
             isRegularOwnedStyleFile(binPath),
             FileManager.default.isExecutableFile(atPath: binPath)
@@ -228,7 +228,7 @@ extension AlCLI {
         }
     }
 
-    private static func persistAuthenticatedStyleBinary(
+    static func persistAuthenticatedStyleBinary(
         srcBin: String,
         cacheDir: String,
         dstBin: String,
@@ -307,7 +307,7 @@ extension AlCLI {
         return result
     }
 
-    private static func execAlStyle(binPath: String, args: [String]) -> Int32 {
+    static func execAlStyle(binPath: String, args: [String]) -> Int32 {
         let proc = Process()
         proc.executableURL = URL(fileURLWithPath: binPath)
         proc.arguments = args

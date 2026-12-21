@@ -240,9 +240,17 @@ extension CEmitter {
                 varTypes: varTypes
             )
         }
-        let argStr = args.map { emitExpr($0.value, isCT: isCT, structNames: structNames, varTypes: varTypes) }
+        let calleeStr = emitExpr(callee, isCT: isCT, structNames: structNames, varTypes: varTypes)
+        let argStr =
+            args.map { arg -> String in
+                if case .stringLit(let raw) = arg.value {
+                    let bytes = StringLiteral.bytes(raw)
+                    return "(al_span_u8){ .ptr = (uint8_t *)\(encodeCStringBytes(bytes)), .count = \(bytes.count)u }"
+                }
+                return emitExpr(arg.value, isCT: isCT, structNames: structNames, varTypes: varTypes)
+            }
             .joined(separator: ", ")
-        return "\(emitExpr(callee, isCT: isCT, structNames: structNames, varTypes: varTypes))(\(argStr))"
+        return "\(calleeStr)(\(argStr))"
     }
 
     private static func emitCStructLiteral(

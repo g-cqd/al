@@ -7,11 +7,13 @@
 typedef struct { uint8_t *ptr; size_t count; } al_span_u8;
 typedef struct { uint32_t *ptr; size_t count; } al_span_u32;
 typedef struct { uint64_t *ptr; size_t count; } al_span_u64;
+typedef struct { size_t *ptr; size_t count; } al_span_usize;
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 size_t al_lex_tokenize(al_span_u8 src, al_span_u64 out, al_span_u8 scratch);
+uint64_t al_style_parse_comment(al_span_u8 src, size_t cmtAt, size_t hi, bool isTrailing);
 uint64_t al_lint_module_with_limits(al_span_u8 src, al_span_u64 tokens, size_t maximumFileLines, size_t maximumFunctionLines, size_t maximumComplexity, bool checkTotal);
 size_t al_graph_kahn_sort(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 indeg, al_span_u8 visited, al_span_u32 outputOrder);
 uint32_t al_cfg_dominators(size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 rpoOrder, al_span_u32 rpoPositions, al_span_u32 idom);

@@ -85,6 +85,75 @@ AL_INTERNAL void ModuleChecker__enterSpecIfNeeded(al_span_u8 src, al_span_u64 to
 AL_INTERNAL uint64_t ModuleChecker__checkStep(al_span_u8 src, al_span_u64 tokens, size_t i, al_span_u64 meta, al_span_u8 state);
 AL_INTERNAL uint64_t ModuleChecker__check(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state);
 AL_INTERNAL uint64_t al_check_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state);
+AL_INTERNAL bool FormatHelpers__isHorizSpace(uint8_t b);
+AL_INTERNAL bool FormatHelpers__isWordByte(uint8_t b);
+AL_INTERNAL size_t FormatHelpers__emitByte(al_span_u8 out, size_t pos, uint8_t b);
+AL_INTERNAL size_t FormatHelpers__emitSpaces(al_span_u8 out, size_t pos, size_t count);
+AL_INTERNAL size_t FormatHelpers__emitRange(al_span_u8 src, size_t lo, size_t hi, al_span_u8 out, size_t pos);
+AL_INTERNAL size_t FormatHelpers__trimStart(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__trimEnd(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool FormatHelpers__startsWithUse(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL int32_t FormatHelpers__compareRanges(al_span_u8 src, size_t aLo, size_t aHi, size_t bLo, size_t bHi);
+AL_INTERNAL size_t FormatHelpers__scanQuotedLiteral(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__scanTripleQuoteInline(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__scanBlockCommentInline(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__scanNonCodeAt(al_span_u8 src, size_t i, size_t hi);
+AL_INTERNAL bool FormatHelpers__isTripleAt(al_span_u8 src, size_t i, size_t hi);
+AL_INTERNAL bool FormatHelpers__isTwoBytesAt(al_span_u8 src, size_t i, size_t hi, uint8_t b0, uint8_t b1);
+AL_INTERNAL size_t FormatHelpers__stepMultilineInBlock(al_span_u8 src, size_t i, size_t hi, al_span_usize st, size_t bcSlot);
+AL_INTERNAL size_t FormatHelpers__stepMultilineNormal(al_span_u8 src, size_t i, size_t hi, al_span_usize st, size_t tqSlot, size_t bcSlot);
+AL_INTERNAL void FormatHelpers__scanMultilineState(al_span_u8 src, size_t lo, size_t hi, al_span_usize st, size_t tqSlot, size_t bcSlot);
+AL_INTERNAL bool FormatHelpers__lineHasSemicolon(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__findLineComment(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__countLeadingCloses(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool FormatHelpers__isContinuationStart(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool FormatHelpers__isRedundantVoidAt(al_span_u8 src, size_t i, size_t hi);
+AL_INTERNAL size_t FormatHelpers__skipRedundantVoid(al_span_u8 src, size_t i, size_t hi);
+AL_INTERNAL bool FormatHelpers__isWord4At(al_span_u8 src, size_t i, size_t hi, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3);
+AL_INTERNAL bool FormatHelpers__isWord5Where(al_span_u8 src, size_t i, size_t hi);
+AL_INTERNAL bool FormatHelpers__isVoidReturnFollower(al_span_u8 src, size_t after, size_t hi);
+AL_INTERNAL bool FormatHelpers__isScopeResetByte(uint8_t c);
+AL_INTERNAL size_t FormatHelpers__stepVoidPrefixTopLevel(al_span_u8 src, size_t lo, size_t k, size_t limitIdx, al_span_usize st);
+AL_INTERNAL size_t FormatHelpers__stepVoidPrefixScan(al_span_u8 src, size_t lo, size_t k, size_t limitIdx, al_span_usize st);
+AL_INTERNAL bool FormatHelpers__isReturnVoidAt(al_span_u8 src, size_t lo, size_t i, size_t hi, size_t startParenDepth);
+AL_INTERNAL bool FormatHelpers__shouldSpaceBrace(uint8_t prev, uint8_t next);
+AL_INTERNAL bool FormatHelpers__shouldDropSpace(uint8_t nc);
+AL_INTERNAL size_t FormatHelpers__emitSpacedSpace(al_span_u8 src, size_t i, size_t hi, uint8_t prev, al_span_u8 out, size_t pos);
+AL_INTERNAL bool FormatHelpers__startsWithDocComment(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool FormatHelpers__startsWithPubDecl(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool FormatHelpers__equalsLit(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat);
+AL_INTERNAL bool FormatHelpers__startsWithLitBytes(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat);
+AL_INTERNAL bool FormatHelpers__isStandaloneModifierLine(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool FormatHelpers__isClosingDelim(uint8_t b);
+AL_INTERNAL bool FormatHelpers__isTrailingCommaBeforeClose(al_span_u8 src, size_t i, size_t hi);
+AL_INTERNAL bool FormatHelpers__lineHasTrailingComma(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t FormatHelpers__emitCodeByte(al_span_u8 src, size_t i, size_t hi, uint8_t prev, bool stripComma, al_span_u8 out, size_t startPos);
+AL_INTERNAL bool FormatHelpers__shouldStripVoid(al_span_u8 src, size_t lo, size_t i, size_t hi, bool enabled, size_t startParenDepth);
+AL_INTERNAL size_t FormatHelpers__clampPos(size_t v);
+AL_INTERNAL uint8_t FormatHelpers__nextPrevAfterCode(uint8_t c, size_t oldPos, size_t newPos);
+AL_INTERNAL size_t FormatHelpers__emitSpacedCode(al_span_u8 src, size_t lo, size_t hi, al_span_u8 out, size_t startPos, uint32_t codeFlags);
+AL_INTERNAL size_t FormatHelpers__clampOff(uint32_t raw, size_t cap);
+AL_INTERNAL size_t FormatHelpers__clampEnd(uint32_t raw, size_t lo, size_t cap);
+AL_INTERNAL void FormatHelpers__sortRangePairs(al_span_u8 src, al_span_u32 starts, al_span_u32 ends, size_t count);
+AL_INTERNAL size_t FormatHelpers__emitSortedImports(al_span_u8 src, al_span_u32 starts, al_span_u32 ends, size_t count, al_span_u8 out, size_t startPos);
+AL_INTERNAL uint32_t AlStyleDirectives__ruleBit(uint32_t code);
+AL_INTERNAL bool AlStyleDirectives__startsWithLit(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat);
+AL_INTERNAL bool AlStyleDirectives__wordEquals(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat);
+AL_INTERNAL size_t AlStyleDirectives__scanRuleTokenEnd(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL uint32_t AlStyleDirectives__matchRuleBitLow(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL size_t AlStyleDirectives__findReasonSplit(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL bool AlStyleDirectives__hasNonEmptyReason(al_span_u8 src, size_t dashAt, size_t hi);
+AL_INTERNAL uint32_t AlStyleDirectives__matchRuleBitExtra(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL uint32_t AlStyleDirectives__matchRuleBitHigh(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL void AlStyleDirectives__applyRuleBit(uint32_t bit, al_span_u32 acc);
+AL_INTERNAL uint32_t AlStyleDirectives__parseRuleMask(al_span_u8 src, size_t lo, size_t hi);
+AL_INTERNAL uint64_t AlStyleDirectives__packDirective(uint32_t action, uint32_t mask, bool hasReason);
+AL_INTERNAL bool AlStyleDirectives__isSepOrEnd(al_span_u8 src, size_t idx, size_t hi);
+AL_INTERNAL uint32_t AlStyleDirectives__matchScopeAt(al_span_u8 src, size_t lo, size_t hi, uint32_t verb);
+AL_INTERNAL uint64_t AlStyleDirectives__parseScopeAndRules(al_span_u8 src, size_t lo, size_t hi, uint32_t verb, bool isTrailing);
+AL_INTERNAL uint64_t AlStyleDirectives__parseComment(al_span_u8 src, size_t cmtAt, size_t hi, bool isTrailing);
+AL_INTERNAL uint32_t AlStyleDirectives__stepLineDirectivesAt(uint64_t packed, al_span_usize st, size_t offset);
+AL_INTERNAL uint32_t AlStyleDirectives__parseAndStep(al_span_u8 src, size_t cmtAt, size_t hi, bool isTrailing, al_span_usize st, size_t offset);
 AL_INTERNAL size_t SelfHostLinter__maximumFileLines(void);
 AL_INTERNAL size_t SelfHostLinter__maxFunctionLines(void);
 AL_INTERNAL size_t SelfHostLinter__maximumParameters(void);
@@ -1270,6 +1339,968 @@ AL_INTERNAL uint64_t ModuleChecker__check(al_span_u8 src, al_span_u64 tokens, al
 
 AL_INTERNAL uint64_t al_check_module(al_span_u8 src, al_span_u64 tokens, al_span_u64 meta, al_span_u8 state) {
     return ModuleChecker__check(src, tokens, meta, state);
+}
+
+AL_INTERNAL bool FormatHelpers__isHorizSpace(uint8_t b) {
+    return ((b == 32) || (b == 9));
+}
+
+AL_INTERNAL bool FormatHelpers__isWordByte(uint8_t b) {
+    return (((((b >= 65) && (b <= 90)) || ((b >= 97) && (b <= 122))) || ((b >= 48) && (b <= 57))) || (b == 95));
+}
+
+AL_INTERNAL size_t FormatHelpers__emitByte(al_span_u8 out, size_t pos, uint8_t b) {
+    if (pos < out.count) {
+        out.ptr[pos] = b;
+    }
+    return (pos + 1);
+}
+
+AL_INTERNAL size_t FormatHelpers__emitSpaces(al_span_u8 out, size_t pos, size_t count) {
+    size_t p = pos;
+    for (size_t _i = 0; _i < count; ++_i) {
+        if (p < out.count) {
+            out.ptr[p] = 32;
+        }
+        p = (p + 1);
+    }
+    return (pos + count);
+}
+
+AL_INTERNAL size_t FormatHelpers__emitRange(al_span_u8 src, size_t lo, size_t hi, al_span_u8 out, size_t pos) {
+    size_t p = pos;
+    for (size_t i = lo; i < hi; ++i) {
+        if (p < out.count) {
+            out.ptr[p] = src.ptr[i];
+        }
+        p = (p + 1);
+    }
+    return (pos + (hi - lo));
+}
+
+AL_INTERNAL size_t FormatHelpers__trimStart(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while ((i < hi) && FormatHelpers__isHorizSpace(src.ptr[i])) {
+        i += 1;
+    }
+    return i;
+}
+
+AL_INTERNAL size_t FormatHelpers__trimEnd(al_span_u8 src, size_t lo, size_t hi) {
+    size_t e = hi;
+    while ((e > lo) && (((src.ptr[(e - 1)] == 32) || (src.ptr[(e - 1)] == 9)) || (src.ptr[(e - 1)] == 13))) {
+        e -= 1;
+    }
+    return e;
+}
+
+AL_INTERNAL bool FormatHelpers__startsWithUse(al_span_u8 src, size_t lo, size_t hi) {
+    return ((((((hi - lo) >= 5) && (src.ptr[lo] == 117)) && (src.ptr[(lo + 1)] == 115)) && (src.ptr[(lo + 2)] == 101)) && (src.ptr[(lo + 3)] == 32));
+}
+
+AL_INTERNAL int32_t FormatHelpers__compareRanges(al_span_u8 src, size_t aLo, size_t aHi, size_t bLo, size_t bHi) {
+    const size_t lenA = (aHi - aLo);
+    const size_t lenB = (bHi - bLo);
+    const size_t lim = (((lenA < lenB)) ? (lenA) : (lenB));
+    for (size_t i = 0; i < lim; ++i) {
+        if (src.ptr[(aLo + i)] < src.ptr[(bLo + i)]) {
+            return (-1);
+        }
+        if (src.ptr[(aLo + i)] > src.ptr[(bLo + i)]) {
+            return 1;
+        }
+    }
+    if (lenA < lenB) {
+        return (-1);
+    }
+    if (lenA > lenB) {
+        return 1;
+    } else {
+        return 0;
+    }
+}
+
+AL_INTERNAL size_t FormatHelpers__scanQuotedLiteral(al_span_u8 src, size_t lo, size_t hi) {
+    const uint8_t q = src.ptr[lo];
+    size_t i = (lo + 1);
+    bool esc = false;
+    while (i < hi) {
+        const uint8_t c = src.ptr[i];
+        if (esc) {
+            esc = false;
+        } else {
+            if (c == 92) {
+                esc = true;
+            } else {
+                if (c == q) {
+                    return (i + 1);
+                }
+            }
+        }
+        i += 1;
+    }
+    return hi;
+}
+
+AL_INTERNAL size_t FormatHelpers__scanTripleQuoteInline(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = (lo + 3);
+    while ((i + 2) < hi) {
+        if (((src.ptr[i] == 34) && (src.ptr[(i + 1)] == 34)) && (src.ptr[(i + 2)] == 34)) {
+            return (i + 3);
+        }
+        i += 1;
+    }
+    return hi;
+}
+
+AL_INTERNAL size_t FormatHelpers__scanBlockCommentInline(al_span_u8 src, size_t lo, size_t hi) {
+    size_t depth = 1;
+    size_t i = (lo + 2);
+    while ((i + 1) < hi) {
+        const uint8_t c0 = src.ptr[i];
+        const uint8_t c1 = src.ptr[(i + 1)];
+        if ((c0 == 47) && (c1 == 42)) {
+            if (depth < 64) {
+                depth += 1;
+            }
+            i += 2;
+        } else {
+            if ((c0 == 42) && (c1 == 47)) {
+                if (depth <= 1) {
+                    return (i + 2);
+                }
+                depth -= 1;
+                i += 2;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    return hi;
+}
+
+AL_INTERNAL size_t FormatHelpers__scanNonCodeAt(al_span_u8 src, size_t i, size_t hi) {
+    const uint8_t c = src.ptr[i];
+    if (c == 34) {
+        if ((((hi - i) >= 3) && (src.ptr[(i + 1)] == 34)) && (src.ptr[(i + 2)] == 34)) {
+            return FormatHelpers__scanTripleQuoteInline(src, i, hi);
+        }
+        return FormatHelpers__scanQuotedLiteral(src, i, hi);
+    }
+    if (c == 39) {
+        return FormatHelpers__scanQuotedLiteral(src, i, hi);
+    }
+    if (((c == 47) && ((hi - i) >= 2)) && (src.ptr[(i + 1)] == 42)) {
+        return FormatHelpers__scanBlockCommentInline(src, i, hi);
+    }
+    return i;
+}
+
+AL_INTERNAL bool FormatHelpers__isTripleAt(al_span_u8 src, size_t i, size_t hi) {
+    return (((((hi - i) >= 3) && (src.ptr[i] == 34)) && (src.ptr[(i + 1)] == 34)) && (src.ptr[(i + 2)] == 34));
+}
+
+AL_INTERNAL bool FormatHelpers__isTwoBytesAt(al_span_u8 src, size_t i, size_t hi, uint8_t b0, uint8_t b1) {
+    return ((((hi - i) >= 2) && (src.ptr[i] == b0)) && (src.ptr[(i + 1)] == b1));
+}
+
+AL_INTERNAL size_t FormatHelpers__stepMultilineInBlock(al_span_u8 src, size_t i, size_t hi, al_span_usize st, size_t bcSlot) {
+    if (FormatHelpers__isTwoBytesAt(src, i, hi, 47, 42)) {
+        if (st.ptr[bcSlot] < 64) {
+            st.ptr[bcSlot] = (st.ptr[bcSlot] + 1);
+        }
+        return (i + 2);
+    }
+    if (FormatHelpers__isTwoBytesAt(src, i, hi, 42, 47)) {
+        if (st.ptr[bcSlot] > 0) {
+            st.ptr[bcSlot] = (st.ptr[bcSlot] - 1);
+        }
+        return (i + 2);
+    }
+    return (i + 1);
+}
+
+AL_INTERNAL size_t FormatHelpers__stepMultilineNormal(al_span_u8 src, size_t i, size_t hi, al_span_usize st, size_t tqSlot, size_t bcSlot) {
+    if (FormatHelpers__isTwoBytesAt(src, i, hi, 47, 47)) {
+        return hi;
+    }
+    if (FormatHelpers__isTripleAt(src, i, hi)) {
+        st.ptr[tqSlot] = 1;
+        return (i + 3);
+    }
+    if (FormatHelpers__isTwoBytesAt(src, i, hi, 47, 42)) {
+        st.ptr[bcSlot] = 1;
+        return (i + 2);
+    }
+    const uint8_t c = src.ptr[i];
+    if ((c == 34) || (c == 39)) {
+        return FormatHelpers__scanQuotedLiteral(src, i, hi);
+    }
+    return (i + 1);
+}
+
+AL_INTERNAL void FormatHelpers__scanMultilineState(al_span_u8 src, size_t lo, size_t hi, al_span_usize st, size_t tqSlot, size_t bcSlot) {
+    size_t i = lo;
+    while (i < hi) {
+        if (st.ptr[tqSlot] != 0) {
+            if (FormatHelpers__isTripleAt(src, i, hi)) {
+                st.ptr[tqSlot] = 0;
+                i += 3;
+            } else {
+                i += 1;
+            }
+        } else {
+            if (st.ptr[bcSlot] != 0) {
+                i = FormatHelpers__stepMultilineInBlock(src, i, hi, st, bcSlot);
+            } else {
+                i = FormatHelpers__stepMultilineNormal(src, i, hi, st, tqSlot, bcSlot);
+            }
+        }
+    }
+}
+
+AL_INTERNAL bool FormatHelpers__lineHasSemicolon(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while (i < hi) {
+        const size_t nxt = FormatHelpers__scanNonCodeAt(src, i, hi);
+        if (nxt > i) {
+            i = nxt;
+        } else {
+            if (src.ptr[i] == 59) {
+                return true;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL size_t FormatHelpers__findLineComment(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while (i < hi) {
+        const size_t nxt = FormatHelpers__scanNonCodeAt(src, i, hi);
+        if (nxt > i) {
+            i = nxt;
+        } else {
+            if (((src.ptr[i] == 47) && ((i + 1) < hi)) && (src.ptr[(i + 1)] == 47)) {
+                return i;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    return hi;
+}
+
+AL_INTERNAL size_t FormatHelpers__countLeadingCloses(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while ((i < hi) && (((src.ptr[i] == 125) || (src.ptr[i] == 41)) || (src.ptr[i] == 93))) {
+        i += 1;
+    }
+    return (i - lo);
+}
+
+AL_INTERNAL bool FormatHelpers__isContinuationStart(al_span_u8 src, size_t lo, size_t hi) {
+    if ((hi - lo) < 2) {
+        return false;
+    }
+    const uint8_t c0 = src.ptr[lo];
+    const uint8_t c1 = src.ptr[(lo + 1)];
+    if (((c0 == 38) && (c1 == 38)) || ((c0 == 124) && (c1 == 124))) {
+        return true;
+    }
+    return (((c0 == 46) && (c1 != 46)) && FormatHelpers__isWordByte(c1));
+}
+
+AL_INTERNAL bool FormatHelpers__isRedundantVoidAt(al_span_u8 src, size_t i, size_t hi) {
+    if ((((hi - i) < 7) || (src.ptr[i] != 45)) || (src.ptr[(i + 1)] != 62)) {
+        return false;
+    }
+    const size_t s = FormatHelpers__trimStart(src, (i + 2), hi);
+    if ((hi - s) < 4) {
+        return false;
+    }
+    if ((((src.ptr[s] != 118) || (src.ptr[(s + 1)] != 111)) || (src.ptr[(s + 2)] != 105)) || (src.ptr[(s + 3)] != 100)) {
+        return false;
+    }
+    return (((s + 4) == hi) || (!(FormatHelpers__isWordByte(src.ptr[(s + 4)]))));
+}
+
+AL_INTERNAL size_t FormatHelpers__skipRedundantVoid(al_span_u8 src, size_t i, size_t hi) {
+    if ((!(FormatHelpers__isRedundantVoidAt(src, i, hi)))) {
+        return (i + 1);
+    }
+    const size_t s = FormatHelpers__trimStart(src, (i + 2), hi);
+    if ((s + 4) <= hi) {
+        return (s + 4);
+    } else {
+        return hi;
+    }
+}
+
+AL_INTERNAL bool FormatHelpers__isWord4At(al_span_u8 src, size_t i, size_t hi, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3) {
+    if ((((((hi - i) < 4) || (src.ptr[i] != b0)) || (src.ptr[(i + 1)] != b1)) || (src.ptr[(i + 2)] != b2)) || (src.ptr[(i + 3)] != b3)) {
+        return false;
+    }
+    return (((i + 4) == hi) || (!(FormatHelpers__isWordByte(src.ptr[(i + 4)]))));
+}
+
+AL_INTERNAL bool FormatHelpers__isWord5Where(al_span_u8 src, size_t i, size_t hi) {
+    if (((((((hi - i) < 5) || (src.ptr[i] != 119)) || (src.ptr[(i + 1)] != 104)) || (src.ptr[(i + 2)] != 101)) || (src.ptr[(i + 3)] != 114)) || (src.ptr[(i + 4)] != 101)) {
+        return false;
+    }
+    return (((i + 5) == hi) || (!(FormatHelpers__isWordByte(src.ptr[(i + 5)]))));
+}
+
+AL_INTERNAL bool FormatHelpers__isVoidReturnFollower(al_span_u8 src, size_t after, size_t hi) {
+    if ((after >= hi) || (src.ptr[after] == 123)) {
+        return true;
+    }
+    return (FormatHelpers__isWord4At(src, after, hi, 115, 112, 101, 99) || FormatHelpers__isWord5Where(src, after, hi));
+}
+
+AL_INTERNAL bool FormatHelpers__isScopeResetByte(uint8_t c) {
+    return (((c == 123) || (c == 125)) || (c == 59));
+}
+
+AL_INTERNAL size_t FormatHelpers__stepVoidPrefixTopLevel(al_span_u8 src, size_t lo, size_t k, size_t limitIdx, al_span_usize st) {
+    const uint8_t c = src.ptr[k];
+    if (((c == 60) && (k > lo)) && FormatHelpers__isWordByte(src.ptr[(k - 1)])) {
+        if (st.ptr[1] < 16) {
+            st.ptr[1] = (st.ptr[1] + 1);
+        }
+    } else {
+        if ((c == 62) && (st.ptr[1] > 0)) {
+            st.ptr[1] = (st.ptr[1] - 1);
+        } else {
+            if (FormatHelpers__isScopeResetByte(c)) {
+                st.ptr[1] = 0;
+                st.ptr[2] = 0;
+            } else {
+                if (((c == 58) && (st.ptr[1] == 0)) || (c == 61)) {
+                    st.ptr[1] = 0;
+                    st.ptr[2] = 1;
+                } else {
+                    if (FormatHelpers__isTwoBytesAt(src, k, limitIdx, 45, 62)) {
+                        st.ptr[2] = 1;
+                        return (k + 2);
+                    }
+                }
+            }
+        }
+    }
+    return (k + 1);
+}
+
+AL_INTERNAL size_t FormatHelpers__stepVoidPrefixScan(al_span_u8 src, size_t lo, size_t k, size_t limitIdx, al_span_usize st) {
+    const size_t nxt = FormatHelpers__scanNonCodeAt(src, k, limitIdx);
+    if (nxt > k) {
+        return nxt;
+    }
+    const uint8_t c = src.ptr[k];
+    if ((c == 40) || (c == 91)) {
+        if (st.ptr[0] < 64) {
+            st.ptr[0] = (st.ptr[0] + 1);
+        }
+        st.ptr[1] = 0;
+        return (k + 1);
+    }
+    if ((c == 41) || (c == 93)) {
+        if (st.ptr[0] > 0) {
+            st.ptr[0] = (st.ptr[0] - 1);
+        }
+        return (k + 1);
+    }
+    if (st.ptr[0] != 0) {
+        return (k + 1);
+    } else {
+        return FormatHelpers__stepVoidPrefixTopLevel(src, lo, k, limitIdx, st);
+    }
+}
+
+AL_INTERNAL bool FormatHelpers__isReturnVoidAt(al_span_u8 src, size_t lo, size_t i, size_t hi, size_t startParenDepth) {
+    if ((!(FormatHelpers__isRedundantVoidAt(src, i, hi)))) {
+        return false;
+    }
+    const size_t endVoid = FormatHelpers__skipRedundantVoid(src, i, hi);
+    const size_t after = FormatHelpers__trimStart(src, endVoid, hi);
+    if ((!(FormatHelpers__isVoidReturnFollower(src, after, hi)))) {
+        return false;
+    }
+    if (((startParenDepth == 0) && (lo < i)) && (src.ptr[lo] == 40)) {
+        return false;
+    }
+    size_t __al_stack_st[3] = { 0 };
+    al_span_usize st = { .ptr = __al_stack_st, .count = 3u };
+    st.ptr[0] = (((startParenDepth <= 64)) ? (startParenDepth) : (64));
+    st.ptr[1] = 0;
+    st.ptr[2] = 0;
+    size_t k = lo;
+    while (k < i) {
+        k = FormatHelpers__stepVoidPrefixScan(src, lo, k, i, st);
+    }
+    return ((st.ptr[0] == 0) && (st.ptr[2] == 0));
+}
+
+AL_INTERNAL bool FormatHelpers__shouldSpaceBrace(uint8_t prev, uint8_t next) {
+    if (((((prev == 0) || (prev == 32)) || (prev == 40)) || (prev == 91)) || (prev == 123)) {
+        return false;
+    }
+    return ((next != 125) || (prev != 123));
+}
+
+AL_INTERNAL bool FormatHelpers__shouldDropSpace(uint8_t nc) {
+    return ((((nc == 44) || (nc == 41)) || (nc == 93)) || (nc == 59));
+}
+
+AL_INTERNAL size_t FormatHelpers__emitSpacedSpace(al_span_u8 src, size_t i, size_t hi, uint8_t prev, al_span_u8 out, size_t pos) {
+    const size_t nxt = FormatHelpers__trimStart(src, i, hi);
+    if (((((nxt >= hi) || (prev == 0)) || (prev == 40)) || (prev == 91)) || (prev == 32)) {
+        return pos;
+    }
+    if (FormatHelpers__shouldDropSpace(src.ptr[nxt])) {
+        return pos;
+    } else {
+        return FormatHelpers__emitByte(out, pos, 32);
+    }
+}
+
+AL_INTERNAL bool FormatHelpers__startsWithDocComment(al_span_u8 src, size_t lo, size_t hi) {
+    return (((((hi - lo) >= 3) && (src.ptr[lo] == 47)) && (src.ptr[(lo + 1)] == 47)) && (src.ptr[(lo + 2)] == 47));
+}
+
+AL_INTERNAL bool FormatHelpers__startsWithPubDecl(al_span_u8 src, size_t lo, size_t hi) {
+    return ((((((hi - lo) >= 4) && (src.ptr[lo] == 112)) && (src.ptr[(lo + 1)] == 117)) && (src.ptr[(lo + 2)] == 98)) && (src.ptr[(lo + 3)] == 32));
+}
+
+AL_INTERNAL bool FormatHelpers__equalsLit(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat) {
+    if ((hi - lo) != pat.count) {
+        return false;
+    }
+    for (size_t i = 0; i < pat.count; ++i) {
+        if (src.ptr[(lo + i)] != pat.ptr[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool FormatHelpers__startsWithLitBytes(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat) {
+    if ((hi - lo) < pat.count) {
+        return false;
+    }
+    for (size_t i = 0; i < pat.count; ++i) {
+        if (src.ptr[(lo + i)] != pat.ptr[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool FormatHelpers__isStandaloneModifierLine(al_span_u8 src, size_t lo, size_t hi) {
+    if (FormatHelpers__equalsLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"nonisolated", .count = 11u })) {
+        return true;
+    }
+    if (FormatHelpers__equalsLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"concurrent", .count = 10u })) {
+        return true;
+    }
+    if (FormatHelpers__equalsLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"serialized", .count = 10u })) {
+        return true;
+    }
+    if (FormatHelpers__equalsLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"observable", .count = 10u })) {
+        return true;
+    }
+    if ((hi > lo) && (src.ptr[(hi - 1)] == 41)) {
+        if (FormatHelpers__startsWithLitBytes(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"target(", .count = 7u })) {
+            return true;
+        }
+        if (FormatHelpers__startsWithLitBytes(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"isolated(", .count = 9u })) {
+            return true;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL bool FormatHelpers__isClosingDelim(uint8_t b) {
+    return (((b == 41) || (b == 93)) || (b == 125));
+}
+
+AL_INTERNAL bool FormatHelpers__isTrailingCommaBeforeClose(al_span_u8 src, size_t i, size_t hi) {
+    if (src.ptr[i] != 44) {
+        return false;
+    }
+    const size_t nxt = FormatHelpers__trimStart(src, (i + 1), hi);
+    return ((nxt < hi) && (((src.ptr[nxt] == 41) || (src.ptr[nxt] == 93)) || (src.ptr[nxt] == 125)));
+}
+
+AL_INTERNAL bool FormatHelpers__lineHasTrailingComma(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while (i < hi) {
+        const size_t nxt = FormatHelpers__scanNonCodeAt(src, i, hi);
+        if (nxt > i) {
+            i = nxt;
+        } else {
+            if (FormatHelpers__isTrailingCommaBeforeClose(src, i, hi)) {
+                return true;
+            } else {
+                i += 1;
+            }
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL size_t FormatHelpers__emitCodeByte(al_span_u8 src, size_t i, size_t hi, uint8_t prev, bool stripComma, al_span_u8 out, size_t startPos) {
+    if (stripComma && FormatHelpers__isTrailingCommaBeforeClose(src, i, hi)) {
+        return startPos;
+    }
+    const uint8_t c = src.ptr[i];
+    size_t pos = startPos;
+    const uint8_t nb = ((((i + 1) < hi)) ? (src.ptr[(i + 1)]) : (0));
+    if ((c == 123) && FormatHelpers__shouldSpaceBrace(prev, nb)) {
+        pos = FormatHelpers__emitByte(out, pos, 32);
+    }
+    pos = FormatHelpers__emitByte(out, pos, c);
+    const bool addAfterComma = ((((((c == 44) && ((i + 1) < hi)) && (!(FormatHelpers__isHorizSpace(nb)))) && (nb != 41)) && (nb != 93)) && (nb != 125));
+    if (addAfterComma) {
+        pos = FormatHelpers__emitByte(out, pos, 32);
+    }
+    return pos;
+}
+
+AL_INTERNAL bool FormatHelpers__shouldStripVoid(al_span_u8 src, size_t lo, size_t i, size_t hi, bool enabled, size_t startParenDepth) {
+    return (enabled && FormatHelpers__isReturnVoidAt(src, lo, i, hi, startParenDepth));
+}
+
+AL_INTERNAL size_t FormatHelpers__clampPos(size_t v) {
+    if (v <= 900000000) {
+        return v;
+    } else {
+        return 900000000;
+    }
+}
+
+AL_INTERNAL uint8_t FormatHelpers__nextPrevAfterCode(uint8_t c, size_t oldPos, size_t newPos) {
+    if ((c == 44) && (newPos == (oldPos + 2))) {
+        return 32;
+    } else {
+        return c;
+    }
+}
+
+AL_INTERNAL size_t FormatHelpers__emitSpacedCode(al_span_u8 src, size_t lo, size_t hi, al_span_u8 out, size_t startPos, uint32_t codeFlags) {
+    const bool stripVoid = ((codeFlags & 1) != 0);
+    const bool stripComma = ((codeFlags & 2) != 0);
+    const size_t startParen = ((size_t)(((codeFlags >> 8) & 255)));
+    size_t pos = startPos;
+    size_t i = lo;
+    uint8_t prev = 0;
+    while (i < hi) {
+        const size_t endSkip = FormatHelpers__scanNonCodeAt(src, i, hi);
+        if (endSkip > i) {
+            pos = FormatHelpers__clampPos(FormatHelpers__emitRange(src, i, endSkip, out, pos));
+            prev = src.ptr[(endSkip - 1)];
+            i = endSkip;
+        } else {
+            if (FormatHelpers__isHorizSpace(src.ptr[i])) {
+                const size_t np = FormatHelpers__emitSpacedSpace(src, i, hi, prev, out, pos);
+                if (np > pos) {
+                    prev = 32;
+                }
+                pos = FormatHelpers__clampPos(np);
+                i = FormatHelpers__trimStart(src, (i + 1), hi);
+            } else {
+                if (FormatHelpers__shouldStripVoid(src, lo, i, hi, stripVoid, startParen)) {
+                    if ((pos > startPos) && (prev == 32)) {
+                        pos -= 1;
+                        prev = 41;
+                    }
+                    i = FormatHelpers__skipRedundantVoid(src, i, hi);
+                } else {
+                    const uint8_t c = src.ptr[i];
+                    const size_t np = FormatHelpers__emitCodeByte(src, i, hi, prev, stripComma, out, pos);
+                    prev = FormatHelpers__nextPrevAfterCode(c, pos, np);
+                    pos = FormatHelpers__clampPos(np);
+                    i += 1;
+                }
+            }
+        }
+    }
+    return pos;
+}
+
+AL_INTERNAL size_t FormatHelpers__clampOff(uint32_t raw, size_t cap) {
+    const size_t v = ((size_t)(raw));
+    if (v <= cap) {
+        return v;
+    } else {
+        return cap;
+    }
+}
+
+AL_INTERNAL size_t FormatHelpers__clampEnd(uint32_t raw, size_t lo, size_t cap) {
+    const size_t v = ((size_t)(raw));
+    if ((v <= cap) && (v >= lo)) {
+        return v;
+    } else {
+        return lo;
+    }
+}
+
+AL_INTERNAL void FormatHelpers__sortRangePairs(al_span_u8 src, al_span_u32 starts, al_span_u32 ends, size_t count) {
+    for (size_t i = 0; i < count; ++i) {
+        for (size_t j = (i + 1); j < count; ++j) {
+            const size_t aLo = FormatHelpers__clampOff(starts.ptr[i], src.count);
+            const size_t aHi = FormatHelpers__clampEnd(ends.ptr[i], aLo, src.count);
+            const size_t bLo = FormatHelpers__clampOff(starts.ptr[j], src.count);
+            const size_t bHi = FormatHelpers__clampEnd(ends.ptr[j], bLo, src.count);
+            if (FormatHelpers__compareRanges(src, aLo, aHi, bLo, bHi) > 0) {
+                const uint32_t ts = starts.ptr[i];
+                const uint32_t te = ends.ptr[i];
+                starts.ptr[i] = starts.ptr[j];
+                ends.ptr[i] = ends.ptr[j];
+                starts.ptr[j] = ts;
+                ends.ptr[j] = te;
+            }
+        }
+    }
+}
+
+AL_INTERNAL size_t FormatHelpers__emitSortedImports(al_span_u8 src, al_span_u32 starts, al_span_u32 ends, size_t count, al_span_u8 out, size_t startPos) {
+    FormatHelpers__sortRangePairs(src, starts, ends, count);
+    size_t pos = startPos;
+    size_t prevLo = 0;
+    size_t prevHi = 0;
+    bool hasPrev = false;
+    for (size_t k = 0; k < count; ++k) {
+        const size_t lo = FormatHelpers__clampOff(starts.ptr[k], src.count);
+        const size_t hi = FormatHelpers__clampEnd(ends.ptr[k], lo, src.count);
+        const size_t pLo = (((prevLo <= src.count)) ? (prevLo) : (src.count));
+        const size_t pHi = ((((prevHi <= src.count) && (prevHi >= pLo))) ? (prevHi) : (pLo));
+        const bool isDup = (hasPrev && (FormatHelpers__compareRanges(src, pLo, pHi, lo, hi) == 0));
+        if ((!(isDup)) && (pos <= 500000000)) {
+            pos = FormatHelpers__emitSpacedCode(src, lo, hi, out, pos, 0);
+            if (pos <= 1000000000) {
+                pos = FormatHelpers__emitByte(out, pos, 10);
+            }
+            prevLo = lo;
+            prevHi = hi;
+            hasPrev = true;
+        }
+    }
+    return pos;
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__ruleBit(uint32_t code) {
+    if (code == 17) {
+        return 131072;
+    }
+    if (code < 16) {
+        return (1 << code);
+    } else {
+        return 0;
+    }
+}
+
+AL_INTERNAL bool AlStyleDirectives__startsWithLit(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat) {
+    if ((hi - lo) < pat.count) {
+        return false;
+    }
+    for (size_t i = 0; i < pat.count; ++i) {
+        if (src.ptr[(lo + i)] != pat.ptr[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool AlStyleDirectives__wordEquals(al_span_u8 src, size_t lo, size_t hi, al_span_u8 pat) {
+    if ((hi - lo) != pat.count) {
+        return false;
+    }
+    for (size_t i = 0; i < pat.count; ++i) {
+        if (src.ptr[(lo + i)] != pat.ptr[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL size_t AlStyleDirectives__scanRuleTokenEnd(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while ((i < hi) && (FormatHelpers__isWordByte(src.ptr[i]) || (src.ptr[i] == 45))) {
+        i += 1;
+    }
+    return i;
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__matchRuleBitLow(al_span_u8 src, size_t lo, size_t hi) {
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"all", .count = 3u })) {
+        return 65535;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"format", .count = 6u })) {
+        return 1;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"lint", .count = 4u })) {
+        return 65534;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"line_length", .count = 11u })) {
+        return 2;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"file_length", .count = 11u })) {
+        return 4;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"function_body_length", .count = 20u }) || AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"function_length", .count = 15u })) {
+        return 8;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"type_body_length", .count = 16u })) {
+        return 16;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"cyclomatic_complexity", .count = 21u })) {
+        return 32;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"nesting", .count = 7u })) {
+        return 64;
+    }
+    return 0;
+}
+
+AL_INTERNAL size_t AlStyleDirectives__findReasonSplit(al_span_u8 src, size_t lo, size_t hi) {
+    size_t i = lo;
+    while ((i + 1) < hi) {
+        if (((src.ptr[i] == 45) && (src.ptr[(i + 1)] == 45)) && ((i == lo) || FormatHelpers__isHorizSpace(src.ptr[(i - 1)]))) {
+            return i;
+        }
+        i += 1;
+    }
+    return hi;
+}
+
+AL_INTERNAL bool AlStyleDirectives__hasNonEmptyReason(al_span_u8 src, size_t dashAt, size_t hi) {
+    if ((dashAt + 2) >= hi) {
+        return false;
+    }
+    const size_t s = FormatHelpers__trimStart(src, (dashAt + 2), hi);
+    return (s < hi);
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__matchRuleBitExtra(al_span_u8 src, size_t lo, size_t hi) {
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"missing_doc_comment", .count = 19u })) {
+        return 131072;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"parameter_count", .count = 15u }) || AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"max_parameters", .count = 14u })) {
+        return 262144;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"redundant_total", .count = 15u })) {
+        return 524288;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"naming_convention", .count = 17u })) {
+        return 1048576;
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__matchRuleBitHigh(al_span_u8 src, size_t lo, size_t hi) {
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"trailing_whitespace", .count = 19u })) {
+        return 128;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"trailing_newline", .count = 16u })) {
+        return 256;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"vertical_whitespace", .count = 19u })) {
+        return 512;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"redundant_semicolon", .count = 19u })) {
+        return 1024;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"redundant_void_return", .count = 21u })) {
+        return 2048;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"unsorted_imports", .count = 16u })) {
+        return 4096;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"indentation", .count = 11u })) {
+        return 8192;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"trailing_comma", .count = 14u })) {
+        return 16384;
+    }
+    if (AlStyleDirectives__wordEquals(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)"todo_comment", .count = 12u })) {
+        return 32768;
+    }
+    return AlStyleDirectives__matchRuleBitExtra(src, lo, hi);
+}
+
+AL_INTERNAL void AlStyleDirectives__applyRuleBit(uint32_t bit, al_span_u32 acc) {
+    if (bit == 65535) {
+        acc.ptr[0] = 1;
+        acc.ptr[1] = 1;
+    } else {
+        if (bit == 1) {
+            acc.ptr[0] = 1;
+        } else {
+            if (bit == 65534) {
+                acc.ptr[1] = 1;
+            } else {
+                acc.ptr[2] = (acc.ptr[2] | bit);
+            }
+        }
+    }
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__parseRuleMask(al_span_u8 src, size_t lo, size_t hi) {
+    const size_t stopAt = AlStyleDirectives__findReasonSplit(src, lo, hi);
+    uint32_t __al_stack_acc[3] = { 0 };
+    al_span_u32 acc = { .ptr = __al_stack_acc, .count = 3u };
+    acc.ptr[0] = 0;
+    acc.ptr[1] = 0;
+    acc.ptr[2] = 0;
+    bool sawToken = false;
+    size_t i = lo;
+    while (i < stopAt) {
+        const uint8_t c = src.ptr[i];
+        if (FormatHelpers__isHorizSpace(c) || (c == 44)) {
+            i += 1;
+        } else {
+            const size_t endW = AlStyleDirectives__scanRuleTokenEnd(src, i, stopAt);
+            if (endW <= i) {
+                break;
+            }
+            sawToken = true;
+            const uint32_t low = AlStyleDirectives__matchRuleBitLow(src, i, endW);
+            const uint32_t bit = (((low != 0)) ? (low) : (AlStyleDirectives__matchRuleBitHigh(src, i, endW)));
+            if (bit == 0) {
+                return 0;
+            }
+            AlStyleDirectives__applyRuleBit(bit, acc);
+            i = endW;
+        }
+    }
+    if ((!(sawToken))) {
+        return 2031615;
+    }
+    const uint32_t effLint = (((acc.ptr[2] != 0)) ? (acc.ptr[2]) : ((((acc.ptr[1] != 0)) ? (2031614) : (0))));
+    return (acc.ptr[0] | effLint);
+}
+
+AL_INTERNAL uint64_t AlStyleDirectives__packDirective(uint32_t action, uint32_t mask, bool hasReason) {
+    const uint64_t rBit = ((hasReason) ? (1099511627776ULL) : (0));
+    if (mask == 0) {
+        return 0;
+    } else {
+        return (((((uint64_t)(action)) << 32) | rBit) | ((uint64_t)(mask)));
+    }
+}
+
+AL_INTERNAL bool AlStyleDirectives__isSepOrEnd(al_span_u8 src, size_t idx, size_t hi) {
+    return ((((idx >= hi) || FormatHelpers__isHorizSpace(src.ptr[idx])) || (src.ptr[idx] == 58)) || (src.ptr[idx] == 44));
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__matchScopeAt(al_span_u8 src, size_t lo, size_t hi, uint32_t verb) {
+    if (((hi - lo) < 5) || (!(AlStyleDirectives__isSepOrEnd(src, (lo + 5), hi)))) {
+        return 0;
+    }
+    if (AlStyleDirectives__startsWithLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)":this", .count = 5u })) {
+        return (((verb == 3)) ? (6) : (4));
+    }
+    if (AlStyleDirectives__startsWithLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)":next", .count = 5u })) {
+        return (((verb == 3)) ? (7) : (3));
+    }
+    if (AlStyleDirectives__startsWithLit(src, lo, hi, (al_span_u8){ .ptr = (uint8_t *)":file", .count = 5u })) {
+        return (((verb == 3)) ? (2) : (5));
+    }
+    return 0;
+}
+
+AL_INTERNAL uint64_t AlStyleDirectives__parseScopeAndRules(al_span_u8 src, size_t lo, size_t hi, uint32_t verb, bool isTrailing) {
+    uint32_t action = (((verb == 3)) ? (2) : (((isTrailing) ? (4) : ((((verb == 1)) ? (3) : (1))))));
+    size_t rest = lo;
+    if ((lo < hi) && (src.ptr[lo] == 58)) {
+        const uint32_t scoped = AlStyleDirectives__matchScopeAt(src, lo, hi, verb);
+        if (scoped == 0) {
+            return 0;
+        }
+        action = scoped;
+        rest = ((((lo + 5) <= hi)) ? ((lo + 5)) : (hi));
+    }
+    if ((rest < hi) && (!(FormatHelpers__isHorizSpace(src.ptr[rest])))) {
+        return 0;
+    }
+    const size_t reasonAt = AlStyleDirectives__findReasonSplit(src, rest, hi);
+    const bool hasReason = AlStyleDirectives__hasNonEmptyReason(src, reasonAt, hi);
+    const uint32_t mask = AlStyleDirectives__parseRuleMask(src, rest, hi);
+    return AlStyleDirectives__packDirective(action, mask, hasReason);
+}
+
+AL_INTERNAL uint64_t AlStyleDirectives__parseComment(al_span_u8 src, size_t cmtAt, size_t hi, bool isTrailing) {
+    if ((((hi - cmtAt) < 9) || (src.ptr[cmtAt] != 47)) || (src.ptr[(cmtAt + 1)] != 47)) {
+        return 0;
+    }
+    const size_t s = FormatHelpers__trimStart(src, (cmtAt + 2), hi);
+    if ((!(AlStyleDirectives__startsWithLit(src, s, hi, (al_span_u8){ .ptr = (uint8_t *)"style:", .count = 6u })))) {
+        return 0;
+    }
+    const size_t p = ((((s + 6) <= hi)) ? ((s + 6)) : (hi));
+    if (AlStyleDirectives__startsWithLit(src, p, hi, (al_span_u8){ .ptr = (uint8_t *)"ignore", .count = 6u }) && AlStyleDirectives__isSepOrEnd(src, (p + 6), hi)) {
+        return AlStyleDirectives__parseScopeAndRules(src, (p + 6), hi, 1, isTrailing);
+    }
+    if (AlStyleDirectives__startsWithLit(src, p, hi, (al_span_u8){ .ptr = (uint8_t *)"disable", .count = 7u }) && AlStyleDirectives__isSepOrEnd(src, (p + 7), hi)) {
+        return AlStyleDirectives__parseScopeAndRules(src, (p + 7), hi, 2, isTrailing);
+    }
+    if (AlStyleDirectives__startsWithLit(src, p, hi, (al_span_u8){ .ptr = (uint8_t *)"enable", .count = 6u }) && AlStyleDirectives__isSepOrEnd(src, (p + 6), hi)) {
+        return AlStyleDirectives__parseScopeAndRules(src, (p + 6), hi, 3, isTrailing);
+    }
+    return 0;
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__stepLineDirectivesAt(uint64_t packed, al_span_usize st, size_t offset) {
+    const uint32_t prevNextDis = ((uint32_t)((st.ptr[(offset + 1)] & 262143)));
+    const uint32_t prevNextEn = ((uint32_t)(((st.ptr[(offset + 1)] >> 24) & 262143)));
+    st.ptr[(offset + 1)] = 0;
+    uint32_t active = ((uint32_t)((st.ptr[offset] & 262143)));
+    const uint32_t action = ((uint32_t)(((packed >> 32) & 255)));
+    const uint32_t mask = ((uint32_t)((packed & 262143)));
+    uint32_t thisDis = 0;
+    uint32_t thisEn = 0;
+    if ((action == 1) || (action == 5)) {
+        active = (active | mask);
+    } else {
+        if (action == 2) {
+            active = (active & (262143 ^ mask));
+        } else {
+            if (action == 3) {
+                st.ptr[(offset + 1)] = ((size_t)(mask));
+            } else {
+                if (action == 4) {
+                    thisDis = mask;
+                } else {
+                    if (action == 6) {
+                        thisEn = mask;
+                    } else {
+                        if (action == 7) {
+                            st.ptr[(offset + 1)] = (((size_t)(mask)) << 24);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    st.ptr[offset] = ((size_t)(active));
+    const uint32_t combined = ((active | prevNextDis) | thisDis);
+    return (combined & (262143 ^ (prevNextEn | thisEn)));
+}
+
+AL_INTERNAL uint32_t AlStyleDirectives__parseAndStep(al_span_u8 src, size_t cmtAt, size_t hi, bool isTrailing, al_span_usize st, size_t offset) {
+    const uint64_t packed = (((cmtAt < hi)) ? (AlStyleDirectives__parseComment(src, cmtAt, hi, isTrailing)) : (0));
+    const uint32_t action = ((uint32_t)(((packed >> 32) & 255)));
+    const bool hasReason = (((packed >> 40) & 1) != 0);
+    const uint32_t missingReason = (((((((action == 1) || (action == 3)) || (action == 4)) || (action == 5)) && (!(hasReason)))) ? (65536) : (0));
+    return ((AlStyleDirectives__stepLineDirectivesAt(packed, st, offset) & 196607) | missingReason);
+}
+
+uint64_t al_style_parse_comment(al_span_u8 src, size_t cmtAt, size_t hi, bool isTrailing) {
+    return AlStyleDirectives__parseComment(src, cmtAt, hi, isTrailing);
 }
 
 AL_INTERNAL size_t SelfHostLinter__maximumFileLines(void) {
