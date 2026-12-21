@@ -190,7 +190,43 @@ pub struct PureCapiNames {
         }
     }
 
+    /// Writes `__al_async_<id>\0` into `out[0...]`.
+    pub static fun formatAsyncName(asyncId: u32, out: inout Span<u8>) {
+        let p: usize = PureFS.copyStr("__al_async_", &out, at: 0)
+        var pos: usize = p > 0 ? (p -% 1) : 0
+        var rev = Span<u8>(stack: 16)
+        var v: u32 = asyncId
+        var n: usize = 0
+        if v == 0 {
+            rev[0] = 48
+            n = 1
+        }
+        for v > 0 && n < 12 limit 12 {
+            let q: u32 = v / 10
+            rev[n] = (48 +% (v -% q *% 10)) as u8
+            v = q
+            n = n +% 1
+        }
+        for i in 0..n {
+            if pos +% i < out.count { out[pos +% i] = rev[n -% 1 -% i] }
+        }
+        if pos +% n < out.count { out[pos +% n] = 0 }
+    }
+
+    private static fun synthAsyncName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FF30 { "__al_async_alloc" }
+            case 0xFFFF_FF31 { "__al_async_spawn" }
+            case 0xFFFF_FF32 { "__al_async_join" }
+            case 0xFFFF_FF33 { "__al_async_span" }
+            default { "__al_async_drop" }
+        }
+    }
+
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
+        if nameTok >= 0xFFFF_FF30 && nameTok <= 0xFFFF_FF34 {
+            return PureCapiNames.synthAsyncName(nameTok)
+        }
         if nameTok >= 0xFFFF_FF40 && nameTok <= 0xFFFF_FF4F {
             return PureCapiNames.synthMisc4xName(nameTok)
         }
@@ -325,15 +361,30 @@ pub struct PureCapiNames {
         }
     }
 
-    pub static fun buildFnName(
-        _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, renameMain: bool, out: inout Span<u8>
-    ) {
+    private static fun buildSynthFnName(flags: u32, testId: u32, ownerTok: u32, nameTok: u32, out: inout Span<u8>) -> bool {
+        if (flags & 16) != 0 {
+            PureCapiNames.formatAsyncName(asyncId: testId, &out)
+            return true
+        }
         if (flags & 2) != 0 {
             PureCapiRt.formatTestName(testId: testId, &out)
-            return
+            return true
+        }
+        if ownerTok == 0xFFFF_FFDD {
+            PureCapiNames.formatAsyncName(asyncId: nameTok, &out)
+            return true
         }
         if ownerTok == 0xFFFF_FFDF {
             let _c: usize = PureFS.copyStr(PureCapiNames.synthHeapName(nameTok), &out, at: 0)
+            return true
+        }
+        false
+    }
+
+    pub static fun buildFnName(
+        _ src: Span<u8>, _ toks: Span<u64>, flags: u32, testId: u32, ownerTok: u32, nameTok: u32, renameMain: bool, out: inout Span<u8>
+    ) {
+        if PureCapiNames.buildSynthFnName(flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, &out) {
             return
         }
         var p: usize = 0

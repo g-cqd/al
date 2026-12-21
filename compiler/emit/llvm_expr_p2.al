@@ -9,6 +9,7 @@ use compiler.emit.llvm_expr_p1
 
 use compiler.abi.wire
 use compiler.ast.arena
+use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
 use compiler.emit.llvm_ir_ty
@@ -327,6 +328,9 @@ pub struct LlvmExprP2 {
             return LlvmObjOps.objectZero(&ir, &bst)
         }
         let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, tok, lvars, bst)
+        if (si.reg & 0x20000) != 0 {
+            return LlvmAsync.emitJoin(ctxReg: si.reg & 0xFFFF, targetTy: si.ty, &ir, &bst, &cpool)
+        }
         if si.reg >= 0x10000 {
             return LlvmVal(reg: si.reg & 0xFFFF, ty: si.ty)
         }

@@ -8,6 +8,7 @@ mod compiler.emit.llvm_ast_stmt
 
 use compiler.emit.llvm_ast_assign
 use compiler.emit.llvm_ast_helpers
+use compiler.emit.llvm_async
 
 use compiler.ast.arena
 use compiler.emit.c11_buf
@@ -96,11 +97,7 @@ pub struct LlvmAstStmt {
         LlvmBuilder.label(&ir, &bst, lbls[1])
     }
 
-    private static fun lowerSwitch(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, tailReturn: bool,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
+    private static fun lowerSwitch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, tailReturn: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         var chosenOut = Span<u32>(stack: 1)
         if LlvmAstAssign.resolveTargetSwitchOrRuntime(src, tokens, ast, extra, swNode: node, &bst, &chosenOut) {
             if chosenOut[0] != 0 {
@@ -129,11 +126,7 @@ pub struct LlvmAstStmt {
         LlvmBuilder.br(&ir, &bst, to: meta[3])
         LlvmBuilder.label(&ir, &bst, meta[3])
     }
-    private static fun lowerForRange(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
+    private static fun lowerForRange(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         var labels = Span<u32>(stack: 3)
         var regs = Span<u32>(stack: 2)
         LlvmAstHelpers.lowerForRangeInit(src, tokens, ast, extra, syms, &lvars, node, &ir, &bst, &cpool, &labels, &regs)
@@ -147,45 +140,46 @@ pub struct LlvmAstStmt {
         LlvmAstAssign.endForCond(labels, &ir, &bst)
     }
 
-    private static fun lowerBlockIntoSlot(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, blk: u32, slot: LlvmVal, targetTy: LlvmTy,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
-        if blk == 0 {
+    private static fun lowerTailSlotStmt(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, stN: u32, slot: LlvmVal, targetTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let k: u32 = AstArena.nodeKind(ast, stN)
+        if k == AstKind.expressionStatement() {
+            let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
+            LlvmBuilder.store(&ir, &bst, v, into: slot, ty: targetTy)
+            LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
             return
         }
+        if k == AstKind.switchStatement() {
+            LlvmAstStmt.lowerRuntimeSwitchIntoSlot(src, tokens, ast, extra, syms, &lvars, swNode: stN, slot: slot, ty: targetTy, &ir, &bst, &cpool)
+            return
+        }
+        if k == AstKind.doCatchStatement() {
+            LlvmAstStmt.lowerDoCatchIntoSlot(src, tokens, ast, extra, syms, &lvars, dcNode: stN, slot: slot, ty: targetTy, &ir, &bst, &cpool)
+            return
+        }
+        LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, stN, tailReturn: false, &ir, &bst, &cpool)
+    }
+
+    /// Lowers a block as an expression storing its final value into `slot` (used by `let x = do/catch`, `let x = switch`, and `async let` workers).
+    pub static fun lowerBlockIntoSlot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, blk: u32, slot: LlvmVal, targetTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if blk == 0 { return }
         let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
         let savedRaii: u32 = bst.count >= 184 ? bst[82] : 0
         let off = AstArena.nodeA(ast, blk) as usize
         let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
-            if off +% i < extra.count {
-                let stN: u32 = extra[off +% i]
-                if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.expressionStatement() {
-                    let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
-                    LlvmBuilder.store(&ir, &bst, v, into: slot, ty: targetTy)
-                    LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
-                } else if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.switchStatement() {
-                    LlvmAstStmt.lowerRuntimeSwitchIntoSlot(src, tokens, ast, extra, syms, &lvars, swNode: stN, slot: slot, ty: targetTy, &ir, &bst, &cpool)
-                } else {
-                    LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, stN, tailReturn: false, &ir, &bst, &cpool)
-                }
+            if off +% i >= extra.count { break }
+            let stN: u32 = extra[off +% i]
+            if i +% 1 == cnt {
+                LlvmAstStmt.lowerTailSlotStmt(src, tokens, ast, extra, syms, &lvars, stN: stN, slot: slot, targetTy: targetTy, &ir, &bst, &cpool)
+            } else {
+                LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, stN, tailReturn: false, &ir, &bst, &cpool)
             }
         }
-        if bst[3] == 0 {
-            LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool)
-        }
+        if bst[3] == 0 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool) }
         LlvmRaii.restoreScope(savedDefers: savedDefers, savedRaii: savedRaii, &bst)
     }
 
-    private static fun lowerLetDoCatch(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ty: LlvmTy,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
-        let dcNode: u32 = AstArena.nodeB(ast, node)
-        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, ty)
+    private static fun lowerDoCatchIntoSlot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, dcNode: u32, slot: LlvmVal, ty: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let lCatch: u32 = LlvmBuilder.nextLabel(&bst)
         let lDone: u32 = LlvmBuilder.nextLabel(&bst)
         var saved = Span<u32>(stack: 4)
@@ -197,6 +191,11 @@ pub struct LlvmAstStmt {
         LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, dcNode), slot: slot, targetTy: ty, &ir, &bst, &cpool)
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)
+    }
+
+    private static fun lowerLetDoCatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, ty: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, ty)
+        LlvmAstStmt.lowerDoCatchIntoSlot(src, tokens, ast, extra, syms, &lvars, dcNode: AstArena.nodeB(ast, node), slot: slot, ty: ty, &ir, &bst, &cpool)
         LlvmAstAssign.bindLetSlotResult(src, tokens, ast, node, slot: slot, ty: ty, &lvars, &bst)
     }
     private static fun lowerRuntimeSwitchIntoSlot(
@@ -259,6 +258,10 @@ pub struct LlvmAstStmt {
         }
         if laux == 2 {
             LlvmAstStmt.lowerLetSwitch(src, tokens, ast, extra, syms, &lvars, node, ty: declarationType, &ir, &bst, &cpool)
+            return
+        }
+        if laux == 3 {
+            LlvmAsync.lowerAsyncLet(src, tokens, ast, node, declarationType: declarationType, &lvars, &ir, &bst, &cpool)
             return
         }
         LlvmAstAssign.lowerLetPlain(src, tokens, ast, extra, syms, &lvars, node, declarationType: declarationType, &ir, &bst, &cpool)
@@ -472,14 +475,8 @@ pub struct LlvmAstStmt {
         LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
     }
 
-    pub static fun lowerBlock(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, lvars: inout Span<u64>, blk: u32, tailReturn: bool,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) {
-        if blk == 0 {
-            return
-        }
+    pub static fun lowerBlock(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, blk: u32, tailReturn: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if blk == 0 { return }
         let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
         let savedRaii: u32 = bst.count >= 184 ? bst[82] : 0
         let off = AstArena.nodeA(ast, blk) as usize
@@ -489,9 +486,7 @@ pub struct LlvmAstStmt {
                 LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, extra[off +% i], tailReturn: tailReturn && (i +% 1 == cnt), &ir, &bst, &cpool)
             }
         }
-        if bst[3] == 0 {
-            LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool)
-        }
+        if bst[3] == 0 { LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool) }
         LlvmRaii.restoreScope(savedDefers: savedDefers, savedRaii: savedRaii, &bst)
     }
 

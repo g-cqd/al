@@ -123,12 +123,15 @@ pub struct AstModParser {
     }
 
     private static fun skipSuiteTestModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
-        let m0: u64 = AstArena.cur(tokens, st)
-        if tokenKind(m0) == 25 && tokenLength(m0) == 10 && tokenOffset(m0) < src.count && src[tokenOffset(m0)] == 115 {
-            let _ser: u32 = AstArena.bump(tokens, &st)
-        }
-        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x73776F726874, len: 6) {
-            let _tw: u32 = AstArena.bump(tokens, &st)
+        for _ in 0..4 {
+            let m0: u64 = AstArena.cur(tokens, st)
+            if tokenKind(m0) == 25 && tokenLength(m0) == 10 && tokenOffset(m0) < src.count && src[tokenOffset(m0)] == 115 {
+                let _ser: u32 = AstArena.bump(tokens, &st)
+            } else if AstArena.tokenIsWord(src, m0, 0x636E797361, len: 5) || AstArena.tokenIsWord(src, m0, 0x73776F726874, len: 6) {
+                let _mw: u32 = AstArena.bump(tokens, &st)
+            } else {
+                break
+            }
         }
     }
 
@@ -166,6 +169,24 @@ pub struct AstModParser {
         n
     }
 
+    private static fun tryParseModifiedTest(
+        _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
+        st: inout Span<u32>, decls: inout Span<u32>, at n: usize
+    ) -> u32 {
+        let savedPos: u32 = st[0]
+        AstModParser.skipSuiteTestModifiers(src, tokens, &st)
+        if st[0] != savedPos && AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74736574, len: 4) {
+            let td: u32 = AstModParser.parseTestDeclaration(src, tokens, &ast, &extra, &st)
+            if td != 0 && n < decls.count {
+                decls[n] = td
+                return 2
+            }
+            return 1
+        }
+        st[0] = savedPos
+        0
+    }
+
     private static fun parseModuleItem(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
         st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize
@@ -192,6 +213,10 @@ pub struct AstModParser {
         }
         if AstArena.tokenIsWord(src, cur, 0x6574697573, len: 5) {
             return AstModParser.parseSuiteTests(src, tokens, &ast, &extra, &st, &decls, at: n)
+        }
+        let mt: u32 = AstModParser.tryParseModifiedTest(src, tokens, &ast, &extra, &st, &decls, at: n)
+        if mt != 0 {
+            return mt == 2 ? (n +% 1) : n
         }
         let d: u32 = AstModParser.parseTopDeclaration(src, tokens, &ast, &extra, &st)
         if d != 0 && n < decls.count {

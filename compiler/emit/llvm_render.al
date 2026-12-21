@@ -272,7 +272,10 @@ pub struct LlvmRender {
         LlvmRenderNames.putS("  ", &out, &cur)
         LlvmRenderNames.putRegister(&out, &cur, dst)
         LlvmRenderNames.putS(" = getelementptr i8, ptr @", &out, &cur)
-        if ot == 0xFFFF_FFDF {
+        if ot == 0xFFFF_FFDD {
+            LlvmRenderNames.putS("__al_async_", &out, &cur)
+            C11Buf.putU32(&out, &cur, nt)
+        } else if ot == 0xFFFF_FFDF {
             LlvmRenderNames.putS(LlvmRenderNames.synthBuiltinName(nt), &out, &cur)
         } else {
             if ot != 0xFFFF_FFFF {

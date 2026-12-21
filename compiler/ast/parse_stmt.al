@@ -77,14 +77,22 @@ pub struct AstStmtParser {
         k == 37 || k == 35
     }
 
-    private static fun parseLetOrVariable(
-        _ src: Span<u8>,
-        _ tokens: Span<u64>,
-        ast: inout Span<u32>,
-        extra: inout Span<u32>,
-        st: inout Span<u32>,
-        isVariable: bool
-    ) -> u32 {
+    private static fun parseLetExprRhs(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isVariable: bool, isAsync: bool, nameToken: u32, typeNode: u32) -> u32 {
+        let curV: u64 = AstArena.cur(tokens, st)
+        let kind: u32 = isVariable ? AstKind.variableStatement() : AstKind.letStatement()
+        if tokenKind(curV) == 9 {
+            return AstArena.alloc(&ast, &st, kind: kind, aux: 2, tok: nameToken, a: typeNode, b: AstStmtParser.parseSwitch(src, tokens, &ast, &extra, &st))
+        }
+        if tokenKind(curV) == 25 && AstArena.tokenIsWord(src, curV, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
+            return AstArena.alloc(&ast, &st, kind: kind, aux: 1, tok: nameToken, a: typeNode, b: AstStmtParser.parseDoCatch(src, tokens, &ast, &extra, &st))
+        }
+        if tokenKind(curV) == 33 && isAsync {
+            return AstArena.alloc(&ast, &st, kind: AstKind.letStatement(), aux: 3, tok: nameToken, a: typeNode, b: AstStmtParser.parseBlock(src, tokens, &ast, &extra, &st))
+        }
+        AstArena.alloc(&ast, &st, kind: kind, aux: 0, tok: nameToken, a: typeNode, b: AstExprParser.parseExpression(src, tokens, &ast, &extra, &st))
+    }
+
+    private static fun parseLetOrVariable(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isVariable: bool, isAsync: bool) -> u32 {
         let _kw: u32 = AstArena.bump(tokens, &st)
         if AstStmtParser.isDecompOpen(AstArena.cur(tokens, st)) {
             return AstStmtParser.parseDecompLet(src, tokens, &ast, &extra, &st, varBit: isVariable ? 0x200 : 0)
@@ -98,20 +106,7 @@ pub struct AstStmtParser {
         if tokenKind(AstArena.cur(tokens, st)) == 47 {
             let _eq: u32 = AstArena.bump(tokens, &st)
         }
-        let curV: u64 = AstArena.cur(tokens, st)
-        if tokenKind(curV) == 9 {
-            let swNode: u32 = AstStmtParser.parseSwitch(src, tokens, &ast, &extra, &st)
-            let kindSw: u32 = isVariable ? AstKind.variableStatement() : AstKind.letStatement()
-            return AstArena.alloc(&ast, &st, kind: kindSw, aux: 2, tok: nameToken, a: typeNode, b: swNode)
-        }
-        if tokenKind(curV) == 25 && AstArena.tokenIsWord(src, curV, 0x6F64, len: 2) && tokenKind(AstArena.peek(tokens, st, 1)) == 33 {
-            let dcNode: u32 = AstStmtParser.parseDoCatch(src, tokens, &ast, &extra, &st)
-            let kindDc: u32 = isVariable ? AstKind.variableStatement() : AstKind.letStatement()
-            return AstArena.alloc(&ast, &st, kind: kindDc, aux: 1, tok: nameToken, a: typeNode, b: dcNode)
-        }
-        let valueNode: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
-        let kind: u32 = isVariable ? AstKind.variableStatement() : AstKind.letStatement()
-        AstArena.alloc(&ast, &st, kind: kind, aux: 0, tok: nameToken, a: typeNode, b: valueNode)
+        AstStmtParser.parseLetExprRhs(src, tokens, &ast, &extra, &st, isVariable: isVariable, isAsync: isAsync, nameToken: nameToken, typeNode: typeNode)
     }
 
     private static fun parseHeaderExpr(
@@ -406,7 +401,7 @@ pub struct AstStmtParser {
         }
         if AstArena.tokenIsWord(src, t, 0x636E797361, len: 5) && tokenKind(AstArena.peek(tokens, st, 1)) == 11 {
             let _ak: u32 = AstArena.bump(tokens, &st)
-            return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: false)
+            return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: false, isAsync: true)
         }
         0
     }
@@ -421,8 +416,8 @@ pub struct AstStmtParser {
         let t: u64 = AstArena.cur(tokens, st)
         let k: u8 = tokenKind(t)
         switch k {
-            case 11 { return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: false) }
-            case 12 { return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: true) }
+            case 11 { return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: false, isAsync: false) }
+            case 12 { return AstStmtParser.parseLetOrVariable(src, tokens, &ast, &extra, &st, isVariable: true, isAsync: false) }
             case 14 { return AstStmtParser.parseIf(src, tokens, &ast, &extra, &st) }
             case 9 { return AstStmtParser.parseSwitch(src, tokens, &ast, &extra, &st) }
             case 16 { return AstStmtParser.parseFor(src, tokens, &ast, &extra, &st) }

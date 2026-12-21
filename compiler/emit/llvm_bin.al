@@ -9,6 +9,7 @@ mod compiler.emit.llvm_bin
 use compiler.ast.arena
 use compiler.emit.llvm_ast
 use compiler.emit.llvm_ast_helpers
+use compiler.emit.llvm_async
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
@@ -176,17 +177,50 @@ pub struct LlvmBinEmit {
         false
     }
 
-    private static fun packOneFunction(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, functionNode: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>,
+    private static fun packOneAsyncThunk(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
+        _ parentLvars: Span<u64>, _ qMeta: Span<u32>,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
         binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) {
+        let qb: usize = (qMeta[16] as usize) *% 4
+        let retTy = LlvmTy.fromIdentifier(qMeta[qb +% 2])
+        var wLvars = Span<u64>(stack: 256)
+        LlvmBuilder.initialize(&bst)
+        bst[24] = LlvmTy.pointerType().id
+        bst[26] = cur.count >= 10 ? cur[9] : 0
+        let ctxParam: LlvmVal = LlvmBuilder.parameterSSA(parameterIndex: 0, LlvmTy.pointerType())
+        LlvmAsync.unpackCapturesIntoWorker(parentLvars, snapCount: qMeta[qb +% 3] as usize, ctxParam: ctxParam, &wLvars, &ir, &bst, &cpool)
+        let resSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, retTy)
+        LlvmAstLower.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &wLvars, blk: qMeta[qb +% 1], slot: resSlot, targetTy: retTy, &ir, &bst, &cpool)
+        LlvmAsync.emitWorkerReturn(ctxParam: ctxParam, resultVal: LlvmBuilder.load(&ir, &bst, resSlot, retTy), &ir, &bst, &cpool)
+        LlvmBinEmit.flushMeta(bst, &cur)
+        let w0: u64 = LlvmBinEmit.packHeader(flags: 17, returnIdentifier: LlvmTy.pointerType().id, pCount: 1, testIdentifier: qMeta[qb])
+        LlvmBinEmit.writeRecord(w0, 0xFFFF_FFFF_FFFF_FFFF, (bst[0] as u64) | ((bst[6] as u64) << 32), LlvmTy.pointerType().id as u64, 0, ir, cpool, &binaryOutput, &cur)
+    }
+
+    private static fun packPendingAsyncThunks(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ parentLvars: Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
+        let qCnt = (bst.count >= 256 ? bst[184] : 0) as usize
+        if qCnt == 0 { return }
+        var qMeta = Span<u32>(stack: 20)
+        let lim: usize = qCnt <= 4 ? qCnt : 4
+        for q in 0..lim {
+            let cb: usize = 188 +% (q *% 16)
+            qMeta[q *% 4] = bst[cb]
+            qMeta[q *% 4 +% 1] = bst[cb +% 1]
+            qMeta[q *% 4 +% 2] = bst[cb +% 2]
+            qMeta[q *% 4 +% 3] = bst[cb +% 3]
+        }
+        for q in 0..lim {
+            qMeta[16] = q as u32
+            LlvmBinEmit.packOneAsyncThunk(src, tokens, ast, extra, syms, parentLvars, qMeta, &ir, &bst, &cpool, &binaryOutput, &cur)
+        }
+    }
+
+    private static fun packOneFunction(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, lvars: inout Span<u64>, cpool: inout Span<u32>, binaryOutput: inout Span<u64>, cur: inout Span<u32>) {
         let body: u32 = AstArena.nodeB(ast, functionNode)
         let metadataOffset = AstArena.nodeA(ast, functionNode) as usize
-        if metadataOffset +% 2 >= extra.count {
-            return
-        }
+        if metadataOffset +% 2 >= extra.count { return }
         let pOffset = extra[metadataOffset] as usize
         let pCount = extra[metadataOffset +% 1] as usize
         let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], extra[metadataOffset +% 2]))
@@ -194,9 +228,7 @@ pub struct LlvmBinEmit {
             LlvmBinEmit.packExternFunction(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, ir, cpool, &binaryOutput, &cur)
             return
         }
-        if LlvmBinEmit.hasOpaqueProtocolParam(ast, extra, pOffset: pOffset, pCount: pCount) {
-            return
-        }
+        if LlvmBinEmit.hasOpaqueProtocolParam(ast, extra, pOffset: pOffset, pCount: pCount) { return }
         let ownerToken: u32 = bst.count >= 29 ? bst[28] : 0xFFFF_FFFF
         LlvmBuilder.initialize(&bst)
         bst[24] = returnType.id
@@ -206,31 +238,22 @@ pub struct LlvmBinEmit {
         var packed = Span<u64>(stack: 2)
         LlvmBinEmit.checkTargetReserved(src, tokens, tok: AstArena.nodeToken(ast, functionNode), &bst)
         for i in 0..pCount {
-            if pOffset +% i < extra.count {
-                LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, &packed, &lvars, &ir, &bst)
-            }
+            if pOffset +% i < extra.count { LlvmBinEmit.bindOnePackedParam(src, tokens, ast, syms, pn: extra[pOffset +% i], idx: i, ownerToken: ownerToken, &packed, &lvars, &ir, &bst) }
         }
-        let packedLo: u64 = packed[0]
-        let packedHi: u64 = packed[1]
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
         let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(&ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
         LlvmAstHelpers.emitCtPrologue(ast, functionNode: functionNode, &ir, &bst, &cpool)
         let savedRet: u32 = bst[21]
-        let retTok: u32 = (AstArena.nodeAux(ast, functionNode) & 16) == 0 && extra[metadataOffset +% 2] != 0
-        ? AstArena.nodeToken(ast, extra[metadataOffset +% 2])
-        : 0xFFFF_FFFF
-        bst[21] = retTok
+        bst[21] = (!isInit && extra[metadataOffset +% 2] != 0) ? AstArena.nodeToken(ast, extra[metadataOffset +% 2]) : 0xFFFF_FFFF
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), &ir, &bst, &cpool)
         bst[21] = savedRet
         LlvmAstHelpers.emitCtEpilogueIfOpen(&ir, &bst, &cpool)
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, &cur)
-
         let emitNameTok: u32 = LlvmBinEmit.emitFunNameToken(src, tokens, ast, extra, syms, symCount: bst[25], ownerToken: ownerToken, functionNode: functionNode, pOffset: pOffset, pCount: pCount)
         let w0: u64 = LlvmBinEmit.packHeader(flags: LlvmBinEmit.packFnFlags(ast, functionNode: functionNode, ownerToken: ownerToken), returnIdentifier: returnType.id, pCount: pCount, testIdentifier: 0)
-        let w1: u64 = (ownerToken as u64) | ((emitNameTok as u64) << 32)
-        let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
-        LlvmBinEmit.writeRecord(w0, w1, w2, packedLo, packedHi, ir, cpool, &binaryOutput, &cur)
+        LlvmBinEmit.writeRecord(w0, (ownerToken as u64) | ((emitNameTok as u64) << 32), (bst[0] as u64) | ((bst[6] as u64) << 32), packed[0], packed[1], ir, cpool, &binaryOutput, &cur)
+        LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
 
     private static fun isFloatExprNode(_ ast: Span<u32>, _ node: u32) -> bool {
@@ -338,6 +361,7 @@ pub struct LlvmBinEmit {
         let w1: u64 = 0xFFFF_FFFF_FFFF_FFFF
         let w2: u64 = (bst[0] as u64) | ((bst[6] as u64) << 32)
         LlvmBinEmit.writeRecord(w0, w1, w2, 0, 0, ir, cpool, &binaryOutput, &cur)
+        LlvmBinEmit.packPendingAsyncThunks(src, tokens, ast, extra, syms, lvars, &ir, &bst, &cpool, &binaryOutput, &cur)
     }
 
     private static fun validateStructDecl(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, stateNode: u32, _ bst: Span<u32>, cur: inout Span<u32>) {
@@ -428,25 +452,21 @@ pub struct LlvmBinEmit {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) -> usize {
         var ir = Span<u64>(stack: 4096)
-        var bst = Span<u32>(stack: 184)
+        var bst = Span<u32>(stack: 256)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(stack: 1024)
         bst[25] = symbolCount
         bst[23] = moduleRoot
-        if cur.count >= 11 {
-            bst[79] = cur[10]
-        }
-        if cur.count >= 12 {
-            bst[78] = cur[11]
-        }
+        if cur.count >= 11 { bst[79] = cur[10] }
+        if cur.count >= 12 { bst[78] = cur[11] }
+        bst[183] = cur.count >= 13 ? cur[12] : 0
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
-            if dOffset +% i >= extra.count {
-                break
-            }
+            if dOffset +% i >= extra.count { break }
             LlvmBinEmit.packTopDecl(src, tokens, ast, extra, syms, d: extra[dOffset +% i], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
         }
+        if cur.count >= 13 { cur[12] = bst[183] }
         cur.count > 0 ? (cur[0] as usize) : 0
     }
 }

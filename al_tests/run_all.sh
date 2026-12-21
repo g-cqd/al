@@ -40,10 +40,13 @@ SUITES=(
     compiler/tests/sh31_string_ergonomics.al
     compiler/tests/sh32_typed_pointers.al
     compiler/tests/sh33_struct_span_and_init.al
+    compiler/tests/sh34_async_let.al
     std/formal/dpor.al
     std/core/error.al
     std/io/file.al
     std/io/atomic_file.al
+    std/http/client.al
+    examples/http-server/src/lib.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

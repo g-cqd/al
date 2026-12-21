@@ -28,6 +28,7 @@ pub struct LlvmAstLower {
     pub static fun emitTestReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) { LlvmAstHelpers.emitTestReturn(v, isVoidVal: isVoidVal, expected: expected, &ir, &bst) }
     pub static fun lowerStatement(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, tailReturn: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) { LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool) }
     pub static fun lowerBlock(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, _ node: u32, tailReturn: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) { LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, node, tailReturn: tailReturn, &ir, &bst, &cpool) }
+    pub static fun lowerBlockIntoSlot(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, blk: u32, slot: LlvmVal, targetTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) { LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, blk: blk, slot: slot, targetTy: targetTy, &ir, &bst, &cpool) }
 
     private static fun fnRetTypeToken(_ ast: Span<u32>, functionNode: u32, retTypeNode: u32) -> u32 {
         ((AstArena.nodeAux(ast, functionNode) & 16) == 0 && retTypeNode != 0) ? AstArena.nodeToken(ast, retTypeNode) : 0xFFFF_FFFF
@@ -198,7 +199,7 @@ pub struct LlvmAstLower {
             LlvmRender.emitModuleHeader(&out, &cur)
         }
         var ir = Span<u64>(stack: 4096)
-        var bst = Span<u32>(stack: 184)
+        var bst = Span<u32>(stack: 256)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(stack: 1024)
         bst[25] = symbolCount

@@ -177,6 +177,22 @@ pub struct LlvmRaii {
         }
     }
 
+    /// Registers a scope-exit RAII cleanup for an `async let` handle (`__al_async_drop(ctx)` -> idempotent join + `free(ctx)`),
+    /// guaranteeing Swift-style structured concurrency even on early `return` or `throw` before `await`!
+    pub static fun registerAsyncHandle(
+        _ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32, ctxReg: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) {
+        if bst.count < 184 || (nameToken as usize) >= tokens.count { return }
+        var meta = Span<u32>(stack: 5)
+        meta[0] = 5
+        meta[1] = nameToken
+        meta[2] = ctxReg
+        meta[3] = LlvmTy.pointerType().id
+        meta[4] = 0
+        LlvmRaii.pushRaiiEntry(src, tokens, meta, relKey: 0, &ir, &bst)
+    }
+
     /// Disarms the innermost active RAII cleanup matching identifier `nameToken` (on `return x`, `x.deallocate()`,
     /// `x.release()`, consuming calls, or reassignment). Safe no-op if `nameToken` is not RAII-tracked.
     pub static fun disarmName(
@@ -193,6 +209,9 @@ pub struct LlvmRaii {
                 return
             }
             i = i -% 1
+            if (bst[84 +% (i *% 4)] & 0xFF) == 5 {
+                continue
+            }
             if bst[164 +% i] == h32 {
                 let liveReg: u32 = bst[84 +% (i *% 4) +% 2]
                 LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: LlvmVal(reg: liveReg, ty: LlvmTy.pointerType()), ty: LlvmTy.i1())
@@ -247,7 +266,7 @@ pub struct LlvmRaii {
         ar[0] = val.reg
         at[0] = val.ty.id
         let ot: u32 = kind == 4 ? bst[148 +% r] : 0xFFFF_FFDF
-        let nt: u32 = kind == 4 ? bst[base +% 3] : (kind == 3 ? 0xFFFF_FF44 : (kind == 2 ? 0xFFFF_FF43 : 0xFFFF_FF60))
+        let nt: u32 = kind == 4 ? bst[base +% 3] : (kind == 5 ? 0xFFFF_FF34 : (kind == 3 ? 0xFFFF_FF44 : (kind == 2 ? 0xFFFF_FF43 : 0xFFFF_FF60)))
         let _c: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.voidType())
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)

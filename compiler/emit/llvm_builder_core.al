@@ -4,10 +4,25 @@ mod compiler.emit.llvm_builder_core
 use compiler.emit.llvm_ir_ty
 
 pub struct LlvmBuilderCore {
-    pub static fun initialize(bst: inout Span<u32>) {
-        if bst.count < 8 {
-            return
+    private static fun initializeExtSlots(bst: inout Span<u32>) {
+        if bst.count >= 78 {
+            bst[75] = 0
+            bst[76] = 0
+            bst[77] = 0
         }
+        if bst.count >= 82 { bst[81] = 0 }
+        if bst.count >= 184 {
+            bst[82] = 0
+            bst[83] = 0
+            bst[180] = 0
+            bst[181] = 0
+            bst[182] = 0xFFFF_FFFF
+        }
+        if bst.count >= 256 { bst[184] = 0 }
+    }
+
+    pub static fun initialize(bst: inout Span<u32>) {
+        if bst.count < 8 { return }
         bst[0] = 0
         bst[1] = 1
         bst[2] = 0
@@ -16,18 +31,10 @@ pub struct LlvmBuilderCore {
         bst[5] = 0
         bst[6] = 0
         bst[7] = 0
-        if bst.count >= 22 {
-            bst[21] = 0xFFFF_FFFF
-        }
-        if bst.count >= 23 {
-            bst[22] = 0
-        }
-        if bst.count >= 28 {
-            bst[27] = 0
-        }
-        if bst.count >= 33 {
-            bst[32] = 0
-        }
+        if bst.count >= 22 { bst[21] = 0xFFFF_FFFF }
+        if bst.count >= 23 { bst[22] = 0 }
+        if bst.count >= 28 { bst[27] = 0 }
+        if bst.count >= 33 { bst[32] = 0 }
         if bst.count >= 64 {
             bst[57] = 0
             bst[58] = 0
@@ -38,24 +45,8 @@ pub struct LlvmBuilderCore {
             bst[29] = 0xFFFF_FFFF
             bst[30] = 0
         }
-        if bst.count >= 32 {
-            bst[31] = 0
-        }
-        if bst.count >= 78 {
-            bst[75] = 0
-            bst[76] = 0
-            bst[77] = 0
-        }
-        if bst.count >= 82 {
-            bst[81] = 0
-        }
-        if bst.count >= 184 {
-            bst[82] = 0
-            bst[83] = 0
-            bst[180] = 0
-            bst[181] = 0
-            bst[182] = 0xFFFF_FFFF
-        }
+        if bst.count >= 32 { bst[31] = 0 }
+        LlvmBuilderCore.initializeExtSlots(&bst)
     }
 
     pub static fun nextVirtualRegister(bst: inout Span<u32>) -> u32 {

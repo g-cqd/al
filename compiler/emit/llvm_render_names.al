@@ -259,6 +259,11 @@ pub struct LlvmRenderNames {
 
     private static fun synthMisc4xName(_ nameToken: u32) -> Str {
         switch nameToken {
+            case 0xFFFF_FF30 { "__al_async_alloc" }
+            case 0xFFFF_FF31 { "__al_async_spawn" }
+            case 0xFFFF_FF32 { "__al_async_join" }
+            case 0xFFFF_FF33 { "__al_async_span" }
+            case 0xFFFF_FF34 { "__al_async_drop" }
             case 0xFFFF_FF40 { "__al_noop_fn" }
             case 0xFFFF_FF41 { "ConstantTime__beginTimingSafe" }
             case 0xFFFF_FF42 { "ConstantTime__endTimingSafe" }
@@ -279,15 +284,9 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF4F {
-            return LlvmRenderNames.synthMisc4xName(nameToken)
-        }
-        if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {
-            return LlvmRenderNames.synthAtomicName(nameToken)
-        }
-        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F {
-            return LlvmRenderNames.synthModernSpellingName(nameToken)
-        }
+        if nameToken >= 0xFFFF_FF30 && nameToken <= 0xFFFF_FF4F { return LlvmRenderNames.synthMisc4xName(nameToken) }
+        if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 { return LlvmRenderNames.synthAtomicName(nameToken) }
+        if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F { return LlvmRenderNames.synthModernSpellingName(nameToken) }
         nameToken == 0xFFFF_FF99 ? "UnsafeRawBuffer__u64ToPointer" : (nameToken == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : "")
     }
 

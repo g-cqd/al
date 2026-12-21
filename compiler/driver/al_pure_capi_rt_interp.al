@@ -182,10 +182,97 @@ pub struct PureCapiRtInterp {
         let _r: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, byTy, byFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty))
     }
 
-    /// Initializes all 8 string interpolation runtime helpers in the LLVM module.
-    pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64) {
+    private static fun emitAsyncJoinAndDrop(_ api: Span<u64>, _ ct: Span<u64>, pjTy: u64, pjFn: u64, frTy: u64, frFn: u64) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        // __al_async_join(ptr %ctx) -> i64 (`if ctx[0] != 0 { pthread_join(ctx[0], null); ctx[0] = 0 }; ret ctx[1]`)
+        // Idempotent! Repeated `await x` / reads return cached `ctx[1]` safely without double-join or UAF.
+        ps[0] = ct[6]
+        let jf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_join", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        let ctxP: u64 = PureCapiRtCore.c2(api[5], jf, 0)
+        let tid: u64 = PureCapiRtCore.c4(api[33], b, ct[5], ctxP, empty)
+        let bbJoin: u64 = PureCapiRtCore.c3(api[4], ct[17], jf, unsafe { UnsafeRawBuffer.pointerToU64("join") })
+        let bbDone: u64 = PureCapiRtCore.c3(api[4], ct[17], jf, unsafe { UnsafeRawBuffer.pointerToU64("done") })
+        let needJoin: u64 = PureCapiRtCore.c5(api[45], b, 33, tid, PureCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        let _br0: u64 = PureCapiRtCore.c4(api[54], b, needJoin, bbJoin, bbDone)
+        let _p1: u64 = PureCapiRtCore.c2(api[3], b, bbJoin)
+        ca[0] = tid
+        ca[1] = PureCapiRtCore.c1(api[25], ct[6])
+        let _jc: u64 = PureCapiRtCore.c6(api[57], b, pjTy, pjFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let _z0: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c3(api[24], ct[5], 0, 0), ctxP)
+        let _br1: u64 = PureCapiRtCore.c2(api[53], b, bbDone)
+        let _p2: u64 = PureCapiRtCore.c2(api[3], b, bbDone)
+        ca[0] = PureCapiRtCore.c3(api[24], ct[5], 1, 0)
+        let resP: u64 = PureCapiRtCore.c6(api[50], b, ct[5], ctxP, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _rj: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c4(api[33], b, ct[5], resP, empty))
+
+        // __al_async_drop(ptr %ctx) -> void (`__al_async_join(ctx); free(ctx)`) — RAII scope-exit structured-concurrency cleanup!
+        let jTy: u64 = PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let df: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_drop", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        ca[0] = PureCapiRtCore.c2(api[5], df, 0)
+        let _dj: u64 = PureCapiRtCore.c6(api[57], b, jTy, jf, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _df: u64 = PureCapiRtCore.c6(api[57], b, frTy, frFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _rd: u64 = PureCapiRtCore.c1(api[56], b)
+    }
+
+    /// Emits POSIX pthread structured-concurrency helpers (`__al_async_alloc`, `__al_async_spawn`, `__al_async_join`, `__al_async_drop`, `__al_async_span`).
+    private static fun emitAsyncRuntime(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        ps[0] = ct[6]
+        ps[1] = ct[6]
+        ps[2] = ct[6]
+        ps[3] = ct[6]
+        let pcTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 4, 0)
+        let pcFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("pthread_create") }, pcTy)
+        ps[0] = ct[5]
+        ps[1] = ct[6]
+        let pjTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        let pjFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("pthread_join") }, pjTy)
+
+        let _af: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_alloc", fty: PureCapiRtCore.c4(api[13], ct[6], 0, 0, 0))
+        ca[0] = PureCapiRtCore.c3(api[24], ct[5], 32, 0)
+        ca[1] = PureCapiRtCore.c3(api[24], ct[5], 8, 0)
+        let _ra: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, calTy, calFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty))
+
+        ps[0] = ct[6]
+        ps[1] = ct[6]
+        let sf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_spawn", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        let sCtx: u64 = PureCapiRtCore.c2(api[5], sf, 1)
+        ca[0] = sCtx
+        ca[1] = PureCapiRtCore.c1(api[25], ct[6])
+        ca[2] = PureCapiRtCore.c2(api[5], sf, 0)
+        ca[3] = sCtx
+        let rc: u64 = PureCapiRtCore.c6(api[57], b, pcTy, pcFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 4, empty)
+        // If `pthread_create` fails (`rc != 0`), clear `ctx[0]` so join never passes an invalid `pthread_t`.
+        let bbOk: u64 = PureCapiRtCore.c3(api[4], ct[17], sf, unsafe { UnsafeRawBuffer.pointerToU64("sp_ok") })
+        let bbFail: u64 = PureCapiRtCore.c3(api[4], ct[17], sf, unsafe { UnsafeRawBuffer.pointerToU64("sp_fail") })
+        let _sbr: u64 = PureCapiRtCore.c4(api[54], b, PureCapiRtCore.c5(api[45], b, 32, rc, PureCapiRtCore.c3(api[24], ct[4], 0, 0), empty), bbOk, bbFail)
+        let _pf: u64 = PureCapiRtCore.c2(api[3], b, bbFail)
+        let _fz: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c3(api[24], ct[5], 0, 0), sCtx)
+        let _fbr: u64 = PureCapiRtCore.c2(api[53], b, bbOk)
+        let _po: u64 = PureCapiRtCore.c2(api[3], b, bbOk)
+        let _rs: u64 = PureCapiRtCore.c1(api[56], b)
+
+        PureCapiRtInterp.emitAsyncJoinAndDrop(api, ct, pjTy: pjTy, pjFn: pjFn, frTy: frTy, frFn: frFn)
+
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        let spf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_async_span", fty: PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        let s0: u64 = PureCapiRtCore.c5(api[52], b, PureCapiRtCore.c1(api[26], ct[7]), PureCapiRtCore.c2(api[5], spf, 0), 0, empty)
+        let s1: u64 = PureCapiRtCore.c5(api[52], b, s0, PureCapiRtCore.c2(api[5], spf, 1), 1, empty)
+        let _rsp: u64 = PureCapiRtCore.c2(api[55], b, s1)
+    }
+
+    /// Initializes all 8 string interpolation runtime helpers + 3 POSIX pthread async helpers in the LLVM module.
+    pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
         var fns = Span<u64>(stack: 2)
         PureCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, &fns)
         PureCapiRtInterp.emitScalarFormatters(api, ct, byTy: fns[0], byFn: fns[1])
+        PureCapiRtInterp.emitAsyncRuntime(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
     }
 }
