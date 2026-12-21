@@ -19,6 +19,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_render
+use compiler.emit.llvm_str_ops2
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -130,6 +131,9 @@ pub struct LlvmAstAssign {
         let pointerV = LlvmVal(reg: si.reg, ty: LlvmTy.pointerType())
         if ak == 47 {
             LlvmBuilder.store(&ir, &bst, v, into: pointerV, ty: si.ty)
+            return
+        }
+        if ak == 79 && LlvmStrOps2.tryEmitBuilderPlusEq(src, tokens, ast, syms, lvars, lhs: lhs, rhsNode: AstArena.nodeB(ast, node), si: si, v: v, &ir, &bst, &cpool) {
             return
         }
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, pointerV, si.ty), v), into: pointerV, ty: si.ty)

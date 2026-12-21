@@ -119,7 +119,7 @@ pub struct LlvmExprInit {
         sp
     }
 
-    pub static fun lowerTypedInitialize(
+    private static fun lowerTypedStringOrTernary(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -128,6 +128,20 @@ pub struct LlvmExprInit {
         if ik == AstKind.stringLiteral() && (ty.id == 7 || ty.id == 13) {
             return LlvmExprInit.lowerTypedStringInit(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
         }
+        if ik == 37 && (ty.id == 7 || ty.id == 13) {
+            return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: initializeN, tyId: ty.id, &ir, &bst, &cpool)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    pub static fun lowerTypedInitialize(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let stv: LlvmVal = LlvmExprInit.lowerTypedStringOrTernary(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: ty, &ir, &bst, &cpool)
+        if stv.ty.id != 0 { return stv }
+        let ik: u32 = AstArena.nodeKind(ast, initializeN)
         if ik == AstKind.call() && AstArena.nodeA(ast, initializeN) == 0 && LlvmExprP1.isSpanType(ty.id) {
             var sm = Span<u32>(stack: 3)
             let sv: LlvmVal = LlvmExprEmit2.checkDotSpanCtor(src, tokens, ast, extra, initializeN: initializeN, ty: ty, &sm, &ir, &bst)

@@ -13,6 +13,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_str_ops2
 use compiler.emit.string_decode
 use compiler.sema.symbols
 
@@ -203,6 +204,10 @@ pub struct LlvmExprEmit2 {
             let seq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
             if seq.ty.id != 0 { return seq }
         }
+        if op == 52 {
+            let cat: LlvmVal = LlvmStrOps2.tryEmitStringConcat(ast, lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, &ir, &bst, &cpool)
+            if cat.ty.id != 0 { return cat }
+        }
         if l.ty.id == 13 || r.ty.id == 13 {
             return LlvmExprP2.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
         }
@@ -316,6 +321,7 @@ pub struct LlvmExprEmit2 {
             let ti: u32 = AstArena.nodeToken(ast, argNode)
             return ((ti as usize) < tokens.count && !StringDecode.hasInterpolation(src, tokens[ti as usize])) ? 7 : 0
         }
+        if ak == 37 && expId == 7 { return 7 }
         (ak == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
     }
 

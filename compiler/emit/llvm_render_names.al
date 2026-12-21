@@ -269,12 +269,13 @@ pub struct LlvmRenderNames {
             case 0xFFFF_FF4B { "__al_interp_i64" }
             case 0xFFFF_FF4C { "__al_interp_u64" }
             case 0xFFFF_FF4D { "__al_interp_f64" }
-            default { "__al_interp_bool" }
+            case 0xFFFF_FF4E { "__al_interp_bool" }
+            default { "__al_interp_f64_fixed" }
         }
     }
 
     pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF4E {
+        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF4F {
             return LlvmRenderNames.synthMisc4xName(nameToken)
         }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {

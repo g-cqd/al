@@ -278,6 +278,68 @@ pub struct StringDecode {
         true
     }
 
+    private static fun skipWs(_ src: Span<u8>, from p0: usize, end: usize) -> usize {
+        var p: usize = p0
+        for _w in 0..32 {
+            if p >= end || (src[p] != 32 && src[p] != 9) { break }
+            p = p +% 1
+        }
+        p
+    }
+
+    private static fun parseSmallDigits(_ src: Span<u8>, from p0: usize, end: usize) -> i32 {
+        if p0 >= end || src[p0] < 48 || src[p0] > 57 { return -1 }
+        var p: usize = p0
+        var v: i32 = 0
+        for _d in 0..2 {
+            if p >= end || src[p] < 48 || src[p] > 57 { break }
+            v = v *% 10 +% ((src[p] -% 48) as i32)
+            p = p +% 1
+        }
+        v <= 12 ? v : 12
+    }
+
+    private static fun parseFixedDecimal(_ src: Span<u8>, from p0: usize, end: usize) -> i32 {
+        var p: usize = StringDecode.skipWs(src, from: p0, end: end)
+        let kw: Str = "fixed"
+        if p +% 5 > end { return -1 }
+        for k in 0..5 {
+            if src[p +% k] != unsafe { UnsafeRawBuffer.stringByte(kw, k) } { return -1 }
+        }
+        p = StringDecode.skipWs(src, from: p +% 5, end: end)
+        if p >= end || src[p] != 58 { return -1 }
+        StringDecode.parseSmallDigits(src, from: StringDecode.skipWs(src, from: p +% 1, end: end), end: end)
+    }
+
+    private static fun parenDelta(_ b: u8) -> i32 {
+        (b == 40 || b == 91) ? 1 : ((b == 41 || b == 93) ? -1 : 0)
+    }
+
+    /// Splits a top-level `, fixed: N` precision suffix off an interpolation slice `src[exprStart..exprEnd)`.
+    /// Writes trimmed end into `outEnd[0]` and returns `N` (`0..12`), or `-1` if no `, fixed:` suffix is present.
+    pub static fun splitInterpFixed(_ src: Span<u8>, exprStart: usize, exprEnd: usize, outEnd: inout Span<usize>) -> i32 {
+        outEnd[0] = exprEnd
+        var depth: i32 = 0
+        var inStr = false
+        for p in exprStart..exprEnd {
+            let b: u8 = src[p]
+            if b == 34 {
+                inStr = !inStr
+                continue
+            }
+            if inStr { continue }
+            depth = depth +% StringDecode.parenDelta(b)
+            if b == 44 && depth == 0 {
+                let dec: i32 = StringDecode.parseFixedDecimal(src, from: p +% 1, end: exprEnd)
+                if dec >= 0 {
+                    outEnd[0] = p
+                    return dec
+                }
+            }
+        }
+        -1
+    }
+
     /// Lexes `src[exprStart..exprEnd)` and shifts token offsets by `+exprStart` into `src`.
     pub static fun lexInterpExpr(
         _ src: Span<u8>, exprStart: usize, exprEnd: usize, outToks: inout Span<u64>

@@ -20,6 +20,7 @@ use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
 use compiler.emit.llvm_str_ops
+use compiler.emit.llvm_str_ops2
 use compiler.emit.string_decode
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -56,15 +57,28 @@ pub struct LlvmExprLower {
         LlvmExprEmit2.endShortCircuit(rawR: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool), isAnd: isAnd, meta, &ir, &bst)
     }
 
-    private static fun lowerTernary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+    private static fun lowerTernaryBranch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, branchN: u32, tyId: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        if tyId != 0 && AstArena.nodeKind(ast, branchN) == AstKind.stringLiteral() {
+            let ti: u32 = AstArena.nodeToken(ast, branchN)
+            if (ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]) {
+                let sp: LlvmVal = LlvmExprLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
+                return (tyId == 13 && bst.count >= 22 && LlvmStrOps.isSubstringToken(src, tokens, tok: bst[21])) ? LlvmStrOps.spanToSubstring(sp: sp, &ir, &bst, &cpool) : sp
+            }
+            return LlvmStrOps.tryEmitTypedStringLitOrDefault(src, tokens, ast, syms, litNode: branchN, tyId: tyId, &ir, &bst, &cpool)
+        }
+        LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, branchN, &ir, &bst, &cpool)
+    }
+
+    pub static fun lowerTernaryTypedSpan(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, node: u32, tyId: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let pair: usize = AstArena.nodeB(ast, node) as usize
         var labels = Span<u32>(stack: 2)
-        let thenL: u32 = LlvmExprEmit2.beginTernary(c: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst, &labels)
-        let t: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, pair < extra.count ? extra[pair] : 0, &ir, &bst, &cpool)
+        let thenL: u32 = LlvmExprEmit2.beginTernary(c: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst, &labels)
+        let t: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: pair < extra.count ? extra[pair] : 0, tyId: tyId, &ir, &bst, &cpool)
         let predT: u32 = bst.count >= 30 ? bst[29] : thenL
         LlvmBuilder.br(&ir, &bst, to: labels[1])
         LlvmBuilder.label(&ir, &bst, labels[0])
-        LlvmExprEmit2.endTernary(t: t, predT: predT, eRaw: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, pair +% 1 < extra.count ? extra[pair +% 1] : 0, &ir, &bst, &cpool), labels, &ir, &bst)
+        let eRaw: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: pair +% 1 < extra.count ? extra[pair +% 1] : 0, tyId: tyId, &ir, &bst, &cpool)
+        LlvmExprEmit2.endTernary(t: t, predT: predT, eRaw: eRaw, labels, &ir, &bst)
     }
 
     private static fun lowerStructCtor(
@@ -134,11 +148,7 @@ pub struct LlvmExprLower {
         computed.ty.id != 0 ? computed : LlvmExprP1.lowerMemberValue(src, tokens, ast, extra, syms, lvars, base, baseN: baseN, btok: btok, mtok: mtok, &ir, &bst)
     }
 
-    private static fun lowerCallArg(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, argWrap: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun lowerCallArg(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, argWrap: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         var preK = Span<u32>(stack: 2)
         let preV: LlvmVal = LlvmExprEmit2.preCheckCallArg(src, tokens, ast, syms, lvars, &callMeta, argWrap: argWrap, &preK, &ir, &bst)
         if preK[0] == 1 { return preV }
@@ -147,6 +157,7 @@ pub struct LlvmExprLower {
             let ik: u32 = AstArena.nodeKind(ast, argNode)
             let pty = LlvmTy.fromIdentifier(preK[1])
             if ik == AstKind.stringLiteral() && pty.id == 7 { return LlvmStrOps.tryEmitTypedStringLitOrDefault(src, tokens, ast, syms, litNode: argNode, tyId: 7, &ir, &bst, &cpool) }
+            if ik == 37 && pty.id == 7 { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: argNode, tyId: 7, &ir, &bst, &cpool) }
             var sm = Span<u32>(stack: 3)
             let sv: LlvmVal = LlvmExprEmit2.checkDotSpanCtor(src, tokens, ast, extra, initializeN: argNode, ty: pty, &sm, &ir, &bst)
             return sm[0] == 0 ? sv : LlvmExprEmit2.finishDotSpanHeap(ty: pty, isMapped: sm[1] != 0, cntRaw: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, sm[2], &ir, &bst, &cpool), &ir, &bst, &cpool)
@@ -167,11 +178,7 @@ pub struct LlvmExprLower {
     }
 
     /// Evaluates receiver `recvN` for instance method / computed property dispatch (mutating ptr or value).
-    pub static fun lowerReceiverVal(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, symbolIndex: u32, recvN: u32, callMeta: inout Span<u32>,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun lowerReceiverVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, symbolIndex: u32, recvN: u32, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let wantPtr: bool = LlvmExprP2.isMemberReceiverPtr(syms, symbolIndex: symbolIndex)
         if wantPtr && AstArena.nodeKind(ast, recvN) == AstKind.ident() {
             return LlvmVal(reg: LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF, ty: LlvmTy.pointerType())
@@ -186,11 +193,7 @@ pub struct LlvmExprLower {
         (!wantPtr && raw.ty.id == 6) ? LlvmBuilder.load(&ir, &bst, raw, LlvmTy.userObject()) : raw
     }
 
-    private static fun lowerInstanceDispatch(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun lowerInstanceDispatch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, callMeta: inout Span<u32>, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
         let recvN: u32 = AstArena.nodeA(ast, callee)
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
@@ -230,11 +233,7 @@ pub struct LlvmExprLower {
         LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, wn, &ir, &bst, &cpool)
     }
 
-    private static fun lowerSpecialCall(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    private static fun lowerSpecialCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
         let argOff: usize = AstArena.nodeB(ast, node) as usize
@@ -403,9 +402,12 @@ pub struct LlvmExprLower {
         LlvmExprEmit2.finishBinaryOp(src, tokens, ast, extra, syms, lvars, node: node, lRaw: lRaw, rRaw: rRaw, &ir, &bst, &cpool)
     }
 
-    private static fun lowerInterpToken(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>, _ seg: Span<usize>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+    private static fun lowerInterpToken(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, _ lvars: Span<u64>, _ seg: Span<usize>, decOut: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        var trimEnd = Span<usize>(stack: 1)
+        let dec: i32 = StringDecode.splitInterpFixed(src, exprStart: seg[2], exprEnd: seg[3], &trimEnd)
+        decOut[0] = dec >= 0 ? (dec as u32) : 0xFFFF_FFFF
         var subToks = Span<u64>(stack: 128)
-        let tn: usize = StringDecode.lexInterpExpr(src, exprStart: seg[2], exprEnd: seg[3], &subToks)
+        let tn: usize = StringDecode.lexInterpExpr(src, exprStart: seg[2], exprEnd: trimEnd[0], &subToks)
         if tn == 0 { return LlvmVal(reg: 0, ty: LlvmTy.voidType()) }
         var merged: Span<u64> = LlvmStrOps.mergeSubTokens(tokens, subToks, tn: tn)
         var sAst = Span<u32>(stack: 512)
@@ -425,14 +427,15 @@ pub struct LlvmExprLower {
         var st = Span<usize>(stack: 1)
         st[0] = hdr[0]
         var seg = Span<usize>(stack: 5)
+        var decOut = Span<u32>(stack: 1)
         var first = true
         for _part in 0..32 {
             if !StringDecode.nextInterpSegment(src, e: hdr[1], hashes: hdr[2], &st, &seg) { break }
             acc = LlvmStrOps.interpAppendLit(src, acc: acc, seg, hdr, firstSeg: first, &ir, &bst, &cpool)
             first = false
             if seg[4] == 0 { continue }
-            let ev: LlvmVal = LlvmExprLower.lowerInterpToken(src, tokens, syms, lvars, seg, &ir, &bst, &cpool)
-            if ev.ty.id != 0 { acc = LlvmStrOps.interpAppendVal(acc: acc, v: ev, &ir, &bst, &cpool) }
+            let ev: LlvmVal = LlvmExprLower.lowerInterpToken(src, tokens, syms, lvars, seg, &decOut, &ir, &bst, &cpool)
+            if ev.ty.id != 0 { acc = decOut[0] != 0xFFFF_FFFF ? LlvmStrOps2.interpAppendFixed(acc: acc, v: ev, dec: decOut[0] as i32, &ir, &bst, &cpool) : LlvmStrOps.interpAppendVal(acc: acc, v: ev, &ir, &bst, &cpool) }
         }
         acc
     }
@@ -452,7 +455,7 @@ pub struct LlvmExprLower {
             case 34 { return LlvmExprP2.lowerIdent(src, tokens, ast, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             case 35 { return LlvmExprEmit.emitUnaryOp(op: AstArena.nodeAux(ast, node), sub: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst) }
             case 36 { return LlvmExprLower.lowerBinary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node: node, &ir, &bst, &cpool) }
-            case 37 { return LlvmExprLower.lowerTernary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
+            case 37 { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: node, tyId: 0, &ir, &bst, &cpool) }
             default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
         }
     }

@@ -111,11 +111,13 @@ pub struct PureCapiRtInterp {
         let fmtI: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_i", "%lld", len: 4)
         let fmtU: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_u", "%llu", len: 4)
         let fmtF: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_f", "%.6g", len: 4)
+        let fmtFx: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_fx", "%.*f", len: 4)
         let sTrue: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_t", "true", len: 4)
         let sFalse: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_fa", "false", len: 5)
         PureCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_i64", valTy: ct[5], fmtG: fmtI, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
         PureCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_u64", valTy: ct[5], fmtG: fmtU, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
         PureCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_f64", valTy: ct[25], fmtG: fmtF, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
+        PureCapiRtInterp.emitFixedSnprintf(api, ct, fmtG: fmtFx, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
 
         // __al_interp_bool(%al_span s, i1 v) -> %al_span
         ps[0] = ct[7]
@@ -153,7 +155,34 @@ pub struct PureCapiRtInterp {
         let _r: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, byTy, byFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty))
     }
 
-    /// Initializes all 7 string interpolation runtime helpers in the LLVM module.
+    private static fun emitFixedSnprintf(
+        _ api: Span<u64>, _ ct: Span<u64>, fmtG: u64,
+        snTy: u64, snFn: u64, byTy: u64, byFn: u64
+    ) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 3)
+        var ca = Span<u64>(stack: 5)
+        ps[0] = ct[7]
+        ps[1] = ct[25]
+        ps[2] = ct[4]
+        let f: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_interp_f64_fixed", fty: PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
+        let buf: u64 = PureCapiRtCore.c4(api[32], b, ct[2], PureCapiRtCore.c3(api[24], ct[5], 64, 0), empty)
+        ca[0] = buf
+        ca[1] = PureCapiRtCore.c3(api[24], ct[5], 64, 0)
+        ca[2] = fmtG
+        ca[3] = PureCapiRtCore.c2(api[5], f, 2)
+        ca[4] = PureCapiRtCore.c2(api[5], f, 1)
+        let n32: u64 = PureCapiRtCore.c6(api[57], b, snTy, snFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 5, empty)
+        let pos: u64 = PureCapiRtCore.c5(api[45], b, 38, n32, PureCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
+        let safeN: u64 = PureCapiRtCore.c5(api[61], b, pos, PureCapiRtCore.c4(api[46], b, n32, ct[5], empty), PureCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        ca[0] = PureCapiRtCore.c2(api[5], f, 0)
+        ca[1] = buf
+        ca[2] = safeN
+        let _r: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, byTy, byFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty))
+    }
+
+    /// Initializes all 8 string interpolation runtime helpers in the LLVM module.
     pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64) {
         var fns = Span<u64>(stack: 2)
         PureCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, &fns)
