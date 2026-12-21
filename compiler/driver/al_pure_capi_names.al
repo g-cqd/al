@@ -164,21 +164,22 @@ pub struct PureCapiNames {
         }
     }
 
+    private static fun synthMisc4xName(_ nameTok: u32) -> Str {
+        switch nameTok {
+            case 0xFFFF_FF40 { "__al_noop_fn" }
+            case 0xFFFF_FF41 { "ConstantTime__beginTimingSafe" }
+            case 0xFFFF_FF42 { "ConstantTime__endTimingSafe" }
+            case 0xFFFF_FF43 { "HeapBuf__munmap" }
+            case 0xFFFF_FF44 { "HeapBuf__munmap_u64" }
+            case 0xFFFF_FF45 { "__al_str_eq" }
+            case 0xFFFF_FF46 { "__al_bytes_eq" }
+            default { "UnsafeRawBuffer__pointerToU64" }
+        }
+    }
+
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
-        if nameTok == 0xFFFF_FF40 {
-            return "__al_noop_fn"
-        }
-        if nameTok == 0xFFFF_FF41 {
-            return "ConstantTime__beginTimingSafe"
-        }
-        if nameTok == 0xFFFF_FF42 {
-            return "ConstantTime__endTimingSafe"
-        }
-        if nameTok == 0xFFFF_FF43 {
-            return "HeapBuf__munmap"
-        }
-        if nameTok == 0xFFFF_FF44 {
-            return "HeapBuf__munmap_u64"
+        if nameTok >= 0xFFFF_FF40 && nameTok <= 0xFFFF_FF47 {
+            return PureCapiNames.synthMisc4xName(nameTok)
         }
         if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 {
             return PureCapiNames.synthAtomicName(nameTok)
@@ -186,10 +187,7 @@ pub struct PureCapiNames {
         if nameTok >= 0xFFFF_FF60 && nameTok <= 0xFFFF_FF6F {
             return PureCapiNames.synthModernSpellingName(nameTok)
         }
-        if nameTok == 0xFFFF_FF99 {
-            return "UnsafeRawBuffer__u64ToPointer"
-        }
-        nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""
+        nameTok == 0xFFFF_FF99 ? "UnsafeRawBuffer__u64ToPointer" : (nameTok == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : "")
     }
 
     pub static fun synthHeapName(_ nameTok: u32) -> Str {

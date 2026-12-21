@@ -18,6 +18,7 @@ use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_str_ops
 use compiler.sema.symbols
 use compiler.verify.target_facts
 
@@ -149,11 +150,11 @@ pub struct LlvmExprLower {
         let preV: LlvmVal = LlvmExprEmit2.preCheckCallArg(src, tokens, ast, syms, lvars, &callMeta, argWrap: argWrap, &preK, &ir, &bst)
         if preK[0] == 1 { return preV }
         let argNode: u32 = AstArena.nodeA(ast, argWrap)
-        if preK[0] == 2 {
-            return LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: LlvmTy.fromIdentifier(preK[1]), &ir, &bst, &cpool)
-        }
+        if preK[0] == 2 { return LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: LlvmTy.fromIdentifier(preK[1]), &ir, &bst, &cpool) }
         let prevArgO: u32 = LlvmExprEmit2.pushCallArgOwner(syms, symIdx: callMeta[0], argIdx: callMeta[3] as usize, &bst)
-        let rawV: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argNode, &ir, &bst, &cpool)
+        let rawV: LlvmVal = (AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral() && preK[1] == 13)
+        ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: argNode, ty: LlvmTy.userObject(), &ir, &bst, &cpool)
+        : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, argNode, &ir, &bst, &cpool)
         if bst.count >= 22 { bst[21] = prevArgO }
         let target: LlvmTy = LlvmExprP4.expectedArgumentType(src, tokens, syms, symbolIndex: callMeta[0], rtKind: callMeta[1], mtok: callMeta[2], argumentIndex: callMeta[3] as usize, fallbackIdentifier: rawV.ty.id)
         LlvmExprP4.coerceCallArgVal(exp: LlvmTy.fromIdentifier(preK[1]), target: target, rawV: rawV, isMutArg: (AstArena.nodeAux(ast, argWrap) & 1) != 0, &ir, &bst, &cpool)
@@ -377,7 +378,7 @@ pub struct LlvmExprLower {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        if ik == AstKind.stringLiteral() && ty.id == 7 { return LlvmExprEmit2.emitStringSpanLit(src, tokens, ast, initializeN: initializeN, &ir, &bst) }
+        if ik == AstKind.stringLiteral() && (ty.id == 7 || (ty.id == 13 && bst.count >= 22 && LlvmStrOps.isSubstringToken(src, tokens, tok: bst[21]))) { return LlvmStrOps.tryEmitTypedStringLit(src, tokens, ast, litNode: initializeN, tyId: ty.id, &ir, &bst, &cpool) }
         if ik == AstKind.call() && AstArena.nodeA(ast, initializeN) == 0 && LlvmExprP1.isSpanType(ty.id) {
             var sm = Span<u32>(stack: 3)
             let sv: LlvmVal = LlvmExprEmit2.checkDotSpanCtor(src, tokens, ast, extra, initializeN: initializeN, ty: ty, &sm, &ir, &bst)
@@ -448,7 +449,6 @@ pub struct LlvmExprLower {
             case 37 { return LlvmExprLower.lowerTernary(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }
             default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
         }
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
     }
 
     pub static fun lower(
@@ -494,6 +494,5 @@ pub struct LlvmExprLower {
             case 54 { return LlvmBuilder.fnRef(&ir, &bst, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF40) }
             default { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
         }
-        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
     }
 }

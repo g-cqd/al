@@ -466,6 +466,7 @@ pub struct PureCapiRtBuf {
         let _cf: u64 = PureCapiRtCore.c6(api[57], ct[19], frTy, frFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
         let _rv: u64 = PureCapiRtCore.c1(api[56], ct[19])
         PureCapiRtBench.initRawBufAllocAndStride(api, ct, bgs, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
+        PureCapiRtBench.initStringEq(api, ct)
         PureCapiRtBuf.initRawBufFloatAndU16(api, ct)
         PureCapiRtBuf.initRawBufTls(api, ct)
         PureCapiRtBuf.initAtomicOps(api, ct, demote: demoteAtomics)

@@ -254,13 +254,16 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF44 {
+        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF47 {
             switch nameToken {
                 case 0xFFFF_FF40 { return "__al_noop_fn" }
                 case 0xFFFF_FF41 { return "ConstantTime__beginTimingSafe" }
                 case 0xFFFF_FF42 { return "ConstantTime__endTimingSafe" }
                 case 0xFFFF_FF43 { return "HeapBuf__munmap" }
-                default { return "HeapBuf__munmap_u64" }
+                case 0xFFFF_FF44 { return "HeapBuf__munmap_u64" }
+                case 0xFFFF_FF45 { return "__al_str_eq" }
+                case 0xFFFF_FF46 { return "__al_bytes_eq" }
+                default { return "UnsafeRawBuffer__pointerToU64" }
             }
         }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {

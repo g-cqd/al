@@ -35,6 +35,7 @@ SUITES=(
     compiler/tests/sh26_contextual_sugar.al
     compiler/tests/sh27_scope_raii.al
     compiler/tests/sh28_strings_and_signed_spans.al
+    compiler/tests/sh29_string_eq_and_switch.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

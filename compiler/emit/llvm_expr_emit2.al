@@ -12,6 +12,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
+use compiler.emit.llvm_str_ops
 use compiler.emit.string_decode
 use compiler.sema.symbols
 
@@ -198,6 +199,10 @@ pub struct LlvmExprEmit2 {
         let op: u32 = AstArena.nodeAux(ast, node)
         let l: LlvmVal = LlvmExprP1.promoteF64Lit(ast, peerTyId: rRaw.ty.id, node: AstArena.nodeA(ast, node), val: lRaw, &ir, &bst)
         let r: LlvmVal = LlvmExprP1.promoteF64Lit(ast, peerTyId: lRaw.ty.id, node: AstArena.nodeB(ast, node), val: rRaw, &ir, &bst)
+        if op == 48 || op == 49 {
+            let seq: LlvmVal = LlvmStrOps.tryEmitStringEq(src, tokens, ast, lhsNode: AstArena.nodeA(ast, node), rhsNode: AstArena.nodeB(ast, node), l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
+            if seq.ty.id != 0 { return seq }
+        }
         if l.ty.id == 13 || r.ty.id == 13 {
             return LlvmExprP2.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
         }

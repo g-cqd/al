@@ -15,6 +15,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_str_ops
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -227,6 +228,9 @@ pub struct LlvmExprP2 {
         var otok: u32 = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeA(ast, node), depth: 0)
         if otok == 0xFFFF_FFFF {
             otok = LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, node), depth: 0)
+        }
+        if opCode == 1 && LlvmStrOps.isSubstringToken(src, tokens, tok: otok) {
+            return LlvmStrOps.emitSubstringPairEq(src, tokens, ast, l: l, r: r, negate: op == 49, &ir, &bst, &cpool)
         }
         if opCode == 0 || otok == 0xFFFF_FFFF {
             if bst.count >= 32 {

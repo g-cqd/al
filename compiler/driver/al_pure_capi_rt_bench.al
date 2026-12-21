@@ -69,6 +69,57 @@ pub struct PureCapiRtBench {
         let _sf: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c4(api[35], b, fOld, one, empty), gs[1])
     }
 
+    /// Emits `__al_str_eq(ptr a, ptr b) -> i1` (`strcmp(a, b) == 0`) & `__al_bytes_eq(ptr a, i64 n1, ptr b, i64 n2) -> i1` (`n1 == n2 && (n1 == 0 || memcmp(a, b, n1) == 0)`).
+    pub static fun initStringEq(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        ps[0] = ct[6]
+        ps[1] = ct[6]
+        let scTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        let scFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("strcmp") }, scTy)
+        let seFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_str_eq", fty: PureCapiRtCore.c4(api[13], ct[1], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        ca[0] = PureCapiRtCore.c2(api[5], seFn, 0)
+        ca[1] = PureCapiRtCore.c2(api[5], seFn, 1)
+        let cmp: u64 = PureCapiRtCore.c6(api[57], b, scTy, scFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let _r1: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c5(api[45], b, 32, cmp, PureCapiRtCore.c3(api[24], ct[4], 0, 0), empty))
+
+        ps[0] = ct[6]
+        ps[1] = ct[6]
+        ps[2] = ct[5]
+        let mcTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
+        let mcFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("memcmp") }, mcTy)
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        ps[2] = ct[6]
+        ps[3] = ct[5]
+        let beFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_bytes_eq", fty: PureCapiRtCore.c4(api[13], ct[1], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 4, 0))
+        let aPtr: u64 = PureCapiRtCore.c2(api[5], beFn, 0)
+        let aLen: u64 = PureCapiRtCore.c2(api[5], beFn, 1)
+        let bPtr: u64 = PureCapiRtCore.c2(api[5], beFn, 2)
+        let bLen: u64 = PureCapiRtCore.c2(api[5], beFn, 3)
+        let bbLenOk: u64 = PureCapiRtCore.c3(api[4], ct[17], beFn, unsafe { UnsafeRawBuffer.pointerToU64("lenok") })
+        let bbCmp: u64 = PureCapiRtCore.c3(api[4], ct[17], beFn, unsafe { UnsafeRawBuffer.pointerToU64("docmp") })
+        let bbFalse: u64 = PureCapiRtCore.c3(api[4], ct[17], beFn, unsafe { UnsafeRawBuffer.pointerToU64("no") })
+        let bbTrue: u64 = PureCapiRtCore.c3(api[4], ct[17], beFn, unsafe { UnsafeRawBuffer.pointerToU64("yes") })
+        let sameLen: u64 = PureCapiRtCore.c5(api[45], b, 32, aLen, bLen, empty)
+        let _br1: u64 = PureCapiRtCore.c4(api[54], b, sameLen, bbLenOk, bbFalse)
+        let _p1: u64 = PureCapiRtCore.c2(api[3], b, bbLenOk)
+        let isZ: u64 = PureCapiRtCore.c5(api[45], b, 32, aLen, PureCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        let _br2: u64 = PureCapiRtCore.c4(api[54], b, isZ, bbTrue, bbCmp)
+        let _p2: u64 = PureCapiRtCore.c2(api[3], b, bbCmp)
+        ca[0] = aPtr
+        ca[1] = bPtr
+        ca[2] = aLen
+        let mres: u64 = PureCapiRtCore.c6(api[57], b, mcTy, mcFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty)
+        let _r2: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c5(api[45], b, 32, mres, PureCapiRtCore.c3(api[24], ct[4], 0, 0), empty))
+        let _p3: u64 = PureCapiRtCore.c2(api[3], b, bbFalse)
+        let _r3: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c3(api[24], ct[1], 0, 0))
+        let _p4: u64 = PureCapiRtCore.c2(api[3], b, bbTrue)
+        let _r4: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c3(api[24], ct[1], 1, 0))
+    }
+
     /// Emits `UnsafeRawBuffer__alloc`, `realloc`, and `free` instrumented with live bench allocation counters.
     pub static fun initRawBufAllocAndStride(
         _ api: Span<u64>, _ ct: Span<u64>, _ bgs: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64

@@ -15,6 +15,7 @@ use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_render
+use compiler.emit.llvm_str_ops
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -136,15 +137,13 @@ pub struct LlvmAstHelpers {
         let poff: usize = AstArena.nodeA(ast, arm) as usize
         let scrutOwner: u32 = bst[20]
         var cond: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
-        let scrutTag: LlvmVal = scrut.ty.id == 13
-        ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64()), to: LlvmTy.i32())
-        : scrut
         for j in 0..pn {
             if poff +% j >= extra.count {
                 break
             }
-            let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: extra[poff +% j], scrutOwner: scrutOwner, &ir, &bst, &cpool)
-            let eq: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrutTag, pv)
+            let patN: u32 = extra[poff +% j]
+            let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool)
+            let eq: LlvmVal = LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
             cond = j == 0 ? eq : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), cond, eq)
         }
         cond
@@ -319,13 +318,11 @@ pub struct LlvmAstHelpers {
         let lNext: u32 = LlvmBuilder.nextLabel(&bst)
         let mSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: mSlot, ty: LlvmTy.i1())
-        let scrutTag: LlvmVal = scrut.ty.id == 13
-        ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64()), to: LlvmTy.i32())
-        : scrut
         for j in 0..pn {
             if poff +% j < extra.count {
-                let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: extra[poff +% j], scrutOwner: scrutOwner, &ir, &bst, &cpool)
-                let eq: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrutTag, pv)
+                let patN: u32 = extra[poff +% j]
+                let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: patN, scrutOwner: scrutOwner, &ir, &bst, &cpool)
+                let eq: LlvmVal = LlvmStrOps.emitSwitchArmEq(src, tokens, ast, scrut: scrut, patN: patN, pv: pv, &ir, &bst, &cpool)
                 let previousM: LlvmVal = LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1())
                 LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), previousM, eq), into: mSlot, ty: LlvmTy.i1())
             }
