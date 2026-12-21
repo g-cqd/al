@@ -129,7 +129,6 @@ pub struct LlvmAstAssign {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
         let pv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
-        if !LlvmTy.isMutPtr(pv.ty) && bst.count >= 32 { bst[31] = bst[31] +% 1 }
         let pt: LlvmTy = LlvmTy.ptrElement(pv.ty)
         let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, pv, pt), v)
         LlvmBuilder.store(&ir, &bst, nv, into: pv, ty: pt)
@@ -142,14 +141,19 @@ pub struct LlvmAstAssign {
     ) -> LlvmVal {
         let prevAo: u32 = LlvmExprEmit2.pushAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
         var v: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        var lhsTy = LlvmTy.voidType()
         if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
             let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
+            lhsTy = si.ty
             if si.ty.id == 7 || si.ty.id == 13 {
                 v = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rhsN, ty: si.ty, &ir, &bst, &cpool)
             }
         }
         if v.ty.id == 0 {
             v = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, rhsN, &ir, &bst, &cpool)
+        }
+        if lhsTy.id != 0 && LlvmTy.isAnyPtr(lhsTy) != LlvmTy.isAnyPtr(v.ty) {
+            v = LlvmStrOps2.emitCast(val: v, target: lhsTy, &ir, &bst, &cpool)
         }
         if bst.count >= 22 { bst[21] = prevAo }
         v
@@ -269,8 +273,10 @@ pub struct LlvmAstAssign {
         rInfo[4] = otok
         rInfo[5] = initializeN
         rInfo[6] = spanTag
+        let cv: LlvmVal = typeN != 0
+        ? LlvmStrOps2.emitCast(val: v, target: ty, &ir, &bst, &cpool)
+        : LlvmBuilder.coerce(&ir, &bst, v, to: ty)
         if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
-            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: ty)
             LlvmObjOps.lvarBindSSAOwner(src, tokens, nt, cv, ownerToken: otok, &lvars, &bst)
             LlvmAstAssign.applyAtomicLocalWidth(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN, &lvars, &bst)
             rInfo[1] = cv.reg
@@ -281,7 +287,7 @@ pub struct LlvmAstAssign {
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, ty)
         LlvmObjOps.lvarBindOwner(src, tokens, nt, slot, ty, ownerToken: otok, &lvars, &bst)
         LlvmAstAssign.applyAtomicLocalWidth(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN, &lvars, &bst)
-        LlvmBuilder.store(&ir, &bst, v, into: slot, ty: ty)
+        LlvmBuilder.store(&ir, &bst, cv, into: slot, ty: ty)
         rInfo[1] = slot.reg
         rInfo[3] = 1
         LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)

@@ -324,7 +324,7 @@ pub struct LlvmExprP1 {
             let t: u64 = tokens[mtok as usize]
             if AstArena.tokenIsWord(src, t, 0x727470, len: 3) { return LlvmBuilder.spanPointer(&ir, &bst, base) }
             if AstArena.tokenIsWord(src, t, 0x727450776172, len: 6) {
-                return LlvmVal(reg: LlvmBuilder.spanPointer(&ir, &bst, base).reg, ty: LlvmTy.spanToMutPtr(base.ty))
+                return LlvmVal(reg: LlvmBuilder.spanPointer(&ir, &bst, base).reg, ty: LlvmTy.spanToPtr(base.ty))
             }
             if AstArena.tokenIsWord(src, t, 0x746E756F63, len: 5) { return LlvmBuilder.spanLength(&ir, &bst, base) }
             if AstArena.tokenIsWord(src, t, 0x38667475, len: 4) { return base }

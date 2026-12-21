@@ -63,7 +63,19 @@ pub struct LlvmTy {
             default { LlvmTy.i8() }
         }
     }
-    /// Maps a `Span<T>` type to its matching mutable typed pointer `*inout T` (for `span.rawPtr`).
+    /// Maps a `Span<T>` type to its matching typed pointer `*T` (for `span.rawPtr`).
+    pub static fun spanToPtr(_ ty: LlvmTy) -> LlvmTy {
+        switch ty.id {
+            case 8 { LlvmTy(id: 31) }
+            case 9 { LlvmTy(id: 32) }
+            case 25 { LlvmTy(id: 33) }
+            case 26 { LlvmTy(id: 34) }
+            case 23 { LlvmTy(id: 35) }
+            case 24 { LlvmTy(id: 36) }
+            default { LlvmTy(id: 30) }
+        }
+    }
+    /// Maps a `Span<T>` type to its matching mutable typed pointer `*inout T` (legacy alias).
     pub static fun spanToMutPtr(_ ty: LlvmTy) -> LlvmTy {
         switch ty.id {
             case 8 { LlvmTy(id: 41) }

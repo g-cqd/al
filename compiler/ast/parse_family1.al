@@ -58,7 +58,7 @@ pub struct AstFamily1 {
     /// Classifies a parameter-mode word in type position (`x: inout T`): `1` exclusive, `2` borrowed, `3` owned, `0` none.
     /// Only a word followed by an identifier type name counts, so parameters typed `inout`-like names never misparse.
     pub static fun typePositionMode(_ src: Span<u8>, _ tok: u64, next: u64) -> u32 {
-        if tokenKind(next) != 25 {
+        if tokenKind(next) != 25 && tokenKind(next) != 54 {
             return 0
         }
         if tokenKind(tok) == 13 || AstFamily1.isInoutWord(src, tok) {

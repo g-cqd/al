@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_str_ops2
 use compiler.emit.string_decode
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -208,7 +209,7 @@ pub struct LlvmExprP4 {
     }
 
     pub static fun isMutablePtrLocal(_ si: LlvmVal) -> bool {
-        si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) && si.reg < 0x10000
+        si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && !LlvmTy.isSpan(si.ty) && si.reg < 0x10000
     }
 
     pub static fun tryLowerMutPtrArg(
@@ -222,7 +223,7 @@ pub struct LlvmExprP4 {
         if si.ty.id == 13 || (isMutArg && LlvmExprP4.isMutablePtrLocal(si)) {
             return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
         }
-        if isMutArg && si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) {
+        if isMutArg && si.ty.id != 0 && !LlvmTy.isAnyPtr(si.ty) && !LlvmTy.isSpan(si.ty) {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
@@ -274,16 +275,16 @@ pub struct LlvmExprP4 {
         if target.id == 6 && LlvmExprP1.isSpanType(rawV.ty.id) {
             return LlvmBuilder.spanPointer(&ir, &bst, rawV)
         }
-        if target.id == 6 && !isMutArg && rawV.ty.id != 6 {
+        if target.id == 6 && !isMutArg && !LlvmTy.isAnyPtr(rawV.ty) {
             return LlvmExprP4.coerceRawBufPtr(rawV, &ir, &bst, &cpool)
         }
-        LlvmBuilder.coerce(&ir, &bst, rawV, to: target)
+        LlvmStrOps2.emitCast(val: rawV, target: target, &ir, &bst, &cpool)
     }
 
     pub static fun coerceCallArgVal(
         exp: LlvmTy, target: LlvmTy, rawV: LlvmVal, isMutArg: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        if exp.id == 6 && isMutArg && rawV.ty.id != 6 && !LlvmExprP1.isSpanType(rawV.ty.id) {
+        if exp.id == 6 && isMutArg && !LlvmTy.isAnyPtr(rawV.ty) && !LlvmExprP1.isSpanType(rawV.ty.id) {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }
