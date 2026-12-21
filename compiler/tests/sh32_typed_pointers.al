@@ -50,6 +50,19 @@ suite "compiler.tests.sh32_typed_pointers — P3 *T / *inout T / *void & Span Re
         let vp: *void = asOpaque(p: bytes.rawPtr)
         let back: *u8 = vp as *u8
         expect(back[0] == 'A' && back[1] == 'B')
+
+        // Direct `u64 <-> *T / *inout T` casts (`inttoptr` / `ptrtoint`) + compound `p[i] += delta`!
+        var floats: Span<f32> = [1.5, 2.25]
+        let fp: *inout f32 = floats.rawPtr
+        let addr: u64 = fp as u64
+        expect(addr != 0)
+        let rp: *f32 = addr as *f32
+        expect(rp[0] == 1.5 && rp[1] == 2.25)
+        let wp: *inout f32 = addr as *inout f32
+        wp[1] += 3.75
+        expect(floats[1] == 6.0 && rp[1] == 6.0)
+        floats[0] += 0.5
+        expect(floats[0] == 2.0)
     }
 
     test "var Span<u8> and Substring reassignment updates count accurately & nested ternary strings work" {

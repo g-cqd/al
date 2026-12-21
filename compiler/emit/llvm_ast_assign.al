@@ -107,6 +107,22 @@ pub struct LlvmAstAssign {
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, ptr, v.ty), v), into: ptr, ty: v.ty)
     }
 
+    private static fun lowerIndexAssign(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
+        let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), &ir, &bst, &cpool)
+        if ak == 47 {
+            LlvmBuilder.storeSpan(&ir, &bst, sp, ix, v)
+            return
+        }
+        let cur: LlvmVal = LlvmBuilder.loadSpan(&ir, &bst, sp, ix)
+        let nv: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), cur, v)
+        LlvmBuilder.storeSpan(&ir, &bst, sp, ix, nv)
+    }
+
     private static fun lowerDerefAssign(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal,
@@ -148,9 +164,7 @@ pub struct LlvmAstAssign {
             return
         }
         if AstArena.nodeKind(ast, lhs) == AstKind.index() {
-            let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
-            let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), &ir, &bst, &cpool)
-            LlvmBuilder.storeSpan(&ir, &bst, sp, ix, v)
+            LlvmAstAssign.lowerIndexAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool)
             return
         }
         if AstArena.nodeKind(ast, lhs) == AstKind.member() {
@@ -410,9 +424,7 @@ pub struct LlvmAstAssign {
         bst[58] = 0
         let wasTerm: u32 = bst[3]
         let lCont: u32 = wasTerm == 0 ? LlvmBuilder.nextLabel(&bst) : 0
-        if wasTerm == 0 {
-            LlvmBuilder.br(&ir, &bst, to: lCont)
-        }
+        if wasTerm == 0 { LlvmBuilder.br(&ir, &bst, to: lCont) }
         outMeta[0] = wasTerm
         outMeta[1] = lCont
         outMeta[2] = bst[30]
@@ -420,33 +432,16 @@ pub struct LlvmAstAssign {
         lim
     }
 
-    pub static fun resolveTargetSwitchOrRuntime(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        swNode: u32, bst: inout Span<u32>, outChosen: inout Span<u32>
-    ) -> bool {
+    pub static fun resolveTargetSwitchOrRuntime(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, swNode: u32, bst: inout Span<u32>, outChosen: inout Span<u32>) -> bool {
         let tfk: u32 = TargetFactsEval.targetMemberKind(src, tokens, ast, node: AstArena.nodeA(ast, swNode))
-        if tfk == 0 {
-            return false
-        }
-        let chosen: u32 = TargetFactsEval.resolveTargetSwitch(
-            src, tokens, ast, extra, fk: tfk,
-            armOffset: AstArena.nodeB(ast, swNode) as usize,
-            armN: AstArena.nodeAux(ast, swNode) as usize,
-            targetCode: bst.count >= 80 ? bst[79] : 0
-        )
-        if chosen == 0 && bst.count >= 32 {
-            bst[31] = bst[31] +% 1
-        }
+        if tfk == 0 { return false }
+        let chosen: u32 = TargetFactsEval.resolveTargetSwitch(src, tokens, ast, extra, fk: tfk, armOffset: AstArena.nodeB(ast, swNode) as usize, armN: AstArena.nodeAux(ast, swNode) as usize, targetCode: bst.count >= 80 ? bst[79] : 0)
+        if chosen == 0 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
         outChosen[0] = chosen
         true
     }
 
-    pub static fun beginForCond(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
-        outLabels: inout Span<u32>
-    ) {
+    pub static fun beginForCond(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outLabels: inout Span<u32>) {
         let lc: u32 = LlvmBuilder.nextLabel(&bst)
         let lb: u32 = LlvmBuilder.nextLabel(&bst)
         let le: u32 = LlvmBuilder.nextLabel(&bst)
@@ -466,12 +461,7 @@ pub struct LlvmAstAssign {
         LlvmBuilder.label(&ir, &bst, labels[1])
     }
 
-    pub static fun evalSwitchScrut(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, _ lvars: Span<u64>, swNode: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>,
-        outMeta: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun evalSwitchScrut(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, swNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>, outMeta: inout Span<u32>) -> LlvmVal {
         let scrutN: u32 = AstArena.nodeA(ast, swNode)
         outMeta[0] = AstArena.nodeB(ast, swNode)
         outMeta[1] = AstArena.nodeAux(ast, swNode)
@@ -481,11 +471,6 @@ pub struct LlvmAstAssign {
     }
 
     pub static fun finishTryDeferStub(catchTag: u32, ir: inout Span<u64>, bst: inout Span<u32>) {
-        if catchTag != 0 {
-            LlvmBuilder.br(&ir, &bst, to: catchTag -% 1)
-        } else {
-            LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24]))
-        }
+        if catchTag != 0 { LlvmBuilder.br(&ir, &bst, to: catchTag -% 1) } else { LlvmBuilder.returnDefault(&ir, &bst, expected: LlvmTy.fromIdentifier(bst[24])) }
     }
-
 }
