@@ -44,16 +44,25 @@ pub struct LlvmExprP1 {
 
     pub static fun tryLowerExpectedEnum(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let expOwner: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
         if expOwner == 0xFFFF_FFFF {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
+        let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: expOwner), nameToken: etok, isStatic: true)
+        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: symbolCount, key: sgKey)
+        if sg != 0xFFFF_FFFF {
+            return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey)
+        }
         let scoped: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: expOwner, nameToken: etok))
-        (scoped != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, scoped) == 0x80)
-        ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, scoped) as u64)
-        : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        if scoped != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, scoped) == 0x80 {
+            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, scoped) as u64)
+        }
+        if scoped != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, scoped) {
+            return LlvmExprP1.lowerConstCall(syms, ownerToken: expOwner, nameToken: etok, symIdx: scoped, &ir, &bst, &cpool)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
     pub static fun lowerConstCall(
@@ -70,7 +79,7 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let ev: LlvmVal = LlvmExprP1.tryLowerExpectedEnum(src, tokens, syms, symbolCount: symbolCount, etok: etok, &ir, &bst)
+        let ev: LlvmVal = LlvmExprP1.tryLowerExpectedEnum(src, tokens, syms, symbolCount: symbolCount, etok: etok, &ir, &bst, &cpool)
         if ev.ty.id != 0 {
             return ev
         }

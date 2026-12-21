@@ -20,6 +20,20 @@ native fun unlink(_ path: Str) -> i32
 
 /// Pure-`al` zero-text LLVM 23 backend: direct `LLVMBuild*`, ORC LLJIT, `.o` codegen & `ld_prime`.
 pub struct PureLlvmLink {
+    /// Spawns `path` with `argv` and waits for exit, returning its exit code (or `-1` on spawn error).
+    pub static fun spawnAndWait(_ path: Str, _ argv: Span<u64>) -> i32 {
+        var emptyEnv: Span<u64> = Span<u64>(stack: 2)
+        emptyEnv[0] = 0
+        var pidBuf: Span<u32> = Span<u32>(stack: 2)
+        var statusBuf: Span<u32> = Span<u32>(stack: 2)
+        let nullPtr: Str = unsafe { UnsafeRawBuffer.u64ToPointer(0) }
+        if posix_spawn(pidBuf.ptr, path, nullPtr, nullPtr, argv.ptr, emptyEnv.ptr) != 0 {
+            return -1
+        }
+        let _wp: i32 = waitpid(pidBuf[0] as i32, statusBuf.ptr, 0)
+        ((statusBuf[0] >> 8) & 0xFF) as i32
+    }
+
     pub static fun findMacOSSdk() -> Str {
         let p1: Str = "/Library/Developer/CommandLineTools/SDKs/MacOSX.sdk"
         let fd1: i32 = open(p1, 0, 0)

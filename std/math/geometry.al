@@ -279,7 +279,7 @@ pub struct Color8: Sendable {
 
 suite "al.std.math.geometry proven geometry and RGBA8 color" {
     test "FixedPoint, Extent, Rect, and Color8 invariants" {
-        let rect: Rect = Rect(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
+        let rect: Rect = .(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
         expect(FixedPoint.fromPoints(16) == 1024)
         expect(Extent.overlap(0, 100, 60, 80) == 40)
         expect(Extent.contains(50, origin: 10, length: 41))
@@ -287,8 +287,8 @@ suite "al.std.math.geometry proven geometry and RGBA8 color" {
         expect(rect.contains(x: 10.0, y: 20.0))
         expect(!rect.contains(x: 110.0, y: 20.0))
         expect(rect.midX == 60.0 && rect.midY == 40.0 && rect.area == 4000.0 && !rect.isEmpty)
-        let zeroPt: Point2D = Point2D.zero
-        let zeroSz: Size = Size.zero
+        let zeroPt: Point2D = .zero
+        let zeroSz: Size = .zero
         expect(zeroPt.isZero && zeroSz.isEmpty && zeroSz.area == 0.0)
         expect(Color8.blend(source: 255, destination: 0, alpha: 128) == 128)
         expect(Color8.pack(red: 0x0A, green: 0x84, blue: 0xFF, alpha: 0xFF) == 0x0A84_FFFF)

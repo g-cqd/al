@@ -179,7 +179,9 @@ pub struct LlvmAstAssign {
     ) {
         let typeN: u32 = AstArena.nodeA(ast, node)
         let initializeN: u32 = AstArena.nodeB(ast, node)
-        let otokPre: u32 = declarationType.id == 13 ? LlvmAstAssign.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN) : 0xFFFF_FFFF
+        let otokPre: u32 = (declarationType.id == 13 || (declarationType.id == 4 && typeN != 0))
+            ? LlvmAstAssign.resolveInitOwner(ast, typeN: typeN, initializeN: initializeN)
+            : 0xFFFF_FFFF
         let v: LlvmVal = LlvmExprInit.lowerTypedInitWithOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, ownerToken: otokPre, &ir, &bst, &cpool)
         let ty: LlvmTy = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
         let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0

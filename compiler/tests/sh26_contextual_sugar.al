@@ -54,5 +54,19 @@ suite "Contextual Sugar & Computed Properties (sh26)" {
         expect(p1.manhattan == 10)
         expect(p2.x == 3 && p2.y == 4 && p2.manhattan == 7)
         expect(p3.manhattan == 0)
+
+        var spStack: Span<u64> = .(stack: 128)
+        spStack[0] = 42
+        spStack[127] = 99
+        var spHeap: Span<u32> = .(heap: 16)
+        spHeap[15] = 777
+        let n: usize = 8
+        var spCap: Span<u8> = .(capacity: n)
+        spCap[7] = 55
+        expect(spStack.count == 128 && spStack[0] == 42 && spStack[127] == 99)
+        expect(spHeap.count == 16 && spHeap[15] == 777)
+        expect(spCap.count == 8 && spCap[7] == 55)
+        spHeap.deallocate()
+        spCap.deallocate()
     }
 }

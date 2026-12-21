@@ -144,9 +144,9 @@ pub struct UITheme: Sendable {
 
 suite "al.std.ui.core.theme semantic dark and light palettes" {
     test "dark and light palettes expose distinct high-contrast surfaces and text tokens" {
-        let d: UITheme = UITheme.darkPalette
-        let l: UITheme = UITheme.lightPalette
-        let fromEnum: UITheme = UITheme.forMode(.dark)
+        let d: UITheme = .darkPalette
+        let l: UITheme = .lightPalette
+        let fromEnum: UITheme = .forMode(.dark)
         expect(d.isDark && fromEnum.isDark)
         expect(!l.isDark)
         expect(d.surface != l.surface)

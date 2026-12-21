@@ -433,8 +433,11 @@ pub struct PureCli {
 
     pub static fun run(argc: i32, _ argv: Str) -> i32 {
         let t0: u64 = PureFS.nowNs()
+        if argc >= 2 && PureFS.strEquals(unsafe { UnsafeRawBuffer.argvAt(argv, 1) }, "bench-suite") {
+            return PureCliAux.dispatchBenchSuite(argc: argc, argv)
+        }
         if argc < 3 {
-            PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench> [--auto] [-O0..-O3] [-o out] <files...>\n")
+            PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench|bench-suite> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1
         }
         let modeCode: u32 = PureCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(argv, 1) })

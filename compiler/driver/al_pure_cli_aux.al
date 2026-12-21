@@ -8,12 +8,42 @@ use compiler.driver.al1_driver
 use compiler.driver.al_pure_fs
 use compiler.driver.al_pure_lint_dir
 use compiler.driver.al_pure_llvm
+use compiler.driver.al_pure_llvm_link
 use compiler.driver.al_pure_par
 use compiler.lint.linter
 use compiler.semir.pipeline
 
 /// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct PureCliAux {
+    /// Dispatches `al bench-suite <self|cmd|http> ...` by building `build/al-bench` if missing and running it.
+    pub static fun dispatchBenchSuite(argc: i32, _ argv: Str) -> i32 {
+        let alBin: Str = unsafe { UnsafeRawBuffer.argvAt(argv, 0) }
+        var bArgv: Span<u64> = Span<u64>(stack: 8)
+        bArgv[0] = unsafe { UnsafeRawBuffer.pointerToU64(alBin) }
+        bArgv[1] = unsafe { UnsafeRawBuffer.pointerToU64("build") }
+        bArgv[2] = unsafe { UnsafeRawBuffer.pointerToU64("--auto") }
+        bArgv[3] = unsafe { UnsafeRawBuffer.pointerToU64("-O3") }
+        bArgv[4] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        bArgv[5] = unsafe { UnsafeRawBuffer.pointerToU64("build/al-bench") }
+        bArgv[6] = unsafe { UnsafeRawBuffer.pointerToU64("std/bench/cli.al") }
+        bArgv[7] = 0
+        if PureLlvmLink.spawnAndWait(alBin, bArgv) != 0 {
+            return 2
+        }
+        var rArgv: Span<u64> = Span<u64>(stack: 64)
+        rArgv[0] = unsafe { UnsafeRawBuffer.pointerToU64("build/al-bench") }
+        var o: usize = 1
+        var i: i32 = 2
+        while i < argc && o < 62 limit 64 {
+            let a: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
+            rArgv[o] = unsafe { UnsafeRawBuffer.pointerToU64(a) }
+            o = o +% 1
+            i = i +% 1
+        }
+        rArgv[o] = 0
+        PureLlvmLink.spawnAndWait("build/al-bench", rArgv)
+    }
+
     pub static fun emitOptNotes(_ optFlags: u32) {
         if (optFlags & 512) == 0 {
             return

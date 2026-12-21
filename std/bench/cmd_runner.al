@@ -48,39 +48,40 @@ pub struct CmdRunSample: Sendable {
     pub var succeeded: bool { self.exitCode == 0 }
 }
 
-/// Aggregated statistical summary across `N` subprocess invocations.
+/// Compact flat statistical summary across `N` subprocess invocations (`13` scalar fields).
 pub struct CmdBenchResult: Sendable {
     /// Number of measured rounds completed.
     pub let rounds: usize
     /// Number of rounds that exited with a non-zero exit code.
     pub let failedRounds: usize
-    /// Wall-clock time in milliseconds (`median`, `p95`, `p99`, `ci95`, `MoE`).
-    pub let wallMs: SummaryStats
-    /// Child total CPU time (user + system) in milliseconds.
-    pub let cpuMs: SummaryStats
-    /// Effective child CPU utilization percentage.
-    pub let cpuPct: SummaryStats
-    /// Child peak RSS in kibibytes (`KiB`).
-    pub let maxRssKiB: SummaryStats
-    /// Child context switches per invocation.
-    pub let contextSwitches: SummaryStats
-    /// Child minor page faults per invocation.
-    pub let minorFaults: SummaryStats
+    /// Median wall-clock duration in milliseconds.
+    pub let wallMedianMs: f64
+    /// Lower bound of 95% bootstrap CI for wall-clock duration (`ms`).
+    pub let wallCi95LowMs: f64
+    /// Upper bound of 95% bootstrap CI for wall-clock duration (`ms`).
+    pub let wallCi95HighMs: f64
+    /// 95th percentile wall-clock duration (`ms`).
+    pub let wallP95Ms: f64
+    /// 99th percentile wall-clock duration (`ms`).
+    pub let wallP99Ms: f64
+    /// Median child total CPU time (user + system) in milliseconds.
+    pub let cpuMedianMs: f64
+    /// Median child CPU utilization percentage.
+    pub let cpuPctMedian: f64
+    /// Median child peak RSS in kibibytes (`KiB`).
+    pub let maxRssKiBMedian: f64
+    /// Median child context switches per invocation.
+    pub let contextSwitchesMedian: f64
+    /// Median child minor page faults per invocation.
+    pub let minorFaultsMedian: f64
+    /// Total Tukey wall-clock outliers.
+    pub let outlierCount: usize
+
+    /// Symmetric 95% half-width margin of error on wall-clock time (`ms`).
+    pub var wallMoE95Ms: f64 { (self.wallCi95HighMs - self.wallCi95LowMs) * 0.5 }
 
     /// `true` iff every measured round exited cleanly with status `0`.
     pub var allSucceeded: bool { self.failedRounds == 0 && self.rounds > 0 }
-}
-
-/// Paired A/B subprocess comparison across wall-clock time and CPU time.
-pub struct CmdBenchABResult: Sendable {
-    /// Full summary of baseline command `A`.
-    pub let baseline: CmdBenchResult
-    /// Full summary of candidate command `B`.
-    pub let candidate: CmdBenchResult
-    /// Paired bootstrap ratio (`B / A`) for wall-clock time.
-    pub let wallCompare: PairedComparison
-    /// Paired bootstrap ratio (`B / A`) for total CPU time.
-    pub let cpuCompare: PairedComparison
 }
 
 /// Configuration for subprocess benchmarking.
@@ -125,28 +126,16 @@ pub struct CmdBenchRunner: Sendable {
         let spawnRc: i32 = posix_spawn(pidBuf.ptr, "/bin/sh", nullPtr, nullPtr, argv.ptr, emptyEnv.ptr)
         if spawnRc != 0 {
             return CmdRunSample(
-                exitCode: -1,
-                wallNs: 0,
-                userNs: 0,
-                systemNs: 0,
-                maxRssBytes: 0,
-                minorFaults: 0,
-                majorFaults: 0,
-                contextSwitches: 0
+                exitCode: -1, wallNs: 0, userNs: 0, systemNs: 0,
+                maxRssBytes: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
             )
         }
         let reaped: i32 = wait4(pidBuf[0] as i32, statusBuf.ptr, 0, ru.ptr)
         let t1: u64 = BenchClock.nowNanoseconds()
         if reaped < 0 {
             return CmdRunSample(
-                exitCode: -2,
-                wallNs: t1 >= t0 ? (t1 -% t0) : 0,
-                userNs: 0,
-                systemNs: 0,
-                maxRssBytes: 0,
-                minorFaults: 0,
-                majorFaults: 0,
-                contextSwitches: 0
+                exitCode: -2, wallNs: t1 >= t0 ? (t1 -% t0) : 0, userNs: 0, systemNs: 0,
+                maxRssBytes: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
             )
         }
         let rawStatus: u32 = statusBuf[0]
@@ -157,25 +146,14 @@ pub struct CmdBenchRunner: Sendable {
         let rssRaw: u64 = ru[4]
         let rssBytes: u64 = Target.os == .linux ? (rssRaw *% 1024) : rssRaw
         CmdRunSample(
-            exitCode: code,
-            wallNs: t1 >= t0 ? (t1 -% t0) : 0,
-            userNs: userNs,
-            systemNs: sysNs,
-            maxRssBytes: rssBytes,
-            minorFaults: ru[8],
-            majorFaults: ru[9],
-            contextSwitches: ru[16] +% ru[17]
+            exitCode: code, wallNs: t1 >= t0 ? (t1 -% t0) : 0, userNs: userNs, systemNs: sysNs,
+            maxRssBytes: rssBytes, minorFaults: ru[8], majorFaults: ru[9], contextSwitches: ru[16] +% ru[17]
         )
     }
 
-    private static fun summarize(_ cfg: CmdBenchConfig, _ xs: Span<f64>, count: usize) -> SummaryStats {
-        BenchStats.summarize(
-            xs,
-            count: count,
-            bootstrapResamples: cfg.bootstrapResamples,
-            seed: cfg.seed,
-            zeroEnergyCount: 0
-        )
+    private static fun medOf(_ xs: Span<f64>, count: usize, seed: u64) -> f64 {
+        let s: SummaryStats = BenchStats.summarize(xs, count: count, bootstrapResamples: 32, seed: seed, zeroEnergyCount: 0)
+        s.median
     }
 
     /// Runs `config.warmupRuns` warmups followed by `config.measureRuns` timed invocations of `command`.
@@ -193,9 +171,7 @@ pub struct CmdBenchRunner: Sendable {
         var failed: usize = 0
         for i in 0..r {
             let s: CmdRunSample = CmdBenchRunner.runOnce(command)
-            if !s.succeeded {
-                failed = failed +% 1
-            }
+            if !s.succeeded { failed = failed +% 1 }
             sWall[i] = (s.wallNs as f64) / 1_000_000.0
             sCpu[i] = (s.cpuTotalNs as f64) / 1_000_000.0
             sCpuPct[i] = s.cpuUtilizationPct
@@ -203,66 +179,47 @@ pub struct CmdBenchRunner: Sendable {
             sCsw[i] = s.contextSwitches as f64
             sFlt[i] = s.minorFaults as f64
         }
+        let ws: SummaryStats = BenchStats.summarize(
+            sWall, count: r, bootstrapResamples: config.bootstrapResamples, seed: config.seed, zeroEnergyCount: 0
+        )
         CmdBenchResult(
-            rounds: r,
-            failedRounds: failed,
-            wallMs: CmdBenchRunner.summarize(config, sWall, count: r),
-            cpuMs: CmdBenchRunner.summarize(config, sCpu, count: r),
-            cpuPct: CmdBenchRunner.summarize(config, sCpuPct, count: r),
-            maxRssKiB: CmdBenchRunner.summarize(config, sRss, count: r),
-            contextSwitches: CmdBenchRunner.summarize(config, sCsw, count: r),
-            minorFaults: CmdBenchRunner.summarize(config, sFlt, count: r)
+            rounds: r, failedRounds: failed,
+            wallMedianMs: ws.median, wallCi95LowMs: ws.ci95Low, wallCi95HighMs: ws.ci95High,
+            wallP95Ms: ws.p95, wallP99Ms: ws.p99,
+            cpuMedianMs: CmdBenchRunner.medOf(sCpu, count: r, seed: config.seed),
+            cpuPctMedian: CmdBenchRunner.medOf(sCpuPct, count: r, seed: config.seed),
+            maxRssKiBMedian: CmdBenchRunner.medOf(sRss, count: r, seed: config.seed),
+            contextSwitchesMedian: CmdBenchRunner.medOf(sCsw, count: r, seed: config.seed),
+            minorFaultsMedian: CmdBenchRunner.medOf(sFlt, count: r, seed: config.seed),
+            outlierCount: ws.totalOutliers
         )
     }
 
-    /// Runs interleaved parity-alternating A/B rounds comparing `baselineCmd` vs `candidateCmd`.
-    pub static fun compareAB(
+    /// Interleaved parity-alternating A/B comparison of `baselineCmd` vs `candidateCmd` (`useCpu = false` for wall time).
+    pub static fun comparePaired(
         _ config: CmdBenchConfig,
         baselineCmd: Str,
-        candidateCmd: Str
-    ) -> CmdBenchABResult {
-        let baseRes: CmdBenchResult = CmdBenchRunner.run(config, baselineCmd)
-        let candRes: CmdBenchResult = CmdBenchRunner.run(config, candidateCmd)
+        candidateCmd: Str,
+        useCpu: bool
+    ) -> PairedComparison {
         let r: usize = config.measureRuns > 0 ? config.measureRuns : 1
-        var wA = Span<f64>(capacity: r)
-        var wB = Span<f64>(capacity: r)
-        var cA = Span<f64>(capacity: r)
-        var cB = Span<f64>(capacity: r)
+        var vA = Span<f64>(capacity: r)
+        var vB = Span<f64>(capacity: r)
         for i in 0..r {
-            let even: bool = (i & 1) == 0
-            var actA: CmdRunSample = CmdRunSample(
-                exitCode: 0, wallNs: 0, userNs: 0, systemNs: 0,
-                maxRssBytes: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
-            )
-            var actB: CmdRunSample = CmdRunSample(
-                exitCode: 0, wallNs: 0, userNs: 0, systemNs: 0,
-                maxRssBytes: 0, minorFaults: 0, majorFaults: 0, contextSwitches: 0
-            )
-            if even {
-                actA = CmdBenchRunner.runOnce(baselineCmd)
-                actB = CmdBenchRunner.runOnce(candidateCmd)
+            if (i & 1) == 0 {
+                let sA: CmdRunSample = CmdBenchRunner.runOnce(baselineCmd)
+                let sB: CmdRunSample = CmdBenchRunner.runOnce(candidateCmd)
+                vA[i] = ((useCpu ? sA.cpuTotalNs : sA.wallNs) as f64) / 1_000_000.0
+                vB[i] = ((useCpu ? sB.cpuTotalNs : sB.wallNs) as f64) / 1_000_000.0
             } else {
-                actB = CmdBenchRunner.runOnce(candidateCmd)
-                actA = CmdBenchRunner.runOnce(baselineCmd)
+                let sB: CmdRunSample = CmdBenchRunner.runOnce(candidateCmd)
+                let sA: CmdRunSample = CmdBenchRunner.runOnce(baselineCmd)
+                vA[i] = ((useCpu ? sA.cpuTotalNs : sA.wallNs) as f64) / 1_000_000.0
+                vB[i] = ((useCpu ? sB.cpuTotalNs : sB.wallNs) as f64) / 1_000_000.0
             }
-            wA[i] = (actA.wallNs as f64) / 1_000_000.0
-            wB[i] = (actB.wallNs as f64) / 1_000_000.0
-            cA[i] = (actA.cpuTotalNs as f64) / 1_000_000.0
-            cB[i] = (actB.cpuTotalNs as f64) / 1_000_000.0
         }
-        let b: usize = config.bootstrapResamples
-        let sd: u64 = config.seed
-        let wCmp: PairedComparison = BenchCompare.comparePaired(
-            baseline: wA, candidate: wB, count: r, bootstrapResamples: b, seed: sd
-        )
-        let cCmp: PairedComparison = BenchCompare.comparePaired(
-            baseline: cA, candidate: cB, count: r, bootstrapResamples: b, seed: sd
-        )
-        CmdBenchABResult(
-            baseline: baseRes,
-            candidate: candRes,
-            wallCompare: wCmp,
-            cpuCompare: cCmp
+        BenchCompare.comparePaired(
+            baseline: vA, candidate: vB, count: r, bootstrapResamples: config.bootstrapResamples, seed: config.seed
         )
     }
 }
@@ -278,10 +235,11 @@ suite "CmdBenchRunner Subprocess Telemetry" {
         expect(!failSample.succeeded)
         expect(failSample.exitCode == 7)
 
-        let res: CmdBenchResult = CmdBenchRunner.run(CmdBenchConfig.fast(), "true")
+        let cfg: CmdBenchConfig = .fast()
+        let res: CmdBenchResult = CmdBenchRunner.run(cfg, "true")
         expect(res.allSucceeded)
         expect(res.rounds == 5)
-        expect(res.wallMs.median > 0.0)
-        expect(res.maxRssKiB.median > 0.0)
+        expect(res.wallMedianMs > 0.0)
+        expect(res.maxRssKiBMedian > 0.0)
     }
 }

@@ -6,6 +6,7 @@
 /// via `LLVMBuild*` — ZERO `.ll` text, ZERO C headers, ZERO Swift!
 mod compiler.driver.al_pure_capi_rt_buf
 
+use compiler.driver.al_pure_capi_rt_bench
 use compiler.driver.al_pure_capi_rt_core
 
 use compiler.driver.al_pure_capi_simd
@@ -382,35 +383,6 @@ pub struct PureCapiRtBuf {
         let _keep: u64 = tgF
     }
 
-    pub static fun initRawBufAllocAndStride(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
-        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
-        var ps: Span<u64> = Span<u64>(stack: 4)
-        var ca: Span<u64> = Span<u64>(stack: 4)
-        // UnsafeRawBuffer__alloc(i64 bytes) -> i64 (calloc(bytes, 1) -> ptrtoint)
-        ps[0] = ct[5]
-        let af: u64 = PureCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__alloc", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
-        ca[0] = PureCapiRtCore.c2(api[5], af, 0)
-        ca[1] = PureCapiRtCore.c3(api[24], ct[5], 1, 0)
-        let ap: u64 = PureCapiRtCore.c6(api[57], ct[19], calTy, calFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
-        let _ra: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c4(api[48], ct[19], ap, ct[5], empty))
-        // UnsafeRawBuffer__realloc(i64 ptr, i64 bytes) -> i64
-        ps[0] = ct[6]
-        ps[1] = ct[5]
-        let reaCTy: u64 = PureCapiRtCore.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
-        let reaCFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("realloc") }, reaCTy)
-        ps[0] = ct[5]
-        let rf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__realloc", fty: PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
-        ca[0] = PureCapiRtCore.c4(api[49], ct[19], PureCapiRtCore.c2(api[5], rf, 0), ct[6], empty)
-        ca[1] = PureCapiRtCore.c2(api[5], rf, 1)
-        let rp: u64 = PureCapiRtCore.c6(api[57], ct[19], reaCTy, reaCFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
-        let _rr: u64 = PureCapiRtCore.c2(api[55], ct[19], PureCapiRtCore.c4(api[48], ct[19], rp, ct[5], empty))
-        // UnsafeRawBuffer__free(i64 ptr) -> void
-        let ff: u64 = PureCapiRtCore.defineInternalFn(api, ct, "UnsafeRawBuffer__free", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
-        ca[0] = PureCapiRtCore.c4(api[49], ct[19], PureCapiRtCore.c2(api[5], ff, 0), ct[6], empty)
-        let _cf: u64 = PureCapiRtCore.c6(api[57], ct[19], frTy, frFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
-        let _rv: u64 = PureCapiRtCore.c1(api[56], ct[19])
-    }
-
     pub static fun initRawBufFloatAndU16(_ api: Span<u64>, _ ct: Span<u64>) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 4)
@@ -466,6 +438,8 @@ pub struct PureCapiRtBuf {
         let frTy: u64 = PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
         let frFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("free") }, frTy)
         let _fnw: u64 = PureCapiRtCore.c3(api[9], frFn, 0xFFFF_FFFF, ct[16])
+        var bgs: Span<u64> = Span<u64>(stack: 4)
+        PureCapiRtBench.initCounters(api, ct, &bgs)
         ps[0] = ct[5]
         let haTy: u64 = PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
         for k in 0..3 {
@@ -475,6 +449,8 @@ pub struct PureCapiRtBuf {
             let n: u64 = PureCapiRtCore.c2(api[5], hf, 0)
             ca[0] = n
             ca[1] = PureCapiRtCore.c3(api[24], ct[5], sz, 0)
+            let bBytes: u64 = PureCapiRtCore.c4(api[37], ct[19], n, ca[1], empty)
+            PureCapiRtBench.emitRecordAlloc(api, ct, bgs, bytesVal: bBytes)
             let ptrV: u64 = PureCapiRtCore.c6(api[57], ct[19], calTy, calFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
             let isZero: u64 = PureCapiRtCore.c5(api[45], ct[19], 32, n, PureCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
             let isNN: u64 = PureCapiRtCore.c5(api[45], ct[19], 33, ptrV, PureCapiRtCore.c1(api[25], ct[6]), empty)
@@ -485,10 +461,11 @@ pub struct PureCapiRtBuf {
         PureCapiRtBuf.initHeapMmap(api, ct, haTy: haTy, trapTy: trapTy, trapFn: trapFn)
         ps[0] = ct[7]
         let hfr: u64 = PureCapiRtCore.defineInternalFn(api, ct, "HeapBuf__free", fty: PureCapiRtCore.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
+        PureCapiRtBench.emitRecordFree(api, ct, bgs)
         ca[0] = PureCapiRtCore.c4(api[51], ct[19], PureCapiRtCore.c2(api[5], hfr, 0), 0, empty)
         let _cf: u64 = PureCapiRtCore.c6(api[57], ct[19], frTy, frFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
         let _rv: u64 = PureCapiRtCore.c1(api[56], ct[19])
-        PureCapiRtBuf.initRawBufAllocAndStride(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
+        PureCapiRtBench.initRawBufAllocAndStride(api, ct, bgs, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
         PureCapiRtBuf.initRawBufFloatAndU16(api, ct)
         PureCapiRtBuf.initRawBufTls(api, ct)
         PureCapiRtBuf.initAtomicOps(api, ct, demote: demoteAtomics)

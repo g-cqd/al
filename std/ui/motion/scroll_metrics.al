@@ -209,11 +209,12 @@ suite "ScrollMetrics AppKit Momentum, RubberBand & Target Snapping" {
         let accFast: f32 = ScrollMetrics.wheelAcceleration(interNotchSeconds: 0.01)
         let accSlow: f32 = ScrollMetrics.wheelAcceleration(interNotchSeconds: 1.0)
         expect(accFast > accSlow && accFast > 3.5)
-        let pagingCfg: ScrollConfig = ScrollConfig.custom(target: ScrollTargetBehavior.paging)
+        let pagingCfg: ScrollConfig = .custom(target: ScrollTargetBehavior.paging)
         expect(ScrollMetrics.snapTarget(projected: 260.0, config: pagingCfg, maxScroll: 1000.0, viewportExtent: 300.0) == 300.0)
-        let itemCfg: ScrollConfig = ScrollConfig.custom(target: ScrollTargetBehavior.viewAligned, itemPitch: 44.0)
+        let itemCfg: ScrollConfig = .custom(target: ScrollTargetBehavior.viewAligned, itemPitch: 44.0)
         expect(ScrollMetrics.snapTarget(projected: 70.0, config: itemCfg, maxScroll: 500.0, viewportExtent: 300.0) == 88.0)
-        expect(ScrollConfig.standard().allowsBounce(maxScroll: 10.0))
+        let stdCfg: ScrollConfig = .defaultConfig
+        expect(stdCfg.allowsBounce(maxScroll: 10.0))
         expect(!ScrollConfig.custom(bounce: ScrollBounceBehavior.never).allowsBounce(maxScroll: 100.0))
     }
 }

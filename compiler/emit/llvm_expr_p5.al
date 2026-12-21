@@ -81,13 +81,26 @@ pub struct LlvmExprP5 {
     pub static fun isInstanceMemberCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32) -> bool {
         AstArena.nodeKind(ast, callee) == AstKind.member() && !LlvmExprP1.isUpperIdentifier(src, tokens, ast, callee: AstArena.nodeA(ast, callee), nameToken: AstArena.nodeToken(ast, AstArena.nodeA(ast, callee)))
     }
+    private static fun resolveCalleeOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        _ lvars: Span<u64>, _ bst: Span<u32>, callee: u32, outFlags: inout Span<u32>
+    ) -> u32 {
+        let rawOwner: u32 = LlvmExprP2.resolveCallOwner(src, tokens, ast, syms, lvars, bst, callee: callee)
+        let isDotFactory: bool = rawOwner == 0xFFFF_FFFF
+            && LlvmExprP5.isImplicitEnumCall(ast, callee: callee)
+            && bst.count >= 22 && bst[21] != 0xFFFF_FFFF
+        outFlags[0] = isDotFactory ? 1 : 0
+        isDotFactory ? bst[21] : rawOwner
+    }
+
     pub static fun resolveCalleeTarget(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ bst: Span<u32>,
         callee: u32, nameToken: u32, node: u32, out: inout Span<u32>
     ) {
-        let ownerToken: u32 = LlvmExprP2.resolveCallOwner(src, tokens, ast, syms, lvars, bst, callee: callee)
-        let isInst: bool = LlvmExprP5.isInstanceMemberCall(src, tokens, ast, callee: callee)
+        var df: Span<u32> = Span<u32>(stack: 1)
+        let ownerToken: u32 = LlvmExprP5.resolveCalleeOwner(src, tokens, ast, syms, lvars, bst, callee: callee, &df)
+        let isInst: bool = df[0] == 0 && LlvmExprP5.isInstanceMemberCall(src, tokens, ast, callee: callee)
         let recvPref: u64 = ownerToken == 0xFFFF_FFFF && isInst
         ? LlvmExprP1.inferMemberBasePrefix(src, tokens, ast, extra, syms, lvars, bst, recvN: AstArena.nodeA(ast, callee), depth: 0)
         : 0
@@ -371,12 +384,15 @@ pub struct LlvmExprP5 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         initializeN: u32, ownerToken: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let ik: u32 = AstArena.nodeKind(ast, initializeN)
-        let isDotInit: bool = (ik == AstKind.member() && AstArena.nodeA(ast, initializeN) == 0) || (ik == AstKind.ident() && AstArena.nodeAux(ast, initializeN) == 1)
-        if !isDotInit {
+        if !LlvmExprP5.isImplicitEnumCall(ast, callee: initializeN) {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let dtok: u32 = AstArena.nodeToken(ast, initializeN)
+        let sgKey: u64 = LlvmComputedOps.getterKey(src, tokens, ownerPrefix: SemaTable.ownerPrefixHash(src, tokens, ownerToken: ownerToken), nameToken: dtok, isStatic: true)
+        let sg: u32 = LlvmComputedOps.getterSymbol(syms, symbolCount: bst[25], key: sgKey)
+        if sg != 0xFFFF_FFFF {
+            return LlvmComputedOps.emitStaticGetter(&ir, &bst, &cpool, syms, sym: sg, key: sgKey)
+        }
         let cs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: dtok))
         if cs != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, cs) {
             return LlvmExprP1.lowerConstCall(syms, ownerToken: ownerToken, nameToken: dtok, symIdx: cs, &ir, &bst, &cpool)
@@ -384,5 +400,48 @@ pub struct LlvmExprP5 {
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
 
-    /// Lowers a typed initializer (including `Span<T>` literals, `f32`/`f64` literals with exact precision, and `ExpressibleBy*Literal` struct constructors).
+    /// Returns `true` iff a leading-dot call should lower as an implicit enum case rather than a static factory method.
+    pub static fun shouldLowerAsImplicitEnum(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        symbolCount: u32, callee: u32, nameToken: u32, _ bst: Span<u32>
+    ) -> bool {
+        if !LlvmExprP5.isImplicitEnumCall(ast, callee: callee) {
+            return false
+        }
+        let expOwner: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        if expOwner == 0xFFFF_FFFF {
+            return true
+        }
+        let s: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: expOwner, nameToken: nameToken))
+        s == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, s) == 0x80
+    }
+
+    /// Pushes comparison peer's owner type into `bst[21]` (saving prior value) for `m == .factory(...)` / `.prop == m`.
+    pub static fun pushBinaryPeerOwner(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        op: u32, peerNode: u32, bst: inout Span<u32>
+    ) -> u32 {
+        let prev: u32 = bst.count >= 22 ? bst[21] : 0xFFFF_FFFF
+        if bst.count < 22 || (op != 48 && op != 49) {
+            return prev
+        }
+        if AstArena.nodeKind(ast, peerNode) == AstKind.ident() && AstArena.nodeAux(ast, peerNode) == 0 {
+            let po: u32 = LlvmObjOps.lvarOwner(src, tokens, AstArena.nodeToken(ast, peerNode), lvars, bst)
+            if po != 0xFFFF_FFFF {
+                bst[21] = po
+            }
+        }
+        prev
+    }
+
+    /// Restores `bst[21] = prev` and pushes comparison peer's owner type into `bst[21]`.
+    pub static fun restoreAndPushPeer(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        prev: u32, op: u32, peerNode: u32, bst: inout Span<u32>
+    ) -> u32 {
+        if bst.count >= 22 {
+            bst[21] = prev
+        }
+        LlvmExprP5.pushBinaryPeerOwner(src, tokens, ast, lvars, op: op, peerNode: peerNode, &bst)
+    }
 }

@@ -3,6 +3,7 @@
 mod al.std.bench.alloc_tracker
 
 native fun dlsym(_ handle: u64, _ symbol: u64) -> u64
+native fun __al_bench_alloc_stat(_ idx: u32) -> u64
 
 /// Point-in-time allocation counter snapshot.
 pub struct AllocSnapshot: Sendable {
@@ -147,6 +148,26 @@ pub struct AllocTracker: Sendable {
         )
     }
 
+    /// Captures live process-wide runtime allocation telemetry from `@__al_bench_alloc_stat` hooks.
+    pub static fun captureRuntime() -> AllocSnapshot
+    spec { effects no_alloc, no_recursion } {
+        let aCnt: u64 = __al_bench_alloc_stat(0)
+        let fCnt: u64 = __al_bench_alloc_stat(1)
+        let bytes: u64 = __al_bench_alloc_stat(2)
+        let sCnt: u64 = __al_bench_alloc_stat(3)
+        let lCnt: u64 = aCnt >= sCnt ? (aCnt -% sCnt) : 0
+        AllocSnapshot(
+            allocCount: aCnt,
+            freeCount: fCnt,
+            smallAllocCount: sCnt,
+            largeAllocCount: lCnt,
+            bytesAllocated: bytes,
+            bytesFreed: 0,
+            liveBytes: bytes,
+            peakLiveBytes: bytes
+        )
+    }
+
     /// Computes an exact [[AllocDelta]] between `start` and `end` snapshots.
     pub static fun delta(from start: AllocSnapshot, to end: AllocSnapshot) -> AllocDelta
     spec { effects no_alloc, no_recursion } {
@@ -229,5 +250,20 @@ suite "AllocTracker & JemallocProbe" {
         expect(d.meanBytesPerAlloc == 0.0)
         let avail: bool = JemallocProbe.isAvailable()
         expect(avail || !avail)
+    }
+
+    test "captureRuntime records exact live heap allocations and frees via compiler hooks" {
+        let r0: AllocSnapshot = AllocTracker.captureRuntime()
+        var buf: Span<u8> = Span<u8>.allocate(count: 512)
+        buf[0] = 42
+        let v: u8 = buf[0]
+        buf.deallocate()
+        let r1: AllocSnapshot = AllocTracker.captureRuntime()
+        let rd: AllocDelta = AllocTracker.delta(from: r0, to: r1)
+        expect(v == 42)
+        expect(rd.allocCount >= 1)
+        expect(rd.freeCount >= 1)
+        expect(rd.bytesAllocated >= 512)
+        expect(rd.smallAllocCount >= 1)
     }
 }

@@ -1,4 +1,4 @@
-/// `oha`-inspired HTTP/1.1 load benchmark driver built on `std/net/tcp` + `HdrHistogram`.
+/// `oha`-inspired HTTP/1.1 load benchmark driver built on POSIX TCP sockets + `HdrHistogram`.
 /// Supports fixed request counts, QPS pacing with coordinated-omission correction (`recordCorrected`),
 /// HTTP status-code bucketing (`2xx`/`3xx`/`4xx`/`5xx`), throughput, and tail-latency percentiles (`p50..p99.9`).
 mod al.std.bench.http_load
@@ -6,7 +6,7 @@ mod al.std.bench.http_load
 use al.std.bench.clock
 use al.std.bench.hdr_histogram
 use al.std.bench.stats
-use al.std.net.tcp
+use al.std.net.posix
 
 native fun usleep(_ usec: u32) -> i32
 
@@ -23,19 +23,16 @@ pub struct HttpLoadConfig: Sendable {
     /// Deterministic PRNG seed for bootstrap confidence intervals.
     pub let seed: u64
 
-    /// Default smoke-test load config (`50` unthrottled requests to `port`).
+    /// Default smoke-test load config (`requests` unthrottled requests to `port`).
     pub static fun loopback(port: u16, requests: usize) -> HttpLoadConfig {
         HttpLoadConfig(
-            port: port,
-            totalRequests: requests,
-            targetQps: 0,
-            latencyCorrection: false,
-            seed: 0x4770B34C0001
+            port: port, totalRequests: requests, targetQps: 0,
+            latencyCorrection: false, seed: 0x4770B34C0001
         )
     }
 }
 
-/// Complete HTTP/1.1 load benchmark report with status breakdown, throughput, and HDR tail latencies.
+/// Flat HTTP/1.1 load benchmark report (`18` scalar fields) with status breakdown, throughput, and HDR tail latencies.
 pub struct HttpLoadResult: Sendable {
     /// Total requests attempted.
     pub let totalRequests: usize
@@ -53,8 +50,12 @@ pub struct HttpLoadResult: Sendable {
     pub let totalBytesReceived: u64
     /// Total elapsed wall-clock time of the load test in nanoseconds.
     pub let totalWallNs: u64
-    /// Per-request latency summary in microseconds (`median`, `ci95`, `MoE`).
-    pub let latencyUs: SummaryStats
+    /// Median per-request latency in microseconds.
+    pub let latencyMedianUs: f64
+    /// Lower bound of 95% bootstrap CI for latency (`us`).
+    pub let latencyCi95LowUs: f64
+    /// Upper bound of 95% bootstrap CI for latency (`us`).
+    pub let latencyCi95HighUs: f64
     /// HDR p50 latency in microseconds (coordinated-omission corrected if enabled).
     pub let hdrP50Us: u64
     /// HDR p90 latency in microseconds.
@@ -67,6 +68,9 @@ pub struct HttpLoadResult: Sendable {
     pub let hdrP999Us: u64
     /// Total samples recorded in HDR histogram (`> totalRequests` when coordinated omission backfilled stalls).
     pub let hdrSampleCount: u64
+
+    /// Symmetric 95% half-width margin of error on request latency (`us`).
+    pub var latencyMoE95Us: f64 { (self.latencyCi95HighUs - self.latencyCi95LowUs) * 0.5 }
 
     /// Effective requests per second (`totalRequests / totalWallSeconds`).
     pub var requestsPerSecond: f64 {
@@ -102,6 +106,40 @@ pub struct HttpLoadBench: Sendable {
         (((d0 -% 48) as u32) *% 100) +% (((d1 -% 48) as u32) *% 10) +% ((d2 -% 48) as u32)
     }
 
+    private static fun oneRequest(port: u16, _ rawRequest: Span<u8>, rxBuf: inout Span<u8>, outBytes: inout Span<u64>) -> u32 {
+        let fd: i32 = POSIXNet.openSocket(domain: POSIXNet.afInet, kind: POSIXNet.sockStream, protocolNumber: POSIXNet.ipProtoTCP)
+        if fd < 0 {
+            return 0
+        }
+        if POSIXNet.connectLoopbackFileDescriptor(fd, port: port) != 0 {
+            POSIXNet.closeFileDescriptor(fd)
+            return 0
+        }
+        let sent: i64 = POSIXNet.sendSpan(fd, rawRequest, length: rawRequest.count)
+        var status: u32 = 0
+        if sent == (rawRequest.count as i64) {
+            let got: i64 = POSIXNet.receiveSpan(fd, &rxBuf, length: rxBuf.count)
+            if got > 0 {
+                outBytes[0] = outBytes[0] +% (got as u64)
+                status = HttpLoadBench.parseStatusCode(rxBuf, len: got as usize)
+            }
+        }
+        POSIXNet.closeFileDescriptor(fd)
+        status
+    }
+
+    private static fun classifyStatus(_ status: u32, counts: inout Span<usize>)
+    spec {
+        effects no_alloc, no_recursion
+        requires counts.count >= 5
+    } {
+        if status < 100 { counts[4] = counts[4] +% 1 }
+        else if status < 300 { counts[0] = counts[0] +% 1 }
+        else if status < 400 { counts[1] = counts[1] +% 1 }
+        else if status < 500 { counts[2] = counts[2] +% 1 }
+        else { counts[3] = counts[3] +% 1 }
+    }
+
     /// Issues `config.totalRequests` HTTP/1.1 GET requests against `127.0.0.1:config.port` using `rawRequest`.
     pub static fun runLoopback(_ config: HttpLoadConfig, rawRequest: Span<u8>) -> HttpLoadResult {
         let n: usize = config.totalRequests > 0 ? config.totalRequests : 1
@@ -109,31 +147,16 @@ pub struct HttpLoadBench: Sendable {
         var buckets = Span<u64>(capacity: 512)
         var meta = Span<u64>(capacity: 4)
         var rxBuf = Span<u8>(capacity: 2048)
+        var bytesBox = Span<u64>(stack: 2)
+        var statusCnts = Span<usize>(stack: 5)
+        bytesBox[0] = 0
+        for k in 0..5 { statusCnts[k] = 0 }
         HdrHistogram.reset(&buckets, &meta)
         let expectedIntervalUs: u64 = config.targetQps > 0 ? (1_000_000 / config.targetQps) : 0
-        var c2: usize = 0
-        var c3: usize = 0
-        var c4: usize = 0
-        var c5: usize = 0
-        var cErr: usize = 0
-        var bytesRx: u64 = 0
         let wallStart: u64 = BenchClock.nowNanoseconds()
         for i in 0..n {
             let t0: u64 = BenchClock.nowNanoseconds()
-            var status: u32 = 0
-            var ok: bool = false
-            do {
-                let conn: TCPStream = try TCPStream.connectLoopback(port: config.port)
-                let _sent: i64 = try conn.sendString(rawRequest, length: rawRequest.count)
-                let got: i64 = try conn.receiveInto(&rxBuf, length: rxBuf.count)
-                if got > 0 {
-                    bytesRx = bytesRx +% (got as u64)
-                    status = HttpLoadBench.parseStatusCode(rxBuf, len: got as usize)
-                    ok = status >= 100
-                }
-            } catch _ {
-                ok = false
-            }
+            let status: u32 = HttpLoadBench.oneRequest(port: config.port, rawRequest, &rxBuf, &bytesBox)
             let dtNs: u64 = BenchClock.nowNanoseconds() -% t0
             let dtUs: u64 = dtNs / 1_000
             samples[i] = (dtNs as f64) / 1_000.0
@@ -142,17 +165,7 @@ pub struct HttpLoadBench: Sendable {
             } else {
                 HdrHistogram.record(&buckets, &meta, value: dtUs)
             }
-            if !ok {
-                cErr = cErr +% 1
-            } else if status < 300 {
-                c2 = c2 +% 1
-            } else if status < 400 {
-                c3 = c3 +% 1
-            } else if status < 500 {
-                c4 = c4 +% 1
-            } else {
-                c5 = c5 +% 1
-            }
+            HttpLoadBench.classifyStatus(status, &statusCnts)
             if expectedIntervalUs > 0 && dtUs < expectedIntervalUs {
                 let sleepUs: u64 = expectedIntervalUs -% dtUs
                 let _sl: i32 = usleep(sleepUs < 1_000_000 ? (sleepUs as u32) : 1_000_000)
@@ -163,15 +176,10 @@ pub struct HttpLoadBench: Sendable {
             samples, count: n, bootstrapResamples: 400, seed: config.seed, zeroEnergyCount: 0
         )
         HttpLoadResult(
-            totalRequests: n,
-            status2xx: c2,
-            status3xx: c3,
-            status4xx: c4,
-            status5xx: c5,
-            errorCount: cErr,
-            totalBytesReceived: bytesRx,
-            totalWallNs: wallTotal,
-            latencyUs: stats,
+            totalRequests: n, status2xx: statusCnts[0], status3xx: statusCnts[1],
+            status4xx: statusCnts[2], status5xx: statusCnts[3], errorCount: statusCnts[4],
+            totalBytesReceived: bytesBox[0], totalWallNs: wallTotal,
+            latencyMedianUs: stats.median, latencyCi95LowUs: stats.ci95Low, latencyCi95HighUs: stats.ci95High,
             hdrP50Us: HdrHistogram.percentile(buckets, meta, basisPoints: 5000),
             hdrP90Us: HdrHistogram.percentile(buckets, meta, basisPoints: 9000),
             hdrP95Us: HdrHistogram.percentile(buckets, meta, basisPoints: 9500),
@@ -193,7 +201,7 @@ suite "HttpLoadBench Status Parsing & Load Telemetry" {
     }
 
     test "runLoopback cleanly accounts connection errors when target port is closed" {
-        let cfg: HttpLoadConfig = HttpLoadConfig.loopback(port: 1, requests: 3)
+        let cfg: HttpLoadConfig = .loopback(port: 1, requests: 3)
         let req: Span<u8> = "GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
         let res: HttpLoadResult = HttpLoadBench.runLoopback(cfg, rawRequest: req)
         expect(res.totalRequests == 3)

@@ -1,9 +1,8 @@
 /// Zero-allocation scientific benchmark report renderers: plain/ANSI summary lines with `± MoE`,
-/// Markdown comparison rows, JSON telemetry export, and ASCII latency distribution sparklines.
+/// JSON telemetry export, A/B verdict lines, and ASCII latency distribution sparklines.
 mod al.std.bench.report
 
 use al.std.bench.runner
-use al.std.bench.stats
 use al.std.bench.stats_compare
 
 /// Deterministic buffer-writing formatter for benchmark telemetry (zero heap allocation).
@@ -53,7 +52,7 @@ pub struct BenchReport: Sendable {
         cur
     }
 
-    /// Writes a non-negative `f64` with `2` fixed decimal places (e.g. `12.34`) into `out[pos..)`.
+    /// Writes a signed or non-negative `f64` with `2` fixed decimal places (e.g. `12.34`) into `out[pos..)`.
     pub static fun writeFixed2(out: inout Span<u8>, pos: usize, _ value: f64) -> usize
     spec { effects no_alloc, no_recursion } {
         var cur: usize = pos
@@ -78,7 +77,7 @@ pub struct BenchReport: Sendable {
         cur
     }
 
-    /// Writes a summary line with `median +- MoE95`, `95% CI`, `instr`, `IPC`, `allocs`, `RSS`, `CPU%`, and `nJ/op`.
+    /// Writes a summary line with `median +- MoE95`, `95% CI`, `instr`, `IPC`, `allocs`, `bytes`, `RSS`, `CPU%`, and `nJ/op`.
     pub static fun formatSummaryLine(
         out: inout Span<u8>,
         pos: usize,
@@ -89,27 +88,29 @@ pub struct BenchReport: Sendable {
         var c: usize = pos
         c = BenchReport.writeBytes(&out, pos: c, name)
         c = BenchReport.writeBytes(&out, pos: c, ": ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeMedianNs)
         c = BenchReport.writeBytes(&out, pos: c, " +- ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.marginOfError95)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeMoE95Ns)
         c = BenchReport.writeBytes(&out, pos: c, " ns/op (95% CI [")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.ci95Low)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeCi95LowNs)
         c = BenchReport.writeBytes(&out, pos: c, ", ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.ci95High)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeCi95HighNs)
         c = BenchReport.writeBytes(&out, pos: c, "]) | instr=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.instructionsPerOp.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.instrMedian)
         c = BenchReport.writeBytes(&out, pos: c, " | IPC=")
         c = BenchReport.writeFixed2(&out, pos: c, res.medianIpc)
         c = BenchReport.writeBytes(&out, pos: c, " | allocs=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp.median)
-        c = BenchReport.writeBytes(&out, pos: c, " | peakKB=")
+        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp)
+        c = BenchReport.writeBytes(&out, pos: c, " (")
+        c = BenchReport.writeFixed2(&out, pos: c, res.bytesPerOp)
+        c = BenchReport.writeBytes(&out, pos: c, " B) | peakKB=")
         c = BenchReport.writeU64(&out, pos: c, res.peakFootprintBytes / 1024)
         c = BenchReport.writeBytes(&out, pos: c, " | cpu=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.cpuPct.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.cpuPctMedian)
         c = BenchReport.writeBytes(&out, pos: c, "% | energy=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjPerOp.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjMedian)
         c = BenchReport.writeBytes(&out, pos: c, " nJ/op (zE=")
-        c = BenchReport.writeU64(&out, pos: c, res.energyNjPerOp.zeroEnergyCount as u64)
+        c = BenchReport.writeU64(&out, pos: c, res.zeroEnergyRounds as u64)
         BenchReport.writeBytes(&out, pos: c, ")")
     }
 
@@ -127,25 +128,27 @@ pub struct BenchReport: Sendable {
         c = BenchReport.writeBytes(&out, pos: c, "\",\"iters\":")
         c = BenchReport.writeU64(&out, pos: c, res.iterationsPerRound)
         c = BenchReport.writeBytes(&out, pos: c, ",\"time_ns_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeMedianNs)
         c = BenchReport.writeBytes(&out, pos: c, ",\"time_ns_moe95\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.marginOfError95)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeMoE95Ns)
         c = BenchReport.writeBytes(&out, pos: c, ",\"time_ns_p99\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeNsPerOp.p99)
+        c = BenchReport.writeFixed2(&out, pos: c, res.timeP99Ns)
         c = BenchReport.writeBytes(&out, pos: c, ",\"instr_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.instructionsPerOp.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.instrMedian)
         c = BenchReport.writeBytes(&out, pos: c, ",\"ipc\":")
         c = BenchReport.writeFixed2(&out, pos: c, res.medianIpc)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"allocs_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp.median)
+        c = BenchReport.writeBytes(&out, pos: c, ",\"allocs_per_op\":")
+        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp)
+        c = BenchReport.writeBytes(&out, pos: c, ",\"bytes_per_op\":")
+        c = BenchReport.writeFixed2(&out, pos: c, res.bytesPerOp)
         c = BenchReport.writeBytes(&out, pos: c, ",\"peak_footprint_bytes\":")
         c = BenchReport.writeU64(&out, pos: c, res.peakFootprintBytes)
         c = BenchReport.writeBytes(&out, pos: c, ",\"cpu_pct\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.cpuPct.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.cpuPctMedian)
         c = BenchReport.writeBytes(&out, pos: c, ",\"energy_nj_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjPerOp.median)
+        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjMedian)
         c = BenchReport.writeBytes(&out, pos: c, ",\"zero_energy_rounds\":")
-        c = BenchReport.writeU64(&out, pos: c, res.energyNjPerOp.zeroEnergyCount as u64)
+        c = BenchReport.writeU64(&out, pos: c, res.zeroEnergyRounds as u64)
         BenchReport.writeBytes(&out, pos: c, "}")
     }
 
@@ -168,10 +171,13 @@ pub struct BenchReport: Sendable {
         c = BenchReport.writeBytes(&out, pos: c, "] (")
         c = BenchReport.writeFixed2(&out, pos: c, cmp.speedup)
         c = BenchReport.writeBytes(&out, pos: c, "x) -> ")
-        let tag: Span<u8> = cmp.verdict == CompareVerdict.faster
-        ? "FASTER"
-        : (cmp.verdict == CompareVerdict.slower ? "SLOWER" : "NO_CHANGE")
-        BenchReport.writeBytes(&out, pos: c, tag)
+        if cmp.verdict == CompareVerdict.faster {
+            return BenchReport.writeBytes(&out, pos: c, "FASTER")
+        }
+        if cmp.verdict == CompareVerdict.slower {
+            return BenchReport.writeBytes(&out, pos: c, "SLOWER")
+        }
+        BenchReport.writeBytes(&out, pos: c, "NO_CHANGE")
     }
 
     /// Renders an 8-level ASCII sparkline bar (`_.-:=+*#`) for `counts[0..bins)` into `out[pos..)`.
@@ -200,20 +206,14 @@ pub struct BenchReport: Sendable {
 
 suite "BenchReport Formatting & Sparklines" {
     test "formats summary line, JSON record, paired comparison, and ASCII sparkline cleanly" {
-        let cfg: BenchConfig = BenchConfig.fast()
-        let res: BenchResult = BenchRunner.run(cfg) {
-            var s: u64 = 7
-            for i in 0..100 {
-                s = s +% (i as u64)
-            }
-            s
-        }
+        let cfg: BenchConfig = .fast()
+        let res: BenchResult = BenchRunner.runKernel(cfg, kernelId: 1)
         var line = Span<u8>(capacity: 512)
-        let nLine: usize = BenchReport.formatSummaryLine(&line, pos: 0, name: "sum100", res)
+        let nLine: usize = BenchReport.formatSummaryLine(&line, pos: 0, name: "lcg128", res)
         expect(nLine > 80 && nLine < 512)
 
         var json = Span<u8>(capacity: 512)
-        let nJson: usize = BenchReport.formatJson(&json, pos: 0, name: "sum100", res)
+        let nJson: usize = BenchReport.formatJson(&json, pos: 0, name: "lcg128", res)
         expect(nJson > 80 && json[0] == 123 && json[nJson -% 1] == 125)
 
         let bins: Span<u64> = [0, 1, 2, 4, 8, 4, 2, 0]
