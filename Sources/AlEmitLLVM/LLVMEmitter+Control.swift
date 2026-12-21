@@ -201,13 +201,13 @@ extension LLVMEmitter {
         }
     }
 
-    private static func emitLoopJump(isBreak: Bool, retType: AlType, into ir: inout IRBuilder) {
+    static func emitLoopJump(isBreak: Bool, retType: AlType, into ir: inout IRBuilder) {
         guard let loop = ir.loopStack.last else { return }
         emitActiveDefers(fromDepth: loop.deferDepth, isErrorPath: false, retType: retType, into: &ir)
         ir.emitTerminator("br label %\(isBreak ? loop.breakLabel : loop.continueLabel)")
     }
 
-    private static func emitVarBindStmt(
+    static func emitVarBindStmt(
         name: String,
         tyExpr: TypeExpr?,
         val: Expr,
@@ -248,7 +248,7 @@ extension LLVMEmitter {
         ir.locals[name] = LocalSlot(irName: ptr, type: ty, isPointer: true, lenName: nil)
     }
 
-    private static func emitForIn(_ loop: ForInStmt, retType: AlType, into ir: inout IRBuilder) {
+    static func emitForIn(_ loop: ForInStmt, retType: AlType, into ir: inout IRBuilder) {
         let idxName = "__al_fi_\(ir.fresh("i").dropFirst())"
         let bind = Stmt.letBind(
             name: loop.binding,
@@ -271,7 +271,7 @@ extension LLVMEmitter {
         )
     }
 
-    private static func emitMmapAlloc(name: String, fn: String, first: Expr, into ir: inout IRBuilder) -> Bool {
+    static func emitMmapAlloc(name: String, fn: String, first: Expr, into ir: inout IRBuilder) -> Bool {
         let elem: AlType = fn == "mmap_u64" ? .u64 : .u8
         let elemBytes = fn == "mmap_u64" ? 8 : 1
         let rawCount = emitExpr(first, hint: .usize, into: &ir)
@@ -304,12 +304,12 @@ extension LLVMEmitter {
         return true
     }
 
-    private static let bufferAllocSpecs: [String: (elem: AlType, irTy: String, stride: Int64)] = [
+    static let bufferAllocSpecs: [String: (elem: AlType, irTy: String, stride: Int64)] = [
         "alloc": (.u8, "i8", 1), "alloc_u32": (.u32, "i32", 4), "alloc_f32": (.f32, "float", 4),
         "alloc_u64": (.u64, "i64", 8), "alloc_i64": (.i64, "i64", 8), "alloc_f64": (.f64, "double", 8)
     ]
 
-    private static func emitBufferBindingIfNeeded(
+    static func emitBufferBindingIfNeeded(
         name: String,
         val: Expr,
         expectedElem: AlType? = nil,
@@ -366,7 +366,7 @@ extension LLVMEmitter {
 
     /// Traps when an allocation of `count` elements failed (`ptr == failure`). A zero-element request may
     /// legitimately return the failure value; its span has length zero, so no access can reach the base.
-    private static func emitAllocationFailureGuard(
+    static func emitAllocationFailureGuard(
         ptr: String,
         failure: String,
         count: String,
@@ -381,7 +381,7 @@ extension LLVMEmitter {
         emitTrapGuard(cond: ok, into: &ir)
     }
 
-    private static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {
+    static func emitAssign(target: String, op: AssignOp, val: Expr, into ir: inout IRBuilder) {
         guard let slot = ir.locals[target], slot.isPointer else { return }
         if case .span(let elemTy) = slot.type.unwrappedSecret {
             let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
@@ -433,105 +433,5 @@ extension LLVMEmitter {
                 next = upd
         }
         ir.emit("store \(tyStr) \(next), ptr \(slot.irName)")
-    }
-
-    static func assignInstruction(op: AssignOp, type: AlType) -> String {
-        let isFloat = type.unwrappedSecret == .f32 || type.unwrappedSecret == .f64
-        switch op {
-            case .add: return isFloat ? "fadd" : "add"
-            case .sub: return isFloat ? "fsub" : "sub"
-            case .mul: return isFloat ? "fmul" : "mul"
-            case .bitOr: return "or"
-            case .bitAnd: return "and"
-            case .bitXor: return "xor"
-            case .set: return isFloat ? "fadd" : "add"
-        }
-    }
-
-    static func emitCompoundAssignValue(
-        op: AssignOp,
-        type: AlType,
-        lhs: String,
-        rhs: String,
-        into ir: inout IRBuilder
-    ) -> String {
-        let tyStr = llvmType(type, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-        let isFloat = type.unwrappedSecret == .f32 || type.unwrappedSecret == .f64
-        if !isFloat, type.isInt, op == .add || op == .sub || op == .mul {
-            let opName = op == .add ? "add" : (op == .sub ? "sub" : "mul")
-            return emitCheckedIntArith(
-                op: opName,
-                signed: type.isSignedInt,
-                tyStr: tyStr,
-                lhs: lhs,
-                rhs: rhs,
-                into: &ir
-            )
-        }
-        let res = ir.fresh("upd")
-        let inst = assignInstruction(op: op, type: type)
-        ir.emit("\(res) = \(inst) \(tyStr) \(lhs), \(rhs)")
-        return res
-    }
-
-    static func emitNestedMemberAssign(
-        slotPtr: String,
-        rootTypeName: String,
-        fieldPath: String,
-        op: AssignOp,
-        val: Expr,
-        into ir: inout IRBuilder
-    ) {
-        let segments = fieldPath.split(separator: ".").map(String.init)
-        guard !segments.isEmpty else { return }
-        var curPtr = slotPtr
-        var curTypeName = rootTypeName
-        var curFieldType: AlType = .structType(rootTypeName)
-        var firstFieldIdx: Int?
-        for (step, seg) in segments.enumerated() {
-            if step == segments.count - 1, ir.structLayouts[curTypeName]?.fieldIndex(seg) == nil,
-                ir.fnSigs["\(curTypeName).__set_\(seg)"] != nil
-            {
-                // `base.path.prop = v`: call the setter on the address of `base.path`, never on a copy.
-                emitPropertySetterAssign(
-                    receiverPtr: curPtr,
-                    typeName: curTypeName,
-                    fieldName: seg,
-                    op: op,
-                    val: val,
-                    into: &ir
-                )
-                return
-            }
-            guard let layout = ir.structLayouts[curTypeName],
-                let idx = layout.fieldIndex(seg),
-                isConcreteStruct(curTypeName, layouts: ir.structLayouts)
-            else { return }
-            if firstFieldIdx == nil { firstFieldIdx = idx }
-            let gep = ir.fresh("ngep")
-            ir.emit("\(gep) = getelementptr inbounds %struct.\(curTypeName), ptr \(curPtr), i32 0, i32 \(idx)")
-            curPtr = gep
-            curFieldType = layout.fields[idx].type
-            if let nextOwner = structTypeName(curFieldType) {
-                curTypeName = nextOwner
-            }
-        }
-        if case .span(let elemTy) = curFieldType.unwrappedSecret {
-            let agg = emitSpanAggregate(val, expectedElemType: elemTy, into: &ir)
-            ir.emit("store \(LLVMEmitter.spanAggIR) \(agg), ptr \(curPtr)")
-            return
-        }
-        let fIR = llvmFieldType(curFieldType, layouts: ir.structLayouts, enumLayouts: ir.enumLayouts)
-        let rawRhs = emitExpr(val, hint: curFieldType, into: &ir)
-        let rhs = coerceValue(rawRhs, from: inferExprType(val, ir: ir, hint: curFieldType), to: curFieldType, into: &ir)
-        let finalVal: String
-        if op == .set {
-            finalVal = rhs
-        } else {
-            let cur = ir.fresh("ncur")
-            ir.emit("\(cur) = load \(fIR), ptr \(curPtr)")
-            finalVal = emitCompoundAssignValue(op: op, type: curFieldType, lhs: cur, rhs: rhs, into: &ir)
-        }
-        ir.emit("store \(fIR) \(finalVal), ptr \(curPtr)")
     }
 }

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted UI font book view renderers
 /// Layout & Metal `DisplayList` view renderers for `examples/ui_font_book.al`.
 mod examples.font_book_views
 

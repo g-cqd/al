@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Pure-`al` AST -> Canonical 16-Byte Typed SSA `SemIR` Expression Lowerer (`proven`, SH-2).
 ///
 /// Iterative (ZERO recursion) post-order expression lowering over flat `Span<u32>` `AstArena` into

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` ownership checker (Family 1 Slice P2c), matching Stage-0's rules for:
 /// - immutability: assigning to a `let`, a by-value parameter, or a borrowing `self` (or through one of them), passing
 ///   one as `mut` / `inout`, or calling a `mutating` method on it;

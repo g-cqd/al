@@ -231,6 +231,7 @@ extension Checker.ModuleMetadata {
             )
         }
         var nextTag: Int64 = 0
+        var seenTags: [Int64: String] = [:]
         let resolved = decl.cases.map { c -> EnumCaseLayout in
             let tag = Checker.explicitEnumTag(c.rawValue) ?? nextTag
             if tag < 0 || tag > 255 {
@@ -240,6 +241,16 @@ extension Checker.ModuleMetadata {
                         functionName: decl.name
                     )
                 )
+            } else if let prior = seenTags[tag] {
+                diagnostics.append(
+                    CheckDiagnostic(
+                        message:
+                            "duplicate enum tag \(tag) on '\(decl.name).\(c.name)' (already used by '\(decl.name).\(prior)')",
+                        functionName: decl.name
+                    )
+                )
+            } else {
+                seenTags[tag] = c.name
             }
             nextTag = tag &+ 1  // an out-of-range tag is already an error; never trap here
             let payloadTy = c.payload.first.map {

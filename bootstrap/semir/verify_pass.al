@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Formally verified Tier-0 (`AbstractBV`) + Tier-1 (`Pentagon`) verification & AX-1 proof-flag pass (`proven`, RT-AX-1A).
 ///
 /// Walks `SemInstBuf` in SSA order, propagates width- & signedness-exact `Interval ∩ tnum` + `Pentagon` facts,

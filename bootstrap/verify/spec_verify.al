@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 contract/spec verifier (<= 500 lines).
 /// Pure-`al` Sound Spec-Clause Formal Verifier (`FormalSAT` Slice 4b, RT-34 soundness hardening).
 ///
 /// Soundness invariants (ZERO false proofs!):

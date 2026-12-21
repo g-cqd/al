@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- LLVM C-API shard & monolithic driver (459 lines, <= 500)
 /// 100% Pure-`al` Zero-Text `LLVMBuild*` Backend, In-Process ORC LLJIT & Raw `/usr/bin/ld` Linker (SH23–SH25).
 ///
 /// ZERO Swift, ZERO C, ZERO `al1_shim.c`, ZERO `al1_llvm_capi.h`, ZERO `.ll` text, ZERO `clang`!

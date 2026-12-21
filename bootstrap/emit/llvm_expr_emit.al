@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 post-evaluation SIMD/CT/Atomic/RawBuf/Span/Init/Member/Try emitter (<= 500 lines).
 /// Leaf IR emitters for pre-evaluated expression arguments (SIMD, ConstantTime, Atomic, RawBuf,
 /// Span, Init/Memberwise, Member, Try, NilCoalesce, ShortCircuit, Unary, Binary) used by [[LlvmExprLower]].
 mod bootstrap.emit.llvm_expr_emit

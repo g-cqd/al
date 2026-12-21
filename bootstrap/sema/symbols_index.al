@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 symbol table layer (<= 500 lines).
 /// Pure-`al` Stage-1 Symbol & Type Table (SH2).
 ///
 /// Resolves types (`u8`..`usize`, `bool`, `void`, `Str`, `Span<T>`) and indexes all top-level

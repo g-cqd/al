@@ -14,7 +14,7 @@ trailing_newline = true
 strip_void_return = true
 
 [lint]
-file_length = 350
+file_length = 500
 function_body_length = 60
 type_body_length = 250
 cyclomatic_complexity = 12

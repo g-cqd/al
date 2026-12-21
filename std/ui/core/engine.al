@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Iterative O(N) two-sweep layout & clip engine for `al.std.ui.core.arena`'s flat SoA `UIScene`.
 ///
 /// Bottom-up measure (`nodeCount - 1 ... 0`) and top-down place & clip (`0 ..< nodeCount`),

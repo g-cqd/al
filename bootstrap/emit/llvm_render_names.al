@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- LLVM IR text buffer, builtin callee names & call/struct renderers (<= 500 lines).
 /// Isolated Serializer (`LlvmRender`) for Strongly-Typed `LlvmBuilder` IR Streams (SH11).
 ///
 /// The ONLY place in the pure-`al` LLVM backend that writes textual LLVM IR: walks a validated,

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 zero-Swift pure-al CLI pipeline driver (<= 500 lines).
 /// 100% Pure-`al` Self-Hosted Compiler Executable (`al_pure`) (SH22–SH26).
 /// ZERO Swift, ZERO C, ZERO `.ll` text, ZERO `clang`!
 /// Modes: resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench

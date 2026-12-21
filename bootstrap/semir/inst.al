@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Canonical 16-byte typed SSA `SemIR` instruction pool & CFG block/exit-edge helpers (`proven`).
 ///
 /// Each `SemInst` occupies exactly 16 bytes (2 × `u64` words, 8 instructions per 128B Apple Silicon cache line):

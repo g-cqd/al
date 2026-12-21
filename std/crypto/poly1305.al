@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Verified constant-time RFC 8439 Poly1305 MAC & ChaCha20-Poly1305 AEAD (`Poly1305`, `ChaCha20Poly1305`).
 ///
 /// SOTA Radix-2^44 (3-limb `44 + 44 + 42 = 130` bit, Moon `poly1305-donna-64` / Bernstein) constant-time

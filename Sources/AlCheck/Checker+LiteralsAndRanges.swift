@@ -29,7 +29,7 @@ extension Checker {
         return rewriteScalarOrSpanLiteralForTypeName(expr, typeName: tn, baseExpr: .ident(tn), env: env, ctx: &ctx)
     }
 
-    private static func rewriteScalarOrSpanLiteralForTypeName(
+    private static func rewriteContextualExprForTypeName(
         _ expr: Expr,
         typeName: String,
         baseExpr: Expr,
@@ -38,10 +38,61 @@ extension Checker {
     ) -> Expr? {
         switch expr {
             case .contextualMember(let name, nil):
-                // `.on`, `.red` against a value of the type: an enum case or a constant of that type.
                 let isCase = ctx.enumLayouts[typeName]?.case(name) != nil
+                if ctx.hasMethod(typeName, "__get_\(name)") {
+                    return .call(callee: .member(base: baseExpr, name: "__get_\(name)"), genericArgs: [], args: [])
+                }
                 guard isCase || ctx.hasMethod(typeName, constantPrefix + name) else { return nil }
                 return .member(base: baseExpr, name: name)
+            case .contextualMember(let name, let args?):
+                guard ctx.isStaticMethod(typeName, name) || ctx.enumLayouts[typeName]?.case(name) != nil else {
+                    return nil
+                }
+                let rArgs = args.map {
+                    CallArg(
+                        label: $0.label,
+                        mode: $0.mode,
+                        value: rewriteExprSugar($0.value, env: env, ctx: &ctx),
+                        isSpread: $0.isSpread
+                    )
+                }
+                return .call(callee: .member(base: baseExpr, name: name), genericArgs: [], args: rArgs)
+            case .ifExpr(let cond, let tb, let eb):
+                var tEnv = env
+                var eEnv = env
+                let prevRet = ctx.currentReturnType
+                ctx.currentReturnType =
+                    ctx.linearTypes.contains(typeName)
+                    ? .linear(typeName)
+                    : (ctx.enumLayouts[typeName] != nil ? .enumType(typeName) : .structType(typeName))
+                defer { ctx.currentReturnType = prevRet }
+                return .ifExpr(
+                    cond: rewriteExprSugar(cond, env: env, ctx: &ctx),
+                    thenBranch: rewriteBlockSugar(tb, env: &tEnv, ctx: &ctx),
+                    elseBranch: eb.map { rewriteBlockSugar($0, env: &eEnv, ctx: &ctx) }
+                )
+            default:
+                return nil
+        }
+    }
+
+    private static func rewriteScalarOrSpanLiteralForTypeName(
+        _ expr: Expr,
+        typeName: String,
+        baseExpr: Expr,
+        env: [String: AlType],
+        ctx: inout SugarRewriteContext
+    ) -> Expr? {
+        if let contextual = rewriteContextualExprForTypeName(
+            expr,
+            typeName: typeName,
+            baseExpr: baseExpr,
+            env: env,
+            ctx: &ctx
+        ) {
+            return contextual
+        }
+        switch expr {
             case .contextualInit(let args):
                 if let initName = contextualInitializerName(typeName: typeName, args: args, ctx: ctx) {
                     let rArgs = args.map {

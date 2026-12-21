@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- SSA instruction builder (355 lines, <= 500)
 /// SSA instruction builder for Stage-1 LLVM IR (`bootstrap/emit/llvm_builder.al`).
 mod bootstrap.emit.llvm_builder
 

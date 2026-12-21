@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 9000 / RFC 9001 QUIC v1 Packet Protection, Header Protection (AES-128-ECB),
 /// Initial Key Derivation (`RFC 9001 §5.2`) & Core Frame Codecs (`STREAM`, `CRYPTO`, `ACK`, `proven`).
 proven mod al.std.net.quic.quic_packet

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Zero-allocation live renderer wiring `VectorOutline` (SVG, Variable Fonts, SF Symbols),
 /// `SymbolOutlineBridge` (`Replace`, `MagicReplace`, `DrawOn`/`DrawOff`), and `ShapeMorph`
 /// (parametric SDF morph, field blend, `smoothMin` liquid merge/split) directly onto `Framebuffer`

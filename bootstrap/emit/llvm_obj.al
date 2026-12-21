@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 object/lvar/param lowering helpers (<= 500 lines).
 /// Strongly-Typed General User Struct (`%al_obj`), Enum & Typed `throws` Builders/Renderers (SH17).
 ///
 /// Extends `LlvmBuilder` and `LlvmRender` with zero-string-concatenation typed opcodes:

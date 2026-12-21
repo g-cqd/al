@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Strongly-typed SwiftUI-like `CommandMenu`, `MenuBar`, and native AppKit `NSMenu` bridge
 /// (`al.std.ui.dsl.menu_dsl`) — primary type `CommandMenu`.
 ///

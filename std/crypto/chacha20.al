@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 proven mod al.std.crypto.chacha20
 
 use al.std.crypto.constant_time

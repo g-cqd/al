@@ -82,7 +82,7 @@ extension Checker {
         }
     }
 
-    private static func rewriteOverloadStruct(
+    static func rewriteOverloadStruct(
         _ sd: StructDecl,
         table: OverloadTable,
         map: [String: [String]],
@@ -109,7 +109,7 @@ extension Checker {
         )
     }
 
-    private static func nextMangledName(
+    static func nextMangledName(
         key: String,
         fallback: String,
         map: [String: [String]],
@@ -120,7 +120,7 @@ extension Checker {
         return map[key]?[idx] ?? fallback
     }
 
-    private static func rewriteOverloadTest(_ td: TestDecl, table: OverloadTable) -> TestDecl {
+    static func rewriteOverloadTest(_ td: TestDecl, table: OverloadTable) -> TestDecl {
         let ctx = OverloadRewriteCtx(enclosingType: nil, env: [:], table: table)
         let body = rewriteOverloadBlock(td.body, ctx: ctx, returnType: .named(name: "bool", args: []))
         return TestDecl(
@@ -134,7 +134,7 @@ extension Checker {
         )
     }
 
-    private static func rewriteOverloadFn(
+    static func rewriteOverloadFn(
         _ fn: FunctionDecl,
         newName: String,
         enclosingType: String?,
@@ -194,7 +194,7 @@ extension Checker {
         return BlockExpr(statements: newStmts, trailingExpr: newTrailing, isUnsafe: block.isUnsafe)
     }
 
-    private static func rewriteOverloadStmt(
+    static func rewriteOverloadStmt(
         _ stmt: Stmt,
         ctx outer: OverloadRewriteCtx,
         env: inout [String: String],
@@ -280,7 +280,7 @@ extension Checker {
     }
 
     /// Rewrites a binding's value against its declared type and records the bound name's type.
-    private static func rewriteOverloadBinding(
+    static func rewriteOverloadBinding(
         _ name: String,
         _ ty: TypeExpr?,
         _ val: Expr,
@@ -320,8 +320,7 @@ extension Checker {
             case .spread(let inner):
                 return .spread(rewriteOverloadExpr(inner, ctx: ctx, expectedType: nil))
             case .binary(let op, let lhs, let rhs):
-                let rw = { rewriteOverloadExpr($0, ctx: ctx, expectedType: nil) }
-                return .binary(op, rw(lhs), rw(rhs))
+                return rewriteOverloadBinary(op: op, lhs: lhs, rhs: rhs, ctx: ctx)
             case .unary(let op, let inner):
                 return .unary(op, rewriteOverloadExpr(inner, ctx: ctx, expectedType: nil))
             case .cast(let inner, let ty):
@@ -343,7 +342,7 @@ extension Checker {
         }
     }
 
-    private static func rewriteCompoundOverloadExpr(
+    static func rewriteCompoundOverloadExpr(
         _ expr: Expr,
         ctx: OverloadRewriteCtx,
         expectedType: TypeExpr?
@@ -389,126 +388,5 @@ extension Checker {
             default:
                 return expr
         }
-    }
-
-    private static func resolveContextualMember(
-        name: String,
-        args: [CallArg]?,
-        expectedType: TypeExpr?,
-        ctx: OverloadRewriteCtx
-    ) -> Expr {
-        guard let expName = expectedType.flatMap(overloadTypeBaseName) else {
-            return .contextualMember(name: name, args: args)
-        }
-        let target = Expr.member(base: .ident(expName), name: name)
-        let rewritten = (args ?? [])
-            .map {
-                CallArg(
-                    label: $0.label,
-                    mode: $0.mode,
-                    value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil)
-                )
-            }
-        if ctx.table.enumCases[expName]?.contains(name) == true {
-            return args == nil ? target : .call(callee: target, genericArgs: [], args: rewritten)
-        }
-        // `.red` where a `Color` is expected: the constant `Color.red`.
-        if args == nil, ctx.table.staticMethods[expName]?.contains(constantPrefix + name) == true { return target }
-        if ctx.table.staticMethods[expName]?.contains(name) == true {
-            return rewriteOverloadCall(callee: target, gArgs: [], args: rewritten, ctx: ctx)
-        }
-        return .contextualMember(name: name, args: args)
-    }
-
-    private static func rewriteOverloadCall(
-        callee: Expr,
-        gArgs: [TypeExpr],
-        args: [CallArg],
-        ctx: OverloadRewriteCtx
-    ) -> Expr {
-        if case .ident(let typeName) = callee, let fields = ctx.table.structFields[typeName], gArgs.isEmpty,
-            let rewritten = rewriteStructOrCreateOverload(typeName: typeName, fields: fields, args: args, ctx: ctx)
-        {
-            return rewritten
-        }
-        let (rewrittenCallee, lookupKey) = resolveCallLookupKey(callee: callee, ctx: ctx)
-        if let key = lookupKey, let cands = ctx.table.candidates[key], !cands.isEmpty,
-            let matched = selectOverload(candidates: cands, args: args, ctx: ctx)
-        {
-            let finalCallee: Expr
-            switch rewrittenCallee {
-                case .ident: finalCallee = .ident(matched.candidate.mangledName)
-                case .member(let rBase, _): finalCallee = .member(base: rBase, name: matched.candidate.mangledName)
-                default: finalCallee = rewrittenCallee
-            }
-            return .call(callee: finalCallee, genericArgs: gArgs, args: matched.filledArgs)
-        }
-        let fallbackArgs = args.map {
-            CallArg(
-                label: $0.label,
-                mode: $0.mode,
-                value: rewriteOverloadExpr($0.value, ctx: ctx, expectedType: nil),
-                isSpread: $0.isSpread
-            )
-        }
-        return .call(callee: rewrittenCallee, genericArgs: gArgs, args: fallbackArgs)
-    }
-
-    private static func resolveCallLookupKey(callee: Expr, ctx: OverloadRewriteCtx) -> (Expr, String?) {
-        switch callee {
-            case .ident(let fnName):
-                if let enc = ctx.enclosingType, ctx.table.candidates["\(enc).\(fnName)"] != nil {
-                    return (callee, "\(enc).\(fnName)")
-                }
-                return (callee, fnName)
-            case .member(let baseExpr, let methodName):
-                let rBase = rewriteOverloadExpr(baseExpr, ctx: ctx, expectedType: nil)
-                let rc = Expr.member(base: rBase, name: methodName)
-                if case .ident(let baseName) = rBase {
-                    if let varTy = ctx.env[baseName], ctx.table.candidates["\(varTy).\(methodName)"] != nil {
-                        return (rc, "\(varTy).\(methodName)")
-                    }
-                    return (rc, "\(baseName).\(methodName)")
-                }
-                if let templateKey = genericTemplateKey(rBase, methodName, ctx: ctx) { return (rc, templateKey) }
-                if let recvTy = inferOverloadTypeName(rBase, ctx: ctx),
-                    ctx.table.candidates["\(recvTy).\(methodName)"] != nil
-                {
-                    return (rc, "\(recvTy).\(methodName)")
-                }
-                return (rc, nil)
-            default:
-                return (rewriteOverloadExpr(callee, ctx: ctx, expectedType: nil), nil)
-        }
-    }
-
-    static func fillStructFieldDefaults(
-        fields: [FieldDecl],
-        args: [CallArg],
-        ctx: OverloadRewriteCtx
-    ) -> [CallArg] {
-        var byName: [String: CallArg] = [:]
-        var positional: [CallArg] = []
-        for (idx, a) in args.enumerated() {
-            if let lbl = a.label {
-                byName[lbl] = a
-            } else if idx < fields.count {
-                byName[fields[idx].name] = a
-            } else {
-                positional.append(a)
-            }
-        }
-        var out: [CallArg] = []
-        for f in fields {
-            if let p = byName[f.name] {
-                let v = rewriteOverloadExpr(p.value, ctx: ctx, expectedType: f.type)
-                out.append(CallArg(label: f.name, mode: p.mode, value: v, isSpread: p.isSpread))
-            } else if let defVal = f.defaultValue {
-                let v = rewriteOverloadExpr(defVal, ctx: ctx, expectedType: f.type)
-                out.append(CallArg(label: f.name, mode: .borrow, value: v))
-            }
-        }
-        out.append(contentsOf: positional)
-        return out
     }
 }

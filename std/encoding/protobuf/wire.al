@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- complete protobuf wire varint/zigzag/tag codec; split tracked
 /// Protocol Buffers wire format (proto2/proto3/editions): varints, zig-zag, tags, fixed-width values, length-delimited payloads, groups,
 /// and a single-pass message index. Port of `AemiProtobufCore`'s `WireReader`/`WireWriter` (ADR-0003 varint rules) as `proven` code:
 /// every read is bounds-contracted, no input traps, and every loop carries a decreasing `limit`.

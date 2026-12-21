@@ -72,7 +72,7 @@ extension Checker {
         }
     }
 
-    private static func checkStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
+    static func checkStmt(_ stmt: Stmt, ctx: inout FunctionContext) {
         switch stmt {
             case .letBind(let name, let tyExpr, let val):
                 checkBinding(name: name, tyExpr: tyExpr, val: val, isAsyncLet: false, isMutable: false, ctx: &ctx)
@@ -129,7 +129,7 @@ extension Checker {
         }
     }
 
-    private static func checkGhostBinding(
+    static func checkGhostBinding(
         name: String,
         tyExpr: TypeExpr?,
         val: Expr,
@@ -142,14 +142,14 @@ extension Checker {
         ctx.ghostBindings.insert(name)
     }
 
-    private static func validateAsyncLetContext(ctx: inout FunctionContext) {
+    static func validateAsyncLetContext(ctx: inout FunctionContext) {
         let inDetachedAsync = ctx.detachedCode?.kind == .taskBody || ctx.detachedCode?.kind == .asyncLet
         if !ctx.isAsync, ctx.fnName != testFunctionName, !inDetachedAsync {
             ctx.error("'async let' can only be used inside an 'async' function")
         }
     }
 
-    private static func checkBinding(
+    static func checkBinding(
         name: String,
         tyExpr: TypeExpr?,
         val: Expr,
@@ -325,14 +325,14 @@ extension Checker {
         }
     }
 
-    private static let builtinNamespaces: Set<String> = [
+    static let builtinNamespaces: Set<String> = [
         "Span", "StackBuf", "HeapBuf", "UnsafeRawBuffer", "ConstantTime", "Bits", "Math", "TaskGroup", "Simd", "Atomic",
         "Mutex", "Semaphore", "ConsoleCap", "Math", "ObjC", "Ane", "Gpu", "reflect", "self", "Self",
         "Array", "Dictionary", "String", "Range", "KeyPath", "i8", "i16", "i32", "i64",
         "u8", "u16", "u32", "u64", "u128", "usize", "isize", "i128", "f32", "f64", "bool", "Str"
     ]
 
-    private static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
+    static func checkIdent(_ name: String, ctx: inout FunctionContext) -> AlType {
         checkConcurrentCapture(name, ctx: &ctx)
         if let refs = ctx.borrowRefs[name] {
             for ref in refs where ctx.borrowOwnerGen[ref.owner, default: 0] != ref.gen {
@@ -388,13 +388,13 @@ extension Checker {
     }
 
     /// A module or type-scoped constant: writing it is reported by `rejectWriteToConstant`, not as undeclared.
-    private static func isKnownConstant(_ name: String, ctx: FunctionContext) -> Bool {
+    static func isKnownConstant(_ name: String, ctx: FunctionContext) -> Bool {
         if ctx.fnSigs["__const_\(name)"] != nil { return true }
         guard let owner = ctx.enclosingType else { return false }
         return ctx.fnSigs["\(owner).__const_\(name)"] != nil
     }
 
-    private static func checkMove(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
+    static func checkMove(_ inner: Expr, ctx: inout FunctionContext) -> AlType {
         ctx.movingOut = true
         let ty = checkExpr(inner, ctx: &ctx)
         ctx.movingOut = false
@@ -433,84 +433,5 @@ extension Checker {
         } else if ctx.unconsumedLinear.remove(name) != nil {
             ctx.consumedLinear.insert(name)
         }
-    }
-
-    static func structTypeName(_ ty: AlType) -> String? {
-        switch ty.unwrappedSecret {
-            case .structType(let n), .linear(let n): return n
-            default: return nil
-        }
-    }
-
-    private static func checkAssignStmt(target: String, op: AssignOp, val: Expr, ctx: inout FunctionContext) {
-        checkConcurrentCapture(target, ctx: &ctx)
-        rejectWriteToConstant(targetExpr(target), what: "assign to", ctx: &ctx)
-        checkMutable(target, what: "assign to", ctx: &ctx)
-        invalidateBorrows(of: target, ctx: &ctx)
-        let rhsTy = checkExpr(val, ctx: &ctx)
-        if op == .set { checkLinearReassignment(target, value: rhsTy, ctx: &ctx) }
-        if let lhsTy = ctx.env[target] {
-            if ctx.mutParamNames.contains(target),
-                case .span = lhsTy.unwrappedSecret,
-                exprIsStackBackedSpan(val, ctx: ctx)
-            {
-                ctx.error(
-                    "cannot assign stack-backed Span into caller-owned 'inout' parameter '\(target)' (stack memory would dangle on return)"
-                )
-            }
-            if ctx.mutParamNames.contains(target),
-                let ownerName = structTypeName(lhsTy), ctx.structLayouts[ownerName]?.isLocal == true
-            {
-                ctx.error(
-                    "cannot assign local struct '\(ownerName)' into caller-owned 'mut' parameter '\(target)' (stack buffers inside it would dangle on return)"
-                )
-            }
-            checkConcreteTypeCompatibility(
-                expected: lhsTy,
-                actual: rhsTy,
-                actualExpr: val,
-                what: "assignment to '\(target)'",
-                ctx: &ctx
-            )
-            checkAssignLiteralFits(val, op: op, as: lhsTy, target: target, ctx: &ctx)
-            updateReadOnlySpanBacking(name: target, type: lhsTy, from: val, isReassign: true, ctx: &ctx)
-            if rhsTy.isSecret && !lhsTy.isSecret {
-                ctx.error("cannot assign 'secret' value to public variable '\(target)'")
-            }
-            if rhsTy.isUntrusted && !lhsTy.isUntrusted {
-                ctx.error(
-                    "cannot assign 'untrusted' value to trusted variable '\(target)' without 'reflect.endorse(...)'"
-                )
-            }
-        } else if !isKnownConstant(target, ctx: ctx) {
-            ctx.error("assignment to undeclared identifier '\(target)'")
-        }
-        recordBorrowRef(binding: target, from: val, ctx: &ctx)
-        updateInputSpanDerived(binding: target, from: val, ctx: &ctx)
-    }
-
-    private static func checkMember(base: Expr, name: String, ctx: inout FunctionContext) -> AlType {
-        checkMemberAccess(base: base, name: name, ctx: &ctx)
-    }
-
-    private static func checkIndex(base: Expr, idx: Expr, ctx: inout FunctionContext) -> AlType {
-        let baseTy = checkExpr(base, ctx: &ctx)
-        let idxTy = checkExpr(idx, ctx: &ctx)
-        if idxTy.isSecret {
-            ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
-        }
-        if idxTy.isUntrusted {
-            ctx.error(
-                "untrusted value cannot be used as an array/span index without bounds validation and 'reflect.endorse(...)'"
-            )
-        }
-        if let baseLen = evalConstSpanLen(base, ctx: ctx), let idxVal = evalConstInt(idx) {
-            if idxVal < 0 || idxVal >= baseLen {
-                ctx.error("compile-time index out of bounds: index \(idxVal) for span of length \(baseLen)")
-            }
-        }
-        if case .span(let elem) = baseTy.unwrappedSecret { return elem }
-        if isUnsizedStr(base, baseTy, ctx: ctx) { ctx.error(unsupportedStrAccess) }
-        return .u8
     }
 }

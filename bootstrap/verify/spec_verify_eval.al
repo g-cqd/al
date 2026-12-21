@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Interval evaluator for SpecVerifier (351 lines, <= 500).
 /// Pure-`al` Sound Spec-Clause Formal Verifier (`FormalSAT` Slice 4b, RT-34 soundness hardening).
 ///
 /// Soundness invariants (ZERO false proofs!):

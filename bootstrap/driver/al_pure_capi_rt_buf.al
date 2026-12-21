@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 C-API RawBuf/HeapBuf/Atomic runtime builders (<= 500 lines).
 /// 100% Pure-`al` Zero-Text `libLLVM.dylib` C-API Table, Runtime Helpers & Test Runner (SH24).
 ///
 /// Loads all 64 `LLVM*` C-API symbols once via `dlsym` into `api: Span<u64>`, builds the

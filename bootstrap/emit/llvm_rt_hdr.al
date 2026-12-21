@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` LLVM IR Module Header & Runtime Helper Emission (SH22/SH23).
 ///
 /// Emits `%al_span`, `%al_obj`, `%LlvmTy`, `%LlvmOp`, `%LlvmVal`, error globals,

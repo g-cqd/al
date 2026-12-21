@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Struct/enum member & operator parser (<= 500 lines).
 /// Pure-`al` declaration & module AST builder (SH1/SH6/SH9).
 ///
 /// Parses complete `.al` modules (`mod`, `use`, `struct`, `enum`, `pub`/`private`/`native` `fun`,

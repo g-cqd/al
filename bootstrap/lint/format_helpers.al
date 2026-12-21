@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Proven formatter text & multiline scanners (<= 500 lines).
 /// Formally verified byte, line, spacing, and import-sorting helpers for the pure-`al` formatter (`proven`).
 proven mod al.bootstrap.lint.format_helpers
 

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 7541 §6 Complete HPACK Header Block Decoder (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Supports Indexed (`§6.1`), Literal Incremental/Without/Never (`§6.2`), and Dynamic Table Size Updates

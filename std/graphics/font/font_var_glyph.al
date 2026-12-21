@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` OpenType `gvar` glyph variation decoder with full OpenType IUP emitting directly
 /// into `VectorOutline` (`al.std.graphics.font.font_var_glyph`).
 mod al.std.graphics.font.font_var_glyph

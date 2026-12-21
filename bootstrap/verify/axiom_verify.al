@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Self-hosted AX-3 Relational Protocol Axiom Verifier (2-safety / 3-safety AST evaluator, purity & R1 non-vacuity).
 ///
 /// Pure-`al`, zero heap allocations:

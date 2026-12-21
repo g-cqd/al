@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` Cryptographic Object Cache Integrity (Scalar FIPS 180-4 SHA-256 + `O_NOFOLLOW` Sidecars) (SH-7).
 ///
 /// Authenticates cached `.o` shards on disk with key-bound `.sha256` sidecars (`"al-pure-obj-v1\0" || basename || "\0" || bytes`)

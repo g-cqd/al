@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// On-demand LLVM C-API Objective-C & Apple Silicon Metal runtime bridge (`ObjC.*`).
 ///
 /// Emits `internal` `ObjC__*` helpers lazily ONLY when a module calls `ObjC.*`, keeping non-ObjC

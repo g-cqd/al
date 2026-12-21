@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Unified flat-tape XML 1.0 & HTML5-subset parser (`al.std.text.markup.parser`) —
 /// ported and improved from `AemiXML.XMLReader` + `AemiHTML.HTMLTokenizer` on `Simd16<u8>` `ByteScan`.
 mod al.std.text.markup.parser

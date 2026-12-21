@@ -1,4 +1,4 @@
-// style:disable:file lint file_length cyclomatic_complexity -- Stage-1 expression lowerer core (<= 500 lines).
+// style:disable:file lint cyclomatic_complexity -- Stage-1 expression lowerer core (<= 500 lines).
 /// Core recursive expression lowerer (`LlvmExprLower`), delegating leaf emitters to
 /// `LlvmExprP1..P5`, `LlvmExprEmit`, and `LlvmExprEmit2`.
 mod bootstrap.emit.llvm_lower_expr

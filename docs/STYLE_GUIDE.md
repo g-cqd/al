@@ -35,7 +35,7 @@ trailing_newline = true
 strip_void_return = true
 
 [lint]
-file_length = 350
+file_length = 500
 function_body_length = 60
 type_body_length = 250
 cyclomatic_complexity = 12
@@ -66,7 +66,7 @@ strict = false
 - **Auto-sorted & deduplicated `use` imports** (`unsorted_imports`) — contiguous top-level `use` blocks are sorted lexicographically and deduplicated automatically.
 
 ### Size & Complexity Budgets
-- **File length:** `<= 350` lines (`file_length`) — split large modules into focused files.
+- **File length:** `<= 500` lines (`file_length`) — hard limit across all source files; split large modules into focused files.
 - **Function body length:** `<= 60` lines (`function_body_length`).
 - **Type body length:** `<= 250` lines (`type_body_length`).
 - **Cyclomatic complexity:** `<= 12` (`cyclomatic_complexity`).

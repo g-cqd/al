@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- RFC 3339 Timestamp + Duration codec kept cohesive
 /// Proto3 Well-Known Types (`google.protobuf.Timestamp`, `google.protobuf.Duration`)
 /// and RFC 3339 parser/formatter (port of `AemiProtobufJSON`'s `ProtoJSONTime`).
 proven mod al.std.encoding.protobuf.wkt

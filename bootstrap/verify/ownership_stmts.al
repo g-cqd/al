@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- ownership statement walker including LIFO defer, switch bindings & guard let
 /// Statement walker of the pure-`al` ownership checker (Family 1 Slice P2c): bindings, assignments, branches, loops.
 mod bootstrap.verify.ownership_stmts
 

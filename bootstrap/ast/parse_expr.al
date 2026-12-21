@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- recursive Pratt expression parser (463 lines, <= 500)
 /// Pure-`al` recursive-descent type & Pratt expression AST builder (SH1).
 ///
 /// Parses the full expression & type grammar used across `bootstrap/`:

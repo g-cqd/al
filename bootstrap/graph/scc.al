@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted Kahn topo sort + iterative Tarjan SCC
 /// Formally verified CSR Kahn topological sort, iterative Tarjan SCC & DAG cycle detector (`proven`, zero heap alloc).
 proven mod al.bootstrap.graph.scc
 

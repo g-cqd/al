@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// RFC 9113 HTTP/2 Stream Multiplexing Table, Per-Stream Flow Control & RFC 9218 Extensible Priority
 /// Scheduler (`proven`, zero heap, `no_alloc`, `no_recursion`).
 ///

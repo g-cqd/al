@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 9113 §8.1.2 / §8.2.1 / §8.2.2 / §8.3.1 HTTP/2 Request Header Smuggling Validator (`proven`, zero heap).
 ///
 /// Enforces every RFC 9113 header-field validity & H2-to-H1 anti-smuggling invariant:

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 C-API function declarations & ALU/memory op lowerers (<= 500 lines).
 /// 100% Pure-`al` Zero-Text Binary `LlvmBuilder` -> Direct `LLVMBuild*` Lowering Engine (SH24).
 ///
 /// Consumes compact stride-2 binary word streams emitted by `al1_emit_llvm_bin` directly in pure

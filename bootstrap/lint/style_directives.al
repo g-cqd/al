@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Formally verified unified inline directive parser for `al-style` (`proven`, zero alloc, zero recursion).
 ///
 /// Single clean directive grammar (for formatting, linting, and style in one prefix):

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 4648 Base64 (standard and URL-safe alphabets) with Muła-Lemire `Simd16<u8>.tbl` NEON acceleration,
 /// plus lowercase hexadecimal, encoding/decoding in caller-provided buffers (zero allocation).
 proven mod al.std.encoding.base64

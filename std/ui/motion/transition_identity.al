@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Cross-frame structural & explicit view identity and zero-allocation double-buffered
 /// geometry snapshots (`al.std.ui.motion.transition_identity`) — primary type `TransitionStore`.
 mod al.std.ui.motion.transition_identity

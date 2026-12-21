@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Opaque, null-checked Objective-C object, class, and linear autorelease pool handles
 /// (`al.std.platform.objc.objc_object`) — primary type `ObjCObject`.
 ///

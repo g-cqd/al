@@ -7,7 +7,7 @@ public struct AlLintConfig: Sendable, Equatable {
     public let enforceLowerCamelCase: Bool
 
     public init(
-        maxFileLines: Int = 350,
+        maxFileLines: Int = 500,
         maxCyclomaticComplexity: Int = 12,
         maxFunctionStatements: Int = 45,
         forbidRedundantTotal: Bool = true,

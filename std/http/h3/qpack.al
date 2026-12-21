@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 9204 QPACK Static Table & Field Section Encoder/Decoder (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Implements zero-head-of-line-blocking QPACK (Required Insert Count = 0, Delta Base = 0):

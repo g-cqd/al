@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Zero-allocation flat Structure-of-Arrays (SoA) Accessibility Semantic Tree
 /// (`al.std.ui.dsl.accessibility_tree`) — primary type `AccessibilityTree`.
 ///

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Flat SoA `DisplayList` (16 x 32-bit words per command) and unified macOS/iOS Metal MSL shader (`UIShader`).
 ///
 /// `DisplayList` is declared `linear` so `AlCheck` enforces deterministic release (`defer { displayList.release() }`)

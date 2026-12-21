@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` Darwin `kqueue(2)` multi-connection event reactor (`KqueueReactor`) (`proven`).
 proven mod al.std.net.reactor
 

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` Self-Hosted Type Representation `invariant { ... }` Verifier (AX-2, RT-AX-2P1 hardened).
 mod bootstrap.verify.invariant_verify
 

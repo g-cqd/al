@@ -311,8 +311,8 @@ struct AlLinterDirectiveTests {
 
     @Test("AlLinter honors unified // style: directives with mandatory -- <reason> and fails closed on typos")
     func alLinterHonorsUnifiedStyleDirectives() throws {
-        // 1. File > 350 lines suppressed ONLY when `-- <reason>` is provided
-        let padding = String(repeating: "// pad\n", count: 355)
+        // 1. File > 500 lines suppressed ONLY when `-- <reason>` is provided
+        let padding = String(repeating: "// pad\n", count: 505)
         let suppressedFile = """
             // style:disable:file lint file_length -- one statement per line; split tracked
             mod probe.big_ok

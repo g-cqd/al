@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Hardware-SIMD (`Simd16<u8>` via `ByteScan`) markup lexer primitives (`al.std.text.markup.lexer`)
 /// backing `al.std.text.markup.parser` — ported from `AemiXML.XMLReader+Lexing` + `AemiHTML.HTMLTokenizer`.
 mod al.std.text.markup.lexer

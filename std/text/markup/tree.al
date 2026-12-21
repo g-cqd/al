@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Zero-object flat Arena DOM tree (`al.std.text.markup.tree`) ported from `AemiHTML.HTMLDocument`.
 ///
 /// Stores nodes in a single contiguous `8 * u32` record arena linked by `u32` indices (`parent`,

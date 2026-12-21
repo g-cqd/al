@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Shared flat-tape primitives, XML 1.0 §2.2 character validation, and entity decoding
 /// (`al.std.text.markup.tape`) — ported and improved from `AemiHTML` / `AemiXML` (`TapeRange`,
 /// `XMLReader+Lexing`, `validateXML10Source`) into zero-object flat-tape `al`!

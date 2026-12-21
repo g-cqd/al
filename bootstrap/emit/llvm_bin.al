@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Zero-Text Binary Strongly-Typed LLVM IR Module Packer (`LlvmBinEmit`, SH16).
 ///
 /// Shares 100% of `LlvmAstLower` + `LlvmExprLower` + `LlvmBuilder` typed lowering, then writes

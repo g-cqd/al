@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- C11 statement emitter including nested unsafe/block lowering
 /// Pure-`al` Stage-1 C11 statement & block emitter over the flat SoA `AstArena` (SH3/SH6).
 mod bootstrap.emit.c11_stmt
 

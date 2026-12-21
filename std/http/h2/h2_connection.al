@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 9113 HTTP/2 Connection Frame Validator, SETTINGS Negotiation, CONTINUATION Lock
 /// & CVE-2023-44487 Rapid-Reset Defense (`proven`, zero heap).
 proven mod al.std.http.h2.h2_connection

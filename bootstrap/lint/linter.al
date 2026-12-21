@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Formally verified Stage-1 code quality, complexity & naming linter (`proven`, 0 OOB, 0 overflow).
 proven mod al.bootstrap.lint
 
@@ -7,15 +6,15 @@ use bootstrap.parser.cursor
 
 /// Self-hosted Stage-1 code quality & complexity linter (`SelfHostLinter`) in pure `al`.
 ///
-/// Mirrors `Sources/AlLint/AlLinter.swift`: enforces max file lines (350), max function lines (80),
+/// Mirrors `Sources/AlLint/AlLinter.swift`: enforces max file lines (500), max function lines (80),
 /// max parameter count (12), max cyclomatic complexity (12), `lowerCamelCase`, and forbids redundant `effects total`.
 pub struct SelfHostLinter {
     /// Maximum lines permitted in a single `.al` source file.
     pub static fun maximumFileLines() -> usize
     spec {
         effects no_alloc, no_recursion
-        ensures result == 350
-    } { 350 }
+        ensures result == 500
+    } { 500 }
 
     /// Maximum lines permitted in a single function body.
     pub static fun maxFunctionLines() -> usize

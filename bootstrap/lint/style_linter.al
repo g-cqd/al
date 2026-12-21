@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- proven style linter rules (363 lines, <= 500)
 /// Formally verified unified linter & style checker for `.al` files (`proven`, zero alloc, zero recursion).
 proven mod al.bootstrap.lint.style_linter
 
@@ -11,7 +10,7 @@ use bootstrap.lint.style_directives
 /// Pure-`al` unified style & static linter (`AlStyleLinter`), driven by shared `cfg[0..16)`.
 /// Codes: `1=line_length 2=file_length 3=fn_len 4=type_len 5=cc 6=nest 7=trail_ws 8=newline 9=blanks 10=semi 11=void 12=imports 13=indent 14=comma 15=todo 16=reason`.
 pub struct AlStyleLinter {
-    /// Fills `cfg[0..16)` with official `al` defaults (4sp/120col, 350/60/250/CC12, flexible braces, no `;`/`,`).
+    /// Fills `cfg[0..16)` with official `al` defaults (4sp/120col, 500/60/250/CC12, flexible braces, no `;`/`,`).
     pub static fun fillDefaultConfig(cfg: inout Span<u32>)
     spec {
         effects no_alloc, no_recursion
@@ -20,7 +19,7 @@ pub struct AlStyleLinter {
         cfg[0] = 4
         cfg[1] = 120
         cfg[2] = 1
-        cfg[3] = 350
+        cfg[3] = 500
         cfg[4] = 60
         cfg[5] = 250
         cfg[6] = 12

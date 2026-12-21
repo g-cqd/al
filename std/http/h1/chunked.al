@@ -1,4 +1,4 @@
-// style:disable:file lint file_length cyclomatic_complexity -- RFC 9112 chunked transfer decoder state machine; split tracked
+// style:disable:file lint cyclomatic_complexity -- RFC 9112 chunked transfer decoder state machine; split tracked
 /// Incremental RFC 9112 §7.1 chunked transfer-encoding decoder & encoder (`proven`, zero heap).
 proven mod al.std.http.h1.chunked
 

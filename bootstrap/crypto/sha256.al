@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- standalone C-ABI seed FIPS 180-4 SHA-256 kernel
 proven mod bootstrap.crypto.sha256
 
 /// Standalone FormalSAT-verified pure-`al` FIPS 180-4 SHA-256 kernel exported into `CAlBootstrap`

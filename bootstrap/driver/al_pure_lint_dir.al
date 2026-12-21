@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Pure-`al` `// style:...` directive filter for `al-pure lint` (honors `-- <reason>` suppressions).
 ///
 /// Mirrors `Sources/AlLint/AlLintDirectives.swift`: tracks multiline `"""` strings & nested `/* */`

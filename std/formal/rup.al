@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted SOTA pure-al RUP verifier
 /// Independent pure-`al` Reverse Unit Propagation (RUP) UNSAT proof verifier (`std/formal/rup.al`).
 ///
 /// Hardened fail-closed TCB (`CRIT-03` closed):

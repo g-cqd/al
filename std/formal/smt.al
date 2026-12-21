@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted pure-al QF_BV bit-blaster + SMT-LIB2 solver & RUP certification
 /// Formally verified pure-`al` `QF_BV` Bit-Vector Bit-Blaster & Certified SAT/SMT Engine (`al.std.formal.smt`).
 ///
 /// Provides zero-allocation, deterministic bit-precise `QF_BV` reasoning written in pure `al`:

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted FormalSAT-proven iterative CDCL SAT + RUP solver
 /// Formally verified pure-`al` iterative, zero-allocation SAT solver (`proven`, `no_alloc`, `no_recursion`).
 ///
 /// Uses an explicit iterative decision stack (never overflows call stacks), deterministic step budget,

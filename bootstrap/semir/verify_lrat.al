@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted hardened LRAT UNSAT checker (CRIT-06)
 /// Formally verified O(|P|) linear-time LRAT UNSAT proof certificate checker (`proven`).
 ///
 /// Unlike RUP (which searches all clauses during unit propagation), LRAT carries explicit clause-ID

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// RFC 6902 JSON Patch validator & RFC 7396 JSON Merge Patch engine over `JSONTape` + `JSONTapeWriter`.
 /// Proven, bounds-contracted, zero-heap document transformation and deep structural equality.
 proven mod al.std.encoding.json.patch

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Hardened zero-allocation SVG numeric, 2D affine transform, and color parser (`al.std.graphics.vector.svg_math`).
 mod al.std.graphics.vector.svg_math
 

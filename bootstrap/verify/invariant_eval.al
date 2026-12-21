@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Sound expression interval & spec-precondition evaluator for self-hosted AX-2 `invariant { ... }` proofs.
 mod bootstrap.verify.invariant_eval
 

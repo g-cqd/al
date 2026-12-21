@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Dynamic on-demand Retina `R8` `FontAtlas` & persistent scratch glyph cache (`al.std.graphics.font.font_raster`).
 mod al.std.graphics.font.font_raster
 

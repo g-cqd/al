@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Quadratic + Cubic Bézier flattener, `DrawOn` centerline trimmer, and even-odd/non-zero
 /// `VectorOutline` scanline bridge (`al.std.graphics.vector.vector_raster`) into `GlyphRasterScratch`.
 mod al.std.graphics.vector.vector_raster

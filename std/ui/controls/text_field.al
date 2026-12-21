@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Zero-allocation editable `TextBuffer` and SwiftUI-style declarative `TextField` (`al.std.ui.controls.text_field`).
 ///
 /// Supports live macOS US-QWERTY typing, Shift uppercase/punctuation, Backspace, Delete, Left/Right

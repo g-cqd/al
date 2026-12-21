@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- C11 expression emitter (453 lines, <= 500)
 /// Pure-`al` Stage-1 C11 expression emitter over the flat SoA `AstArena` (SH3).
 ///
 /// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`

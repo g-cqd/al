@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Hardened SVG 1.1 importer (`al.std.graphics.vector.svg`) built directly on the shared `Simd16<u8>` flat-tape
 /// `al.std.markup.{parser,document,tape}` XML/HTML/SVG engine (ported from `AemiXML` + `AemiHTML`)!
 ///

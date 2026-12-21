@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Formally verified, zero-allocation lazy initialization primitives (`LazyState`, `LazyCell`, `OnceLock`).
 ///
 /// Designed as the safe systems alternative to Swift's `lazy var` (which hides `mutating fun` mutation

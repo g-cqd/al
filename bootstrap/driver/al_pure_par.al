@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// 100% Pure-`al` Multi-Core Parallel LLVM Shard Codegen & 128-Bit Content-Addressed Object Cache (SH25/SH26).
 ///
 /// Splits a multi-file build into `K` balanced topological shards (up to `min(8, numCores)`),

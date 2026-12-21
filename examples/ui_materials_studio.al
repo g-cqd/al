@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted UI materials studio demo
 /// 100% Pure-CPU macOS Materials & Hardware WindowServer Blur Studio (`examples/ui_materials_studio.al`) —
 /// ZERO Metal / ZERO GPU! Demonstrates `CPUWindow` + fast 3-zone `CPUMaterialRenderer` (37x faster),
 /// retained stage caching (instant <2ms header/hover/material-preset switching), fast 1x live-resize

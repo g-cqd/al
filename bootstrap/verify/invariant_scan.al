@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Self-hosted AST traversal helpers (field scan, mutation havoc, early-exit & branch tracking) for AX-2.
 mod bootstrap.verify.invariant_scan
 

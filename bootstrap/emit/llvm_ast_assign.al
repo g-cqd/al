@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 AST assignment & control-setup helpers (<= 500 lines).
 /// Strongly-Typed AST -> `LlvmBuilder` Statement, Module & Test Lowering (Zero Strings!) (SH12).
 ///
 /// Lowers full functions, structs, `if`/`else if`/`else`, `switch`/`case`/`default`, `for i in lo..hi`,

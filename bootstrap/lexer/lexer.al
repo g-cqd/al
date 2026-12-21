@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- one statement per line (no ';' separators); split into focused files is tracked
 /// Formally verified Stage-1 production lexer (`proven`, 0 OOB accesses, strict cursor progress).
 proven mod al.bootstrap.lexer.main
 

@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- linear SSO String + zeroized teardown and tests
 /// 24-byte SSO linear UTF-8 `String` (`stdlib/text/string.al`): inline <= 16 bytes, auto-promoting heap > 16 bytes.
 mod al.std.text.string
 

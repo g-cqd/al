@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 expression lowering helper layer (<= 500 lines).
 /// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation!) (SH12).
 ///
 /// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,

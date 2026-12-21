@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- multiline formatted
 /// Zero-allocation flat Structure-of-Arrays (SoA) declarative UI node arena (`al.std.ui.core.arena`).
 ///
 /// Pre-allocated once per window/session (`linear struct UIScene`) and bump-reset in `O(1)` per frame

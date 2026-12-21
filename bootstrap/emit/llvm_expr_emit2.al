@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Stage-1 expression leaf emitters part 2 (<= 500 lines).
 /// Post-evaluation call/control/operator leaf emitters (Part 2) for [[LlvmExprLower]] (`<= 350` lines).
 mod bootstrap.emit.llvm_expr_emit2
 

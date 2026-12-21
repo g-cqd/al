@@ -173,6 +173,8 @@ extension Checker {
         switch rawValue {
             case .intLit(let explicit)?: explicit
             case .bigIntLit?: Int64.max
+            case .unary(.neg, .intLit(let explicit))?: -explicit
+            case .unary(.neg, .bigIntLit)?: Int64.min
             default: nil
         }
     }

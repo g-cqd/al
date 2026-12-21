@@ -1,5 +1,3 @@
-// style:disable:file lint file_length -- Proven Linux io_uring SQE/CQE codec and generation-epoch PBUF_RING DMA ownership state machine.
-
 /// Linux `io_uring` ABI wire-layout codec, generation-tagged poll tracker, and submission/completion ring state invariants
 /// (port of `AemiIOURing` / `CAemiIOURing` + `AemiHTTP`'s `IOURingPoller` as `proven`, zero-heap `al`).
 ///

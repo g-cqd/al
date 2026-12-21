@@ -1,4 +1,3 @@
-// style:disable:file lint file_length -- Proven SemIR-to-LLVM lowering (<= 500 lines).
 /// Formally verified Proof-Guided `SemIR` -> Zero-Text Binary LLVM IR Emitter (`proven`, SH-5 / AX-1 Part B).
 ///
 /// Lowers verified `SemInstBuf` (`bootstrap.semir.inst`) into compact stride-2 binary LLVM records
