@@ -17,17 +17,13 @@ use compiler.parser.cursor
 /// Pure serializer from validated `LlvmOp`/`LlvmTy` instructions to LLVM IR text.
 pub struct LlvmRenderNames {
     pub static fun putS(_ s: Str, out: inout Span<u8>, cur: inout Span<u32>) {
-        if cur.count == 0 {
-            return
-        }
+        if cur.count == 0 { return }
         var pos = cur[0] as usize
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
-            if b == 0 {
-                break
-            }
+            if b == 0 { break }
             if pos < cap {
                 out[pos] = b
                 pos = pos +% 1
@@ -266,6 +262,12 @@ pub struct LlvmRenderNames {
             case 0xFFFF_FF34 { "__al_async_drop" }
             case 0xFFFF_FF35 { "__al_cls_set" }
             case 0xFFFF_FF36 { "__al_cls_get" }
+            case 0xFFFF_FF37 { "__al_uadd_sat_i128" }
+            case 0xFFFF_FF38 { "__al_usub_sat_i128" }
+            case 0xFFFF_FF39 { "__al_sadd_sat_i128" }
+            case 0xFFFF_FF3A { "__al_ssub_sat_i128" }
+            case 0xFFFF_FF3B { "__al_umul_sat_i128" }
+            case 0xFFFF_FF3C { "__al_smul_sat_i128" }
             case 0xFFFF_FF40 { "__al_noop_fn" }
             case 0xFFFF_FF41 { "ConstantTime__beginTimingSafe" }
             case 0xFFFF_FF42 { "ConstantTime__endTimingSafe" }

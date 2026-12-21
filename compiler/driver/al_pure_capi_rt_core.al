@@ -122,6 +122,7 @@ pub struct PureCapiRtCore {
         api[97] = PureCapiRtCore.sym(lib, "LLVMPositionBuilderBefore")
         api[98] = PureCapiRtCore.sym(lib, "LLVMGetInsertBlock")
         api[99] = PureCapiRtCore.sym(lib, "LLVMGetFirstBasicBlock")
+        api[100] = PureCapiRtCore.sym(lib, "LLVMStructTypeInContext")
     }
 
     /// Loads all 100 LLVM C-API symbols from `lib` into `api[0..100]`. Returns `false` if any is missing.

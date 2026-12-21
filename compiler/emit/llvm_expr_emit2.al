@@ -14,6 +14,7 @@ use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_raii
 use compiler.emit.llvm_str_ops
 use compiler.emit.llvm_str_ops2
+use compiler.emit.llvm_wide128
 use compiler.emit.string_decode
 use compiler.sema.symbols
 
@@ -221,6 +222,9 @@ pub struct LlvmExprEmit2 {
         }
         if l.ty.id == 13 || r.ty.id == 13 {
             return LlvmExprP2.lowerAggregateBinary(src, tokens, ast, extra, syms, lvars, node: node, l: l, r: r, &ir, &bst, &cpool)
+        }
+        if op >= 60 && op <= 62 {
+            return LlvmWide128.tryEmitSatOp(op: op, l: l, r: r, &ir, &bst, &cpool)
         }
         let lop = LlvmOp.fromTokenOpcode(op)
         LlvmOp.isCmp(lop) ? LlvmBuilder.icmp(&ir, &bst, lop, l, r) : LlvmBuilder.binop(&ir, &bst, lop, l, r)

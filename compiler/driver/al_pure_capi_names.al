@@ -221,12 +221,18 @@ pub struct PureCapiNames {
             case 0xFFFF_FF33 { "__al_async_span" }
             case 0xFFFF_FF34 { "__al_async_drop" }
             case 0xFFFF_FF35 { "__al_cls_set" }
-            default { "__al_cls_get" }
+            case 0xFFFF_FF36 { "__al_cls_get" }
+            case 0xFFFF_FF37 { "__al_uadd_sat_i128" }
+            case 0xFFFF_FF38 { "__al_usub_sat_i128" }
+            case 0xFFFF_FF39 { "__al_sadd_sat_i128" }
+            case 0xFFFF_FF3A { "__al_ssub_sat_i128" }
+            case 0xFFFF_FF3B { "__al_umul_sat_i128" }
+            default { "__al_smul_sat_i128" }
         }
     }
 
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FF30 && nameTok <= 0xFFFF_FF36 {
+        if nameTok >= 0xFFFF_FF30 && nameTok <= 0xFFFF_FF3C {
             return PureCapiNames.synthAsyncName(nameTok)
         }
         if nameTok >= 0xFFFF_FF40 && nameTok <= 0xFFFF_FF4F {

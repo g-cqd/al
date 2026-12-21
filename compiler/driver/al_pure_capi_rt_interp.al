@@ -284,11 +284,67 @@ pub struct PureCapiRtInterp {
         let _cg2: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c4(api[33], b, ct[6], gp0, empty))
     }
 
-    /// Initializes all 8 string interpolation runtime helpers + 5 POSIX pthread async & closure helpers in the LLVM module.
+    /// Emits 128-bit saturating arithmetic helpers (`__al_uadd_sat_i128`, `__al_usub_sat_i128`, `__al_sadd_sat_i128`,
+    /// `__al_ssub_sat_i128`, `__al_umul_sat_i128`, `__al_smul_sat_i128`) backed by LLVM's native overflow intrinsics.
+    private static fun emitWideSatRuntime(_ api: Span<u64>, _ ct: Span<u64>) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        let t128: u64 = ct[23]
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 2)
+        ps[0] = t128
+        ps[1] = t128
+        let binTy: u64 = PureCapiRtCore.c4(api[13], t128, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        // Direct LLVM saturating add/sub intrinsics (`@llvm.{u,s}{add,sub}.sat.i128`)
+        for k in 0..4 {
+            let fnName: Str = k == 0 ? "__al_uadd_sat_i128" : (k == 1 ? "__al_usub_sat_i128" : (k == 2 ? "__al_sadd_sat_i128" : "__al_ssub_sat_i128"))
+            let intrName: Str = k == 0 ? "llvm.uadd.sat.i128" : (k == 1 ? "llvm.usub.sat.i128" : (k == 2 ? "llvm.sadd.sat.i128" : "llvm.ssub.sat.i128"))
+            let intr: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64(intrName) }, binTy)
+            let f: u64 = PureCapiRtCore.defineInternalFn(api, ct, fnName, fty: binTy)
+            ca[0] = PureCapiRtCore.c2(api[5], f, 0)
+            ca[1] = PureCapiRtCore.c2(api[5], f, 1)
+            let _r: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, binTy, intr, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty))
+        }
+        // Saturating mul via `@llvm.{u,s}mul.with.overflow.i128` -> literal `{ i128, i1 }`
+        ps[0] = t128
+        ps[1] = ct[1]
+        let ovSt: u64 = PureCapiRtCore.c4(api[100], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        ps[0] = t128
+        ps[1] = t128
+        let ovFnTy: u64 = PureCapiRtCore.c4(api[13], ovSt, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
+        let uIntr: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.umul.with.overflow.i128") }, ovFnTy)
+        let uf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_umul_sat_i128", fty: binTy)
+        ca[0] = PureCapiRtCore.c2(api[5], uf, 0)
+        ca[1] = PureCapiRtCore.c2(api[5], uf, 1)
+        let uRes: u64 = PureCapiRtCore.c6(api[57], b, ovFnTy, uIntr, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let uVal: u64 = PureCapiRtCore.c4(api[51], b, uRes, 0, empty)
+        let uOv: u64 = PureCapiRtCore.c4(api[51], b, uRes, 1, empty)
+        let uMax: u64 = PureCapiRtCore.c3(api[24], t128, 0xFFFF_FFFF_FFFF_FFFF, 1)
+        let _ru: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c5(api[61], b, uOv, uMax, uVal, empty))
+
+        let sIntr: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("llvm.smul.with.overflow.i128") }, ovFnTy)
+        let sf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_smul_sat_i128", fty: binTy)
+        let sa: u64 = PureCapiRtCore.c2(api[5], sf, 0)
+        let sb: u64 = PureCapiRtCore.c2(api[5], sf, 1)
+        ca[0] = sa
+        ca[1] = sb
+        let sRes: u64 = PureCapiRtCore.c6(api[57], b, ovFnTy, sIntr, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let sVal: u64 = PureCapiRtCore.c4(api[51], b, sRes, 0, empty)
+        let sOv: u64 = PureCapiRtCore.c4(api[51], b, sRes, 1, empty)
+        // Sign of overflow = sign of `sa ^ sb`: negative -> `i128.min` (`1 << 127`), non-negative -> `i128.max` (`(1 << 127) - 1`).
+        let sMin: u64 = PureCapiRtCore.c4(api[43], b, PureCapiRtCore.c3(api[24], t128, 1, 0), PureCapiRtCore.c3(api[24], t128, 127, 0), empty)
+        let sMax: u64 = PureCapiRtCore.c4(api[36], b, sMin, PureCapiRtCore.c3(api[24], t128, 1, 0), empty)
+        let isNeg: u64 = PureCapiRtCore.c5(api[45], b, 40, PureCapiRtCore.c4(api[42], b, sa, sb, empty), PureCapiRtCore.c3(api[24], t128, 0, 0), empty)
+        let clamped: u64 = PureCapiRtCore.c5(api[61], b, isNeg, sMin, sMax, empty)
+        let _rs: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c5(api[61], b, sOv, clamped, sVal, empty))
+    }
+
+    /// Initializes all 8 string interpolation runtime helpers + 5 POSIX pthread async & closure helpers + 6 wide-int sat helpers.
     pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, frTy: u64, frFn: u64) {
         var fns = Span<u64>(stack: 2)
         PureCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, &fns)
         PureCapiRtInterp.emitScalarFormatters(api, ct, byTy: fns[0], byFn: fns[1])
         PureCapiRtInterp.emitAsyncRuntime(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
+        PureCapiRtInterp.emitWideSatRuntime(api, ct)
     }
 }

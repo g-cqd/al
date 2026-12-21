@@ -94,8 +94,11 @@ pub struct SemaIndex {
         idx < syms.count ? ((syms[idx] & 0xFFFF_FFFF) as u32) : 0
     }
 
-    /// Returns the flattened `i64` word width (`1` for scalar, `N` for nested struct) of a field symbol.
+    /// Returns the flattened `i64` word width (`1` for scalar, `2` for `u128`/`i128`, `N` for nested struct) of a field symbol.
     pub static fun fieldWordWidth(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, symCount: u32, typeNode: u32, fty: u32) -> u32 {
+        if fty == SemaTy.typeU128() || fty == SemaTy.typeI128() {
+            return 2
+        }
         if fty != SemaTy.typeUser() || typeNode == 0 {
             return 1
         }

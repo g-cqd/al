@@ -352,13 +352,9 @@ pub struct LlvmObjOps {
         LlvmBuilder.coerce(&ir, &bst, word, to: fieldType)
     }
 
-    /// Inserts scalar field `val` (widened/bitcast to `i64`) into slot `field_idx` (`0..31`) of `%al_obj`.
-    /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub static fun objectSet(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, _ val: LlvmVal) -> LlvmVal {
         if fieldIndex >= 64 {
-            if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
-            }
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return obj
         }
         let v64: LlvmVal = LlvmObjOps.packFieldWord(&ir, &bst, val)
@@ -367,13 +363,9 @@ pub struct LlvmObjOps {
         LlvmVal(reg: r, ty: LlvmTy.userObject())
     }
 
-    /// Extracts slot `field_idx` (`0..31`) from `%al_obj` and coerces/bitcasts to `field_ty`.
-    /// Records an error in `bst[31]` if `fieldIndex >= 32` instead of silently aliasing slot 31 (RT-27 HIGH-2).
     pub static fun objectGet(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, fieldType: LlvmTy) -> LlvmVal {
         if fieldIndex >= 64 {
-            if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
-            }
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmBuilder.iconst(&ir, &bst, fieldType, 0)
         }
         let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
@@ -381,16 +373,16 @@ pub struct LlvmObjOps {
         LlvmObjOps.unpackFieldWord(&ir, &bst, LlvmVal(reg: r, ty: LlvmTy.i64()), fieldType: fieldType)
     }
 
-    /// Inserts scalar or nested user-struct (`width >= 1`) field `val` into flattened slot range `[fieldIndex ..< fieldIndex + width)` of `%al_obj`.
     pub static fun objectSetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, _ val: LlvmVal) -> LlvmVal {
-        if val.ty.id != 13 {
-            return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, val)
+        if val.ty.id == 16 || val.ty.id == 17 {
+            let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i64())
+            let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.lshr(), LlvmBuilder.coerce(&ir, &bst, val, to: LlvmTy.i128()), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i128(), 64)), to: LlvmTy.i64())
+            return LlvmObjOps.objectSet(&ir, &bst, LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, lo), fieldIndex: fieldIndex +% 1, hi)
         }
+        if val.ty.id != 13 { return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: fieldIndex, val) }
         let w: u32 = width > 0 ? width : 1
         if fieldIndex +% w > 64 {
-            if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
-            }
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return obj
         }
         var curReg: u32 = obj.reg
@@ -404,16 +396,16 @@ pub struct LlvmObjOps {
         LlvmVal(reg: curReg, ty: LlvmTy.userObject())
     }
 
-    /// Extracts scalar or nested user-struct (`width >= 1`) field from flattened slot range `[fieldIndex ..< fieldIndex + width)` of `%al_obj`.
     pub static fun objectGetRange(ir: inout Span<u64>, bst: inout Span<u32>, _ obj: LlvmVal, fieldIndex: u32, width: u32, fieldType: LlvmTy) -> LlvmVal {
-        if fieldType.id != 13 {
-            return LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: fieldType)
+        if fieldType.id == 16 || fieldType.id == 17 {
+            let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: LlvmTy.i64()), to: fieldType)
+            let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex +% 1, fieldType: LlvmTy.i64()), to: fieldType)
+            return LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), LlvmBuilder.binop(&ir, &bst, LlvmOp.shl(), hi, LlvmBuilder.iconst(&ir, &bst, fieldType, 64)), lo)
         }
+        if fieldType.id != 13 { return LlvmObjOps.objectGet(&ir, &bst, obj, fieldIndex: fieldIndex, fieldType: fieldType) }
         let w: u32 = width > 0 ? width : 1
         if fieldIndex +% w > 64 {
-            if bst.count >= 32 {
-                bst[31] = bst[31] +% 1
-            }
+            if bst.count >= 32 { bst[31] = bst[31] +% 1 }
             return LlvmObjOps.objectZero(&ir, &bst)
         }
         var curReg: u32 = LlvmObjOps.objectZero(&ir, &bst).reg

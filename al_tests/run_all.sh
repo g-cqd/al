@@ -58,6 +58,7 @@ SUITES=(
     std/ui/controls/controls.al
     std/ui/controls/text_field.al
     std/ui/controls/widgets.al
+    std/math/wide_int.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al
