@@ -15,9 +15,13 @@ The `al` CLI provides compilation, FormalSAT verification, testing, formatting, 
 | `al check` | `al check <file_or_dir> [flags]` | Runs parser, type checker, ownership checker, and effect/policy checks |
 | `al verify` | `al verify <file_or_dir> [flags]` | Runs FormalSAT & IC3 verification on all proof obligations |
 | `al test` | `al test <file_or_dir> [flags]` | Runs `suite`/`test` blocks and runnable ` ```al ` doc examples |
-| `al build` | `al build <file.al> --target <t> [-o out]` | Emits LLVM IR, native objects/binaries, WebAssembly, C11, Metal, or ANE |
+| `al build` | `al build [-O0\|-O3] [--auto] <file.al> -o <bin>` | Direct zero-text parallel `LLVMBuild*` + `ld_prime` native binary build |
+| `al build-obj` | `al build-obj [-O3] [--target arm64\|x86_64\|wasm32] [--auto] <file.al> -o <out.o>` | Emits native ARM64, x86-64 ELF, or WebAssembly object directly via `libLLVM` |
+| `al emit-llvm` | `al emit-llvm [--auto] <file.al> -o <out.ll>` | Emits textual LLVM IR for inspection |
+| `al emit-c` | `al emit-c [--auto] <file.al> -o <out.c>` | Emits portable ANSI C11 (used for Wheeler DDC seed regeneration) |
+| `al bench` | `al bench <self\|cmd\|http\|file.al>` | Runs pure-`al` microbenchmarks, subprocess commands, or HTTP load tests (`std/bench/`) |
 | `al expand` | `al expand <file.al>` | Expands `@Name` macros (`@Observable`, `@propertyWrapper`, `macro`, `macro fun`) and prints expanded AST summary |
-| `al lint` | `al lint <file_or_dir>` | Runs compiler lint rules (length, complexity, nesting, public docs) |
+| `al lint` | `al lint [--auto] <file_or_dir>` | Runs compiler lint rules (strict 500-line ceiling, complexity, nesting, `lowerCamelCase`) |
 | `al lex` | `al lex <file.al>` | Dumps lexer token stream for debugging |
 
 ## Testing, Verification & Target Flags
@@ -73,6 +77,8 @@ The `al` CLI provides compilation, FormalSAT verification, testing, formatting, 
 | `al mutate` | `al mutate <file.al>` | Mutation testing against your `suite`/`test` coverage |
 | `al dev` | `al dev <seam.al> [--once] [--freeze] [--symbol <fn>]` | Fast hot-reload seam development runner |
 | `al lsp` | `al lsp` | Starts the built-in Language Server Protocol server over stdio |
-| `al selfhost` | `al selfhost <build\|check\|lint\|emit-obj\|regen-seed>` | Drives the self-hosted `bootstrap/` `al` compiler |
+| `seed/bootstrap.sh` | `bash seed/bootstrap.sh build/al` | Reproducible zero-Swift bootstrap from `seed/al_seed.c.gz` (`Stage-1 == Stage-2`) |
+| `seed/verify_ddc.sh` | `bash seed/verify_ddc.sh` | 3-Compiler Wheeler Diverse Double-Compiling (`Apple Clang == LLVM Clang == GCC == Stage-2`) |
+| `compiler/selfhost_verify.sh` | `bash compiler/selfhost_verify.sh` | Full pure-`al` `compiler/` self-host, RUP proofs, cross-target & ORC LLJIT gate |
 
 See also: [Language Reference](/reference/02-language-reference/) and [Official Style Guide](/style-guide/).
