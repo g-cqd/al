@@ -15,7 +15,7 @@ pub struct PathOps: Sendable {
     } {
         var i: usize = n
         for i > 0 invariant i <= n limit i + 1 {
-            if path[i - 1] == 47 {
+            if path[i - 1] == '/' {
                 return i
             }
             i = i - 1
@@ -33,7 +33,7 @@ pub struct PathOps: Sendable {
         let base: usize = PathOps.basenameStart(path, length: n)
         var i: usize = n
         for i > base + 1 invariant i <= n limit i + 1 {
-            if path[i - 1] == 46 {
+            if path[i - 1] == '.' {
                 return i
             }
             i = i - 1
@@ -52,8 +52,8 @@ pub struct PathOps: Sendable {
             if i < n && path[i] == 0 {
                 return true
             }
-            if i == n || path[i] == 47 {
-                if i - segStart == 2 && path[segStart] == 46 && path[segStart + 1] == 46 {
+            if i == n || path[i] == '/' {
+                if i - segStart == 2 && path[segStart] == '.' && path[segStart + 1] == '.' {
                     return true
                 }
                 segStart = i + 1
@@ -72,10 +72,10 @@ pub struct PathOps: Sendable {
         if n == 0 || out.count == 0 {
             return out.count + 1
         }
-        let abs: bool = path[0] == 47
+        let abs: bool = path[0] == '/'
         var o: usize = 0
         if abs {
-            out[0] = 47
+            out[0] = '/'
             o = 1
         }
         var segStart: usize = 0
@@ -83,7 +83,7 @@ pub struct PathOps: Sendable {
             if i < n && path[i] == 0 {
                 return out.count + 1
             }
-            if i == n || path[i] == 47 {
+            if i == n || path[i] == '/' {
                 let segLen: usize = i - segStart
                 o = PathOps.applySegment(path, segStart: segStart, segLen: segLen, abs: abs, &out, at: o)
                 if o > out.count {
@@ -93,7 +93,7 @@ pub struct PathOps: Sendable {
             }
         }
         if o == 0 {
-            out[0] = 46
+            out[0] = '.'
             return 1
         }
         o
@@ -110,7 +110,7 @@ pub struct PathOps: Sendable {
             return out.count + 1
         }
         var p: usize = o
-        for p > floor && out[p - 1] != 47 invariant p >= floor && p <= o limit p - floor + 1 {
+        for p > floor && out[p - 1] != '/' invariant p >= floor && p <= o limit p - floor + 1 {
             p = p - 1
         }
         p > floor ? (p - 1) : floor
@@ -123,18 +123,18 @@ pub struct PathOps: Sendable {
         requires o <= out.count && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        if segLen == 0 || (segLen == 1 && path[segStart] == 46) {
+        if segLen == 0 || (segLen == 1 && path[segStart] == '.') {
             return o
         }
-        if segLen == 2 && path[segStart] == 46 && path[segStart + 1] == 46 {
+        if segLen == 2 && path[segStart] == '.' && path[segStart + 1] == '.' {
             return PathOps.popSegment(out, at: o, abs: abs)
         }
         var cur: usize = o
-        if cur > 0 && out[cur - 1] != 47 {
+        if cur > 0 && out[cur - 1] != '/' {
             if cur >= out.count {
                 return out.count + 1
             }
-            out[cur] = 47
+            out[cur] = '/'
             cur = cur + 1
         }
         if segLen > out.count - cur {

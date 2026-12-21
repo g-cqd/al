@@ -5,6 +5,7 @@ use al.std.bench.hdr_histogram
 use al.std.bench.report
 use al.std.bench.runner
 use al.std.text.string_builder
+use al.std.text.substring
 
 /// Markdown tables and ASCII horizontal bar charts for benchmark reports.
 pub struct BenchCharts: Sendable {
@@ -26,31 +27,9 @@ pub struct BenchCharts: Sendable {
         name: Span<u8>,
         _ res: BenchResult
     ) -> usize {
-        var sb = StringBuilder(capacity: 256)
-        sb.append("| `")
-        sb.append(name)
-        sb.append("` | ")
-        sb.appendFixed2(res.timeMedianNs)
-        sb.append(" ± ")
-        sb.appendFixed2(res.timeMoE95Ns)
-        sb.append(" | [")
-        sb.appendFixed2(res.timeCi95LowNs)
-        sb.append(", ")
-        sb.appendFixed2(res.timeCi95HighNs)
-        sb.append("] | ")
-        sb.appendFixed2(res.timeP99Ns)
-        sb.append(" | ")
-        sb.appendFixed2(res.instrMedian)
-        sb.append(" | ")
-        sb.appendFixed2(res.medianIpc)
-        sb.append(" | ")
-        sb.appendFixed2(res.allocsPerOp)
-        sb.append(" | ")
-        sb.appendFixed2(res.energyNjMedian)
-        sb.append(" | ")
-        sb.appendU64(res.zeroEnergyRounds as u64)
-        sb.appendLine(" |")
-        sb.copyInto(&out, at: pos)
+        let zE: u64 = res.zeroEnergyRounds as u64
+        let row: Span<u8> = "| `\(name)` | \(res.timeMedianNs, fixed: 2) ± \(res.timeMoE95Ns, fixed: 2) | [\(res.timeCi95LowNs, fixed: 2), \(res.timeCi95HighNs, fixed: 2)] | \(res.timeP99Ns, fixed: 2) | \(res.instrMedian, fixed: 2) | \(res.medianIpc, fixed: 2) | \(res.allocsPerOp, fixed: 2) | \(res.energyNjMedian, fixed: 2) | \(zE) |\n"
+        Substring.fromSpan(row).copyInto(&out, at: pos)
     }
 
     /// Renders an `oha`-style ASCII horizontal bar chart of non-empty HDR histogram buckets into `out[pos..)`.
@@ -83,11 +62,8 @@ pub struct BenchCharts: Sendable {
             if rows >= maxRows {
                 break
             }
-            sb.append("  <= ")
-            sb.appendU64(HdrHistogram.bucketUpperBound(i))
-            sb.append(" [")
-            sb.appendU64(cnt)
-            sb.append("] |")
+            let bound: u64 = HdrHistogram.bucketUpperBound(i)
+            sb += "  <= \(bound) [\(cnt)] |"
             let filled: usize = ((cnt *% (width as u64)) / peak) as usize
             let stars: usize = filled == 0 ? 1 : (filled <= width ? filled : width)
             sb.appendRepeated('#', count: stars)

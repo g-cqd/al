@@ -289,3 +289,27 @@ pub struct View: Sendable {
             .border(style.borderRGBA, width: style.rimLightStrength > 0.25 ? 1.25 : 1.0)
     }
 }
+
+suite "View Fluent Modifiers & Generational Safety" {
+    test "applies padding, background, cornerRadius, opacity, and font modifiers to active UIScene node" {
+        let scene = UIScene(capacity: 8, textCapacity: 64)
+        let h: u64 = unsafe { scene.headerAddress() }
+        require(h != 0)
+        let prev: u64 = unsafe { UISceneStore.swapActiveHeader(h) }
+        let idx: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.card) }
+        let gen: u32 = unsafe { UnsafeRawBuffer.load<u64>(h, at: 9) as u32 }
+        let v = View(index: idx, generation: gen)
+            .padding(12.0)
+            .background(0x1122_33FF, cornerRadius: 8.0)
+            .opacity(0.75)
+            .font(size: 18.0)
+            .clipped()
+        let _restore: u64 = unsafe { UISceneStore.swapActiveHeader(prev) }
+        expect(v.index == idx)
+        expect(unsafe { UISceneStore.loadF32(h, idx, UIColumn.padH) } == 12.0)
+        expect(unsafe { UISceneStore.loadF32(h, idx, UIColumn.cornerRadius) } == 8.0)
+        expect(unsafe { UISceneStore.loadU32(h, idx, UIColumn.backgroundColor) } == 0x1122_33FF)
+        expect(unsafe { UISceneStore.loadF32(h, idx, UIColumn.opacity) } == 0.75)
+        expect((unsafe { UISceneStore.loadU32(h, idx, UIColumn.flags) } & 9) == 9)
+    }
+}

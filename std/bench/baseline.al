@@ -6,7 +6,7 @@ mod al.std.bench.baseline
 use al.std.bench.report
 use al.std.bench.runner
 use al.std.io.stdio
-use al.std.text.string_builder
+use al.std.text.substring
 
 native fun open(_ path: Str, _ oflag: i32, _ mode: i32) -> i32
 native fun creat(_ path: Str, _ mode: i32) -> i32
@@ -216,22 +216,9 @@ pub struct BenchBaseline: Sendable {
 
     /// Formats a human-readable CI gate verdict line into `out[pos..)`.
     pub static fun formatDiffLine(out: inout Span<u8>, pos: usize, _ diff: BaselineDiff) -> usize {
-        var sb = StringBuilder(capacity: 192)
-        if diff.passed {
-            sb.append("GATE PASS")
-        } else {
-            sb.append("GATE FAIL")
-        }
-        sb.append(" | time=")
-        sb.appendFixed2(diff.timeDeltaPct)
-        sb.append("% | instr=")
-        sb.appendFixed2(diff.instrDeltaPct)
-        sb.append("% | allocs=")
-        sb.appendFixed2(diff.allocDeltaPct)
-        sb.append("% | energy=")
-        sb.appendFixed2(diff.energyDeltaPct)
-        sb.append("%")
-        sb.copyInto(&out, at: pos)
+        let tag: Span<u8> = diff.passed ? "GATE PASS" : "GATE FAIL"
+        let line: Span<u8> = "\(tag) | time=\(diff.timeDeltaPct, fixed: 2)% | instr=\(diff.instrDeltaPct, fixed: 2)% | allocs=\(diff.allocDeltaPct, fixed: 2)% | energy=\(diff.energyDeltaPct, fixed: 2)%"
+        Substring.fromSpan(line).copyInto(&out, at: pos)
     }
 }
 

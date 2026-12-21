@@ -17,11 +17,11 @@ pub struct SmtLexer: Sendable {
     }
 
     private static fun isSpace(_ b: u8) -> bool {
-        b == 32 || b == 9 || b == 10 || b == 13
+        b == ' ' || b == '\t' || b == '\n' || b == '\r'
     }
 
     private static fun isAtomChar(_ b: u8) -> bool {
-        !SmtLexer.isSpace(b) && b != 40 && b != 41 && b != 59
+        !SmtLexer.isSpace(b) && b != '(' && b != ')' && b != ';'
     }
 
     /// Skips whitespace and `; ... \n` line comments.
@@ -34,14 +34,14 @@ pub struct SmtLexer: Sendable {
             let b: u8 = src[pos]
             if SmtLexer.isSpace(b) {
                 pos = pos +% 1
-            } else if b == 59 {
+            } else if b == ';' {
                 for _c in 0..65_536 {
                     if pos >= srcLen || pos >= src.count {
                         break
                     }
                     let cb: u8 = src[pos]
                     pos = pos +% 1
-                    if cb == 10 {
+                    if cb == '\n' {
                         break
                     }
                 }
@@ -58,7 +58,7 @@ pub struct SmtLexer: Sendable {
             if cur >= srcLen || cur >= src.count {
                 break
             }
-            if src[cur] == 124 {
+            if src[cur] == '|' {
                 return cur +% 1
             }
             cur = cur +% 1
@@ -92,13 +92,13 @@ pub struct SmtLexer: Sendable {
             return 0
         }
         let b: u8 = src[pos]
-        if b == 40 || b == 41 {
+        if b == '(' || b == ')' {
             tok[0] = pos
             tok[1] = 1
             p[0] = pos +% 1
-            return b == 40 ? 1 : 2
+            return b == '(' ? 1 : 2
         }
-        let end: usize = b == 124
+        let end: usize = b == '|'
         ? SmtLexer.scanQuotedAtom(src, srcLen: srcLen, pos: pos)
         : SmtLexer.scanPlainAtom(src, srcLen: srcLen, pos: pos)
         tok[0] = pos
@@ -150,22 +150,22 @@ pub struct SmtLexer: Sendable {
                 break
             }
             let b: u8 = src[off +% i]
-            if b >= 48 && b <= 57 {
-                v = v *% 10 +% ((b -% 48) as u64)
+            if b >= '0' && b <= '9' {
+                v = v *% 10 +% ((b -% '0') as u64)
             }
         }
         v
     }
 
     private static fun hexNibble(_ b: u8) -> u64 {
-        if b >= 48 && b <= 57 {
-            return (b -% 48) as u64
+        if b >= '0' && b <= '9' {
+            return (b -% '0') as u64
         }
-        if b >= 97 && b <= 102 {
-            return (b -% 87) as u64
+        if b >= 'a' && b <= 'f' {
+            return ((b -% 'a') as u64) +% 10
         }
-        if b >= 65 && b <= 70 {
-            return (b -% 55) as u64
+        if b >= 'A' && b <= 'F' {
+            return ((b -% 'A') as u64) +% 10
         }
         0
     }
@@ -189,7 +189,7 @@ pub struct SmtLexer: Sendable {
             if off +% i >= src.count {
                 break
             }
-            v = (v << 1) | (src[off +% i] == 49 ? 1 : 0)
+            v = (v << 1) | (src[off +% i] == '1' ? 1 : 0)
         }
         v
     }
@@ -305,7 +305,7 @@ pub struct SmtLexer: Sendable {
                 break
             }
             let b: u8 = src[off +% i]
-            if b >= 48 && b <= 57 {
+            if b >= '0' && b <= '9' {
                 // (hi, lo) = (hi, lo) * 10 + digit via exact 64-bit split multiplication
                 let lo2: u64 = lo << 1
                 let c2: u64 = lo >> 63
@@ -313,7 +313,7 @@ pub struct SmtLexer: Sendable {
                 let c8: u64 = lo >> 61
                 let sumLo: u64 = lo8 +% lo2
                 let cSum: u64 = sumLo < lo8 ? 1 : 0
-                let d: u64 = (b -% 48) as u64
+                let d: u64 = (b -% '0') as u64
                 let newLo: u64 = sumLo +% d
                 let cD: u64 = newLo < sumLo ? 1 : 0
                 hi = (hi *% 10) +% c8 +% c2 +% cSum +% cD

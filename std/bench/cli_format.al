@@ -6,7 +6,7 @@ use al.std.bench.http_load
 use al.std.text.string_builder
 use al.std.text.substring
 
-/// Zero-cursor-math CLI argument helpers and text/JSON renderers for `cmd` and `http` subcommands.
+/// Zero-cursor-math CLI argument helpers and interpolated text/JSON renderers for `cmd` and `http` subcommands.
 pub struct AlBenchCliFormat: Sendable {
     /// Returns `true` iff NUL-terminated C string `a` equals `b`.
     pub static fun strEq(_ a: Str, _ b: Span<u8>) -> bool {
@@ -46,34 +46,12 @@ pub struct AlBenchCliFormat: Sendable {
         AlBenchCliFormat.parseU64(s, fallback: fallback)
     }
 
-    /// Formats one `al-bench cmd` summary line with `median ± MoE95`, `95% CI`, `cpu`, `rss`, `csw`, and `flt`.
+    /// Formats one `al-bench cmd` summary line with `median +- MoE95`, `95% CI`, `cpu`, `rss`, `csw`, and `flt`.
     pub static fun formatCmdLine(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult) -> usize {
         var sb = StringBuilder(capacity: 256)
-        sb.append(label)
-        sb.append(": ")
-        sb.appendFixed2(res.wallMedianMs)
-        sb.append(" +- ")
-        sb.appendFixed2(res.wallMoE95Ms)
-        sb.append(" ms (95% CI [")
-        sb.appendFixed2(res.wallCi95LowMs)
-        sb.append(", ")
-        sb.appendFixed2(res.wallCi95HighMs)
-        sb.append("]) | cpu=")
-        sb.appendFixed2(res.cpuMedianMs)
-        sb.append(" ms (")
-        sb.appendFixed2(res.cpuPctMedian)
-        sb.append("%) | rss=")
-        sb.appendFixed2(res.maxRssKiBMedian)
-        sb.append(" KiB | csw=")
-        sb.appendFixed2(res.contextSwitchesMedian)
-        sb.append(" | flt=")
-        sb.appendFixed2(res.minorFaultsMedian)
+        sb += "\(label): \(res.wallMedianMs, fixed: 2) +- \(res.wallMoE95Ms, fixed: 2) ms (95% CI [\(res.wallCi95LowMs, fixed: 2), \(res.wallCi95HighMs, fixed: 2)]) | cpu=\(res.cpuMedianMs, fixed: 2) ms (\(res.cpuPctMedian, fixed: 2)%) | rss=\(res.maxRssKiBMedian, fixed: 2) KiB | csw=\(res.contextSwitchesMedian, fixed: 2) | flt=\(res.minorFaultsMedian, fixed: 2)"
         if res.hasAllocTelemetry {
-            sb.append(" | allocs=")
-            sb.appendFixed2(res.extAllocsMedian)
-            sb.append(" (")
-            sb.appendFixed2(res.extBytesMedian)
-            sb.append(" B)")
+            sb += " | allocs=\(res.extAllocsMedian, fixed: 2) (\(res.extBytesMedian, fixed: 2) B)"
         }
         sb.copyInto(&out, at: 0)
     }
@@ -81,74 +59,30 @@ pub struct AlBenchCliFormat: Sendable {
     /// Formats one `al-bench cmd` JSON telemetry record.
     pub static fun formatCmdJson(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult) -> usize {
         var sb = StringBuilder(capacity: 256)
-        sb.append(#"{"name":""#)
-        sb.append(label)
-        sb.append(#"","rounds":"#)
-        sb.appendU64(res.rounds as u64)
-        sb.append(#","wall_ms_median":"#)
-        sb.appendFixed2(res.wallMedianMs)
-        sb.append(#","wall_ms_moe95":"#)
-        sb.appendFixed2(res.wallMoE95Ms)
-        sb.append(#","cpu_ms_median":"#)
-        sb.appendFixed2(res.cpuMedianMs)
-        sb.append(#","max_rss_kib":"#)
-        sb.appendFixed2(res.maxRssKiBMedian)
+        let r: u64 = res.rounds as u64
+        sb += "{\"name\":\"\(label)\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2)"
         if res.hasAllocTelemetry {
-            sb.append(#","allocs_per_op":"#)
-            sb.appendFixed2(res.extAllocsMedian)
-            sb.append(#","bytes_per_op":"#)
-            sb.appendFixed2(res.extBytesMedian)
+            sb += ",\"allocs_per_op\":\(res.extAllocsMedian, fixed: 2),\"bytes_per_op\":\(res.extBytesMedian, fixed: 2)"
         }
-        sb.append("}")
+        sb += "}"
         sb.copyInto(&out, at: 0)
     }
 
-    /// Formats one `al-bench http` summary line with RPS, status counts, HDR percentiles, and `median ± MoE95`.
+    /// Formats one `al-bench http` summary line with RPS, status counts, HDR percentiles, and `median +- MoE95`.
     pub static fun formatHttpLine(out: inout Span<u8>, _ res: HttpLoadResult) -> usize {
-        var sb = StringBuilder(capacity: 256)
-        sb.append("http: ")
-        sb.appendFixed2(res.requestsPerSecond)
-        sb.append(" req/s | 2xx=")
-        sb.appendU64(res.status2xx as u64)
-        sb.append(" err=")
-        sb.appendU64(res.errorCount as u64)
-        sb.append(" | p50=")
-        sb.appendU64(res.hdrP50Us)
-        sb.append("us p95=")
-        sb.appendU64(res.hdrP95Us)
-        sb.append("us p99=")
-        sb.appendU64(res.hdrP99Us)
-        sb.append("us (med=")
-        sb.appendFixed2(res.latencyMedianUs)
-        sb.append(" +- ")
-        sb.appendFixed2(res.latencyMoE95Us)
-        sb.append(" us)")
-        sb.copyInto(&out, at: 0)
+        let s2: u64 = res.status2xx as u64
+        let errs: u64 = res.errorCount as u64
+        let line: Span<u8> = "http: \(res.requestsPerSecond, fixed: 2) req/s | 2xx=\(s2) err=\(errs) | p50=\(res.hdrP50Us)us p95=\(res.hdrP95Us)us p99=\(res.hdrP99Us)us (med=\(res.latencyMedianUs, fixed: 2) +- \(res.latencyMoE95Us, fixed: 2) us)"
+        Substring.fromSpan(line).copyInto(&out, at: 0)
     }
 
     /// Formats one `al-bench http` JSON telemetry record.
     pub static fun formatHttpJson(out: inout Span<u8>, _ res: HttpLoadResult) -> usize {
-        var sb = StringBuilder(capacity: 256)
-        sb.append(#"{"requests":"#)
-        sb.appendU64(res.totalRequests as u64)
-        sb.append(#","rps":"#)
-        sb.appendFixed2(res.requestsPerSecond)
-        sb.append(#","status_2xx":"#)
-        sb.appendU64(res.status2xx as u64)
-        sb.append(#","errors":"#)
-        sb.appendU64(res.errorCount as u64)
-        sb.append(#","latency_us_median":"#)
-        sb.appendFixed2(res.latencyMedianUs)
-        sb.append(#","latency_us_moe95":"#)
-        sb.appendFixed2(res.latencyMoE95Us)
-        sb.append(#","hdr_p50_us":"#)
-        sb.appendU64(res.hdrP50Us)
-        sb.append(#","hdr_p95_us":"#)
-        sb.appendU64(res.hdrP95Us)
-        sb.append(#","hdr_p99_us":"#)
-        sb.appendU64(res.hdrP99Us)
-        sb.append("}")
-        sb.copyInto(&out, at: 0)
+        let tot: u64 = res.totalRequests as u64
+        let s2: u64 = res.status2xx as u64
+        let errs: u64 = res.errorCount as u64
+        let json: Span<u8> = "{\"requests\":\(tot),\"rps\":\(res.requestsPerSecond, fixed: 2),\"status_2xx\":\(s2),\"errors\":\(errs),\"latency_us_median\":\(res.latencyMedianUs, fixed: 2),\"latency_us_moe95\":\(res.latencyMoE95Us, fixed: 2),\"hdr_p50_us\":\(res.hdrP50Us),\"hdr_p95_us\":\(res.hdrP95Us),\"hdr_p99_us\":\(res.hdrP99Us)}"
+        Substring.fromSpan(json).copyInto(&out, at: 0)
     }
 }
 

@@ -311,3 +311,21 @@ pub struct CPUMaterialRenderer: Sendable {
         penX - x
     }
 }
+
+suite "CPUMaterialRenderer 3-Zone Optical Glass Compositing" {
+    test "composites clearGlass material over solid backdrop without corrupting outside pixels" {
+        let fb = Framebuffer(width: 48, height: 48)
+        fb.clear(0x2040_80FF)
+        CPUMaterialRenderer.paintMaterialSurface(
+            fb,
+            rect: Rect(x: 8.0, y: 8.0, width: 32.0, height: 32.0),
+            cornerRadius: 8.0,
+            material: SurfaceMaterial.clearGlass(),
+            scale: 1.0
+        )
+        let outside: u32 = fb.get(1, 1)
+        let center: u32 = fb.get(24, 24)
+        expect(outside == 0x2040_80FF)
+        expect(center != 0 && (center & 0xFF) == 0xFF)
+    }
+}

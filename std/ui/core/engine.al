@@ -371,3 +371,31 @@ pub struct UIScenePlacer: Sendable {
         }
     }
 }
+
+suite "UISceneLayout Stack, Flex & ScrollView Layout Engine" {
+    test "measures and places vStack children with spacing and scrollView vertical offset" {
+        let scene = UIScene(capacity: 16, textCapacity: 64)
+        let h: u64 = unsafe { scene.headerAddress() }
+        require(h != 0)
+        let root: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.vStack) }
+        let c1: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.card) }
+        let c2: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.card) }
+        unsafe {
+            UISceneStore.storeF32(h, root, UIColumn.spacing, 10.0)
+            UISceneStore.storeU32(h, root, UIColumn.firstChild, c1)
+            UISceneStore.storeU32(h, root, UIColumn.lastChild, c2)
+            UISceneStore.storeU32(h, c1, UIColumn.parent, root)
+            UISceneStore.storeU32(h, c1, UIColumn.nextSibling, c2)
+            UISceneStore.storeU32(h, c2, UIColumn.parent, root)
+            UISceneStore.storeF32(h, c1, UIColumn.fixedWidth, 100.0)
+            UISceneStore.storeF32(h, c1, UIColumn.fixedHeight, 30.0)
+            UISceneStore.storeF32(h, c2, UIColumn.fixedWidth, 100.0)
+            UISceneStore.storeF32(h, c2, UIColumn.fixedHeight, 50.0)
+        }
+        let n: u32 = UISceneLayout.layout(scene, size: Size(width: 200.0, height: 200.0))
+        expect(n == 3)
+        let y1: f32 = unsafe { UISceneStore.loadF32(h, c1, UIColumn.frameY) }
+        let y2: f32 = unsafe { UISceneStore.loadF32(h, c2, UIColumn.frameY) }
+        expect(y1 == 0.0 && y2 == 40.0)
+    }
+}

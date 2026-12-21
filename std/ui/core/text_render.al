@@ -65,7 +65,7 @@ pub struct UITextWrap: Sendable {
             if dec.byteLength == 0 {
                 break
             }
-            if dec.codePoint == 10 {
+            if dec.codePoint == ('\n' as u32) {
                 return ((cur as u64) << 32) | ((cur +% dec.byteLength) as u64)
             }
             let kern: f32 = prevCP != 0
@@ -81,7 +81,7 @@ pub struct UITextWrap: Sendable {
                 return ((cur as u64) << 32) | (cur as u64)
             }
             penW = penW + k + adv
-            if dec.codePoint == 32 {
+            if dec.codePoint == (' ' as u32) {
                 lastSpaceEnd = cur
                 lastSpaceNext = cur +% dec.byteLength
             }
@@ -263,5 +263,25 @@ pub struct UITextRenderer: Sendable {
             }
             pos = nxt
         }
+    }
+}
+
+suite "UITextWrap & UITextRenderer Line Wrapping & Clamping" {
+    test "splits lines on explicit newlines and clamps countWrappedLines safely without an atlas" {
+        let scene = UIScene(capacity: 8, textCapacity: 64)
+        let h: u64 = unsafe { scene.headerAddress() }
+        require(h != 0)
+        let idx: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.text) }
+        unsafe { UISceneStore.storeText(h, idx, "line1\nline2") }
+        let lines: u32 = unsafe { UITextRenderer.countWrappedLines(h, idx, maxW: 120.0) }
+        expect(lines == 1)
+
+        let raw: Span<u8> = "a\nb"
+        let style = TextRunStyle(
+            atlasHdr: 0, tBuf: unsafe { UnsafeRawBuffer.pointerToU64(raw.ptr) },
+            pt: 14.0, bScale: 2.0, invScale: 0.5, track: 0.0, pxSize: 28, fg: 0xFFFF_FFFF, underline: false
+        )
+        let brk: u64 = unsafe { UITextWrap.nextWrapBreak(style, start: 0, endLim: 3, maxW: 200.0) }
+        expect((brk >> 32) == 1 && (brk & 0xFFFF_FFFF) == 2)
     }
 }

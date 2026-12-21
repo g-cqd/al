@@ -4,7 +4,7 @@ mod al.std.bench.report
 
 use al.std.bench.runner
 use al.std.bench.stats_compare
-use al.std.text.string_builder
+use al.std.text.substring
 
 /// Deterministic buffer-writing formatter for benchmark telemetry (zero heap allocation).
 pub struct BenchReport: Sendable {
@@ -85,72 +85,28 @@ pub struct BenchReport: Sendable {
         name: Span<u8>,
         _ res: BenchResult
     ) -> usize {
-        var sb = StringBuilder(capacity: 384)
-        sb.append(name)
-        sb.append(": ")
-        sb.appendFixed2(res.timeMedianNs)
-        sb.append(" +- ")
-        sb.appendFixed2(res.timeMoE95Ns)
-        sb.append(" ns/op (95% CI [")
-        sb.appendFixed2(res.timeCi95LowNs)
-        sb.append(", ")
-        sb.appendFixed2(res.timeCi95HighNs)
-        sb.append("]) | instr=")
-        sb.appendFixed2(res.instrMedian)
-        sb.append(" | IPC=")
-        sb.appendFixed2(res.medianIpc)
-        sb.append(" | allocs=")
-        sb.appendFixed2(res.allocsPerOp)
-        sb.append(" (")
-        sb.appendFixed2(res.bytesPerOp)
-        sb.append(" B) | peakKB=")
-        sb.appendU64(res.peakFootprintBytes / 1024)
-        sb.append(" | cpu=")
-        sb.appendFixed2(res.cpuPctMedian)
-        sb.append("% | energy=")
-        sb.appendFixed2(res.energyNjMedian)
-        sb.append(" nJ/op (zE=")
-        sb.appendU64(res.zeroEnergyRounds as u64)
-        sb.append(")")
-        sb.copyInto(&out, at: pos)
+        let peakKB: u64 = res.peakFootprintBytes / 1024
+        let zE: u64 = res.zeroEnergyRounds as u64
+        let line: Span<u8> = "\(name): \(res.timeMedianNs, fixed: 2) +- \(res.timeMoE95Ns, fixed: 2) ns/op (95% CI [\(res.timeCi95LowNs, fixed: 2), \(res.timeCi95HighNs, fixed: 2)]) | instr=\(res.instrMedian, fixed: 2) | IPC=\(res.medianIpc, fixed: 2) | allocs=\(res.allocsPerOp, fixed: 2) (\(res.bytesPerOp, fixed: 2) B) | peakKB=\(peakKB) | cpu=\(res.cpuPctMedian, fixed: 2)% | energy=\(res.energyNjMedian, fixed: 2) nJ/op (zE=\(zE))"
+        Substring.fromSpan(line).copyInto(&out, at: pos)
     }
 
-    /// Writes a JSON benchmark record into `out[pos..)` using zero-cursor-math `StringBuilder`.
+    /// Writes a JSON benchmark record into `out[pos..)`.
     pub static fun formatJson(
         out: inout Span<u8>,
         pos: usize,
         name: Span<u8>,
         _ res: BenchResult
     ) -> usize {
-        var sb = StringBuilder(capacity: 512)
-        sb.append(#"{"name":""#)
-        sb.append(name)
-        sb.append(#"","iters":"#)
-        sb.appendU64(res.iterationsPerRound)
-        sb.append(#","time_ns_median":"#)
-        sb.appendFixed2(res.timeMedianNs)
-        sb.append(#","time_ns_moe95":"#)
-        sb.appendFixed2(res.timeMoE95Ns)
-        sb.append(#","time_ns_p99":"#)
-        sb.appendFixed2(res.timeP99Ns)
-        sb.append(#","instr_median":"#)
-        sb.appendFixed2(res.instrMedian)
-        sb.append(#","ipc":"#)
-        sb.appendFixed2(res.medianIpc)
-        sb.append(#","allocs_per_op":"#)
-        sb.appendFixed2(res.allocsPerOp)
-        sb.append(#","bytes_per_op":"#)
-        sb.appendFixed2(res.bytesPerOp)
-        sb.append(#","peak_footprint_bytes":"#)
-        sb.appendU64(res.peakFootprintBytes)
-        sb.append(#","cpu_pct":"#)
-        sb.appendFixed2(res.cpuPctMedian)
-        sb.append(#","energy_nj_median":"#)
-        sb.appendFixed2(res.energyNjMedian)
-        sb.append(#","zero_energy_rounds":"#)
-        sb.appendU64(res.zeroEnergyRounds as u64)
-        sb.append("}")
-        sb.copyInto(&out, at: pos)
+        let zE: u64 = res.zeroEnergyRounds as u64
+        let json: Span<u8> = "{\"name\":\"\(name)\",\"iters\":\(res.iterationsPerRound),\"time_ns_median\":\(res.timeMedianNs, fixed: 2),\"time_ns_moe95\":\(res.timeMoE95Ns, fixed: 2),\"time_ns_p99\":\(res.timeP99Ns, fixed: 2),\"instr_median\":\(res.instrMedian, fixed: 2),\"ipc\":\(res.medianIpc, fixed: 2),\"allocs_per_op\":\(res.allocsPerOp, fixed: 2),\"bytes_per_op\":\(res.bytesPerOp, fixed: 2),\"peak_footprint_bytes\":\(res.peakFootprintBytes),\"cpu_pct\":\(res.cpuPctMedian, fixed: 2),\"energy_nj_median\":\(res.energyNjMedian, fixed: 2),\"zero_energy_rounds\":\(zE)}"
+        Substring.fromSpan(json).copyInto(&out, at: pos)
+    }
+
+    private static fun verdictLabel(_ v: u32) -> Substring {
+        if v == CompareVerdict.faster { return "FASTER" }
+        if v == CompareVerdict.slower { return "SLOWER" }
+        "NO_CHANGE"
     }
 
     /// Formats a paired A/B comparison verdict line (`speedup`, `ratio`, `95% CI`, `verdict`).
@@ -160,25 +116,9 @@ pub struct BenchReport: Sendable {
         label: Span<u8>,
         _ cmp: PairedComparison
     ) -> usize {
-        var sb = StringBuilder(capacity: 192)
-        sb.append(label)
-        sb.append(": ratio=")
-        sb.appendFixed2(cmp.ratioMedian)
-        sb.append(" [")
-        sb.appendFixed2(cmp.ci95Low)
-        sb.append(", ")
-        sb.appendFixed2(cmp.ci95High)
-        sb.append("] (")
-        sb.appendFixed2(cmp.speedup)
-        sb.append("x) -> ")
-        if cmp.verdict == CompareVerdict.faster {
-            sb.append("FASTER")
-        } else if cmp.verdict == CompareVerdict.slower {
-            sb.append("SLOWER")
-        } else {
-            sb.append("NO_CHANGE")
-        }
-        sb.copyInto(&out, at: pos)
+        let verdict: Substring = BenchReport.verdictLabel(cmp.verdict)
+        let line: Span<u8> = "\(label): ratio=\(cmp.ratioMedian, fixed: 2) [\(cmp.ci95Low, fixed: 2), \(cmp.ci95High, fixed: 2)] (\(cmp.speedup, fixed: 2)x) -> \(verdict)"
+        Substring.fromSpan(line).copyInto(&out, at: pos)
     }
 
     /// Renders an 8-level ASCII sparkline bar (`_.-:=+*#`) for `counts[0..bins)` into `out[pos..)`.
@@ -216,6 +156,15 @@ suite "BenchReport Formatting & Sparklines" {
         var json = Span<u8>(capacity: 512)
         let nJson: usize = BenchReport.formatJson(&json, pos: 0, name: "lcg128", res)
         expect(nJson > 80 && json[0] == '{' && json[nJson -% 1] == '}')
+
+        let cmpFast = PairedComparison(
+            rounds: 5, ratioMedian: 0.50,
+            ci95Low: 0.45, ci95High: 0.55, ci99Low: 0.40, ci99High: 0.60,
+            verdict: CompareVerdict.faster
+        )
+        var cmpBuf = Span<u8>(capacity: 128)
+        let nCmp: usize = BenchReport.formatCompareLine(&cmpBuf, pos: 0, label: "time", cmpFast)
+        expect(Substring.fromRange(cmpBuf, from: 0, to: nCmp) == "time: ratio=0.50 [0.45, 0.55] (2.00x) -> FASTER")
 
         let bins: Span<u64> = [0, 1, 2, 4, 8, 4, 2, 0]
         var spark = Span<u8>(capacity: 16)
