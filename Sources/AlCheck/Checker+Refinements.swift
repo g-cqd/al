@@ -336,7 +336,9 @@ extension Checker {
                 tables: tables,
                 initialScope: paramScope,
                 diagnostics: &diagnostics
-            )
+            ),
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

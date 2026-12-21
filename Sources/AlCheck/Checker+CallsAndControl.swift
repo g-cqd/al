@@ -9,6 +9,14 @@ extension Checker {
         argTypes: [AlType],
         ctx: inout FunctionContext
     ) -> (directType: AlType?, name: String?) {
+        if name == "likely" || name == "unlikely" {
+            if args.count != 1 {
+                ctx.error("call to '\(name)' expects 1 boolean argument, got \(args.count)")
+            } else if argTypes.first?.unwrappedSecret != .bool {
+                ctx.error("argument 1 of '\(name)' must be 'bool'")
+            }
+            return (.bool, nil)
+        }
         if !genericArgs.isEmpty, let spec = specializedStructName(name, args: genericArgs) {
             if ctx.structLayouts[spec] != nil {
                 checkStructConstructorSafety(typeName: spec, args: args, argTypes: argTypes, ctx: &ctx)
@@ -185,7 +193,7 @@ extension Checker {
             ctx.structLayouts[bare] == nil,
             ctx.enumLayouts[bare] == nil,
             !ctx.linearTypes.contains(bare),
-            bare != "assert", bare != "trap"
+            bare != "assert", bare != "trap", bare != "likely", bare != "unlikely"
         {
             ctx.error("call to undeclared function '\(bare)'")
         }

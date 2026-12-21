@@ -285,7 +285,9 @@ private final class GenericMethodState {
             params: baseSubst.params,
             returnType: baseSubst.returnType,
             spec: baseSubst.spec,
-            body: rewriteBlock(baseSubst.body, env: owner == entry.owner ? ["self": owner] : [:])
+            body: rewriteBlock(baseSubst.body, env: owner == entry.owner ? ["self": owner] : [:]),
+            isStatic: baseSubst.isStatic,
+            attributes: baseSubst.attributes
         )
         synthesized[owner, default: []].append(specialized)
     }

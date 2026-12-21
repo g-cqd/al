@@ -243,6 +243,9 @@ extension LLVMEmitter {
         if ctx.runtime.needsUnlikelyBranchWeights {
             out += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
         }
+        if ctx.runtime.needsColdThenBranchWeights {
+            out += "\n!10 = !{!\"branch_weights\", i32 1, i32 2000}\n"
+        }
         if ctx.runtime.needsArm64AesFeature {
             out += "\nattributes #86 = { \"target-features\"=\"+aes\" }\n"
         }

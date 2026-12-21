@@ -217,7 +217,8 @@ extension Checker {
             returnType: loweredRet,
             spec: spec,
             body: body,
-            isStatic: fn.isStatic
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

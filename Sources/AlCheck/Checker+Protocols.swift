@@ -315,7 +315,9 @@ extension Checker {
             params: newParams,
             returnType: newRet,
             spec: fn.spec,
-            body: newBody
+            body: newBody,
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

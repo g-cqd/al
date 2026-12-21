@@ -531,4 +531,57 @@ struct LLVMSimdSafetyAndRT3Tests {
             #expect(try LLVMOrcSession.runMain(checked: checked) == 0)
         }
     }
+
+    @Test("Phase 10A: small const-loop inlinehint, non-pub struct internal+alwaysinline, @inline & likely/unlikely")
+    func phase10AInliningLinkageAndBranchHints() throws {
+        let src = """
+            safe mod test.phase10a
+            struct InnerState {
+                let a: u64
+                let b: u64
+                init(x: u64) {
+                    let lo: u64 = x & 0xFFFF
+                    let hi: u64 = x >> 16
+                    Self(a: lo, b: hi)
+                }
+            }
+            private fun smallConstLoop(_ x: u64) -> u64 {
+                var acc: u64 = x
+                for i in 0..4 {
+                    acc = acc ^ (acc >> ((i +% 1) as u64))
+                }
+                acc
+            }
+            @inline(always)
+            pub fun forcedInline(_ x: u64) -> u64 { x +% 1 }
+            @inline(never)
+            pub fun forcedNoInline(_ x: u64) -> u64 { x +% 2 }
+            pub fun guarded(_ n: u64) -> u64 {
+                if unlikely(n >= 25_000) {
+                    return 0x7FFF_FFFF
+                }
+                if likely(n > 0) {
+                    let st: InnerState = InnerState(x: n)
+                    return smallConstLoop(st.a +% st.b)
+                }
+                forcedInline(forcedNoInline(n))
+            }
+            """
+        let checked = Checker.check(try Parser.parse(src))
+        #expect(checked.isValid, "diagnostics: \(checked.diagnostics)")
+        let report = Verifier.verify(checked)
+        #expect(report.allProven, "receipts: \(report.receipts)")
+        let ir = LLVMEmitter.emit(checked, platform: .darwinArm64)
+        #expect(ir.contains("define internal %struct.InnerState @InnerState__init("))
+        #expect(ir.contains("@InnerState__init(i64 noundef %x) local_unnamed_addr nounwind alwaysinline"))
+        #expect(
+            ir.contains("define internal i64 @smallConstLoop(i64 noundef %x) local_unnamed_addr nounwind inlinehint")
+        )
+        #expect(ir.contains("define i64 @forcedInline(i64 noundef %x) local_unnamed_addr nounwind alwaysinline"))
+        #expect(ir.contains("define i64 @forcedNoInline(i64 noundef %x) local_unnamed_addr nounwind noinline"))
+        #expect(ir.contains("!prof !10"))
+        #expect(ir.contains("!10 = !{!\"branch_weights\", i32 1, i32 2000}"))
+        #expect(ir.contains("!prof !9"))
+        #expect(ir.contains("!9 = !{!\"branch_weights\", i32 2000, i32 1}"))
+    }
 }

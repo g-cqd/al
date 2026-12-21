@@ -179,7 +179,9 @@ extension Checker {
             params: newParams,
             returnType: fn.returnType.map { substTypeExpr($0, map: map) },
             spec: newSpec,
-            body: selfExprRewriter.block(fn.body)
+            body: selfExprRewriter.block(fn.body),
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 
@@ -418,7 +420,9 @@ extension Checker {
             params: fn.params,
             returnType: selfType,
             spec: fn.spec,
-            body: fn.body
+            body: fn.body,
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

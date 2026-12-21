@@ -174,7 +174,9 @@ extension Checker {
             params: fn.params,
             returnType: fn.returnType,
             spec: newSpec,
-            body: body
+            body: body,
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

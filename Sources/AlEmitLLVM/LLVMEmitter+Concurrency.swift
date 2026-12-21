@@ -68,15 +68,113 @@ extension LLVMEmitter {
                 attrs.append("memory(argmem: readwrite)")
             }
         }
-        let isLeaf = !blockHasLoop(fn.body)
-        if isLeaf && fn.body.statements.isEmpty && fn.visibility != .public {
-            attrs.append("alwaysinline")
-        } else if (isLeaf && fn.body.statements.count <= 4)
-            || (fn.body.statements.count <= 2 && fn.body.trailingExpr == nil)
-        {
-            attrs.append("inlinehint")
+        if let explicit = explicitInlineAttribute(for: fn) {
+            attrs.append(explicit)
+        } else {
+            let isLeaf = !blockHasLoop(fn.body)
+            let isSelfRecursive = blockCallsName(fn.body, name: fn.name)
+            if !isSelfRecursive, isLeaf, fn.visibility != .public,
+                fn.body.statements.isEmpty || (fn.name == "init" && fn.body.statements.count <= 4)
+            {
+                attrs.append("alwaysinline")
+            } else if !isSelfRecursive,
+                (isLeaf && fn.body.statements.count <= 4)
+                    || (fn.body.statements.count <= 2 && fn.body.trailingExpr == nil)
+                    || (!isLeaf && fn.body.statements.count <= 8 && hasOnlySmallConstLoops(fn.body))
+            {
+                attrs.append("inlinehint")
+            }
         }
         return attrs.joined(separator: " ")
+    }
+
+    private static func explicitInlineAttribute(for fn: FunctionDecl) -> String? {
+        guard let attr = fn.attributes.first(where: { $0.name == "inline" }),
+            let arg = attr.args.first?.value
+        else { return nil }
+        let mode: String? =
+            switch arg {
+                case .ident(let n), .contextualMember(let n, _): n
+                default: nil
+            }
+        switch mode {
+            case "always": return "alwaysinline"
+            case "never": return "noinline"
+            case "hint": return "inlinehint"
+            default: return nil
+        }
+    }
+
+    private static func hasOnlySmallConstLoops(_ block: BlockExpr) -> Bool {
+        var sawLoop = false
+        for stmt in block.statements {
+            switch stmt {
+                case .forCond:
+                    return false
+                case .forRange(let loop):
+                    guard case .intLit(let lo) = loop.start,
+                        case .intLit(let hi) = loop.end
+                    else { return false }
+                    let trip = hi - lo + (loop.inclusive ? 1 : 0)
+                    guard trip >= 0, trip <= 8,
+                        loop.body.statements.count <= 8,
+                        !blockHasLoop(loop.body)
+                    else { return false }
+                    sawLoop = true
+                case .expr(.ifExpr(_, let t, let e)):
+                    if blockHasLoop(t) || (e.map(blockHasLoop) ?? false) { return false }
+                default:
+                    break
+            }
+        }
+        return sawLoop
+    }
+
+    private static func blockCallsName(_ block: BlockExpr, name: String) -> Bool {
+        for stmt in block.statements where stmtCallsName(stmt, name: name) {
+            return true
+        }
+        if let tr = block.trailingExpr, exprCallsName(tr, name: name) { return true }
+        return false
+    }
+
+    private static func stmtCallsName(_ stmt: Stmt, name: String) -> Bool {
+        switch stmt {
+            case .letBind(_, _, let v), .varBind(_, _, let v):
+                return exprCallsName(v, name: name)
+            case .assign(_, _, let v):
+                return exprCallsName(v, name: name)
+            case .returnStmt(let v):
+                return v.map { exprCallsName($0, name: name) } ?? false
+            case .expr(let e):
+                return exprCallsName(e, name: name)
+            case .forRange(let loop):
+                return blockCallsName(loop.body, name: name)
+            case .forCond(let loop):
+                return exprCallsName(loop.cond, name: name) || blockCallsName(loop.body, name: name)
+            default:
+                return false
+        }
+    }
+
+    private static func exprCallsName(_ expr: Expr, name: String) -> Bool {
+        switch expr {
+            case .call(let callee, _, let args):
+                if case .ident(let n) = callee, n == name { return true }
+                if case .member(_, let m) = callee, m == name { return true }
+                return args.contains { exprCallsName($0.value, name: name) }
+            case .binary(_, let l, let r):
+                return exprCallsName(l, name: name) || exprCallsName(r, name: name)
+            case .unary(_, let inner):
+                return exprCallsName(inner, name: name)
+            case .ifExpr(let c, let t, let e):
+                return exprCallsName(c, name: name) || blockCallsName(t, name: name)
+                    || (e.map { blockCallsName($0, name: name) } ?? false)
+            case .block(let b):
+                return blockCallsName(b, name: name)
+            default:
+                return false
+        }
     }
 
     private static func typeContainsPointer(

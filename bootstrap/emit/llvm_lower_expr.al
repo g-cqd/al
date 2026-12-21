@@ -915,7 +915,9 @@ pub struct LlvmExprLower {
             }
             return 1
         }
-        if LlvmExprLower.isReflectCall(src, tokens, ast, extra, callee: callee, argc: argc, argOff: argumentOffset) {
+        if LlvmExprLower.isReflectCall(src, tokens, ast, extra, callee: callee, argc: argc, argOff: argumentOffset)
+            || (LlvmExprLower.isBranchHintCall(src, tokens, ast, callee: callee, nameToken: nameToken, argc: argc) && argumentOffset < extra.count)
+        {
             return 2
         }
         if LlvmExprLower.isStackbufCallee(src, tokens, ast, callee: callee) {
@@ -2092,6 +2094,14 @@ pub struct LlvmExprLower {
             return indV
         }
         LlvmExprLower.lowerSpecialCall(src, tokens, ast, extra, syms, lvars, rtk: rtk, node: node, &ir, &bst, &cpool)
+    }
+
+    private static fun isBranchHintCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, callee: u32, nameToken: u32, argc: usize) -> bool {
+        if AstArena.nodeKind(ast, callee) != AstKind.ident() || argc != 1 || (nameToken as usize) >= tokens.count {
+            return false
+        }
+        let ct: u64 = tokens[nameToken as usize]
+        AstArena.tokenIsWord(src, ct, 0x796C656B696C, len: 6) || AstArena.tokenIsWord(src, ct, 0x796C656B696C6E75, len: 8)
     }
 
     private static fun lowerCall(

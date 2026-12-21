@@ -233,6 +233,9 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String? {
+        if case .ident(let bName) = callee, bName == "likely" || bName == "unlikely", let first = args.first {
+            return lowerExpr(first.value, env: env, ctx: &ctx, hint: .bool)
+        }
         if let simdRes = lowerSimdBuiltinCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint) {
             return simdRes
         }

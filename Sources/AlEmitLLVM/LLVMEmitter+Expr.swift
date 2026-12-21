@@ -294,6 +294,9 @@ extension LLVMEmitter {
         suspendActorLock: Bool = false,
         into ir: inout IRBuilder
     ) -> String? {
+        if case .ident(let bName) = callee, bName == "likely" || bName == "unlikely", let first = args.first {
+            return emitExpr(first.value, hint: .bool, into: &ir)
+        }
         if let testAssert = tryEmitTestAssertionCall(callee: callee, args: args, into: &ir) {
             return testAssert
         }

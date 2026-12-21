@@ -285,7 +285,9 @@ private struct GenericFnSubstitutor {
             params: params,
             returnType: fn.returnType.map(substTy),
             spec: fn.spec,
-            body: ComptimeFolder.foldBlock(substBlock(fn.body), constMethods: constMethods)
+            body: ComptimeFolder.foldBlock(substBlock(fn.body), constMethods: constMethods),
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

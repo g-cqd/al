@@ -49,9 +49,16 @@ pub struct OwnershipCheck {
         }
     }
 
+    private static fun isBuiltinHint(_ src: Span<u8>, _ tok: u64) -> bool {
+        AstArena.tokenIsWord(src, tok, 0x796C656B696C, len: 6) || AstArena.tokenIsWord(src, tok, 0x796C656B696C6E75, len: 8)
+    }
+
     private static fun isGlobalName(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, tok: u32, _ state: Span<u32>) -> bool {
         if (tok as usize) >= tokens.count {
             return false
+        }
+        if OwnershipCheck.isBuiltinHint(src, tokens[tok as usize]) {
+            return true
         }
         let off: usize = tokenOffset(tokens[tok as usize])
         if off < src.count && src[off] >= 65 && src[off] <= 90 {

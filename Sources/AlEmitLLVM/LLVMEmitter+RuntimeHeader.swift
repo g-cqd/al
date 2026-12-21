@@ -23,6 +23,7 @@ extension LLVMEmitter {
         var needsObjCResizeDelegate: Bool = false
         var needsOSVersionRuntime: Bool = false
         var needsUnlikelyBranchWeights: Bool = false
+        var needsColdThenBranchWeights: Bool = false
         var needsArm64AesFeature: Bool = false
         var needsArm64Sha2Feature: Bool = false
         var needsArm64Sha3Feature: Bool = false

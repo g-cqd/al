@@ -398,7 +398,9 @@ extension Checker {
             },
             returnType: fn.returnType.map { rewriteOptTypeExpr($0, genericSet: gSet, into: &synthesized) },
             spec: fn.spec,
-            body: rewriteBlockOptionalTypes(fn.body, ctx: ctx, into: &synthesized)
+            body: rewriteBlockOptionalTypes(fn.body, ctx: ctx, into: &synthesized),
+            isStatic: fn.isStatic,
+            attributes: fn.attributes
         )
     }
 

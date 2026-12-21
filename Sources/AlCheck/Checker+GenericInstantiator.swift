@@ -91,7 +91,9 @@ struct GenericInstantiator {
             params: newParams,
             returnType: m.returnType.map(substType),
             spec: m.spec.map(substSpec),
-            body: ComptimeFolder.foldBlock(substBlock(m.body), constMethods: constMethods)
+            body: ComptimeFolder.foldBlock(substBlock(m.body), constMethods: constMethods),
+            isStatic: m.isStatic,
+            attributes: m.attributes
         )
     }
 

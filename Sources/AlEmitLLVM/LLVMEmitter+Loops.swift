@@ -137,12 +137,25 @@ extension LLVMEmitter {
             ir.emit("store \(tyStr) \(upd), ptr \(slot.irName)")
             return
         }
-        let condVal = emitExpr(cond, hint: .bool, into: &ir)
+        var branchCond = cond
+        var profSuffix = ""
+        if case .call(.ident("unlikely"), _, let cArgs) = cond, let inner = cArgs.first?.value {
+            branchCond = inner
+            ir.runtime.needsColdThenBranchWeights = true
+            profSuffix = ", !prof !10"
+        } else if case .call(.ident("likely"), _, let cArgs) = cond, let inner = cArgs.first?.value {
+            branchCond = inner
+            ir.runtime.needsUnlikelyBranchWeights = true
+            profSuffix = ", !prof !9"
+        }
+        let condVal = emitExpr(branchCond, hint: .bool, into: &ir)
         let thenLbl = ir.freshLabel("then")
         let elseLbl = ir.freshLabel("else")
         let mergeLbl = ir.freshLabel("endif")
 
-        ir.emitTerminator("br i1 \(condVal), label %\(thenLbl), label %\(elseB != nil ? elseLbl : mergeLbl)")
+        ir.emitTerminator(
+            "br i1 \(condVal), label %\(thenLbl), label %\(elseB != nil ? elseLbl : mergeLbl)\(profSuffix)"
+        )
         ir.label(thenLbl)
         _ = emitBlock(thenB, targetType: .void, fnReturnType: retType, into: &ir)
         ir.emitTerminator("br label %\(mergeLbl)")

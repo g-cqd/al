@@ -92,6 +92,9 @@ extension LLVMEmitter {
         if ctx.runtime.needsUnlikelyBranchWeights {
             body += "\n!9 = !{!\"branch_weights\", i32 2000, i32 1}\n"
         }
+        if ctx.runtime.needsColdThenBranchWeights {
+            body += "\n!10 = !{!\"branch_weights\", i32 1, i32 2000}\n"
+        }
         return header + body
     }
 
