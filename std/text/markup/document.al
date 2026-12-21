@@ -95,8 +95,9 @@ pub linear struct MarkupDocument {
                 tape: 0, tapeCap: 0, scratch: 0, scratchCap: 0, meta: 0
             )
         }
-        UnsafeRawBuffer.store<u64>(meta, at: 0, 0)
-        UnsafeRawBuffer.store<u64>(meta, at: 1, 0)
+        var mp: *u64 = meta
+        mp[0] = 0
+        mp[1] = 0
         MarkupDocument(
             source: source, sourceLen: sourceLen, ownsSource: ownsSource,
             tape: tape, tapeCap: tc,
@@ -126,13 +127,13 @@ pub linear struct MarkupDocument {
 
     /// Number of 64-bit slots recorded on the tape.
     pub fun slotCount() -> u32 {
-        self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32)
+        self.meta == 0 ? 0 : (unsafe { (self.meta as *u64)[0] } as u32)
     }
     /// Total byte length of the backing source buffer.
     pub fun sourceLength() -> u64 { self.sourceLen }
     /// Number of decoded bytes written into `scratch`.
     pub fun scratchCount() -> u32 {
-        self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } as u32)
+        self.meta == 0 ? 0 : (unsafe { (self.meta as *u64)[1] } as u32)
     }
     /// Raw source buffer address (`effects unsafe`).
     pub fun rawSource() -> u64 spec { effects unsafe } { self.source }
@@ -147,12 +148,14 @@ pub linear struct MarkupDocument {
         if self.tape == 0 || self.meta == 0 {
             throw .capacityExceeded(0)
         }
-        let n: u64 = UnsafeRawBuffer.load<u64>(self.meta, at: 0)
+        var mp: *u64 = self.meta
+        var tp: *u64 = self.tape
+        let n: u64 = mp[0]
         if n >= self.tapeCap {
             throw .capacityExceeded(n as u32)
         }
-        UnsafeRawBuffer.store<u64>(self.tape, at: n, slot)
-        UnsafeRawBuffer.store<u64>(self.meta, at: 0, n +% 1)
+        tp[n] = slot
+        mp[0] = n +% 1
         n as u32
     }
 
@@ -160,7 +163,8 @@ pub linear struct MarkupDocument {
     pub fun setSlot(at idx: u32, _ slot: u64)
     spec { effects unsafe } {
         if self.tape != 0 && (idx as u64) < self.tapeCap {
-            UnsafeRawBuffer.store<u64>(self.tape, at: idx as u64, slot)
+            var tp: *u64 = self.tape
+            tp[idx as u64] = slot
         }
     }
 
@@ -169,14 +173,15 @@ pub linear struct MarkupDocument {
         if self.tape == 0 || (idx as u64) >= (self.slotCount() as u64) {
             return 0
         }
-        unsafe { UnsafeRawBuffer.load<u64>(self.tape, at: idx as u64) }
+        unsafe { (self.tape as *u64)[idx as u64] }
     }
 
     /// Updates scratch write cursor after decoding entities or normalizing line breaks.
     pub fun setScratchCount(_ newLen: u64)
     spec { effects unsafe } {
         if self.meta != 0 && newLen <= self.scratchCap {
-            UnsafeRawBuffer.store<u64>(self.meta, at: 1, newLen)
+            var mp: *u64 = self.meta
+            mp[1] = newLen
         }
     }
 
@@ -215,26 +220,27 @@ pub linear struct MarkupDocument {
         if index >= safeLen {
             return 0
         }
-        let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let buf: *u8 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
         let off = TapeSlot.low(rangeSlot) as u64
-        unsafe { UnsafeRawBuffer.load<u8>(buf, at: off +% (index as u64)) }
+        unsafe { buf[off +% (index as u64)] }
     }
 
     /// Returns `true` when `rangeSlot` begins with lowercase ASCII `prefix` (case-insensitive, bounds-checked).
     pub fun rangeHasPrefixLower(_ rangeSlot: u64, _ prefix: Str) -> bool {
         let safeLen: u32 = self.rangeSafeLength(rangeSlot)
-        let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let buf: *u8 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
+        let pp = prefix as *u8
         let off = TapeSlot.low(rangeSlot) as u64
         for i in 0..64 {
-            let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(prefix, at: i as u64) }
+            let pb: u8 = unsafe { pp[i] }
             if pb == 0 {
                 return true
             }
             if (i as u32) >= safeLen {
                 return false
             }
-            let rb: u8 = unsafe { UnsafeRawBuffer.load<u8>(buf, at: off +% (i as u64)) }
-            let low: u8 = (rb >= 65 && rb <= 90) ? (rb + 32) : rb
+            let rb: u8 = unsafe { buf[off +% (i as u64)] }
+            let low: u8 = (rb >= 'A' && rb <= 'Z') ? (rb + 32) : rb
             if low != pb {
                 return false
             }
@@ -301,9 +307,9 @@ pub linear struct MarkupDocument {
 
 suite "MarkupDocument Linear Tape & Bounds-Checked Attribute Queries" {
     test "pushes startElement + attribute slots and resolves attribute values case-sensitively and insensitively" {
-        let raw: Str = "divIdVal"
+        let raw: Span<u8> = "divIdVal"
         let doc: MarkupDocument = unsafe {
-            MarkupDocument.create(source: UnsafeRawBuffer.pointerToU64(raw), sourceLen: 8, ownsSource: false)
+            MarkupDocument.create(source: raw.rawPtr as u64, sourceLen: raw.count as u64, ownsSource: false)
         }
         var ok = true
         do {
@@ -322,7 +328,6 @@ suite "MarkupDocument Linear Tape & Bounds-Checked Attribute Queries" {
         } catch _ {
             ok = false
         }
-        doc.release()
         expect(ok)
     }
 }

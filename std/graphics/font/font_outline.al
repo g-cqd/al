@@ -67,6 +67,7 @@ pub struct TrueTypeOutline: Sendable {
 
     private static fun readEndPts(_ buf: u64, _ flen: u64, at: u64, nContours: usize, epBuf: u64, maxPts: u32) -> u32
     spec { effects unsafe } {
+        var eps: *u16 = epBuf
         var off: u64 = at +% 10
         var lastPt: u32 = 0
         for c in 0..nContours {
@@ -75,7 +76,7 @@ pub struct TrueTypeOutline: Sendable {
             if ep >= maxPts || (c > 0 && ep < lastPt) {
                 return 0
             }
-            UnsafeRawBuffer.store<u16>(epBuf, at: c as u64, ep as u16)
+            eps[c] = ep as u16
             lastPt = ep
         }
         lastPt +% 1
@@ -114,10 +115,11 @@ pub struct TrueTypeOutline: Sendable {
             buf: buf, len: flen, startOffset: off, flagsBuf: flBuf,
             outCoords: scratch.rawPtY(), nPts: nPts, shortMask: 4, sameMask: 32
         )
+        let eps: *u16 = epBuf
         var count: u32 = edgeCount
         var first: u32 = 0
         for c in 0..(nContours as usize) {
-            let last = UnsafeRawBuffer.load<u16>(epBuf, at: c as u64) as u32
+            let last = eps[c] as u32
             count = ContourFlattener.emitContour(scratch, edgeCount: count, first: first, last: last, scale: scale, ox: ox, oy: oy)
             first = last +% 1
         }

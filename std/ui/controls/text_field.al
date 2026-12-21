@@ -18,16 +18,16 @@ use al.std.ui.dsl.view
 struct MacKeyMap {
     static fun ascii(keyCode: u32, shift: bool) -> u8 {
         let lower: Span<u8> = [
-            97, 115, 100, 102, 104, 103, 122, 120, 99, 118, 0, 98, 113, 119, 101, 114,
-            121, 116, 49, 50, 51, 52, 54, 53, 61, 57, 55, 45, 56, 48, 93, 111,
-            117, 91, 105, 112, 0, 108, 106, 39, 107, 59, 92, 44, 47, 110, 109, 46,
-            0, 32, 96
+            'a', 's', 'd', 'f', 'h', 'g', 'z', 'x', 'c', 'v', 0, 'b', 'q', 'w', 'e', 'r',
+            'y', 't', '1', '2', '3', '4', '6', '5', '=', '9', '7', '-', '8', '0', ']', 'o',
+            'u', '[', 'i', 'p', 0, 'l', 'j', '\'', 'k', ';', '\\', ',', '/', 'n', 'm', '.',
+            0, ' ', '`'
         ]
         let upper: Span<u8> = [
-            65, 83, 68, 70, 72, 71, 90, 88, 67, 86, 0, 66, 81, 87, 69, 82,
-            89, 84, 33, 64, 35, 36, 94, 37, 43, 40, 38, 95, 42, 41, 125, 79,
-            85, 123, 73, 80, 0, 76, 74, 34, 75, 58, 124, 60, 63, 78, 77, 62,
-            0, 32, 126
+            'A', 'S', 'D', 'F', 'H', 'G', 'Z', 'X', 'C', 'V', 0, 'B', 'Q', 'W', 'E', 'R',
+            'Y', 'T', '!', '@', '#', '$', '^', '%', '+', '(', '&', '_', '*', ')', '}', 'O',
+            'U', '{', 'I', 'P', 0, 'L', 'J', '"', 'K', ':', '|', '<', '?', 'N', 'M', '>',
+            0, ' ', '~'
         ]
         if (keyCode as usize) >= lower.count {
             return 0
@@ -65,12 +65,12 @@ pub linear struct TextBuffer {
 
     /// Current text length in bytes.
     pub fun length() -> u32 {
-        self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 0) }
+        self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[0] }
     }
 
     /// Current caret byte offset (`0..length()`).
     pub fun caret() -> u32 {
-        self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u32>(self.meta, at: 1) }
+        self.meta == 0 ? 0 : unsafe { (self.meta as *u32)[1] }
     }
 
     /// Clears all text and resets caret to `0`.
@@ -78,8 +78,11 @@ pub linear struct TextBuffer {
         if self.meta == 0 {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, 0) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0) }
+        unsafe {
+            var mp: *u32 = self.meta
+            mp[0] = 0
+            mp[1] = 0
+        }
     }
 
     /// Replaces the buffer contents with static string `text` and moves caret to end.
@@ -87,18 +90,23 @@ pub linear struct TextBuffer {
         if self.storage == 0 || self.meta == 0 {
             return
         }
-        var n: u32 = 0
         let lim = self.capacity as usize
-        for i in 0..lim {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
-            if b == 0 {
-                break
+        unsafe {
+            let src = text as *u8
+            var dst: *u8 = self.storage
+            var mp: *u32 = self.meta
+            var n: u32 = 0
+            for i in 0..lim {
+                let b: u8 = src[i]
+                if b == 0 {
+                    break
+                }
+                dst[n as u64] = b
+                n += 1
             }
-            unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: n as u64, b) }
-            n += 1
+            mp[0] = n
+            mp[1] = n
         }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, n) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, n) }
     }
 
     /// Inserts a printable byte at the current caret position (no-op if full).
@@ -112,13 +120,17 @@ pub linear struct TextBuffer {
         }
         let pos: u32 = self.caret() <= len ? self.caret() : len
         let shiftCount = (len -% pos) as usize
-        for k in 0..shiftCount {
-            let src = (len -% 1 -% (k as u32)) as u64
-            unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: src +% 1, UnsafeRawBuffer.load<u8>(self.storage, at: src)) }
+        unsafe {
+            var buf: *u8 = self.storage
+            var mp: *u32 = self.meta
+            for k in 0..shiftCount {
+                let src = (len -% 1 -% (k as u32)) as u64
+                buf[src +% 1] = buf[src]
+            }
+            buf[pos as u64] = byte
+            mp[0] = len +% 1
+            mp[1] = pos +% 1
         }
-        unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: pos as u64, byte) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, len +% 1) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, pos +% 1) }
         true
     }
 
@@ -134,12 +146,16 @@ pub linear struct TextBuffer {
         }
         let tail = (len -% pos) as usize
         let baseDst: u32 = pos - 1
-        for k in 0..tail {
-            let dst = (baseDst +% (k as u32)) as u64
-            unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: dst, UnsafeRawBuffer.load<u8>(self.storage, at: dst +% 1)) }
+        unsafe {
+            var buf: *u8 = self.storage
+            var mp: *u32 = self.meta
+            for k in 0..tail {
+                let dst = (baseDst +% (k as u32)) as u64
+                buf[dst] = buf[dst +% 1]
+            }
+            mp[0] = len - 1
+            mp[1] = baseDst
         }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, len - 1) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, baseDst) }
         true
     }
 
@@ -153,7 +169,10 @@ pub linear struct TextBuffer {
         let next: u32 = delta < 0
         ? (cur > 0 ? cur - 1 : 0)
         : (cur < len ? cur + 1 : len)
-        unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, next) }
+        unsafe {
+            var mp: *u32 = self.meta
+            mp[1] = next
+        }
     }
 
     /// Applies one macOS virtual keystroke (`keyCode`, `modifiers`) and returns `true` if handled.
@@ -164,28 +183,35 @@ pub linear struct TextBuffer {
             self.clear()
             return true
         }
-        if keyCode == 51 {
-            return self.backspace()
-        }
-        if keyCode == 123 {
-            self.moveCaret(delta: -1)
-            return true
-        }
-        if keyCode == 124 {
-            self.moveCaret(delta: 1)
-            return true
-        }
-        if keyCode == 115 {
-            if self.meta != 0 {
-                unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, 0) }
+        switch keyCode {
+            case 51 { return self.backspace() }
+            case 123 {
+                self.moveCaret(delta: -1)
+                return true
             }
-            return true
-        }
-        if keyCode == 119 {
-            if self.meta != 0 {
-                unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 1, self.length()) }
+            case 124 {
+                self.moveCaret(delta: 1)
+                return true
             }
-            return true
+            case 115 {
+                if self.meta != 0 {
+                    unsafe {
+                        var mp: *u32 = self.meta
+                        mp[1] = 0
+                    }
+                }
+                return true
+            }
+            case 119 {
+                if self.meta != 0 {
+                    unsafe {
+                        var mp: *u32 = self.meta
+                        mp[1] = self.length()
+                    }
+                }
+                return true
+            }
+            default {}
         }
         if cmd {
             return false
@@ -201,33 +227,34 @@ pub linear struct TextBuffer {
         }
         let len: u32 = self.length()
         let pos: u32 = self.caret() <= len ? self.caret() : len
+        let src: *u8 = self.storage
         var dst: usize = 0
         for i in 0..(len as usize) {
             if showCaret && (i as u32) == pos && dst < out.count {
-                out[dst] = 124
+                out[dst] = '|'
                 dst += 1
             }
             if dst >= out.count {
                 break
             }
-            out[dst] = unsafe { UnsafeRawBuffer.load<u8>(self.storage, at: i as u64) }
+            out[dst] = unsafe { src[i] }
             dst += 1
         }
         if showCaret && pos == len && dst < out.count {
-            out[dst] = 124
+            out[dst] = '|'
             dst += 1
         }
         dst
     }
 
-    private static fun asciiLower(_ b: u8) -> u8 { b >= 65 && b <= 90 ? (b + 32) : b }
+    private static fun asciiLower(_ b: u8) -> u8 { b >= 'A' && b <= 'Z' ? (b + 32) : b }
 
     private fun matchAt(start: usize, _ needle: Str, nLen: usize) -> bool
     spec { effects unsafe } {
+        let src: *u8 = self.storage
+        let np = needle as *u8
         for k in 0..nLen {
-            let hb: u8 = TextBuffer.asciiLower(UnsafeRawBuffer.load<u8>(self.storage, at: (start +% k) as u64))
-            let nb: u8 = TextBuffer.asciiLower(UnsafeRawBuffer.stringByte(needle, at: k as u64))
-            if hb != nb {
+            if TextBuffer.asciiLower(src[start +% k]) != TextBuffer.asciiLower(np[k]) {
                 return false
             }
         }
@@ -240,9 +267,10 @@ pub linear struct TextBuffer {
             return false
         }
         let hayLen = self.length() as usize
+        let np = needle as *u8
         var nLen: usize = 0
         for i in 0..64 {
-            if unsafe { UnsafeRawBuffer.stringByte(needle, at: i as u64) } == 0 {
+            if unsafe { np[i] } == 0 {
                 break
             }
             nLen = nLen +% 1
@@ -264,10 +292,10 @@ pub linear struct TextBuffer {
 
     private fun matchQueryAt(_ hay: Str, start: usize, qLen: usize) -> bool
     spec { effects unsafe } {
+        let hp = hay as *u8
+        let qp: *u8 = self.storage
         for k in 0..qLen {
-            let hb: u8 = TextBuffer.asciiLower(UnsafeRawBuffer.stringByte(hay, at: (start +% k) as u64))
-            let qb: u8 = TextBuffer.asciiLower(UnsafeRawBuffer.load<u8>(self.storage, at: k as u64))
-            if hb != qb {
+            if TextBuffer.asciiLower(hp[start +% k]) != TextBuffer.asciiLower(qp[k]) {
                 return false
             }
         }
@@ -283,9 +311,10 @@ pub linear struct TextBuffer {
         if self.storage == 0 {
             return false
         }
+        let hp = haystack as *u8
         var hLen: usize = 0
         for i in 0..128 {
-            if unsafe { UnsafeRawBuffer.stringByte(haystack, at: i as u64) } == 0 {
+            if unsafe { hp[i] } == 0 {
                 break
             }
             hLen = hLen +% 1
@@ -311,7 +340,7 @@ pub fun TextField(
     _ placeholder: Str,
     _ buffer: TextBuffer,
     id: u32,
-    theme: UITheme = UITheme.dark(),
+    theme: UITheme = .dark(),
     size: f32 = 14.0
 ) -> View {
     let focused: bool = id != 0 && UISceneInput.activeFocusedID() == id
@@ -362,7 +391,7 @@ suite "al.std.ui.controls.text_field editable TextBuffer and declarative TextFie
         UISceneInput.setFocused(scene, id: 500)
         UISceneInput.setPendingKey(scene, keyCode: 18, modifiers: 0x2_0000)
         let _n: u32 = renderScene(scene) {
-            TextField("Type...", buf, id: 500, theme: UITheme.dark())
+            TextField("Type...", buf, id: 500, theme: .dark())
         }
         let _l: u32 = UISceneEngine.layout(scene, size: Size(width: 240.0, height: 48.0))
         let _p: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 240.0, height: 48.0))

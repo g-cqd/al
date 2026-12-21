@@ -170,14 +170,14 @@ pub linear struct MenuBar {
         if self.header == 0 {
             return 0
         }
-        let raw: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 0) }
+        let raw: u64 = unsafe { (self.header as *u64)[0] }
         let cap: u64 = self.capacity <= 512 ? (self.capacity as u64) : 512
         (raw <= cap ? raw : cap) as u32
     }
     /// Appends a typed command item to `menu`; returns its entry index or `0xFFFF_FFFF` if full.
     pub fun addItem(
         menu: CommandMenu, actionID: u32, shortcut: KeyboardShortcut,
-        role: MenuRole = MenuRole.standard, enabled: bool = true, checked: bool = false
+        role: MenuRole = .standard, enabled: bool = true, checked: bool = false
     ) -> u32 {
         if self.header == 0 || self.entries == 0 {
             return 0xFFFF_FFFF
@@ -189,13 +189,17 @@ pub linear struct MenuBar {
         }
         let base: u64 = (count as u64) * MenuBar.strideWords
         let flags: u32 = (enabled ? (1 as u32) : (0 as u32)) | (checked ? (2 as u32) : (0 as u32))
-        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 0, menu.sectionID) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 1, actionID) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 2, shortcut.keyCode) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 3, shortcut.modifiers.rawValue) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 4, MenuBar.roleToU32(role)) }
-        unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 5, flags) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 0, (count + 1) as u64) }
+        unsafe {
+            var ep: *u32 = self.entries
+            var hp: *u64 = self.header
+            ep[base + 0] = menu.sectionID
+            ep[base + 1] = actionID
+            ep[base + 2] = shortcut.keyCode
+            ep[base + 3] = shortcut.modifiers.rawValue
+            ep[base + 4] = MenuBar.roleToU32(role)
+            ep[base + 5] = flags
+            hp[0] = (count + 1) as u64
+        }
         count
     }
     /// Appends a visual separator into `menu`.
@@ -203,7 +207,7 @@ pub linear struct MenuBar {
         self.addItem(
             menu: menu, actionID: MenuAction.none,
             shortcut: KeyboardShortcut(keyCode: 0, modifiers: KeyModifiers.none),
-            role: MenuRole.separator, enabled: false, checked: false
+            role: .separator, enabled: false, checked: false
         )
     }
     /// Reads the `MenuEntry` at `index` (or `MenuEntry.empty()` if out of bounds).
@@ -212,29 +216,35 @@ pub linear struct MenuBar {
             return MenuEntry.empty()
         }
         let base: u64 = (index as u64) * MenuBar.strideWords
-        let flags: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 5) }
-        MenuEntry(
-            sectionID: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 0) },
-            actionID: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 1) },
-            shortcut: KeyboardShortcut(
-                keyCode: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 2) },
-                modifiers: KeyModifiers(rawValue: unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 3) })
-            ),
-            role: MenuBar.u32ToRole(unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 4) }),
-            enabled: (flags & 1) != 0,
-            checked: (flags & 2) != 0
-        )
+        unsafe {
+            let ep: *u32 = self.entries
+            let flags: u32 = ep[base + 5]
+            MenuEntry(
+                sectionID: ep[base + 0],
+                actionID: ep[base + 1],
+                shortcut: KeyboardShortcut(
+                    keyCode: ep[base + 2],
+                    modifiers: KeyModifiers(rawValue: ep[base + 3])
+                ),
+                role: MenuBar.u32ToRole(ep[base + 4]),
+                enabled: (flags & 1) != 0,
+                checked: (flags & 2) != 0
+            )
+        }
     }
     private fun updateFlagBit(actionID: u32, bit: u32, set: bool) {
         let count: u32 = self.entryCount()
         if self.entries == 0 || count == 0 || count > 512 {
             return
         }
-        for rawIdx in 0..(count as usize) {
-            let base: u64 = (rawIdx as u64) * MenuBar.strideWords
-            if unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 1) } == actionID {
-                let prev: u32 = unsafe { UnsafeRawBuffer.load<u32>(self.entries, at: base + 5) }
-                unsafe { UnsafeRawBuffer.store<u32>(self.entries, at: base + 5, set ? (prev | bit) : (prev & (0xFFFF_FFFF ^ bit))) }
+        unsafe {
+            var ep: *u32 = self.entries
+            for rawIdx in 0..(count as usize) {
+                let base: u64 = (rawIdx as u64) * MenuBar.strideWords
+                if ep[base + 1] == actionID {
+                    let prev: u32 = ep[base + 5]
+                    ep[base + 5] = set ? (prev | bit) : (prev & (0xFFFF_FFFF ^ bit))
+                }
             }
         }
     }

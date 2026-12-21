@@ -25,8 +25,11 @@ pub linear struct MarkupBuffer {
             }
             return MarkupBuffer(data: 0, meta: 0, cap: 0)
         }
-        unsafe { UnsafeRawBuffer.store<u64>(meta, at: 0, 0) }
-        unsafe { UnsafeRawBuffer.store<u64>(meta, at: 1, 0) }
+        unsafe {
+            var mp: *u64 = meta
+            mp[0] = 0
+            mp[1] = 0
+        }
         MarkupBuffer(data: data, meta: meta, cap: c)
     }
 
@@ -44,16 +47,19 @@ pub linear struct MarkupBuffer {
     pub fun isValid() -> bool { self.data != 0 && self.meta != 0 }
     /// Returns `true` when any write attempted to exceed buffer capacity (enables fail-closed callers).
     pub fun didOverflow() -> bool {
-        self.meta == 0 || unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 1) } != 0
+        self.meta == 0 || unsafe { (self.meta as *u64)[1] } != 0
     }
     /// Number of UTF-8 bytes currently written into this buffer.
     pub fun byteCount() -> u64 {
-        self.meta == 0 ? 0 : unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
+        self.meta == 0 ? 0 : unsafe { (self.meta as *u64)[0] }
     }
     /// Resets written length to `0` (used to fail closed on truncation).
     pub fun clear() {
         if self.meta != 0 {
-            unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, 0) }
+            unsafe {
+                var mp: *u64 = self.meta
+                mp[0] = 0
+            }
         }
     }
     /// Raw backing byte address (`effects unsafe`).
@@ -64,7 +70,7 @@ pub linear struct MarkupBuffer {
         if self.data == 0 || index >= self.byteCount() {
             return 0
         }
-        unsafe { UnsafeRawBuffer.load<u8>(self.data, at: index) }
+        unsafe { (self.data as *u8)[index] }
     }
 
     /// Appends a single byte if capacity permits; sets `didOverflow()` on capacity exhaustion.
@@ -72,19 +78,24 @@ pub linear struct MarkupBuffer {
         if self.data == 0 || self.meta == 0 {
             return
         }
-        let n: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
-        if n >= self.cap {
-            unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 1, 1) }
-            return
+        unsafe {
+            var mp: *u64 = self.meta
+            let n: u64 = mp[0]
+            if n >= self.cap {
+                mp[1] = 1
+                return
+            }
+            var dp: *u8 = self.data
+            dp[n] = b
+            mp[0] = n +% 1
         }
-        unsafe { UnsafeRawBuffer.store<u8>(self.data, at: n, b) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, n +% 1) }
     }
 
     /// Appends a static ASCII/UTF-8 string literal.
     pub fun pushStr(_ lit: Str) {
+        let lp = lit as *u8
         for i in 0..256 {
-            let b: u8 = unsafe { UnsafeRawBuffer.stringByte(lit, at: i as u64) }
+            let b: u8 = unsafe { lp[i] }
             if b == 0 {
                 break
             }
@@ -153,9 +164,10 @@ pub linear struct MarkupBuffer {
 
     /// Returns `true` when `needleLower` (ASCII lowercase) occurs anywhere in this buffer (case-insensitive).
     pub fun containsLower(_ needleLower: Str) -> bool {
+        let np = needleLower as *u8
         var nLen: u64 = 0
         for i in 0..64 {
-            if unsafe { UnsafeRawBuffer.stringByte(needleLower, at: i as u64) } == 0 {
+            if unsafe { np[i] } == 0 {
                 break
             }
             nLen = nLen +% 1
@@ -173,7 +185,7 @@ pub linear struct MarkupBuffer {
             for k in 0..(nLen as usize) {
                 let b: u8 = self.byte(at: (i as u64) +% (k as u64))
                 let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
-                if low != unsafe { UnsafeRawBuffer.stringByte(needleLower, at: k as u64) } {
+                if low != unsafe { np[k] } {
                     ok = false
                     break
                 }
@@ -187,17 +199,19 @@ pub linear struct MarkupBuffer {
 }
 
 /// WHATWG HTML5 §13.2.5.17–13.2.5.32 raw-text `<script>` / `<style>` escaping accelerated by
-/// hardware `Simd16<u8>` `ByteScan.findByte(..., needle: 60)` (ported from `AemiHTML.HTMLScriptEscape`).
+/// hardware `Simd16<u8>` `ByteScan.findByte(..., needle: '<')` (ported from `AemiHTML.HTMLScriptEscape`).
 pub struct HTMLScriptEscape: Sendable {
     private static fun matchLowerAt(_ ptr: u64, at pos: u64, len: u64, _ lit: Str, litLen: u64) -> bool
     spec { effects unsafe } {
         if pos > len || litLen > len -% pos {
             return false
         }
+        let p: *u8 = ptr
+        let lp = lit as *u8
         for k in 0..(litLen as usize) {
-            let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% (k as u64))
+            let b: u8 = p[pos +% (k as u64)]
             let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
-            if low != UnsafeRawBuffer.stringByte(lit, at: k as u64) {
+            if low != lp[k] {
                 return false
             }
         }
@@ -206,31 +220,34 @@ pub struct HTMLScriptEscape: Sendable {
 
     private static fun copySpan(_ dst: MarkupBuffer, _ src: u64, from start: u64, to end: u64)
     spec { effects unsafe } {
+        let sp: *u8 = src
         var i: u64 = start
         for i < end limit 1_048_576 {
-            dst.pushByte(UnsafeRawBuffer.load<u8>(src, at: i))
+            dst.pushByte(sp[i])
             i = i +% 1
         }
     }
 
     private static fun copyStr(_ source: Str, len: inout u64) -> u64
     spec { effects unsafe } {
+        let sp = source as *u8
         len = 0
         for i in 0..4_194_304 {
-            if UnsafeRawBuffer.stringByte(source, at: i as u64) == 0 {
+            if sp[i] == 0 {
                 break
             }
             len = len +% 1
         }
-        if UnsafeRawBuffer.stringByte(source, at: len) != 0 {
+        if sp[len] != 0 {
             return 0
         }
         let raw: u64 = UnsafeRawBuffer.alloc(bytes: len +% 1)
         if raw == 0 {
             return 0
         }
+        var dp: *u8 = raw
         for i in 0..(len as usize) {
-            UnsafeRawBuffer.store<u8>(raw, at: i as u64, UnsafeRawBuffer.stringByte(source, at: i as u64))
+            dp[i] = sp[i]
         }
         raw
     }

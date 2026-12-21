@@ -108,11 +108,11 @@ struct GvarExecutor {
         if numC == 0 || numC > 256 || !GvarKernel.inRange(gOff +% 10, (numC as u64) *% 2, len) {
             return 0
         }
+        var ends: *u16 = work.ends
         for c in 0..(numC as usize) {
-            let e = BigEndian.readU16(buf, len, gOff +% 10 +% (c as u64) *% 2) as u16
-            UnsafeRawBuffer.store<u16>(work.ends, at: c as u64, e)
+            ends[c] = BigEndian.readU16(buf, len, gOff +% 10 +% (c as u64) *% 2) as u16
         }
-        let nPts: u32 = (UnsafeRawBuffer.load<u16>(work.ends, at: (numC - 1) as u64) as u32) +% 1
+        let nPts: u32 = (ends[(numC - 1) as u64] as u32) +% 1
         let instOff: u64 = gOff +% 10 +% (numC as u64) *% 2
         if nPts == 0 || nPts > 2048 || !BigEndian.fits(instOff, 2, len) {
             return 0
@@ -127,19 +127,23 @@ struct GvarExecutor {
     fun scatterAndAccum(ptCnt: u32, nDel: u32, ptBuf: u64, work: GlyphPointWork, scalar: f32)
     spec { effects unsafe } {
         let nPts: u32 = work.nPts
+        var dxBuf: *f32 = self.tmpDX
+        var dyBuf: *f32 = self.tmpDY
+        var touchBuf: *u8 = self.touched
+        let pts: *u32 = ptBuf
+        let rdx: *i32 = self.rawDX
+        let rdy: *i32 = self.rawDY
         for p in 0..(nPts as usize) {
-            UnsafeRawBuffer.store<f32>(self.tmpDX, at: p as u64, 0.0)
-            UnsafeRawBuffer.store<f32>(self.tmpDY, at: p as u64, 0.0)
-            UnsafeRawBuffer.store<u8>(self.touched, at: p as u64, 0)
+            dxBuf[p] = 0.0
+            dyBuf[p] = 0.0
+            touchBuf[p] = 0
         }
         for k in 0..(nDel as usize) {
-            let ptIdx: u32 = ptCnt == 0 ? (k as u32) : UnsafeRawBuffer.load<u32>(ptBuf, at: k as u64)
+            let ptIdx: u32 = ptCnt == 0 ? (k as u32) : pts[k]
             if ptIdx < nPts {
-                let rx = UnsafeRawBuffer.load<i32>(self.rawDX, at: k as u64) as f32
-                let ry = UnsafeRawBuffer.load<i32>(self.rawDY, at: k as u64) as f32
-                UnsafeRawBuffer.store<f32>(self.tmpDX, at: ptIdx as u64, rx)
-                UnsafeRawBuffer.store<f32>(self.tmpDY, at: ptIdx as u64, ry)
-                UnsafeRawBuffer.store<u8>(self.touched, at: ptIdx as u64, 1)
+                dxBuf[ptIdx as u64] = rdx[k] as f32
+                dyBuf[ptIdx as u64] = rdy[k] as f32
+                touchBuf[ptIdx as u64] = 1
             }
         }
         if ptCnt != 0 {
@@ -148,13 +152,11 @@ struct GvarExecutor {
                 touched: self.touched, ends: work.ends, nPts: nPts, numC: work.numC
             )
         }
+        var accX: *f32 = work.accX
+        var accY: *f32 = work.accY
         for p in 0..(nPts as usize) {
-            let ox: f32 = UnsafeRawBuffer.load<f32>(work.accX, at: p as u64)
-            let oy: f32 = UnsafeRawBuffer.load<f32>(work.accY, at: p as u64)
-            let dx: f32 = UnsafeRawBuffer.load<f32>(self.tmpDX, at: p as u64) * scalar
-            let dy: f32 = UnsafeRawBuffer.load<f32>(self.tmpDY, at: p as u64) * scalar
-            UnsafeRawBuffer.store<f32>(work.accX, at: p as u64, ox + dx)
-            UnsafeRawBuffer.store<f32>(work.accY, at: p as u64, oy + dy)
+            accX[p] += dxBuf[p] * scalar
+            accY[p] += dyBuf[p] * scalar
         }
     }
 
@@ -307,18 +309,20 @@ pub struct VariableGlyphOutline: Sendable {
 
     private static fun writePointsAndContours(work: GlyphPointWork, into dest: VectorOutline)
     spec { effects unsafe } {
+        let origX: *f32 = work.origX
+        let origY: *f32 = work.origY
+        let accX: *f32 = work.accX
+        let accY: *f32 = work.accY
+        let flg: *u8 = work.flags
         for p in 0..(work.nPts as usize) {
-            let x: f32 = UnsafeRawBuffer.load<f32>(work.origX, at: p as u64)
-            + UnsafeRawBuffer.load<f32>(work.accX, at: p as u64)
-            let y: f32 = UnsafeRawBuffer.load<f32>(work.origY, at: p as u64)
-            + UnsafeRawBuffer.load<f32>(work.accY, at: p as u64)
-            let onC: bool = (UnsafeRawBuffer.load<u8>(work.flags, at: p as u64) & 1) != 0
+            let onC: bool = (flg[p] & 1) != 0
             let tag: u8 = onC ? VectorPointTag.onCurve : VectorPointTag.quadControl
-            let _pi: u32 = dest.pushPoint(x: x, y: y, tag: tag)
+            let _pi: u32 = dest.pushPoint(x: origX[p] + accX[p], y: origY[p] + accY[p], tag: tag)
         }
+        let ends: *u16 = work.ends
         var cStart: u32 = 0
         for c in 0..(work.numC as usize) {
-            let cEnd = UnsafeRawBuffer.load<u16>(work.ends, at: c as u64) as u32
+            let cEnd = ends[c] as u32
             if cEnd >= cStart && cEnd < work.nPts {
                 let _ci: u32 = dest.pushContour(firstPoint: cStart, pointCount: cEnd -% cStart +% 1, isClosed: true)
             }
@@ -396,16 +400,11 @@ suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
         var cB = Span<f32>(stack: 4)
         cL[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 100.0)
         cB[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 900.0)
-        let gid: u32 = face.glyphIndex(65)
+        let gid: u32 = face.glyphIndex('A' as u32)
         let sk: u32 = VectorSourceKind.fontGlyph
         let lo = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
         let hi = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
         let mid = VectorOutline(maxPoints: 512, maxContours: 16, maxLayers: 4, sourceKind: sk)
-        defer {
-            mid.release()
-            hi.release()
-            lo.release()
-        }
         let okL: bool = VariableGlyphOutline.extract(face, glyphID: gid, coords: cL, axisCount: nAxes, into: lo)
         let okB: bool = VariableGlyphOutline.extract(face, glyphID: gid, coords: cB, axisCount: nAxes, into: hi)
         let okM: bool = VectorMorph.interpolate(from: lo, to: hi, progress: 0.5, into: mid)

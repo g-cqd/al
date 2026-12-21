@@ -227,7 +227,7 @@ pub linear struct SystemFontIndex {
             if ent == 0 {
                 break
             }
-            let nLen = unsafe { UnsafeRawBuffer.load<u16>(ent, at: 9) } as u32
+            let nLen = unsafe { (ent as *u16)[9] } as u32
             if !unsafe { SystemFontIndex.isTtfEntry(ent, nLen: nLen) } {
                 continue
             }

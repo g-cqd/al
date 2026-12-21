@@ -18,7 +18,7 @@ pub struct UIDSLInternal: Sendable {
     /// Returns the active frame generation counter for `header`.
     pub static fun currentGen(_ header: u64) -> u32
     spec { effects unsafe } {
-        header == 0 ? 0 : (UnsafeRawBuffer.load<u64>(header, at: 9) as u32)
+        header == 0 ? 0 : ((header as *u64)[9] as u32)
     }
 
     /// Pushes a container node onto the active `UIScene` stack, runs `content()`, and pops cleanly.
@@ -43,13 +43,16 @@ pub struct UIDSLInternal: Sendable {
             case .fill { 3 }
         }
         unsafe { UISceneStore.storeU32(header, idx, UIColumn.alignment, ac) }
-        let depth = unsafe { UnsafeRawBuffer.load<u64>(header, at: 8) } as u32
+        var hdr: *u64 = header
+        let depth = unsafe { hdr[8] } as u32
         if depth < 255 {
-            let stk: u64 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 3) }
-            unsafe { UnsafeRawBuffer.store<u32>(stk, at: depth as u64, idx) }
-            unsafe { UnsafeRawBuffer.store<u64>(header, at: 8, (depth + 1) as u64) }
+            var stk: *u32 = unsafe { hdr[3] }
+            unsafe {
+                stk[depth as u64] = idx
+                hdr[8] = (depth + 1) as u64
+            }
             content()
-            unsafe { UnsafeRawBuffer.store<u64>(header, at: 8, depth as u64) }
+            unsafe { hdr[8] = depth as u64 }
         }
         View(index: idx, generation: gen)
     }
@@ -62,27 +65,32 @@ pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
     if header == 0 {
         return 0
     }
-    if unsafe { UnsafeRawBuffer.load<u64>(header, at: 13) } != 0 {
+    var hdr: *u64 = header
+    if unsafe { hdr[13] } != 0 {
         return scene.nodeCount()
     }
-    unsafe { UnsafeRawBuffer.store<u64>(header, at: 13, 1) }
-    let prevGen = unsafe { UnsafeRawBuffer.load<u64>(header, at: 9) } as u32
-    let nextGen: u32 = prevGen == 0xFFFF_FFFF ? 1 : (prevGen + 1)
-    unsafe { UnsafeRawBuffer.store<u64>(header, at: 6, 0) }
-    unsafe { UnsafeRawBuffer.store<u64>(header, at: 7, 0) }
-    unsafe { UnsafeRawBuffer.store<u64>(header, at: 8, 0) }
-    unsafe { UnsafeRawBuffer.store<u64>(header, at: 9, nextGen as u64) }
+    unsafe {
+        hdr[13] = 1
+        let prevGen = hdr[9] as u32
+        let nextGen: u32 = prevGen == 0xFFFF_FFFF ? 1 : (prevGen + 1)
+        hdr[6] = 0
+        hdr[7] = 0
+        hdr[8] = 0
+        hdr[9] = nextGen as u64
+    }
     let prevActive: u64 = unsafe { UISceneStore.swapActiveHeader(header) }
     let root: u32 = unsafe { UISceneStore.pushNode(header, kind: UINodeKind.root) }
     if root != 0xFFFF_FFFF {
-        let stk: u64 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 3) }
-        unsafe { UnsafeRawBuffer.store<u32>(stk, at: 0, root) }
-        unsafe { UnsafeRawBuffer.store<u64>(header, at: 8, 1) }
+        unsafe {
+            var stk: *u32 = hdr[3]
+            stk[0] = root
+            hdr[8] = 1
+        }
         body()
-        unsafe { UnsafeRawBuffer.store<u64>(header, at: 8, 0) }
+        unsafe { hdr[8] = 0 }
     }
     let _restored: u64 = unsafe { UISceneStore.swapActiveHeader(prevActive) }
-    unsafe { UnsafeRawBuffer.store<u64>(header, at: 13, 0) }
+    unsafe { hdr[13] = 0 }
     scene.nodeCount()
 }
 
@@ -182,7 +190,7 @@ pub fun Button(_ title: Str, scale: f32 = 2.8, id: u32 = 0, disabled: bool = fal
         if disabled {
             let fl: u32 = unsafe { UISceneStore.loadU32(header, idx, UIColumn.flags) } | 2
             unsafe { UISceneStore.storeU32(header, idx, UIColumn.flags, fl) }
-        } else if hitID == (unsafe { UnsafeRawBuffer.load<u64>(header, at: 12) } as u32) {
+        } else if hitID == (unsafe { (header as *u64)[12] } as u32) {
             action()
         }
     }
