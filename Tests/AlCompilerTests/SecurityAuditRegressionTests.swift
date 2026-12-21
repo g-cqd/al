@@ -1,5 +1,6 @@
 internal import AlCheck
 internal import AlEmitLLVM
+internal import AlEmitMetal
 internal import AlParse
 internal import AlVerify
 import Testing
@@ -162,5 +163,81 @@ struct SecurityAuditRegressionTests {
         let checked = Checker.check(try Parser.parse(src), target: wasmTarget)
         #expect(checked.isValid)
         #expect(!Verifier.verify(checked).allProven)
+    }
+
+    @Test(
+        "AL-SEC-05: FaialGPURaceChecker catches all 4 bypasses (alias tid, stride collision, loop back-edge, simdgroupBarrier)"
+    )
+    func alSec05GpuRaceBypasses() throws {
+        // 1. Local alias of `tid` into divergent barrier
+        let aliasBarrier = """
+            safe mod test.gpu_alias
+            target(metal)
+            pub fun k(tid: usize, buf: inout Span<u32>) {
+                let idx: usize = tid
+                if idx < 16 {
+                    threadgroupBarrier()
+                }
+            }
+            """
+        let f1 = FaialGPURaceChecker.audit(Checker.check(try Parser.parse(aliasBarrier)))
+        #expect(f1.contains { $0.message.contains("barrier divergence") })
+
+        // 2. Stride collision (`tid * 2` vs `tid`)
+        let strideRace = """
+            safe mod test.gpu_stride
+            target(metal)
+            pub fun k(tid: usize, buf: inout Span<u32>) {
+                buf[tid *% 2] = 1
+                let _v: u32 = buf[tid]
+            }
+            """
+        let f2 = FaialGPURaceChecker.audit(Checker.check(try Parser.parse(strideRace)))
+        #expect(f2.contains { $0.message.contains("read-write data race") })
+
+        // 3. Loop back-edge race without trailing barrier
+        let backEdgeRace = """
+            safe mod test.gpu_loop
+            target(metal)
+            pub fun k(tid: usize, buf: inout Span<u32>) {
+                for _i in 0..4 {
+                    let _v: u32 = buf[tid +% 1]
+                    threadgroupBarrier()
+                    buf[tid] = 1
+                }
+            }
+            """
+        let f3 = FaialGPURaceChecker.audit(Checker.check(try Parser.parse(backEdgeRace)))
+        #expect(f3.contains { $0.message.contains("read-write data race") })
+
+        // 4. `simdgroupBarrier` does NOT synchronize cross-SIMD-group threadgroup accesses
+        let simdBarrier = """
+            safe mod test.gpu_simd_bar
+            target(metal)
+            pub fun k(tid: usize, buf: inout Span<u32>) {
+                buf[tid] = 1
+                simdgroupBarrier()
+                let _v: u32 = buf[tid +% 1]
+            }
+            """
+        let f4 = FaialGPURaceChecker.audit(Checker.check(try Parser.parse(simdBarrier)))
+        #expect(f4.contains { $0.message.contains("read-write data race") })
+    }
+
+    @Test("AL-SEC-06 & AL-SEC-02: FloatErrorBounds outward rounding + GPU FTZ floor & raw ARM64 barrier opcodes")
+    func alSec06FloatFtzAndArm64Opcodes() {
+        let tiny = FloatErrorInterval.exact(0x1p-130)
+        let sumGradual = FloatErrorInterval.add(tiny, tiny, precision: .f32, subnormalPolicy: .ieeeGradual)
+        let sumFtz = FloatErrorInterval.add(tiny, tiny, precision: .f32, subnormalPolicy: .flushToZero)
+        #expect(sumFtz.maxAbsError > sumGradual.maxAbsError)
+        #expect(FloatPrecision.f32.underflowFloor(policy: .flushToZero) == 0x1p-126)
+        #expect(FloatPrecision.f16.underflowFloor(policy: .flushToZero) == 0x1p-14)
+        let a = FloatErrorInterval.exact(1.0)
+        let b = FloatErrorInterval.exact(0x1p-60)
+        let f64Sum = FloatErrorInterval.add(a, b, precision: .f64)
+        #expect(f64Sum.lo < 1.0 && f64Sum.hi > 1.0)
+        #expect(ConstantTimeIRAuditor.isRawArm64TimingBarrierOpcode(0xd503_30ff))
+        #expect(ConstantTimeIRAuditor.isRawArm64TimingBarrierOpcode(0xd503_415f))
+        #expect(!ConstantTimeIRAuditor.isRawArm64TimingBarrierOpcode(0xD503_201F))
     }
 }

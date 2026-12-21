@@ -32,8 +32,9 @@ public struct TimingLeakOutcome: Sendable, Equatable {
     }
 }
 
-/// Compiles an `al` buffer-comparison function at `-O3` with `splitSecretsForDMP: true` and runs interleaved
-/// Class-A (all-equal) vs Class-B (first-byte-differs) timing trials to detect compiler-introduced early-exit leaks.
+/// Compiles an `al` buffer-comparison function at `-O3` with `splitSecretsForDMP: true` and runs
+/// P-core pinned (`QOS_CLASS_USER_INTERACTIVE`), randomized `AB`/`BA` interleaved `dudect` timing trials
+/// across 5 quantile crops (`{50%, 75%, 90%, 95%, 99%}`) with strict `max |t| < 4.5` (`AL-SEC-08`).
 public enum TimingLeakProbe {
     public static let ctCompareSource = """
         proven mod harness.ct_probe
@@ -65,23 +66,40 @@ public enum TimingLeakProbe {
         }
         """
 
+    /// P-core pinned (`pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE)` on Darwin) +
+    /// deterministic PRNG-randomized `AB`/`BA` class order driver (`AL-SEC-08`).
     private static let probeDriverC = """
         #include <stdint.h>
         #include <stdio.h>
         #include <stdlib.h>
         #include <string.h>
         #include <time.h>
+        #if defined(__APPLE__)
+        #include <pthread/qos.h>
+        #endif
 
         extern uint8_t cmpBytes(const uint8_t *a, size_t alen, const uint8_t *b, size_t blen);
 
         static uint64_t now_ns(void) {
             struct timespec ts;
-            clock_gettime(CLOCK_MONOTONIC, &ts);
+            clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
             return (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
         }
 
+        static uint64_t xorshift64(uint64_t *s) {
+            uint64_t x = *s;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            *s = x;
+            return x;
+        }
+
         int main(int argc, char **argv) {
-            int trials = argc > 1 ? atoi(argv[1]) : 80;
+        #if defined(__APPLE__)
+            pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
+        #endif
+            int trials = argc > 1 ? atoi(argv[1]) : 400;
             size_t len = 16384;
             int inner = 16;
             uint8_t *a = (uint8_t *)malloc(len);
@@ -96,16 +114,30 @@ public enum TimingLeakProbe {
             }
             b_ne[0] ^= 0xFFu;
             volatile uint8_t sink = 0;
-            sink ^= cmpBytes(a, len, b_eq, len);
-            sink ^= cmpBytes(a, len, b_ne, len);
+            for (int w = 0; w < 32; ++w) {
+                sink ^= cmpBytes(a, len, b_eq, len);
+                sink ^= cmpBytes(a, len, b_ne, len);
+            }
+            uint64_t rng = 0x9E3779B97F4A7C15ULL;
             for (int t = 0; t < trials; ++t) {
-                uint64_t t0 = now_ns();
-                for (int k = 0; k < inner; ++k) sink ^= cmpBytes(a, len, b_eq, len);
-                uint64_t t1 = now_ns();
-                uint64_t t2 = now_ns();
-                for (int k = 0; k < inner; ++k) sink ^= cmpBytes(a, len, b_ne, len);
-                uint64_t t3 = now_ns();
-                printf("A %.2f\\nB %.2f\\n", (double)(t1 - t0) / inner, (double)(t3 - t2) / inner);
+                int flip = (int)(xorshift64(&rng) & 1ULL);
+                if (!flip) {
+                    uint64_t t0 = now_ns();
+                    for (int k = 0; k < inner; ++k) sink ^= cmpBytes(a, len, b_eq, len);
+                    uint64_t t1 = now_ns();
+                    uint64_t t2 = now_ns();
+                    for (int k = 0; k < inner; ++k) sink ^= cmpBytes(a, len, b_ne, len);
+                    uint64_t t3 = now_ns();
+                    printf("A %.2f\\nB %.2f\\n", (double)(t1 - t0) / inner, (double)(t3 - t2) / inner);
+                } else {
+                    uint64_t t2 = now_ns();
+                    for (int k = 0; k < inner; ++k) sink ^= cmpBytes(a, len, b_ne, len);
+                    uint64_t t3 = now_ns();
+                    uint64_t t0 = now_ns();
+                    for (int k = 0; k < inner; ++k) sink ^= cmpBytes(a, len, b_eq, len);
+                    uint64_t t1 = now_ns();
+                    printf("A %.2f\\nB %.2f\\n", (double)(t1 - t0) / inner, (double)(t3 - t2) / inner);
+                }
             }
             free(a);
             free(b_eq);
@@ -127,8 +159,8 @@ public enum TimingLeakProbe {
 
     public static func run(
         source: String = ctCompareSource,
-        trials: Int = 60,
-        maxAbsT: Double = 10.0,
+        trials: Int = 250,
+        maxAbsT: Double = 4.5,
         timeoutSeconds: Int = 30
     ) -> TimingLeakOutcome {
         guard let parsed = try? Parser.parse(source) else { return fail("timing probe parse failed") }
@@ -153,6 +185,8 @@ public enum TimingLeakProbe {
         }
     }
 
+    /// Evaluates 5 `dudect` upper-tail crops (`{50%, 75%, 90%, 95%, 99%}`) and reports the worst-case `max |t|`
+    /// across all crops so heavy-tailed OS/scheduler noise cannot blind genuine leaks (`AL-SEC-08` / `METH-01`).
     private static func evaluateOutput(_ stdout: String, maxAbsT: Double) -> TimingLeakOutcome {
         var classA: [Double] = []
         var classB: [Double] = []
@@ -162,18 +196,31 @@ public enum TimingLeakProbe {
             if parts[0] == "A" { classA.append(ns) }
             if parts[0] == "B" { classB.append(ns) }
         }
+        let crops: [Double] = [0.50, 0.75, 0.90, 0.95, 0.99]
+        var maxT = 0.0
+        for ratio in crops {
+            let ta = PerformanceStats.cropUpperTail(classA, keepRatio: ratio)
+            let tb = PerformanceStats.cropUpperTail(classB, keepRatio: ratio)
+            let tVal = abs(PerformanceStats.welchTStatistic(ta, tb))
+            if tVal > maxT { maxT = tVal }
+        }
         let trimmedA = PerformanceStats.cropUpperTail(classA, keepRatio: 0.90)
         let trimmedB = PerformanceStats.cropUpperTail(classB, keepRatio: 0.90)
-        let absT = abs(PerformanceStats.welchTStatistic(trimmedA, trimmedB))
         let meanA = PerformanceStats.mean(trimmedA)
         let meanB = PerformanceStats.mean(trimmedB)
         return TimingLeakOutcome(
-            absWelchT: absT,
+            absWelchT: maxT,
             classAMeanNs: meanA,
             classBMeanNs: meanB,
             sampleCountPerClass: min(trimmedA.count, trimmedB.count),
-            passed: absT < maxAbsT,
-            detail: String(format: "|t|=%.2f (limit %.1f), equal=%.1fns, diff0=%.1fns", absT, maxAbsT, meanA, meanB)
+            passed: maxT < maxAbsT,
+            detail: String(
+                format: "max|t|(5-crop)=%.2f (limit %.1f), equal=%.1fns, diff0=%.1fns",
+                maxT,
+                maxAbsT,
+                meanA,
+                meanB
+            )
         )
     }
 }

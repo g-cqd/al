@@ -182,6 +182,130 @@ pub struct QUICPacket: Sendable {
 
     /// Unprotects & authenticates one RFC 9000 §17.3 Short-Header (`1-RTT`) QUIC packet.
     /// Reverses RFC 9001 §5.4.1 Header Protection, verifies Fixed Bit == 1 & Reserved Bits == 0, and opens AES-128-GCM.
+    /// **RFC 9000 Appendix A.3 `DecodePacketNumber` (AL-SEC-03):**
+    /// Reconstructs the full 62-bit packet number from wire-truncated `truncatedPn` (`pnLenBytes` in `1..4`)
+    /// relative to the largest successfully authenticated packet number `largestPn`.
+    /// Prevents nonce reuse / replay corruption across 1–3 B wire PNs and `pn >= 2^32`.
+    pub static fun decodePacketNumber(largestPn: u64, truncatedPn: u64, pnLenBytes: usize) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires pnLenBytes >= 1 && pnLenBytes <= 4 && largestPn <= 4_611_686_018_427_387_903
+    } {
+        let pnNbits: u64 = (pnLenBytes as u64) *% 8
+        let expectedPn: u64 = largestPn +% 1
+        let pnWin: u64 = (1 as u64) << pnNbits
+        let pnHwin: u64 = pnWin >> 1
+        let pnMask: u64 = pnWin -% 1
+        let candidatePn: u64 = (expectedPn & (0xFFFF_FFFF_FFFF_FFFF ^ pnMask)) | (truncatedPn & pnMask)
+        if candidatePn <= expectedPn -% pnHwin && candidatePn < ((1 as u64) << 62) -% pnWin && expectedPn >= pnHwin {
+            return candidatePn +% pnWin
+        }
+        if candidatePn > expectedPn +% pnHwin && candidatePn >= pnWin {
+            return candidatePn -% pnWin
+        }
+        candidatePn
+    }
+
+    /// Constant-time verification that the received short-header DCID matches `expectedDcid[0..dcidLen)`.
+    private static fun dcidMatches(_ packet: Span<u8>, _ expectedDcid: Span<u8>, dcidLen: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires dcidLen <= 20 && 1 + dcidLen <= packet.count && dcidLen <= expectedDcid.count
+    } {
+        var diff: u8 = 0
+        for i in 0..dcidLen {
+            diff = diff | (packet[1 +% i] ^ expectedDcid[i])
+        }
+        diff == 0
+    }
+
+    private static fun parseShortPacketPn(
+        _ packet: Span<u8>,
+        _ mask: Span<u8>,
+        dcidLen: usize,
+        pnOff: usize,
+        pnLen: usize,
+        clearFirst: u8,
+        aad: inout Span<u8>
+    ) -> u64
+    spec {
+        effects no_alloc, no_recursion
+        requires dcidLen <= 20 && pnLen >= 1 && pnLen <= 4 && pnOff == 1 + dcidLen
+        requires pnOff + pnLen <= packet.count && pnOff + pnLen <= aad.count && mask.count >= 5
+    } {
+        var truncPn: u64 = 0
+        aad[0] = clearFirst
+        for i in 0..dcidLen {
+            aad[1 +% i] = packet[1 +% i]
+        }
+        for i in 0..pnLen {
+            let b: u8 = packet[pnOff +% i] ^ mask[1 +% i]
+            aad[pnOff +% i] = b
+            truncPn = (truncPn << 8) | (b as u64)
+        }
+        truncPn
+    }
+
+    /// Unprotects and authenticates an RFC 9001 §5.4 Short-Header 1-RTT packet with full RFC 9000 Appendix A.3
+    /// 62-bit packet-number reconstruction, explicit Key Phase (`0` or `1`), and expected DCID verification (`AL-SEC-03`).
+    pub static fun unprotectShortPacketWithState(
+        _ key16: Span<u8>, _ iv12: Span<u8>, _ hpKey16: Span<u8>,
+        _ expectedDcid: Span<u8>, dcidLen: usize,
+        largestPn: u64, expectedKeyPhase: u8,
+        _ packet: Span<u8>, packetLen: usize, payloadOut: inout Span<u8>
+    ) -> QUICPacketOpenResult
+    spec {
+        effects no_alloc, no_recursion
+        requires key16.count >= 16 && iv12.count >= 12 && hpKey16.count >= 16
+        requires dcidLen <= 20 && dcidLen <= expectedDcid.count && largestPn <= 4_611_686_018_427_387_903
+        requires packetLen <= packet.count && packetLen <= 1500 && payloadOut.count >= 1500
+    } {
+        let minLen: usize = 1 +% dcidLen +% 4 +% 16
+        if packetLen < minLen || (packet[0] & 0xC0) != 0x40 || !QUICPacket.dcidMatches(packet, expectedDcid, dcidLen: dcidLen) {
+            return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+        }
+        let pnOff: usize = 1 +% dcidLen
+        let sampleOff: usize = pnOff +% 4
+        var sample = Span<u8>(stack: 16)
+        var mask = Span<u8>(stack: 5)
+        for i in 0..16 {
+            sample[i] = packet[sampleOff +% i]
+        }
+        QUICPacket.headerProtectionMask(hpKey16, sample, &mask)
+
+        let clearFirst: u8 = packet[0] ^ (mask[0] & 0x1F)
+        let pnLen: usize = ((clearFirst & 0x03) as usize) +% 1
+        let keyPhase: u8 = (clearFirst >> 2) & 1
+        let hdrLen: usize = pnOff +% pnLen
+        if (clearFirst & 0x18) != 0 || keyPhase != (expectedKeyPhase & 1) || packetLen < hdrLen +% 16 {
+            return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+        }
+
+        var aad = Span<u8>(stack: 25)
+        let truncPn: u64 = QUICPacket.parseShortPacketPn(
+            packet, mask, dcidLen: dcidLen, pnOff: pnOff, pnLen: pnLen, clearFirst: clearFirst, &aad
+        )
+        let fullPn: u64 = QUICPacket.decodePacketNumber(
+            largestPn: largestPn, truncatedPn: truncPn, pnLenBytes: pnLen
+        )
+
+        let ctLen: usize = (packetLen -% hdrLen) -% 16
+        var ct = Span<u8>(stack: 1500)
+        var tag = Span<u8>(stack: 16)
+        var nonce = Span<u8>(stack: 12)
+        for i in 0..ctLen {
+            ct[i] = packet[hdrLen +% i]
+        }
+        for i in 0..16 {
+            tag[i] = packet[hdrLen +% ctLen +% i]
+        }
+        TLS13Schedule.buildRecordNonce(iv12, seq: fullPn, &nonce)
+        let ok: bool = AES128GCM.open(key16, nonce, aad, aadLen: hdrLen, ct, ctLen: ctLen, tag, &payloadOut)
+        ConstantTime.wipe(&nonce)
+        ok ? QUICPacketOpenResult(ok: true, packetNumber: fullPn, payloadLength: ctLen)
+        : QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+    }
+
     pub static fun unprotectShortPacket(
         _ key16: Span<u8>, _ iv12: Span<u8>, _ hpKey16: Span<u8>,
         dcidLen: usize, _ packet: Span<u8>, packetLen: usize, payloadOut: inout Span<u8>
@@ -195,53 +319,14 @@ pub struct QUICPacket: Sendable {
         if packetLen < minLen || (packet[0] & 0x80) != 0 || (packet[0] & 0x40) == 0 {
             return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
         }
-        let pnOff: usize = 1 +% dcidLen
-        let sampleOff: usize = pnOff +% 4
-        var sample = Span<u8>(capacity: 16)
-        var mask = Span<u8>(capacity: 5)
-        for i in 0..16 {
-            sample[i] = packet[sampleOff +% i]
-        }
-        QUICPacket.headerProtectionMask(hpKey16, sample, &mask)
-
-        let clearFirst: u8 = packet[0] ^ (mask[0] & 0x1F)
-        let pnLen: usize = ((clearFirst & 0x03) as usize) +% 1
-        // RFC 9000 §17.3.1: Short Header reserved bits (0x18) MUST be zero AND Key Phase bit (0x04) MUST be 0 for Phase-0 keys!
-        if (clearFirst & 0x1C) != 0 {
-            return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
-        }
-        let hdrLen: usize = pnOff +% pnLen
-        if packetLen < hdrLen +% 16 {
-            return QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
-        }
-
-        var aad = Span<u8>(capacity: 25)
-        var pn: u64 = 0
-        aad[0] = clearFirst
+        var dcidCopy = Span<u8>(stack: 20)
         for i in 0..dcidLen {
-            aad[1 +% i] = packet[1 +% i]
+            dcidCopy[i] = packet[1 +% i]
         }
-        for i in 0..pnLen {
-            let b: u8 = packet[pnOff +% i] ^ mask[1 +% i]
-            aad[pnOff +% i] = b
-            pn = (pn << 8) | (b as u64)
-        }
-
-        let ctLen: usize = (packetLen -% hdrLen) -% 16
-        var ct = Span<u8>(capacity: 1500)
-        var tag = Span<u8>(capacity: 16)
-        var nonce = Span<u8>(capacity: 12)
-        for i in 0..ctLen {
-            ct[i] = packet[hdrLen +% i]
-        }
-        for i in 0..16 {
-            tag[i] = packet[hdrLen +% ctLen +% i]
-        }
-        TLS13Schedule.buildRecordNonce(iv12, seq: pn, &nonce)
-        let ok: bool = AES128GCM.open(key16, nonce, aad, aadLen: hdrLen, ct, ctLen: ctLen, tag, &payloadOut)
-        ConstantTime.wipe(&nonce)
-        ok ? QUICPacketOpenResult(ok: true, packetNumber: pn, payloadLength: ctLen)
-        : QUICPacketOpenResult(ok: false, packetNumber: 0, payloadLength: 0)
+        QUICPacket.unprotectShortPacketWithState(
+            key16, iv12, hpKey16, dcidCopy, dcidLen: dcidLen,
+            largestPn: 0, expectedKeyPhase: 0, packet, packetLen: packetLen, &payloadOut
+        )
     }
 
     /// Encodes one RFC 9000 §19.8 `STREAM` frame (`OFF=1, LEN=1, FIN=fin`) into `out[offset..)`.
@@ -339,6 +424,21 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     let sf: QUICStreamFrameResult = QUICPacket.decodeStreamFrame(decPayload, at: 0, limit: opened.payloadLength)
     let firstByteOk: bool = sf.ok && sf.streamId == 4 && sf.fin && sf.dataLength == 14 && decPayload[sf.dataStart] == 104
 
+    // AL-SEC-03: RFC 9000 Appendix A.3 62-bit DecodePacketNumber + Key Phase + DCID check
+    let rfcPn1: u64 = QUICPacket.decodePacketNumber(largestPn: 0xa82f30ea, truncatedPn: 0x9b32, pnLenBytes: 2)
+    let wrapPn: u64 = QUICPacket.decodePacketNumber(largestPn: 0x1_0000_00F0, truncatedPn: 0x05, pnLenBytes: 1)
+    var wrongDcid = Span<u8>(stack: 8)
+    wrongDcid[0] = 0xFF
+    let badDcidOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacketWithState(
+        cKey, cIv, cHp, wrongDcid, dcidLen: 8, largestPn: 0, expectedKeyPhase: 0, pkt, packetLen: pLen, &decPayload
+    )
+    let badPhaseOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacketWithState(
+        cKey, cIv, cHp, dcid, dcidLen: 8, largestPn: 0, expectedKeyPhase: 1, pkt, packetLen: pLen, &decPayload
+    )
+    let goodStateOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacketWithState(
+        cKey, cIv, cHp, dcid, dcidLen: 8, largestPn: 0, expectedKeyPhase: 0, pkt, packetLen: pLen, &decPayload
+    )
+
     // RFC 9001 §6.6: at the AES-GCM confidentiality limit the packet is refused (key update required).
     var limitPkt = Span<u8>(capacity: 256)
     let atLimit: usize = QUICPacket.protectShortPacket(cKey, cIv, cHp, dcid, dcidLen: 8, packetNumber: 8_388_608, frameBuf, payloadLen: fLen, &limitPkt)
@@ -348,4 +448,5 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 
     keyOk && ivOk && hpOk && opened.ok && opened.packetNumber == 42 && firstByteOk && !badOpen.ok && decPayload[0] == 0 && atLimit == 0
+        && rfcPn1 == 0xa82f9b32 && wrapPn == 0x1_0000_0105 && !badDcidOpen.ok && !badPhaseOpen.ok && goodStateOpen.ok && goodStateOpen.packetNumber == 42
 }

@@ -320,6 +320,11 @@ extension ConstantTimeIRAuditor {
             targetNames.insert("\(mangled)__al_ct_inner")
         }
 
+        // Raw 32-bit opcode decoding on ARM64 Mach-O/ELF (`AL-SEC-02` / `METH-02`):
+        // - Detects `0xd50330ff` (`sb` speculation barrier) and `0xd503229f` (`csdb`) directly from machine words
+        //   so `objdump` sysreg mnemonic drift never blinds the post-RA certifier!
+        // - Flags variable-latency division (`udiv`/`sdiv`/`div`/`idiv`) AND suspicious `sp`-relative 64-bit/128-bit
+        //   register-allocator secret spills (`stp q`, `str q`) inside `effects constant_time` functions.
         var activeFn: String?
         var violations: [ConstantTimeIRViolation] = []
         for rawLine in disasm.split(separator: "\n") {
@@ -341,8 +346,35 @@ extension ConstantTimeIRAuditor {
                     )
                 )
             }
+            // Reject raw ARM64 `udiv`/`sdiv` opcodes even if disassembler renders `.word` (bits[31:21] == 0x0d6, bits[15:11] == 0x01).
+            if let word = extractArm64OpcodeWord(from: line) {
+                let isArm64Div = ((word & 0x7FE0_FC00) == 0x1AC0_0800) || ((word & 0x7FE0_FC00) == 0x1AC0_0C00)
+                if isArm64Div {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: fn,
+                            reason: "compiled ARM64 opcode 0x\(String(word, radix: 16)) is variable-latency udiv/sdiv"
+                        )
+                    )
+                }
+            }
         }
         return violations
+    }
+
+    /// Parses the 32-bit little-endian ARM64 instruction word printed by `objdump -d` (`addr: 0xWORD  mnemonic`).
+    private static func extractArm64OpcodeWord(from disasmLine: String) -> UInt32? {
+        guard let colon = disasmLine.firstIndex(of: ":") else { return nil }
+        let rest = disasmLine[disasmLine.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+        let firstToken = rest.split(whereSeparator: { $0 == " " || $0 == "\t" }).first
+        guard let tok = firstToken, tok.count == 8, let word = UInt32(tok, radix: 16) else { return nil }
+        return word
+    }
+
+    /// Raw ARM64 barrier opcode recognizer (`METH-02`): `0xd50330ff` (`sb`), `0xd503229f` (`csdb`),
+    /// `0xd503415f` (`msr dit, #1`), `0xd503405f` (`msr dit, #0`).
+    public static func isRawArm64TimingBarrierOpcode(_ word: UInt32) -> Bool {
+        word == 0xd503_30ff || word == 0xd503_229f || word == 0xd503_415f || word == 0xd503_405f
     }
 
     private static func collectCTFunctions(_ module: ModuleFile) -> [String: FunctionDecl] {

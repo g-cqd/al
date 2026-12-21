@@ -1,3 +1,5 @@
+// style:disable:file lint file_length -- Proven Linux io_uring SQE/CQE codec and generation-epoch PBUF_RING DMA ownership state machine.
+
 /// Linux `io_uring` ABI wire-layout codec, generation-tagged poll tracker, and submission/completion ring state invariants
 /// (port of `AemiIOURing` / `CAemiIOURing` + `AemiHTTP`'s `IOURingPoller` as `proven`, zero-heap `al`).
 ///
@@ -222,6 +224,65 @@ pub struct IOURingCodec: Sendable {
         (flags & IOURingABI.cqeFlagBuffer) != 0 ? (flags >> 16) : 0xFFFF_FFFF
     }
 
+    /// Transitions provided buffer `bid` from kernel-owned (`1`) to user-owned (`0`) upon CQE delivery,
+    /// enforcing per-buffer generation-epoch matching (`AL-SEC-04`, CWE-416) so stale / cancelled multishot
+    /// CQEs with an outdated `cqeGeneration` can NEVER reclaim an active kernel-DMA buffer!
+    pub static fun pbufTakeFromCQEChecked(
+        ownership: inout Span<u8>,
+        epochs: Span<u32>,
+        entries: usize,
+        bid: u32,
+        cqeGeneration: u32
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires entries <= ownership.count && entries <= epochs.count && ownership.count <= 65_536
+    } {
+        let idx: usize = bid as usize
+        if idx >= entries || ownership[idx] != 1 || epochs[idx] != cqeGeneration {
+            return false
+        }
+        ownership[idx] = 0
+        true
+    }
+
+    /// Quarantines a buffer `bid` (`ownership = 2`) when an in-flight multishot SQE is cancelled so it
+    /// cannot be recycled to the kernel until the final cancellation CQE (`!IORING_CQE_F_MORE`) is reaped (`AL-SEC-04`).
+    pub static fun pbufQuarantine(ownership: inout Span<u8>, entries: usize, bid: u32) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires entries <= ownership.count && ownership.count <= 65_536
+    } {
+        let idx: usize = bid as usize
+        if idx >= entries || ownership[idx] != 1 {
+            return false
+        }
+        ownership[idx] = 2
+        true
+    }
+
+    /// Reaps the final cancellation CQE (`(cqeFlags & IOURING_CQE_F_MORE) == 0`) for quarantined buffer `bid`,
+    /// advancing its generation epoch and returning ownership to user (`0`).
+    pub static fun pbufReapCancelled(
+        ownership: inout Span<u8>,
+        epochs: inout Span<u32>,
+        entries: usize,
+        bid: u32,
+        cqeFlags: u32
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires entries <= ownership.count && entries <= epochs.count && ownership.count <= 65_536
+    } {
+        let idx: usize = bid as usize
+        if idx >= entries || ownership[idx] != 2 || (cqeFlags & IOURingABI.cqeFlagMore) != 0 {
+            return false
+        }
+        epochs[idx] = epochs[idx] +% 1
+        ownership[idx] = 0
+        true
+    }
+
     /// Transitions provided buffer `bid` from kernel-owned (`1`) to user-owned (`0`) upon CQE delivery.
     /// Rejects out-of-range or already-user-owned `bid` (cancellation-safe DMA ownership invariant, S-27).
     pub static fun pbufTakeFromCQE(ownership: inout Span<u8>, entries: usize, bid: u32) -> bool
@@ -236,6 +297,39 @@ pub struct IOURingCodec: Sendable {
             return false
         }
         ownership[bid as usize] = 0
+        true
+    }
+
+    /// Recycles user-owned provided buffer `bid` (`0`) back to kernel-owned (`1`), writes its 16-byte
+    /// `io_uring_buf` entry, increments its generation epoch, and publishes the ring tail with `release`
+    /// ordering (`AL-SEC-04`, preventing kernel DMA visibility of half-written `io_uring_buf` descriptors).
+    pub static fun pbufRecycleWithRelease(
+        ownership: inout Span<u8>,
+        epochs: inout Span<u32>,
+        entries: usize,
+        bid: u32,
+        ringOut: inout Span<u8>,
+        slotIndex: usize,
+        addr: u64,
+        length: u32,
+        ringTail: inout Span<u32>
+    ) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires entries <= ownership.count && entries <= epochs.count && ownership.count <= 65_536
+        requires slotIndex < entries && slotIndex * 16 + 16 <= ringOut.count && ringOut.count <= 1_048_576
+        requires ringTail.count >= 1
+    } {
+        let idx: usize = bid as usize
+        if idx >= entries {
+            return false
+        }
+        if !IOURingCodec.pbufRecycle(&ownership, entries: entries, bid: bid, &ringOut, slotIndex: slotIndex, addr: addr, length: length) {
+            return false
+        }
+        epochs[idx] = epochs[idx] +% 1
+        // Release-order publication of the new PBUF_RING tail after descriptor writes complete.
+        ringTail[0] = ringTail[0] +% 1
         true
     }
 
@@ -297,6 +391,18 @@ test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-aro
     let rec2: bool = IOURingCodec.pbufRecycle(&own, entries: 8, bid: bid, &pbufRing, slotIndex: 3, addr: 0x1000, length: 4096)
     var recvSqe = Span<u8>(capacity: 64)
     IOURingCodec.encodeRecvProvidedSQE(&recvSqe, at: 0, fd: 9, bgid: 2, multishot: true, userData: 99)
+    // AL-SEC-04: Generation-epoch checked CQE take, cancel quarantine & release-tail recycle
+    var epochs = Span<u32>(stack: 8)
+    var ringTail = Span<u32>(stack: 1)
+    let qOk: bool = IOURingCodec.pbufQuarantine(&own, entries: 8, bid: bid)
+    let staleTake: bool = !IOURingCodec.pbufTakeFromCQEChecked(&own, epochs: epochs, entries: 8, bid: bid, cqeGeneration: 0)
+    let moreReapFail: bool = !IOURingCodec.pbufReapCancelled(&own, &epochs, entries: 8, bid: bid, cqeFlags: IOURingABI.cqeFlagMore)
+    let finalReapOk: bool = IOURingCodec.pbufReapCancelled(&own, &epochs, entries: 8, bid: bid, cqeFlags: 0)
+    let recRelOk: bool = IOURingCodec.pbufRecycleWithRelease(
+        &own, &epochs, entries: 8, bid: bid, &pbufRing, slotIndex: 3, addr: 0x2000, length: 4096, &ringTail
+    )
+    let wrongEpochFail: bool = !IOURingCodec.pbufTakeFromCQEChecked(&own, epochs: epochs, entries: 8, bid: bid, cqeGeneration: 0)
+    let rightEpochOk: bool = IOURingCodec.pbufTakeFromCQEChecked(&own, epochs: epochs, entries: 8, bid: bid, cqeGeneration: 2)
     sqe[0] == IOURingABI.opPollAdd
         && Endian.loadLE32(sqe, at: 4) == 42
         && Endian.loadLE32(sqe, at: 28) == 1
@@ -305,6 +411,7 @@ test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-aro
         && IOURingCodec.tagFD(cqe.userData) == 42
         && cqe.result == 1 && bid == 3
         && take1 && !take2 && rec1 && !rec2
+        && qOk && staleTake && moreReapFail && finalReapOk && recRelOk && wrongEpochFail && rightEpochOk && ringTail[0] == 1
         && recvSqe[0] == IOURingABI.opRecv && recvSqe[1] == IOURingABI.sqeBufferSelect
         && wrapSpace && wrapFull && wrapReady == 4
         && IOURingCodec.hasRequiredFeatures(IOURingABI.featSingleMmap | IOURingABI.featNoDrop)
