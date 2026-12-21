@@ -6,7 +6,7 @@ internal import AlParse
 internal import Foundation
 
 extension AlCLI {
-    /// Active pure-`al` bootstrap front-end & analyzer modules compiled into `Sources/CAlBootstrap/`.
+    /// Active pure-`al` bootstrap front-end, formal & analyzer modules compiled into `Sources/CAlBootstrap/`.
     static let selfHostSeedFiles = [
         "bootstrap/lexer/token.al",
         "bootstrap/lexer/scanners.al",
@@ -17,6 +17,7 @@ extension AlCLI {
         "bootstrap/lint/style_directives.al",
         "bootstrap/lint/linter.al",
         "bootstrap/graph/scc.al",
+        "std/formal/sat.al",
         "bootstrap/analyze/cfg.al",
         "bootstrap/analyze/deadcode.al",
         "bootstrap/analyze/clones.al"
@@ -28,6 +29,7 @@ extension AlCLI {
         "al_lint_module_with_limits",
         "al_graph_kahn_sort",
         "al_graph_tarjan_scc",
+        "al_sat_solve",
         "al_cfg_dominators",
         "al_cfg_liveness",
         "al_cfg_held_exits",

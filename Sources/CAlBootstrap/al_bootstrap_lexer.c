@@ -188,6 +188,16 @@ AL_INTERNAL bool SelfHostGraph__tarjanBoundsOk(size_t nodeCount2, al_span_u32 ro
 AL_INTERNAL void SelfHostGraph__tarjanFinishFrame(size_t nodeCount2, size_t u, size_t dTop, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
 AL_INTERNAL void SelfHostGraph__tarjanStepFrame(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 state, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
 AL_INTERNAL size_t SelfHostGraph__tarjanScc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 work, al_span_u32 disc, al_span_u32 low, al_span_u32 tarjanStack, al_span_u8 onStack, al_span_u32 outCompId);
+AL_INTERNAL uint8_t SatSolver__evalLit(al_span_u8 assign, uint32_t lit);
+AL_INTERNAL void SatSolver__assignLit(uint32_t lit, al_span_u8 assign, al_span_u32 trail, al_span_u32 state);
+AL_INTERNAL void SatSolver__scanClause(al_span_u32 cnf, size_t cStart, size_t cnfLen, al_span_u8 assign, al_span_u32 res);
+AL_INTERNAL uint32_t SatSolver__propagate(al_span_u32 cnf, size_t cnfLen, al_span_u8 assign, al_span_u32 trail, al_span_u32 state);
+AL_INTERNAL size_t SatSolver__pickNextVar(al_span_u8 assign, size_t numVars);
+AL_INTERNAL void SatSolver__unwindTrail(al_span_u8 assign, al_span_u32 trail, al_span_u32 state, size_t toMark);
+AL_INTERNAL bool SatSolver__backtrack(al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack, al_span_u32 state);
+AL_INTERNAL uint32_t SatSolver__stepSolveDecision(size_t numVars, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack, al_span_u32 state);
+AL_INTERNAL bool SatSolver__satBoundsOk(size_t numVars, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack);
+AL_INTERNAL uint32_t SatSolver__solve(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxSteps, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack);
 AL_INTERNAL uint32_t CfgAnalysis__undef(void);
 AL_INTERNAL uint32_t CfgAnalysis__intersect(uint32_t firstInput, uint32_t secondInput, al_span_u32 idom, al_span_u32 rpoPositions, size_t n);
 AL_INTERNAL uint32_t CfgAnalysis__joinPredecessorDominators(size_t b, size_t blockCount, al_span_u32 predecessorOffsets, al_span_u32 predecessorColumns, al_span_u32 idom, al_span_u32 rpoPositions);
@@ -2767,6 +2777,231 @@ size_t al_graph_tarjan_scc(size_t nodeCount2, al_span_u32 rowPointer, al_span_u3
 
 size_t al_graph_kahn_sort(size_t nodeCount2, al_span_u32 rowPointer, al_span_u32 colIndex, al_span_u32 indeg, al_span_u8 visited, al_span_u32 outputOrder) {
     return SelfHostGraph__kahnTopoSort(nodeCount2, rowPointer, colIndex, indeg, visited, outputOrder);
+}
+
+AL_INTERNAL uint8_t SatSolver__evalLit(al_span_u8 assign, uint32_t lit) {
+    const size_t v = ((size_t)((lit >> 1)));
+    if ((v == 0) || (v >= assign.count)) {
+        return 0;
+    }
+    const uint8_t a = assign.ptr[v];
+    if (a == 0) {
+        return 0;
+    }
+    if ((lit & 1) == 0) {
+        return (((a == 1)) ? (1) : (2));
+    }
+    if (a == 2) {
+        return 1;
+    } else {
+        return 2;
+    }
+}
+
+AL_INTERNAL void SatSolver__assignLit(uint32_t lit, al_span_u8 assign, al_span_u32 trail, al_span_u32 state) {
+    const size_t v = ((size_t)((lit >> 1)));
+    const uint8_t val = ((((lit & 1) == 0)) ? (1) : (2));
+    if ((v > 0) && (v < assign.count)) {
+        assign.ptr[v] = val;
+    }
+    const size_t tLen = ((size_t)(state.ptr[0]));
+    if (tLen < trail.count) {
+        trail.ptr[tLen] = ((uint32_t)(v));
+        state.ptr[0] = ((uint32_t)((tLen + 1)));
+    }
+}
+
+AL_INTERNAL void SatSolver__scanClause(al_span_u32 cnf, size_t cStart, size_t cnfLen, al_span_u8 assign, al_span_u32 res) {
+    bool sat = false;
+    uint32_t unassignedCount = 0;
+    uint32_t unitLit = 0;
+    size_t i = cStart;
+    while (i < cnfLen) {
+        const uint32_t lit = cnf.ptr[i];
+        i += 1;
+        if (lit == 0) {
+            break;
+        }
+        const uint8_t ev = SatSolver__evalLit(assign, lit);
+        if (ev == 1) {
+            sat = true;
+        } else {
+            if (ev == 0) {
+                unassignedCount = (unassignedCount + 1);
+                unitLit = lit;
+            }
+        }
+    }
+    res.ptr[0] = ((uint32_t)(i));
+    if (sat) {
+        res.ptr[1] = 0;
+    } else {
+        if (unassignedCount == 0) {
+            res.ptr[1] = 1;
+        } else {
+            if (unassignedCount == 1) {
+                res.ptr[1] = unitLit;
+            } else {
+                res.ptr[1] = 0;
+            }
+        }
+    }
+}
+
+AL_INTERNAL uint32_t SatSolver__propagate(al_span_u32 cnf, size_t cnfLen, al_span_u8 assign, al_span_u32 trail, al_span_u32 state) {
+    uint32_t __al_stack_cRes[2] = { 0 };
+    al_span_u32 cRes = { .ptr = __al_stack_cRes, .count = 2u };
+    cRes.ptr[0] = 0;
+    cRes.ptr[1] = 0;
+    const size_t maxRounds = (((assign.count <= 4096)) ? ((assign.count + 1)) : (4097));
+    for (size_t _round = 0; _round < maxRounds; ++_round) {
+        bool changed = false;
+        size_t pos = 0;
+        for (size_t _clause = 0; _clause < cnfLen; ++_clause) {
+            if (pos >= cnfLen) {
+                break;
+            }
+            if (state.ptr[3] == 0) {
+                return 2;
+            }
+            state.ptr[3] = (state.ptr[3] - 1);
+            SatSolver__scanClause(cnf, pos, cnfLen, assign, cRes);
+            const size_t nextPos = ((size_t)(cRes.ptr[0]));
+            if ((nextPos <= pos) || (nextPos > cnfLen)) {
+                break;
+            }
+            pos = nextPos;
+            if (cRes.ptr[1] == 1) {
+                return 1;
+            }
+            if (cRes.ptr[1] >= 2) {
+                SatSolver__assignLit(cRes.ptr[1], assign, trail, state);
+                changed = true;
+            }
+        }
+        if ((!(changed))) {
+            return 0;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL size_t SatSolver__pickNextVar(al_span_u8 assign, size_t numVars) {
+    for (size_t v = 1; v < (numVars + 1); ++v) {
+        if ((v < assign.count) && (assign.ptr[v] == 0)) {
+            return v;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL void SatSolver__unwindTrail(al_span_u8 assign, al_span_u32 trail, al_span_u32 state, size_t toMark) {
+    size_t tLen = ((size_t)(state.ptr[0]));
+    if (tLen > trail.count) {
+        tLen = trail.count;
+    }
+    const size_t maxSteps = tLen;
+    for (size_t _step = 0; _step < maxSteps; ++_step) {
+        if ((tLen <= toMark) || (tLen == 0)) {
+            break;
+        }
+        tLen -= 1;
+        if (tLen >= trail.count) {
+            break;
+        }
+        const size_t v = ((size_t)(trail.ptr[tLen]));
+        if (v < assign.count) {
+            assign.ptr[v] = 0;
+        }
+    }
+    state.ptr[0] = ((uint32_t)(tLen));
+}
+
+AL_INTERNAL bool SatSolver__backtrack(al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack, al_span_u32 state) {
+    size_t depth = ((size_t)(state.ptr[1]));
+    if (depth > decStack.count) {
+        depth = decStack.count;
+    }
+    const size_t maxPops = depth;
+    for (size_t _step = 0; _step < maxPops; ++_step) {
+        if (depth == 0) {
+            break;
+        }
+        depth -= 1;
+        if (depth >= decStack.count) {
+            break;
+        }
+        const size_t mark = (((depth < markStack.count)) ? (((size_t)(markStack.ptr[depth]))) : (0));
+        SatSolver__unwindTrail(assign, trail, state, mark);
+        const uint32_t prevLit = decStack.ptr[depth];
+        if ((prevLit & 1) == 0) {
+            const uint32_t flipped = (prevLit | 1);
+            decStack.ptr[depth] = flipped;
+            state.ptr[1] = ((uint32_t)((depth + 1)));
+            SatSolver__assignLit(flipped, assign, trail, state);
+            return true;
+        }
+    }
+    state.ptr[1] = 0;
+    return false;
+}
+
+AL_INTERNAL uint32_t SatSolver__stepSolveDecision(size_t numVars, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack, al_span_u32 state) {
+    const size_t nextV = SatSolver__pickNextVar(assign, numVars);
+    if (nextV == 0) {
+        return 1;
+    }
+    const size_t depth = ((size_t)(state.ptr[1]));
+    if ((depth >= decStack.count) || (depth >= markStack.count)) {
+        return 2;
+    }
+    markStack.ptr[depth] = state.ptr[0];
+    const uint32_t lit = (((uint32_t)(nextV)) << 1);
+    decStack.ptr[depth] = lit;
+    state.ptr[1] = ((uint32_t)((depth + 1)));
+    SatSolver__assignLit(lit, assign, trail, state);
+    return 0;
+}
+
+AL_INTERNAL bool SatSolver__satBoundsOk(size_t numVars, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack) {
+    return (((((numVars + 1) <= assign.count) && (numVars <= trail.count)) && (numVars <= decStack.count)) && (numVars <= markStack.count));
+}
+
+AL_INTERNAL uint32_t SatSolver__solve(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxSteps, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack) {
+    if ((!(SatSolver__satBoundsOk(numVars, assign, trail, decStack, markStack)))) {
+        return 2;
+    }
+    for (size_t i = 0; i < (numVars + 1); ++i) {
+        assign.ptr[i] = 0;
+    }
+    uint32_t __al_stack_state[4] = { 0 };
+    al_span_u32 state = { .ptr = __al_stack_state, .count = 4u };
+    state.ptr[0] = 0;
+    state.ptr[1] = 0;
+    state.ptr[2] = 0;
+    state.ptr[3] = maxSteps;
+    const size_t outerLimit = ((size_t)(maxSteps));
+    for (size_t _iter = 0; _iter < outerLimit; ++_iter) {
+        const uint32_t prop = SatSolver__propagate(cnf, cnfLen, assign, trail, state);
+        if (prop == 2) {
+            return 2;
+        }
+        if (prop == 1) {
+            if ((!(SatSolver__backtrack(assign, trail, decStack, markStack, state)))) {
+                return 0;
+            }
+            continue;
+        }
+        const uint32_t decRes = SatSolver__stepSolveDecision(numVars, assign, trail, decStack, markStack, state);
+        if (decRes != 0) {
+            return decRes;
+        }
+    }
+    return 2;
+}
+
+uint32_t al_sat_solve(al_span_u32 cnf, size_t cnfLen, size_t numVars, uint32_t maxSteps, al_span_u8 assign, al_span_u32 trail, al_span_u32 decStack, al_span_u32 markStack) {
+    return SatSolver__solve(cnf, cnfLen, numVars, maxSteps, assign, trail, decStack, markStack);
 }
 
 AL_INTERNAL uint32_t CfgAnalysis__undef(void) {

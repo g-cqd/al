@@ -22,6 +22,7 @@ struct SelfHostTests {
         "bootstrap/lint/style_directives.al",
         "bootstrap/lint/linter.al",
         "bootstrap/graph/scc.al",
+        "std/formal/sat.al",
         "bootstrap/analyze/cfg.al",
         "bootstrap/analyze/deadcode.al",
         "bootstrap/analyze/clones.al"
@@ -33,6 +34,7 @@ struct SelfHostTests {
         "al_lint_module_with_limits",
         "al_graph_kahn_sort",
         "al_graph_tarjan_scc",
+        "al_sat_solve",
         "al_cfg_dominators",
         "al_cfg_liveness",
         "al_cfg_held_exits",

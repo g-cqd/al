@@ -241,6 +241,7 @@ let package = Package(
         .target(
             name: "AlPackage",
             dependencies: [
+                "CAlBootstrap",
                 "AlParse",
                 "AlCheck",
                 "AlVerify",
@@ -252,9 +253,7 @@ let package = Package(
                 .product(name: "AemiDigest", package: "Aemi"),
                 .product(name: "AemiFileSystem", package: "Aemi"),
                 .product(name: "AemiJSON", package: "AemiJSON"),
-                .product(name: "AemiTOML", package: "AemiHMMML"),
-                .product(name: "FormalSAT", package: "AemiFormal"),
-                .product(name: "FormalSupport", package: "AemiFormal")
+                .product(name: "AemiTOML", package: "AemiHMMML")
             ],
             swiftSettings: strictSettings
         ),
