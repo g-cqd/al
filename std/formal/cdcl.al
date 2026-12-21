@@ -303,7 +303,7 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
         }
         var vals: Span<u8> = Span<u8>(stack: 64)
         let r: u32 = CdclEngine.solve(cnf, cnfLen: pos, numVars: 30, maxConflicts: 20_000, &vals)
-        r == 0
+        expect(r == 0)
     }
 
     test "emits RUP proof for PHP-4 (5 pigeons in 4 holes) independently verified by proven RupChecker" {
@@ -335,6 +335,8 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
         var rupLen: Span<usize> = [0]
         let r: u32 = CdclEngine.solveWithRup(cnf, cnfLen: pos, numVars: 20, maxConflicts: 20_000, &vals, &rup, &rupLen)
         let verified: bool = RupChecker.verifyUnsat(cnf, cnfLen: pos, rup, rupLen: rupLen[0], numVars: 20)
-        r == 0 && rupLen[0] > 0 && verified
+        expect(r == 0)
+        expect(rupLen[0] > 0)
+        expect(verified)
     }
 }

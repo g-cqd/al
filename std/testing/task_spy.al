@@ -88,18 +88,18 @@ pub linear struct TaskSpy {
 
 suite "TaskRole, TaskProvider & linear TaskSpy" {
     test "LiveTaskProvider is transparent and TaskSpy tracks work vs observation roles" {
-        !LiveTaskProvider.tracksHandles()
-            && TaskSpy.tracksHandles()
-            && TaskRole.isWork(0)
-            && !TaskRole.isWork(1)
-            && TaskSpy.recordSpawn(3) == 4
+        expect(!LiveTaskProvider.tracksHandles())
+        expect(TaskSpy.tracksHandles())
+        expect(TaskRole.isWork(0))
+        expect(!TaskRole.isWork(1))
+        expect(TaskSpy.recordSpawn(3) == 4)
     }
 
     test "TaskSpy transitive settling rejects unstable spawn counts" for extra in [0, 1, 3] {
         let settled: bool = TaskSpy.isWorkSettled(4, spawnedAfter: 4 + (extra as u64), finished: 4)
         let expected: bool = extra == 0
-        settled == expected
-            && TaskSpy.pendingWork(4 + (extra as u64), finished: 4) == (extra as u64)
-            && TaskSpy.activeObservations(2, finished: 1) == 1
+        expect(settled == expected)
+        expect(TaskSpy.pendingWork(4 + (extra as u64), finished: 4) == (extra as u64))
+        expect(TaskSpy.activeObservations(2, finished: 1) == 1)
     }
 }

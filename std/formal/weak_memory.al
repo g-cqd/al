@@ -329,11 +329,11 @@ suite "std.formal.weak_memory — RC11 & ARMv8 Axiomatic Weak-Memory Model Check
         let _r4: u32 = WeakMemoryChecker.explore(mpRa, numEvents: 4, numLocs: 2, numRegs: 2, &o4, &s4)
         let _r5: u32 = WeakMemoryChecker.explore(lb, numEvents: 4, numLocs: 2, numRegs: 2, &o5, &s5)
         let _r6: u32 = WeakMemoryChecker.explore(rmw, numEvents: 2, numLocs: 1, numRegs: 2, &o6, &s6)
-        WeakMemoryChecker.hasOutcome2(o1, count: s1[1] as usize, 0, 0)
-            && !WeakMemoryChecker.hasOutcome2(o2, count: s2[1] as usize, 0, 0)
-            && WeakMemoryChecker.hasOutcome2(o3, count: s3[1] as usize, 0, 0)
-            && !WeakMemoryChecker.hasOutcome2(o4, count: s4[1] as usize, 1, 0)
-            && !WeakMemoryChecker.hasOutcome2(o5, count: s5[1] as usize, 1, 1)
-            && !WeakMemoryChecker.hasOutcome2(o6, count: s6[1] as usize, 0, 0)
+        expect(WeakMemoryChecker.hasOutcome2(o1, count: s1[1] as usize, 0, 0))
+        expect(!WeakMemoryChecker.hasOutcome2(o2, count: s2[1] as usize, 0, 0))
+        expect(WeakMemoryChecker.hasOutcome2(o3, count: s3[1] as usize, 0, 0))
+        expect(!WeakMemoryChecker.hasOutcome2(o4, count: s4[1] as usize, 1, 0))
+        expect(!WeakMemoryChecker.hasOutcome2(o5, count: s5[1] as usize, 1, 1))
+        expect(!WeakMemoryChecker.hasOutcome2(o6, count: s6[1] as usize, 0, 0))
     }
 }

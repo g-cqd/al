@@ -277,12 +277,12 @@ suite "al.std.ui.dsl.scene_dsl WindowGroup & SwiftUI-like DSL" {
         }
         scene.release()
 
-        FloatMath.isApproximatelyEqual(normalSpec.width, 960.0, tolerance: 0.01)
-            && normalSpec.backend == RenderBackend.cpuSoftware
-            && normalSpec.windowStyle.kind == WindowMaterialKind.liquidGlass
-            && normalSpec.styleMask == 32_783
-            && normalSpec.transparentTitlebar
-            && reducedSpec.windowStyle.isOpaque()
-            && nodes >= 4
+        expect(FloatMath.isApproximatelyEqual(normalSpec.width, 960.0, tolerance: 0.01))
+        expect(normalSpec.backend == RenderBackend.cpuSoftware)
+        expect(normalSpec.windowStyle.kind == WindowMaterialKind.liquidGlass)
+        expect(normalSpec.styleMask == 32_783)
+        expect(normalSpec.transparentTitlebar)
+        expect(reducedSpec.windowStyle.isOpaque())
+        expect(nodes >= 4)
     }
 }

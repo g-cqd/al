@@ -260,11 +260,14 @@ test "ProtoTextFormat tokenizes textproto with comments, emits fields, and valid
     let hi: Span<u8> = "hi"
     o = ProtoTextFormat.writeStringField(&out, at: o, "name", hi, length: 2)
     let want: Span<u8> = "id: 42\nname: \"hi\"\n"
-    t1.kind == ProtoTextTokenKind.identifier && t2.kind == ProtoTextTokenKind.punctuation
-        && t3.kind == ProtoTextTokenKind.number && t4.kind == ProtoTextTokenKind.identifier
-        && t6.kind == ProtoTextTokenKind.string
-        && o == want.count && Bytes.equals(out, at: 0, len: o, want)
-        && ProtoTextFormat.isCompatibleWireType(descriptorType: 3, wireType: WireType.varint, repeated: false)
-        && ProtoTextFormat.isCompatibleWireType(descriptorType: 3, wireType: WireType.lengthDelimited, repeated: true)
-        && !ProtoTextFormat.isCompatibleWireType(descriptorType: 9, wireType: WireType.varint, repeated: false)
+    expect(t1.kind == ProtoTextTokenKind.identifier)
+    expect(t2.kind == ProtoTextTokenKind.punctuation)
+    expect(t3.kind == ProtoTextTokenKind.number)
+    expect(t4.kind == ProtoTextTokenKind.identifier)
+    expect(t6.kind == ProtoTextTokenKind.string)
+    expect(o == want.count)
+    expect(Bytes.equals(out, at: 0, len: o, want))
+    expect(ProtoTextFormat.isCompatibleWireType(descriptorType: 3, wireType: WireType.varint, repeated: false))
+    expect(ProtoTextFormat.isCompatibleWireType(descriptorType: 3, wireType: WireType.lengthDelimited, repeated: true))
+    expect(!ProtoTextFormat.isCompatibleWireType(descriptorType: 9, wireType: WireType.varint, repeated: false))
 }

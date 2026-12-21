@@ -253,5 +253,9 @@ test "AstModParser parses mod, use, pub fun with params, let & binary expr into 
     var extra: Span<u32> = Span<u32>(stack: 256)
     var st: Span<u32> = Span<u32>(stack: 8)
     let root: u32 = AstModParser.parseModule(src, toks, &ast, &extra, &st)
-    p == 60 && tn > 15 && st[3] == 0 && AstArena.nodeKind(ast, root) == AstKind.moduleNode() && AstArena.nodeB(ast, root) == 2
+    expect(p == 60)
+    expect(tn > 15)
+    expect(st[3] == 0)
+    expect(AstArena.nodeKind(ast, root) == AstKind.moduleNode())
+    expect(AstArena.nodeB(ast, root) == 2)
 }

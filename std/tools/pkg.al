@@ -98,8 +98,12 @@ suite "std.tools.pkg — SemVer & Diamond-Safe Capability Attenuation (AL-SEC-36
         let v1: SemVer = SemVer(major: 1, minor: 4, patch: 2)
         let v2: SemVer = SemVer(major: 1, minor: 9, patch: 0)
         let v3: SemVer = SemVer(major: 2, minor: 0, patch: 0)
-        ok && eff[1] == 7 && eff[2] == 0 && eff[3] == 0 && eff[4] == 0
-            && SemVer.satisfiesCaret(candidate: v2, required: v1)
-            && !SemVer.satisfiesCaret(candidate: v3, required: v1)
+        expect(ok)
+        expect(eff[1] == 7)
+        expect(eff[2] == 0)
+        expect(eff[3] == 0)
+        expect(eff[4] == 0)
+        expect(SemVer.satisfiesCaret(candidate: v2, required: v1))
+        expect(!SemVer.satisfiesCaret(candidate: v3, required: v1))
     }
 }

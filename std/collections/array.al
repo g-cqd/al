@@ -177,10 +177,21 @@ suite "Array" {
         for r in remaining {
             remainingSum = remainingSum +% r
         }
-        a[0] == 65 && b[0] == 66 && c[0] == 67 && d[0] == 68 && e[0] == 69 && f[0] == 70
-            && g.capacity >= 16 && g[0] == 71
-            && numbers.count == 4 && !numbers.isEmpty && numbers[1] == 25 && total == 105
-            && first == 100 && remaining.count == 3 && remainingSum == 900
+        expect(a[0] == 65)
+        expect(b[0] == 66)
+        expect(c[0] == 67)
+        expect(d[0] == 68)
+        expect(e[0] == 69)
+        expect(f[0] == 70)
+        expect(g.capacity >= 16)
+        expect(g[0] == 71)
+        expect(numbers.count == 4)
+        expect(!numbers.isEmpty)
+        expect(numbers[1] == 25)
+        expect(total == 105)
+        expect(first == 100)
+        expect(remaining.count == 3)
+        expect(remainingSum == 900)
     }
 
     test "releaseZeroized scrubs secret Array<u8> safely without leaking" {
@@ -189,6 +200,6 @@ suite "Array" {
         secretKey.append(0xAD)
         let ok: bool = secretKey.count == 2 && secretKey[0] == 0xDE
         secretKey.releaseZeroized()
-        ok
+        expect(ok)
     }
 }

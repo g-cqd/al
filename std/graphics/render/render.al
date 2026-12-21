@@ -345,10 +345,11 @@ suite "al.std.graphics.render.render linear DisplayList and clip stack" {
             sourceHeight: 7
         )
         displayList.popClip()
-        ok1 && ok2
-            && displayList.count() == 2
-            && displayList.word(0, 0) == DrawOp.squircle
-            && displayList.word(1, 0) == DrawOp.glyph
-            && displayList.word(1, 13) == ((5 << 16) | 7)
+        expect(ok1)
+        expect(ok2)
+        expect(displayList.count() == 2)
+        expect(displayList.word(0, 0) == DrawOp.squircle)
+        expect(displayList.word(1, 0) == DrawOp.glyph)
+        expect(displayList.word(1, 13) == ((5 << 16) | 7))
     }
 }

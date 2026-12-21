@@ -107,8 +107,8 @@ suite "al.std.ui.core.interaction focus, key, scroll, and opacity routing" {
         UISceneInput.setPendingScroll(scene, targetHitID: 88, deltaY: -24.0)
         let halfAlpha: u32 = UISceneInput.modulateAlpha(0xFF80_40FF, opacity: 0.5)
         let zeroAlpha: u32 = UISceneInput.modulateAlpha(0xFF80_40FF, opacity: 0.0)
-        UISceneInput.focusedID(scene) == 77
-            && (halfAlpha & 0xFF) == 128
-            && (zeroAlpha & 0xFF) == 0
+        expect(UISceneInput.focusedID(scene) == 77)
+        expect((halfAlpha & 0xFF) == 128)
+        expect((zeroAlpha & 0xFF) == 0)
     }
 }

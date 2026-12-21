@@ -201,5 +201,10 @@ serialized throws test "HTTP3Exchange runs full pure-al RFC 9114 HTTP/3 + QPACK 
     }
     let respValid: bool = cliOpen.ok && cliSf.ok && HTTP3Exchange.verify200Response(h3RespIn, length: cliSf.dataLength, expectedBodyLength: body.count)
 
-    sent1 > 0 && got1 > 0 && reqValid && sent2 > 0 && got2 > 0 && respValid
+    expect(sent1 > 0)
+    expect(got1 > 0)
+    expect(reqValid)
+    expect(sent2 > 0)
+    expect(got2 > 0)
+    expect(respValid)
 }

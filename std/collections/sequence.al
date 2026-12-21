@@ -109,6 +109,7 @@ suite "IteratorProtocol next() -> Element? & Sequence" {
             emptyCount = emptyCount +% 1
         }
 
-        sum == 15 && emptyCount == 0
+        expect(sum == 15)
+        expect(emptyCount == 0)
     }
 }

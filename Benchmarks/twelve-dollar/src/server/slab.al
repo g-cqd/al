@@ -387,7 +387,8 @@ test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hys
     DeadlineWheel.arm(inout wheel, slot: 1, deadlineNanoseconds: 3_000_000_000)
     let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
     let swept: u32 = ConnectionSlab.advanceWheel(inout metadata, inout control, inout wheel, inout changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
-    let ok: bool = s0 == 0 && s1 == 1 && swept == 1 && metadata[0] == ConnectionSlab.freeFileDescriptor && metadata[8] == 998 && control[1] == 1 && control[5] == 2
+    expect(s0 == 0 && s1 == 1 && swept == 1)
+    expect(metadata[0] == ConnectionSlab.freeFileDescriptor && metadata[8] == 998)
+    expect(control[1] == 1 && control[5] == 2)
     metadata[8] = ConnectionSlab.freeFileDescriptor
-    ok
 }

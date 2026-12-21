@@ -202,6 +202,10 @@ suite "al.std.crypto.obfuscation wire-compatible SplitMix64 + linear DecodedSecr
         let eq2: bool = ConstantTime.equalBytes(plain, dec2)
         let notPlain: bool = !ConstantTime.equalBytes(plain, enc1)
         let diffLayer: bool = !ConstantTime.equalBytes(enc1, enc2)
-        eq1 && eq2 && notPlain && diffLayer && secOk
+        expect(eq1)
+        expect(eq2)
+        expect(notPlain)
+        expect(diffLayer)
+        expect(secOk)
     }
 }

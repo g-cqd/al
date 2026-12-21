@@ -402,11 +402,27 @@ suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
         d6[25] = 2500
         var scores: [u64: u64] = [1: 100, 2: 250, 3: 500]
         scores[2] = 275
-        d1[1] == 11 && d2[2] == 22 && d3[3] == 33 && d4[4] == 44 && d5[5] == 55 && d7.capacity >= 32 && d7[7] == 77
-            && (removed25 ?? 0) == 250 && removedMissing == nil && got25 == nil
-            && d6.count == 50 && !d6.isEmpty && d6.capacity >= 64
-            && d6[1] == 10 && d6[25] == 2500 && d6[50] == 500 && !d6.contains(999)
-            && scores.count == 3 && scores[1] == 100 && scores[2] == 275 && scores[3] == 500
+        expect(d1[1] == 11)
+        expect(d2[2] == 22)
+        expect(d3[3] == 33)
+        expect(d4[4] == 44)
+        expect(d5[5] == 55)
+        expect(d7.capacity >= 32)
+        expect(d7[7] == 77)
+        expect((removed25 ?? 0) == 250)
+        expect(removedMissing == nil)
+        expect(got25 == nil)
+        expect(d6.count == 50)
+        expect(!d6.isEmpty)
+        expect(d6.capacity >= 64)
+        expect(d6[1] == 10)
+        expect(d6[25] == 2500)
+        expect(d6[50] == 500)
+        expect(!d6.contains(999))
+        expect(scores.count == 3)
+        expect(scores[1] == 100)
+        expect(scores[2] == 275)
+        expect(scores[3] == 500)
     }
 
     test "Keyed SipHash-1-3 deterministic createSeeded and distinct OS-CSPRNG per-table seeds" {
@@ -415,6 +431,8 @@ suite "Simd16 SwissTable Dictionary (Keyed SipHash-1-3 + Hashable)" {
         var c = Dictionary<u64, u64>(capacity: 16, k0: 3, k1: 4)
         var r1 = Dictionary<u64, u64>(capacity: 16)
         var r2 = Dictionary<u64, u64>(capacity: 16)
-        a.hashOf(42) == b.hashOf(42) && a.hashOf(42) != c.hashOf(42) && r1.hashOf(42) != r2.hashOf(42)
+        expect(a.hashOf(42) == b.hashOf(42))
+        expect(a.hashOf(42) != c.hashOf(42))
+        expect(r1.hashOf(42) != r2.hashOf(42))
     }
 }

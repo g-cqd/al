@@ -441,7 +441,14 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         let validVersion: bool = Argon2.verify(tag1, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
         tag4[31] = tag4[31] ^ 1
         let badVersion: bool = Argon2.verify(tag4, pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 2, threads: 4)
-        rc1 == 0 && rc4 == 0 && validVersion && !badVersion && tag1[0] == 0x0D && tag1[1] == 0x64 && tag1[30] == 0xE6 && tag1[31] == 0x59
+        expect(rc1 == 0)
+        expect(rc4 == 0)
+        expect(validVersion)
+        expect(!badVersion)
+        expect(tag1[0] == 0x0D)
+        expect(tag1[1] == 0x64)
+        expect(tag1[30] == 0xE6)
+        expect(tag1[31] == 0x59)
     }
 
     test "Argon2d and Argon2i match official RFC 9106 section 5 test vectors bit-for-bit" {
@@ -465,6 +472,11 @@ suite "Timing-Safe RFC 9106 Argon2 (use Blake2b + ConstantTime + NEON+SHA3)" {
         var tagI = Span<u8>(capacity: 32)
         let rcd: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 0, threads: 2, &tagD)
         let rci: i32 = Argon2.hash(pwd, salt, sec, ad, memoryKib: 32, passes: 3, lanes: 4, variant: 1, threads: 2, &tagI)
-        rcd == 0 && rci == 0 && tagD[0] == 0x51 && tagD[31] == 0xCB && tagI[0] == 0xC8 && tagI[31] == 0xE8
+        expect(rcd == 0)
+        expect(rci == 0)
+        expect(tagD[0] == 0x51)
+        expect(tagD[31] == 0xCB)
+        expect(tagI[0] == 0xC8)
+        expect(tagI[31] == 0xE8)
     }
 }

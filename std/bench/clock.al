@@ -145,10 +145,13 @@ suite "BenchClock & Cluster Pinning" {
     }
 
     test "CpuCluster pinning succeeds for performance and default modes" {
-        expect(!CpuCluster.defaultCluster.isPinned)
-        expect(CpuCluster.performance.isPinned)
-        expect(CpuCluster.efficiency.isPinned)
-        expect(BenchClock.pinCluster(CpuCluster.defaultCluster) == 0)
-        expect(BenchClock.pinCluster(CpuCluster.performance) == 0)
+        let defC: CpuCluster = CpuCluster.defaultCluster
+        let perfC: CpuCluster = CpuCluster.performance
+        let effC: CpuCluster = CpuCluster.efficiency
+        expect(!defC.isPinned)
+        expect(perfC.isPinned)
+        expect(effC.isPinned)
+        expect(BenchClock.pinCluster(defC) == 0)
+        expect(BenchClock.pinCluster(perfC) == 0)
     }
 }

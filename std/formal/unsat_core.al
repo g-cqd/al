@@ -131,6 +131,11 @@ suite "std.formal.unsat_core — Incremental SAT & Minimal UNSAT Core (MUS)" {
         let coreSize: usize = IncrementalSat.extractUnsatCore(
             clauses, starts, ends, activeCount: 4, numVars: 3, &core
         )
-        baseSat == 1 && coreSize == 2 && core[0] == 1 && core[1] == 0 && core[2] == 1 && core[3] == 0
+        expect(baseSat == 1)
+        expect(coreSize == 2)
+        expect(core[0] == 1)
+        expect(core[1] == 0)
+        expect(core[2] == 1)
+        expect(core[3] == 0)
     }
 }

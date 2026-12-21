@@ -271,7 +271,7 @@ suite "std.formal.smt — Pure-al QF_BV Bit-Blaster & Counterexample Model Extra
         var dec: Span<u32> = Span<u32>(stack: 128)
         var mark: Span<u32> = Span<u32>(stack: 128)
         let r: u32 = SatSolver.solve(cnf, cnfLen: st[1] as usize, numVars: (st[0] -% 1) as usize, maxSteps: 500_000, &assign, &trail, &dec, &mark)
-        r == 0
+        expect(r == 0)
     }
 
     test "finds exact concrete counterexample model for 8-bit x + 5 == 12" {
@@ -288,6 +288,7 @@ suite "std.formal.smt — Pure-al QF_BV Bit-Blaster & Counterexample Model Extra
         var mark: Span<u32> = Span<u32>(stack: 256)
         let r: u32 = SatSolver.solve(cnf, cnfLen: st[1] as usize, numVars: (st[0] -% 1) as usize, maxSteps: 50_000, &assign, &trail, &dec, &mark)
         let modelX: u64 = QfBvBlaster.decodeBvModel(assign, baseVar: x, width: 8)
-        r == 1 && modelX == 7
+        expect(r == 1)
+        expect(modelX == 7)
     }
 }

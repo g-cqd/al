@@ -137,7 +137,12 @@ test "ProtoFields: last occurrence wins, wire type is reported, absent is none" 
     ok = ok && ProtoFields.last(entries, count: count, number: 77) == ProtoFields.none
     var out = Span<u64>(capacity: 8)
     let packed: u64 = ProtoFields.readPackedVarints(msg, start: ProtoFields.payloadStart(entries, index: two), end: ProtoFields.payloadEnd(entries, index: two), &out)
-    ok && (packed >> 32) == 0 && (packed & 0xFFFF_FFFF) == 3 && out[0] == 1 && out[1] == 2 && out[2] == 3
+    expect(ok)
+    expect((packed >> 32) == 0)
+    expect((packed & 0xFFFF_FFFF) == 3)
+    expect(out[0] == 1)
+    expect(out[1] == 2)
+    expect(out[2] == 3)
 }
 
 test "ProtoFields packed decoding: truncated run, full output, int32/sint widths, fixed words" {
@@ -155,5 +160,6 @@ test "ProtoFields packed decoding: truncated run, full output, int32/sint widths
     ok = ok && (w >> 32) == 0 && (w & 0xFFFF_FFFF) == 2 && out[0] == 1 && out[1] == 0xFFFF_FFFF
     let w8: u64 = ProtoFields.readPackedWords(words, start: 0, end: 8, width: 8, &out)
     ok = ok && (w8 & 0xFFFF_FFFF) == 1 && out[0] == 0xFFFF_FFFF_0000_0001
-    ok && (ProtoFields.readPackedWords(words, start: 0, end: 7, width: 4, &out) >> 32) == WireStatus.truncated as u64
+    expect(ok)
+    expect((ProtoFields.readPackedWords(words, start: 0, end: 7, width: 4, &out) >> 32) == WireStatus.truncated as u64)
 }

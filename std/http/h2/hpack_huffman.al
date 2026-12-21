@@ -239,5 +239,9 @@ test "HPACKHuffman matches RFC 7541 Appendix C.4.1/C.4.2 vectors and rejects bad
     eosWire[3] = 0xff
     let badEos: HPACKHuffmanResult = HPACKHuffman.decode(eosWire, at: 0, length: 4, &decoded, at: 0)
 
-    expectedVec && roundTripOk && !badPad.ok && !badOverlong.ok && !badEos.ok
+    expect(expectedVec)
+    expect(roundTripOk)
+    expect(!badPad.ok)
+    expect(!badOverlong.ok)
+    expect(!badEos.ok)
 }

@@ -110,5 +110,11 @@ test "ASCII classification, hex values and case-insensitive compare" {
     ok = ok && ASCII.lower(65) == 97 && ASCII.lower(91) == 91 && ASCII.lower(64) == 64
     let h: Span<u8> = "Content-LENGTH"
     ok = ok && ASCII.equalsIgnoringCase(h, at: 0, len: h.count, "content-length") && !ASCII.equalsIgnoringCase(h, at: 0, len: 7, "content-length")
-    ok && ASCII.isJSONSpace(10) && !ASCII.isJSONSpace(11) && ASCII.isHTTPSpace(9) && !ASCII.isHTTPSpace(10) && ASCII.isDigit(48) && !ASCII.isDigit(47)
+    expect(ok)
+    expect(ASCII.isJSONSpace(10))
+    expect(!ASCII.isJSONSpace(11))
+    expect(ASCII.isHTTPSpace(9))
+    expect(!ASCII.isHTTPSpace(10))
+    expect(ASCII.isDigit(48))
+    expect(!ASCII.isDigit(47))
 }

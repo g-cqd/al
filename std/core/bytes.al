@@ -229,7 +229,8 @@ test "Bytes compares, appends and converts decimals with exact bounds" {
     let junk: Span<u8> = "12a"
     ok = ok && Bytes.parseDecimalStatus(max, at: 0, len: 20) == 0 && Bytes.parseDecimalValue(max, at: 0, len: 20) == 18_446_744_073_709_551_615
     ok = ok && Bytes.parseDecimalStatus(over, at: 0, len: 20) == 2 && Bytes.parseDecimalStatus(junk, at: 0, len: 3) == 1 && Bytes.parseDecimalStatus(junk, at: 0, len: 0) == 1
-    ok && Bytes.parseDecimalValue(over, at: 0, len: 20) == 0
+    expect(ok)
+    expect(Bytes.parseDecimalValue(over, at: 0, len: 20) == 0)
 }
 
 test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and never writes past the destination" {
@@ -254,5 +255,5 @@ test "Bytes.copy copies 32 bytes per step (four words), clamps to both spans and
         }
         ok = ok && d2[2 + len] == 0 && d2[1] == 0
     }
-    ok
+    expect(ok)
 }

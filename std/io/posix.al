@@ -78,27 +78,27 @@ pub struct Posix: Sendable {
 
 suite "Posix I/O Bounds" {
     test "Posix.bounded_chunk clamps to remaining and max_chunk" {
-        Posix.boundedChunk(4096, maximumChunk: 65536) == 4096
-            && Posix.boundedChunk(100000, maximumChunk: 65536) == 65536
+        expect(Posix.boundedChunk(4096, maximumChunk: 65536) == 4096)
+        expect(Posix.boundedChunk(100000, maximumChunk: 65536) == 65536)
     }
 
     test "Posix.slice_fits rejects out-of-bounds and wraparound slices" {
-        Posix.sliceFits(1024, offset: 512, count: 512)
-            && !Posix.sliceFits(1024, offset: 512, count: 513)
-            && !Posix.sliceFits(1024, offset: 2048, count: 0)
+        expect(Posix.sliceFits(1024, offset: 512, count: 512))
+        expect(!Posix.sliceFits(1024, offset: 512, count: 513))
+        expect(!Posix.sliceFits(1024, offset: 2048, count: 0))
     }
 
     test "POSIXError.from_errno and POSIX open/stdio constants match Darwin ABI" {
-        POSIXError.fromErrno(2) == 2
-            && POSIXError.fromErrno(999) == 255
-            && Posix.oRdonly() == 0
-            && Posix.oWronly() == 1
-            && Posix.oRdwr() == 2
-            && Posix.oCreat() == 0x0200
-            && Posix.oTrunc() == 0x0400
-            && Posix.oCloexec() == 0x01000000
-            && Posix.standardInputDescriptor() == 0
-            && Posix.standardOutputDescriptor() == 1
-            && Posix.standardErrorDescriptor() == 2
+        expect(POSIXError.fromErrno(2) == 2)
+        expect(POSIXError.fromErrno(999) == 255)
+        expect(Posix.oRdonly() == 0)
+        expect(Posix.oWronly() == 1)
+        expect(Posix.oRdwr() == 2)
+        expect(Posix.oCreat() == 0x0200)
+        expect(Posix.oTrunc() == 0x0400)
+        expect(Posix.oCloexec() == 0x01000000)
+        expect(Posix.standardInputDescriptor() == 0)
+        expect(Posix.standardOutputDescriptor() == 1)
+        expect(Posix.standardErrorDescriptor() == 2)
     }
 }

@@ -78,15 +78,15 @@ pub struct Atomic<T> {
 suite "MemoryOrder & Hardware Atomic<T>" {
     test "MemoryOrder predicates, ABA packing, and CAS model" {
         let w: u32 = Atomic<u32>.packABA(7, index: 42)
-        MemoryOrder.hasAcquire(1)
-            && MemoryOrder.hasAcquire(3)
-            && !MemoryOrder.hasAcquire(2)
-            && MemoryOrder.hasRelease(2)
-            && MemoryOrder.hasRelease(4)
-            && Atomic<u32>.unpackABAGeneration(w) == 7
-            && Atomic<u32>.unpackABAIndex(w) == 42
-            && Atomic<u32>.compareAndSwapStep(10, expected: 10, desired: 20) == 20
-            && Atomic<u32>.compareAndSwapStep(10, expected: 99, desired: 20) == 10
+        expect(MemoryOrder.hasAcquire(1))
+        expect(MemoryOrder.hasAcquire(3))
+        expect(!MemoryOrder.hasAcquire(2))
+        expect(MemoryOrder.hasRelease(2))
+        expect(MemoryOrder.hasRelease(4))
+        expect(Atomic<u32>.unpackABAGeneration(w) == 7)
+        expect(Atomic<u32>.unpackABAIndex(w) == 42)
+        expect(Atomic<u32>.compareAndSwapStep(10, expected: 10, desired: 20) == 20)
+        expect(Atomic<u32>.compareAndSwapStep(10, expected: 99, desired: 20) == 10)
     }
 
     test "Hardware Atomic<u64> executes real LLVM load/store/fetch_add/fetch_sub/cmpxchg" {
@@ -96,6 +96,10 @@ suite "MemoryOrder & Hardware Atomic<T>" {
         let swapped: bool = counter.compareExchange(expected: 12, desired: 99)
         let failed: bool = counter.compareExchange(expected: 12, desired: 0)
         counter.store(123)
-        prev1 == 10 && prev2 == 15 && swapped && !failed && counter.load() == 123
+        expect(prev1 == 10)
+        expect(prev2 == 15)
+        expect(swapped)
+        expect(!failed)
+        expect(counter.load() == 123)
     }
 }

@@ -266,6 +266,9 @@ suite "al.std.ui.controls.widgets DisclosureGroup, SegmentedPicker, Chip, Toast,
         }
         let laid: u32 = UISceneEngine.layout(scene, size: Size(width: 600.0, height: 480.0))
         let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 600.0, height: 480.0))
-        open && n > 20 && laid == n && drawn > 10
+        expect(open)
+        expect(n > 20)
+        expect(laid == n)
+        expect(drawn > 10)
     }
 }

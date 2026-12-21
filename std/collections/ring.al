@@ -90,6 +90,18 @@ pub struct ByteRing {
         self.tail = 0
     }
 
+    /// `true` iff no unread bytes are currently buffered (`head == tail`).
+    pub var isEmpty: bool { self.head == self.tail }
+
+    /// `true` iff the ring buffer is completely full (`tail -% head == capacity`).
+    pub var isFull: bool { (self.tail -% self.head) == self.capacity }
+
+    /// Readable byte count currently buffered (`tail -% head`).
+    pub var usedBytes: usize { self.tail -% self.head }
+
+    /// Free byte slots remaining before the ring is full.
+    pub var freeBytes: usize { self.capacity -% (self.tail -% self.head) }
+
     /// Returns the number of readable bytes currently buffered (`tail -% head`).
     pub fun count() -> usize
     spec {
@@ -120,8 +132,8 @@ pub struct ByteRing {
     /// src[1] = 66
     /// src[2] = 67
     /// var dst: Span<u8> = Span<u8>(capacity: 3)
-    /// let wrote: usize = ring.push(inout storage, src, length: 3)
-    /// let read: usize = ring.pop(storage, inout dst, length: 3)
+    /// let wrote: usize = ring.push(&storage, src, length: 3)
+    /// let read: usize = ring.pop(storage, &dst, length: 3)
     /// wrote == 3 && read == 3 && dst[0] == 65 && dst[2] == 67 && ring.count() == 0
     /// ```
     pub mutating fun push(buffer: inout Span<u8>, _ source: Span<u8>, length: usize) -> usize
@@ -184,7 +196,15 @@ test "ByteRing wraps across power-of-2 boundary without loss" {
     let secondRead: usize = ring.pop(backing, &secondOutput, length: 7)
     ring.reset()
 
-    firstWritten == 6 && firstRead == 4 && firstOutput[0] == 65 && firstOutput[3] == 68
-        && secondWritten == 5 && secondRead == 7 && secondOutput[0] == 69 && secondOutput[1] == 70
-        && secondOutput[2] == 97 && secondOutput[6] == 101 && ring.count == 0
+    expect(firstWritten == 6)
+    expect(firstRead == 4)
+    expect(firstOutput[0] == 65)
+    expect(firstOutput[3] == 68)
+    expect(secondWritten == 5)
+    expect(secondRead == 7)
+    expect(secondOutput[0] == 69)
+    expect(secondOutput[1] == 70)
+    expect(secondOutput[2] == 97)
+    expect(secondOutput[6] == 101)
+    expect(ring.count == 0)
 }

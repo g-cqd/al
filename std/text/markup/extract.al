@@ -171,10 +171,10 @@ suite "al.std.text.markup.extract AemiHTML readable plain-text extractor" {
         let b1: MarkupBuffer = HTMLExtractor.extractText(html)
         let b2: MarkupBuffer = HTMLExtractor.extractText(body)
         let b3: MarkupBuffer = HTMLExtractor.extractText(frag)
-        b1.byteCount() == 0
-            && b2.containsLower("hi all\na & b\nend")
-            && !b2.containsLower("x()")
-            && !b2.containsLower("q")
-            && b3.containsLower("hello\nworld")
+        expect(b1.byteCount() == 0)
+        expect(b2.containsLower("hi all\na & b\nend"))
+        expect(!b2.containsLower("x()"))
+        expect(!b2.containsLower("q"))
+        expect(b3.containsLower("hello\nworld"))
     }
 }

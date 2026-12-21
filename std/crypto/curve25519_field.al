@@ -310,3 +310,30 @@ pub struct Field25519: Sendable {
         b[4] = b[4] ^ d4
     }
 }
+
+suite "Field25519 Constant-Time GF(2^255 - 19) Arithmetic" {
+    test "decodeU/encode round-trips canonical elements, masks bit 255, and cswap swaps conditionally" {
+        var raw = Span<u8>(capacity: 32)
+        raw[0] = 9
+        raw[31] = 0x80 // bit 255 must be masked per RFC 7748 §5
+        var limbs = Span<u64>(capacity: 5)
+        var out = Span<u8>(capacity: 32)
+        Field25519.decodeU(raw, &limbs)
+        Field25519.encode(limbs, &out)
+        expect(out[0] == 9 && out[31] == 0)
+
+        var a = Span<u64>(capacity: 5)
+        var b = Span<u64>(capacity: 5)
+        var prod = Span<u64>(capacity: 5)
+        a[0] = 7
+        b[0] = 11
+        Field25519.mul(a, b, &prod)
+        Field25519.encode(prod, &out)
+        expect(out[0] == 77 && out[1] == 0)
+
+        Field25519.cswap(swap: 0, &a, &b)
+        expect(a[0] == 7 && b[0] == 11)
+        Field25519.cswap(swap: 1, &a, &b)
+        expect(a[0] == 11 && b[0] == 7)
+    }
+}

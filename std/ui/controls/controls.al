@@ -271,6 +271,10 @@ suite "al.std.ui.controls.controls workspace components and ScrollView" {
         }
         let laid: u32 = UISceneEngine.layout(scene, size: Size(width: 640.0, height: 400.0))
         let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 640.0, height: 400.0))
-        n > 20 && laid == n && drawn > 8 && scrollY > 50.0 && scrollY <= 400.0
+        expect(n > 20)
+        expect(laid == n)
+        expect(drawn > 8)
+        expect(scrollY > 50.0)
+        expect(scrollY <= 400.0)
     }
 }

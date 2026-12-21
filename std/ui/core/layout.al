@@ -21,6 +21,15 @@ pub struct ProposedSize: Sendable {
         )
     }
 
+    /// Zero size proposal `(0, 0)`.
+    pub static var zero: ProposedSize { ProposedSize(width: 0.0, height: 0.0) }
+
+    /// `true` when either dimension is `<= 0`.
+    pub var isEmpty: bool { self.width <= 0.0 || self.height <= 0.0 }
+
+    /// Proposed area (`width * height`).
+    pub var area: f32 { self.width * self.height }
+
     /// Returns a proposal reduced horizontally by `2 * dx` and vertically by `2 * dy`.
     pub fun inset(dx: f32, dy: f32) -> ProposedSize {
         ProposedSize(width: self.width - 2.0 * dx, height: self.height - 2.0 * dy)
@@ -141,11 +150,11 @@ suite "al.std.ui.core.layout single-pass VStack and HStack placement" {
             &outWidth,
             &outHeight
         )
-        totalHeight == 106.0
-            && outX[0] == 110.0
-            && outY[0] == 20.0
-            && outX[1] == 60.0
-            && outY[1] == 48.0
-            && outY[2] == 86.0
+        expect(totalHeight == 106.0)
+        expect(outX[0] == 110.0)
+        expect(outY[0] == 20.0)
+        expect(outX[1] == 60.0)
+        expect(outY[1] == 48.0)
+        expect(outY[2] == 86.0)
     }
 }

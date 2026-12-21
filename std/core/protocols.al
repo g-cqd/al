@@ -150,11 +150,11 @@ suite "Wave 3 Core Protocols (Error, Identifiable, RawRepresentable, OptionSet, 
         let rw: FilePermissions = FilePermissions.read.union(FilePermissions.write)
         let rwx: FilePermissions = rw.union(FilePermissions.execute)
         let rOnly: FilePermissions = rwx.subtracting(FilePermissions.write).subtracting(FilePermissions.execute)
-        rw.contains(FilePermissions.read)
-            && rw.contains(FilePermissions.write)
-            && !rw.contains(FilePermissions.execute)
-            && rwx.intersection(FilePermissions.write) == FilePermissions.write
-            && rOnly == FilePermissions.read
-            && FilePermissions.fromRawValue(rwx.rawValue()) == rwx
+        expect(rw.contains(FilePermissions.read))
+        expect(rw.contains(FilePermissions.write))
+        expect(!rw.contains(FilePermissions.execute))
+        expect(rwx.intersection(FilePermissions.write) == FilePermissions.write)
+        expect(rOnly == FilePermissions.read)
+        expect(FilePermissions.fromRawValue(rwx.rawValue()) == rwx)
     }
 }

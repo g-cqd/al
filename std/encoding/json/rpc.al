@@ -228,8 +228,10 @@ test "JSONRPC classifies request, notification, result/error responses and rejec
     var errBuf = Span<u8>(capacity: 128)
     let errLen: usize = JSONRPC.writeError(&errBuf, id: 7, hasID: true, code: JSONRPCErrorCode.methodNotFound, message: "nope")
     let wantErr: Span<u8> = "{\"jsonrpc\":\"2.0\",\"id\":7,\"error\":{\"code\":-32601,\"message\":\"nope\"}}"
-    e1.kind == JSONRPCKind.request && e1.payloadNode != 0xFFFF_FFFF
-        && e2.kind == JSONRPCKind.notification
-        && e3.kind == JSONRPCKind.invalid
-        && errLen == wantErr.count && Bytes.equals(errBuf, at: 0, len: errLen, wantErr)
+    expect(e1.kind == JSONRPCKind.request)
+    expect(e1.payloadNode != 0xFFFF_FFFF)
+    expect(e2.kind == JSONRPCKind.notification)
+    expect(e3.kind == JSONRPCKind.invalid)
+    expect(errLen == wantErr.count)
+    expect(Bytes.equals(errBuf, at: 0, len: errLen, wantErr))
 }

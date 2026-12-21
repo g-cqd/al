@@ -149,9 +149,7 @@ suite "std.formal.fingerprint_set — SwissTable Simd16 128-bit FingerprintSet" 
             if FingerprintSet.insert(&ctrl, &slots, cap: cap, lo: lo, hi: hi) {
                 uniqueCount = uniqueCount +% 1
             }
-            if FingerprintSet.insert(&ctrl, &slots, cap: cap, lo: lo, hi: hi) {
-                return false
-            }
+            require(!FingerprintSet.insert(&ctrl, &slots, cap: cap, lo: lo, hi: hi))
         }
         var foundAll: bool = true
         for i in 0..2048 {
@@ -163,6 +161,8 @@ suite "std.formal.fingerprint_set — SwissTable Simd16 128-bit FingerprintSet" 
             }
         }
         let missing: bool = FingerprintSet.contains(ctrl, slots, cap: cap, lo: 0xDEAD_BEEF, hi: 0xCAFE_BABE)
-        uniqueCount == 2048 && foundAll && !missing
+        expect(uniqueCount == 2048)
+        expect(foundAll)
+        expect(!missing)
     }
 }

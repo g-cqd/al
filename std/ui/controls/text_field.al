@@ -366,6 +366,8 @@ suite "al.std.ui.controls.text_field editable TextBuffer and declarative TextFie
         }
         let _l: u32 = UISceneEngine.layout(scene, size: Size(width: 240.0, height: 48.0))
         let _p: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 240.0, height: 48.0))
-        buf.length() == 3 && buf.containsInsensitive("h!i") && dl.count() >= 3
+        expect(buf.length() == 3)
+        expect(buf.containsInsensitive("h!i"))
+        expect(dl.count() >= 3)
     }
 }

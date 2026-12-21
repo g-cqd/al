@@ -24,10 +24,17 @@ step_lint() {
   if [ ! -x "$AL" ]; then bash seed/bootstrap.sh "$AL"; fi
   "$AL" lint --auto compiler/driver/al_pure_cli.al
   local over
-  over="$(find compiler std examples al_tests -name '*.al' -exec wc -l {} + 2>/dev/null | awk '$1 > 500 && $2 != "total" {print $1, $2}' || true)"
+  over="$(find compiler std examples al_tests Benchmarks -name '*.al' -exec wc -l {} + 2>/dev/null | awk '$1 > 500 && $2 != "total" {print $1, $2}' || true)"
   if [ -n "$over" ]; then
     echo "gate: .al files exceeding 500-line ceiling:" >&2
     echo "$over" >&2
+    return 1
+  fi
+  local fl_ign
+  fl_ign="$(grep -rnE 'style:(disable|ignore).*file_length' compiler std examples al_tests Benchmarks 2>/dev/null || true)"
+  if [ -n "$fl_ign" ]; then
+    echo "gate: forbidden file_length ignore directive(s) found:" >&2
+    echo "$fl_ign" >&2
     return 1
   fi
 }

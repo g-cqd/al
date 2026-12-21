@@ -362,6 +362,9 @@ suite "al.std.graphics.vector.vector_raster cubic flattening, DrawOn trim, and e
                 outline, scratch, contourIdx: clIdx, trimStart: 0.0, trimEnd: 0.5,
                 strokeWidth: 4.0, scale: 1.0, ox: 0.0, oy: 0.0
             ) }
-        edges >= 4 && ringPx > 240 && holePx < 10 && trimEdges == 2
+        expect(edges >= 4)
+        expect(ringPx > 240)
+        expect(holePx < 10)
+        expect(trimEdges == 2)
     }
 }

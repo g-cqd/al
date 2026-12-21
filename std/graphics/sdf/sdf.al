@@ -218,7 +218,13 @@ suite "al.std.graphics.sdf.sdf Apple continuous, circular, and custom Lp superel
         let dChamfer: f32 = FloatMath.abs(CornerSDF.superellipse(90.0, 90.0, hw, hh, r, exponent: 1.0))
         // Custom Superellipse(2.5): c = r / 2^(1/2.5) = 20 / 2^0.4 = 15.157166 => x = 95.157166
         let dSup25: f32 = FloatMath.abs(CornerSDF.superellipse(95.15717, 95.15717, hw, hh, r, exponent: 2.5))
-        dStraight < 0.002 && dJunction < 0.002 && dMid < 0.002 && dCenter < -99.0
-            && dCirc < 0.002 && dSup4 < 0.002 && dChamfer < 0.002 && dSup25 < 0.002
+        expect(dStraight < 0.002)
+        expect(dJunction < 0.002)
+        expect(dMid < 0.002)
+        expect(dCenter < -99.0)
+        expect(dCirc < 0.002)
+        expect(dSup4 < 0.002)
+        expect(dChamfer < 0.002)
+        expect(dSup25 < 0.002)
     }
 }

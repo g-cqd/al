@@ -95,10 +95,10 @@ suite "std.tools.mutate — Sound Proof-Gated Mutation Oracle (AL-SEC-41/42)" {
         let all: Span<u32> = [vTimeout, vVacuous, vSoundEquiv, vRefuted]
         // Out of 3 non-equivalent mutants (vTimeout, vVacuous, vRefuted), only 1 is killed => 33%!
         let score: u32 = MutationOracle.scorePercent(all, count: 4)
-        vTimeout == MutVerdict.uncoveredTimeout()
-            && vVacuous == MutVerdict.survived()
-            && vSoundEquiv == MutVerdict.provenEquivalent()
-            && vRefuted == MutVerdict.killedByProof()
-            && score == 33
+        expect(vTimeout == MutVerdict.uncoveredTimeout())
+        expect(vVacuous == MutVerdict.survived())
+        expect(vSoundEquiv == MutVerdict.provenEquivalent())
+        expect(vRefuted == MutVerdict.killedByProof())
+        expect(score == 33)
     }
 }

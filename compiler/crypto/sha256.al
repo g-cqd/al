@@ -296,6 +296,7 @@ suite "SelfHostSha256 C-ABI Seed NIST FIPS 180-4 Vectors" {
         // ba7816bf ... 15ad
         let ok1: bool = hex1[0] == 98 && hex1[1] == 97 && hex1[2] == 55 && hex1[3] == 56
             && hex1[60] == 49 && hex1[61] == 53 && hex1[62] == 97 && hex1[63] == 100
-        ok0 && ok1
+        expect(ok0)
+        expect(ok1)
     }
 }

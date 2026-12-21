@@ -144,8 +144,10 @@ test "Router matches /plaintext, /json, /payload, /hello/:name and POST /echo in
     let r3: RouteMatch = Router.matchParity(b, method: HTTPMethod.post, pathOffset: 32, pathLength: 5)
     let r4: RouteMatch = Router.matchParity(b, method: HTTPMethod.get, pathOffset: 32, pathLength: 5)
 
-    r1.routeIdentifier == Router.plaintext
-        && r2.routeIdentifier == Router.helloParameter && r2.parameterOffset == 23 && r2.parameterLength == 2
-        && r3.routeIdentifier == Router.echoPost
-        && r4.routeIdentifier == Router.notFound
+    expect(r1.routeIdentifier == Router.plaintext)
+    expect(r2.routeIdentifier == Router.helloParameter)
+    expect(r2.parameterOffset == 23)
+    expect(r2.parameterLength == 2)
+    expect(r3.routeIdentifier == Router.echoPost)
+    expect(r4.routeIdentifier == Router.notFound)
 }

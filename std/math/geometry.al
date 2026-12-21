@@ -156,6 +156,12 @@ pub struct Point2D: Sendable {
     pub let x: f32
     /// Vertical Y coordinate.
     pub let y: f32
+
+    /// Origin point `(0, 0)`.
+    pub static var zero: Point2D { Point2D(x: 0.0, y: 0.0) }
+
+    /// `true` when both coordinates are zero.
+    pub var isZero: bool { self.x == 0.0 && self.y == 0.0 }
 }
 
 /// 2-D floating-point size with non-negative extents.
@@ -165,6 +171,9 @@ pub struct Size: Sendable {
     /// Non-negative height in logical points (`>= 0`).
     pub let height: f32
 
+    /// Zero size `(0, 0)`.
+    pub static var zero: Size { Size(width: 0.0, height: 0.0) }
+
     /// Constructs a sanitized non-negative 2-D size.
     pub init(width: f32, height: f32) {
         Self(
@@ -172,6 +181,15 @@ pub struct Size: Sendable {
             height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
         )
     }
+
+    /// Surface area (`width * height`).
+    pub var area: f32 { self.width * self.height }
+
+    /// `true` when either dimension is `<= 0`.
+    pub var isEmpty: bool { self.width <= 0.0 || self.height <= 0.0 }
+
+    /// Aspect ratio (`width / height`), or `0.0` when `height <= 0`.
+    pub var aspectRatio: f32 { self.height > 0.0 ? (self.width / self.height) : 0.0 }
 }
 
 /// Top-left floating-point rectangle in logical points.
@@ -185,6 +203,9 @@ pub struct Rect: Sendable {
     /// Non-negative rectangle height in logical points (`>= 0`).
     pub let height: f32
 
+    /// Zero rectangle at `(0, 0, 0, 0)`.
+    pub static var zero: Rect { Rect(x: 0.0, y: 0.0, width: 0.0, height: 0.0) }
+
     /// Constructs a sanitized top-left rectangle with non-negative `width` and `height`.
     pub init(x: f32, y: f32, width: f32, height: f32) {
         Self(
@@ -194,6 +215,23 @@ pub struct Rect: Sendable {
             height: FloatMath.max(FloatMath.sanitize(height, fallback: 0.0), 0.0)
         )
     }
+
+    /// Top-left origin point.
+    pub var origin: Point2D { Point2D(x: self.x, y: self.y) }
+    /// Dimensions as a [[Size]].
+    pub var size: Size { Size(width: self.width, height: self.height) }
+    /// Left-edge X coordinate.
+    pub var minX: f32 { self.x }
+    /// Top-edge Y coordinate.
+    pub var minY: f32 { self.y }
+    /// Horizontal center X coordinate (`x + width * 0.5`).
+    pub var midX: f32 { self.x + self.width * 0.5 }
+    /// Vertical center Y coordinate (`y + height * 0.5`).
+    pub var midY: f32 { self.y + self.height * 0.5 }
+    /// Surface area (`width * height`).
+    pub var area: f32 { self.width * self.height }
+    /// `true` when either dimension is `<= 0`.
+    pub var isEmpty: bool { self.width <= 0.0 || self.height <= 0.0 }
 
     /// Right-edge X coordinate (`x + width`).
     pub fun maxX() -> f32 { self.x + self.width }
@@ -242,13 +280,17 @@ pub struct Color8: Sendable {
 suite "al.std.math.geometry proven geometry and RGBA8 color" {
     test "FixedPoint, Extent, Rect, and Color8 invariants" {
         let rect: Rect = Rect(x: 10.0, y: 20.0, width: 100.0, height: 40.0)
-        FixedPoint.fromPoints(16) == 1024
-            && Extent.overlap(0, 100, 60, 80) == 40
-            && Extent.contains(50, origin: 10, length: 41)
-            && !Extent.contains(51, origin: 10, length: 41)
-            && rect.contains(x: 10.0, y: 20.0)
-            && !rect.contains(x: 110.0, y: 20.0)
-            && Color8.blend(source: 255, destination: 0, alpha: 128) == 128
-            && Color8.pack(red: 0x0A, green: 0x84, blue: 0xFF, alpha: 0xFF) == 0x0A84_FFFF
+        expect(FixedPoint.fromPoints(16) == 1024)
+        expect(Extent.overlap(0, 100, 60, 80) == 40)
+        expect(Extent.contains(50, origin: 10, length: 41))
+        expect(!Extent.contains(51, origin: 10, length: 41))
+        expect(rect.contains(x: 10.0, y: 20.0))
+        expect(!rect.contains(x: 110.0, y: 20.0))
+        expect(rect.midX == 60.0 && rect.midY == 40.0 && rect.area == 4000.0 && !rect.isEmpty)
+        let zeroPt: Point2D = Point2D.zero
+        let zeroSz: Size = Size.zero
+        expect(zeroPt.isZero && zeroSz.isEmpty && zeroSz.area == 0.0)
+        expect(Color8.blend(source: 255, destination: 0, alpha: 128) == 128)
+        expect(Color8.pack(red: 0x0A, green: 0x84, blue: 0xFF, alpha: 0xFF) == 0x0A84_FFFF)
     }
 }

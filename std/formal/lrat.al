@@ -319,6 +319,8 @@ suite "std.formal.lrat — Verified Linear-Time O(|proof|) LRAT UNSAT Checker" {
         var satOff: Span<u32> = [0, 0, 0, 0]
         let forgeLit1: Span<u32> = [2, 1, 0, 1, 0, 3, 0, 2, 0]
         let rejForge: bool = !LratChecker.verifyUnsat(&satCnf, origCnfLen: 2, &satOff, forgeLit1, proofLen: 9, numVars: 1)
-        ok && rejDel && rejForge
+        expect(ok)
+        expect(rejDel)
+        expect(rejForge)
     }
 }

@@ -447,6 +447,19 @@ test "QUICPacket matches official RFC 9001 Appendix A.1 Initial keys & protects/
     pkt[pLen - 1] = pkt[pLen - 1] ^ 1
     let badOpen: QUICPacketOpenResult = QUICPacket.unprotectShortPacket(cKey, cIv, cHp, dcidLen: 8, pkt, packetLen: pLen, &decPayload)
 
-    keyOk && ivOk && hpOk && opened.ok && opened.packetNumber == 42 && firstByteOk && !badOpen.ok && decPayload[0] == 0 && atLimit == 0
-        && rfcPn1 == 0xa82f9b32 && wrapPn == 0x1_0000_0105 && !badDcidOpen.ok && !badPhaseOpen.ok && goodStateOpen.ok && goodStateOpen.packetNumber == 42
+    expect(keyOk)
+    expect(ivOk)
+    expect(hpOk)
+    expect(opened.ok)
+    expect(opened.packetNumber == 42)
+    expect(firstByteOk)
+    expect(!badOpen.ok)
+    expect(decPayload[0] == 0)
+    expect(atLimit == 0)
+    expect(rfcPn1 == 0xa82f9b32)
+    expect(wrapPn == 0x1_0000_0105)
+    expect(!badDcidOpen.ok)
+    expect(!badPhaseOpen.ok)
+    expect(goodStateOpen.ok)
+    expect(goodStateOpen.packetNumber == 42)
 }

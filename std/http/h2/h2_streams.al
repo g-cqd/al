@@ -362,10 +362,18 @@ test "HTTP2StreamTable enforces monotonic IDs, per-stream flow control, SETTINGS
     pending[s3.slot] = 1
     let picked: usize = tbl.scheduleNextSlot(ids, sendWin, urg, pending, cursorSlot: 0)
 
-    s1.ok && s3.ok && !dupBlocked.ok && dupBlocked.errorCode == HTTP2ErrorCode.protocolError
-        && dOk.ok && recvWin[s1.slot] == 64_535 && states[s1.slot] == HTTP2StreamState.halfClosedRemote
-        && !dAfterEnd.ok && dAfterEnd.errorCode == HTTP2ErrorCode.streamClosed
-        && shrinkErr == 0 && sendWin[s3.slot] == 1024
-        && !ovfRes.ok && ovfRes.errorCode == HTTP2ErrorCode.flowControlError
-        && picked == s3.slot
+    expect(s1.ok)
+    expect(s3.ok)
+    expect(!dupBlocked.ok)
+    expect(dupBlocked.errorCode == HTTP2ErrorCode.protocolError)
+    expect(dOk.ok)
+    expect(recvWin[s1.slot] == 64_535)
+    expect(states[s1.slot] == HTTP2StreamState.halfClosedRemote)
+    expect(!dAfterEnd.ok)
+    expect(dAfterEnd.errorCode == HTTP2ErrorCode.streamClosed)
+    expect(shrinkErr == 0)
+    expect(sendWin[s3.slot] == 1024)
+    expect(!ovfRes.ok)
+    expect(ovfRes.errorCode == HTTP2ErrorCode.flowControlError)
+    expect(picked == s3.slot)
 }

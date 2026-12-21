@@ -189,10 +189,11 @@ test "PathOps normalizes paths, detects traversal, extracts basename/ext, and co
     let s1: Span<u8> = "kitten"
     let s2: Span<u8> = "sitting"
     let dist: u32 = PathOps.editDistance(s1, aLen: s1.count, s2, bLen: s2.count, &row)
-    n == want.count && Bytes.equals(out, at: 0, len: n, want)
-        && Bytes.equals(out, at: base, len: n - base, "libal.so")
-        && Bytes.equals(out, at: ext, len: n - ext, "so")
-        && PathOps.hasTraversal(raw, length: raw.count)
-        && !PathOps.hasTraversal(want, length: want.count)
-        && dist == 3
+    expect(n == want.count)
+    expect(Bytes.equals(out, at: 0, len: n, want))
+    expect(Bytes.equals(out, at: base, len: n - base, "libal.so"))
+    expect(Bytes.equals(out, at: ext, len: n - ext, "so"))
+    expect(PathOps.hasTraversal(raw, length: raw.count))
+    expect(!PathOps.hasTraversal(want, length: want.count))
+    expect(dist == 3)
 }

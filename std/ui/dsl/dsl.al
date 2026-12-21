@@ -263,8 +263,13 @@ suite "Declarative SwiftUI-ergonomic UI DSL (stdlib/ui/dsl)" {
         }
         let _l2: u32 = UISceneEngine.layout(scene, size: Size(width: 320.0, height: 200.0))
         let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 320.0, height: 200.0))
-        count1 >= 8 && laid == count1 && fB.width > fA.width * 1.8
-            && hitA == 101 && hitB == 102 && hitZ == 202
-            && clicks == 10 && drawn >= 0
+        expect(count1 >= 8)
+        expect(laid == count1)
+        expect(fB.width > fA.width * 1.8)
+        expect(hitA == 101)
+        expect(hitB == 102)
+        expect(hitZ == 202)
+        expect(clicks == 10)
+        expect(drawn >= 0)
     }
 }

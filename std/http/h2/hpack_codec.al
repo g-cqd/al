@@ -332,7 +332,12 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     var overUpd = Span<u8>(capacity: 8)
     let overLen: usize = HPACK.encodeInteger(&overUpd, at: 0, prefixByte: 0x20, prefixBits: 5, value: 8192)
     let overUpdRes: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(overUpd, HPACKDecodeLimits(wireLength: overLen, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable2, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
-    res.ok && res.headerCount == 5 && authValOk && !bombBlocked.ok && !badUpdRes.ok && !overUpdRes.ok
+    expect(res.ok)
+    expect(res.headerCount == 5)
+    expect(authValOk)
+    expect(!bombBlocked.ok)
+    expect(!badUpdRes.ok)
+    expect(!overUpdRes.ok)
 }
 
 test "regression: at most two dynamic table size updates per block, only before the first field" {
@@ -358,5 +363,8 @@ test "regression: at most two dynamic table size updates per block, only before 
     let ok2: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(two, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     let bad3: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(three, HPACKDecodeLimits(wireLength: 4, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
     let badLate: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(late, HPACKDecodeLimits(wireLength: 2, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0), &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
-    ok2.ok && ok2.headerCount == 1 && !bad3.ok && !badLate.ok
+    expect(ok2.ok)
+    expect(ok2.headerCount == 1)
+    expect(!bad3.ok)
+    expect(!badLate.ok)
 }

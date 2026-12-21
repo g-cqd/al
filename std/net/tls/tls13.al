@@ -120,6 +120,9 @@ test "Tls13Schedule derives traffic key/IV via HKDF-Expand-Label, builds RFC 844
 
     let nonceValid: bool = n0[11] == iv12[11] && n1[11] == (iv12[11] ^ 1)
     let keyValid: bool = !ConstantTime.equalBytes(key32, sec)
-    nonceValid && keyValid && transcriptTag == 0xCAFE && ep == 1
-        && TLS13Schedule.needsKeyUpdate(seq: 23_726_566, isAESGCM: true)
+    expect(nonceValid)
+    expect(keyValid)
+    expect(transcriptTag == 0xCAFE)
+    expect(ep == 1)
+    expect(TLS13Schedule.needsKeyUpdate(seq: 23_726_566, isAESGCM: true))
 }

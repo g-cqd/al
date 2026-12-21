@@ -220,10 +220,12 @@ suite "al.std.ui.window.platform capabilities and WindowSpec" {
         let cpu: WindowSpec = WindowSpec.cpu(style: WindowStyle.translucentColor(blurRadius: 32.0))
         let mac: SurfaceCapabilities = PlatformRuntime.capabilities(.macOSMetalAppKit)
         let macCPU: SurfaceCapabilities = PlatformRuntime.capabilities(.macOSCPUSoftware)
-        desk.backend == RenderBackend.metalGPU
-            && glass.windowStyle.kind == WindowMaterialKind.liquidGlass && !glass.windowStyle.isOpaque()
-            && vib.windowStyle.kind == WindowMaterialKind.systemMaterial
-            && cpu.backend == RenderBackend.cpuSoftware
-            && mac.targetRefreshHz == 120 && macCPU.synchronousLiveResize
+        expect(desk.backend == RenderBackend.metalGPU)
+        expect(glass.windowStyle.kind == WindowMaterialKind.liquidGlass)
+        expect(!glass.windowStyle.isOpaque())
+        expect(vib.windowStyle.kind == WindowMaterialKind.systemMaterial)
+        expect(cpu.backend == RenderBackend.cpuSoftware)
+        expect(mac.targetRefreshHz == 120)
+        expect(macCPU.synchronousLiveResize)
     }
 }

@@ -198,7 +198,7 @@ pub struct TextLayout: Sendable {
 
 suite "Pure-al CoreText TextLayout (UTF-8, OpenType GPOS Kerning, Caret Hit-Test & Wrapping)" {
     throws test "measures UTF-8 with GPOS kerning, computes caret offsets, and wraps multi-line paragraphs" {
-        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
+        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return }
         let face: FontFace = try FontFace.parse(consume data)
         let atlas: FontAtlas = FontAtlas(consume face, width: 1024, height: 1024)
         let sample: Span<u8> = "Pure-al CoreFont — café & résumé → 42 × 7 ÷ 2"
@@ -214,10 +214,11 @@ suite "Pure-al CoreText TextLayout (UTF-8, OpenType GPOS Kerning, Caret Hit-Test
         let gB: BakedGlyph = atlas.glyph(codePoint: 65, pixelSize: 88)
         let v0: u64 = atlas.version()
         let _hit: BakedGlyph = atlas.glyph(codePoint: 65, pixelSize: 88)
-        gS.pixelHeight >= 18 && gB.pixelHeight >= 60 && atlas.version() == v0
-            && totalW > 300.0 && trackedW > totalW + 50.0 && midIdx > 5 && midIdx < sample.count
-            && FloatMath.abs(midX - totalW * 0.5) < 25.0
-            && line1.width <= 200.0 && line1.byteEnd < sample.count
-            && line2.byteStart == line1.nextLineStart && line2.glyphCount > 0
+        expect(gS.pixelHeight >= 18 && gB.pixelHeight >= 60 && atlas.version() == v0)
+        expect(totalW > 300.0 && trackedW > totalW + 50.0)
+        expect(midIdx > 5 && midIdx < sample.count)
+        expect(FloatMath.abs(midX - totalW * 0.5) < 25.0)
+        expect(line1.width <= 200.0 && line1.byteEnd < sample.count)
+        expect(line2.byteStart == line1.nextLineStart && line2.glyphCount > 0)
     }
 }

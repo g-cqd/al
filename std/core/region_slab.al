@@ -237,7 +237,13 @@ suite "RegionSlab StarMalloc+DisLog Hardening" {
         let quarantinedAfterFree: bool = !slab.isSlotAvailable(3)
         slab.flushQuarantine()
         let availableAfterFlush: bool = slab.isSlotAvailable(3)
-        totalBytes == 33_792 && off3 == 16_576 && slotBuf[0] == 0 && slotBuf[7] == 0
-            && quarantinedAfterFree && availableAfterFlush && slab.liveSlotCount() == 0 && slab.generation == 2
+        expect(totalBytes == 33_792)
+        expect(off3 == 16_576)
+        expect(slotBuf[0] == 0)
+        expect(slotBuf[7] == 0)
+        expect(quarantinedAfterFree)
+        expect(availableAfterFlush)
+        expect(slab.liveSlotCount() == 0)
+        expect(slab.generation == 2)
     }
 }

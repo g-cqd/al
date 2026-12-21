@@ -300,6 +300,9 @@ suite "al.std.graphics.render.glyph bitmap font and text emission" {
         let intWidth: f32 = GlyphAtlas.drawInt(displayList, 42, x: 10.0, y: 30.0, scale: 2.0, color: 0x0A84_FFFF)
         let minInt64: i64 = (0 -% 9_223_372_036_854_775_807) -% 1
         let minWidth: f32 = GlyphAtlas.drawInt(displayList, minInt64, x: 10.0, y: 50.0, scale: 1.0, color: 0xFFFF_FFFF)
-        textWidth == 60.0 && intWidth == 24.0 && minWidth == 120.0 && displayList.count() == 26
+        expect(textWidth == 60.0)
+        expect(intWidth == 24.0)
+        expect(minWidth == 120.0)
+        expect(displayList.count() == 26)
     }
 }

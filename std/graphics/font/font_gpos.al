@@ -210,7 +210,7 @@ pub struct OpenTypeGPOS: Sendable {
 
 suite "Pure-al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
     throws test "extracts exact OpenType GPOS kerning for SFNS.ttf and InterVariable.ttf" {
-        let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
+        let sfData: FontData = do { try FontCatalog.load(.system) } catch _ { return }
         let sf: FontFace = try FontFace.parse(consume sfData)
         let sfGpos: u64 = unsafe { FontTables.optional(sf.rawBuffer(), sf.length, tag: 0x4750_4F53) } >> 32
         let sfAV: i32 = unsafe { OpenTypeGPOS.kerning(
@@ -222,6 +222,9 @@ suite "Pure-al OpenType GPOS PairPos Kerning (SF Pro & InterVariable)" {
         let sfTr: i32 = unsafe { OpenTypeGPOS.kerning(
                 sf.rawBuffer(), sf.length, gposOffset: sfGpos, left: sf.glyphIndex(84), right: sf.glyphIndex(114)
             ) }
-        sfGpos > 0 && sfAV == -160 && sfTo == -270 && sfTr == -230
+        expect(sfGpos > 0)
+        expect(sfAV == -160)
+        expect(sfTo == -270)
+        expect(sfTr == -230)
     }
 }

@@ -40,6 +40,23 @@ SUITES=(
     std/formal/cdcl_t.al
     std/formal/ieee_fp.al
     std/crypto/ml_kem_ntt.al
+    std/crypto/curve25519_field.al
+    std/formal/smt_lexer.al
+    std/formal/kernel_term.al
+    std/formal/cdcl_heap.al
+    std/formal/weak_memory_axioms.al
+    std/formal/smt_blast_gates.al
+    std/collections/ring.al
+    std/math/geometry.al
+    std/ui/core/theme.al
+    std/ui/motion/scroll_metrics.al
+    std/bench/clock.al
+    std/bench/counters.al
+    std/bench/alloc_tracker.al
+    std/bench/stats.al
+    std/bench/stats_compare.al
+    std/bench/hdr_histogram.al
+    std/bench/capi.al
 )
 
 PASS=0

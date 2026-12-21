@@ -43,19 +43,20 @@ pub struct Epoll: Sendable {
 suite "Linux epoll(7) Cross-Platform Multiplexer Primitives" {
     test "Epoll.clampMaximumEvents stays within [1, 4096]" for requested in [0, 1, 64, 4096, 50000] {
         let clamped: i32 = Epoll.clampMaximumEvents(requested as i32)
-        clamped >= 1 && clamped <= 4096
+        expect(clamped >= 1)
+        expect(clamped <= 4096)
     }
 
     test "Epoll event masks distinguish EPOLLIN, EPOLLOUT, EPOLLET & EPOLLERR" {
         let readEdgeTriggered: u32 = Epoll.epollIn | Epoll.epollEdgeTriggered
         let readError: u32 = Epoll.epollIn | Epoll.epollError
         let auxiliaryFlags: u32 = Epoll.epollOut | Epoll.epollHangup | Epoll.epollReadHangup | Epoll.epollOneShot
-        Epoll.isReadable(readEdgeTriggered)
-            && !Epoll.isReadable(readError)
-            && auxiliaryFlags != 0
-            && Epoll.controlAdd == 1
-            && Epoll.controlDelete == 2
-            && Epoll.controlModify == 3
-            && Epoll.closeOnExec == 0x80000
+        expect(Epoll.isReadable(readEdgeTriggered))
+        expect(!Epoll.isReadable(readError))
+        expect(auxiliaryFlags != 0)
+        expect(Epoll.controlAdd == 1)
+        expect(Epoll.controlDelete == 2)
+        expect(Epoll.controlModify == 3)
+        expect(Epoll.closeOnExec == 0x80000)
     }
 }

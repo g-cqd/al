@@ -190,8 +190,10 @@ pub struct Rooted<T> {
 suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
     test "BumpArena cache-line alignment and remaining bounds hold across sizes" for n in [0, 1, 7, 8, 9, 64] {
         let a: usize = BumpArena.alignWords(n as usize)
-        (a & 7) == 0 && a >= (n as usize) && BumpArena.canAllocate(128, used: 0, words: a)
-            && BumpArena.remainingWords(128, used: a) == 128 - a
+        expect((a & 7) == 0)
+        expect(a >= (n as usize))
+        expect(BumpArena.canAllocate(128, used: 0, words: a))
+        expect(BumpArena.remainingWords(128, used: a) == 128 - a)
     }
 
     test "BumpArena bump allocation, O(1) reset, Rooted<u64>, and strict LIFO defer (1 then 2 -> 12)" {
@@ -207,8 +209,13 @@ suite "Branded BumpArena, Rooted<T> & LIFO defer Cleanup" {
         let sumNorm: u64 = BumpArena.runScopedBump(earlyExit: false, &traceNorm)
         let sumEarly: u64 = BumpArena.runScopedBump(earlyExit: true, &traceEarly)
 
-        o0 == 0 && o1 == 8 && o2 == 0 && rooted.get() == 777
-            && sumNorm == 100 && traceNorm[0] == 12
-            && sumEarly == 42 && traceEarly[0] == 12
+        expect(o0 == 0)
+        expect(o1 == 8)
+        expect(o2 == 0)
+        expect(rooted.get() == 777)
+        expect(sumNorm == 100)
+        expect(traceNorm[0] == 12)
+        expect(sumEarly == 42)
+        expect(traceEarly[0] == 12)
     }
 }

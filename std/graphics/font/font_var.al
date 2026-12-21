@@ -240,14 +240,17 @@ pub struct FontVariation: Sendable {
 
 suite "al.std.graphics.font.font_var OpenType fvar/avar/HVAR/MVAR on SFNS.ttf" {
     test "discovers SF Pro axes, maps avar non-linearly, and computes HVAR advance delta across wght" {
-        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
-        let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return false }
+        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return }
+        let face: FontFace = do {
+            try FontFace.parse(consume data)
+        } catch _ {
+            require(false, "system font must parse")
+            return
+        }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wghtIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
         let opszIdx: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.opsz)
-        if nAxes < 4 || wghtIdx < 0 || opszIdx < 0 {
-            return false
-        }
+        require(nAxes >= 4 && wghtIdx >= 0 && opszIdx >= 0)
         let opszMid: f32 = FontVariation.normalizeAxis(face, axisIndex: opszIdx as u32, userValue: 24.0)
         var lightCoords = Span<f32>(stack: 4)
         var blackCoords = Span<f32>(stack: 4)
@@ -259,6 +262,9 @@ suite "al.std.graphics.font.font_var OpenType fvar/avar/HVAR/MVAR on SFNS.ttf" {
         let xhDelta: f32 = FontVariation.metricDelta(
             face, metricTag: VarAxisTag.mvarXHeight, coords: blackCoords, axisCount: nAxes
         )
-        nAxes == 4 && opszMid < -0.15 && advBlack > advLight && (xhDelta - xhDelta) == 0.0
+        expect(nAxes == 4)
+        expect(opszMid < -0.15)
+        expect(advBlack > advLight)
+        expect((xhDelta - xhDelta) == 0.0)
     }
 }

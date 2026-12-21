@@ -215,5 +215,12 @@ test "X25519 matches official RFC 7748 §6.1 Alice/Bob keypair & shared secret v
     var zeroPt = Span<u8>(stack: 32)
     var badOut = Span<u8>(stack: 32)
     let lowOrderRejected: bool = !X25519.scalarMult(alicePriv, zeroPt, &badOut)
-    okA && okB && okSA && okSB && alicePubOk && bobPubOk && sharedOk && lowOrderRejected
+    expect(okA)
+    expect(okB)
+    expect(okSA)
+    expect(okSB)
+    expect(alicePubOk)
+    expect(bobPubOk)
+    expect(sharedOk)
+    expect(lowOrderRejected)
 }

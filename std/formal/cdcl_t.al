@@ -152,6 +152,12 @@ suite "std.formal.cdcl_t — Exact Rational Simplex LRA & Branch-and-Bound LIA" 
         let hi2: Span<i64> = [10, 10]
         var int2: Span<i64> = [0, 0]
         let lia2Sat: bool = SimplexSolver.checkLia(nVars: 2, nRows: 3, mat2, rhs2, lo2, hi2, &int2)
-        lraSat && numOut[0] == 1 && denOut[0] == 2 && !liaSat && lia2Sat && int2[0] == 2 && int2[1] == 3
+        expect(lraSat)
+        expect(numOut[0] == 1)
+        expect(denOut[0] == 2)
+        expect(!liaSat)
+        expect(lia2Sat)
+        expect(int2[0] == 2)
+        expect(int2[1] == 3)
     }
 }

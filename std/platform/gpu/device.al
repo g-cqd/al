@@ -249,6 +249,10 @@ suite "MetalDevice Linear GPU Wrappers & Typed throws(MetalError)" {
                 default { false }
             }
         }
-        buf.readU32(at: 0) == 0xCAFEBABE && buf.readF32(at: 1) == 3.5 && oobU32 == 0 && oobF32 == 0.0 && caughtCompileError
+        expect(buf.readU32(at: 0) == 0xCAFEBABE)
+        expect(buf.readF32(at: 1) == 3.5)
+        expect(oobU32 == 0)
+        expect(oobF32 == 0.0)
+        expect(caughtCompileError)
     }
 }

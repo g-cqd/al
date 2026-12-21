@@ -208,14 +208,14 @@ pub struct FloatMath: Sendable {
 suite "al.std.math.float_math deterministic f32 math and NaN safety" {
     test "floor, ceil, roundToInt32, sqrt, exp, sin, cos, and sanitize" {
         let nan: f32 = 0.0 / 0.0
-        FloatMath.floor(-1.5) == -2.0
-            && FloatMath.ceil(-1.25) == -1.0
-            && FloatMath.roundToInt32(-2.5) == -3
-            && FloatMath.isApproximatelyEqual(FloatMath.sqrt(2.0), 1.4142135, tolerance: 0.000002)
-            && FloatMath.isApproximatelyEqual(FloatMath.exp(1.0), 2.7182817, tolerance: 0.00002)
-            && FloatMath.isApproximatelyEqual(FloatMath.sin(0.5235988), 0.5, tolerance: 0.00001)
-            && !FloatMath.isFinite(nan)
-            && FloatMath.sanitize(nan, fallback: 7.0) == 7.0
-            && FloatMath.roundToInt32(nan) == 0
+        expect(FloatMath.floor(-1.5) == -2.0)
+        expect(FloatMath.ceil(-1.25) == -1.0)
+        expect(FloatMath.roundToInt32(-2.5) == -3)
+        expect(FloatMath.isApproximatelyEqual(FloatMath.sqrt(2.0), 1.4142135, tolerance: 0.000002))
+        expect(FloatMath.isApproximatelyEqual(FloatMath.exp(1.0), 2.7182817, tolerance: 0.00002))
+        expect(FloatMath.isApproximatelyEqual(FloatMath.sin(0.5235988), 0.5, tolerance: 0.00001))
+        expect(!FloatMath.isFinite(nan))
+        expect(FloatMath.sanitize(nan, fallback: 7.0) == 7.0)
+        expect(FloatMath.roundToInt32(nan) == 0)
     }
 }

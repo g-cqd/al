@@ -163,6 +163,12 @@ test "StringInterner deduplicates symbols and ScratchPool aligns and tracks high
     pState[1] = 0
     let o1: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 5, align: 8)
     let o2: usize = ScratchPool.allocate(&pState, capacity: 256, bytes: 16, align: 8)
-    id1 != StringInterner.full && id2 != StringInterner.full && id1 != id2 && id1 == id3
-        && state[1] == 2 && o1 == 0 && o2 == 8 && pState[1] == 24
+    expect(id1 != StringInterner.full)
+    expect(id2 != StringInterner.full)
+    expect(id1 != id2)
+    expect(id1 == id3)
+    expect(state[1] == 2)
+    expect(o1 == 0)
+    expect(o2 == 8)
+    expect(pState[1] == 24)
 }

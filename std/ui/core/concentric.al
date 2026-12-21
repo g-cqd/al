@@ -301,7 +301,9 @@ suite "Apple iOS 26 / macOS 26 Concentric Corner Propagation (Descendants & Cros
         let _rail: u32 = field.publishUniform(frame: railRect, radius: 10.0, layer: 1)
         let vpRect: Rect = Rect(x: 882.0, y: 280.0, width: 78.0, height: 24.0)
         let vpR: f32 = field.resolveUniform(inner: vpRect, layer: 2, minRadius: 2.0)
-        FloatMath.abs(cardR - 12.0) < 0.01 && FloatMath.abs(overlayR - 9.0) < 0.01
-            && FloatMath.abs(badgeR - 7.0) < 0.01 && FloatMath.abs(vpR - 8.0) < 0.01
+        expect(FloatMath.abs(cardR - 12.0) < 0.01)
+        expect(FloatMath.abs(overlayR - 9.0) < 0.01)
+        expect(FloatMath.abs(badgeR - 7.0) < 0.01)
+        expect(FloatMath.abs(vpR - 8.0) < 0.01)
     }
 }

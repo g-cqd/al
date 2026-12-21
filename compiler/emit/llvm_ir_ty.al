@@ -313,5 +313,8 @@ test "LlvmInstPack encodes and decodes strongly-typed LlvmOp and LlvmTy lossless
     let validRegisters: bool = LlvmInstPack.instructionDestination(w0) == 7 && LlvmInstPack.instructionLeft(w0) == 3 && LlvmInstPack.instructionRight(w0) == 4
     let validSpan: bool = LlvmTy.isEquals(LlvmTy.spanElement(LlvmTy.spanU32()), LlvmTy.i32())
         && LlvmTy.spanElementBytes(LlvmTy.spanU64()) == 8
-    validOpcode && validType && validRegisters && validSpan
+    expect(validOpcode)
+    expect(validType)
+    expect(validRegisters)
+    expect(validSpan)
 }

@@ -231,13 +231,16 @@ suite "al.std.ui.motion.frame_pacer ProMotion VRR & idle-resume spike protection
         let nanVal: f64 = (0.0 as f64) / (0.0 as f64)
         let safeNanDt: f32 = pacer.beginFrame(now: nanVal, animating: true)
 
-        FloatMath.abs(firstDt - (1.0 / 120.0)) < 0.001
-            && FloatMath.abs(wakeDt - (1.0 / 120.0)) < 0.001
-            && FloatMath.abs(steadyDt - (1.0 / 120.0)) < 0.001
-            && stallDt > 0.025 && pacer.droppedFrames == 1
-            && FloatMath.isApproximatelyEqual(hzFast, 120.0, tolerance: 0.1)
-            && FloatMath.isApproximatelyEqual(hzMid, 60.0, tolerance: 0.1)
-            && FloatMath.isApproximatelyEqual(hzSlow, 30.0, tolerance: 0.1)
-            && idleWait >= 0.24 && safeNanDt > 0.0 && safeNanDt <= 0.05
+        expect(FloatMath.abs(firstDt - (1.0 / 120.0)) < 0.001)
+        expect(FloatMath.abs(wakeDt - (1.0 / 120.0)) < 0.001)
+        expect(FloatMath.abs(steadyDt - (1.0 / 120.0)) < 0.001)
+        expect(stallDt > 0.025)
+        expect(pacer.droppedFrames == 1)
+        expect(FloatMath.isApproximatelyEqual(hzFast, 120.0, tolerance: 0.1))
+        expect(FloatMath.isApproximatelyEqual(hzMid, 60.0, tolerance: 0.1))
+        expect(FloatMath.isApproximatelyEqual(hzSlow, 30.0, tolerance: 0.1))
+        expect(idleWait >= 0.24)
+        expect(safeNanDt > 0.0)
+        expect(safeNanDt <= 0.05)
     }
 }

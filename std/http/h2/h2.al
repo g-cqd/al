@@ -129,5 +129,7 @@ test "H2Codec frame header round-trips, enforces 2^31-1 flow-control cap & RFC 9
     let flowControlValid: bool = HTTP2Codec.canIncreaseWindow(current: 65_535, increment: 1_000)
         && !HTTP2Codec.canIncreaseWindow(current: 2_147_483_640, increment: 10)
     let priorityValid: bool = HTTP2Codec.pickHighestUrgency(0b0010_1000) == 3
-    headerValid && flowControlValid && priorityValid
+    expect(headerValid)
+    expect(flowControlValid)
+    expect(priorityValid)
 }

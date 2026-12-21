@@ -91,14 +91,15 @@ suite "Parallel & RingBuffer" {
         let stride: usize = Parallel.chunkStride(4096, workers: w as usize)
         let s: usize = Parallel.chunkStart(0, stride: stride, totalLength: 4096)
         let e: usize = Parallel.chunkEnd(s, stride: stride, totalLength: 4096)
-        Parallel.cachelineBytes() == 128
-            && Parallel.clampWorkers(w as usize, maximumWorkers: 4) <= 4
-            && (stride & 127) == 0
-            && s <= e
-            && e <= 4096
+        expect(Parallel.cachelineBytes() == 128)
+        expect(Parallel.clampWorkers(w as usize, maximumWorkers: 4) <= 4)
+        expect((stride & 127) == 0)
+        expect(s <= e)
+        expect(e <= 4096)
     }
 
     test "RingBuffer power-of-two slot wraps inside capacity" {
-        RingBuffer.slot(1029, cap: 1024) == 5 && RingBuffer.count(10, tail: 16) == 6
+        expect(RingBuffer.slot(1029, cap: 1024) == 5)
+        expect(RingBuffer.count(10, tail: 16) == 6)
     }
 }

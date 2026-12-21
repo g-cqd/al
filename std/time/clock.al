@@ -148,5 +148,7 @@ test "Clock.formatIMFFixdate formats Unix epoch and RFC 9110 example date exactl
 
     let firstTimestamp: u64 = Clock.nowNanoseconds()
     let secondTimestamp: u64 = Clock.nowNanoseconds()
-    epochMatches && sampleMatches && secondTimestamp >= firstTimestamp
+    expect(epochMatches)
+    expect(sampleMatches)
+    expect(secondTimestamp >= firstTimestamp)
 }

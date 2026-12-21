@@ -224,5 +224,11 @@ test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
     var out = Span<u8>(capacity: 32)
     let nr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: false, tbl, meta, bytes, &out, at: 0)
     let vr: HPACKHuffmanResult = HPACKStore.writeTableField(62, wantValue: true, tbl, meta, bytes, &out, at: 8)
-    nextCur == 10 && nr.ok && nr.written == 5 && vr.ok && vr.written == 5 && out[0] == 120 && out[8] == 104
+    expect(nextCur == 10)
+    expect(nr.ok)
+    expect(nr.written == 5)
+    expect(vr.ok)
+    expect(vr.written == 5)
+    expect(out[0] == 120)
+    expect(out[8] == 104)
 }

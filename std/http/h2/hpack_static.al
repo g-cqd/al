@@ -144,5 +144,11 @@ test "HPACKStaticTable writes RFC 7541 Appendix A entries 1, 2, 8, 61 accurately
     let v1: HPACKHuffmanResult = HPACKStaticTable.writeValue(2, &out, at: 16)
     let r61: HPACKHuffmanResult = HPACKStaticTable.writeName(61, &out, at: 32)
     let rBad: HPACKHuffmanResult = HPACKStaticTable.writeName(62, &out, at: 0)
-    r1.ok && r1.written == 7 && v1.ok && v1.written == 3 && r61.ok && r61.written == 16 && !rBad.ok
+    expect(r1.ok)
+    expect(r1.written == 7)
+    expect(v1.ok)
+    expect(v1.written == 3)
+    expect(r61.ok)
+    expect(r61.written == 16)
+    expect(!rBad.ok)
 }

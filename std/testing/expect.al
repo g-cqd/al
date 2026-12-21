@@ -41,6 +41,62 @@ pub struct Expect: Sendable {
         value >= lo && value <= hi
     }
 
+    /// Checks whether an unsigned `value` lies within `[lo, hi]`.
+    pub static fun inRangeU64(_ value: u64, from lo: u64, to hi: u64) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires lo <= hi
+        ensures result == (value >= lo && value <= hi)
+    } {
+        value >= lo && value <= hi
+    }
+
+    /// Returns `true` iff every byte in `data` is `0`.
+    pub static fun allZero(_ data: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        var idx: usize = 0
+        while idx < data.count limit 65536 {
+            if data[idx] != 0 {
+                return false
+            }
+            idx = idx +% 1
+        }
+        true
+    }
+
+    /// Returns `true` iff `data` ends with all bytes of `suffix`.
+    pub static fun hasSuffix(_ data: Span<u8>, _ suffix: Span<u8>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if suffix.count > data.count {
+            return false
+        }
+        let start: usize = data.count -% suffix.count
+        var idx: usize = 0
+        while idx < suffix.count limit 65536 {
+            if data[start +% idx] != suffix[idx] {
+                return false
+            }
+            idx = idx +% 1
+        }
+        true
+    }
+
+    /// Returns `true` iff `left` and `right` have identical `u64` lengths and values.
+    pub static fun equalU64(_ left: Span<u64>, _ right: Span<u64>) -> bool
+    spec { effects no_alloc, no_recursion } {
+        if left.count != right.count {
+            return false
+        }
+        var idx: usize = 0
+        while idx < left.count limit 65536 {
+            if left[idx] != right[idx] {
+                return false
+            }
+            idx = idx +% 1
+        }
+        true
+    }
+
     /// Returns `true` iff `left` and `right` have identical lengths and identical bytes at every index.
     pub static fun equalBytes(_ left: Span<u8>, _ right: Span<u8>) -> bool {
         if left.count != right.count {
@@ -115,6 +171,14 @@ pub struct Confirmation {
         self.actualCount
     }
 
+    /// Returns `true` iff `actualCount == expectedCount` (computed property).
+    pub var satisfied: bool { self.actualCount == self.expectedCount }
+
+    /// Remaining confirmations still required (`0` once satisfied, computed property).
+    pub var pending: u64 {
+        self.actualCount >= self.expectedCount ? 0 : (self.expectedCount -% self.actualCount)
+    }
+
     /// Returns `true` iff `actualCount == expectedCount`.
     pub fun isSatisfied() -> bool
     spec {
@@ -151,37 +215,36 @@ suite "Expect & Confirmation" {
         expect(!Expect.inRangeI64(-1, from: 0, to: 100))
     }
 
-    test "Expect byte span helpers verify equality, prefix, and membership" {
-        var left: Span<u8> = Span<u8>(stack: 4)
-        var right: Span<u8> = Span<u8>(stack: 4)
-        var pref: Span<u8> = Span<u8>(stack: 2)
-        left[0] = 72
-        left[1] = 84
-        left[2] = 84
-        left[3] = 80
-        right[0] = 72
-        right[1] = 84
-        right[2] = 84
-        right[3] = 80
-        pref[0] = 72
-        pref[1] = 84
+    test "Expect byte span helpers verify equality, prefix, suffix, allZero, u64 spans, and membership" {
+        let left: Span<u8> = "HTTP"
+        let right: Span<u8> = "HTTP"
+        let diff: Span<u8> = "HTTQ"
+        let zeros: Span<u8> = [0, 0, 0, 0]
+        let a64: Span<u64> = [1, 2, 3]
+        let b64: Span<u64> = [1, 2, 3]
         expect(Expect.equalBytes(left, right))
-        expect(Expect.hasPrefix(left, pref))
+        expect(!Expect.equalBytes(left, diff))
+        expect(Expect.hasPrefix(left, "HT"))
+        expect(Expect.hasSuffix(left, "TP"))
+        expect(!Expect.hasSuffix(left, "TQ"))
+        expect(Expect.allZero(zeros))
+        expect(!Expect.allZero(left))
+        expect(Expect.equalU64(a64, b64))
+        expect(Expect.inRangeU64(50, from: 0, to: 100))
+        expect(!Expect.inRangeU64(101, from: 0, to: 100))
         expect(Expect.containsByte(left, 80))
         expect(!Expect.containsByte(left, 90))
-        right[3] = 81
-        expect(!Expect.equalBytes(left, right))
     }
 
-    test "Confirmation tracks exact counts and remaining events" {
-        var conf: Confirmation = Confirmation(expectedCount: 3)
-        expect(conf.remaining() == 3)
-        expect(!conf.isSatisfied())
+    test "Confirmation tracks exact counts, computed properties, and remaining events" {
+        var conf: Confirmation = .(expectedCount: 3)
+        expect(conf.remaining() == 3 && conf.pending == 3)
+        expect(!conf.isSatisfied() && !conf.satisfied)
         let _c1: u64 = conf.confirm()
         let _c2: u64 = conf.confirmCount(count: 2)
         expect(conf.actualCount == 3)
-        expect(conf.isSatisfied())
+        expect(conf.isSatisfied() && conf.satisfied)
         expect(conf.isSatisfiedAtLeast())
-        expect(conf.remaining() == 0)
+        expect(conf.remaining() == 0 && conf.pending == 0)
     }
 }

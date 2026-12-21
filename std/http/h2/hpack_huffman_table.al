@@ -218,8 +218,8 @@ pub struct HPACKHuffmanTable: Sendable {
 }
 
 test "HPACKHuffmanTable maps boundary symbols 0, 48 ('0'), 97 ('a'), 255 accurately" {
-    HPACKHuffmanTable.codeEntry(0) == (((0x1ff8 as u64) << 8) | 13)
-        && HPACKHuffmanTable.codeEntry(48) == (((0x0 as u64) << 8) | 5)
-        && HPACKHuffmanTable.codeEntry(97) == (((0x3 as u64) << 8) | 5)
-        && HPACKHuffmanTable.codeEntry(255) == (((0x3ffffee as u64) << 8) | 26)
+    expect(HPACKHuffmanTable.codeEntry(0) == (((0x1ff8 as u64) << 8) | 13))
+    expect(HPACKHuffmanTable.codeEntry(48) == (((0x0 as u64) << 8) | 5))
+    expect(HPACKHuffmanTable.codeEntry(97) == (((0x3 as u64) << 8) | 5))
+    expect(HPACKHuffmanTable.codeEntry(255) == (((0x3ffffee as u64) << 8) | 26))
 }

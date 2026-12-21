@@ -78,7 +78,7 @@ suite "std.formal.dpor — Pure-al FCheck Actor Reentrancy & DPOR Independence" 
             TraceEvent(actorId: 1, resourceId: 0, isWrite: false, isSuspension: true),
             TraceEvent(actorId: 1, resourceId: 100, isWrite: true, isSuspension: false)
         ]
-        ConcurrencyChecker.detectActorReentrancy(trace, count: 3) == 3
+        expect(ConcurrencyChecker.detectActorReentrancy(trace, count: 3) == 3)
     }
 
     test "accepts suspension-free actor transaction and counts cross-actor DPOR conflicts" {
@@ -87,7 +87,7 @@ suite "std.formal.dpor — Pure-al FCheck Actor Reentrancy & DPOR Independence" 
             TraceEvent(actorId: 1, resourceId: 100, isWrite: true, isSuspension: false),
             TraceEvent(actorId: 2, resourceId: 100, isWrite: true, isSuspension: false)
         ]
-        ConcurrencyChecker.detectActorReentrancy(trace, count: 3) == 0
-            && ConcurrencyChecker.countDependentPairs(trace, count: 3) == 2
+        expect(ConcurrencyChecker.detectActorReentrancy(trace, count: 3) == 0)
+        expect(ConcurrencyChecker.countDependentPairs(trace, count: 3) == 2)
     }
 }

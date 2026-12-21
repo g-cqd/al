@@ -160,13 +160,13 @@ spec {
 }
 
 test "SH-1 SemIR: canonical TypeID interning and 4-bit IFC/ownership lattice" {
-    checkTypesAndLattice()
+    expect(checkTypesAndLattice())
 }
 
 test "SH-1 SemIR: 16-byte SemInst pack/unpack, proof flags, CFG blocks and LIFO exit edges" {
-    checkInstAndCfgEdges()
+    expect(checkInstAndCfgEdges())
 }
 
 test "SH-1 SemIR: deterministic 128-bit declaration signature and body hashing" {
-    checkDeterministicHashing()
+    expect(checkDeterministicHashing())
 }

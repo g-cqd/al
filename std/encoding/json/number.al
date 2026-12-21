@@ -290,9 +290,9 @@ test "JSONNumber exact decimal equality & ordering (1 == 1.0 == 1e0, -0 == 0, -2
     let a: Span<u8> = "-2.5"
     let b: Span<u8> = "0.01"
     let c: Span<u8> = "1e2"
-    JSONNumber.equals(n1, aStart: 0, aEnd: 1, n2, bStart: 0, bEnd: 4)
-        && JSONNumber.equals(n1, aStart: 0, aEnd: 1, n3, bStart: 0, bEnd: 3)
-        && JSONNumber.equals(z1, aStart: 0, aEnd: 6, z2, bStart: 0, bEnd: 1)
-        && JSONNumber.compare(a, aStart: 0, aEnd: 4, z2, bStart: 0, bEnd: 1) == -1
-        && JSONNumber.compare(b, aStart: 0, aEnd: 4, c, bStart: 0, bEnd: 3) == -1
+    expect(JSONNumber.equals(n1, aStart: 0, aEnd: 1, n2, bStart: 0, bEnd: 4))
+    expect(JSONNumber.equals(n1, aStart: 0, aEnd: 1, n3, bStart: 0, bEnd: 3))
+    expect(JSONNumber.equals(z1, aStart: 0, aEnd: 6, z2, bStart: 0, bEnd: 1))
+    expect(JSONNumber.compare(a, aStart: 0, aEnd: 4, z2, bStart: 0, bEnd: 1) == -1)
+    expect(JSONNumber.compare(b, aStart: 0, aEnd: 4, c, bStart: 0, bEnd: 3) == -1)
 }

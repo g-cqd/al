@@ -215,18 +215,19 @@ pub struct TestClock: ControllableClock {
 
 suite "ClockSource, ControllableClock & TestClock" {
     test "SystemClock and TestClock satisfy ClockSource / ControllableClock protocols" {
-        !SystemClock.isDeterministic() && TestClock.isDeterministic()
+        expect(!SystemClock.isDeterministic())
+        expect(TestClock.isDeterministic())
     }
 
     test "Clock advances monotonically across arbitrary deltas" for delta in [0, 1, 500_000, 1_000_000] {
         let t1: u64 = Clock<Nanoseconds>.advance(1_000_000, by: delta as u64)
         let t2: u64 = Clock<Nanoseconds>.advanceTo(t1, target: 1_200_000)
-        t1 >= 1_000_000
-            && t2 >= t1
-            && t2 >= 1_200_000
-            && Clock<Nanoseconds>.deadlineReached(t2, deadline: 1_200_000)
-            && TestClock.rendezvousMet(2, atLeast: 1)
-            && TestClock.registrationsMet(5, after: 2, count: 3)
+        expect(t1 >= 1_000_000)
+        expect(t2 >= t1)
+        expect(t2 >= 1_200_000)
+        expect(Clock<Nanoseconds>.deadlineReached(t2, deadline: 1_200_000))
+        expect(TestClock.rendezvousMet(2, atLeast: 1))
+        expect(TestClock.registrationsMet(5, after: 2, count: 3))
     }
 
     test "Stateful TestClock instance advances time and tracks counted vs untracked sleepers" {
@@ -237,15 +238,15 @@ suite "ClockSource, ControllableClock & TestClock" {
         let twoMilliseconds: u64 = Nanoseconds.fromMilliseconds(2)
         let origin: Nanoseconds = 0
         let halfMillisecond: Nanoseconds = 500_000
-        Nanoseconds.zero() == 0
-            && origin < halfMillisecond
-            && halfMillisecond == 500_000
-            && t1 == 1_500_000
-            && clk.now() == 1_500_000
-            && r1 == 1
-            && r2 == 1
-            && clk.activeSleepers() == 1
-            && TestClock.runToLastSleeper(clk.now(), furthestDeadlineNanoseconds: twoMilliseconds) == twoMilliseconds
+        expect(Nanoseconds.zero() == 0)
+        expect(origin < halfMillisecond)
+        expect(halfMillisecond == 500_000)
+        expect(t1 == 1_500_000)
+        expect(clk.now() == 1_500_000)
+        expect(r1 == 1)
+        expect(r2 == 1)
+        expect(clk.activeSleepers() == 1)
+        expect(TestClock.runToLastSleeper(clk.now(), furthestDeadlineNanoseconds: twoMilliseconds) == twoMilliseconds)
     }
 
     async test "Live virtual TestClock sleeper rendezvous across concurrent async let pthread (zero wall sleep)" {
@@ -263,6 +264,7 @@ suite "ClockSource, ControllableClock & TestClock" {
         let observedNanoseconds: u64 = await wokeAt
         parkedSem.destroy()
         wakeSem.destroy()
-        prev == 1_000_000 && observedNanoseconds == 6_000_000
+        expect(prev == 1_000_000)
+        expect(observedNanoseconds == 6_000_000)
     }
 }

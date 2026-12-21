@@ -147,10 +147,10 @@ suite "al.std.ui.core.input AppKit coordinate flip and NaN sanitization" {
         let nan: f32 = 0.0 / 0.0
         let event: UIEvent = UIEvent.fromAppKit(EventKind.pointerDown, x: 120.0, y: 100.0, windowHeight: 600.0)
         let invalid: UIEvent = UIEvent.fromAppKit(EventKind.pointerMoved, x: nan, y: nan, windowHeight: 600.0)
-        event.kind == EventKind.pointerDown
-            && event.x == 120.0
-            && event.y == 500.0
-            && invalid.x == 0.0
-            && invalid.y == 600.0
+        expect(event.kind == EventKind.pointerDown)
+        expect(event.x == 120.0)
+        expect(event.y == 500.0)
+        expect(invalid.x == 0.0)
+        expect(invalid.y == 600.0)
     }
 }

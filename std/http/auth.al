@@ -305,7 +305,11 @@ test "HTTPAuth extracts Bearer token, round-trips Base64URL, and verifies HS256 
     let okRes: JWTVerifyResult = HTTPAuth.verifyHS256(tok, start: 0, end: totalLen, secret: secret)
     tok[totalLen - 1] = tok[totalLen - 1] == 65 ? 66 : 65
     let badRes: JWTVerifyResult = HTTPAuth.verifyHS256(tok, start: 0, end: totalLen, secret: secret)
-    ts == 7 && decLen == raw.count && Bytes.equals(dec, at: 0, len: decLen, raw)
-        && okRes.status == JWTVerifyStatus.ok && okRes.payloadStart == prefix.count && okRes.payloadEnd == signingLen
-        && badRes.status == JWTVerifyStatus.signatureMismatch
+    expect(ts == 7)
+    expect(decLen == raw.count)
+    expect(Bytes.equals(dec, at: 0, len: decLen, raw))
+    expect(okRes.status == JWTVerifyStatus.ok)
+    expect(okRes.payloadStart == prefix.count)
+    expect(okRes.payloadEnd == signingLen)
+    expect(badRes.status == JWTVerifyStatus.signatureMismatch)
 }

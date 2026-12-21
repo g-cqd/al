@@ -272,19 +272,21 @@ pub struct ReactiveEngine: Sendable {
 
 suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
     test "SignalFlags & ReactiveOp satisfy 4-color transitions and acyclicity" {
-        SignalFlags.clean() == 0 && SignalFlags.check() == 1
-            && SignalFlags.dirty() == 2 && SignalFlags.recursed() == 3
-            && SignalFlags.pushMark(0, isDirect: true) == 2
-            && SignalFlags.pushMark(0, isDirect: false) == 1
-            && SignalFlags.pushMark(3, isDirect: true) == 3
-            && SignalFlags.shouldPropagate(oldValue: 1, newValue: 2)
-            && !SignalFlags.shouldPropagate(oldValue: 5, newValue: 5)
-            && ReactiveOp.eval(1, 10, 32, k: 0) == 42
-            && ReactiveOp.eval(2, 50, 8, k: 0) == 42
-            && ReactiveOp.eval(3, 21, 0, k: 2) == 42
-            && ReactiveOp.eval(4, 7, 0, k: 7) == 1
-            && ReactiveOp.isAcyclicDependency(nodeIdentifier: 2, dependencyIdentifier: 0)
-            && !ReactiveOp.isAcyclicDependency(nodeIdentifier: 1, dependencyIdentifier: 1)
+        expect(SignalFlags.clean() == 0)
+        expect(SignalFlags.check() == 1)
+        expect(SignalFlags.dirty() == 2)
+        expect(SignalFlags.recursed() == 3)
+        expect(SignalFlags.pushMark(0, isDirect: true) == 2)
+        expect(SignalFlags.pushMark(0, isDirect: false) == 1)
+        expect(SignalFlags.pushMark(3, isDirect: true) == 3)
+        expect(SignalFlags.shouldPropagate(oldValue: 1, newValue: 2))
+        expect(!SignalFlags.shouldPropagate(oldValue: 5, newValue: 5))
+        expect(ReactiveOp.eval(1, 10, 32, k: 0) == 42)
+        expect(ReactiveOp.eval(2, 50, 8, k: 0) == 42)
+        expect(ReactiveOp.eval(3, 21, 0, k: 2) == 42)
+        expect(ReactiveOp.eval(4, 7, 0, k: 7) == 1)
+        expect(ReactiveOp.isAcyclicDependency(nodeIdentifier: 2, dependencyIdentifier: 0))
+        expect(!ReactiveOp.isAcyclicDependency(nodeIdentifier: 1, dependencyIdentifier: 1))
     }
 
     throws test "diamond push-pull is glitch-free and equality cutoff skips downstream recomputation" {
@@ -313,9 +315,19 @@ suite "Alien-Signals 4-Color Push-Pull Reactive Engine" {
         let ch2: bool = try ReactiveEngine.pushSource(sourceIdentifier: 0, newValue: 0, count: 4, ops, dependencyA, dependencyB, &vals, &states)
         let ev2: usize = ReactiveEngine.flush(count: 4, ops, dependencyA, dependencyB, ks, &vals, &states)
 
-        !ch0 && ev0 == 0
-            && ch1 && ev1 == 2 && v3After3 == 3
-            && ch2 && ev2 == 3 && vals[1] == 1 && vals[2] == 100 && vals[3] == 100
-            && states[0] == 0 && states[1] == 0 && states[2] == 0 && states[3] == 0
+        expect(!ch0)
+        expect(ev0 == 0)
+        expect(ch1)
+        expect(ev1 == 2)
+        expect(v3After3 == 3)
+        expect(ch2)
+        expect(ev2 == 3)
+        expect(vals[1] == 1)
+        expect(vals[2] == 100)
+        expect(vals[3] == 100)
+        expect(states[0] == 0)
+        expect(states[1] == 0)
+        expect(states[2] == 0)
+        expect(states[3] == 0)
     }
 }

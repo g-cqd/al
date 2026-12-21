@@ -375,8 +375,11 @@ suite "al.std.ui.dsl.menu_dsl CommandMenu, MenuBar shortcuts & live state" {
         bar.setEnabled(actionID: MenuAction.undo, enabled: false)
         let undoDisabled: u32 = bar.matchAppKitKey(keyCode: KeyCode.keyZ, flags: 0x10_0000)
         bar.setChecked(actionID: customID, checked: true)
-        quitHit == MenuAction.quit && redoHit == MenuAction.redo && undoHit == MenuAction.undo
-            && undoDisabled == MenuAction.none && bar.entryAt(customIdx).checked
-            && bar.matchShortcut(keyCode: KeyCode.keyM, modifiers: KeyModifiers.command) == customID
+        expect(quitHit == MenuAction.quit)
+        expect(redoHit == MenuAction.redo)
+        expect(undoHit == MenuAction.undo)
+        expect(undoDisabled == MenuAction.none)
+        expect(bar.entryAt(customIdx).checked)
+        expect(bar.matchShortcut(keyCode: KeyCode.keyM, modifiers: KeyModifiers.command) == customID)
     }
 }

@@ -447,24 +447,20 @@ suite "First-Class 24-Byte SSO UTF-8 String" {
         let a4 = [60, ...hello, 62]
         let rebuilt = String(a1)
 
-        s.count == 20 && firstByte == 112 && commas == 1
-            && s.containsByte(61) && s.countSplits(by: 44) == 2
-            && s.equalsString("port=8080,workers=16", count: 20)
-            && reserved.capacity == 64 && reserved.count == 1 && reserved[0] == 65
-            && hello.capacity == 16 && hello == hello2 && hello[0] == 72 && rawSpan.count == 5
-            && utf8View.count == 5 && utf8View[0] == 72 && utf8View[4] == 111
-            && middleSlice.count == 3 && middleSlice[0] == 101 && middleSlice[2] == 108
-            && firstChar == 72 && remainingChars.count == 4 && remainingChars[0] == 101
-            && a1.count == 5 && a1[0] == 72 && a1[4] == 111
-            && a2.count == 5 && a2[1] == 101 && a3.count == 5 && a3[4] == 111
-            && a4.count == 7 && a4[0] == 60 && a4[1] == 72 && a4[6] == 62
-            && rebuilt == hello
+        expect(s.count == 20 && firstByte == 112 && commas == 1 && s.containsByte(61) && s.countSplits(by: 44) == 2)
+        expect(s.equalsString("port=8080,workers=16", count: 20) && reserved.capacity == 64 && reserved.count == 1)
+        expect(reserved[0] == 65 && hello.capacity == 16 && hello == hello2 && hello[0] == 72 && rawSpan.count == 5)
+        expect(utf8View.count == 5 && utf8View[0] == 72 && utf8View[4] == 111 && middleSlice.count == 3)
+        expect(middleSlice[0] == 101 && middleSlice[2] == 108 && firstChar == 72 && remainingChars.count == 4)
+        expect(remainingChars[0] == 101 && a1.count == 5 && a1[0] == 72 && a1[4] == 111 && a2.count == 5)
+        expect(a2[1] == 101 && a3.count == 5 && a3[4] == 111 && a4.count == 7 && a4[0] == 60 && a4[1] == 72)
+        expect(a4[6] == 62 && rebuilt == hello)
     }
 
     test "releaseZeroized scrubs heap-promoted secret String safely" {
         var secret: String = "super-secret-bearer-token-1234567890"
         let ok: bool = secret.count == 36 && secret[0] == 115
         secret.releaseZeroized()
-        ok
+        expect(ok)
     }
 }

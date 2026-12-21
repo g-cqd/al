@@ -107,13 +107,16 @@ suite "Task<T> & TaskGroup<T>" {
     test "Task lifecycle, MainActor tag, async compute_and_commit & cooperative cancellation" {
         let s1: u8 = Task<u32>.start(0)
         let committed: u32 = await Task<u32>.computeAndCommit(41)
-        s1 == 1 && Task<u32>.cancel(s1) == 3 && Task<u32>.cancel(2) == 2
-            && MainActor.executorTag() == 1 && committed == 42
+        expect(s1 == 1)
+        expect(Task<u32>.cancel(s1) == 3)
+        expect(Task<u32>.cancel(2) == 2)
+        expect(MainActor.executorTag() == 1)
+        expect(committed == 42)
     }
 
     test "TaskGroup spawn and join accounting" for count in [0, 1, 4, 7] {
-        TaskGroup<u32>.spawn(count as u32, maximumChildren: 8) == (count as u32) + 1
-            && TaskGroup<u32>.join((count as u32) + 1) == (count as u32)
+        expect(TaskGroup<u32>.spawn(count as u32, maximumChildren: 8) == (count as u32) + 1)
+        expect(TaskGroup<u32>.join((count as u32) + 1) == (count as u32))
     }
 
     test "Pure-al TaskGroup.run spawns 8 real POSIX threads updating Atomic<u64> and Mutex<u64> with zero C harness" {
@@ -130,6 +133,7 @@ suite "Task<T> & TaskGroup<T>" {
         }
         let finalHits: u64 = hits.load()
         let finalSum: u64 = widSum.withLock { acc in acc }
-        finalHits == 40000 && finalSum == 36
+        expect(finalHits == 40000)
+        expect(finalSum == 36)
     }
 }

@@ -213,8 +213,10 @@ suite "al.std.ui.dsl.environment accessibility, Dynamic Type & traits" {
             case .identity { true }
             default { false }
         }
-        base.reducedMotion && matOpaque && glassId
-            && scaled > 17.0
-            && FloatMath.isApproximatelyEqual(base.frameInterval(), 1.0 / 120.0, tolerance: 0.0005)
+        expect(base.reducedMotion)
+        expect(matOpaque)
+        expect(glassId)
+        expect(scaled > 17.0)
+        expect(FloatMath.isApproximatelyEqual(base.frameInterval(), 1.0 / 120.0, tolerance: 0.0005))
     }
 }

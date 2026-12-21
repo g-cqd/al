@@ -345,3 +345,18 @@ pub struct WeakMemoryAxioms: Sendable {
         true
     }
 }
+
+suite "WeakMemoryAxioms Permutation Enumeration & Acyclicity" {
+    test "nextPermutation enumerates all 6 permutations of [0, 1, 2] in lexicographic order" {
+        var arr: Span<u32> = [0, 1, 2]
+        var count: u32 = 1
+        for _ in 0..10 {
+            if !WeakMemoryAxioms.nextPermutation(&arr, len: 3) {
+                break
+            }
+            count = count +% 1
+        }
+        expect(count == 6)
+        expect(arr[0] == 2 && arr[1] == 1 && arr[2] == 0)
+    }
+}

@@ -27,7 +27,7 @@ pub struct RFC3339: Sendable {
     ///
     /// ```al
     /// var buf: Span<u8> = Span<u8>(capacity: 20)
-    /// let n: usize = RFC3339.format(1700000000, inout buf, at: 0)
+    /// let n: usize = RFC3339.format(1700000000, &buf, at: 0)
     /// let parsed: i64 = do { try RFC3339.parse(buf, length: n) } catch _ { -1 }
     /// n == 20 && parsed == 1700000000
     /// ```
@@ -237,7 +237,7 @@ suite "RFC 3339" {
                 matches = false
             }
         }
-        matches
+        expect(matches)
     }
 
     throws test "parse round trips format and honours offsets and fractions" {
@@ -247,7 +247,8 @@ suite "RFC 3339" {
         let parsed: i64 = try RFC3339.parse(buffer, length: 20)
         let offsetSample: Span<u8> = "2026-12-13T17:15:20.987+01:00"
         let shifted: i64 = try RFC3339.parse(offsetSample, length: offsetSample.count)
-        parsed == sampleSeconds && shifted == sampleSeconds
+        expect(parsed == sampleSeconds)
+        expect(shifted == sampleSeconds)
     }
 
     test "malformed and out-of-range timestamps are rejected" {
@@ -266,6 +267,7 @@ suite "RFC 3339" {
         } catch _ {
             true
         }
-        invalidDay && invalidSeparator
+        expect(invalidDay)
+        expect(invalidSeparator)
     }
 }

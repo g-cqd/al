@@ -70,7 +70,8 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
         let tok: u64 = ConstantTime.beginTimingSafe()
         let manualDIT: bool = ConstantTime.isDITEnabled()
         ConstantTime.endTimingSafe(tok)
-        insideDIT && manualDIT
+        expect(insideDIT)
+        expect(manualDIT)
     }
 
     test "ConstantTime.equal_bytes detects single-bit differences and ConstantTime.wipe zeroes memory" {
@@ -93,6 +94,9 @@ suite "Hardware Timing-Safety (PSTATE.DIT, CSDB, Volatile Wipe & ConstantTime.eq
                 wiped = false
             }
         }
-        eq1 && secretEquals && !eq2 && wiped
+        expect(eq1)
+        expect(secretEquals)
+        expect(!eq2)
+        expect(wiped)
     }
 }

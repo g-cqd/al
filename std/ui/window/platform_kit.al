@@ -280,14 +280,14 @@ suite "al.std.ui.window.platform_kit typed AppKit/UIKit/NSKit vocabulary" {
         let wsGlass: WindowStyle = PlatformKit.windowStyleFromGlass(.clear)
         let scaleLarge: f32 = PlatformKit.dynamicTypeScale(.large)
         let scaleA3: f32 = PlatformKit.dynamicTypeScale(.accessibility3)
-        stdMask == 15
-            && hidMask == 32_783
-            && PlatformKit.usesTransparentTitlebar(.hiddenTitleBar)
-            && !PlatformKit.usesTransparentTitlebar(.titleBar)
-            && wsMat.kind == WindowMaterialKind.systemMaterial
-            && wsGlass.kind == WindowMaterialKind.liquidGlass
-            && PlatformKit.uiKitBlurEffectStyle(.ultraThin) == 11
-            && FloatMath.isApproximatelyEqual(scaleLarge, 1.0, tolerance: 0.001)
-            && scaleA3 > 2.0
+        expect(stdMask == 15)
+        expect(hidMask == 32_783)
+        expect(PlatformKit.usesTransparentTitlebar(.hiddenTitleBar))
+        expect(!PlatformKit.usesTransparentTitlebar(.titleBar))
+        expect(wsMat.kind == WindowMaterialKind.systemMaterial)
+        expect(wsGlass.kind == WindowMaterialKind.liquidGlass)
+        expect(PlatformKit.uiKitBlurEffectStyle(.ultraThin) == 11)
+        expect(FloatMath.isApproximatelyEqual(scaleLarge, 1.0, tolerance: 0.001))
+        expect(scaleA3 > 2.0)
     }
 }

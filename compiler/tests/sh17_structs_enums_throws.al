@@ -73,8 +73,16 @@ test "SH17 zero-Swift al3 jit-bin: structs, self methods, enums, throws/try/do-c
     let raw: Span<u8> = "Hello"
     var nums: Span<u32> = [10, 20, 30]
 
-    c.x == 8 && c.y == 10 && d == 39
-        && caughtDivide == 0 && caughtOvf == 1 && validValue == 70
-        && raw.count == 5 && raw[0] == 72 && raw[4] == 111
-        && nums.count == 3 && nums[0] == 10 && nums[2] == 30
+    expect(c.x == 8)
+    expect(c.y == 10)
+    expect(d == 39)
+    expect(caughtDivide == 0)
+    expect(caughtOvf == 1)
+    expect(validValue == 70)
+    expect(raw.count == 5)
+    expect(raw[0] == 72)
+    expect(raw[4] == 111)
+    expect(nums.count == 3)
+    expect(nums[0] == 10)
+    expect(nums[2] == 30)
 }

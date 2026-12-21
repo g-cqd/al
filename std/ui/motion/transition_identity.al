@@ -350,11 +350,18 @@ suite "al.std.ui.motion.transition_identity cross-frame store" {
         let expiredA: GeometrySnapshot = store.previous(id: sA.raw)
         store.release()
 
-        sA.isValid() && sB.isValid() && sA.raw != sB.raw && resolved.raw == exp.raw
-            && ok1 && ok2 && prevA.isValid() && !currA.isValid() && !expiredA.isValid()
-            && FloatMath.isApproximatelyEqual(prevA.frame.x, 10.0, tolerance: 0.001)
-            && prevA.symbolHash == 0xABCD
-            && matched.isValid()
-            && FloatMath.isApproximatelyEqual(matched.radius, 30.0, tolerance: 0.001)
+        expect(sA.isValid())
+        expect(sB.isValid())
+        expect(sA.raw != sB.raw)
+        expect(resolved.raw == exp.raw)
+        expect(ok1)
+        expect(ok2)
+        expect(prevA.isValid())
+        expect(!currA.isValid())
+        expect(!expiredA.isValid())
+        expect(FloatMath.isApproximatelyEqual(prevA.frame.x, 10.0, tolerance: 0.001))
+        expect(prevA.symbolHash == 0xABCD)
+        expect(matched.isValid())
+        expect(FloatMath.isApproximatelyEqual(matched.radius, 30.0, tolerance: 0.001))
     }
 }

@@ -230,17 +230,17 @@ spec {
 }
 
 test "SH-3 SemIR IFC: secret laundering, secret branch, and untrusted sink rejection" {
-    testIfcChecker()
+    expect(testIfcChecker())
 }
 
 test "SH-3 SemIR Ownership: linear use-after-move, double-release, leak, and defer cleanup" {
-    testLinearOwnership()
+    expect(testLinearOwnership())
 }
 
 test "SH-3 SemIR Escape & Concurrency: local escape and async mutable/linear capture rejection" {
-    testLocalAndConcurrent()
+    expect(testLocalAndConcurrent())
 }
 
 test "SH-3 SemIR Effects: transitive no_alloc, io<Cap>, and Kahn cycle no_recursion rejection" {
-    testTransitiveEffects()
+    expect(testTransitiveEffects())
 }

@@ -418,3 +418,19 @@ pub struct SVGScanner: Sendable {
         false
     }
 }
+
+suite "SVGScanner Float & Arc Flag Parsing" {
+    test "parseFloat and parseArcFlag parse SVG path numbers and tight arc flags" {
+        let src: Str = "-12.5,01"
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
+        var pos: u64 = 0
+        var ok: bool = false
+        let num: f32 = unsafe { SVGScanner.parseFloat(ptr, &pos, end: 8, &ok) }
+        expect(ok)
+        expect(FloatMath.abs(num + 12.5) < 0.001)
+        let f0: bool = unsafe { SVGScanner.parseArcFlag(ptr, &pos, end: 8, &ok) }
+        expect(ok && !f0)
+        let f1: bool = unsafe { SVGScanner.parseArcFlag(ptr, &pos, end: 8, &ok) }
+        expect(ok && f1)
+    }
+}

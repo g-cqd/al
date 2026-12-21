@@ -260,44 +260,44 @@ suite "ComputeDevice Protocol (Metal & CPUReferenceDevice)" {
         let aligned: usize = Metal.alignPage((count as usize) * 4)
         let tg: u32 = Metal.optimalThreadgroup(count as u32)
         let groups: u32 = Metal.threadgroupsFor(count as u32, threadsPerGroup: tg)
-        Metal.isGPU()
-            && Metal.pageSize() == 16384
-            && Metal.simdWidth() == 32
-            && Metal.maximumThreadsPerGroup() == 1024
-            && aligned >= (count as usize) * 4
-            && (aligned & 16383) == 0
-            && (tg & 31) == 0
-            && groups >= 1
+        expect(Metal.isGPU())
+        expect(Metal.pageSize() == 16384)
+        expect(Metal.simdWidth() == 32)
+        expect(Metal.maximumThreadsPerGroup() == 1024)
+        expect(aligned >= (count as usize) * 4)
+        expect((aligned & 16383) == 0)
+        expect((tg & 31) == 0)
+        expect(groups >= 1)
     }
 
     test "CPUReferenceDevice conforms to ComputeDevice for deterministic headless CI tests" {
         var dev: CPUReferenceDevice = CPUReferenceDevice()
         let d1: u32 = dev.recordDispatch()
-        !CPUReferenceDevice.isGPU()
-            && CPUReferenceDevice.pageSize() == 128
-            && CPUReferenceDevice.alignPage(1) == 128
-            && d1 == 1
-            && dev.dispatches == 1
+        expect(!CPUReferenceDevice.isGPU())
+        expect(CPUReferenceDevice.pageSize() == 128)
+        expect(CPUReferenceDevice.alignPage(1) == 128)
+        expect(d1 == 1)
+        expect(dev.dispatches == 1)
     }
 
     serialized throws test "Pure-al Metal dispatches 1,048,576-element vec_add_u32 via linear MetalDevice + throws(MetalError)" {
         if !Metal.supportsLiveCompute() {
-            return true
+            return
         }
-        try Metal.runVectorAddU32(count: 1_048_576, threadsPerGroup: 256)
+        expect(try Metal.runVectorAddU32(count: 1_048_576, threadsPerGroup: 256))
     }
 
     serialized throws test "Pure-al Metal dispatches 2D tiled 128x128 mat_add_2d via linear MetalDevice + throws(MetalError)" {
         if !Metal.supportsLiveCompute() {
-            return true
+            return
         }
-        try Metal.runTiledMatAddU32(rows: 128, cols: 128, tile: 16)
+        expect(try Metal.runTiledMatAddU32(rows: 128, cols: 128, tile: 16))
     }
 
     serialized throws test "Pure-al Metal dispatches 2D shared-memory tiled 64x64 f32 FMA GEMM on Apple Silicon GPU" {
         if !Metal.supportsLiveCompute() {
-            return true
+            return
         }
-        try Metal.runTiledGemmF32(n: 64, tile: 16)
+        expect(try Metal.runTiledGemmF32(n: 64, tile: 16))
     }
 }

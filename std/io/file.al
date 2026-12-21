@@ -225,8 +225,11 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
             }
         }
         try fs.recordWrite(16)
-        !PosixFileSystem.isInMemory() && InMemoryFileSystem.isInMemory()
-            && fs.openCount == 2 && fs.bytesWritten == 80 && caughtErrno == 13
+        expect(!PosixFileSystem.isInMemory())
+        expect(InMemoryFileSystem.isInMemory())
+        expect(fs.openCount == 2)
+        expect(fs.bytesWritten == 80)
+        expect(caughtErrno == 13)
     }
 
     serialized throws test "Linear File writes & reads a real file via throws(IOError) with automatic release" {
@@ -253,6 +256,12 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
             }
         }
 
-        wfFileDescriptor >= 0 && wrote == 13 && nread == 13 && buf[0] == 97 && buf[1] == 108 && buf[12] == 120 && missingCaught
+        expect(wfFileDescriptor >= 0)
+        expect(wrote == 13)
+        expect(nread == 13)
+        expect(buf[0] == 97)
+        expect(buf[1] == 108)
+        expect(buf[12] == 120)
+        expect(missingCaught)
     }
 }

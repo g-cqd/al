@@ -422,7 +422,12 @@ test "ProtoWKT round-trips RFC 3339 Timestamps and Duration at epoch, leap year,
     let dur: Span<u8> = "-12.5s"
     let pd: ProtoTime = ProtoWKT.parseDuration(dur, length: dur.count)
     let bad: Span<u8> = "2023-02-29T00:00:00Z"
-    parsed.ok && parsed.nanos == 123_000_000 && n == ts.count && Bytes.equals(out, at: 0, len: n, ts)
-        && pd.ok && pd.seconds == -12 && pd.nanos == -500_000_000
-        && !ProtoWKT.parseTimestamp(bad, length: bad.count).ok
+    expect(parsed.ok)
+    expect(parsed.nanos == 123_000_000)
+    expect(n == ts.count)
+    expect(Bytes.equals(out, at: 0, len: n, ts))
+    expect(pd.ok)
+    expect(pd.seconds == -12)
+    expect(pd.nanos == -500_000_000)
+    expect(!ProtoWKT.parseTimestamp(bad, length: bad.count).ok)
 }

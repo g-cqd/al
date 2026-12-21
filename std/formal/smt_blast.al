@@ -209,6 +209,8 @@ suite "std.formal.smt_blast — Arbitrary-Width QF_BV Tseitin Bit-Blaster" {
         let sumOff: usize = SmtGates.bvAddWithCarry(&bitPool, aOff: aOff, bOff: bOff, w: 8, carryIn: 3, &cout, &cnf, &bs)
         let prodOff: usize = SmtBlast.bvMul(&bitPool, aOff: aOff, bOff: bOff, w: 8, &cnf, &bs)
         let eq: u32 = SmtGates.bvEq(bitPool, aOff: sumOff, bOff: prodOff, w: 8, &cnf, &bs)
-        bs[3] == 0 && eq >= 2 && bs[1] > 10
+        expect(bs[3] == 0)
+        expect(eq >= 2)
+        expect(bs[1] > 10)
     }
 }

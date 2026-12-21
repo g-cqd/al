@@ -75,17 +75,17 @@ suite "BinaryFloatingPoint extensions on f32 and f64" {
     test "f64 and f32 magnitude, negated, isFinite, isZero, distance, advanced" {
         let x: f64 = -3.5
         let y: f32 = -2.25
-        x.magnitude() == 3.5
-            && x.negated() == 3.5
-            && x.isFinite()
-            && !x.isNaN()
-            && (0.0 as f64).isZero()
-            && x.distance(to: 1.5) == 5.0
-            && x.advanced(by: 5.0) == 1.5
-            && y.magnitude() == 2.25
-            && y.negated() == 2.25
-            && y.isFinite()
-            && !y.isNaN()
-            && (0.0 as f32).isZero()
+        expect(x.magnitude() == 3.5)
+        expect(x.negated() == 3.5)
+        expect(x.isFinite())
+        expect(!x.isNaN())
+        expect((0.0 as f64).isZero())
+        expect(x.distance(to: 1.5) == 5.0)
+        expect(x.advanced(by: 5.0) == 1.5)
+        expect(y.magnitude() == 2.25)
+        expect(y.negated() == 2.25)
+        expect(y.isFinite())
+        expect(!y.isNaN())
+        expect((0.0 as f32).isZero())
     }
 }

@@ -161,8 +161,8 @@ suite "SipHash reference vectors" {
         }
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
-        SipHash.hash24(k0: k0, k1: k1, msg, len: 0) == 0x726fdb47dd0e0e31
-            && SipHash.hash24(k0: k0, k1: k1, msg, len: 15) == 0xa129ca6149be45e5
+        expect(SipHash.hash24(k0: k0, k1: k1, msg, len: 0) == 0x726fdb47dd0e0e31)
+        expect(SipHash.hash24(k0: k0, k1: k1, msg, len: 15) == 0xa129ca6149be45e5)
     }
 
     test "SipHash-1-3 matches the reference implementation" {
@@ -172,16 +172,16 @@ suite "SipHash reference vectors" {
         }
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
-        SipHash.hash13(k0: k0, k1: k1, msg, len: 0) == 0xabac0158050fc4dc
-            && SipHash.hash13(k0: k0, k1: k1, msg, len: 8) == 0x369095118d299a8e
-            && SipHash.hash13(k0: k0, k1: k1, msg, len: 15) == 0xd320d86d2a519956
+        expect(SipHash.hash13(k0: k0, k1: k1, msg, len: 0) == 0xabac0158050fc4dc)
+        expect(SipHash.hash13(k0: k0, k1: k1, msg, len: 8) == 0x369095118d299a8e)
+        expect(SipHash.hash13(k0: k0, k1: k1, msg, len: 15) == 0xd320d86d2a519956)
     }
 
     test "word hashing equals hashing the word's 8 little-endian bytes" {
         let k0: u64 = 0x0706050403020100
         let k1: u64 = 0x0f0e0d0c0b0a0908
-        SipHash.hash13U64(k0: k0, k1: k1, 0x0706050403020100) == 0x369095118d299a8e
-            && SipHash.hash13U64(k0: k0, k1: k1, 42) == 0x2d9b012a807294cb
-            && SipHash.hash13U64(k0: 0, k1: 0, 0) == 0xbd60acb658c79e45
+        expect(SipHash.hash13U64(k0: k0, k1: k1, 0x0706050403020100) == 0x369095118d299a8e)
+        expect(SipHash.hash13U64(k0: k0, k1: k1, 42) == 0x2d9b012a807294cb)
+        expect(SipHash.hash13U64(k0: 0, k1: 0, 0) == 0xbd60acb658c79e45)
     }
 }

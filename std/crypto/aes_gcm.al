@@ -481,5 +481,10 @@ test "AES128GCM matches NIST SP 800-38D Test Cases 1 & 2 and rejects tampered ci
     ptOut[0] = 0xAA
     let tamperRejected: bool = !AES128GCM.open(key, iv, empty, aadLen: 0, ct, ctLen: 16, tag, &ptOut) && ptOut[0] == 0
 
-    tc1Ok && tc2CtOk && tc2TagOk && openOk && ptZero && tamperRejected
+    expect(tc1Ok)
+    expect(tc2CtOk)
+    expect(tc2TagOk)
+    expect(openOk)
+    expect(ptZero)
+    expect(tamperRejected)
 }

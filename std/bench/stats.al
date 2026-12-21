@@ -148,6 +148,24 @@ pub struct BenchStats: Sendable {
         signalMedian >= noiseFloorMedian * minSnr
     }
 
+    /// Exact Newton-Raphson `sqrt(x)` for non-negative `f64` (`no_alloc`, `no_recursion`, IEEE 754 precision).
+    pub static fun sqrt64(_ value: f64) -> f64
+    spec { effects no_alloc, no_recursion } {
+        if value <= 0.0 {
+            return 0.0
+        }
+        var x: f64 = value >= 1.0 ? value : 1.0
+        for _ in 0..32 {
+            let next: f64 = 0.5 * (x + value / x)
+            let diff: f64 = next >= x ? (next - x) : (x - next)
+            x = next
+            if diff <= 0.000_000_000_000_001 * (x >= 1.0 ? x : 1.0) {
+                break
+            }
+        }
+        x
+    }
+
     private static fun computeMeanAndStddev(_ values: Span<f64>, count: usize, outPair: inout Span<f64>)
     spec {
         effects no_alloc, no_recursion
@@ -169,7 +187,7 @@ pub struct BenchStats: Sendable {
             m2 = m2 + d * d
         }
         outPair[0] = mean
-        outPair[1] = count > 1 ? Math.sqrt64(m2 / ((count -% 1) as f64)) : 0.0
+        outPair[1] = count > 1 ? BenchStats.sqrt64(m2 / ((count -% 1) as f64)) : 0.0
     }
 
     private static fun countOutliers(

@@ -344,7 +344,10 @@ suite "std.formal.sat — Pure-al Iterative Zero-Alloc SAT Solver" {
         var dec: Span<u32> = Span<u32>(stack: 8)
         var mark: Span<u32> = Span<u32>(stack: 8)
         let r: u32 = SatSolver.solve(cnf, cnfLen: 8, numVars: 3, maxSteps: 1000, &assign, &trail, &dec, &mark)
-        r == 1 && assign[1] == 1 && assign[2] == 1 && assign[3] == 1
+        expect(r == 1)
+        expect(assign[1] == 1)
+        expect(assign[2] == 1)
+        expect(assign[3] == 1)
     }
 
     test "proves pigeonhole 3-pigeons-in-2-holes UNSAT deterministically" {
@@ -367,6 +370,6 @@ suite "std.formal.sat — Pure-al Iterative Zero-Alloc SAT Solver" {
         var dec: Span<u32> = Span<u32>(stack: 16)
         var mark: Span<u32> = Span<u32>(stack: 16)
         let r: u32 = SatSolver.solve(cnf, cnfLen: 27, numVars: 6, maxSteps: 10_000, &assign, &trail, &dec, &mark)
-        r == 0
+        expect(r == 0)
     }
 }

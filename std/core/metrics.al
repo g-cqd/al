@@ -123,5 +123,10 @@ test "LatencyHistogram records samples and computes p50/p95/p99/min/max accurate
     }
     let p50: u64 = LatencyHistogram.percentile(buckets, summary, basisPoints: 5000)
     let p99: u64 = LatencyHistogram.percentile(buckets, summary, basisPoints: 9900)
-    summary[0] == 100 && summary[2] == 1 && summary[3] == 100 && p50 >= 50 && p50 <= 63 && p99 == 100
+    expect(summary[0] == 100)
+    expect(summary[2] == 1)
+    expect(summary[3] == 100)
+    expect(p50 >= 50)
+    expect(p50 <= 63)
+    expect(p99 == 100)
 }

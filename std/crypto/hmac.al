@@ -123,6 +123,8 @@ suite "RFC 4231 / FIPS 198-1 HMAC-SHA256 Official Test Vectors" {
         let verified: bool = HMACSHA256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
         tag[0] = tag[0] ^ 1
         let rejected: bool = !HMACSHA256.verify(key, keyLength: 4, msg, messageLength: 28, expectedTag: tag)
-        matchesRFC && verified && rejected
+        expect(matchesRFC)
+        expect(verified)
+        expect(rejected)
     }
 }

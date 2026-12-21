@@ -306,12 +306,15 @@ suite "al.std.ui.motion.symbol_transition Replace, MagicReplace, DrawOn/Off & re
         let _rAct: bool = reduced.step(deltaTime: 0.08)
         let redPose: LayerTransitionPose = reduced.evaluateReplaceLayer(groupIndex: 0, groupCount: 2, isExiting: false)
 
-        SymbolTransition.canMagicMatch(layerA, layerB)
-            && sdfDuring && !sdfAtRest && !tr.active
-            && FloatMath.isApproximatelyEqual(vBefore, vAfter, tolerance: 0.01)
-            && midPose.opacity == 1.0 && midPose.scale > 0.0
-            && draw0.drawEnd > draw1.drawEnd
-            && FloatMath.isApproximatelyEqual(redPose.scale, 1.0, tolerance: 0.0001)
-            && FloatMath.isApproximatelyEqual(redPose.offsetY, 0.0, tolerance: 0.0001)
+        expect(SymbolTransition.canMagicMatch(layerA, layerB))
+        expect(sdfDuring)
+        expect(!sdfAtRest)
+        expect(!tr.active)
+        expect(FloatMath.isApproximatelyEqual(vBefore, vAfter, tolerance: 0.01))
+        expect(midPose.opacity == 1.0)
+        expect(midPose.scale > 0.0)
+        expect(draw0.drawEnd > draw1.drawEnd)
+        expect(FloatMath.isApproximatelyEqual(redPose.scale, 1.0, tolerance: 0.0001))
+        expect(FloatMath.isApproximatelyEqual(redPose.offsetY, 0.0, tolerance: 0.0001))
     }
 }

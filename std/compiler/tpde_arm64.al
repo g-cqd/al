@@ -198,6 +198,13 @@ suite "std.compiler.tpde_arm64 — Pure-al TPDE ARM64 Encoder & Seam Hot-Patch S
         var rEp: Span<u64> = [4, 7, 10]
         var rPtr: Span<u64> = [0x1000, 0x2000, 0x3000]
         let freed: usize = SeamTable.reclaimRetired(minActiveReaderEpoch: 8, &rEp, &rPtr, count: 3)
-        encOk && r0 == 0 && r1 == 1 && r0Again == 0 && allowSafe && blockEffectEsc && freed == 2 && rPtr[2] == 0x3000
+        expect(encOk)
+        expect(r0 == 0)
+        expect(r1 == 1)
+        expect(r0Again == 0)
+        expect(allowSafe)
+        expect(blockEffectEsc)
+        expect(freed == 2)
+        expect(rPtr[2] == 0x3000)
     }
 }

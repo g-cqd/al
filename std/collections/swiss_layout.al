@@ -98,3 +98,22 @@ pub struct SwissLayout: Sendable {
         SipHash.loadLE64(seed, at: 8)
     }
 }
+
+suite "SwissLayout Alignment, Bucketing & H2 Tags" {
+    test "checkedAllocBytes, align16, computeBucketCount, h2Tag, and lowestBitIndex satisfy invariants" {
+        expect(SwissLayout.checkedAllocBytes(16, stride: 8) == 128)
+        expect(SwissLayout.checkedAllocBytes(10, stride: 0) == 0)
+        expect(SwissLayout.align16(0) == 0)
+        expect(SwissLayout.align16(1) == 16)
+        expect(SwissLayout.align16(16) == 16)
+        expect(SwissLayout.align16(17) == 32)
+        expect(SwissLayout.computeBucketCount(0) == 16)
+        expect(SwissLayout.computeBucketCount(17) == 32)
+        expect(SwissLayout.computeBucketCount(100) == 128)
+        expect(SwissLayout.h2Tag(0xFE00_0000_0000_0000) == 0x7F)
+        expect(SwissLayout.lowestBitIndex(0x0010) == 4)
+        var seed = Span<u8>(capacity: 16)
+        SwissLayout.fillRandomSeed(&seed, fallbackAddr: 0x1234)
+        expect(SwissLayout.seedLo(seed) != 0 || SwissLayout.seedHi(seed) != 0)
+    }
+}

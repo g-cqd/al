@@ -275,17 +275,19 @@ pub struct OnceLock {
 
 suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
     test "LazyState enforces strict monotonic transitions with absorbing Ready/Poisoned states" {
-        LazyState.uninit() == 0 && LazyState.initializing() == 1
-            && LazyState.ready() == 2 && LazyState.poisoned() == 3
-            && LazyState.isValidTransition(from: 0, to: 1)
-            && LazyState.isValidTransition(from: 1, to: 2)
-            && LazyState.isValidTransition(from: 1, to: 3)
-            && !LazyState.isValidTransition(from: 2, to: 0)
-            && !LazyState.isValidTransition(from: 2, to: 1)
-            && !LazyState.isValidTransition(from: 3, to: 2)
-            && LazyState.tryClaim(0) == 1
-            && LazyState.tryClaim(2) == 2
-            && LazyState.tryClaim(3) == 3
+        expect(LazyState.uninit() == 0)
+        expect(LazyState.initializing() == 1)
+        expect(LazyState.ready() == 2)
+        expect(LazyState.poisoned() == 3)
+        expect(LazyState.isValidTransition(from: 0, to: 1))
+        expect(LazyState.isValidTransition(from: 1, to: 2))
+        expect(LazyState.isValidTransition(from: 1, to: 3))
+        expect(!LazyState.isValidTransition(from: 2, to: 0))
+        expect(!LazyState.isValidTransition(from: 2, to: 1))
+        expect(!LazyState.isValidTransition(from: 3, to: 2))
+        expect(LazyState.tryClaim(0) == 1)
+        expect(LazyState.tryClaim(2) == 2)
+        expect(LazyState.tryClaim(3) == 3)
     }
 
     test "LazyCell two-phase init, re-entrancy trap, poisoning & idempotent get_or_set" {
@@ -327,7 +329,9 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
         } catch _e {
             false
         }
-        beforeUninitialized && phaseValid && poisonValid
+        expect(beforeUninitialized)
+        expect(phaseValid)
+        expect(poisonValid)
     }
 
     test "OnceLock enforces first-writer-wins immutability and non-mutating reads" {
@@ -347,6 +351,7 @@ suite "FormalSAT-Verified LazyCell & OnceLock State Machines" {
         } catch _e {
             false
         }
-        emptyValid && ok
+        expect(emptyValid)
+        expect(ok)
     }
 }

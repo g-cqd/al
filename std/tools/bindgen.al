@@ -119,6 +119,10 @@ suite "std.tools.bindgen — Proof-Carrying C/Swift FFI Wrapper Emitter (AL-SEC-
         let rejectEmpty: bool = !BindgenEmitter.emitCheckedSwiftWrapper(
             "f".utf8, "".utf8, "Void".utf8, "".utf8, "".utf8, &sw, &swLen
         )
-        okS && okC && rejectEmpty && swLen[0] > 90 && chLen[0] > 60
+        expect(okS)
+        expect(okC)
+        expect(rejectEmpty)
+        expect(swLen[0] > 90)
+        expect(chLen[0] > 60)
     }
 }

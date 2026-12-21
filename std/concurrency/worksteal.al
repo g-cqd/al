@@ -177,5 +177,16 @@ test "ChaseLevDeque C11 seq_cst atomic LIFO pop + atomic-ring CAS FIFO steal + l
     let l3: bool = unsafe { ChaseLevDeque.popLocal(ring, &topAtom, &botAtom, &out) }
     let s2: bool = unsafe { ChaseLevDeque.stealFifo(ring, &topAtom, &botAtom, &out) }
     let vic: usize = ChaseLevDeque.pickVictim(selfID: 3, attempt: 0, workerCount: 4)
-    p1 && p2 && p3 && s1 && vSteal == 101 && l1 && vPop1 == 303 && l2 && vPop2 == 202 && !l3 && !s2 && vic == 0
+    expect(p1)
+    expect(p2)
+    expect(p3)
+    expect(s1)
+    expect(vSteal == 101)
+    expect(l1)
+    expect(vPop1 == 303)
+    expect(l2)
+    expect(vPop2 == 202)
+    expect(!l3)
+    expect(!s2)
+    expect(vic == 0)
 }

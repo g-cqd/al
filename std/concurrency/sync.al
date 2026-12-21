@@ -162,11 +162,11 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
         spy.lock()
         let heldUnbalanced: bool = !spy.isBalanced()
         spy.unlock()
-        Mutex<u32>.canAcquire(held: 1, next: 2)
-            && !LockSpy.canAcquire(held: 2, next: 1)
-            && heldUnbalanced
-            && spy.isBalanced()
-            && spy.acquisitions == 1
+        expect(Mutex<u32>.canAcquire(held: 1, next: 2))
+        expect(!LockSpy.canAcquire(held: 2, next: 1))
+        expect(heldUnbalanced)
+        expect(spy.isBalanced())
+        expect(spy.acquisitions == 1)
     }
 
     test "Hardware Mutex<u64> acquires Darwin os_unfair_lock and runs inline with_lock closure" {
@@ -176,13 +176,15 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
             val
         }
         let readBack: u64 = m.withLock { val in val }
-        after == 42 && readBack == 42
+        expect(after == 42)
+        expect(readBack == 42)
     }
 
     test "Semaphore permits remain within [0, capacity]" for avail in [0, 1, 3, 4] {
         let afterAcquire: u32 = Semaphore.tryAcquire(avail as u32, capacity: 4)
         let afterRelease: u32 = Semaphore.release(avail as u32, capacity: 4)
-        afterAcquire <= 4 && afterRelease <= 4
+        expect(afterAcquire <= 4)
+        expect(afterRelease <= 4)
     }
 
     test "OS Semaphore executes live Darwin dispatch_semaphore wait/try_wait/signal/destroy" {
@@ -196,10 +198,15 @@ suite "Lockable, Mutex, LockSpy, Semaphore & Barrier" {
         let _ = sem.signal()
         let _ = sem.signal()
         sem.destroy()
-        p1 && p2 && empty && w == 0
+        expect(p1)
+        expect(p2)
+        expect(empty)
+        expect(w == 0)
     }
 
     test "Barrier cycles cleanly and native sched_yield succeeds" {
-        Barrier.arrive(2, parties: 3) == 0 && Barrier.arrive(1, parties: 3) == 2 && Barrier.yieldNow() == 0
+        expect(Barrier.arrive(2, parties: 3) == 0)
+        expect(Barrier.arrive(1, parties: 3) == 2)
+        expect(Barrier.yieldNow() == 0)
     }
 }

@@ -208,10 +208,17 @@ test "YAML parses document markers, indented mappings, sequence items, comments 
     let bad: YAMLEntry = YAML.nextEntry(tabBad, from: 0, end: tabBad.count)
     var out = Span<u8>(capacity: 64)
     let w: usize = YAML.writeMapping(&out, at: 0, depth: 1, "port", "8080")
-    e1.kind == YAMLLineKind.documentMarker
-        && e2.kind == YAMLLineKind.mapping && e2.indent == 0 && e2.valueStart == e2.valueEnd
-        && e3.kind == YAMLLineKind.mapping && e3.indent == 2 && Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080")
-        && e5.kind == YAMLLineKind.sequenceItem && e5.indent == 4 && Bytes.equals(doc, at: e5.valueStart, len: e5.valueEnd - e5.valueStart, "127.0.0.1")
-        && bad.kind == YAMLLineKind.invalid
-        && w == 13 && Bytes.equals(out, at: 0, len: w, "  port: 8080\n")
+    expect(e1.kind == YAMLLineKind.documentMarker)
+    expect(e2.kind == YAMLLineKind.mapping)
+    expect(e2.indent == 0)
+    expect(e2.valueStart == e2.valueEnd)
+    expect(e3.kind == YAMLLineKind.mapping)
+    expect(e3.indent == 2)
+    expect(Bytes.equals(doc, at: e3.valueStart, len: e3.valueEnd - e3.valueStart, "8080"))
+    expect(e5.kind == YAMLLineKind.sequenceItem)
+    expect(e5.indent == 4)
+    expect(Bytes.equals(doc, at: e5.valueStart, len: e5.valueEnd - e5.valueStart, "127.0.0.1"))
+    expect(bad.kind == YAMLLineKind.invalid)
+    expect(w == 13)
+    expect(Bytes.equals(out, at: 0, len: w, "  port: 8080\n"))
 }

@@ -105,13 +105,18 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let bl: Simd2<u64> = a.blend_hl(b)
         let zl: Simd2<u64> = a.zip_lo(b)
         let zh: Simd2<u64> = a.zip_hi(b)
-        bm.lane(0) == 52 && bm.lane(1) == 126
-            && xr.lane(0) == exp0
-            && sw.lane(0) == 5 && sw.lane(1) == 3
-            && bl.lane(0) == 5 && bl.lane(1) == 7
-            && zl.lane(0) == 3 && zl.lane(1) == 7
-            && zh.lane(0) == 5 && zh.lane(1) == 11
-            && a.add(b).reduce_add() == 26
+        expect(bm.lane(0) == 52)
+        expect(bm.lane(1) == 126)
+        expect(xr.lane(0) == exp0)
+        expect(sw.lane(0) == 5)
+        expect(sw.lane(1) == 3)
+        expect(bl.lane(0) == 5)
+        expect(bl.lane(1) == 7)
+        expect(zl.lane(0) == 3)
+        expect(zl.lane(1) == 7)
+        expect(zh.lane(0) == 5)
+        expect(zh.lane(1) == 11)
+        expect(a.add(b).reduce_add() == 26)
     }
 
     test "Simd4<u32> and Simd16<u8> execute arithmetic, masks, load/store & reductions" {
@@ -130,8 +135,12 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         let wordsA: Span<u64> = [10, 11, 12, 13]
         let wordsB: Span<u64> = [3, 4, 5, 6]
         let xorSum: u64 = SIMDOperations.xorSumU64(wordsA, wordsB)
-        same && diff && xorSum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6))
-            && reloaded.reduce_add() == 120 && v4a.min(v4b).lane(0) == 5 && v4a.max(v4b).lane(3) == 40
+        expect(same)
+        expect(diff)
+        expect(xorSum == ((10 ^ 3) ^ (11 ^ 4) ^ (12 ^ 5) ^ (13 ^ 6)))
+        expect(reloaded.reduce_add() == 120)
+        expect(v4a.min(v4b).lane(0) == 5)
+        expect(v4a.max(v4b).lane(3) == 40)
     }
 
     test "Simd4<f32> executes hardware FMA (NEON fmla.4s), load/store & float reduce_add" {
@@ -143,7 +152,9 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         var buf = Span<f32>(capacity: 4)
         fmaResult.store(&buf, at: 0)
         let reloaded: Simd4<f32> = Simd4<f32>.load(buf, at: 0)
-        reloaded.lane(0) == 2.5 && reloaded.lane(3) == 8.5 && reloaded.reduce_add() == 22.0
+        expect(reloaded.lane(0) == 2.5)
+        expect(reloaded.lane(3) == 8.5)
+        expect(reloaded.reduce_add() == 22.0)
     }
 
     test "dual-body target(scalar|neon) xorFoldBytes matches across arbitrary lengths" {
@@ -154,6 +165,6 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
             buf[i] = v
             expected = expected ^ v
         }
-        xorFoldBytes(buf) == expected
+        expect(xorFoldBytes(buf) == expected)
     }
 }

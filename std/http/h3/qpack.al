@@ -393,5 +393,9 @@ test "QPACKCodec encodes & decodes RFC 9204 static + Huffman literal request and
     wire[0] = 1 // Non-zero Required Insert Count MUST fail when dynamic table disabled!
     let badRic: QPACKDecodeResult = QPACKCodec.decodeFieldSection(wire, length: p, maxHeaderListSize: 4096, &meta, &arena)
 
-    res.ok && res.headerCount == 4 && meta[3 * 5 + 3] == 16 && !bomb.ok && !badRic.ok
+    expect(res.ok)
+    expect(res.headerCount == 4)
+    expect(meta[3 * 5 + 3] == 16)
+    expect(!bomb.ok)
+    expect(!badRic.ok)
 }

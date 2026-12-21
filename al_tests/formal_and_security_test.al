@@ -42,7 +42,9 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
             oldAbiHash: 1, newAbiHash: 1, oldEffects: 1, newEffects: 3,
             preImplied: true, postImplied: true, oldLayoutHash: 1, newLayoutHash: 1, hasVerifiedLens: false
         )
-        gpuOk && macroOk && tpdeOk
+        expect(gpuOk)
+        expect(macroOk)
+        expect(tpdeOk)
     }
 
     test "AL-SEC-36/37/41/42: diamond attenuation, proof-carrying bindgen & mutation oracle" {
@@ -62,7 +64,9 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
         let bgOk: bool = BindgenEmitter.emitCheckedSwiftWrapper(
             "f".utf8, "x: Int64".utf8, "Int64".utf8, "x >= 0".utf8, "x".utf8, &swBuf, &swLen
         ) && swLen[0] > 70
-        pkgOk && mutOk && bgOk
+        expect(pkgOk)
+        expect(mutOk)
+        expect(bgOk)
     }
 
     test "AL-SEC-08 & AL-BUG-25/26/34: dudect control, span-free LSP, smoothstep, Wasm, EGraph & SARIF" {
@@ -97,6 +101,10 @@ suite "al_tests.formal_and_security — Pure-al End-to-End Security & Compiler R
             severity: FindingSeverity.error(), line: 1, col: 1, suppressed: false,
             "r".utf8, "a.al".utf8, "m".utf8, &sBuf, &sPos, &fMeta, &fCnt
         ) && AnalyzerReport.countActive(fMeta, count: fCnt[0], minSeverity: FindingSeverity.error()) == 1
-        lspSdfOk && wasmOk && ctOk && egOk && diagOk
+        expect(lspSdfOk)
+        expect(wasmOk)
+        expect(ctOk)
+        expect(egOk)
+        expect(diagOk)
     }
 }

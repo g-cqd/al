@@ -177,6 +177,11 @@ suite "std.tools.lsp — JSON-RPC Framing & Span-Free Early-Cutoff Index (AL-BUG
         let dHit: u32 = LspEngine.earlyCutoffDecision(oldIface: h1, newIface: h2, oldBody: h1, newBody: h2, calleeIfaceChanged: false)
         let dBody: u32 = LspEngine.earlyCutoffDecision(oldIface: 10, newIface: 10, oldBody: 1, newBody: 2, calleeIfaceChanged: false)
         let dSpec: u32 = LspEngine.earlyCutoffDecision(oldIface: 10, newIface: 11, oldBody: 1, newBody: 1, calleeIfaceChanged: false)
-        okP && span[1] == msg.count && h1 == h2 && dHit == 0 && dBody == 1 && dSpec == 2
+        expect(okP)
+        expect(span[1] == msg.count)
+        expect(h1 == h2)
+        expect(dHit == 0)
+        expect(dBody == 1)
+        expect(dSpec == 2)
     }
 }

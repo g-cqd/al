@@ -142,19 +142,19 @@ spec {
 }
 
 test "SH-4 Verifier Tier-0: CGO 2022 tnumAdd/tnumSub alignment preservation & empty meet" {
-    testTnumDomain()
+    expect(testTnumDomain())
 }
 
 test "SH-4 Verifier Tier-1: Pentagon bit-parallel transitive reachability & soundness" {
-    testPentagonGraph()
+    expect(testPentagonGraph())
 }
 
 test "SH-4 Verifier Tier-3: O(|P|) LRAT proof checker accepts valid UNSAT & rejects forged proof" {
-    testLratChecker()
+    expect(testLratChecker())
 }
 
 test "SH-4 Verifier Pass: promotes flagOverflowProven, flagBoundsProven & flagDmpSafe on SemInstBuf" {
-    testVerifyPassPromotion()
+    expect(testVerifyPassPromotion())
 }
 
 test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained opParam + opParam" {
@@ -169,7 +169,8 @@ test "RT-3 CRITICAL-5: SemVerifyPass NEVER proves overflow-free on unconstrained
     SemPentagon.clear(&ltRows, &leRows)
     let promoted: u32 = SemVerifyPass.runPass(&words, instCount: cnt[0] as usize, &slots, ltRows, leRows)
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addP))
-    promoted == 0 && (addFlags & SemOp.flagOverflowProven()) == 0
+    expect(promoted == 0)
+    expect((addFlags & SemOp.flagOverflowProven()) == 0)
 }
 
 test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 & LLVM-legal !range" {
@@ -212,21 +213,21 @@ test "AX-1: SemVerifyPass promotes nuw/nsw/disjoint/exact/nonZero/nneg/align16 &
     let f7: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v7))
     let f8: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v8))
 
-    (f3 & SemOp.flagNuw()) != 0
-        && (f3 & SemOp.flagNsw()) != 0
-        && (f4 & SemOp.flagDisjoint()) != 0
-        && (f5 & SemOp.flagExact()) != 0
-        && (f6 & SemOp.flagNonZero()) != 0
-        && (f7 & SemOp.flagNneg()) != 0
-        && (f8 & SemOp.flagBoundsProven()) != 0
-        && (f8 & SemOp.flagAlign16()) == 0
-        && rCnt > 0
-        && ranges[(v3 as usize) * 3 + 2] == 1
-        && ranges[(v3 as usize) * 3] == 19
-        && ranges[(v9 as usize) * 3 + 2] == 0
-        && !SemProofFacts.isValidLlvmRange(lo: 0, hi: 0xFFFF_FFFF, bitWidth: 32)
-        && !SemProofFacts.isValidLlvmRange(lo: 10, hi: 5, bitWidth: 32)
-        && SemProofFacts.llvmRangeUpper(hi: 0xFF, bitWidth: 8) == 0
+    expect((f3 & SemOp.flagNuw()) != 0)
+    expect((f3 & SemOp.flagNsw()) != 0)
+    expect((f4 & SemOp.flagDisjoint()) != 0)
+    expect((f5 & SemOp.flagExact()) != 0)
+    expect((f6 & SemOp.flagNonZero()) != 0)
+    expect((f7 & SemOp.flagNneg()) != 0)
+    expect((f8 & SemOp.flagBoundsProven()) != 0)
+    expect((f8 & SemOp.flagAlign16()) == 0)
+    expect(rCnt > 0)
+    expect(ranges[(v3 as usize) * 3 + 2] == 1)
+    expect(ranges[(v3 as usize) * 3] == 19)
+    expect(ranges[(v9 as usize) * 3 + 2] == 0)
+    expect(!SemProofFacts.isValidLlvmRange(lo: 0, hi: 0xFFFF_FFFF, bitWidth: 32))
+    expect(!SemProofFacts.isValidLlvmRange(lo: 10, hi: 5, bitWidth: 32))
+    expect(SemProofFacts.llvmRangeUpper(hi: 0xFF, bitWidth: 8) == 0)
 }
 
 test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 NEVER promoted" {
@@ -262,7 +263,12 @@ test "RT-AX-1A: narrow u8 overflow, zext i8 200, i32.max+1, i32.min-1 & u8>>10 N
     let fAddI32: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addI32))
     let fSubI32: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: subI32))
     let fShrU8: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: shrU8))
-    promoted == 0 && fAddU8 == 0 && fZext == 0 && fAddI32 == 0 && fSubI32 == 0 && fShrU8 == 0
+    expect(promoted == 0)
+    expect(fAddU8 == 0)
+    expect(fZext == 0)
+    expect(fAddI32 == 0)
+    expect(fSubI32 == 0)
+    expect(fShrU8 == 0)
 }
 
 test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range & opStoreField(fieldIdx>=instCount)" {
@@ -300,15 +306,15 @@ test "RT-AX-1A (thread-11): u8 wrap->0 div, u8 200*2 mul, secret-operand !range 
     let fAddTrans: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: addTrans))
     let fSf: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: sf))
 
-    slots[(wrapZero as usize) * 4] == 0
-        && slots[(wrapZero as usize) * 4 + 1] == 0
-        && fDiv == 0
-        && fMul == 0
-        && (fAddSec & SemOp.flagProofOptMask()) == 0
-        && (fAddTrans & SemOp.flagProofOptMask()) == 0
-        && ranges[(addSec as usize) * 3 + 2] == 0
-        && ranges[(addTrans as usize) * 3 + 2] == 0
-        && (fSf & SemOp.flagDmpSafe()) != 0
+    expect(slots[(wrapZero as usize) * 4] == 0)
+    expect(slots[(wrapZero as usize) * 4 + 1] == 0)
+    expect(fDiv == 0)
+    expect(fMul == 0)
+    expect((fAddSec & SemOp.flagProofOptMask()) == 0)
+    expect((fAddTrans & SemOp.flagProofOptMask()) == 0)
+    expect(ranges[(addSec as usize) * 3 + 2] == 0)
+    expect(ranges[(addTrans as usize) * 3 + 2] == 0)
+    expect((fSf & SemOp.flagDmpSafe()) != 0)
 }
 
 test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags & zero !range" {
@@ -330,5 +336,7 @@ test "AX-1 R7 CT gate: secret & constant_time ops receive ZERO proof-opt flags &
     let rCnt: u32 = SemVerifyPass.extractRangeTable(words, instCount: 4, slots, isConstantTimeFn: true, &ranges)
     let f2: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v2))
     let f3: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: v3))
-    (f2 & SemOp.flagProofOptMask()) == 0 && (f3 & SemOp.flagProofOptMask()) == 0 && rCnt == 0
+    expect((f2 & SemOp.flagProofOptMask()) == 0)
+    expect((f3 & SemOp.flagProofOptMask()) == 0)
+    expect(rCnt == 0)
 }

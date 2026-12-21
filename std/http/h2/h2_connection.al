@@ -388,5 +388,12 @@ test "HTTP2Connection enforces RFC 9113 framing, CONTINUATION lock & CVE-2023-44
     let r1: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r2: bool = conn.validateIncomingFrame(frame, at: 0, available: rstLen).ok
     let r3: HTTP2FrameCheck = conn.validateIncomingFrame(frame, at: 0, available: rstLen)
-    setOk && hOk && interleaveBlocked && cOk && r1 && r2 && !r3.ok && r3.errorCode == HTTP2ErrorCode.enhanceYourCalm
+    expect(setOk)
+    expect(hOk)
+    expect(interleaveBlocked)
+    expect(cOk)
+    expect(r1)
+    expect(r2)
+    expect(!r3.ok)
+    expect(r3.errorCode == HTTP2ErrorCode.enhanceYourCalm)
 }

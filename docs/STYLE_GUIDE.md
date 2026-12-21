@@ -81,8 +81,13 @@ strict = false
   - Exported C-ABI entry points (`al_*` in bootstrap/C-interop layers) should keep a thin, cleanly formatted `al` wrapper delegating to an idiomatic `UpperCamelCase.lowerCamelCase` implementation (e.g. `pub fun al_format_source(...) -> usize { AlFormatter.formatSource(...) }`).
   - Group `native fun` declarations together at the top of the module right after `use` imports with explicit parameter labels (`_`) and exact fixed-width C types (`i32`, `i64`, `u64`, `usize`, `Str`).
 
-### Constants (`pub static let`)
-- Prefer `pub static let name: T = <expr>` for compile-time constants on types rather than zero-argument getter functions (`pub fun name() -> T { ... }`). `AlDoc` and `AlLSP` surface them as `.constant` entries with their values and types, and LLVM/C11 fold them directly at call sites.
+### Constants (`pub static let`), Computed Properties & Contextual Leading-Dot Sugar
+- **Constants:** Prefer `pub static let name: T = <expr>` for compile-time constants on types rather than zero-argument getter functions (`pub fun name() -> T { ... }`). `AlDoc` and `AlLSP` surface them as `.constant` entries with their values and types, and LLVM/C11 fold them directly at call sites.
+- **Computed properties (`pub var` / `pub static var`):** Prefer `pub var prop: T { ... }` for O(1) pure queries (`isEmpty`, `area`, `midX`, `usedBytes`, `satisfied`, `marginOfError95`) and `pub static var preset: Self { ... }` for default/preset instances (`Point2D.zero`, `UITheme.darkPalette`, `CivilDate.unixEpoch`).
+- **Contextual leading-dot syntax (`.(...)`, `.prop`, `.method(...)`):** Omit redundant type prefixes when the expected type is already clear from a binding, parameter, return type, `switch` case, or comparison:
+  - `let r: Rect = .(x: 0.0, y: 0.0, width: 100.0, height: 40.0)` instead of `let r: Rect = Rect(...)`
+  - `let p: Point2D = .zero`, `let cfg: BenchConfig = .fast()`, `if mode == .active { ... }`
+- **Testing idioms (`suite` + `expect` / `require` / `expectTrap`):** Always write tests using `expect(cond[, "msg"])`, `require(cond[, "msg"])`, and `expectTrap { ... }` rather than coalescing assertions into a trailing `a && b && c` boolean return. `expect(...)` accumulates multiple failures per test and prints exact `[left=..., right=...]` operand diagnostics.
 
 ### Documentation, Wiki-Links & Runnable Examples (`al doc`)
 - **`///` doc comments** are required on all `pub` declarations in `std/` (configured via `std/.al-style.toml` and enforced by `al doc std --check`) and recommended everywhere else.

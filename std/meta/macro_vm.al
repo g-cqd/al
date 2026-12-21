@@ -204,6 +204,9 @@ suite "std.meta.macro_vm — Tier-1 Deterministic MacroSandboxVM" {
             MacroSandboxVM.opRet()
         ]
         let rejDiv0: bool = !MacroSandboxVM.execute(div0, codeLen: 6, args, argCount: 2, maxSteps: 32, &res)
-        ok1 && res[0] == 42 && rejBomb && rejDiv0
+        expect(ok1)
+        expect(res[0] == 42)
+        expect(rejBomb)
+        expect(rejDiv0)
     }
 }

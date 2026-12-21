@@ -125,17 +125,19 @@ suite "RandomSource, SplitMix64 & FixedRandom" {
         let r1: u64 = rng1.next()
         let r2: u64 = rng2.next()
         let bounded: u32 = SplitMix64.sampleMasked(r1 as u32, lo: 10, mask: 15)
-        r1 == r2 && bounded >= 10 && bounded <= 25
+        expect(r1 == r2)
+        expect(bounded >= 10)
+        expect(bounded <= 25)
     }
 
     test "FixedRandom test double records draw counts and satisfies RandomSource law" {
         var fixed: FixedRandom = FixedRandom(0xFFFF)
         let v1: u64 = fixed.draw()
         let v2: u64 = fixed.draw()
-        FixedRandom.isDeterministic()
-            && v1 == 0xFFFF
-            && v2 == 0xFFFF
-            && fixed.draws == 2
-            && FixedRandom.sampleMasked(v1 as u32, lo: 10, mask: 7) == 17
+        expect(FixedRandom.isDeterministic())
+        expect(v1 == 0xFFFF)
+        expect(v2 == 0xFFFF)
+        expect(fixed.draws == 2)
+        expect(FixedRandom.sampleMasked(v1 as u32, lo: 10, mask: 7) == 17)
     }
 }

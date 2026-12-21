@@ -338,6 +338,9 @@ suite "al.std.graphics.render.raster headless CPU SDF rasterizer" {
         let _textW: f32 = GlyphAtlas.drawText(displayList, "A", x: 12.0, y: 12.0, scale: 2.0, color: 0xFFFF_FFFF)
         framebuffer.clear(0x1C1C_1EFF)
         let shaded: u64 = framebuffer.draw(displayList, damage: IntegerRect(x: 0, y: 0, width: 64, height: 64), scale: 1.0)
-        shaded > 0 && framebuffer.get(24, 32) == 0x0A84_FFFF && framebuffer.get(50, 32) == 0x1C1C_1EFF && framebuffer.fnv1aHash() != 0
+        expect(shaded > 0)
+        expect(framebuffer.get(24, 32) == 0x0A84_FFFF)
+        expect(framebuffer.get(50, 32) == 0x1C1C_1EFF)
+        expect(framebuffer.fnv1aHash() != 0)
     }
 }

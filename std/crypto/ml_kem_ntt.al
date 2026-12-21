@@ -260,7 +260,13 @@ suite "NIST FIPS 203 ML-KEM Full 256-Point NTT & Negacyclic Ring Multiplication"
                 zerosValid = false
             }
         }
-        MLKEMNTT.bitReverse7(1) == 64 && MLKEMNTT.powerModuloQ(17, exp: 128) == 3328
-            && roundTripValid && c[0] == 1 && c[1] == 10 && c[2] == 8 && c[255] == 1 && zerosValid
+        expect(MLKEMNTT.bitReverse7(1) == 64)
+        expect(MLKEMNTT.powerModuloQ(17, exp: 128) == 3328)
+        expect(roundTripValid)
+        expect(c[0] == 1)
+        expect(c[1] == 10)
+        expect(c[2] == 8)
+        expect(c[255] == 1)
+        expect(zerosValid)
     }
 }

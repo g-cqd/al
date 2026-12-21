@@ -208,9 +208,20 @@ test "Hpack prefix integer matches RFC 7541 C.1.1/C.1.2 (10 & 1337) and dynamic 
     let ins2: bool = tbl.insert(&sizes, entrySize: 64)
     let ins3: bool = tbl.insert(&sizes, entrySize: 64) // must evict oldest -> used_bytes == 128!
 
-    w1 == 1 && d1.ok && d1.value == 10
-        && w2 == 3 && b[0] == 0x1F && b[1] == 0x9A && b[2] == 0x0A && d2.ok && d2.value == 1337
-        && ins1 && ins2 && ins3 && tbl.usedBytes == 128 && (tbl.tail -% tbl.head) == 2
+    expect(w1 == 1)
+    expect(d1.ok)
+    expect(d1.value == 10)
+    expect(w2 == 3)
+    expect(b[0] == 0x1F)
+    expect(b[1] == 0x9A)
+    expect(b[2] == 0x0A)
+    expect(d2.ok)
+    expect(d2.value == 1337)
+    expect(ins1)
+    expect(ins2)
+    expect(ins3)
+    expect(tbl.usedBytes == 128)
+    expect((tbl.tail -% tbl.head) == 2)
 }
 
 test "regression: non-minimal prefix integers (trailing zero groups) decode; overflow past 2^31-1 and truncation are refused" {
@@ -230,5 +241,11 @@ test "regression: non-minimal prefix integers (trailing zero groups) decode; ove
     big[5] = 0x0F
     let overflow: HPACKIntegerResult = HPACK.decodeInteger(big, at: 0, limit: 6, prefixBits: 7)
     let truncated: HPACKIntegerResult = HPACK.decodeInteger(big, at: 0, limit: 3, prefixBits: 7)
-    padded.ok && padded.value == 58 && padded.consumed == 3 && zeros.ok && zeros.value == 31 && !overflow.ok && !truncated.ok
+    expect(padded.ok)
+    expect(padded.value == 58)
+    expect(padded.consumed == 3)
+    expect(zeros.ok)
+    expect(zeros.value == 31)
+    expect(!overflow.ok)
+    expect(!truncated.ok)
 }

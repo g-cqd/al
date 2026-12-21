@@ -243,22 +243,22 @@ suite "Pure-Generic Taquin<Width3> & Taquin<Width4> Proven Invariants" {
     test "Taquin<Width3> and Taquin<Width4> goal states are solvable with zero heuristics" {
         let g3: u64 = Taquin<Width3>.goal()
         let g4: u64 = Taquin<Width4>.goal()
-        Taquin<Width3>.is_solvable(g3)
-            && Taquin<Width4>.is_solvable(g4)
-            && Taquin<Width3>.manhattan(g3) == 0
-            && Taquin<Width4>.manhattan(g4) == 0
-            && Taquin<Width3>.linear_conflict(g3) == 0
-            && Taquin<Width4>.linear_conflict(g4) == 0
+        expect(Taquin<Width3>.is_solvable(g3))
+        expect(Taquin<Width4>.is_solvable(g4))
+        expect(Taquin<Width3>.manhattan(g3) == 0)
+        expect(Taquin<Width4>.manhattan(g4) == 0)
+        expect(Taquin<Width3>.linear_conflict(g3) == 0)
+        expect(Taquin<Width4>.linear_conflict(g4) == 0)
     }
 
     test "swapping two non-zero tiles flips solvability parity on Taquin<Width3> and Taquin<Width4>" {
         let bad3: u64 = Taquin<Width3>.swap_cells(Taquin<Width3>.goal(), 0, 1)
         let bad4: u64 = Taquin<Width4>.swap_cells(Taquin<Width4>.goal(), 0, 1)
         let fixed4: u64 = Taquin<Width4>.swap_cells(bad4, 2, 3)
-        !Taquin<Width3>.is_solvable(bad3)
-            && !Taquin<Width4>.is_solvable(bad4)
-            && Taquin<Width4>.is_solvable(fixed4)
-            && Taquin<Width3>.manhattan(bad3) == 2
-            && Taquin<Width3>.linear_conflict(bad3) == 2
+        expect(!Taquin<Width3>.is_solvable(bad3))
+        expect(!Taquin<Width4>.is_solvable(bad4))
+        expect(Taquin<Width4>.is_solvable(fixed4))
+        expect(Taquin<Width3>.manhattan(bad3) == 2)
+        expect(Taquin<Width3>.linear_conflict(bad3) == 2)
     }
 }

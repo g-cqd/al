@@ -264,11 +264,12 @@ test "HTTPProxy identifies hop-by-hop headers, negotiates Accept-Encoding, enfor
     let ctSmuggle: Span<u8> = "application/json, text/plain"
     var syncBuf = Span<u8>(capacity: 64)
     let sn: usize = HTTPProxy.writeRequestSyncDigest(&syncBuf, at: 0, methodLen: 4, targetLen: 6, bodyLen: 128)
-    HTTPProxy.isHopByHopHeader(h1, start: 0, length: h1.count)
-        && !HTTPProxy.isHopByHopHeader(h2, start: 0, length: h2.count)
-        && (mask & ContentCodingMask.zstd) == 0
-        && HTTPProxy.negotiateEncoding(mask) == ContentCodingMask.gzip
-        && HTTPProxy.isStrictMediaType(ctOk, start: 0, end: ctOk.count, expected: "application/json")
-        && !HTTPProxy.isStrictMediaType(ctSmuggle, start: 0, end: ctSmuggle.count, expected: "application/json")
-        && sn == 13 && Bytes.equals(syncBuf, at: 0, len: sn, "m=4;t=6;b=128")
+    expect(HTTPProxy.isHopByHopHeader(h1, start: 0, length: h1.count))
+    expect(!HTTPProxy.isHopByHopHeader(h2, start: 0, length: h2.count))
+    expect((mask & ContentCodingMask.zstd) == 0)
+    expect(HTTPProxy.negotiateEncoding(mask) == ContentCodingMask.gzip)
+    expect(HTTPProxy.isStrictMediaType(ctOk, start: 0, end: ctOk.count, expected: "application/json"))
+    expect(!HTTPProxy.isStrictMediaType(ctSmuggle, start: 0, end: ctSmuggle.count, expected: "application/json"))
+    expect(sn == 13)
+    expect(Bytes.equals(syncBuf, at: 0, len: sn, "m=4;t=6;b=128"))
 }

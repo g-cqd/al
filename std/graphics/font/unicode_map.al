@@ -186,14 +186,15 @@ suite "Pure-al System Font Discovery & Full-Unicode Minimap Coverage" {
     throws test "discovers macOS Typefaces & computes full-Unicode coverage + 256-bucket minimap" {
         var hex = Span<u8>(capacity: 12)
         let hl: usize = FontDraw.formatCodePoint(0x2192, &hex)
+        expect(hl == 6 && hex[0] == 85 && hex[2] == 50)
         if Target.os != .macOS {
-            return hl == 6 && hex[0] == 85 && hex[2] == 50
+            return
         }
         let idx: SystemFontIndex = SystemFontIndex.scanMacOS()
         let data: FontData = try idx.loadFontData(familyIdx: 0, faceIdx: 0)
         let face: FontFace = try FontFace.parse(consume data)
         let cov: UnicodeCoverage = UnicodeCoverage.build(face)
-        idx.familyCount() >= 20 && idx.fontCount() >= 30 && cov.count() >= 50
-            && cov.maxBucketDensity() >= 1 && hl == 6 && hex[0] == 85 && hex[2] == 50
+        expect(idx.familyCount() >= 20 && idx.fontCount() >= 30)
+        expect(cov.count() >= 50 && cov.maxBucketDensity() >= 1)
     }
 }

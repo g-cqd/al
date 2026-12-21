@@ -289,7 +289,8 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
         var model: Span<u64> = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
-        r == 0 && stats[1] > 0
+        expect(r == 0)
+        expect(stats[1] > 0)
     }
 
     test "finds concrete SAT counterexample model for QF_BV inequality" {
@@ -297,7 +298,8 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
         var model: Span<u64> = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: false, &model, &stats)
-        r == 1 && model[0] == 7
+        expect(r == 1)
+        expect(model[0] == 7)
     }
 
     test "proves QF_ABV select-over-store and EUF congruence UNSAT with RUP certification" {
@@ -307,7 +309,8 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
         var stats: Span<u32> = [0, 0]
         let r1: u32 = SmtSolver.checkScript(abv, srcLen: abv.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
         let r2: u32 = SmtSolver.checkScript(euf, srcLen: euf.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
-        r1 == 0 && r2 == 0
+        expect(r1 == 0)
+        expect(r2 == 0)
     }
 
     test "proves unsigned division identity x = (x/3)*3 + (x%3) UNSAT with RUP certification" {
@@ -315,7 +318,7 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
         var model: Span<u64> = Span<u64>(stack: 8)
         var stats: Span<u32> = [0, 0]
         let r: u32 = SmtSolver.checkScript(divScript, srcLen: divScript.count, maxConflicts: 100_000, certifyRup: true, &model, &stats)
-        r == 0
+        expect(r == 0)
     }
 
     test "proves ((as const (Array ...)) 0) constant array read-over-write and C-ABI al_smt_check_certified" {
@@ -324,6 +327,7 @@ suite "std.formal.smt_solver — Pure-al QF_ABV + EUF + RUP-Certified SMT-LIB2 S
         var symMeta: Span<u32> = Span<u32>(stack: 24)
         var stats: Span<u32> = [0, 0, 0, 0]
         let r: u32 = al_smt_check_certified(script, srcLen: script.count, maxConflicts: 100_000, certifyRup: 1, &model, &symMeta, &stats)
-        r == 0 && stats[2] == 1
+        expect(r == 0)
+        expect(stats[2] == 1)
     }
 }

@@ -305,5 +305,6 @@ test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 91
     let headTransmitLength: usize = resultBox[1] as usize
     let headValid: bool = resultBox[2] == 1 && headTransmitLength > 4 && transmitBuffer[headTransmitLength - 1] == 10 && transmitBuffer[headTransmitLength - 2] == 13
         && transmitBuffer[headTransmitLength - 3] == 10 && transmitBuffer[headTransmitLength - 4] == 13
-    pipelineValid && headValid
+    expect(pipelineValid)
+    expect(headValid)
 }

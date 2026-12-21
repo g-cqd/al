@@ -339,6 +339,10 @@ suite "std.formal.kernel — Predicative MLTT Dependent Proof Kernel & ReflectLR
         let rejForge: bool = MlttKernel.reflectLrat(
             propTy: eqProp, &cnf2, origCnfLen: 4, &offsets2, forgedLrat, proofLen: 4, numVars: 1, &nodes, &meta
         ) == TermTag.invalid()
-        okPred && rejGirard && okAdd && minted != TermTag.invalid() && rejForge
+        expect(okPred)
+        expect(rejGirard)
+        expect(okAdd)
+        expect(minted != TermTag.invalid())
+        expect(rejForge)
     }
 }

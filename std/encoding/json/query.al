@@ -389,7 +389,10 @@ test "JSONQuery resolves RFC 6901 pointers: ~0 ~1 escapes, escaped keys, duplica
     ok = ok && (JSONQuery.pointer(doc, tape, dash, length: dash.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
     ok = ok && (JSONQuery.pointer(doc, tape, beyond, length: beyond.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
     ok = ok && (JSONQuery.pointer(doc, tape, noSlash, length: noSlash.count, &scratch) >> 32) == JSONQueryStatus.invalidSyntax as u64
-    ok && (JSONQuery.pointer(doc, tape, missing, length: missing.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
+    expect(ok)
+    expect(
+        (JSONQuery.pointer(doc, tape, missing, length: missing.count, &scratch) >> 32) == JSONQueryStatus.notFound as u64
+    )
 }
 
 test "JSONQuery reads integers exactly at the Int64 boundaries and refuses fractions, exponents and overflow" {
@@ -405,5 +408,7 @@ test "JSONQuery reads integers exactly at the Int64 boundaries and refuses fract
     ok = ok && JSONQuery.integerStatus(doc, tape, index: 7) == 0 && JSONQuery.integerValue(doc, tape, index: 7) == 0
     ok = ok && JSONQuery.integerStatus(doc, tape, index: 8) == 0 && JSONQuery.integerValue(doc, tape, index: 8) == 0
     ok = ok && JSONQuery.integerStatus(doc, tape, index: 9) == 0 && JSONQuery.integerValue(doc, tape, index: 9) == 12
-    ok && JSONQuery.integerStatus(doc, tape, index: 0) == 1 && JSONQuery.integerStatus(doc, tape, index: 99) == 1
+    expect(ok)
+    expect(JSONQuery.integerStatus(doc, tape, index: 0) == 1)
+    expect(JSONQuery.integerStatus(doc, tape, index: 99) == 1)
 }

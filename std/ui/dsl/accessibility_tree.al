@@ -377,10 +377,12 @@ suite "al.std.ui.dsl.accessibility_tree VoiceOver hit-testing, focus ring & trai
         let hitIdx: u32 = tree.hitTest(x: n1.frame.x + 8.0, y: n1.frame.y + 8.0)
         let btnCount: u32 = tree.countByRole(.button)
 
-        synced >= 5
-            && n1.hitID == 101 && n2.hitID == 103
-            && wrappedFocus == firstFocus && backFocus == secondFocus
-            && hitIdx == firstFocus
-            && btnCount == 3
+        expect(synced >= 5)
+        expect(n1.hitID == 101)
+        expect(n2.hitID == 103)
+        expect(wrappedFocus == firstFocus)
+        expect(backFocus == secondFocus)
+        expect(hitIdx == firstFocus)
+        expect(btnCount == 3)
     }
 }

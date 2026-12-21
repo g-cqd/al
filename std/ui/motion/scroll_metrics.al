@@ -47,6 +47,9 @@ pub struct ScrollConfig: Sendable {
     /// Shows scroll bar indicators when `true`.
     pub let showsIndicators: bool
 
+    /// Default macOS scroll configuration (`static var` enabling `let cfg: ScrollConfig = .defaultConfig`).
+    pub static var defaultConfig: ScrollConfig { ScrollConfig.standard() }
+
     /// Default macOS scroll configuration (`basedOnSize` bounce, free target, indicators shown).
     pub static fun standard() -> ScrollConfig {
         ScrollConfig(
@@ -82,6 +85,13 @@ pub struct ScrollConfig: Sendable {
 
 /// Closed-form macOS AppKit scroll momentum, acceleration, target snapping, and hyperbolic rubber-band math.
 pub struct ScrollMetrics: Sendable {
+    /// Apple `_NSScrollingMomentumBasCalculator` normal per-millisecond deceleration rate (`0.998`).
+    pub static let basDeceleration: f32 = 0.998
+    /// Apple `_NSScrollingRubberbandFilter` exact hyperbolic coefficient (`0.55`).
+    pub static let rubberBandCoeff: f32 = 0.55
+    /// Apple `_NSScrollingMomentumCatesCalculator` velocity divisor (`4000.0 pt/s`).
+    pub static let catesVelocityDivisor: f32 = 4000.0
+
     /// Apple `_NSScrollingMomentumBasCalculator` normal per-millisecond deceleration rate (`0.998`).
     pub static fun basDecelerationRate() -> f32 { 0.998 }
     /// Apple `_NSScrollingRubberbandFilter` exact hyperbolic coefficient (`0.55`).
@@ -182,5 +192,28 @@ pub struct ScrollMetrics: Sendable {
             return FloatMath.clamp(snapped, lower: 0.0, upper: hi)
         }
         clamped
+    }
+}
+
+suite "ScrollMetrics AppKit Momentum, RubberBand & Target Snapping" {
+    test "cbrt, Cates momentum curve, hyperbolic rubberBand, and paging/viewAligned snapping hold" {
+        let c8: f32 = ScrollMetrics.cbrt(8.0)
+        expect(FloatMath.abs(c8 - 2.0) < 0.001)
+        let dur: f32 = ScrollMetrics.catesDuration(velocity: 4000.0)
+        expect(FloatMath.abs(dur - 1.0) < 0.001)
+        let disp: f32 = ScrollMetrics.catesDisplacement(velocity: 4000.0, elapsed: 1.0)
+        expect(FloatMath.abs(disp - 1000.0) < 1.0)
+        expect(ScrollMetrics.catesVelocity(velocity: 4000.0, elapsed: 1.0) == 0.0)
+        let rb: f32 = ScrollMetrics.rubberBand(overscroll: 100.0, dimension: 500.0)
+        expect(rb > 45.0 && rb < 55.0)
+        let accFast: f32 = ScrollMetrics.wheelAcceleration(interNotchSeconds: 0.01)
+        let accSlow: f32 = ScrollMetrics.wheelAcceleration(interNotchSeconds: 1.0)
+        expect(accFast > accSlow && accFast > 3.5)
+        let pagingCfg: ScrollConfig = ScrollConfig.custom(target: ScrollTargetBehavior.paging)
+        expect(ScrollMetrics.snapTarget(projected: 260.0, config: pagingCfg, maxScroll: 1000.0, viewportExtent: 300.0) == 300.0)
+        let itemCfg: ScrollConfig = ScrollConfig.custom(target: ScrollTargetBehavior.viewAligned, itemPitch: 44.0)
+        expect(ScrollMetrics.snapTarget(projected: 70.0, config: itemCfg, maxScroll: 500.0, viewportExtent: 300.0) == 88.0)
+        expect(ScrollConfig.standard().allowsBounce(maxScroll: 10.0))
+        expect(!ScrollConfig.custom(bounce: ScrollBounceBehavior.never).allowsBounce(maxScroll: 100.0))
     }
 }

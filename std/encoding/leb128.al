@@ -83,9 +83,18 @@ suite "LEB128" {
         let a: LEB128Value = try LEB128.decodeU64(buf, at: 0, len: 32)
         let b: LEB128Value = try LEB128.decodeU64(buf, at: 1, len: 32)
         let c: LEB128Value = try LEB128.decodeU64(buf, at: maximumAt, len: 32)
-        n0 == 1 && buf[0] == 0 && n1 == 3 && buf[1] == 0xe5 && buf[2] == 0x8e && buf[3] == 0x26 && n2 == 10
-            && a.value == 0 && b.value == 624485 && b.length == 3
-            && c.value == 0xFFFFFFFFFFFFFFFF && c.length == 10
+        expect(n0 == 1)
+        expect(buf[0] == 0)
+        expect(n1 == 3)
+        expect(buf[1] == 0xe5)
+        expect(buf[2] == 0x8e)
+        expect(buf[3] == 0x26)
+        expect(n2 == 10)
+        expect(a.value == 0)
+        expect(b.value == 624485)
+        expect(b.length == 3)
+        expect(c.value == 0xFFFFFFFFFFFFFFFF)
+        expect(c.length == 10)
     }
 
     test "truncated and oversized input is rejected" {
@@ -106,6 +115,7 @@ suite "LEB128" {
         } catch _ {
             true
         }
-        truncated && oversized
+        expect(truncated)
+        expect(oversized)
     }
 }

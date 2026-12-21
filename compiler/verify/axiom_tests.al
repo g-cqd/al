@@ -90,7 +90,13 @@ test "AX-3 self-host: reflexivity, symmetry, transitivity, commutativity, associ
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { (x & 7) == (y & 7) }\nfun hash(_ x: u64) -> u64 { (x & 7) ^ 5 }\nfun guard(_ a: u64, _ b: u64) -> bool { eq(a, b) }\nfun law(_ a: u64, _ b: u64) -> bool { hash(a) == hash(b) }\n",
         hasGuard: true, &rep
     )
-    okRefl == 0 && okSym == 0 && okTrans == 0 && okComm == 0 && okAssoc == 0 && okHash == 0 && rep[4] == 6
+    expect(okRefl == 0)
+    expect(okSym == 0)
+    expect(okTrans == 0)
+    expect(okComm == 0)
+    expect(okAssoc == 0)
+    expect(okHash == 0)
+    expect(rep[4] == 6)
 }
 
 test "AX-3 self-host: broken symmetry, broken commutativity, broken associativity & broken hash consistency refuted" {
@@ -114,7 +120,11 @@ test "AX-3 self-host: broken symmetry, broken commutativity, broken associativit
         b"mod t\nfun eq(_ x: u64, _ y: u64) -> bool { (x & 7) == (y & 7) }\nfun hash(_ x: u64) -> u64 { x }\nfun guard(_ a: u64, _ b: u64) -> bool { eq(a, b) }\nfun law(_ a: u64, _ b: u64) -> bool { hash(a) == hash(b) }\n",
         hasGuard: true, &rep
     )
-    badSym > 0 && badComm > 0 && badAssoc > 0 && badHash > 0 && rep[4] == 0
+    expect(badSym > 0)
+    expect(badComm > 0)
+    expect(badAssoc > 0)
+    expect(badHash > 0)
+    expect(rep[4] == 0)
 }
 
 test "AX-3 self-host R1 & purity: vacuous precondition & impure mut/try expressions are rejected" {
@@ -134,5 +144,8 @@ test "AX-3 self-host R1 & purity: vacuous precondition & impure mut/try expressi
         b"mod t\nfun f(mut a: u64) -> u64 { a }\nfun law(_ a: u64) -> bool { f(mut a) == a }\n",
         hasGuard: false, &rep
     )
-    badVac > 0 && badTry > 0 && badMut > 0 && rep[4] == 0
+    expect(badVac > 0)
+    expect(badTry > 0)
+    expect(badMut > 0)
+    expect(rep[4] == 0)
 }

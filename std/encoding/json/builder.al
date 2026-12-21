@@ -183,7 +183,10 @@ test "JSONBuilder serializes objects, strings, integers, booleans, nulls and spl
     let nd: Span<u8> = "{\"a\":1}\r\n\n{\"b\":2}\n"
     let l1: u64 = JSONBuilder.nextNDJSONLine(nd, from: 0, end: nd.count)
     let l2: u64 = JSONBuilder.nextNDJSONLine(nd, from: ((l1 & 0xFFFF_FFFF) as usize) + 2, end: nd.count)
-    o == want.count && Bytes.equals(out, at: 0, len: o, want)
-        && (l1 >> 32) == 0 && (l1 & 0xFFFF_FFFF) == 7
-        && (l2 >> 32) == 10 && (l2 & 0xFFFF_FFFF) == 17
+    expect(o == want.count)
+    expect(Bytes.equals(out, at: 0, len: o, want))
+    expect((l1 >> 32) == 0)
+    expect((l1 & 0xFFFF_FFFF) == 7)
+    expect((l2 >> 32) == 10)
+    expect((l2 & 0xFFFF_FFFF) == 17)
 }

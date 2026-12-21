@@ -54,6 +54,9 @@ suite "al_tests.core_lang — Pure-al Core Language & Ownership Soundness" {
         let swOk: bool = CoreLangChecks.classify(0) == 10
             && CoreLangChecks.classify(2) == 30
             && CoreLangChecks.classify(99) == -1
-        c.current() == 12 && negSar == -4 && sliceSum == 23 && swOk
+        expect(c.current() == 12)
+        expect(negSar == -4)
+        expect(sliceSum == 23)
+        expect(swOk)
     }
 }

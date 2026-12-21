@@ -114,5 +114,10 @@ test "HPACKEncoder encodes indexed and Huffman literal fields matching RFC 7541 
     let w2: usize = HPACKEncoder.encodeLiteralIndexedName(
         &wire, at: w1, mode: 0, nameIndex: 1, value: "www.example.com", useHuffman: true
     )
-    w1 == 1 && wire[0] == 0x82 && w2 == 14 && wire[1] == 0x41 && wire[2] == 0x8C && wire[3] == 0xF1
+    expect(w1 == 1)
+    expect(wire[0] == 0x82)
+    expect(w2 == 14)
+    expect(wire[1] == 0x41)
+    expect(wire[2] == 0x8C)
+    expect(wire[3] == 0xF1)
 }

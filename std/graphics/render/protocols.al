@@ -176,6 +176,8 @@ suite "al.std.graphics.render.protocols ShapeStyle, InsettableShape, and Environ
         let inset: RoundedRectangle = rect.insetTwice(3.0)
         let accent: AccentColorKey = AccentColorKey()
         let filled: FilledShape = inset.fill(ColorStyle(rgba: accent.defaultValue()), darkMode: true)
-        inset.radius == 14.0 && filled.sdfKind == 2 && filled.paint.color0 == 0x0A84_FFFF
+        expect(inset.radius == 14.0)
+        expect(filled.sdfKind == 2)
+        expect(filled.paint.color0 == 0x0A84_FFFF)
     }
 }

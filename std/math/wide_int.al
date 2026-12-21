@@ -95,33 +95,45 @@ spec {
 suite "128-bit integers and exact constants" {
     test "u64 x u64 widening multiply keeps every bit" {
         let p: u128 = mulWide(0xFFFF_FFFF_FFFF_FFFF, 0xFFFF_FFFF_FFFF_FFFF)
-        high64(p) == 0xFFFF_FFFF_FFFF_FFFE && low64(p) == 1
+        expect(high64(p) == 0xFFFF_FFFF_FFFF_FFFE)
+        expect(low64(p) == 1)
     }
 
     test "literals beyond 64 bits are exact" {
         let big: u128 = 1267650600228229401496703205376
         let casted: u128 = (1 << 100) as u128
-        big == 1 << 100 && big == casted && high64(big) == 1 << 36 && low64(big) == 0
+        expect(big == 1 << 100)
+        expect(big == casted)
+        expect(high64(big) == 1 << 36)
+        expect(low64(big) == 0)
     }
 
     test "i128 extremes, casts, signed division, and saturating multiplication" {
         let minV: i128 = -170141183460469231731687303715884105728
         let maxV: i128 = (1 << 127) - 1
         let castMin: i128 = (-170141183460469231731687303715884105728) as i128
-        divI128(minV, by: 2) == -85070591730234615865843651857942052864 && divI128(-7, by: 2) == -3
-            && castMin == minV && mulSatI128(maxV, 2) == maxV && mulSatI128(maxV, -2) == minV
-            && mulSatI128(minV, 2) == minV
+        expect(divI128(minV, by: 2) == -85070591730234615865843651857942052864)
+        expect(divI128(-7, by: 2) == -3)
+        expect(castMin == minV)
+        expect(mulSatI128(maxV, 2) == maxV)
+        expect(mulSatI128(maxV, -2) == minV)
+        expect(mulSatI128(minV, 2) == minV)
     }
 
     test "u128 saturating add and 16-byte aligned struct field" {
         let top: u128 = (1 << 128) - 1
         let item = TaggedU128(tag: 7, value: (1 << 100) + 42)
-        addSatU128(top, 1) == top && item.tag == 7 && high64(item.value) == 1 << 36 && low64(item.value) == 42
+        expect(addSatU128(top, 1) == top)
+        expect(item.tag == 7)
+        expect(high64(item.value) == 1 << 36)
+        expect(low64(item.value) == 42)
     }
 
     test "constant expressions fold exactly before narrowing" {
         let allOnes: u64 = (1 << 64) - 1
         let top: u128 = (1 << 128) - 1
-        allOnes == 0xFFFF_FFFF_FFFF_FFFF && high64(top) == allOnes && low64(top) == allOnes
+        expect(allOnes == 0xFFFF_FFFF_FFFF_FFFF)
+        expect(high64(top) == allOnes)
+        expect(low64(top) == allOnes)
     }
 }

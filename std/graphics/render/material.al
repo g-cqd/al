@@ -92,8 +92,14 @@ suite "Window & Component Material Optical Math" {
         let lSide: f32 = cg.rimLight(depth: 0.0, normalY: 0.0, backdropLuma: 0.5)
         let ws: WindowStyle = WindowStyle.liquidGlass(clear: true)
         let sm: SurfaceMaterial = SurfaceMaterial.clearGlass()
-        FloatMath.abs(s4 - 1.0) < 0.001 && FloatMath.abs(s30 - 0.1333) < 0.005
-            && FloatMath.abs(p0 - 42.0) < 0.01 && pMid > 5.0 && pMid < 25.0 && pFar == 0.0
-            && lTop > lSide * 2.0 && !ws.isOpaque() && sm.rimDepth > 20.0
+        expect(FloatMath.abs(s4 - 1.0) < 0.001)
+        expect(FloatMath.abs(s30 - 0.1333) < 0.005)
+        expect(FloatMath.abs(p0 - 42.0) < 0.01)
+        expect(pMid > 5.0)
+        expect(pMid < 25.0)
+        expect(pFar == 0.0)
+        expect(lTop > lSide * 2.0)
+        expect(!ws.isOpaque())
+        expect(sm.rimDepth > 20.0)
     }
 }

@@ -57,15 +57,15 @@ pub struct ContinuationRegistry<Key, Value> {
 
 suite "ContinuationRegistry" {
     test "counted_live excludes untracked harness timers" for u in [0, 1, 3] {
-        ContinuationRegistry<u64, u32>.countedLive(5, uncounted: u as usize) == 5 - (u as usize)
+        expect(ContinuationRegistry<u64, u32>.countedLive(5, uncounted: u as usize) == 5 - (u as usize))
     }
 
     test "compaction waits for floor=32 and stale > live" {
-        ContinuationRegistry<u64, u32>.compactionFloor() == 32
-            && ContinuationRegistry<u64, u32>.nextWaiterIdentifier(41) == 42
-            && !ContinuationRegistry<u64, u32>.shouldCompact(20, liveTotal: 2)
-            && !ContinuationRegistry<u64, u32>.shouldCompact(32, liveTotal: 16)
-            && ContinuationRegistry<u64, u32>.shouldCompact(33, liveTotal: 16)
-            && ContinuationRegistry<u64, u32>.staleSlots(40, liveTotal: 12) == 28
+        expect(ContinuationRegistry<u64, u32>.compactionFloor() == 32)
+        expect(ContinuationRegistry<u64, u32>.nextWaiterIdentifier(41) == 42)
+        expect(!ContinuationRegistry<u64, u32>.shouldCompact(20, liveTotal: 2))
+        expect(!ContinuationRegistry<u64, u32>.shouldCompact(32, liveTotal: 16))
+        expect(ContinuationRegistry<u64, u32>.shouldCompact(33, liveTotal: 16))
+        expect(ContinuationRegistry<u64, u32>.staleSlots(40, liveTotal: 12) == 28)
     }
 }

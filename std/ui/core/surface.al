@@ -160,9 +160,14 @@ suite "al.std.ui.core.surface cross-platform CPU / Wayland wl_shm surface" {
         var row = Span<u32>(capacity: 80)
         let copied: usize = surface.copyWaylandARGBRow(y: 30, &row)
         let m: FrameMetrics = surface.metrics()
-        drew1 && !drew2 && px == 0x0A84_FFFF && wl == 0xFF0A_84FF
-            && WaylandPixelFormat.argb8888ToRGBA(wl) == px
-            && copied == 80 && row[40] == 0xFF0A_84FF
-            && m.presentedFrames == 1 && m.skippedFrames == 1
+        expect(drew1)
+        expect(!drew2)
+        expect(px == 0x0A84_FFFF)
+        expect(wl == 0xFF0A_84FF)
+        expect(WaylandPixelFormat.argb8888ToRGBA(wl) == px)
+        expect(copied == 80)
+        expect(row[40] == 0xFF0A_84FF)
+        expect(m.presentedFrames == 1)
+        expect(m.skippedFrames == 1)
     }
 }

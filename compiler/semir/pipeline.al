@@ -230,5 +230,10 @@ test "SemPipeline runs IFC, ownership, effects, 4-tier verify, LRAT, hash & LLVM
     dir[0] = 0
     dir[1] = 16
     let effErr: u32 = SemPipeline.auditModuleEffects(fnCount: 2, rowPtr, colIdx, decl, dir)
-    SemPipeline.verifyLratSelfCheck() && errs == 0 && stats[1] >= 1 && stats[2] == 0 && stats[3] > 0 && effErr == 1
+    expect(SemPipeline.verifyLratSelfCheck())
+    expect(errs == 0)
+    expect(stats[1] >= 1)
+    expect(stats[2] == 0)
+    expect(stats[3] > 0)
+    expect(effErr == 1)
 }

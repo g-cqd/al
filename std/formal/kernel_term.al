@@ -251,3 +251,19 @@ pub struct MlttTerm: Sendable {
         )
     }
 }
+
+suite "MlttTerm De Bruijn Substitution & Atomic Terms" {
+    test "subst replaces matching bound variable and shifts higher free indices" {
+        var nodes = Span<u32>(capacity: 256)
+        var meta = Span<u32>(capacity: 8)
+        MlttTerm.initArena(maxNodes: 64, &meta)
+        let v0: u32 = MlttTerm.mkVar(0, &nodes, &meta)
+        let v2: u32 = MlttTerm.mkVar(2, &nodes, &meta)
+        let zero: u32 = MlttTerm.mkNode(tag: TermTag.zero(), a: 0, b: 0, c: 0, &nodes, &meta)
+        let r0: u32 = MlttTerm.subst(v0, idx: 0, val: zero, depth: 0, &nodes, &meta)
+        let r2: u32 = MlttTerm.subst(v2, idx: 0, val: zero, depth: 0, &nodes, &meta)
+        expect(r0 == zero)
+        expect(nodes[(r2 as usize) *% 4] == TermTag.boundVar())
+        expect(nodes[(r2 as usize) *% 4 +% 1] == 1)
+    }
+}

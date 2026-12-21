@@ -330,6 +330,9 @@ suite "std.formal.smt_parser — SMT-LIB2 QF_ABV + EUF Parser" {
         var asserts: Span<u32> = Span<u32>(stack: 32)
         var st: Span<u32> = [0, 0, 0, 0, 0]
         let ok: bool = SmtParser.parseScript(bytes, srcLen: bytes.count, &syms, &symVal, &nodes, &argsPool, &asserts, &st)
-        ok && st[1] == 2 && st[2] == 1 && st[0] >= 8
+        expect(ok)
+        expect(st[1] == 2)
+        expect(st[2] == 1)
+        expect(st[0] >= 8)
     }
 }

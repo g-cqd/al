@@ -109,7 +109,10 @@ suite "Atomic file replacement" {
         } catch _ {
             true
         }
-        n == 8 && buf[0] == 114 && buf[7] == 100 && stagingRemoved
+        expect(n == 8)
+        expect(buf[0] == 114)
+        expect(buf[7] == 100)
+        expect(stagingRemoved)
     }
 
     serialized throws test "abandon leaves the target untouched" {
@@ -136,6 +139,8 @@ suite "Atomic file replacement" {
         let rf: File = try File.openRead(path: target)
         var buf = Span<u8>(capacity: 16)
         let n: i64 = try rf.readInto(&buf, len: 16)
-        n == 4 && buf[0] == 107 && buf[3] == 112
+        expect(n == 4)
+        expect(buf[0] == 107)
+        expect(buf[3] == 112)
     }
 }

@@ -120,6 +120,9 @@ suite "std.tools.harness — 5-Crop Dudect Welch's t-Test CT Verifier (AL-SEC-08
             ctA, ctB, sampleCount: 8, caps, capCount: 5,
             controlAbsT: 1.0, threshold: DudectStats.defaultMaxWelchT()
         )
-        leakT > 20.0 && ctPass && leakFail && blindControlFail
+        expect(leakT > 20.0)
+        expect(ctPass)
+        expect(leakFail)
+        expect(blindControlFail)
     }
 }

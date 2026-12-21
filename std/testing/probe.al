@@ -143,12 +143,12 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
         let maximumLength: usize = EventProbe<u32>.maximumListedEvents()
         let start: usize = EventProbe<u32>.recentWindowStart(n as usize, maximumListed: maximumLength)
         let listed: usize = (n as usize) - start
-        listed <= 10
-            && EventProbe<u32>.thresholdMet(n as usize, atLeast: 0)
-            && EventProbe<u32>.omittedEvents(n as usize, listed: listed) == start
-            && EventProbe<u32>.prefixLength(n as usize, requested: 3, exactPrefix: true) <= (n as usize)
-            && AsyncLatch.countDown(1) == 0
-            && AsyncLatch.isReleased(0)
+        expect(listed <= 10)
+        expect(EventProbe<u32>.thresholdMet(n as usize, atLeast: 0))
+        expect(EventProbe<u32>.omittedEvents(n as usize, listed: listed) == start)
+        expect(EventProbe<u32>.prefixLength(n as usize, requested: 3, exactPrefix: true) <= (n as usize))
+        expect(AsyncLatch.countDown(1) == 0)
+        expect(AsyncLatch.isReleased(0))
     }
 
     test "Stateful AsyncLatch counts down via mut self and AsyncGate opens monotonically" {
@@ -156,13 +156,13 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
         var latch: AsyncLatch = AsyncLatch(2)
         let r1: u32 = latch.arrive()
         let r2: u32 = latch.arrive()
-        closedGate == false
-            && AsyncGate.open(closedGate.isOpen)
-            && r1 == 1
-            && r2 == 0
-            && latch == AsyncLatch(0)
-            && latch.done()
-            && latch.arrive() == 0
+        expect(closedGate == false)
+        expect(AsyncGate.open(closedGate.isOpen))
+        expect(r1 == 1)
+        expect(r2 == 0)
+        expect(latch == AsyncLatch(0))
+        expect(latch.done())
+        expect(latch.arrive() == 0)
     }
 
     async test "Live EventProbe rendezvous across real concurrent async let worker returning typed u64" {
@@ -183,6 +183,7 @@ suite "EventProbe<Event>, AsyncGate & AsyncLatch" {
         let observed: u64 = count.load()
         let total: u64 = await producerSum
         wake.destroy()
-        observed == 5 && total == 15
+        expect(observed == 5)
+        expect(total == 15)
     }
 }

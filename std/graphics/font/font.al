@@ -280,14 +280,16 @@ pub linear struct FontFace {
 
 suite "Pure-al CoreFont SFNT Parser & Zero-Copy mmap (SF Pro & Inter)" {
     throws test "loads macOS SFNS.ttf via mmap and extracts OS/2 capHeight, xHeight, cmap12, and glyf boxes" {
-        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
+        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return }
         let face: FontFace = try FontFace.parse(consume data)
         let m: FontMetrics = face.metrics(fontSize: 24.0)
         let gA: u32 = face.glyphIndex(65)
         let gMul: u32 = face.glyphIndex(0x00D7)
         let gDiv: u32 = face.glyphIndex(0x00F7)
         let gEmDash: u32 = face.glyphIndex(0x2014)
-        face.unitsPerEm == 2048 && m.capHeight > 14.0 && m.xHeight > 10.0 && m.lineHeight > 24.0
-            && gA > 0 && gMul > 0 && gDiv > 0 && gEmDash > 0 && face.glyphBox(gA).width() > 800
+        expect(face.unitsPerEm == 2048)
+        expect(m.capHeight > 14.0 && m.xHeight > 10.0 && m.lineHeight > 24.0)
+        expect(gA > 0 && gMul > 0 && gDiv > 0 && gEmDash > 0)
+        expect(face.glyphBox(gA).width() > 800)
     }
 }

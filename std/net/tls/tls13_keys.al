@@ -206,6 +206,12 @@ test "TLS13KeySchedule + TLS13RecordLayer run full X25519MLKEM768 key schedule, 
     rec[6] = rec[6] ^ 0xFF
     let tamperFail: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 0, rec, recordLen: ccLen, &ptOut)
 
-    kOk && ConstantTime.equalBytes(xSSCli, xSSSrv) && finOk && badFinRejected && aesOk
-        && ccOpen.ok && ccOpen.plaintextLength == msg.count && !tamperFail.ok
+    expect(kOk)
+    expect(ConstantTime.equalBytes(xSSCli, xSSSrv))
+    expect(finOk)
+    expect(badFinRejected)
+    expect(aesOk)
+    expect(ccOpen.ok)
+    expect(ccOpen.plaintextLength == msg.count)
+    expect(!tamperFail.ok)
 }

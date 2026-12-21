@@ -155,5 +155,9 @@ test "DeadlineWheel arms/disarms O(1) cohorts & AdmissionGate enforces 87.5% hys
     }
     let resumeAtSeven: bool = AdmissionGate.onRelease(&gate)
     let noDouble: bool = !AdmissionGate.onRelease(&gate)
-    armedValid && disarmedValid && saturationEdges == 1 && resumeAtSeven && noDouble
+    expect(armedValid)
+    expect(disarmedValid)
+    expect(saturationEdges == 1)
+    expect(resumeAtSeven)
+    expect(noDouble)
 }

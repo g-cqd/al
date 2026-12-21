@@ -265,6 +265,10 @@ suite "al.std.text.scan SWAR and Simd16<u8> high-performance byte scanners" {
         let f2: u64 = unsafe { ByteScan.findAny4(buf, from: 38, to: 96, 38, 13, 10, 9) }
         let f3: u64 = unsafe { ByteScan.findControlOrNonASCII(buf, from: 0, to: 96) }
         let sw: u64 = SWAR.equals(0x4141_3C41_4141_4141, 0x3C)
-        s0 == 20 && f1 == 37 && f2 == 53 && f3 == 79 && SWAR.firstLane(sw) == 5
+        expect(s0 == 20)
+        expect(f1 == 37)
+        expect(f2 == 53)
+        expect(f3 == 79)
+        expect(SWAR.firstLane(sw) == 5)
     }
 }

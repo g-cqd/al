@@ -256,10 +256,15 @@ suite "RFC 3629 UTF-8 SIMD Validator" {
             && UTF8.prefixAtBoundary(validUTF8, maximumBytes: 7) == 5
             && UTF8.prefixAtBoundary(validUTF8, maximumBytes: 9) == 9
 
-        UTF8.isASCIIByte(65) && !UTF8.isASCIIByte(0xC3)
-            && UTF8.isValid(ascii) && UTF8.isValid(validUTF8) && UTF8.isValid(longMulti)
-            && !UTF8.isValid(surrogate) && !UTF8.isValid(overlong)
-            && !UTF8.isValid(overlong4) && !UTF8.isValid(truncAtEnd)
-            && boundaryValid
+        expect(UTF8.isASCIIByte(65))
+        expect(!UTF8.isASCIIByte(0xC3))
+        expect(UTF8.isValid(ascii))
+        expect(UTF8.isValid(validUTF8))
+        expect(UTF8.isValid(longMulti))
+        expect(!UTF8.isValid(surrogate))
+        expect(!UTF8.isValid(overlong))
+        expect(!UTF8.isValid(overlong4))
+        expect(!UTF8.isValid(truncAtEnd))
+        expect(boundaryValid)
     }
 }

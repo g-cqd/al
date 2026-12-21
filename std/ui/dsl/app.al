@@ -204,7 +204,9 @@ suite "al.std.ui.dsl.app zero-boilerplate declarative app host" {
                     .background(0x0A84_FFFF, cornerRadius: 12.0)
             }.padding(10.0)
         }
-        count == 1 && cmds >= 2 && UIApp.isQuitKey(keyCode: 12, modifiers: 0x10_0000)
-            && !UIApp.isQuitKey(keyCode: 18, modifiers: 0)
+        expect(count == 1)
+        expect(cmds >= 2)
+        expect(UIApp.isQuitKey(keyCode: 12, modifiers: 0x10_0000))
+        expect(!UIApp.isQuitKey(keyCode: 18, modifiers: 0))
     }
 }

@@ -433,10 +433,19 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
         nonce[7] = 0x4a
         var out = Span<u8>(capacity: 64)
         ChaCha20.block(key, counter: 1, nonce, &out)
-        ChaCha20.keyBytes() == 32 && ChaCha20.nonceBytes() == 12 && ChaCha20.blockByteCount() == 64
-            && out[0] == 0x10 && out[1] == 0xf1 && out[2] == 0xe7 && out[3] == 0xe4
-            && out[4] == 0xd1 && out[5] == 0x3b && out[6] == 0x59 && out[7] == 0x15
-            && out[62] == 0x3c && out[63] == 0x4e
+        expect(ChaCha20.keyBytes() == 32)
+        expect(ChaCha20.nonceBytes() == 12)
+        expect(ChaCha20.blockByteCount() == 64)
+        expect(out[0] == 0x10)
+        expect(out[1] == 0xf1)
+        expect(out[2] == 0xe7)
+        expect(out[3] == 0xe4)
+        expect(out[4] == 0xd1)
+        expect(out[5] == 0x3b)
+        expect(out[6] == 0x59)
+        expect(out[7] == 0x15)
+        expect(out[62] == 0x3c)
+        expect(out[63] == 0x4e)
     }
 
     test "ChaCha20.xor_stream encrypts and decrypts multi-block plaintext losslessly" {
@@ -462,6 +471,6 @@ suite "RFC 8439 ChaCha20 Official Test Vector" {
                 ok = false
             }
         }
-        ok
+        expect(ok)
     }
 }

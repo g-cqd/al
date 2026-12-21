@@ -135,5 +135,14 @@ test "SupervisorBudget enforces Erlang restart intensity and ReactorQuantum caps
     let c3: bool = !q.tryAdmit()
     q.releaseConnection()
     let c4: bool = q.tryAdmit()
-    r1 && r2 && r3 && r4 && sup.totalRestarts == 2 && c1 && c2 && c3 && c4 && q.activeConnections == 2
+    expect(r1)
+    expect(r2)
+    expect(r3)
+    expect(r4)
+    expect(sup.totalRestarts == 2)
+    expect(c1)
+    expect(c2)
+    expect(c3)
+    expect(c4)
+    expect(q.activeConnections == 2)
 }

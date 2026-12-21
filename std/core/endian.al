@@ -118,5 +118,8 @@ test "Endian load/store round-trip in both byte orders" {
     let _e: usize = Endian.storeBE32(&b, at: 8, 0xDEAD_BEEF)
     let be: bool = b[8] == 0xDE && b[11] == 0xEF && Endian.loadBE32(b, at: 8) == 0xDEAD_BEEF && Endian.loadBE16(b, at: 8) == 0xDEAD && Endian.loadBE64(b, at: 4) == 0x0403_0201_DEAD_BEEF
     let _f: usize = Endian.storeBE16(&b, at: 0, 0x1234)
-    le && be && b[0] == 0x12 && b[1] == 0x34
+    expect(le)
+    expect(be)
+    expect(b[0] == 0x12)
+    expect(b[1] == 0x34)
 }

@@ -231,5 +231,11 @@ test "TLS13RecordLayer seals and opens AES-128-GCM and ChaCha20-Poly1305 records
     let tampered: TLS13RecordOpenResult = TLS13RecordLayer.openRecord(TLS13Constants.chacha20Poly1305Sha256, key, iv, seq: 1, rec, recordLen: ccLen, &ptOut)
     let badSuite: usize = TLS13RecordLayer.sealRecord(0x1302, key, iv, seq: 0, contentType: TLS13Constants.contentApplicationData, msg, ptLen: msg.count, &rec)
 
-    aesLen > 0 && aesOk && ccOpen.ok && ccOpen.plaintextLength == msg.count && !wrongSeq.ok && !tampered.ok && badSuite == 0
+    expect(aesLen > 0)
+    expect(aesOk)
+    expect(ccOpen.ok)
+    expect(ccOpen.plaintextLength == msg.count)
+    expect(!wrongSeq.ok)
+    expect(!tampered.ok)
+    expect(badSuite == 0)
 }

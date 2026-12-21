@@ -302,6 +302,9 @@ suite "std.meta.macros — Token-Aware Hygienic Declarative Macro Expander (AL-S
         let hygNoCapture: bool = !MacroExpander.scopesResolve(defScopes: 3, refScopes: 1)
             && MacroExpander.scopesResolve(defScopes: 3, refScopes: 3)
             && MacroExpander.scopesResolve(defScopes: 1, refScopes: 3)
-        same && escOk && escLen[0] == 11 && hygNoCapture
+        expect(same)
+        expect(escOk)
+        expect(escLen[0] == 11)
+        expect(hygNoCapture)
     }
 }

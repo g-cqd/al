@@ -176,5 +176,6 @@ test "HKDFSHA256 matches official RFC 5869 Test Case 1 byte-for-byte" {
         && outputKeyMaterial[2] == 0x5F && outputKeyMaterial[3] == 0x25
         && outputKeyMaterial[31] == 0xBF && outputKeyMaterial[32] == 0x34
         && outputKeyMaterial[40] == 0x58 && outputKeyMaterial[41] == 0x65
-    pseudorandomKeyValid && outputKeyMaterialValid
+    expect(pseudorandomKeyValid)
+    expect(outputKeyMaterialValid)
 }

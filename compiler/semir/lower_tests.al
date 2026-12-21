@@ -87,6 +87,13 @@ test "SH-2 iterative AST -> SemIR lowerer builds typed SSA, LIFO defer exit edge
     let addFlags: u16 = SemInstBuf.unpackFlags(SemInstBuf.readWord0(words, id: 2))
     let overflowProved: bool = (addFlags & SemOp.flagOverflowProven()) != 0
 
-    total == 5 && lastID == 4 && opAdd == SemOp.opAddChecked() && opDef == SemOp.opDeferEdge()
-        && defArg == 77 && opRet == SemOp.opRet() && ifcErr == 0 && promoted >= 1 && overflowProved
+    expect(total == 5)
+    expect(lastID == 4)
+    expect(opAdd == SemOp.opAddChecked())
+    expect(opDef == SemOp.opDeferEdge())
+    expect(defArg == 77)
+    expect(opRet == SemOp.opRet())
+    expect(ifcErr == 0)
+    expect(promoted >= 1)
+    expect(overflowProved)
 }

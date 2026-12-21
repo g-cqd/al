@@ -400,5 +400,8 @@ test "CloneKernel finds exact & near clones via Suffix Array + Kasai LCP and fil
     var lcp: Span<u32> = Span<u32>(stack: 18)
     var out: Span<u32> = Span<u32>(stack: 18)
     let cnt: usize = al_clone_find_pairs(ids, n: 18, minimumTokens: 8, &sa, &rank, &tmp, &lcp, &out)
-    cnt == 1 && out[0] == 0 && out[1] == 10 && out[2] == 8
+    expect(cnt == 1)
+    expect(out[0] == 0)
+    expect(out[1] == 10)
+    expect(out[2] == 8)
 }

@@ -293,9 +293,14 @@ suite "Apple AppKit Scroll Physics & SwiftUI ScrollBehavior Options (RT-18 Harde
         var drag: SmoothScrollAxis = SmoothScrollAxis.initial(100.0)
         drag.dragBy(delta: 45.0, dt: 0.016, maxScroll: 800.0, viewportExtent: 500.0)
         let snapped: f32 = ScrollMetrics.snapTarget(projected: 150.0, config: ScrollConfig.custom(target: ScrollTargetBehavior.viewAligned, itemPitch: 72.0), maxScroll: 1000.0, viewportExtent: 500.0)
-        FloatMath.abs(t2000 - 0.7937) < 0.002 && FloatMath.abs(d2000 - 396.85) < 0.8
-            && tHuge > 2.2 && tHuge < 2.5 && FloatMath.abs(cbrt2500 - 13.572) < 0.01
-            && FloatMath.abs(noOverflow.position) < 0.01 && alwaysBounce.position < -25.0
-            && FloatMath.abs(drag.position - 145.0) < 0.01 && FloatMath.abs(snapped - 144.0) < 0.01
+        expect(FloatMath.abs(t2000 - 0.7937) < 0.002)
+        expect(FloatMath.abs(d2000 - 396.85) < 0.8)
+        expect(tHuge > 2.2)
+        expect(tHuge < 2.5)
+        expect(FloatMath.abs(cbrt2500 - 13.572) < 0.01)
+        expect(FloatMath.abs(noOverflow.position) < 0.01)
+        expect(alwaysBounce.position < -25.0)
+        expect(FloatMath.abs(drag.position - 145.0) < 0.01)
+        expect(FloatMath.abs(snapped - 144.0) < 0.01)
     }
 }

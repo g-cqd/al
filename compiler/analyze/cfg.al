@@ -333,5 +333,7 @@ test "CfgAnalysis computes diamond dominators, backward liveness & HeldBitSet le
     var hin: Span<u64> = Span<u64>(stack: 4)
     var hout: Span<u64> = Span<u64>(stack: 4)
     let leaked: u64 = al_cfg_held_exits(blockCount: 4, successorOffsets, successorColumns, generateMasks, killMasks, exits, &hin, &hout)
-    dominatorsValid && livenessValid && leaked == 2
+    expect(dominatorsValid)
+    expect(livenessValid)
+    expect(leaked == 2)
 }

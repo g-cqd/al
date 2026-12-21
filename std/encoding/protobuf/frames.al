@@ -168,8 +168,14 @@ test "ProtoFrames round-trips gRPC and varint-delimited frames and rejects bad f
     let badFlag: Span<u8> = [0x02, 0x00, 0x00, 0x00, 0x00]
     let bf: ProtoFrame = ProtoFrames.readGRPC(badFlag, at: 0, end: 5, maxFrameBytes: 1024)
     let tooBig: ProtoFrame = ProtoFrames.readGRPC(out, at: 0, end: gEnd, maxFrameBytes: 2)
-    gf.status == ProtoFrameStatus.ok && gf.compressed && gf.payloadLength == 3 && gf.consumed == 8
-        && df.status == ProtoFrameStatus.ok && !df.compressed && df.payloadLength == 3 && df.consumed == 4
-        && bf.status == ProtoFrameStatus.invalidHeader
-        && tooBig.status == ProtoFrameStatus.frameTooLarge
+    expect(gf.status == ProtoFrameStatus.ok)
+    expect(gf.compressed)
+    expect(gf.payloadLength == 3)
+    expect(gf.consumed == 8)
+    expect(df.status == ProtoFrameStatus.ok)
+    expect(!df.compressed)
+    expect(df.payloadLength == 3)
+    expect(df.consumed == 4)
+    expect(bf.status == ProtoFrameStatus.invalidHeader)
+    expect(tooBig.status == ProtoFrameStatus.frameTooLarge)
 }

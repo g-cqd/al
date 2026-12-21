@@ -94,5 +94,6 @@ test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110
     ok = ok && rClSame.status == HTTPError.ok && rClSame.contentLength == 5
     ok = ok && rClDiff.status == HTTPError.invalidContentLength
     ok = ok && rClEmpty.status == HTTPError.invalidContentLength
-    ok && forms
+    expect(ok)
+    expect(forms)
 }

@@ -227,5 +227,9 @@ test "CSV parses quoted, escaped-quote, multiline and empty fields and round-tri
     var out = Span<u8>(capacity: 32)
     let val: Span<u8> = "b,\"c\""
     let w: usize = CSV.writeField(&out, at: 0, val, length: val.count, delimiter: 44)
-    ok1 && ok2 && ok3 && w == 9 && Bytes.equals(out, at: 0, len: w, "\"b,\"\"c\"\"\"")
+    expect(ok1)
+    expect(ok2)
+    expect(ok3)
+    expect(w == 9)
+    expect(Bytes.equals(out, at: 0, len: w, "\"b,\"\"c\"\"\""))
 }

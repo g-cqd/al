@@ -127,6 +127,12 @@ pub struct UITheme: Sendable {
         )
     }
 
+    /// Semantic dark appearance palette (`static var` enabling `let theme: UITheme = .darkPalette`).
+    pub static var darkPalette: UITheme { UITheme.dark() }
+
+    /// Semantic light appearance palette (`static var` enabling `let theme: UITheme = .lightPalette`).
+    pub static var lightPalette: UITheme { UITheme.light() }
+
     /// Returns the semantic palette for `mode`.
     pub static fun forMode(_ mode: ThemeMode) -> UITheme {
         switch mode {
@@ -138,8 +144,13 @@ pub struct UITheme: Sendable {
 
 suite "al.std.ui.core.theme semantic dark and light palettes" {
     test "dark and light palettes expose distinct high-contrast surfaces and text tokens" {
-        let d: UITheme = UITheme.forMode(.dark)
-        let l: UITheme = UITheme.forMode(.light)
-        d.isDark && !l.isDark && d.surface != l.surface && d.primaryText != l.primaryText && d.accent != 0
+        let d: UITheme = UITheme.darkPalette
+        let l: UITheme = UITheme.lightPalette
+        let fromEnum: UITheme = UITheme.forMode(.dark)
+        expect(d.isDark && fromEnum.isDark)
+        expect(!l.isDark)
+        expect(d.surface != l.surface)
+        expect(d.primaryText != l.primaryText)
+        expect(d.accent != 0)
     }
 }

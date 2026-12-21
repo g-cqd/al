@@ -151,8 +151,14 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
         var digest = Span<u8>(capacity: 64)
         Blake2b.hash(empty, count: 0, &digest, digestLength: 64)
         // RFC 7693 BLAKE2b-512("") = 786a02f742015903...fe9be2ce
-        digest[0] == 0x78 && digest[1] == 0x6A && digest[2] == 0x02 && digest[3] == 0xF7
-            && digest[60] == 0xFE && digest[61] == 0x9B && digest[62] == 0xE2 && digest[63] == 0xCE
+        expect(digest[0] == 0x78)
+        expect(digest[1] == 0x6A)
+        expect(digest[2] == 0x02)
+        expect(digest[3] == 0xF7)
+        expect(digest[60] == 0xFE)
+        expect(digest[61] == 0x9B)
+        expect(digest[62] == 0xE2)
+        expect(digest[63] == 0xCE)
     }
 
     test "BLAKE2b-512 matches official RFC 7693 test vector for 'abc'" {
@@ -172,8 +178,14 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
         Blake2b.compress(&st, blk, countLow: 0, countHigh: 0, isLast: true)
         let directByte0: u8 = (st[0] & 0xFF) as u8
 
-        digest[0] == 0xBA && digest[1] == 0x80 && digest[2] == 0xA5 && digest[3] == 0x3F
-            && digest[60] == 0xD4 && digest[61] == 0x00 && digest[62] == 0x99 && digest[63] == 0x23
-            && directByte0 == 0x78
+        expect(digest[0] == 0xBA)
+        expect(digest[1] == 0x80)
+        expect(digest[2] == 0xA5)
+        expect(digest[3] == 0x3F)
+        expect(digest[60] == 0xD4)
+        expect(digest[61] == 0x00)
+        expect(digest[62] == 0x99)
+        expect(digest[63] == 0x23)
+        expect(directByte0 == 0x78)
     }
 }

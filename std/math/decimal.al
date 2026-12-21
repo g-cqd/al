@@ -262,22 +262,26 @@ suite "Exact Financial Decimal64 & Double-Entry Ledger Conservation" {
         d.hash(into: &hd1)
         var hd2: Hasher = Hasher(k0: 7, k1: 9)
         d.hash(into: &hd2)
-        Decimal64.scale() == 10_000
-            && s == 130_000
-            && decimalSum == 13
-            && (decimalSum - d2) == d
-            && hd1.finalize() == hd2.finalize()
-            && d2 < d && d > d2 && d != d2
-            && diff == 120_000
-            && tieOdd == 2
-            && tieEven == 2
-            && floored == 2
-            && q * 3 + r == 100_00
+        expect(Decimal64.scale() == 10_000)
+        expect(s == 130_000)
+        expect(decimalSum == 13)
+        expect((decimalSum - d2) == d)
+        expect(hd1.finalize() == hd2.finalize())
+        expect(d2 < d)
+        expect(d > d2)
+        expect(d != d2)
+        expect(diff == 120_000)
+        expect(tieOdd == 2)
+        expect(tieEven == 2)
+        expect(floored == 2)
+        expect(q * 3 + r == 100_00)
     }
 
     test "LedgerPair transfer strictly conserves total balance across accounts" {
         var pair: LedgerPair = LedgerPair(fromBalance: 500_0000, toBalance: 250_0000)
         let total: u64 = pair.transferConserved(amount: 125_0000)
-        total == 750_0000 && pair.fromBalance == 375_0000 && pair.toBalance == 375_0000
+        expect(total == 750_0000)
+        expect(pair.fromBalance == 375_0000)
+        expect(pair.toBalance == 375_0000)
     }
 }

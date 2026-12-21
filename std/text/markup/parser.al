@@ -372,7 +372,12 @@ suite "al.std.text.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance &
     test "parses XML entities/CDATA/PI/comments, rejects XXE DTD/dups/mismatch, and parses HTML void tags" {
         let xml: Str = "<?xml version=\"1.0\"?><r a=\"x&amp;y\" b='&lt;1&#x32;&gt;'><!-- c --><c/>hi<![CDATA[<&>]]></r>"
         let opts: MarkupOptions = MarkupOptions.xmlStrict()
-        let doc: MarkupDocument = do { try MarkupParser.parseString(xml, options: opts) } catch _ { return false }
+        let doc: MarkupDocument = do {
+            try MarkupParser.parseString(xml, options: opts)
+        } catch _ {
+            require(false, "valid XML must parse")
+            return
+        }
         let rootIdx: u32 = doc.nextToken(0)
         let aVal: u64 = doc.findAttributeValue(tokenIdx: rootIdx, "a")
         let bVal: u64 = doc.findAttributeValue(tokenIdx: rootIdx, "b")
@@ -399,6 +404,11 @@ suite "al.std.text.markup.parser AemiXML + AemiHTML SIMD flat-tape conformance &
             h.release()
             ok
         } catch _ { false }
-        doc.rangeEquals(aVal, "x&y") && doc.rangeEquals(bVal, "<12>") && dtdRej && dupRej && misRej && htmlOK
+        expect(doc.rangeEquals(aVal, "x&y"))
+        expect(doc.rangeEquals(bVal, "<12>"))
+        expect(dtdRej)
+        expect(dupRej)
+        expect(misRej)
+        expect(htmlOK)
     }
 }

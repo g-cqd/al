@@ -325,9 +325,15 @@ test "H1Parser parses HTTP/1.1 GET and rejects missing Host" {
     var headers = Span<u64>(stack: 32)
     let request: HTTP1RequestHead = HTTP1Parser.parseRequest(req, length: req.count, limits: HTTPLimits.defaults, &headers)
     let invalidHeader: HTTP1RequestHead = HTTP1Parser.parseRequest(nohost, length: nohost.count, limits: HTTPLimits.defaults, &headers)
-    request.status == HTTPError.ok && request.version == HTTPVersion.http11 && request.method == HTTPMethod.get
-        && request.pathOffset == 4 && request.pathLength == 10 && request.headerCount == 2
-        && request.framing == BodyFraming.contentLength && request.contentLength == 5
-        && request.keepAlive && request.consumed == 55
-        && invalidHeader.status == HTTPError.invalidHost
+    expect(request.status == HTTPError.ok)
+    expect(request.version == HTTPVersion.http11)
+    expect(request.method == HTTPMethod.get)
+    expect(request.pathOffset == 4)
+    expect(request.pathLength == 10)
+    expect(request.headerCount == 2)
+    expect(request.framing == BodyFraming.contentLength)
+    expect(request.contentLength == 5)
+    expect(request.keepAlive)
+    expect(request.consumed == 55)
+    expect(invalidHeader.status == HTTPError.invalidHost)
 }

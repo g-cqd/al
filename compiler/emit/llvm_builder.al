@@ -350,5 +350,8 @@ test "LlvmBuilder validates types, auto-coerces i8->i32->i64 & builds Span GEP/L
     let c100: LlvmVal = LlvmBuilderCore.iconst(&ir, &bst, LlvmTy.i64(), 100)
     let widened: LlvmVal = LlvmBuilder.binop(&ir, &bst, LlvmOp.add(), loaded, c100)
     LlvmBuilder.ret(&ir, &bst, widened, expected: LlvmTy.i64())
-    bst[4] == 0 && LlvmTy.isEquals(loaded.ty, LlvmTy.i8()) && LlvmTy.isEquals(widened.ty, LlvmTy.i64()) && bst[0] >= 8
+    expect(bst[4] == 0)
+    expect(LlvmTy.isEquals(loaded.ty, LlvmTy.i8()))
+    expect(LlvmTy.isEquals(widened.ty, LlvmTy.i64()))
+    expect(bst[0] >= 8)
 }

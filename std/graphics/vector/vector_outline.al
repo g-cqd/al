@@ -322,7 +322,8 @@ suite "al.std.graphics.vector.vector_outline flat SoA storage and layer lookup" 
                 renderRole: VectorRenderRole.drawOnCenterline, colorRGBA: 0x0A84_FFFF, strokeWidth: 2.0, opacity: 1.0
         ))
         outline.recomputeBounds()
-        outline.findLayerByHash(h) == 0 && outline.layer(0).motionGroup == 2
-            && FloatMath.isApproximatelyEqual(outline.contour(0).arcLength, 10.0, tolerance: 0.001)
+        expect(outline.findLayerByHash(h) == 0)
+        expect(outline.layer(0).motionGroup == 2)
+        expect(FloatMath.isApproximatelyEqual(outline.contour(0).arcLength, 10.0, tolerance: 0.001))
     }
 }

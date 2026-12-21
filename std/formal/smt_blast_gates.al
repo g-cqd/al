@@ -340,5 +340,18 @@ pub struct SmtGates: Sendable {
         }
         lt
     }
+}
 
+suite "SmtGates Bit-Blasting Constants & Unsigned Comparator" {
+    test "bvUlt evaluates constant bitvectors without emitting unnecessary CNF variables" {
+        var bits: Span<u32> = [3, 2, 3, 3, 2, 2, 3, 3] // a = 2 (0b0010), b = 3 (0b0011)
+        var cnf = Span<u32>(capacity: 64)
+        var bs: Span<u32> = [2, 0, 8, 0]
+        let ltAB: u32 = SmtGates.bvUlt(bits, aOff: 0, bOff: 4, w: 4, &cnf, &bs)
+        let ltBA: u32 = SmtGates.bvUlt(bits, aOff: 4, bOff: 0, w: 4, &cnf, &bs)
+        let ltAA: u32 = SmtGates.bvUlt(bits, aOff: 0, bOff: 0, w: 4, &cnf, &bs)
+        expect(ltAB == 2, "2 <u 3 must evaluate to constant TRUE literal (2)")
+        expect(ltBA == 3, "3 <u 2 must evaluate to constant FALSE literal (3)")
+        expect(ltAA == 3, "a <u a must evaluate to constant FALSE literal (3)")
+    }
 }

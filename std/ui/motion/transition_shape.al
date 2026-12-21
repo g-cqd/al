@@ -315,16 +315,16 @@ suite "al.std.ui.motion.transition_shape SDF morphs, overshoot safety & settle" 
         let exactD0: f32 = circNonSq.signedDistance(px: 80.0, py: 20.0)
         let morphD0: f32 = morphNonSq.signedDistance(px: 80.0, py: 20.0)
 
-        over.frame.width > 120.0
-            && under.frame.width >= 0.0
-            && under.cornerRadius >= 0.0
-            && over.cornerRadius <= FloatMath.min(over.frame.width, over.frame.height) * 0.5
-            && FloatMath.isApproximatelyEqual(velBefore, velAfter, tolerance: 0.01)
-            && !crossMorph.active
-            && dMid < 4.0
-            && FloatMath.isApproximatelyEqual(kEnd, 0.0, tolerance: 0.0001)
-            && FloatMath.abs(d49 - d51) < 1.0
-            && !appleToCirc.isSameFamily()
-            && FloatMath.abs(exactD0 - morphD0) < 0.001
+        expect(over.frame.width > 120.0)
+        expect(under.frame.width >= 0.0)
+        expect(under.cornerRadius >= 0.0)
+        expect(over.cornerRadius <= FloatMath.min(over.frame.width, over.frame.height) * 0.5)
+        expect(FloatMath.isApproximatelyEqual(velBefore, velAfter, tolerance: 0.01))
+        expect(!crossMorph.active)
+        expect(dMid < 4.0)
+        expect(FloatMath.isApproximatelyEqual(kEnd, 0.0, tolerance: 0.0001))
+        expect(FloatMath.abs(d49 - d51) < 1.0)
+        expect(!appleToCirc.isSameFamily())
+        expect(FloatMath.abs(exactD0 - morphD0) < 0.001)
     }
 }

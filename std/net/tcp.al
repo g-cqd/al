@@ -244,7 +244,8 @@ pub struct FakeTransport: SocketTransport {
 suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError))" {
     test "TCP.clampBacklog enforces valid POSIX bounds" for requested in [0, 1, 128, 4096, 99999] {
         let clamped: i32 = TCP.clampBacklog(requested as i32)
-        clamped >= 1 && clamped <= 4096
+        expect(clamped >= 1)
+        expect(clamped <= 4096)
     }
 
     throws test "FakeTransport tracks connections, bytes sent, and throws deterministic NetError.sendFailed" {
@@ -262,9 +263,14 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
             }
         }
         try transport.recordSend(64)
-        FakeTransport.isFake() && !TCP.isFake()
-            && (TCP.afInet6 == 30 || TCP.afInet6 == 10) && TCP.sockDatagram == 2 && TCP.tcpNoDelay == 1
-            && firstConnect == 1 && caughtSendError && transport.bytesSent == 192
+        expect(FakeTransport.isFake())
+        expect(!TCP.isFake())
+        expect(TCP.afInet6 == 30 || TCP.afInet6 == 10)
+        expect(TCP.sockDatagram == 2)
+        expect(TCP.tcpNoDelay == 1)
+        expect(firstConnect == 1)
+        expect(caughtSendError)
+        expect(transport.bytesSent == 192)
     }
 
     serialized throws test "Linear TCPListener & TCPStream run full loopback accept/send/recv via throws(NetError)" {
@@ -278,8 +284,15 @@ suite "SocketTransport Protocol (Linear TCPListener/TCPStream + throws(NetError)
         var receiveBuffer = Span<u8>(capacity: 32)
         let receivedCount: i64 = try server.receiveInto(&receiveBuffer, length: 10)
 
-        processIdentifier > 0 && listener.rawFileDescriptor() >= 0 && client.rawFileDescriptor() >= 0
-            && listener.port() > 0 && sentCount == 10 && ready && receivedCount == 10
-            && receiveBuffer[0] == 97 && receiveBuffer[1] == 108 && receiveBuffer[9] == 33
+        expect(processIdentifier > 0)
+        expect(listener.rawFileDescriptor() >= 0)
+        expect(client.rawFileDescriptor() >= 0)
+        expect(listener.port() > 0)
+        expect(sentCount == 10)
+        expect(ready)
+        expect(receivedCount == 10)
+        expect(receiveBuffer[0] == 97)
+        expect(receiveBuffer[1] == 108)
+        expect(receiveBuffer[9] == 33)
     }
 }

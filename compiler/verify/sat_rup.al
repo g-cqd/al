@@ -237,7 +237,7 @@ pub struct BvVerify {
 }
 
 test "SH8: pure-al MiniSat + independent RupChecker certify BV XOR involution UNSAT" {
-    BvVerify.proveXorInvolutionCertified()
+    expect(BvVerify.proveXorInvolutionCertified())
 }
 
 test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
@@ -247,5 +247,5 @@ test "SH8: pure-al RupChecker rejects forged proof on SAT formula" {
     cnf[1] = 0
     var forged: Span<u32> = Span<u32>(stack: 4)
     forged[0] = 0
-    !RupChecker.verifyRUPProof(&cnf, origLength: 2, forged, proofLength: 1, numberVariables: 1)
+    expect(!RupChecker.verifyRUPProof(&cnf, origLength: 2, forged, proofLength: 1, numberVariables: 1))
 }

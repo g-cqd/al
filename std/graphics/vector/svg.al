@@ -351,12 +351,17 @@ suite "al.std.graphics.vector.svg SVG 1.1 importer on SIMD flat-tape al.std.mark
         let ringIdx: u32 = out.findLayerByHash(VectorHash.str64("ring"))
         let checkIdx: u32 = out.findLayerByHash(VectorHash.str64("check"))
         let dotIdx: u32 = out.findLayerByHash(VectorHash.str64("dot"))
-        ok && out.layerCount() == 3 && ringIdx == 0 && checkIdx == 1 && dotIdx == 2
-            && out.layer(ringIdx).fillRule == VectorFillRule.evenOdd
-            && out.layer(ringIdx).colorRGBA == 0x0A84_FFFF
-            && out.layer(checkIdx).renderRole == VectorRenderRole.drawOnCenterline
-            && out.layer(checkIdx).motionGroup == 2 && out.layer(checkIdx).centerlineCount == 1
-            && FloatMath.isApproximatelyEqual(out.pointX(0), 10.0, tolerance: 0.001)
-            && FloatMath.isApproximatelyEqual(out.pointY(0), 5.0, tolerance: 0.001)
+        expect(ok)
+        expect(out.layerCount() == 3)
+        expect(ringIdx == 0)
+        expect(checkIdx == 1)
+        expect(dotIdx == 2)
+        expect(out.layer(ringIdx).fillRule == VectorFillRule.evenOdd)
+        expect(out.layer(ringIdx).colorRGBA == 0x0A84_FFFF)
+        expect(out.layer(checkIdx).renderRole == VectorRenderRole.drawOnCenterline)
+        expect(out.layer(checkIdx).motionGroup == 2)
+        expect(out.layer(checkIdx).centerlineCount == 1)
+        expect(FloatMath.isApproximatelyEqual(out.pointX(0), 10.0, tolerance: 0.001))
+        expect(FloatMath.isApproximatelyEqual(out.pointY(0), 5.0, tolerance: 0.001))
     }
 }

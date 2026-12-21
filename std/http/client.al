@@ -155,7 +155,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
     } catch _ {
         ok = false
     }
-    ok
+    expect(ok)
 }
 
 serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute live over loopback TCP via async let" {
@@ -212,5 +212,5 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
     } catch _ {
         ok = false
     }
-    ok
+    expect(ok)
 }

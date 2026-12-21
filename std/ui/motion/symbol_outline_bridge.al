@@ -144,9 +144,13 @@ suite "al.std.ui.motion.symbol_outline_bridge VectorOutline -> SymbolTransition 
         let drawPose: LayerTransitionPose = SymbolOutlineBridge.evaluateIncomingLayer(
             transition: trDraw, from: fromO, to: toO, toLayerIdx: 1
         )
-        okA && okB
-            && matchedPose.opacity == 1.0 && matchedPose.offsetX < 0.0
-            && newLayerPose.opacity < 1.0
-            && drawPose.drawStart == 0.0 && drawPose.drawEnd > 0.0 && drawPose.drawEnd <= 1.0
+        expect(okA)
+        expect(okB)
+        expect(matchedPose.opacity == 1.0)
+        expect(matchedPose.offsetX < 0.0)
+        expect(newLayerPose.opacity < 1.0)
+        expect(drawPose.drawStart == 0.0)
+        expect(drawPose.drawEnd > 0.0)
+        expect(drawPose.drawEnd <= 1.0)
     }
 }

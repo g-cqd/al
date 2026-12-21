@@ -128,8 +128,13 @@ test "BufferPool acquires, releases, tracks peak watermark, and rejects double-f
     let relOk: bool = BufferPool.release(&stack, &inUse, &ctrl, capacity: 4, id: b)
     let dblFree: bool = BufferPool.release(&stack, &inUse, &ctrl, capacity: 4, id: b)
     let reused: u32 = BufferPool.acquire(stack, &inUse, &ctrl, capacity: 4)
-    a != BufferPool.none && d != BufferPool.none && empty == BufferPool.none
-        && relOk && !dblFree && reused == b
-        && ctrl[1] == 4 && ctrl[2] == 4
-        && BufferPool.sliceOffset(id: 3, stride: 4096) == 12_288
+    expect(a != BufferPool.none)
+    expect(d != BufferPool.none)
+    expect(empty == BufferPool.none)
+    expect(relOk)
+    expect(!dblFree)
+    expect(reused == b)
+    expect(ctrl[1] == 4)
+    expect(ctrl[2] == 4)
+    expect(BufferPool.sliceOffset(id: 3, stride: 4096) == 12_288)
 }

@@ -262,6 +262,15 @@ test "ParityResponder covers plaintext, json, payload, hello, 404, HEAD, HTTP/1.
     )
     let echoValid: bool = nEcho > 100 && transmitBuffer[nEcho - 3] == 65 && transmitBuffer[nEcho - 2] == 100 && transmitBuffer[nEcho - 1] == 97
 
-    plainFastValid && plain10Valid && plainHeadValid && jsonValid && payloadValid
-        && payloadHeadValid && helloValid && helloBadValid && notFoundValid && notFoundHeadValid && echoValid
+    expect(plainFastValid)
+    expect(plain10Valid)
+    expect(plainHeadValid)
+    expect(jsonValid)
+    expect(payloadValid)
+    expect(payloadHeadValid)
+    expect(helloValid)
+    expect(helloBadValid)
+    expect(notFoundValid)
+    expect(notFoundHeadValid)
+    expect(echoValid)
 }

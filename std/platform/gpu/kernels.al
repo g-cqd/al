@@ -13,7 +13,7 @@ pub struct GPUKernels: Sendable {
     /// a[1] = 7
     /// b[0] = 4
     /// b[1] = 8
-    /// GPUKernels.vectorAddU32(a, b, inout out)
+    /// GPUKernels.vectorAddU32(a, b, &out)
     /// out[0] == 7 && out[1] == 15
     /// ```
     target(scalar)
@@ -52,6 +52,8 @@ suite "GPUKernels" {
         GPUKernels.vectorAddU32(a, b, &out)
         let addValid: bool = out[0] == 11 && out[3] == 44
         GPUKernels.fmaU32(a, b, scale: 3, &out)
-        addValid && out[0] == 13 && out[3] == 52
+        expect(addValid)
+        expect(out[0] == 13)
+        expect(out[3] == 52)
     }
 }

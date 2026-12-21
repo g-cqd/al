@@ -263,7 +263,8 @@ test "AstArena packs headers, allocates stride-4 nodes & matches ASCII words" {
     let id2: u32 = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: 52, tok: 4, a: id1, b: 99)
     let ok1: bool = id1 == 1 && AstArena.nodeKind(ast, id1) == 30 && AstArena.nodeAux(ast, id1) == 7
     let ok2: bool = id2 == 2 && AstArena.nodeA(ast, id2) == 1 && AstArena.nodeB(ast, id2) == 99
-    ok1 && ok2
+    expect(ok1)
+    expect(ok2)
 }
 
 test "AstArena matches long identifiers word by word" {
@@ -273,5 +274,7 @@ test "AstArena matches long identifiers word by word" {
     let exact: bool = AstArena.tokenIsLongWord(src, tok, 0x6152656661736E55, 0x72656666754277, len: 15)
     let wrongHigh: bool = AstArena.tokenIsLongWord(src, tok, 0x6152656661736E55, 0x72656666754278, len: 15)
     let wrongLength: bool = AstArena.tokenIsLongWord(src, short, 0x6152656661736E55, 0x72656666754277, len: 15)
-    exact && !wrongHigh && !wrongLength
+    expect(exact)
+    expect(!wrongHigh)
+    expect(!wrongLength)
 }

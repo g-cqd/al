@@ -382,13 +382,16 @@ pub struct VariableGlyphOutline: Sendable {
 
 suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
     test "SF Pro 'A' at wght=100 vs wght=900 shares topology and widens via gvar + IUP" {
-        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return true }
-        let face: FontFace = do { try FontFace.parse(consume data) } catch _ { return false }
+        let data: FontData = do { try FontCatalog.load(.system) } catch _ { return }
+        let face: FontFace = do {
+            try FontFace.parse(consume data)
+        } catch _ {
+            require(false, "system font must parse")
+            return
+        }
         let nAxes: u32 = FontVariation.axisCount(face)
         let wi: i32 = FontVariation.findAxisIndex(face, tag: VarAxisTag.wght)
-        if nAxes == 0 || wi < 0 {
-            return false
-        }
+        require(nAxes > 0 && wi >= 0)
         var cL = Span<f32>(stack: 4)
         var cB = Span<f32>(stack: 4)
         cL[wi as usize] = FontVariation.normalizeAxis(face, axisIndex: wi as u32, userValue: 100.0)
@@ -406,8 +409,10 @@ suite "al.std.graphics.font.font_var_glyph OpenType gvar + IUP on SFNS.ttf" {
         let okL: bool = VariableGlyphOutline.extract(face, glyphID: gid, coords: cL, axisCount: nAxes, into: lo)
         let okB: bool = VariableGlyphOutline.extract(face, glyphID: gid, coords: cB, axisCount: nAxes, into: hi)
         let okM: bool = VectorMorph.interpolate(from: lo, to: hi, progress: 0.5, into: mid)
-        okL && okB && okM && lo.pointCount() > 10 && VectorMorph.isCompatible(lo, hi)
-            && (hi.metrics().maxX - hi.metrics().minX) > (lo.metrics().maxX - lo.metrics().minX) + 50.0
-            && hi.metrics().advanceWidth > lo.metrics().advanceWidth
+        expect(okL && okB && okM)
+        expect(lo.pointCount() > 10)
+        expect(VectorMorph.isCompatible(lo, hi))
+        expect((hi.metrics().maxX - hi.metrics().minX) > (lo.metrics().maxX - lo.metrics().minX) + 50.0)
+        expect(hi.metrics().advanceWidth > lo.metrics().advanceWidth)
     }
 }

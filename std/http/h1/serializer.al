@@ -381,8 +381,21 @@ test "H1Serializer covers all status codes, content types, Connection: close, u6
     )
     let validGet: bool = nGet == 39 && out[0] == 71 && out[nGet - 1] == 10 && out[nGet - 2] == 13
 
-    decValid && valid11 && valid10 && validBin && c400 && c408 && c413 && c414 && c431 && c501 && c505 && c500
-        && valid09 && validPost && validGet
+    expect(decValid)
+    expect(valid11)
+    expect(valid10)
+    expect(validBin)
+    expect(c400)
+    expect(c408)
+    expect(c413)
+    expect(c414)
+    expect(c431)
+    expect(c501)
+    expect(c505)
+    expect(c500)
+    expect(valid09)
+    expect(validPost)
+    expect(validGet)
 }
 
 test "H1Serializer emits 201 Created, 204, 401 Unauthorized, 403 and 405 status lines (not the 500 fallback)" {
@@ -400,7 +413,7 @@ test "H1Serializer emits 201 Created, 204, 401 Unauthorized, 403 and 405 status 
         )
         ok = ok && n > 40 && out[9] == digitsHundreds[i] && out[10] == digitsTens[i] && out[11] == digitsOnes[i]
     }
-    ok
+    expect(ok)
 }
 
 test "regression: reason phrases follow RFC 9110/6585 (431 Request Header Fields Too Large, 500 Internal Server Error, 505 HTTP Version Not Supported)" {
@@ -412,5 +425,7 @@ test "regression: reason phrases follow RFC 9110/6585 (431 Request Header Fields
     let ok500: bool = n500 > 36 && Bytes.equals(out, at: 0, len: 36, "HTTP/1.1 500 Internal Server Error\r\n")
     let n505: usize = HTTP1Serializer.writeHeadAt(&out, at: 0, version: HTTPVersion.http11, status: 505, contentTypeKind: 1, bodyLength: 0, dateHeader, keepAlive: true)
     let ok505: bool = n505 > 41 && Bytes.equals(out, at: 0, len: 41, "HTTP/1.1 505 HTTP Version Not Supported\r\n")
-    ok431 && ok500 && ok505
+    expect(ok431)
+    expect(ok500)
+    expect(ok505)
 }

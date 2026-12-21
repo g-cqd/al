@@ -39,7 +39,9 @@ test "AX-2 self-host: valid struct & actor invariant blocks pass and certify RUP
         b"mod t\npub actor Vault {\n  private var bal: u64\n  invariant { self.bal <= 1000 }\n  pub mutating fun zero() { self.bal = 0 }\n}\n",
         &rep
     )
-    okStruct == 0 && okActor == 0 && rep[3] >= 2
+    expect(okStruct == 0)
+    expect(okActor == 0)
+    expect(rep[3] >= 2)
 }
 
 test "AX-2 self-host R3: pub var field in invariant is rejected" {
@@ -51,7 +53,7 @@ test "AX-2 self-host R3: pub var field in invariant is rejected" {
         b"mod t\npub struct Leaky {\n  pub var head: u64\n  invariant { self.head < 64 }\n}\n",
         &rep
     )
-    errs > 0
+    expect(errs > 0)
 }
 
 test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
@@ -67,7 +69,8 @@ test "AX-2 self-host R1: contradictory & irreflexive invariants are rejected" {
         b"mod t\npub struct Bad2 {\n  private var x: u64\n  invariant { self.x < self.x }\n}\n",
         &rep
     )
-    e1 > 0 && e2 > 0
+    expect(e1 > 0)
+    expect(e2 > 0)
 }
 
 test "AX-2 self-host R4: mutating method violating or unprovably mutating invariant fails closed" {
@@ -99,7 +102,12 @@ test "AX-2 self-host R4: mutating method violating or unprovably mutating invari
         b"mod t\npub struct Ring {\n  private var head: u64\n  invariant { self.head < 64 }\n  pub init() { self.head = 0 }\n}\n",
         &rep
     )
-    eViol > 0 && eBranch > 0 && eUnk > 0 && eEarlyRet > 0 && eBadInit > 0 && okInit == 0
+    expect(eViol > 0)
+    expect(eBranch > 0)
+    expect(eUnk > 0)
+    expect(eEarlyRet > 0)
+    expect(eBadInit > 0)
+    expect(okInit == 0)
 }
 
 test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, inout arg, self=, i64.max, false, ctor)" {
@@ -153,8 +161,16 @@ test "RT-AX-2P1: all 7 thread-11 exploits (defer order, field-vs-field, extend, 
         b"mod t\npub struct S {\n  private var x: i64\n  invariant { self.x < 10 }\n}\npub fun main() -> i32 {\n  let s: S = S(x: 5)\n  0\n}\n",
         &rep
     )
-    eDefer > 0 && eRelBad > 0 && okRel == 0 && eExt > 0 && eMutArg > 0
-        && eSelfAssign > 0 && eMax > 0 && eFalse > 0 && eCtorBad > 0 && okCtor == 0
+    expect(eDefer > 0)
+    expect(eRelBad > 0)
+    expect(okRel == 0)
+    expect(eExt > 0)
+    expect(eMutArg > 0)
+    expect(eSelfAssign > 0)
+    expect(eMax > 0)
+    expect(eFalse > 0)
+    expect(eCtorBad > 0)
+    expect(okCtor == 0)
 }
 
 test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow & 2-field cycle" {
@@ -182,5 +198,8 @@ test "RT-AX-2P1-v2: init+memberwise S(x: 999), ternary ctor, 17th defer overflow
         b"mod t\npub struct S {\n  private var a: i64\n  private var b: i64\n  invariant { self.a < self.b && self.b < self.a }\n}\n",
         &rep
     )
-    eInitCtor > 0 && eTern > 0 && eDef17 > 0 && eCycle > 0
+    expect(eInitCtor > 0)
+    expect(eTern > 0)
+    expect(eDef17 > 0)
+    expect(eCycle > 0)
 }

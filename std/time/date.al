@@ -78,6 +78,15 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
         }
     }
 
+    /// Unix epoch calendar date (`1970-01-01`).
+    pub static var unixEpoch: CivilDate { CivilDate(year: 1970, month: 1, day: 1) }
+
+    /// `true` when the fields name a real proleptic Gregorian date (computed property).
+    pub var valid: bool { self.isValid() }
+
+    /// `true` when this date falls in a Gregorian leap year.
+    pub var isInLeapYear: bool { CivilDate.isLeapYear(self.year) }
+
     /// `true` when the fields name a real date.
     pub fun isValid() -> bool
     spec { effects no_alloc, no_recursion } {
@@ -151,9 +160,15 @@ suite "Civil calendar" {
         roundTrip.hash(into: &h1)
         var h2: Hasher = Hasher(k0: 1, k1: 2)
         leap.hash(into: &h2)
-        epoch.toDays() == 0 && leap.toDays() == 11016 && year2038.toDays() == 24855 && before.toDays() == -1
-            && roundTrip == leap && h1.finalize() == h2.finalize()
-            && before < epoch && epoch < leap && leap < year2038
+        expect(epoch.toDays() == 0)
+        expect(leap.toDays() == 11016)
+        expect(year2038.toDays() == 24855)
+        expect(before.toDays() == -1)
+        expect(roundTrip == leap)
+        expect(h1.finalize() == h2.finalize())
+        expect(before < epoch)
+        expect(epoch < leap)
+        expect(leap < year2038)
     }
 
     test "round trip over every day from 1600 to 2400" {
@@ -168,15 +183,21 @@ suite "Civil calendar" {
             }
             dayNumber += 1
         }
-        valid && end - start == 292559
+        expect(valid)
+        expect(end - start == 292559)
     }
 
     test "leap years, month lengths and weekdays" {
-        CivilDate.isLeapYear(2000) && !CivilDate.isLeapYear(1900) && CivilDate.isLeapYear(2024)
-            && !CivilDate.isLeapYear(2023) && CivilDate.daysInMonth(2024, 2) == 29
-            && CivilDate.daysInMonth(2023, 2) == 28 && CivilDate.daysInMonth(2023, 4) == 30
-            && CivilDate.weekday(0) == 4 && CivilDate.weekday(-1) == 3
-            && CivilDate.weekday(CivilDate(year: 2026, month: 12, day: 13).toDays()) == 7
-            && !CivilDate(year: 2023, month: 2, day: 29).isValid()
+        expect(CivilDate.isLeapYear(2000))
+        expect(!CivilDate.isLeapYear(1900))
+        expect(CivilDate.isLeapYear(2024))
+        expect(!CivilDate.isLeapYear(2023))
+        expect(CivilDate.daysInMonth(2024, 2) == 29)
+        expect(CivilDate.daysInMonth(2023, 2) == 28)
+        expect(CivilDate.daysInMonth(2023, 4) == 30)
+        expect(CivilDate.weekday(0) == 4)
+        expect(CivilDate.weekday(-1) == 3)
+        expect(CivilDate.weekday(CivilDate(year: 2026, month: 12, day: 13).toDays()) == 7)
+        expect(!CivilDate(year: 2023, month: 2, day: 29).isValid())
     }
 }

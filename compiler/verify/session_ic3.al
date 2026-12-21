@@ -160,6 +160,8 @@ suite "bootstrap.verify.session_ic3 — Pure-al Unbounded Session Safety Verifie
         let rowBad: Span<u32> = [0, 1, 2, 2, 2]
         let colBad: Span<u32> = [1, 3]
         let badRes: u32 = SessionSafetyChecker.checkSessionSafety(stateCount: 4, rowBad, colBad, forb, &dist, &meta)
-        safeRes == 0 && badRes == 3 && meta[0] == 3
+        expect(safeRes == 0)
+        expect(badRes == 3)
+        expect(meta[0] == 3)
     }
 }

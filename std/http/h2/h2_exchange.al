@@ -300,5 +300,11 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
             gotBody = hdr.length == 17 && (hdr.flags & HTTP2Flags.endStream) != 0 && rx[9] == 104 && rx[25] == 33
         }
     }
-    sentOk && servedOk && gotSettings && gotSettingsAck && gotPingAck && gotHeaders200 && gotBody
+    expect(sentOk)
+    expect(servedOk)
+    expect(gotSettings)
+    expect(gotSettingsAck)
+    expect(gotPingAck)
+    expect(gotHeaders200)
+    expect(gotBody)
 }

@@ -352,6 +352,13 @@ suite "al.std.ui.motion.symbol_renderer live VectorOutline + ShapeMorph Framebuf
         let morphPx: u64 = SymbolRenderer.drawShapeMorph(
             morph, fillRGBA: 0x5E5C_E6FF, borderRGBA: 0xFFFF_FF66, borderWidth: 1.5, into: fb
         )
-        ok1 && ok2 && ok3 && renderer.isValid() && magicPx > 400 && lateDrawPx > earlyDrawPx && earlyDrawPx > 0 && morphPx > 600
+        expect(ok1)
+        expect(ok2)
+        expect(ok3)
+        expect(renderer.isValid())
+        expect(magicPx > 400)
+        expect(lateDrawPx > earlyDrawPx)
+        expect(earlyDrawPx > 0)
+        expect(morphPx > 600)
     }
 }

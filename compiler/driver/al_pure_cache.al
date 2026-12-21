@@ -371,6 +371,12 @@ test "PureCache scalar SHA-256 matches FIPS 180-4 NIST abc vector" {
     msg[2] = 99
     var hex: Span<u8> = Span<u8>(stack: 64)
     PureCache.sha256HexBytes(msg, dataLen: 3, &hex)
-    hex[0] == 98 && hex[1] == 97 && hex[2] == 55 && hex[3] == 56
-        && hex[60] == 49 && hex[61] == 53 && hex[62] == 97 && hex[63] == 100
+    expect(hex[0] == 98)
+    expect(hex[1] == 97)
+    expect(hex[2] == 55)
+    expect(hex[3] == 56)
+    expect(hex[60] == 49)
+    expect(hex[61] == 53)
+    expect(hex[62] == 97)
+    expect(hex[63] == 100)
 }

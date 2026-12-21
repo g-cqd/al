@@ -247,6 +247,10 @@ suite "std.formal.liveness — TLA+ Emerson-Lei WF/SF Liveness Checker" {
             stateCount: 3, rowPtr, colIdx, initMask, goodMask,
             useWf: false, emptyMask, emptyMask, useSf: true, enterEn, enterTk, &wit
         )
-        rNone == 1 && rWf == 1 && rSf == 0 && rSfOnly == 1 && wit[0] == 0
+        expect(rNone == 1)
+        expect(rWf == 1)
+        expect(rSf == 0)
+        expect(rSfOnly == 1)
+        expect(wit[0] == 0)
     }
 }

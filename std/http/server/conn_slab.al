@@ -417,5 +417,5 @@ test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hys
     let swept: u32 = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
     let ok: bool = s0 == 0 && s1 == 1 && swept == 1 && metadata[0] == ConnectionSlab.freeFileDescriptor && metadata[8] == 998 && control[1] == 1 && control[5] == 2
     metadata[8] = ConnectionSlab.freeFileDescriptor
-    ok
+    expect(ok)
 }

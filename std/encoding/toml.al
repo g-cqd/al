@@ -214,9 +214,13 @@ test "TOML scans table headers, array-of-tables, key=value with inline comments 
     var out = Span<u8>(capacity: 64)
     let val: Span<u8> = "w1"
     let w: usize = TOML.writeStringEntry(&out, at: 0, "name", val, length: 2)
-    e1.kind == TOMLLineKind.table && Bytes.equals(doc, at: e1.keyStart, len: e1.keyEnd - e1.keyStart, "server")
-        && e2.kind == TOMLLineKind.keyValue && Bytes.equals(doc, at: e2.valueStart, len: e2.valueEnd - e2.valueStart, "8080")
-        && e3.kind == TOMLLineKind.arrayTable && Bytes.equals(doc, at: e3.keyStart, len: e3.keyEnd - e3.keyStart, "workers")
-        && e4.kind == TOMLLineKind.keyValue
-        && w == 12 && Bytes.equals(out, at: 0, len: w, "name = \"w1\"\n")
+    expect(e1.kind == TOMLLineKind.table)
+    expect(Bytes.equals(doc, at: e1.keyStart, len: e1.keyEnd - e1.keyStart, "server"))
+    expect(e2.kind == TOMLLineKind.keyValue)
+    expect(Bytes.equals(doc, at: e2.valueStart, len: e2.valueEnd - e2.valueStart, "8080"))
+    expect(e3.kind == TOMLLineKind.arrayTable)
+    expect(Bytes.equals(doc, at: e3.keyStart, len: e3.keyEnd - e3.keyStart, "workers"))
+    expect(e4.kind == TOMLLineKind.keyValue)
+    expect(w == 12)
+    expect(Bytes.equals(out, at: 0, len: w, "name = \"w1\"\n"))
 }

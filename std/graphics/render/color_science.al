@@ -273,12 +273,17 @@ suite "al.std.graphics.render.color_science AemiColor ColorMix, APCA, WCAG & CVD
         let wcag: f32 = ColorContrast.wcagRatio(black, white)
         let greySim: ColorRGB = CVD.simulate(ColorRGB.rgb(0.5, 0.5, 0.5), kind: CVDKind.protanopia)
         let redSim: ColorRGB = CVD.simulate(red, kind: CVDKind.protanopia)
-        FloatMath.abs(m60.a - 0.6) < 0.001 && FloatMath.abs(m60.r - 0.3333) < 0.002
-            && longM.g > shortM.g + 0.2
-            && FloatMath.min(hueDelta, 360.0 - hueDelta) < 5.0
-            && bow > 100.0 && bow < 110.0 && wob < -100.0 && wob > -112.0
-            && ColorContrast.apca(text: white, background: white) == 0.0
-            && FloatMath.abs(wcag - 21.0) < 0.05
-            && FloatMath.abs(greySim.r - 0.5) < 0.02 && redSim.r < 0.6
+        expect(FloatMath.abs(m60.a - 0.6) < 0.001)
+        expect(FloatMath.abs(m60.r - 0.3333) < 0.002)
+        expect(longM.g > shortM.g + 0.2)
+        expect(FloatMath.min(hueDelta, 360.0 - hueDelta) < 5.0)
+        expect(bow > 100.0)
+        expect(bow < 110.0)
+        expect(wob < -100.0)
+        expect(wob > -112.0)
+        expect(ColorContrast.apca(text: white, background: white) == 0.0)
+        expect(FloatMath.abs(wcag - 21.0) < 0.05)
+        expect(FloatMath.abs(greySim.r - 0.5) < 0.02)
+        expect(redSim.r < 0.6)
     }
 }

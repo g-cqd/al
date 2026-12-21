@@ -44,7 +44,10 @@ test "AX-3 self-host protocols: Eq/Hash laws hold on a correct struct and are re
         b"mod t\npub protocol Hash {\n  fun equals(self, _ other: Self) -> bool\n  fun hash(self) -> u64\n  axiom consistent(a: Self, b: Self) where a.equals(b) { a.hash() == b.hash() }\n}\npub struct P: Hash {\n  pub let x: u64\n  pub let salt: u64\n  pub fun equals(self, _ other: P) -> bool { self.x == other.x }\n  pub fun hash(self) -> u64 { self.x ^ self.salt }\n}\n",
         policy: 0, &rep
     )
-    good == 0 && asym > 0 && badHash > 0 && rep[4] == 4
+    expect(good == 0)
+    expect(asym > 0)
+    expect(badHash > 0)
+    expect(rep[4] == 4)
 }
 
 test "AX-3 self-host protocols: vacuous guard, impure law and unsupported field types" {
@@ -68,7 +71,10 @@ test "AX-3 self-host protocols: vacuous guard, impure law and unsupported field 
         b"mod t\npub protocol V {\n  fun get(self) -> u8\n  axiom small(a: Self) { a.get() < 9 }\n}\npub struct S: V {\n  pub let x: u8\n  pub fun get(self) -> u8 { self.x }\n}\n",
         policy: 2, &rep
     )
-    vac > 0 && impure > 0 && narrowSafe == 0 && narrowProven > 0
+    expect(vac > 0)
+    expect(impure > 0)
+    expect(narrowSafe == 0)
+    expect(narrowProven > 0)
 }
 
 test "AX-3 self-host protocols: extend conformances are checked, enum conformers fail closed in proven" {
@@ -92,5 +98,8 @@ test "AX-3 self-host protocols: extend conformances are checked, enum conformers
         b"mod t\npub protocol Eq {\n  fun equals(self, _ other: Self) -> bool\n  axiom lie(a: Self) { !a.equals(a) }\n}\npub enum M: Eq {\n  case a\n  case b\n  pub fun equals(self, _ other: M) -> bool { true }\n}\n",
         policy: 2, &rep
     )
-    extBad > 0 && extGood == 0 && enumSafe == 0 && enumProven > 0
+    expect(extBad > 0)
+    expect(extGood == 0)
+    expect(enumSafe == 0)
+    expect(enumProven > 0)
 }

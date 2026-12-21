@@ -261,10 +261,10 @@ suite "Hasher streaming SipHash-1-3" {
         hb.combineBytes("a")
         hb.combineBytes("bc")
 
-        d0 == 0xabac0158050fc4dc
-            && dWord == 0x369095118d299a8e
-            && d15 == 0xd320d86d2a519956
-            && dSplit == 0xd320d86d2a519956
-            && ha.finalize() != hb.finalize()
+        expect(d0 == 0xabac0158050fc4dc)
+        expect(dWord == 0x369095118d299a8e)
+        expect(d15 == 0xd320d86d2a519956)
+        expect(dSplit == 0xd320d86d2a519956)
+        expect(ha.finalize() != hb.finalize())
     }
 }

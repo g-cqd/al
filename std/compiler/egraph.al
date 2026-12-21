@@ -295,6 +295,9 @@ suite "std.compiler.egraph — Pure-al Equality Saturation Optimizer" {
         let mulCost: u32 = EGraph.bestNodeCost(xMul2, nodes, nCnt: nCnt, &uf)
         let xorCost: u32 = EGraph.bestNodeCost(yXorY, nodes, nCnt: nCnt, &uf)
         // x*2 merges with x<<1 (cost 2), y^y merges with 0 (cost 1), root merges with x*2 == x<<1 (cost 2)!
-        rootCost == 2 && mulCost == 2 && xorCost == 1 && EGraph.find(root, &uf) == EGraph.find(xMul2, &uf)
+        expect(rootCost == 2)
+        expect(mulCost == 2)
+        expect(xorCost == 1)
+        expect(EGraph.find(root, &uf) == EGraph.find(xMul2, &uf))
     }
 }

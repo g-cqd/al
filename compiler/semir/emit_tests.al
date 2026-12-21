@@ -40,9 +40,13 @@ test "SH-5 proof-guided LLVM & C11 emitters elide traps when proven and emit tra
     var c11AfterCur: Span<u32> = Span<u32>(stack: 1)
     let checksAfterC11: usize = SemC11Emit.emitFunction(words, instCount: cnt[0] as usize, &c11After, &c11AfterCur)
 
-    checksBeforeLlvm == 1 && checksBeforeC11 == 1 && promoted >= 1
-        && checksAfterLlvm == 0 && checksAfterC11 == 0
-        && irAfterCnt[0] < irBeforeCnt[0] && c11AfterCur[0] < c11BeforeCur[0]
+    expect(checksBeforeLlvm == 1)
+    expect(checksBeforeC11 == 1)
+    expect(promoted >= 1)
+    expect(checksAfterLlvm == 0)
+    expect(checksAfterC11 == 0)
+    expect(irAfterCnt[0] < irBeforeCnt[0])
+    expect(c11AfterCur[0] < c11BeforeCur[0])
 }
 
 test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and >52-bit secret store" {
@@ -63,8 +67,10 @@ test "SH-5 CT & Apple Silicon M1/M2 DMP auditor rejects unmasked secret load and
     let _m2: bool = SemInstBuf.markFlags(&words, id: badStore, addFlags: SemOp.flagDmpSafe())
     let goodErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: cnt[0] as usize, &dCodes, &dInsts)
 
-    badErrs == 2 && dCodes[0] == SemCtDmpAudit.diagUnmaskedSecretLoad()
-        && dCodes[1] == SemCtDmpAudit.diagUnsafeDmpSecretStore() && goodErrs == 0
+    expect(badErrs == 2)
+    expect(dCodes[0] == SemCtDmpAudit.diagUnmaskedSecretLoad())
+    expect(dCodes[1] == SemCtDmpAudit.diagUnsafeDmpSecretStore())
+    expect(goodErrs == 0)
 }
 
 test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps, C11 putVreg has no mod-1000 collision" {
@@ -92,9 +98,16 @@ test "SH-5 RT-Fix: secret-indexed opStoreSpan caught, unproven opStoreSpan traps
     var c11FnCur: Span<u32> = Span<u32>(stack: 1)
     let c11Checks: usize = SemC11Emit.emitFunction(words, instCount: cnt[0] as usize, &c11Fn, &c11FnCur)
 
-    secStoreErrs == 1 && dCodes[0] == SemCtDmpAudit.diagUnmaskedSecretLoad()
-        && badSecStore == 2 && llvmChecks == 2 && c11Checks == 2
-        && c11ACur[0] == 5 && c11A[0] == 118 && c11A[1] == 49 && c11A[4] == 48 && c11FnCur[0] > 0
+    expect(secStoreErrs == 1)
+    expect(dCodes[0] == SemCtDmpAudit.diagUnmaskedSecretLoad())
+    expect(badSecStore == 2)
+    expect(llvmChecks == 2)
+    expect(c11Checks == 2)
+    expect(c11ACur[0] == 5)
+    expect(c11A[0] == 118)
+    expect(c11A[1] == 49)
+    expect(c11A[4] == 48)
+    expect(c11FnCur[0] > 0)
 }
 
 test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret inst, secret operand, OR CT fn" {
@@ -133,10 +146,11 @@ test "AX-1 R7 & RT-AX-1A HIGH-2: SemCtDmpAudit rejects proof-opt flag on secret 
     )
     let secErrs: usize = SemCtDmpAudit.auditFunction(words, instCount: 6, &dCodes, &dInsts)
     let ctErrs: usize = SemCtDmpAudit.auditFunctionWithCt(words, instCount: 6, isConstantTimeFn: true, &dCodes, &dInsts)
-    secErrs == 2 && ctErrs == 3
-        && dCodes[0] == SemCtDmpAudit.diagSecretProofOpt()
-        && dCodes[1] == SemCtDmpAudit.diagSecretProofOpt()
-        && dCodes[2] == SemCtDmpAudit.diagSecretProofOpt()
+    expect(secErrs == 2)
+    expect(ctErrs == 3)
+    expect(dCodes[0] == SemCtDmpAudit.diagSecretProofOpt())
+    expect(dCodes[1] == SemCtDmpAudit.diagSecretProofOpt())
+    expect(dCodes[2] == SemCtDmpAudit.diagSecretProofOpt())
 }
 
 test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elides udiv trap, and strips flags on proofs=off & CT" {
@@ -215,12 +229,18 @@ test "AX-1 Part B: SemLlvmEmit lowers nuw/nsw/disjoint/exact/nneg/inbounds, elid
     // Full-domain [0, 255] on i8 MUST be rejected by formatRangeMetadata!
     let fullRejected: bool = !SemLlvmText.formatRangeMetadata(lo: 0, hi: 255, bitWidth: 8, &rTxt, &rCur)
 
-    checksOpt == 0 && checksOff == 3 && anyOffFlag == 0 && anyCtFlag == 0
-        && fAdd == (SemLlvmOp.irFlagNuw() | SemLlvmOp.irFlagNsw())
-        && fOr == SemLlvmOp.irFlagDisjoint()
-        && fLshr == SemLlvmOp.irFlagExact()
-        && SemLlvmEmit.readOp(irOpt, at: 6) == SemLlvmOp.udiv() && fUdiv == 0
-        && fZext == SemLlvmOp.irFlagNneg()
-        && fGep == SemLlvmOp.irFlagInbounds()
-        && addStrOk && rangeStrOk && fullRejected
+    expect(checksOpt == 0)
+    expect(checksOff == 3)
+    expect(anyOffFlag == 0)
+    expect(anyCtFlag == 0)
+    expect(fAdd == (SemLlvmOp.irFlagNuw() | SemLlvmOp.irFlagNsw()))
+    expect(fOr == SemLlvmOp.irFlagDisjoint())
+    expect(fLshr == SemLlvmOp.irFlagExact())
+    expect(SemLlvmEmit.readOp(irOpt, at: 6) == SemLlvmOp.udiv())
+    expect(fUdiv == 0)
+    expect(fZext == SemLlvmOp.irFlagNneg())
+    expect(fGep == SemLlvmOp.irFlagInbounds())
+    expect(addStrOk)
+    expect(rangeStrOk)
+    expect(fullRejected)
 }

@@ -245,13 +245,13 @@ suite "std.formal.ieee_fp — QF_FP IEEE-754 Bit-Precise Operations & Directed E
         let one: u32 = 0x3F80_0000
         let negOne: u32 = 0xBF80_0000
         let nan: u32 = 0x7FC0_0000
-        IeeeFp.fpEq32(posZero, negZero)
-            && !IeeeFp.fpEq32(nan, nan)
-            && !IeeeFp.fpLt32(negZero, posZero)
-            && IeeeFp.fpLt32(negOne, one)
-            && !IeeeFp.fpLt32(one, negOne)
-            && IeeeFp.isNaN32(nan)
-            && IeeeFp.isInf32(IeeeFp.inf32(sign: 0))
+        expect(IeeeFp.fpEq32(posZero, negZero))
+        expect(!IeeeFp.fpEq32(nan, nan))
+        expect(!IeeeFp.fpLt32(negZero, posZero))
+        expect(IeeeFp.fpLt32(negOne, one))
+        expect(!IeeeFp.fpLt32(one, negOne))
+        expect(IeeeFp.isNaN32(nan))
+        expect(IeeeFp.isInf32(IeeeFp.inf32(sign: 0)))
     }
 
     test "bit-exact mulF32 obeys all 5 IEEE-754 rounding modes (RNE, RNA, RTP, RTN, RTZ)" {
@@ -265,7 +265,10 @@ suite "std.formal.ieee_fp — QF_FP IEEE-754 Bit-Precise Operations & Directed E
         let zeroInf: u32 = IeeeFp.mulF32(0x0000_0000, 0x7F80_0000, rm: FpRounding.rne())
         // Outward-rounded GPU FTZ error floor never underestimates
         let errFtz: u64 = IeeeFp.soundRoundErrorFloor(maxMagScaled: 1_000_000, unitEpsShift: 11, ftzFloorScaled: 61)
-        exact3 == 0x4040_0000 && sqRne == 0x3F80_0002 && sqRtp == 0x3F80_0003
-            && IeeeFp.isNaN32(zeroInf) && errFtz >= 549
+        expect(exact3 == 0x4040_0000)
+        expect(sqRne == 0x3F80_0002)
+        expect(sqRtp == 0x3F80_0003)
+        expect(IeeeFp.isNaN32(zeroInf))
+        expect(errFtz >= 549)
     }
 }

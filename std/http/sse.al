@@ -268,6 +268,16 @@ test "SSECodec prevents injection & splits multiline data; SupervisionTree & Sea
     let gen2Done: bool = !drain.leaveRequest(generation: g2)
     let nextReloadOk: bool = drain.beginReload()
 
-    w1 > 30 && injRej == 0 && m1 == 14 && m2 == 12 && m3 == 0
-        && g1 == 1 && reloaded && secondBlocked && g2 == 2 && gen1ReadyToUnload && gen2Done && nextReloadOk
+    expect(w1 > 30)
+    expect(injRej == 0)
+    expect(m1 == 14)
+    expect(m2 == 12)
+    expect(m3 == 0)
+    expect(g1 == 1)
+    expect(reloaded)
+    expect(secondBlocked)
+    expect(g2 == 2)
+    expect(gen1ReadyToUnload)
+    expect(gen2Done)
+    expect(nextReloadOk)
 }

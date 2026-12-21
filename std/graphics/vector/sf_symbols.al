@@ -161,6 +161,9 @@ suite "al.std.graphics.vector.sf_symbols Darwin public SF Symbols & template imp
         }
         let tplOK: bool = unsafe { SVGImporter.parseBytes(buf, length: len, into: out) }
         let hostOK: bool = !SFSymbols.isSupportedHost() || (wifi.available && wifi.width > 16.0 && wifi.height > 12.0)
-        hostOK && !missing.available && tplOK && out.findLayerByHash(VectorHash.str64("arc1")) == 0
+        expect(hostOK)
+        expect(!missing.available)
+        expect(tplOK)
+        expect(out.findLayerByHash(VectorHash.str64("arc1")) == 0)
     }
 }

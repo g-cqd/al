@@ -221,5 +221,8 @@ test "HTTP2FrameEncoder encodes preface, SETTINGS, PING, WINDOW_UPDATE, RST_STRE
     let pLen: usize = HTTP2FrameEncoder.writeClientPreface(&buf)
     let pOk: bool = pLen == 24 && HTTP2FrameEncoder.isClientPreface(buf, length: 24)
     let gLen: usize = HTTP2FrameEncoder.encodeGoaway(&buf, at: 0, lastStreamId: 7, errorCode: HTTP2ErrorCode.enhanceYourCalm)
-    pOk && gLen == 17 && HTTP2FrameEncoder.readBe31(buf, at: 9) == 7 && buf[16] == 0x0b
+    expect(pOk)
+    expect(gLen == 17)
+    expect(HTTP2FrameEncoder.readBe31(buf, at: 9) == 7)
+    expect(buf[16] == 0x0b)
 }

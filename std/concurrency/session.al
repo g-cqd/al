@@ -35,8 +35,8 @@ suite "Session IC3 & Tagged Algebraic Enum" {
         let a: Outcome = .empty
         let b: Outcome = .ok(42)
         let c: Outcome = .failed(7)
-        Outcome.unwrapOr(a, fallback: 99) == 99
-            && Outcome.unwrapOr(b, fallback: 0) == 42
-            && Outcome.unwrapOr(c, fallback: 0) == -7
+        expect(Outcome.unwrapOr(a, fallback: 99) == 99)
+        expect(Outcome.unwrapOr(b, fallback: 0) == 42)
+        expect(Outcome.unwrapOr(c, fallback: 0) == -7)
     }
 }

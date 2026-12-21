@@ -76,6 +76,7 @@ suite "std.tools.audit — Pure-al Proof-Bundle SHA-256 & LRAT Verifier" {
         let badDigest: bool = !AuditBundle.verifyBundle(
             payload, digest, &cnf, origCnfLen: 4, proof, proofLen: 5, numVars: 1
         )
-        good && badDigest
+        expect(good)
+        expect(badDigest)
     }
 }

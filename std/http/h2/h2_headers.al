@@ -358,5 +358,6 @@ test "HTTP2HeaderValidator blocks TE, uppercase, SP in method/path, @ in authori
     meta[23] = 8
     meta[24] = 0
     let badHostMismatch: bool = !HTTP2HeaderValidator.validateRequestHeaders(meta, headerCount: 5, arena: arena)
-    okReq && badHostMismatch
+    expect(okReq)
+    expect(badHostMismatch)
 }

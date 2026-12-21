@@ -249,5 +249,6 @@ test "SemaTable packs metadata & resolves primitive and Span<T> types" {
     let m: u64 = SemaMeta.packMetadata(returnType: 12, parameterCount: 3, flags: 1, fileIdentifier: 2, ownerToken: 9)
     let ok1: bool = SemaMeta.metadataReturnType(m) == 12 && SemaMeta.metadataParameterCount(m) == 3
     let ok2: bool = SemaMeta.metadataFlags(m) == 1 && SemaMeta.metadataFileIdentifier(m) == 2 && SemaMeta.metadataOwnerToken(m) == 9
-    ok1 && ok2
+    expect(ok1)
+    expect(ok2)
 }

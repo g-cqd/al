@@ -98,6 +98,11 @@ suite "std.tools.doc — Pure-al Symbol Graph JSON & XSS-Safe HTML Doc Emitter" 
                 hasRawLt = true
             }
         }
-        okJ && okH && jOut[0] == 123 && jPos[0] > 40 && hPos[0] > 60 && !hasRawLt
+        expect(okJ)
+        expect(okH)
+        expect(jOut[0] == 123)
+        expect(jPos[0] > 40)
+        expect(hPos[0] > 60)
+        expect(!hasRawLt)
     }
 }

@@ -401,16 +401,30 @@ test "IOURingCodec encodes 64B SQEs, decodes 16B CQEs, handles u32 ring wrap-aro
     )
     let wrongEpochFail: bool = !IOURingCodec.pbufTakeFromCQEChecked(&own, epochs: epochs, entries: 8, bid: bid, cqeGeneration: 0)
     let rightEpochOk: bool = IOURingCodec.pbufTakeFromCQEChecked(&own, epochs: epochs, entries: 8, bid: bid, cqeGeneration: 2)
-    sqe[0] == IOURingABI.opPollAdd
-        && Endian.loadLE32(sqe, at: 4) == 42
-        && Endian.loadLE32(sqe, at: 28) == 1
-        && Endian.loadLE64(sqe, at: 32) == tag
-        && IOURingCodec.tagGeneration(cqe.userData) == 7
-        && IOURingCodec.tagFD(cqe.userData) == 42
-        && cqe.result == 1 && bid == 3
-        && take1 && !take2 && rec1 && !rec2
-        && qOk && staleTake && moreReapFail && finalReapOk && recRelOk && wrongEpochFail && rightEpochOk && ringTail[0] == 1
-        && recvSqe[0] == IOURingABI.opRecv && recvSqe[1] == IOURingABI.sqeBufferSelect
-        && wrapSpace && wrapFull && wrapReady == 4
-        && IOURingCodec.hasRequiredFeatures(IOURingABI.featSingleMmap | IOURingABI.featNoDrop)
+    expect(sqe[0] == IOURingABI.opPollAdd)
+    expect(Endian.loadLE32(sqe, at: 4) == 42)
+    expect(Endian.loadLE32(sqe, at: 28) == 1)
+    expect(Endian.loadLE64(sqe, at: 32) == tag)
+    expect(IOURingCodec.tagGeneration(cqe.userData) == 7)
+    expect(IOURingCodec.tagFD(cqe.userData) == 42)
+    expect(cqe.result == 1)
+    expect(bid == 3)
+    expect(take1)
+    expect(!take2)
+    expect(rec1)
+    expect(!rec2)
+    expect(qOk)
+    expect(staleTake)
+    expect(moreReapFail)
+    expect(finalReapOk)
+    expect(recRelOk)
+    expect(wrongEpochFail)
+    expect(rightEpochOk)
+    expect(ringTail[0] == 1)
+    expect(recvSqe[0] == IOURingABI.opRecv)
+    expect(recvSqe[1] == IOURingABI.sqeBufferSelect)
+    expect(wrapSpace)
+    expect(wrapFull)
+    expect(wrapReady == 4)
+    expect(IOURingCodec.hasRequiredFeatures(IOURingABI.featSingleMmap | IOURingABI.featNoDrop))
 }

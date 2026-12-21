@@ -342,7 +342,7 @@ pub linear struct KqueueReactor: Releasable {
 
 test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     if Target.os == .linux {
-        return true
+        return
     }
     var succeeded: bool = false
     do {
@@ -378,5 +378,5 @@ test "KqueueReactor accepts and echoes loopback TCP via raw Span<u8> syscalls" {
     } catch _ {
         succeeded = false
     }
-    succeeded
+    expect(succeeded)
 }

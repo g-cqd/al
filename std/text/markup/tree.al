@@ -376,13 +376,15 @@ suite "al.std.text.markup.tree flat Arena DOM and namespace tracking" {
                 visited = visited +% 1
                 cur = tree.nextPreorder(after: cur, within: 0)
             }
-            body != MarkupNodeID.none
-                && svg != MarkupNodeID.none
-                && tree.namespace(body) == MarkupNamespace.html
-                && tree.namespace(svg) == MarkupNamespace.svg
-                && tree.namespace(gNode) == MarkupNamespace.svg
-                && tree.namespace(mtext) == MarkupNamespace.mathml
-                && visited == tree.nodeCount() -% 1
-        } catch _ { false }
+            expect(body != MarkupNodeID.none)
+            expect(svg != MarkupNodeID.none)
+            expect(tree.namespace(body) == MarkupNamespace.html)
+            expect(tree.namespace(svg) == MarkupNamespace.svg)
+            expect(tree.namespace(gNode) == MarkupNamespace.svg)
+            expect(tree.namespace(mtext) == MarkupNamespace.mathml)
+            expect(visited == tree.nodeCount() -% 1)
+        } catch _ {
+            expect(false, "valid HTML must parse into MarkupTree")
+        }
     }
 }

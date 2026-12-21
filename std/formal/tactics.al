@@ -134,7 +134,9 @@ suite "std.formal.tactics — Kernel-Checked Proof Tactics (rfl, inductionNat, o
         )
         let rflOk: u32 = Tactics.rfl(ty: natTy, lhs: indPf, rhs: four, &ctx, ctxLen: 0, &nodes, &meta)
         let rflFail: u32 = Tactics.rfl(ty: natTy, lhs: indPf, rhs: three, &ctx, ctxLen: 0, &nodes, &meta)
-        indPf != TermTag.invalid() && rflOk != TermTag.invalid() && rflFail == TermTag.invalid()
+        expect(indPf != TermTag.invalid())
+        expect(rflOk != TermTag.invalid())
+        expect(rflFail == TermTag.invalid())
     }
 
     test "omega proves valid integer inequalities and refutes invalid ones; bvDecide certifies bitvector identity" {
@@ -153,6 +155,8 @@ suite "std.formal.tactics — Kernel-Checked Proof Tactics (rfl, inductionNat, o
         // bvDecide: prove ∀ x: bv8, (x ^ x) == 0 (RUP-certified UNSAT of negated goal!)
         let smt: Span<u8> = "(set-logic QF_BV)(declare-const x (_ BitVec 8))(assert (not (= (bvxor x x) (_ bv0 8))))(check-sat)".utf8
         let bvOk: bool = Tactics.bvDecide(smt, maxConflicts: 10_000)
-        omegaValid && omegaInvalid && bvOk
+        expect(omegaValid)
+        expect(omegaInvalid)
+        expect(bvOk)
     }
 }

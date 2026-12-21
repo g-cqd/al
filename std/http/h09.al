@@ -144,7 +144,10 @@ test "Http09 enforces opt-in gate, parses GET /index and rejects HTTP/1.1 line" 
     h1[8]=10
     let bad: H09Request = HTTP09.parseRequest(h1, length: 9, allowHTTP09: true, maximumLine: 1024)
 
-    denied.status == HTTPError.http09Disabled
-        && parsed.status == HTTPError.ok && parsed.pathOffset == 4 && parsed.pathLength == 6 && parsed.consumed == 12
-        && bad.status == HTTPError.invalidRequestLine
+    expect(denied.status == HTTPError.http09Disabled)
+    expect(parsed.status == HTTPError.ok)
+    expect(parsed.pathOffset == 4)
+    expect(parsed.pathLength == 6)
+    expect(parsed.consumed == 12)
+    expect(bad.status == HTTPError.invalidRequestLine)
 }

@@ -198,7 +198,9 @@ test "ProtoIndex indexes every wire type, repeated fields and a group, in wire o
     ok = ok && (entries[8] & 0xFFFF_FFFF) == 3 && (entries[8] >> 32) == 5 && entries[9] == 0x0403_0201
     ok = ok && (entries[12] & 0xFFFF_FFFF) == 4 && (entries[12] >> 32) == 1 && entries[13] == 0x0807_0605_0403_0201
     ok = ok && (entries[16] & 0xFFFF_FFFF) == 5 && (entries[16] >> 32) == 3 && entries[18] == 27 && entries[19] == 29
-    ok && (entries[20] & 0xFFFF_FFFF) == 1 && entries[21] == 1
+    expect(ok)
+    expect((entries[20] & 0xFFFF_FFFF) == 1)
+    expect(entries[21] == 1)
 }
 
 test "ProtoIndex refuses stray/mismatched/unterminated groups, overrunning lengths, bad tags and depth beyond the limit" {
@@ -221,5 +223,8 @@ test "ProtoIndex refuses stray/mismatched/unterminated groups, overrunning lengt
     ok = ok && (ProtoIndex.index(truncatedFixed, start: 0, end: 3, &entries, &stack, maxDepth: 4) >> 32) == WireStatus.truncated as u64
     // groups 1 > 2 > 3 nest three deep: allowed at maxDepth 3, refused at 2
     ok = ok && (ProtoIndex.index(nested, start: 0, end: 6, &entries, &stack, maxDepth: 3) >> 32) == 0
-    ok && (ProtoIndex.index(nested, start: 0, end: 6, &entries, &stack, maxDepth: 2) >> 32) == WireStatus.depthExceeded as u64
+    expect(ok)
+    expect(
+        (ProtoIndex.index(nested, start: 0, end: 6, &entries, &stack, maxDepth: 2) >> 32) == WireStatus.depthExceeded as u64
+    )
 }

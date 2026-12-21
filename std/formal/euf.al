@@ -237,7 +237,7 @@ suite "std.formal.euf — Rational Arithmetic & EUF Congruence Closure" {
         let eqs: Span<u32> = [0, 1]
         let neqConflict: Span<u32> = [4, 5]
         let neqOk: Span<u32> = [0, 4]
-        !EufSolver.checkSatisfiable(numTerms: 6, apps, numApps: 4, eqs, numEqs: 1, neqConflict, numNeqs: 1)
-            && EufSolver.checkSatisfiable(numTerms: 6, apps, numApps: 4, eqs, numEqs: 1, neqOk, numNeqs: 1)
+        expect(!EufSolver.checkSatisfiable(numTerms: 6, apps, numApps: 4, eqs, numEqs: 1, neqConflict, numNeqs: 1))
+        expect(EufSolver.checkSatisfiable(numTerms: 6, apps, numApps: 4, eqs, numEqs: 1, neqOk, numNeqs: 1))
     }
 }

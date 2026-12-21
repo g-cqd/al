@@ -430,22 +430,34 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         SHA256.storeBE32(&tmp, at: 0, 0x12345678)
         let rt: u32 = SHA256.loadBE32(tmp, at: 0)
         SHA256.hash(msg, len: 0, &digest)
-        SHA256.digestByteCount() == 32 && SHA256.blockByteCount() == 64
-            && SHA256.rotr(0x80000001, by: 1) == 0xc0000000
-            && SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0
-            && SHA256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050
-            && rt == 0x12345678
-            && digest[0] == 0xe3 && digest[1] == 0xb0 && digest[2] == 0xc4 && digest[3] == 0x42
-            && digest[30] == 0xb8 && digest[31] == 0x55
+        expect(SHA256.digestByteCount() == 32)
+        expect(SHA256.blockByteCount() == 64)
+        expect(SHA256.rotr(0x80000001, by: 1) == 0xc0000000)
+        expect(SHA256.ch(0xFF00FF00, 0x12345678, 0x9ABCDEF0) == 0x12BC56F0)
+        expect(SHA256.maj(0xF0F0F0F0, 0xCCCC0000, 0xAAAA5555) == 0xE8E85050)
+        expect(rt == 0x12345678)
+        expect(digest[0] == 0xe3)
+        expect(digest[1] == 0xb0)
+        expect(digest[2] == 0xc4)
+        expect(digest[3] == 0x42)
+        expect(digest[30] == 0xb8)
+        expect(digest[31] == 0x55)
     }
 
     test "SHA-256 \"abc\" matches ba7816bf8f01cfea...15ad" {
         let msg: Span<u8> = "abc"
         var digest = Span<u8>(capacity: 32)
         SHA256.hash(msg, len: 3, &digest)
-        digest[0] == 0xba && digest[1] == 0x78 && digest[2] == 0x16 && digest[3] == 0xbf
-            && digest[4] == 0x8f && digest[5] == 0x01 && digest[6] == 0xcf && digest[7] == 0xea
-            && digest[30] == 0x15 && digest[31] == 0xad
+        expect(digest[0] == 0xba)
+        expect(digest[1] == 0x78)
+        expect(digest[2] == 0x16)
+        expect(digest[3] == 0xbf)
+        expect(digest[4] == 0x8f)
+        expect(digest[5] == 0x01)
+        expect(digest[6] == 0xcf)
+        expect(digest[7] == 0xea)
+        expect(digest[30] == 0x15)
+        expect(digest[31] == 0xad)
     }
 
     test "SHA-256 two-block 56-byte NIST vector matches 248d6a61d20638b8...06c1" {
@@ -457,8 +469,15 @@ suite "FIPS 180-4 SHA-256 Official NIST Test Vectors" {
         }
         var digest = Span<u8>(capacity: 32)
         SHA256.hash(msg, len: 56, &digest)
-        digest[0] == 0x24 && digest[1] == 0x8d && digest[2] == 0x6a && digest[3] == 0x61
-            && digest[4] == 0xd2 && digest[5] == 0x06 && digest[6] == 0x38 && digest[7] == 0xb8
-            && digest[30] == 0x06 && digest[31] == 0xc1
+        expect(digest[0] == 0x24)
+        expect(digest[1] == 0x8d)
+        expect(digest[2] == 0x6a)
+        expect(digest[3] == 0x61)
+        expect(digest[4] == 0xd2)
+        expect(digest[5] == 0x06)
+        expect(digest[6] == 0x38)
+        expect(digest[7] == 0xb8)
+        expect(digest[30] == 0x06)
+        expect(digest[31] == 0xc1)
     }
 }

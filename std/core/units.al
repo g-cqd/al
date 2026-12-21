@@ -351,13 +351,13 @@ suite "Constrained Scalar Domains & Dimensional Physical Units" {
         let bps: BasisPoints = 2500
         let p443: PortNumber = 443
         let p8080: PortNumber = 8080
-        mm == 1_500_000
-            && us1 == us2
-            && bps.complement() == 7500
-            && PortNumber.isValid(443)
-            && !PortNumber.isValid(0)
-            && p443.isPrivileged()
-            && !p8080.isPrivileged()
-            && p443 < p8080
+        expect(mm == 1_500_000)
+        expect(us1 == us2)
+        expect(bps.complement() == 7500)
+        expect(PortNumber.isValid(443))
+        expect(!PortNumber.isValid(0))
+        expect(p443.isPrivileged())
+        expect(!p8080.isPrivileged())
+        expect(p443 < p8080)
     }
 }

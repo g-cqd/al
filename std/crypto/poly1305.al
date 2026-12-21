@@ -323,11 +323,24 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         let msg: Span<u8> = "Cryptographic Forum Research Group"
         var tag = Span<u8>(capacity: 16)
         Poly1305.mac(key, msg, len: msg.count, &tag)
-        Poly1305.tagBytes() == 16 && Poly1305.keyBytes() == 32
-            && tag[0] == 0xa8 && tag[1] == 0x06 && tag[2] == 0x1d && tag[3] == 0xc1
-            && tag[4] == 0x30 && tag[5] == 0x51 && tag[6] == 0x36 && tag[7] == 0xc6
-            && tag[8] == 0xc2 && tag[9] == 0x2b && tag[10] == 0x8b && tag[11] == 0xaf
-            && tag[12] == 0x0c && tag[13] == 0x01 && tag[14] == 0x27 && tag[15] == 0xa9
+        expect(Poly1305.tagBytes() == 16)
+        expect(Poly1305.keyBytes() == 32)
+        expect(tag[0] == 0xa8)
+        expect(tag[1] == 0x06)
+        expect(tag[2] == 0x1d)
+        expect(tag[3] == 0xc1)
+        expect(tag[4] == 0x30)
+        expect(tag[5] == 0x51)
+        expect(tag[6] == 0x36)
+        expect(tag[7] == 0xc6)
+        expect(tag[8] == 0xc2)
+        expect(tag[9] == 0x2b)
+        expect(tag[10] == 0x8b)
+        expect(tag[11] == 0xaf)
+        expect(tag[12] == 0x0c)
+        expect(tag[13] == 0x01)
+        expect(tag[14] == 0x27)
+        expect(tag[15] == 0xa9)
     }
 
     test "ChaCha20-Poly1305 AEAD matches RFC 8439 §2.8.2 & rejects tampered ciphertext" {
@@ -356,6 +369,12 @@ suite "RFC 8439 Poly1305 & ChaCha20-Poly1305 AEAD Official Vectors" {
         let bad: bool = ChaCha20Poly1305.open(
             key, nonce: nonce, aad: aad, associatedDataLength: 12, ct: ct, ciphertextLength: 114, tag: tag, &dec
         )
-        ok && tagValid && constantTimeValid && roundTripValid && !bad && dec[0] == 0 && dec[113] == 0
+        expect(ok)
+        expect(tagValid)
+        expect(constantTimeValid)
+        expect(roundTripValid)
+        expect(!bad)
+        expect(dec[0] == 0)
+        expect(dec[113] == 0)
     }
 }

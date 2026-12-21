@@ -101,6 +101,12 @@ suite "std.diagnostics.analyzer — Unified Pure-al Analyzer Report & SARIF Expo
         let activeErr: usize = AnalyzerReport.countActive(meta, count: cnt[0], minSeverity: FindingSeverity.error())
         var out: Span<u8> = Span<u8>(stack: 1024)
         let sLen: usize = AnalyzerReport.render("al-analyze".utf8, asSarif: true, strBuf, meta, count: cnt[0], &out)
-        ok1 && ok2 && cnt[0] == 2 && activeWarn == 1 && activeErr == 0 && sLen > 200 && out[0] == 123
+        expect(ok1)
+        expect(ok2)
+        expect(cnt[0] == 2)
+        expect(activeWarn == 1)
+        expect(activeErr == 0)
+        expect(sLen > 200)
+        expect(out[0] == 123)
     }
 }

@@ -54,11 +54,12 @@ pub struct WorkStealingDeque<T> {
 
 suite "Thread & WorkStealingDeque" {
     test "kernel reports >= 1 online Apple Silicon CPU cores via native sysconf" {
-        Thread.onlineCPUs() >= 1
+        expect(Thread.onlineCPUs() >= 1)
     }
 
     test "WorkStealingDeque victim selection never targets self" for attempt in [1, 2, 3, 7] {
         let victim: u32 = WorkStealingDeque<u64>.stealVictim(2, attempt: attempt as u32, workers: 8)
-        victim < 8 && victim != 2
+        expect(victim < 8)
+        expect(victim != 2)
     }
 }

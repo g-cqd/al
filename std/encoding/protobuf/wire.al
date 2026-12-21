@@ -385,7 +385,8 @@ test "varints: minimal encode, ten-byte maximum, non-minimal accepted, eleventh 
     ok = ok && ProtoWire.readVarint(eleven, at: 0, end: 11).status == WireStatus.malformedVarint
     ok = ok && ProtoWire.readVarint(cut, at: 0, end: 2).status == WireStatus.truncated && ProtoWire.readVarint(cut, at: 0, end: 0).status == WireStatus.truncated
     var tiny = Span<u8>(capacity: 1)
-    ok && ProtoWire.putVarint(&tiny, at: 0, 300) == 0
+    expect(ok)
+    expect(ProtoWire.putVarint(&tiny, at: 0, 300) == 0)
 }
 
 test "zig-zag round-trips at the extremes and matches the spec table" {
@@ -400,7 +401,7 @@ test "zig-zag round-trips at the extremes and matches the spec table" {
         let b: i64 = ((v as i64) - 1000) * 1_000_003
         ok = ok && ProtoWire.unzigzag32(ProtoWire.zigzag32(a)) == a && ProtoWire.unzigzag64(ProtoWire.zigzag64(b)) == b
     }
-    ok
+    expect(ok)
 }
 
 test "tags: field/wire packing, field 0, wire types 6-7 and over-long tags are refused; fixed-width and length-delimited writers" {
@@ -433,5 +434,7 @@ test "tags: field/wire packing, field 0, wire types 6-7 and over-long tags are r
     ok = ok && (span >> 32) == 2 && (span & 0xFFFF_FFFF) == 9
     let overrun: Span<u8> = [0x09, 0x01]
     let os: u64 = ProtoWire.payloadSpan(overrun, at: 0, end: 2)
-    ok && (os >> 32) == 0 && (os & 0xFFFF_FFFF) == 0
+    expect(ok)
+    expect((os >> 32) == 0)
+    expect((os & 0xFFFF_FFFF) == 0)
 }

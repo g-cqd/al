@@ -387,11 +387,15 @@ test "FieldValidation validates IPv6 Host, rejects bad port, matches absolute-fo
         combo[16 + i] = validHost[i]
     }
 
-    FieldValidation.isValidHost(v6, offset: 0, length: 10)
-        && !FieldValidation.isValidHost(invalidPort, offset: 0, length: 7)
-        && FieldValidation.scanConnectionFlags(conn, offset: 0, length: 17) == 3
-        && FieldValidation.absoluteTargetMatchesHost(combo, targetOffset: 0, targetLength: 14, hostOffset: 16, hostLength: 5)
-        && !FieldValidation.absoluteTargetMatchesHost(combo, targetOffset: 0, targetLength: 14, hostOffset: 0, hostLength: 5)
+    expect(FieldValidation.isValidHost(v6, offset: 0, length: 10))
+    expect(!FieldValidation.isValidHost(invalidPort, offset: 0, length: 7))
+    expect(FieldValidation.scanConnectionFlags(conn, offset: 0, length: 17) == 3)
+    expect(
+        FieldValidation.absoluteTargetMatchesHost(combo, targetOffset: 0, targetLength: 14, hostOffset: 16, hostLength: 5)
+    )
+    expect(
+        !FieldValidation.absoluteTargetMatchesHost(combo, targetOffset: 0, targetLength: 14, hostOffset: 0, hostLength: 5)
+    )
 }
 
 test "regression: Host reg-name follows RFC 3986 — unreserved/sub-delims/pct-encoded only; empty Host is valid" {
@@ -410,5 +414,8 @@ test "regression: Host reg-name follows RFC 3986 — unreserved/sub-delims/pct-e
     ok = ok && !FieldValidation.isValidHost(bad, offset: 0, length: 3) && !FieldValidation.isValidHost(pipe, offset: 0, length: 3)
     ok = ok && !FieldValidation.isValidHost(caret, offset: 0, length: 3) && !FieldValidation.isValidHost(brace, offset: 0, length: 4)
     ok = ok && !FieldValidation.isValidHost(quote, offset: 0, length: 3) && !FieldValidation.isValidHost(angle, offset: 0, length: 4)
-    ok && !FieldValidation.isValidHost(pct1, offset: 0, length: 4) && !FieldValidation.isValidHost(pct2, offset: 0, length: 3) && !FieldValidation.isValidHost(pct3, offset: 0, length: 2)
+    expect(ok)
+    expect(!FieldValidation.isValidHost(pct1, offset: 0, length: 4))
+    expect(!FieldValidation.isValidHost(pct2, offset: 0, length: 3))
+    expect(!FieldValidation.isValidHost(pct3, offset: 0, length: 2))
 }

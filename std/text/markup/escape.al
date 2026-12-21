@@ -338,3 +338,12 @@ pub struct HTMLScriptEscape: Sendable {
         out
     }
 }
+
+suite "HTMLScriptEscape Script & Style XSS Neutralization" {
+    test "escapeStyle neutralizes case-insensitive </STYLE> closing tags" {
+        let out: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
+        expect(out.isValid())
+        expect(!out.containsLower("</style"))
+        expect(out.containsLower("<\\/style"))
+    }
+}

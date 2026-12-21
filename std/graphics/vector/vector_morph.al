@@ -145,8 +145,9 @@ suite "al.std.graphics.vector.vector_morph layer bounds, centroids, and overshoo
         ))
         let ok: bool = VectorMorph.interpolate(from: a, to: b, progress: 0.5, into: mid)
         let ctr: Point2D = VectorMorph.layerCentroid(mid, 0)
-        ok && mid.findLayerByHash(hWifi) == 0
-            && FloatMath.isApproximatelyEqual(ctr.x, 7.5, tolerance: 0.001)
-            && FloatMath.isApproximatelyEqual(mid.layer(0).strokeWidth, 3.0, tolerance: 0.001)
+        expect(ok)
+        expect(mid.findLayerByHash(hWifi) == 0)
+        expect(FloatMath.isApproximatelyEqual(ctr.x, 7.5, tolerance: 0.001))
+        expect(FloatMath.isApproximatelyEqual(mid.layer(0).strokeWidth, 3.0, tolerance: 0.001))
     }
 }

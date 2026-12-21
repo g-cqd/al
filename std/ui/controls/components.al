@@ -339,6 +339,9 @@ suite "al.std.ui.controls.components SwiftUI-grade declarative kit" {
         let drawn: u32 = UISceneEngine.paint(scene, dl, size: Size(width: 480.0, height: 420.0))
         scene.setInteraction(hoveredID: 401, pressedID: 0, triggeredID: 401)
         let _n2: u32 = renderScene(scene) { Toggle("Dark Mode", &darkOn, theme: theme, id: 401) }
-        n1 > 15 && laid == n1 && drawn > 5 && !darkOn
+        expect(n1 > 15)
+        expect(laid == n1)
+        expect(drawn > 5)
+        expect(!darkOn)
     }
 }

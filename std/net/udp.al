@@ -148,5 +148,5 @@ test "UDPSocket loopback datagram round-trip with SO_REUSEPORT" {
     } catch _ {
         succeeded = false
     }
-    succeeded
+    expect(succeeded)
 }

@@ -330,5 +330,9 @@ test "WebSocket matches official RFC 6455 §1.3 Sec-WebSocket-Accept vector & en
     badPing[1] = 0x80 // FIN=0 PING
     let fragPingRej: bool = !WebSocket.decodeFrame(badPing, available: 6, expectMasked: true, maxPayload: 4096).ok
 
-    acceptOk && msgOk && unmaskedRej && rsvRej && fragPingRej
+    expect(acceptOk)
+    expect(msgOk)
+    expect(unmaskedRej)
+    expect(rsvRej)
+    expect(fragPingRej)
 }

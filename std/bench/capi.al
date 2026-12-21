@@ -1,0 +1,131 @@
+/// Stable C-ABI facade for `std/bench` (`al_bench_*`), enabling C, Swift, Rust, Zig, and Python projects
+/// to embed `al`'s exact hardware telemetry, distribution-free bootstrap statistics, and paired A/B verdicts.
+mod al.std.bench.capi
+
+use al.std.bench.clock
+use al.std.bench.counters
+use al.std.bench.stats
+use al.std.bench.stats_compare
+
+/// Returns the monotonic raw timestamp in nanoseconds (`CLOCK_UPTIME_RAW` / `CLOCK_MONOTONIC`).
+pub fun al_bench_now_ns() -> u64 {
+    BenchClock.nowNanoseconds()
+}
+
+/// Anti-DCE compiler optimization barrier for 64-bit values.
+pub fun al_bench_blackhole_u64(_ value: u64) -> u64 {
+    BenchClock.blackHoleU64(value)
+}
+
+/// Pins the current thread to performance (`1`), efficiency (`2`), or default (`0`) cluster on Apple Silicon.
+pub fun al_bench_pin_cluster(_ mode: u32) -> i32 {
+    if mode == 1 {
+        return BenchClock.pinCluster(CpuCluster.performance)
+    }
+    if mode == 2 {
+        return BenchClock.pinCluster(CpuCluster.efficiency)
+    }
+    0
+}
+
+/// Captures a 10-word hardware/OS resource snapshot into `outWords[0..10)`:
+/// `[0]=wallNs, [1]=userNs, [2]=sysNs, [3]=instructions, [4]=cycles,
+///  [5]=physFootprintBytes, [6]=peakFootprintBytes, [7]=energyNj, [8]=minorFaults, [9]=contextSwitches`.
+/// Returns `1` on success, `0` on failure.
+pub fun al_bench_capture_counters(outWords: inout Span<u64>) -> i32 {
+    if outWords.count < 10 {
+        return 0
+    }
+    let s: ResourceSnapshot = HardwareCounters.capture()
+    outWords[0] = s.wallNs
+    outWords[1] = s.userNs
+    outWords[2] = s.systemNs
+    outWords[3] = s.instructions
+    outWords[4] = s.cycles
+    outWords[5] = s.physFootprintBytes
+    outWords[6] = s.peakFootprintBytes
+    outWords[7] = s.energyNj
+    outWords[8] = s.minorFaults
+    outWords[9] = s.totalContextSwitches
+    s.valid ? 1 : 0
+}
+
+/// Computes scientific summary statistics for `samples[0..count)` into `outMetrics[0..12)`:
+/// `[0]=min, [1]=p25, [2]=median, [3]=p75, [4]=p95, [5]=p99, [6]=max, [7]=mean, [8]=stddev,
+///  [9]=ci95Low, [10]=ci95High, [11]=marginOfError95`. Returns `1` on success.
+pub fun al_bench_summarize_f64(
+    samples: Span<f64>,
+    count: usize,
+    resamples: usize,
+    seed: u64,
+    outMetrics: inout Span<f64>
+) -> i32 {
+    if count == 0 || count > samples.count || outMetrics.count < 12 {
+        return 0
+    }
+    let s: SummaryStats = BenchStats.summarize(
+        samples, count: count, bootstrapResamples: resamples, seed: seed, zeroEnergyCount: 0
+    )
+    outMetrics[0] = s.min
+    outMetrics[1] = s.p25
+    outMetrics[2] = s.median
+    outMetrics[3] = s.p75
+    outMetrics[4] = s.p95
+    outMetrics[5] = s.p99
+    outMetrics[6] = s.max
+    outMetrics[7] = s.mean
+    outMetrics[8] = s.stddev
+    outMetrics[9] = s.ci95Low
+    outMetrics[10] = s.ci95High
+    outMetrics[11] = s.marginOfError95
+    1
+}
+
+/// Computes paired A/B bootstrap ratio statistics (`candidate / baseline`) into `outMetrics[0..6)`:
+/// `[0]=ratioMedian, [1]=ci95Low, [2]=ci95High, [3]=speedup, [4]=marginOfError95, [5]=verdict (-1/0/+1)`.
+pub fun al_bench_compare_paired_f64(
+    baseline: Span<f64>,
+    candidate: Span<f64>,
+    count: usize,
+    resamples: usize,
+    seed: u64,
+    outMetrics: inout Span<f64>
+) -> i32 {
+    if count == 0 || outMetrics.count < 6 {
+        return 0
+    }
+    let cmp: PairedComparison = BenchCompare.comparePaired(
+        baseline: baseline, candidate: candidate, count: count, bootstrapResamples: resamples, seed: seed
+    )
+    outMetrics[0] = cmp.ratioMedian
+    outMetrics[1] = cmp.ci95Low
+    outMetrics[2] = cmp.ci95High
+    outMetrics[3] = cmp.speedup
+    outMetrics[4] = cmp.marginOfError95
+    let v: f64 = cmp.verdict == CompareVerdict.faster
+        ? -1.0
+        : (cmp.verdict == CompareVerdict.slower ? 1.0 : 0.0)
+    outMetrics[5] = v
+    1
+}
+
+suite "C-ABI Facade (al_bench_*)" {
+    test "C-ABI counter capture, summary, and paired comparison return exact telemetry" {
+        var words = Span<u64>(stack: 10)
+        expect(al_bench_capture_counters(&words) == 1)
+        expect(words[0] > 0 && words[5] > 0)
+        expect(al_bench_blackhole_u64(42) == 42)
+        expect(al_bench_pin_cluster(1) == 0)
+
+        let xs: Span<f64> = [10.0, 10.1, 9.9, 10.0, 10.2, 9.8, 10.0]
+        var m = Span<f64>(stack: 12)
+        expect(al_bench_summarize_f64(xs, count: 7, resamples: 200, seed: 1, &m) == 1)
+        expect(m[2] == 10.0 && m[9] <= 10.0 && m[10] >= 10.0)
+
+        let ys: Span<f64> = [5.0, 5.05, 4.95, 5.0, 5.1, 4.9, 5.0]
+        var cm = Span<f64>(stack: 6)
+        expect(al_bench_compare_paired_f64(xs, ys, count: 7, resamples: 200, seed: 1, &cm) == 1)
+        expect(cm[3] > 1.9 && cm[3] < 2.1)
+        expect(cm[5] == -1.0)
+    }
+}

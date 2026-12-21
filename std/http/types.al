@@ -262,5 +262,10 @@ test "HttpMethod SWAR parser and RollingRateBudget flood defense" {
     let a2: bool = budget.consume(cost: 1, nowNanoseconds: 300)
     let a3: bool = !budget.consume(cost: 1, nowNanoseconds: 400) // exceeded!
     let a4: bool = budget.consume(cost: 1, nowNanoseconds: 1_200) // new window resets!
-    m1 == HTTPMethod.get && m2 == HTTPMethod.post && a1 && a2 && a3 && a4
+    expect(m1 == HTTPMethod.get)
+    expect(m2 == HTTPMethod.post)
+    expect(a1)
+    expect(a2)
+    expect(a3)
+    expect(a4)
 }

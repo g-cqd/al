@@ -350,8 +350,8 @@ suite "std.formal.rup — Independent Reverse Unit Propagation Proof Verifier" {
         let cnf: Span<u32> = [2, 4, 0, 3, 4, 0, 2, 5, 0, 3, 5, 0]
         let validRup: Span<u32> = [4, 0, 0]
         let bogusRup: Span<u32> = [6, 0, 0]
-        RupChecker.verifyUnsat(cnf, cnfLen: 12, validRup, rupLen: 3, numVars: 3)
-            && !RupChecker.verifyUnsat(cnf, cnfLen: 12, bogusRup, rupLen: 3, numVars: 3)
+        expect(RupChecker.verifyUnsat(cnf, cnfLen: 12, validRup, rupLen: 3, numVars: 3))
+        expect(!RupChecker.verifyUnsat(cnf, cnfLen: 12, bogusRup, rupLen: 3, numVars: 3))
     }
 
     test "CRIT-03 adversarial forgery: rejects lit==1, out-of-range var, and tautology truncation on SAT CNF" {
@@ -360,9 +360,9 @@ suite "std.formal.rup — Independent Reverse Unit Propagation Proof Verifier" {
         let forgeOob: Span<u32> = [512, 0, 0]
         let forgeTaut: Span<u32> = [3, 2, 0, 0]
         let forgeUnterm: Span<u32> = [2]
-        !RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeLit1, rupLen: 3, numVars: 1)
-            && !RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeOob, rupLen: 3, numVars: 1)
-            && !RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeTaut, rupLen: 4, numVars: 1)
-            && !RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeUnterm, rupLen: 1, numVars: 1)
+        expect(!RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeLit1, rupLen: 3, numVars: 1))
+        expect(!RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeOob, rupLen: 3, numVars: 1))
+        expect(!RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeTaut, rupLen: 4, numVars: 1))
+        expect(!RupChecker.verifyUnsat(satCnf, cnfLen: 2, forgeUnterm, rupLen: 1, numVars: 1))
     }
 }

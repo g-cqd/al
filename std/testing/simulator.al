@@ -136,10 +136,10 @@ suite "Deterministic Simulation Testing (DST) & IC3 TwoPhaseCommit" {
                 identical = false
             }
         }
-        identical
-            && w1.clockNanoseconds == 32_000
-            && w1.packetsDropped == w2.packetsDropped
-            && w1.packetsDropped > 0
-            && w1.packetsDropped < 32
+        expect(identical)
+        expect(w1.clockNanoseconds == 32_000)
+        expect(w1.packetsDropped == w2.packetsDropped)
+        expect(w1.packetsDropped > 0)
+        expect(w1.packetsDropped < 32)
     }
 }

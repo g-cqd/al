@@ -55,5 +55,5 @@ test "CSPRNG.fill generates non-zero entropy bytes" {
     } catch _ {
         succeeded = false
     }
-    succeeded
+    expect(succeeded)
 }

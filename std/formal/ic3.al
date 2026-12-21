@@ -306,6 +306,8 @@ suite "std.formal.ic3 — Symbolic SAT-Backed IC3/PDR Safety Prover" {
         var stats: Span<u32> = [0, 0]
         let rSafe: u32 = Ic3Solver.proveSafety(dims: dims, initCnf, safeTrans, badCnf, maxFrames: 16, &model, &stats)
         let rBug: u32 = Ic3Solver.proveSafety(dims: dims, initCnf, bugTrans, badCnf, maxFrames: 16, &model, &stats)
-        rSafe == 0 && rBug >= 1 && rBug != 0xFFFF_FFFF
+        expect(rSafe == 0)
+        expect(rBug >= 1)
+        expect(rBug != 0xFFFF_FFFF)
     }
 }

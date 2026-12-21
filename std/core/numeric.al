@@ -292,17 +292,17 @@ suite "Wave 3 Numeric Protocol Lattice (FixedWidthInteger, SignedInteger, Unsign
         let b: u64 = 0x0102_0304_0506_0708
         let p: u64 = 256
         let neg: i64 = -42
-        a.byteSwapped() == 0x7856_3412
-            && b.byteSwapped() == 0x0807_0605_0403_0201
-            && a.bigEndian() == 0x7856_3412
-            && a.littleEndian() == a
-            && p.isPowerOfTwo()
-            && !(255 as u64).isPowerOfTwo()
-            && p.leadingZeroBitCount() == 55
-            && p.trailingZeroBitCount() == 8
-            && p.nonzeroBitCount() == 1
-            && neg.magnitude() == 42
-            && neg.distance(to: 8) == 50
-            && neg.advanced(by: 50) == 8
+        expect(a.byteSwapped() == 0x7856_3412)
+        expect(b.byteSwapped() == 0x0807_0605_0403_0201)
+        expect(a.bigEndian() == 0x7856_3412)
+        expect(a.littleEndian() == a)
+        expect(p.isPowerOfTwo())
+        expect(!(255 as u64).isPowerOfTwo())
+        expect(p.leadingZeroBitCount() == 55)
+        expect(p.trailingZeroBitCount() == 8)
+        expect(p.nonzeroBitCount() == 1)
+        expect(neg.magnitude() == 42)
+        expect(neg.distance(to: 8) == 50)
+        expect(neg.advanced(by: 50) == 8)
     }
 }

@@ -217,9 +217,13 @@ suite "al.std.graphics.render.oklab AemiColor OKLab/OKLCH & linear compositing p
         let back: OKLCH = OKLCH.fromRGB(vivid)
         let halfW: ColorRGB = ColorRGB.rgb(1.0, 1.0, 1.0, a: 0.5)
         let linMix: ColorRGB = halfW.overLinear(ColorRGB.rgb(0.0, 0.0, 0.0))
-        FloatMath.abs(r0.r - 1.0) < 0.002 && FloatMath.abs(r0.g) < 0.002
-            && FloatMath.abs(r1.r - 0.25) < 0.002 && FloatMath.abs(r1.b - 0.85) < 0.002
-            && FloatMath.abs(back.l - 0.7) < 0.03 && FloatMath.abs(back.h - 145.0) < 3.0
-            && linMix.r > 0.72 && linMix.r < 0.75
+        expect(FloatMath.abs(r0.r - 1.0) < 0.002)
+        expect(FloatMath.abs(r0.g) < 0.002)
+        expect(FloatMath.abs(r1.r - 0.25) < 0.002)
+        expect(FloatMath.abs(r1.b - 0.85) < 0.002)
+        expect(FloatMath.abs(back.l - 0.7) < 0.03)
+        expect(FloatMath.abs(back.h - 145.0) < 3.0)
+        expect(linMix.r > 0.72)
+        expect(linMix.r < 0.75)
     }
 }

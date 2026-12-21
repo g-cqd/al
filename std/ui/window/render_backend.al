@@ -220,8 +220,10 @@ suite "Interchangeable & Hybrid-Adaptive RenderBackend Policy" {
         let staticSmall: u32 = RenderPolicy.select(RenderBackend.hybridAdaptive, workload: RenderWorkload.describe(isAnimating: false, commandCount: 24, pixelArea: 400_000))
         let forcedCPU: u32 = RenderPolicy.select(RenderBackend.cpuSoftware, workload: RenderWorkload.describe(isAnimating: true, commandCount: 1000))
         let forcedGPU: u32 = RenderPolicy.select(RenderBackend.metalGPU, workload: RenderWorkload.describe(isAnimating: false, commandCount: 1))
-        readback == RenderBackend.cpuSoftware && anim == RenderBackend.metalGPU
-            && staticSmall == RenderBackend.cpuSoftware && forcedCPU == RenderBackend.cpuSoftware
-            && forcedGPU == RenderBackend.metalGPU
+        expect(readback == RenderBackend.cpuSoftware)
+        expect(anim == RenderBackend.metalGPU)
+        expect(staticSmall == RenderBackend.cpuSoftware)
+        expect(forcedCPU == RenderBackend.cpuSoftware)
+        expect(forcedGPU == RenderBackend.metalGPU)
     }
 }

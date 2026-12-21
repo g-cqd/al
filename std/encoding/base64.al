@@ -374,8 +374,16 @@ suite "RFC 4648 Base64 and hex" {
             }
         }
         let e4: usize = Base64.encode(src, len: 4, &enc, url: false)
-        ok && e4 == 8 && enc[0] == 90 && enc[1] == 109 && enc[2] == 57 && enc[3] == 118
-            && enc[4] == 89 && enc[5] == 103 && enc[6] == 61 && enc[7] == 61
+        expect(ok)
+        expect(e4 == 8)
+        expect(enc[0] == 90)
+        expect(enc[1] == 109)
+        expect(enc[2] == 57)
+        expect(enc[3] == 118)
+        expect(enc[4] == 89)
+        expect(enc[5] == 103)
+        expect(enc[6] == 61)
+        expect(enc[7] == 61)
     }
 
     test "malformed Base64 is rejected (scalar & SIMD paths)" {
@@ -394,7 +402,9 @@ suite "RFC 4648 Base64 and hex" {
             let _n: usize = try Base64.decode(bad, len: 3, &out, url: false)
             false
         } catch _ { true }
-        r1 && r2 && r3
+        expect(r1)
+        expect(r2)
+        expect(r3)
     }
 
     throws test "hex round trip and rejects non-hex digits" {
@@ -408,6 +418,11 @@ suite "RFC 4648 Base64 and hex" {
             let _m: usize = try Hex.decode(enc, len: 6, &dec)
             false
         } catch _ { true }
-        n == 3 && dec[1] == 171 && dec[2] == 255 && enc[0] == 48 && enc[3] == 98 && rejected
+        expect(n == 3)
+        expect(dec[1] == 171)
+        expect(dec[2] == 255)
+        expect(enc[0] == 48)
+        expect(enc[3] == 98)
+        expect(rejected)
     }
 }

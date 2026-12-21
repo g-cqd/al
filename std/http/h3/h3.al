@@ -93,5 +93,7 @@ test "H3Codec frame header round-trips, detects RFC 9114 GREASE frames & enforce
     let greaseValid: bool = HTTP3FrameType.isGREASE(33) && HTTP3FrameType.isGREASE(64) && !HTTP3FrameType.isGREASE(HTTP3FrameType.data)
     let qpackValid: bool = HTTP3Codec.canBlockStream(currentBlocked: 15, maximumBlocked: 16)
         && !HTTP3Codec.canBlockStream(currentBlocked: 16, maximumBlocked: 16)
-    headerValid && greaseValid && qpackValid
+    expect(headerValid)
+    expect(greaseValid)
+    expect(qpackValid)
 }

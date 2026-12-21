@@ -120,14 +120,14 @@ suite "IPv4Address" {
         let s1: SocketAddressV4 = SocketAddressV4(ip: lo, port: 443)
         let s2: SocketAddressV4 = SocketAddressV4(ip: lo, port: 443)
         let s3: SocketAddressV4 = SocketAddressV4(ip: lo, port: 80)
-        IPv4Address.any() == 0
-            && lo == 0x7F000001
-            && IPv4Address.htons(p) == 8080
-            && IPv4Address.htonl(IPv4Address.htonl(lo)) == lo
-            && a == b
-            && a == 0x7F000001
-            && a != c
-            && s1 == s2
-            && s1 != s3
+        expect(IPv4Address.any() == 0)
+        expect(lo == 0x7F000001)
+        expect(IPv4Address.htons(p) == 8080)
+        expect(IPv4Address.htonl(IPv4Address.htonl(lo)) == lo)
+        expect(a == b)
+        expect(a == 0x7F000001)
+        expect(a != c)
+        expect(s1 == s2)
+        expect(s1 != s3)
     }
 }

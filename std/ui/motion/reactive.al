@@ -177,7 +177,12 @@ suite "al.std.ui.motion.reactive UIAnimator and UndoHistory" {
         hist.record(30)
         let u1: i64 = hist.undo(fallback: 0)
         let r1: i64 = hist.redo(fallback: 0)
-        v0 == 0.0 && vStart == 0.0 && !stillMoving && FloatMath.abs(vEnd - 100.0) < 0.05
-            && ((midCol >> 24) & 255) == 128 && u1 == 20 && r1 == 30
+        expect(v0 == 0.0)
+        expect(vStart == 0.0)
+        expect(!stillMoving)
+        expect(FloatMath.abs(vEnd - 100.0) < 0.05)
+        expect(((midCol >> 24) & 255) == 128)
+        expect(u1 == 20)
+        expect(r1 == 30)
     }
 }

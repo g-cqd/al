@@ -414,8 +414,12 @@ test "ChunkedCodec decodes multi-chunk HTTP/1.1 body and rejects malformed trail
     s[25]=10
     var destination = Span<u8>(capacity: 32)
     let r: ChunkDecodeResult = ChunkedCodec.decode(s, length: 26, &destination, maximumBody: 1024)
-    r.status == HTTPError.ok && r.written == 11 && r.consumed == 26
-        && destination[0] == 72 && destination[5] == 32 && destination[10] == 100
+    expect(r.status == HTTPError.ok)
+    expect(r.written == 11)
+    expect(r.consumed == 26)
+    expect(destination[0] == 72)
+    expect(destination[5] == 32)
+    expect(destination[10] == 100)
 }
 
 test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control octets/empty names/bad quoting refused; trailers validated and skipped" {
@@ -450,5 +454,8 @@ test "regression: chunk-ext grammar (RFC 9112 §7.1.1) — BWS accepted, control
     ok = ok && ChunkedCodec.decode(badTrailer, length: badTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
     ok = ok && ChunkedCodec.decode(foldedTrailer, length: foldedTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
     ok = ok && ChunkedCodec.decode(bareLFTrailer, length: bareLFTrailer.count, &dst, maximumBody: 1000).status == HTTPError.invalidChunk
-    ok && ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, &dst, maximumBody: 1000).status == HTTPError.incomplete
+    expect(ok)
+    expect(
+        ChunkedCodec.decode(incompleteTrailer, length: incompleteTrailer.count, &dst, maximumBody: 1000).status == HTTPError.incomplete
+    )
 }

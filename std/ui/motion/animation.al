@@ -216,9 +216,9 @@ suite "al.std.ui.motion.animation analytical spring physics" {
         for _ in 0..80 {
             let _next: f32 = spring.step(deltaTime: 0.016)
         }
-        positionBefore > 10.0
-            && FloatMath.isApproximatelyEqual(velocityBefore, velocityAfter, tolerance: 0.01)
-            && FloatMath.isApproximatelyEqual(positionBefore, positionAfter, tolerance: 0.01)
-            && FloatMath.isApproximatelyEqual(spring.value(), 200.0, tolerance: 0.5)
+        expect(positionBefore > 10.0)
+        expect(FloatMath.isApproximatelyEqual(velocityBefore, velocityAfter, tolerance: 0.01))
+        expect(FloatMath.isApproximatelyEqual(positionBefore, positionAfter, tolerance: 0.01))
+        expect(FloatMath.isApproximatelyEqual(spring.value(), 200.0, tolerance: 0.5))
     }
 }

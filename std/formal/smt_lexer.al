@@ -339,5 +339,22 @@ pub struct SmtLexer: Sendable {
         }
         false
     }
+}
 
+suite "SmtLexer Operator Dispatch & Exact u128 Decimal Parsing" {
+    test "matchOpCode recognizes SMT-LIB2 bitvector and array operators and parseDecU128 parses wide literals" {
+        let bvadd: Span<u8> = "bvadd"
+        let bvult: Span<u8> = "bvult"
+        let sel: Span<u8> = "select"
+        let unk: Span<u8> = "unknown_op"
+        expect(SmtLexer.matchOpCode(bvadd, off: 0, len: 5) == 17)
+        expect(SmtLexer.matchOpCode(bvult, off: 0, len: 5) == 27)
+        expect(SmtLexer.matchOpCode(sel, off: 0, len: 6) == 39)
+        expect(SmtLexer.matchOpCode(unk, off: 0, len: 10) == 0)
+
+        let num: Span<u8> = "18446744073709551617" // 2^64 + 1
+        var hiLo = Span<u64>(capacity: 2)
+        SmtLexer.parseDecU128(num, off: 0, len: num.count, &hiLo)
+        expect(hiLo[0] == 1 && hiLo[1] == 1)
+    }
 }

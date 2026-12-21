@@ -175,8 +175,16 @@ suite "NIST FIPS 203 ML-KEM Constant-Time Modular Ring Arithmetic" {
                 polyValid = false
             }
         }
-        MLKEM.modulusQ() == 3329 && MLKEM.ringDegree() == 256
-            && a == 171 && s == 3129 && m == 3 && hi == 1071 && lo == 929
-            && polyValid && MLKEM.compressBit(0) == 0 && MLKEM.compressBit(1665) == 1 && MLKEM.compressBit(3328) == 0
+        expect(MLKEM.modulusQ() == 3329)
+        expect(MLKEM.ringDegree() == 256)
+        expect(a == 171)
+        expect(s == 3129)
+        expect(m == 3)
+        expect(hi == 1071)
+        expect(lo == 929)
+        expect(polyValid)
+        expect(MLKEM.compressBit(0) == 0)
+        expect(MLKEM.compressBit(1665) == 1)
+        expect(MLKEM.compressBit(3328) == 0)
     }
 }

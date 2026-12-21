@@ -167,10 +167,19 @@ test "QuicWire matches RFC 9000 §16 test vectors (37, 15293, 494878333, 1512888
     let amp1: u64 = QUICWire.antiAmplificationAllowance(addressValidated: false, bytesReceived: 1200, bytesSent: 3000, want: 1200)
     let amp2: u64 = QUICWire.antiAmplificationAllowance(addressValidated: true, bytesReceived: 1200, bytesSent: 3000, want: 1200)
 
-    l1 == 1 && d1.ok && d1.value == 37
-        && l2 == 2 && d2.ok && d2.value == 15_293
-        && l4 == 4 && d4.ok && d4.value == 494_878_333
-        && l8 == 8 && d8.ok && d8.value == 151_288_809_941_952_652
-        && amp1 == 600 && amp2 == 1200
-        && QUICWire.needsKeyUpdate(packetsEncrypted: 8_388_608, isAESGCM: true)
+    expect(l1 == 1)
+    expect(d1.ok)
+    expect(d1.value == 37)
+    expect(l2 == 2)
+    expect(d2.ok)
+    expect(d2.value == 15_293)
+    expect(l4 == 4)
+    expect(d4.ok)
+    expect(d4.value == 494_878_333)
+    expect(l8 == 8)
+    expect(d8.ok)
+    expect(d8.value == 151_288_809_941_952_652)
+    expect(amp1 == 600)
+    expect(amp2 == 1200)
+    expect(QUICWire.needsKeyUpdate(packetsEncrypted: 8_388_608, isAESGCM: true))
 }

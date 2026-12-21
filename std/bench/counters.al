@@ -121,6 +121,28 @@ pub struct HardwareCounters: Sendable {
         endVal >= startVal ? (endVal -% startVal) : 0
     }
 
+    private static fun captureLinux(
+        wall: u64,
+        ruOk: bool,
+        _ ru: Span<u64>,
+        maxRss: u64,
+        minFlt: u64,
+        majFlt: u64,
+        nvCsw: u64,
+        nivCsw: u64
+    ) -> ResourceSnapshot
+    spec { effects no_alloc, no_recursion } {
+        let userNs: u64 = ruOk ? ((ru[0] *% 1_000_000_000) +% (ru[1] *% 1_000)) : 0
+        let sysNs: u64 = ruOk ? ((ru[2] *% 1_000_000_000) +% (ru[3] *% 1_000)) : 0
+        ResourceSnapshot(
+            wallNs: wall, userNs: userNs, systemNs: sysNs, instructions: 0, cycles: 0,
+            physFootprintBytes: maxRss, residentBytes: maxRss, peakFootprintBytes: maxRss,
+            maxRssBytes: maxRss, energyNj: 0, minorFaults: minFlt, majorFaults: majFlt,
+            voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
+            diskReadBytes: 0, diskWriteBytes: 0, valid: ruOk
+        )
+    }
+
     /// Captures an instantaneous [[ResourceSnapshot]] of wall clock, CPU, PMU instructions/cycles, memory, and energy.
     pub static fun capture() -> ResourceSnapshot
     spec { effects no_alloc, no_recursion } {
@@ -133,57 +155,37 @@ pub struct HardwareCounters: Sendable {
         let majFlt: u64 = ruOk ? ru[9] : 0
         let nvCsw: u64 = ruOk ? ru[16] : 0
         let nivCsw: u64 = ruOk ? ru[17] : 0
-
         if Target.os == .linux {
-            let userNs: u64 = ruOk ? ((ru[0] *% 1_000_000_000) +% (ru[1] *% 1_000)) : 0
-            let sysNs: u64 = ruOk ? ((ru[2] *% 1_000_000_000) +% (ru[3] *% 1_000)) : 0
-            return ResourceSnapshot(
-                wallNs: wall,
-                userNs: userNs,
-                systemNs: sysNs,
-                instructions: 0,
-                cycles: 0,
-                physFootprintBytes: maxRss,
-                residentBytes: maxRss,
-                peakFootprintBytes: maxRss,
-                maxRssBytes: maxRss,
-                energyNj: 0,
-                minorFaults: minFlt,
-                majorFaults: majFlt,
-                voluntarySwitches: nvCsw,
-                involuntarySwitches: nivCsw,
-                diskReadBytes: 0,
-                diskWriteBytes: 0,
-                valid: ruOk
+            return HardwareCounters.captureLinux(
+                wall: wall, ruOk: ruOk, ru, maxRss: maxRss,
+                minFlt: minFlt, majFlt: majFlt, nvCsw: nvCsw, nivCsw: nivCsw
             )
         }
-
         var ri = Span<u64>(stack: 58)
         let pid: i32 = getpid()
         let riOk: bool = proc_pid_rusage(pid, HardwareCounters.rusageInfoV6Flavor, &ri) == 0
+        if !riOk {
+            return ResourceSnapshot(
+                wallNs: wall, userNs: 0, systemNs: 0, instructions: 0, cycles: 0,
+                physFootprintBytes: 0, residentBytes: 0, peakFootprintBytes: 0,
+                maxRssBytes: maxRss, energyNj: 0, minorFaults: minFlt, majorFaults: majFlt,
+                voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
+                diskReadBytes: 0, diskWriteBytes: 0, valid: false
+            )
+        }
         var tb = Span<u32>(stack: 2)
         let _tbOk: bool = BenchClock.readTimebase(&tb)
-        let userNs: u64 = riOk ? BenchClock.machTicksToNanoseconds(ri[2], numer: tb[0], denom: tb[1]) : 0
-        let sysNs: u64 = riOk ? BenchClock.machTicksToNanoseconds(ri[3], numer: tb[0], denom: tb[1]) : 0
-
+        let userNs: u64 = BenchClock.machTicksToNanoseconds(ri[2], numer: tb[0], denom: tb[1])
+        let sysNs: u64 = BenchClock.machTicksToNanoseconds(ri[3], numer: tb[0], denom: tb[1])
         ResourceSnapshot(
-            wallNs: wall,
-            userNs: userNs,
-            systemNs: sysNs,
-            instructions: riOk ? ri[31] : 0,
-            cycles: riOk ? ri[32] : 0,
-            physFootprintBytes: riOk ? ri[9] : 0,
-            residentBytes: riOk ? ri[8] : 0,
-            peakFootprintBytes: riOk ? ri[30] : 0,
-            maxRssBytes: maxRss,
-            energyNj: riOk ? ri[42] : 0,
-            minorFaults: minFlt,
-            majorFaults: majFlt,
-            voluntarySwitches: nvCsw,
-            involuntarySwitches: nivCsw,
-            diskReadBytes: riOk ? ri[18] : 0,
-            diskWriteBytes: riOk ? ri[19] : 0,
-            valid: riOk && ruOk
+            wallNs: wall, userNs: userNs, systemNs: sysNs,
+            instructions: ri[31], cycles: ri[32],
+            physFootprintBytes: ri[9], residentBytes: ri[8],
+            peakFootprintBytes: ri[30], maxRssBytes: maxRss,
+            energyNj: ri[42], minorFaults: minFlt, majorFaults: majFlt,
+            voluntarySwitches: nvCsw, involuntarySwitches: nivCsw,
+            diskReadBytes: ri[18], diskWriteBytes: ri[19],
+            valid: ruOk
         )
     }
 

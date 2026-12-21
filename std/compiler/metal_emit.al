@@ -188,6 +188,14 @@ suite "std.compiler.metal_emit — Metal MSL Emitter & AL-SEC-05 4-Bypass GPU Ra
         var msl: Span<u8> = Span<u8>(stack: 256)
         var mLen: Span<usize> = [0]
         let okMsl: bool = MetalGpuAnalyzer.emitKernelHeader("vec_add".utf8, &msl, &mLen)
-        disjointOk && strideRace && shiftRace && divDeadlock && scopeMismatch && backEdgeCaught && backEdgeSafe && okMsl && mLen[0] > 90
+        expect(disjointOk)
+        expect(strideRace)
+        expect(shiftRace)
+        expect(divDeadlock)
+        expect(scopeMismatch)
+        expect(backEdgeCaught)
+        expect(backEdgeSafe)
+        expect(okMsl)
+        expect(mLen[0] > 90)
     }
 }

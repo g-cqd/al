@@ -214,11 +214,16 @@ suite "al.std.ui.motion.color_transition perceptual OKLab/OKLCH morphs & WCAG co
         let ratioLo: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedCrossoverLo), ColorRGB.fromRGBA8(0x7575_75FF))
         let ratioHi: f32 = ColorContrast.wcagRatio(ColorRGB.fromRGBA8(boostedCrossoverHi), ColorRGB.fromRGBA8(0x7676_76FF))
 
-        startRGBA == 0x0A84_FFFF
-            && midRGBA != startRGBA && midRGBA != 0xFF45_3AFF
-            && FloatMath.isApproximatelyEqual(vBefore, vAfter, tolerance: 0.01)
-            && !morph.active && endRGBA == 0x0A84_FFFF
-            && ratioDark >= 4.5 && ratioLight >= 4.5
-            && ratioMid >= 4.5 && ratioLo >= 4.5 && ratioHi >= 4.5
+        expect(startRGBA == 0x0A84_FFFF)
+        expect(midRGBA != startRGBA)
+        expect(midRGBA != 0xFF45_3AFF)
+        expect(FloatMath.isApproximatelyEqual(vBefore, vAfter, tolerance: 0.01))
+        expect(!morph.active)
+        expect(endRGBA == 0x0A84_FFFF)
+        expect(ratioDark >= 4.5)
+        expect(ratioLight >= 4.5)
+        expect(ratioMid >= 4.5)
+        expect(ratioLo >= 4.5)
+        expect(ratioHi >= 4.5)
     }
 }

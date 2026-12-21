@@ -92,5 +92,8 @@ test "TapeSlot pack/unpack round-trips scalars and containers" {
     var ok: bool = TapeSlot.tag(scalar) == 4 && TapeSlot.low(scalar) == 123_456 && TapeSlot.length(scalar) == 789 && TapeSlot.flags(scalar) == 1
     ok = ok && TapeSlot.tag(container) == 5 && TapeSlot.aux(container) == 3 && TapeSlot.low(container) == 99
     ok = ok && TapeSlot.next(after: 7, scalar) == 8 && TapeSlot.next(after: 7, container) == 99
-    ok && TapeDepth.updateDeepest(depth: 3, deepest: 5) == 5 && TapeDepth.isExceeding(deepest: 513, limit: 512) && !TapeDepth.isExceeding(deepest: 512, limit: 512)
+    expect(ok)
+    expect(TapeDepth.updateDeepest(depth: 3, deepest: 5) == 5)
+    expect(TapeDepth.isExceeding(deepest: 513, limit: 512))
+    expect(!TapeDepth.isExceeding(deepest: 512, limit: 512))
 }

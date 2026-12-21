@@ -202,11 +202,17 @@ suite "al.std.text.markup.sanitize AemiHTML HTMLScriptEscape & mXSS-safe HTMLSan
         let c3: MarkupBuffer = HTMLSanitizer.sanitize(p3)
         let idem1: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c1.rawBytes(), length: c1.byteCount()) }
         let idem3: MarkupBuffer = unsafe { HTMLSanitizer.sanitizeBytes(c3.rawBytes(), length: c3.byteCount()) }
-        escOK && !c1.containsLower("onclick") && !c1.containsLower("javascript:")
-            && c1.containsLower("</p>tail")
-            && !c2.containsLower("<svg") && !c2.containsLower("<script") && !c2.containsLower("onerror")
-            && c2.containsLower("<strong>ok</strong>")
-            && !c3.containsLower("<math") && !c3.containsLower("onerror")
-            && c1.equals(idem1) && c3.equals(idem3)
+        expect(escOK)
+        expect(!c1.containsLower("onclick"))
+        expect(!c1.containsLower("javascript:"))
+        expect(c1.containsLower("</p>tail"))
+        expect(!c2.containsLower("<svg"))
+        expect(!c2.containsLower("<script"))
+        expect(!c2.containsLower("onerror"))
+        expect(c2.containsLower("<strong>ok</strong>"))
+        expect(!c3.containsLower("<math"))
+        expect(!c3.containsLower("onerror"))
+        expect(c1.equals(idem1))
+        expect(c3.equals(idem3))
     }
 }

@@ -27,14 +27,30 @@ test "SH19 zero-Swift al3: subscript slicing, for-in, and partial decomposition 
     let raw: Span<u8> = "Hello"
     let [h0, ...hRest] = raw
 
-    mid.count == 3 && mid[0] == 20 && mid[2] == 40
-        && inc.count == 4 && inc[3] == 50
-        && head.count == 3 && sumSpan(head) == 60
-        && tail.count == 2 && sumSpan(tail) == 110
-        && all.count == 6 && sumSpan(all) == 210
-        && nested.count == 2 && nested[0] == 30 && nested[1] == 40
-        && sumSpan(buf[2..5]) == 120
-        && first == 10 && remaining.count == 5 && sumSpan(remaining) == 200
-        && a0 == 10 && a1 == 20 && afterTwo.count == 4 && afterTwo[0] == 30
-        && h0 == 72 && hRest.count == 4 && hRest[0] == 101 && hRest[3] == 111
+    expect(mid.count == 3)
+    expect(mid[0] == 20)
+    expect(mid[2] == 40)
+    expect(inc.count == 4)
+    expect(inc[3] == 50)
+    expect(head.count == 3)
+    expect(sumSpan(head) == 60)
+    expect(tail.count == 2)
+    expect(sumSpan(tail) == 110)
+    expect(all.count == 6)
+    expect(sumSpan(all) == 210)
+    expect(nested.count == 2)
+    expect(nested[0] == 30)
+    expect(nested[1] == 40)
+    expect(sumSpan(buf[2..5]) == 120)
+    expect(first == 10)
+    expect(remaining.count == 5)
+    expect(sumSpan(remaining) == 200)
+    expect(a0 == 10)
+    expect(a1 == 20)
+    expect(afterTwo.count == 4)
+    expect(afterTwo[0] == 30)
+    expect(h0 == 72)
+    expect(hRest.count == 4)
+    expect(hRest[0] == 101)
+    expect(hRest[3] == 111)
 }
