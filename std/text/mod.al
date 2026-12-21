@@ -4,6 +4,7 @@ safe mod al.std.text
 use al.std.text.ascii
 use al.std.text.scan
 use al.std.text.string
+use al.std.text.string_builder
 use al.std.text.substring
 use al.std.text.utf8
 use al.std.text.utf8_decoder

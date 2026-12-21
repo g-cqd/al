@@ -279,6 +279,7 @@ SUITES=(
     std/cli/command.al
     std/io/stdio.al
     std/text/substring.al
+    std/text/string_builder.al
 )
 
 if [ "$(uname -s)" = "Darwin" ]; then

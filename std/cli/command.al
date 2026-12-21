@@ -3,6 +3,7 @@
 mod al.std.cli.command
 
 use al.std.io.stdio
+use al.std.text.string_builder
 use al.std.text.substring
 
 /// Declarative command metadata matching `swift-argument-parser`'s `CommandConfiguration`.
@@ -87,20 +88,25 @@ pub struct CommandHelp: Sendable {
         out: inout Span<u8>,
         commandName: Span<u8>,
         subcommands: Span<u8>
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = 0
-        c = Substring.fromSpan("#compdef ").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        c = Substring.fromSpan("\n_").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        c = Substring.fromSpan("() {\n  local -a cmds=(").copyInto(&out, at: c)
-        c = Substring.fromSpan(subcommands).copyInto(&out, at: c)
-        c = Substring.fromSpan(")\n  _describe 'command' cmds\n}\ncompdef _").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        c = Substring.fromSpan(" ").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        Substring.fromSpan("\n").copyInto(&out, at: c)
+    ) -> usize {
+        var sb = StringBuilder(capacity: 256)
+        sb.append("#compdef ")
+        sb.appendLine(commandName)
+        sb.append("_")
+        sb.append(commandName)
+        sb.appendLine("() {")
+        sb.append("  local -a cmds=(")
+        sb.append(subcommands)
+        sb.appendLine(")")
+        sb.appendLine("  _describe 'command' cmds")
+        sb.appendLine("}")
+        sb.append("compdef _")
+        sb.append(commandName)
+        sb.append(" ")
+        sb.appendLine(commandName)
+        let n: usize = sb.copyInto(&out, at: 0)
+        sb.release()
+        n
     }
 
     /// Emits a `bash` completion script (`complete -F _<name> <name>`) into `out[0..)`.
@@ -108,18 +114,22 @@ pub struct CommandHelp: Sendable {
         out: inout Span<u8>,
         commandName: Span<u8>,
         subcommands: Span<u8>
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = 0
-        c = Substring.fromSpan("_").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        c = Substring.fromSpan("_complete() {\n  COMPREPLY=( $(compgen -W \"").copyInto(&out, at: c)
-        c = Substring.fromSpan(subcommands).copyInto(&out, at: c)
-        c = Substring.fromSpan("\" -- \"${COMP_WORDS[COMP_CWORD]}\") )\n}\ncomplete -F _").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        c = Substring.fromSpan("_complete ").copyInto(&out, at: c)
-        c = Substring.fromSpan(commandName).copyInto(&out, at: c)
-        Substring.fromSpan("\n").copyInto(&out, at: c)
+    ) -> usize {
+        var sb = StringBuilder(capacity: 256)
+        sb.append("_")
+        sb.append(commandName)
+        sb.appendLine("_complete() {")
+        sb.append("  COMPREPLY=( $(compgen -W \"")
+        sb.append(subcommands)
+        sb.appendLine("\" -- \"${COMP_WORDS[COMP_CWORD]}\") )")
+        sb.appendLine("}")
+        sb.append("complete -F _")
+        sb.append(commandName)
+        sb.append("_complete ")
+        sb.appendLine(commandName)
+        let n: usize = sb.copyInto(&out, at: 0)
+        sb.release()
+        n
     }
 }
 

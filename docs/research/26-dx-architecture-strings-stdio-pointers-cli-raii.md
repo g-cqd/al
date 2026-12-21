@@ -265,7 +265,61 @@ Comparing the best modern systems & ergonomics-focused languages reveals clear w
 
 ---
 
-## 7. Recommended Implementation Sequence (Prioritized by Impact & Risk)
+## 8. Deep Audit: Multiline Strings (`"""`), Raw Strings (`#"..."#`) & String Interpolation (`"\(expr)"`)
+
+Auditing `compiler/lexer/scanners.al`, `compiler/emit/llvm_expr_p4.al`, `compiler/emit/llvm_render_names.al`, and `compiler/driver/al_pure_capi_decl.al` exposed **why constructing large multi-line output feels painful right now — the lexer ALREADY supports all 3 features, while the pure-`al` emitter ignores them!**
+
+| Feature | Lexer (`compiler/lexer/scanners.al`) | Formatter/Linter (`compiler/lint/`) | Pure-`al` Emitter (`llvm_expr_p4`, `al_pure_capi_decl`, `llvm_render_names`) | Actual Usage Repo-Wide |
+|---|---|---|---|---|
+| **Multiline `"""..."""`** | **Implemented** (`isTripleQuote`, `scanStringEnd` L158) | **Implemented** (`scanTripleQuoteInline`, `scanMultilineState`) | **BROKEN!** Strips only `1` quote (`off + 1`, `len - 2`), leaving `""` garbage at start/end, no Swift-style closing-delimiter dedent, and silently truncates at **`1024` bytes** (`var unesc = Span<u8>(stack: 1024)` in `al_pure_capi_decl.al:81`!) | **0 uses** |
+| **Raw `#"..."#` / `#"""..."""#`** | **Implemented** (`hashes`, `matchesCloseDelimiter`) | Supported | **BROKEN!** Leaves `#` prefixes/suffixes in the emitted bytes and still decodes `\n` escapes | **0 uses** |
+| **Interpolation `"\(expr)"` / `"""... \(expr) ..."""`** | **Implemented!** (`matchesInterp` L52, `skipInterpParens` L73 — even `#"\#(expr)"#`!) | Supported | **NOT LOWERED AT ALL!** Emits literal characters `(n)` instead of evaluating `expr`! | **0 uses** |
+
+### Why Building Big Output Currently Hurts (Concrete Example from `std/cli/command.al` & `std/bench/report.al`)
+Today, emitting a 6-line zsh completion script or a benchmark JSON record requires **15–30 imperative `c = writeBytes(&out, pos: c, ...)` calls**:
+```al
+// Today (15 imperative cursor-plumbing statements just for 5 lines of text!):
+var c: usize = 0
+c = Substring.fromSpan("#compdef ").copyInto(&out, at: c)
+c = Substring.fromSpan(commandName).copyInto(&out, at: c)
+c = Substring.fromSpan("\n_").copyInto(&out, at: c)
+c = Substring.fromSpan(commandName).copyInto(&out, at: c)
+c = Substring.fromSpan("() {\n  local -a cmds=(").copyInto(&out, at: c)
+...
+```
+
+With **working multiline `"""`, raw `#"""`, and `"\(expr)"` interpolation** (lowering into a stack-or-heap `StringBuilder` / `String` with zero cursor math!):
+```al
+// Target (5 lines — 100% Swift ergonomics, zero manual cursor math, zero-alloc for <=16B or stack buffer!):
+let script = """
+    #compdef \(commandName)
+    _\(commandName)() {
+      local -a cmds=(\(subcommands))
+      _describe 'command' cmds
+    }
+    compdef _\(commandName) \(commandName)
+    """
+```
+And for JSON / Markdown / `--help`:
+```al
+let json = """
+    {"name":"\(name)","iters":\(res.iterationsPerRound),"time_ns_median":\(res.timeMedianNs.fixed(2)),"ipc":\(res.medianIpc.fixed(2))}
+    """
+```
+
+### Exact 3-Part Fix Plan (Cleanly Split Across Both Lanes!)
+1. **Fix `"""` Multiline + `#"..."#` Raw String Decoding in Pure-`al` Emitter (`main` — ~55 LOC across `llvm_expr_p4.al`, `al_pure_capi_decl.al`, `llvm_render_names.al`):**
+   - Detect leading `hashes` (`#` count) and `isTriple` (`"""`) identically to `compiler/lexer/scanners.al`.
+   - For `"""`: implement **Swift-style closing-delimiter indentation stripping** (strip leading newline after opening `"""`, compute indent column of closing `"""`, strip that prefix from every non-blank line).
+   - For `hashes > 0`: disable `\` escapes unless preceded by `hashes` `#`s (`\#n`).
+   - Lift the hardcoded `1024`-byte `unesc` truncation cap in `al_pure_capi_decl.al:81` (use `Span<u8>(heap: rawLen + 1)` when `rawLen >= 1024`, auto-freed!).
+2. **Implement Pure-`al` String Interpolation `"\(expr)"` & `"""...\(expr)..."""` (`main` — ~90 LOC in `compiler/ast/parse_expr.al` + `compiler/emit/llvm_lower_expr.al`):**
+   - When a string token has interpolation flag (`meta[1] & 16` — already set by `scanners.al`!), split into alternating literal chunks + parsed sub-expressions (`u64`/`i64`/`f64`/`bool`/`Substring`/`String`/`Span<u8>`).
+   - Lower directly into a **`StringBuilder` / `String` construction sequence** (`pushBytes`, `pushU64`, `pushI64`, `pushF64`, `pushSubstring`) — **zero format-string runtime parsing, 100% type-checked at compile time, and auto-released via P0!**
+   - Bonus (like Swift `StringInterpolation` / Rust `format_args!`): support writing directly into `Console.println("median = \(res.timeMedianNs) ns/op")` with **zero heap allocation** by streaming segments directly into a stack `BufWriter`!
+3. **Immediate Pure-`al` Stdlib Companion (`thread-13` — `std/text/string_builder.al`):**
+   - Build a clean, chainable, zero-cursor-math **`StringBuilder`** (stack-backed or auto-growing SSO) with `.append`, `.line`, `.u64`, `.i64`, `.fixed2`, `.keyValue`, `.indented` right now so `std/bench/report.al`, `std/bench/charts.al`, `std/cli/command.al`, and `std/bench/cli_format.al` already become dramatically cleaner today — AND `StringBuilder` becomes the exact runtime target that `"\(expr)"` lowers into in Step 2!
+
 
 | Priority | Initiative | Owner Lane | Why This Order |
 |---|---|---|---|
