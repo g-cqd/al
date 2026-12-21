@@ -43,7 +43,7 @@ pub struct UIDSLInternal: Sendable {
             case .fill { 3 }
         }
         unsafe { UISceneStore.storeU32(header, idx, UIColumn.alignment, ac) }
-        let depth: u32 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 8) } as u32
+        let depth = unsafe { UnsafeRawBuffer.load<u64>(header, at: 8) } as u32
         if depth < 255 {
             let stk: u64 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 3) }
             unsafe { UnsafeRawBuffer.store<u32>(stk, at: depth as u64, idx) }
@@ -66,7 +66,7 @@ pub fun renderScene(_ scene: UIScene, _ body: () -> void) -> u32 {
         return scene.nodeCount()
     }
     unsafe { UnsafeRawBuffer.store<u64>(header, at: 13, 1) }
-    let prevGen: u32 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 9) } as u32
+    let prevGen = unsafe { UnsafeRawBuffer.load<u64>(header, at: 9) } as u32
     let nextGen: u32 = prevGen == 0xFFFF_FFFF ? 1 : (prevGen + 1)
     unsafe { UnsafeRawBuffer.store<u64>(header, at: 6, 0) }
     unsafe { UnsafeRawBuffer.store<u64>(header, at: 7, 0) }

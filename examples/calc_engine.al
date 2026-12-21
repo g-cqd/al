@@ -96,7 +96,7 @@ pub struct CalcEngine {
         }
         let neg: bool = self.value < 0.0
         let absVal: f64 = neg ? (0.0 - self.value) : self.value
-        let d: f64 = digit as f64
+        let d = digit as f64
         if self.hasDot {
             if self.fracDigits >= 6 {
                 return
@@ -140,7 +140,7 @@ pub struct CalcEngine {
         if self.hasDot && self.fracDigits > 0 {
             self.fracDigits -= 1
             let scale: f64 = CalcEngine.pow10(self.fracDigits)
-            let trunc: i64 = (self.value * scale) as i64
+            let trunc = (self.value * scale) as i64
             self.value = (trunc as f64) / scale
             if self.digitCount > 0 {
                 self.digitCount -= 1
@@ -307,7 +307,7 @@ pub struct CalcFormat {
             return 3
         }
         let scale: f64 = 1_000_000.0
-        let scaled: i64 = (number >= 0.0 ? (number * scale + 0.5) : (number * scale - 0.5)) as i64
+        let scaled = (number >= 0.0 ? (number * scale + 0.5) : (number * scale - 0.5)) as i64
         var pos: usize = 0
         let mag: u64 = scaled < 0 ? (0 -% (scaled as u64)) : (scaled as u64)
         if scaled < 0 {

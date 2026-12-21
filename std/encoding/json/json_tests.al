@@ -10,7 +10,7 @@ test "JSONTape accepts valid RFC 8259 documents and indexes members in one pass"
     var stack = Span<u32>(capacity: 16)
     let doc: Span<u8> = #"{"a":1,"body":"hi\n","n":[1,2.5,{"x":null}],"t":true,"f":false,"e":-0.5e+3}"#
     let r: u64 = JSONTape.parse(doc, length: doc.count, &tape, &stack, maxDepth: 8)
-    let count: usize = (r & 0xFFFF_FFFF) as usize
+    let count = (r & 0xFFFF_FFFF) as usize
     let okStatus: bool = (r >> 32) == JSONStatus.ok && count == 18
     let body: usize = JSONTape.member(doc, tape, object: 0, key: "body")
     let bodySlot: u64 = tape[body]

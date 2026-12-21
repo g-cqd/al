@@ -293,7 +293,7 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
             }
             let cLim = HPACKDecodeLimits(wireLength: hdr.length as usize, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
             let dec: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(hBuf, cLim, &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
-            let vOff: usize = headerMeta[2] as usize
+            let vOff = headerMeta[2] as usize
             gotHeaders200 = dec.ok && dec.headerCount == 2 && headerMeta[3] == 3
                 && arena[vOff] == 50 && arena[vOff + 1] == 48 && arena[vOff + 2] == 48
         } else if hdr.frameType == HTTP2FrameType.data && hdr.streamIdentifier == 1 {

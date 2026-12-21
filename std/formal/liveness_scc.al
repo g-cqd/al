@@ -27,15 +27,15 @@ pub struct LivenessScc: Sendable {
             if head >= tail {
                 break
             }
-            let u: usize = queue[head] as usize
+            let u = queue[head] as usize
             head = head +% 1
-            let s0: usize = rowPtr[u] as usize
-            let s1: usize = rowPtr[u +% 1] as usize
+            let s0 = rowPtr[u] as usize
+            let s1 = rowPtr[u +% 1] as usize
             if s0 > s1 || s1 > colIdx.count {
                 continue
             }
             for e in s0..s1 {
-                let v: usize = colIdx[e] as usize
+                let v = colIdx[e] as usize
                 if v < stateCount && reach[v] == 0 {
                     reach[v] = 1
                     queue[tail] = v as u32
@@ -58,7 +58,7 @@ pub struct LivenessScc: Sendable {
                 break
             }
             st[1] = st[1] -% 1
-            let w: usize = tarjanStack[st[1]] as usize
+            let w = tarjanStack[st[1]] as usize
             onStack[w] = 0
             sccId[w] = curScc
             if w == root {
@@ -129,12 +129,12 @@ pub struct LivenessScc: Sendable {
             if dsp == 0 {
                 break
             }
-            let u: usize = dfsNode[dsp -% 1] as usize
-            let eIdx: usize = dfsEdge[dsp -% 1] as usize
-            let eEnd: usize = rowPtr[u +% 1] as usize
+            let u = dfsNode[dsp -% 1] as usize
+            let eIdx = dfsEdge[dsp -% 1] as usize
+            let eEnd = rowPtr[u +% 1] as usize
             if eIdx < eEnd && eIdx < colIdx.count {
                 dfsEdge[dsp -% 1] = (eIdx +% 1) as u32
-                let v: usize = colIdx[eIdx] as usize
+                let v = colIdx[eIdx] as usize
                 if v < stateCount && active[v] != 0 {
                     dsp = LivenessScc.stepNeighbor(
                         u: u, v: v, rowPtr, &disc, &low, &onStack, &tStack, &dfsNode, &dfsEdge, &st, dsp: dsp
@@ -147,7 +147,7 @@ pub struct LivenessScc: Sendable {
                 }
                 dsp = dsp -% 1
                 if dsp > 0 {
-                    let par: usize = dfsNode[dsp -% 1] as usize
+                    let par = dfsNode[dsp -% 1] as usize
                     if low[u] < low[par] {
                         low[par] = low[u]
                     }

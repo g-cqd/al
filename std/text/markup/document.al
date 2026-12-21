@@ -201,8 +201,8 @@ pub linear struct MarkupDocument {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
-        let off: u64 = TapeSlot.low(rangeSlot) as u64
-        let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        let off = TapeSlot.low(rangeSlot) as u64
+        let len = TapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off {
             return 0
         }
@@ -216,7 +216,7 @@ pub linear struct MarkupDocument {
             return 0
         }
         let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
-        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        let off = TapeSlot.low(rangeSlot) as u64
         unsafe { UnsafeRawBuffer.load<u8>(buf, at: off +% (index as u64)) }
     }
 
@@ -224,7 +224,7 @@ pub linear struct MarkupDocument {
     pub fun rangeHasPrefixLower(_ rangeSlot: u64, _ prefix: Str) -> bool {
         let safeLen: u32 = self.rangeSafeLength(rangeSlot)
         let buf: u64 = TapeSlot.inScratch(rangeSlot) ? self.scratch : self.source
-        let off: u64 = TapeSlot.low(rangeSlot) as u64
+        let off = TapeSlot.low(rangeSlot) as u64
         for i in 0..64 {
             let pb: u8 = unsafe { UnsafeRawBuffer.stringByte(prefix, at: i as u64) }
             if pb == 0 {
@@ -247,8 +247,8 @@ pub linear struct MarkupDocument {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
-        let off: u64 = TapeSlot.low(rangeSlot) as u64
-        let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        let off = TapeSlot.low(rangeSlot) as u64
+        let len = TapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off {
             return false
         }
@@ -260,8 +260,8 @@ pub linear struct MarkupDocument {
         let inSc: bool = TapeSlot.inScratch(rangeSlot)
         let buf: u64 = inSc ? self.scratch : self.source
         let cap: u64 = inSc ? self.scratchCap : self.sourceLen
-        let off: u64 = TapeSlot.low(rangeSlot) as u64
-        let len: u64 = TapeSlot.rangeLength(rangeSlot) as u64
+        let off = TapeSlot.low(rangeSlot) as u64
+        let len = TapeSlot.rangeLength(rangeSlot) as u64
         if buf == 0 || off > cap || len > cap -% off {
             return false
         }
@@ -285,7 +285,7 @@ pub linear struct MarkupDocument {
 
     /// Finds the decoded value slot for attribute `name` on `startElement` at `idx` (`0` if absent).
     pub fun findAttributeValue(tokenIdx: u32, _ name: Str, caseInsensitive: bool = false) -> u64 {
-        let cnt: usize = self.attributeCount(tokenIdx) as usize
+        let cnt = self.attributeCount(tokenIdx) as usize
         for a in 0..cnt {
             let nSlot: u64 = self.slot(tokenIdx +% 2 +% ((a as u32) *% 2))
             let matched: bool = caseInsensitive

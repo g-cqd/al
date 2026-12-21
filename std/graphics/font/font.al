@@ -155,7 +155,7 @@ pub linear struct FontFace {
     private fun clampGlyph(_ g: u32) -> u32 { g < self.glyphCount ? g : 0 }
 
     private fun lookupCmap12(_ cp: u32) -> u32 {
-        let nGroups: u64 = unsafe { BigEndian.readU32(self.buffer, self.length, self.cmap12Offset +% 12) } as u64
+        let nGroups = unsafe { BigEndian.readU32(self.buffer, self.length, self.cmap12Offset +% 12) } as u64
         let base: u64 = self.cmap12Offset +% 16
         var lo: u64 = 0
         var hi: u64 = nGroups
@@ -183,7 +183,7 @@ pub linear struct FontFace {
         if self.cmap4Offset == 0 || codePoint > 0xFFFF {
             return 0
         }
-        let segX2: u64 = unsafe { BigEndian.readU16(self.buffer, self.length, self.cmap4Offset +% 6) } as u64
+        let segX2 = unsafe { BigEndian.readU16(self.buffer, self.length, self.cmap4Offset +% 6) } as u64
         let segCount: u64 = segX2 / 2
         let ends: u64 = self.cmap4Offset +% 14
         let starts: u64 = ends +% segX2 +% 2
@@ -226,7 +226,7 @@ pub linear struct FontFace {
         if self.kern0Offset == 0 {
             return 0
         }
-        let nPairs: u64 = unsafe { BigEndian.readU16(self.buffer, self.length, self.kern0Offset) } as u64
+        let nPairs = unsafe { BigEndian.readU16(self.buffer, self.length, self.kern0Offset) } as u64
         let target: u32 = (left << 16) | (right & 0xFFFF)
         let base: u64 = self.kern0Offset +% 8
         var lo: u64 = 0
@@ -249,7 +249,7 @@ pub linear struct FontFace {
         if self.locaOffset == 0 || self.glyfOffset == 0 || glyphID >= self.glyphCount {
             return 0
         }
-        let g: u64 = glyphID as u64
+        let g = glyphID as u64
         let o0: u64 = self.locaIsLong
         ? (unsafe { BigEndian.readU32(self.buffer, self.length, self.locaOffset +% g *% 4) } as u64)
         : ((unsafe { BigEndian.readU16(self.buffer, self.length, self.locaOffset +% g *% 2) } as u64) *% 2)

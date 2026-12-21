@@ -37,7 +37,7 @@ pub struct JSONNumber: Sendable {
         var e: i64 = state[1]
         var trunc: i64 = state[2]
         for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
-            let d: i64 = (buf[p] - '0') as i64
+            let d = (buf[p] - '0') as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
             } else {
@@ -67,7 +67,7 @@ pub struct JSONNumber: Sendable {
         var e: i64 = state[1]
         var trunc: i64 = state[2]
         for p < limit && buf[p] >= '0' && buf[p] <= '9' invariant p >= start && p <= limit limit limit - p + 1 {
-            let d: i64 = (buf[p] - '0') as i64
+            let d = (buf[p] - '0') as i64
             if m >= 0 && m < 99_999_999_999_999_999 {
                 m = m * 10 + d
                 if e > -1_000_000_000 {

@@ -27,7 +27,7 @@ pub struct TrueTypeOutline: Sendable {
         for idx in 0..(nPts as usize) {
             let f: u32 = UnsafeRawBuffer.load<u8>(flagsBuf, at: idx as u64) as u32
             if (f & shortMask) != 0 {
-                let d: i32 = BigEndian.readU8(buf, len, off) as i32
+                let d = BigEndian.readU8(buf, len, off) as i32
                 off = off +% 1
                 acc = (f & sameMask) != 0 ? (acc +% d) : (acc -% d)
             } else if (f & sameMask) == 0 {

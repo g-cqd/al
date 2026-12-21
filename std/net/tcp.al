@@ -177,7 +177,7 @@ pub struct TCP: SocketTransport, Sendable {
         for index in 0..8 {
             pollDescriptor[index] = 0
         }
-        let descriptorBits: u32 = fileDescriptor as u32
+        let descriptorBits = fileDescriptor as u32
         pollDescriptor[0] = (descriptorBits & 0xFF) as u8
         pollDescriptor[1] = ((descriptorBits >> 8) & 0xFF) as u8
         pollDescriptor[2] = ((descriptorBits >> 16) & 0xFF) as u8

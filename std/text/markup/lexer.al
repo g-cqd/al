@@ -95,11 +95,11 @@ pub struct MarkupParseState {
     /// Compares source name slot `slotA` against `ptr[startB..endB]` (exact in XML, case-folded in HTML).
     pub fun sameSlice(slotA: u64, startB: u64, endB: u64) -> bool
     spec { effects unsafe } {
-        let lenA: u64 = TapeSlot.rangeLength(slotA) as u64
+        let lenA = TapeSlot.rangeLength(slotA) as u64
         if lenA != endB -% startB {
             return false
         }
-        let offA: u64 = TapeSlot.low(slotA) as u64
+        let offA = TapeSlot.low(slotA) as u64
         for i in 0..(lenA as usize) {
             let a: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: offA +% (i as u64))
             let b: u8 = UnsafeRawBuffer.load<u8>(self.ptr, at: startB +% (i as u64))
@@ -212,7 +212,7 @@ pub struct MarkupLexer: Sendable {
         if try MarkupLexer.checkFastPath(st, start: start, end: end, isAttr: isAttr) {
             return TapeSlot.packRange(tag: tag, offset: start as u32, length: (end -% start) as u32, inScratch: false)
         }
-        let scStart: u64 = doc.scratchCount() as u64
+        let scStart = doc.scratchCount() as u64
         let scCap: u64 = doc.scratchCapacity()
         let dst: u64 = doc.rawScratch()
         var outPos: u64 = scStart

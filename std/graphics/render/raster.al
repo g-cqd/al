@@ -87,7 +87,7 @@ pub linear struct Framebuffer {
             return 0
         }
         let safeScale: f32 = FloatMath.max(FloatMath.sanitize(scale, fallback: 1.0), 0.25)
-        let commandCount: usize = displayList.count() as usize
+        let commandCount = displayList.count() as usize
         var shaded: u64 = 0
         for index in 0..commandCount {
             shaded = shaded +% self.drawCommand(displayList, index as u32, damage: damage, scale: safeScale)
@@ -110,12 +110,12 @@ pub linear struct Framebuffer {
         let w: f32 = displayList.float32Word(index, 3) * scale
         let h: f32 = displayList.float32Word(index, 4) * scale
         let pad: f32 = op == 4 ? displayList.float32Word(index, 8) * scale * 2.0 + 1.0 : 1.0
-        let clipX0: i64 = FloatMath.roundToInt32(FloatMath.floor(displayList.float32Word(index, 9) * scale)) as i64
-        let clipY0: i64 = FloatMath.roundToInt32(FloatMath.floor(displayList.float32Word(index, 10) * scale)) as i64
-        let clipX1: i64 = FloatMath.roundToInt32(FloatMath.ceil((displayList.float32Word(index, 9) + displayList.float32Word(index, 11)) * scale)) as i64
-        let clipY1: i64 = FloatMath.roundToInt32(FloatMath.ceil((displayList.float32Word(index, 10) + displayList.float32Word(index, 12)) * scale)) as i64
-        let fbW: i64 = self.width as i64
-        let fbH: i64 = self.height as i64
+        let clipX0 = FloatMath.roundToInt32(FloatMath.floor(displayList.float32Word(index, 9) * scale)) as i64
+        let clipY0 = FloatMath.roundToInt32(FloatMath.floor(displayList.float32Word(index, 10) * scale)) as i64
+        let clipX1 = FloatMath.roundToInt32(FloatMath.ceil((displayList.float32Word(index, 9) + displayList.float32Word(index, 11)) * scale)) as i64
+        let clipY1 = FloatMath.roundToInt32(FloatMath.ceil((displayList.float32Word(index, 10) + displayList.float32Word(index, 12)) * scale)) as i64
+        let fbW = self.width as i64
+        let fbH = self.height as i64
         let loX: i64 = Framebuffer.maxI64(Framebuffer.maxI64(damage.x as i64, clipX0), 0)
         let loY: i64 = Framebuffer.maxI64(Framebuffer.maxI64(damage.y as i64, clipY0), 0)
         let dmgX1: i64 = Framebuffer.minI64(Framebuffer.maxI64((damage.x as i64) + (damage.width as i64), 0), fbW)
@@ -194,7 +194,7 @@ pub linear struct Framebuffer {
         let x1: i32 = bounds.x + bounds.width
         let y1: i32 = bounds.y + bounds.height
         let pix: u64 = self.pixels
-        let fbW: u64 = self.width as u64
+        let fbW = self.width as u64
         var count: u64 = 0
         var py: i32 = bounds.y
         for py < y1 limit 16_384 {
@@ -281,8 +281,8 @@ pub linear struct Framebuffer {
         if u < 0.0 || u >= 1.0 || v < 0.0 || v >= 1.0 {
             return false
         }
-        let row: u32 = FloatMath.floor(v * (sourceH as f32)) as u32
-        let col: u32 = FloatMath.floor(u * (sourceW as f32)) as u32
+        let row = FloatMath.floor(v * (sourceH as f32)) as u32
+        let col = FloatMath.floor(u * (sourceW as f32)) as u32
         if row >= 7 || col >= 5 {
             return false
         }

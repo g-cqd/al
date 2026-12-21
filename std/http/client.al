@@ -102,7 +102,7 @@ test "Live HTTP/0.9 and HTTP/1.1 client <-> KqueueReactor server round-trip over
             Reactor.closeFileDescriptor(listenFileDescriptor)
         }
         try reactor.registerRead(fileDescriptor: listenFileDescriptor, udata: 1)
-        let port: u16 = boundPortOutput[0] as u16
+        let port = boundPortOutput[0] as u16
 
         var dateHeader = Span<u8>(capacity: 32)
         let _dn: usize = Clock.formatIMFFixdate(784_111_777, &dateHeader)
@@ -166,7 +166,7 @@ serialized async test "HTTPClient.getHTTP09 and HTTPClient.requestHTTP1 execute 
         defer {
             Reactor.closeFileDescriptor(listenFD)
         }
-        let port: u16 = boundPort[0] as u16
+        let port = boundPort[0] as u16
         let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
 
         async let servedBoth: bool = {

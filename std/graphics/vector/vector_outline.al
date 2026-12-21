@@ -195,7 +195,7 @@ pub linear struct VectorOutline {
             if n >= hdr[6] {
                 return 0xFFFF_FFFF
             }
-            let totalPts: u32 = hdr[8] as u32
+            let totalPts = hdr[8] as u32
             if firstPoint >= totalPts || pointCount > totalPts -% firstPoint {
                 return 0xFFFF_FFFF
             }
@@ -203,8 +203,8 @@ pub linear struct VectorOutline {
             let ys: *f32 = hdr[1] as *f32
             var arcLen: f32 = 0.0
             for i in 1..(pointCount as usize) {
-                let p0: u64 = (firstPoint +% ((i - 1) as u32)) as u64
-                let p1: u64 = (firstPoint +% (i as u32)) as u64
+                let p0 = (firstPoint +% ((i - 1) as u32)) as u64
+                let p1 = (firstPoint +% (i as u32)) as u64
                 let dx: f32 = xs[p1] - xs[p0]
                 let dy: f32 = ys[p1] - ys[p0]
                 arcLen = arcLen + FloatMath.sqrt(dx * dx + dy * dy)
@@ -315,7 +315,7 @@ pub linear struct VectorOutline {
 
     /// Finds the index of the first layer whose `idHash` matches `idHash` (`0xFFFF_FFFF` if absent).
     pub fun findLayerByHash(_ idHash: u64) -> u32 {
-        let count: usize = self.layerCount() as usize
+        let count = self.layerCount() as usize
         for i in 0..count {
             if self.layer(i as u32).idHash == idHash {
                 return i as u32
@@ -326,7 +326,7 @@ pub linear struct VectorOutline {
 
     /// Recomputes tight `(minX, minY, maxX, maxY)` bounds from all stored points.
     pub fun recomputeBounds() {
-        let n: usize = self.pointCount() as usize
+        let n = self.pointCount() as usize
         if n == 0 {
             return
         }

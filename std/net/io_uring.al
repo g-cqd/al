@@ -236,7 +236,7 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires entries <= ownership.count && entries <= epochs.count && ownership.count <= 65_536
     } {
-        let idx: usize = bid as usize
+        let idx = bid as usize
         if idx >= entries || ownership[idx] != 1 || epochs[idx] != cqeGeneration {
             return false
         }
@@ -251,7 +251,7 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires entries <= ownership.count && ownership.count <= 65_536
     } {
-        let idx: usize = bid as usize
+        let idx = bid as usize
         if idx >= entries || ownership[idx] != 1 {
             return false
         }
@@ -272,7 +272,7 @@ pub struct IOURingCodec: Sendable {
         effects no_alloc, no_recursion
         requires entries <= ownership.count && entries <= epochs.count && ownership.count <= 65_536
     } {
-        let idx: usize = bid as usize
+        let idx = bid as usize
         if idx >= entries || ownership[idx] != 2 || (cqeFlags & IOURingABI.cqeFlagMore) != 0 {
             return false
         }
@@ -318,7 +318,7 @@ pub struct IOURingCodec: Sendable {
         requires slotIndex < entries && slotIndex * 16 + 16 <= ringOut.count && ringOut.count <= 1_048_576
         requires ringTail.count >= 1
     } {
-        let idx: usize = bid as usize
+        let idx = bid as usize
         if idx >= entries {
             return false
         }

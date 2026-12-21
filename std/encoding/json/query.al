@@ -32,8 +32,8 @@ pub struct JSONQuery: Sendable {
         effects no_alloc, no_recursion
         requires tokenLength <= token.count && token.count <= 1_000_000_000 && buf.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
     } {
-        let start: usize = TapeSlot.low(keySlot) as usize
-        let length: usize = TapeSlot.length(keySlot) as usize
+        let start = TapeSlot.low(keySlot) as usize
+        let length = TapeSlot.length(keySlot) as usize
         if start > buf.count || length > buf.count - start {
             return 0
         }
@@ -79,7 +79,7 @@ pub struct JSONQuery: Sendable {
         if TapeSlot.tag(head) != 5 {
             return JSONQuery.none
         }
-        let count: usize = TapeSlot.aux(head) as usize
+        let count = TapeSlot.aux(head) as usize
         var i: usize = object + 1
         var found: usize = JSONQuery.none
         for _ in 0..count invariant i <= tape.count && (found == 4_294_967_295 || found < tape.count) {
@@ -89,7 +89,7 @@ pub struct JSONQuery: Sendable {
             if JSONQuery.keyEquals(buf, tape[i], token, tokenLength, &scratch) == 1 {
                 found = i + 1
             }
-            let following: usize = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
+            let following = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
             if following > tape.count || following <= i {
                 return found
             }
@@ -112,7 +112,7 @@ pub struct JSONQuery: Sendable {
         if TapeSlot.tag(head) != 6 {
             return JSONQuery.none
         }
-        let count: usize = TapeSlot.aux(head) as usize
+        let count = TapeSlot.aux(head) as usize
         if index >= count {
             return JSONQuery.none
         }
@@ -121,7 +121,7 @@ pub struct JSONQuery: Sendable {
             if i >= tape.count {
                 return JSONQuery.none
             }
-            let following: usize = TapeSlot.next(after: i as u64, tape[i]) as usize
+            let following = TapeSlot.next(after: i as u64, tape[i]) as usize
             if following > tape.count || following <= i {
                 return JSONQuery.none
             }
@@ -221,7 +221,7 @@ pub struct JSONQuery: Sendable {
                 if next == JSONQuery.none {
                     // distinguish "absent" from "a key was longer than the scratch": retry with the real needed size is the caller's job
                     var tooBig = false
-                    let count: usize = TapeSlot.aux(tape[node]) as usize
+                    let count = TapeSlot.aux(tape[node]) as usize
                     var k: usize = node + 1
                     for _ in 0..count invariant k <= tape.count {
                         if k + 1 >= tape.count {
@@ -231,7 +231,7 @@ pub struct JSONQuery: Sendable {
                         if TapeSlot.flags(keySlot) != 0 && (TapeSlot.length(keySlot) as usize) > keyBuf.count {
                             tooBig = true
                         }
-                        let following: usize = TapeSlot.next(after: (k + 1) as u64, tape[k + 1]) as usize
+                        let following = TapeSlot.next(after: (k + 1) as u64, tape[k + 1]) as usize
                         if following > tape.count || following <= k {
                             break
                         }
@@ -276,8 +276,8 @@ pub struct JSONQuery: Sendable {
         if TapeSlot.flags(slot) != 1 {
             return 2
         }
-        let start: usize = TapeSlot.low(slot) as usize
-        let length: usize = TapeSlot.length(slot) as usize
+        let start = TapeSlot.low(slot) as usize
+        let length = TapeSlot.length(slot) as usize
         if start > buf.count || length > buf.count - start || length == 0 {
             return 1
         }
@@ -293,7 +293,7 @@ pub struct JSONQuery: Sendable {
             if c < 48 || c > 57 {
                 return 1
             }
-            let d: u64 = (c - 48) as u64
+            let d = (c - 48) as u64
             if magnitude > 922_337_203_685_477_580 {
                 return 3
             }
@@ -315,8 +315,8 @@ pub struct JSONQuery: Sendable {
             return 0
         }
         let slot: u64 = tape[index]
-        let start: usize = TapeSlot.low(slot) as usize
-        let length: usize = TapeSlot.length(slot) as usize
+        let start = TapeSlot.low(slot) as usize
+        let length = TapeSlot.length(slot) as usize
         if start > buf.count || length > buf.count - start || length == 0 {
             return 0
         }

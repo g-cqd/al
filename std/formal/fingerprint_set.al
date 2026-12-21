@@ -73,7 +73,7 @@ pub struct FingerprintSet {
                 if matches == 0 {
                     break
                 }
-                let lane: usize = Bits.trailingZeros32(matches) as usize
+                let lane = Bits.trailingZeros32(matches) as usize
                 let idx: usize = (groupStart +% lane) & mask
                 let sOff: usize = idx << 1
                 if slots[sOff] == lo && slots[sOff | 1] == hi {
@@ -83,7 +83,7 @@ pub struct FingerprintSet {
             }
             let empties: u32 = group.eq_mask(emptyVec).movemask()
             if empties != 0 {
-                let lane: usize = Bits.trailingZeros32(empties) as usize
+                let lane = Bits.trailingZeros32(empties) as usize
                 let idx: usize = (groupStart +% lane) & mask
                 return idx << 1
             }

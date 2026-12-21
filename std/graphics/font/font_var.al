@@ -75,7 +75,7 @@ pub struct FontVariation: Sendable {
         }
         let axesOff: u64 = off +% (unsafe { BigEndian.readU16(buf, len, off +% 4) } as u64)
         let cnt: u32 = unsafe { BigEndian.readU16(buf, len, off +% 8) }
-        let sz: u64 = unsafe { BigEndian.readU16(buf, len, off +% 10) } as u64
+        let sz = unsafe { BigEndian.readU16(buf, len, off +% 10) } as u64
         if index >= cnt || sz < 20 {
             return empty
         }
@@ -93,7 +93,7 @@ pub struct FontVariation: Sendable {
 
     /// Finds the `fvar` axis index matching 4-byte `tag` (or `-1` if absent).
     pub static fun findAxisIndex(_ face: FontFace, tag: u32) -> i32 {
-        let cnt: usize = FontVariation.axisCount(face) as usize
+        let cnt = FontVariation.axisCount(face) as usize
         for i in 0..cnt {
             if FontVariation.axis(face, index: i as u32).tag == tag {
                 return i as i32
@@ -143,7 +143,7 @@ pub struct FontVariation: Sendable {
             if pos +% 2 > endOff {
                 return normalized
             }
-            let pairCnt: u64 = BigEndian.readU16(buf, len, pos) as u64
+            let pairCnt = BigEndian.readU16(buf, len, pos) as u64
             pos = pos +% 2 +% pairCnt *% 4
             if pos > endOff {
                 return normalized
@@ -152,7 +152,7 @@ pub struct FontVariation: Sendable {
         if pos +% 2 > endOff {
             return normalized
         }
-        let count: usize = BigEndian.readU16(buf, len, pos) as usize
+        let count = BigEndian.readU16(buf, len, pos) as usize
         pos = pos +% 2
         if count < 2 || count > 256 || pos +% (count as u64) *% 4 > endOff {
             return normalized
@@ -190,8 +190,8 @@ pub struct FontVariation: Sendable {
         if !ItemVarStore.inRange(off, 20, len) {
             return 0.0
         }
-        let ivsRel: u64 = unsafe { BigEndian.readU32(buf, len, off +% 4) } as u64
-        let advMapRel: u64 = unsafe { BigEndian.readU32(buf, len, off +% 8) } as u64
+        let ivsRel = unsafe { BigEndian.readU32(buf, len, off +% 4) } as u64
+        let advMapRel = unsafe { BigEndian.readU32(buf, len, off +% 8) } as u64
         let mapped: u64 = advMapRel != 0
         ? unsafe { ItemVarStore.mapDeltaIndex(buf, len, mapOff: off +% advMapRel, glyphID: glyphID) }
         : (glyphID as u64)
@@ -214,9 +214,9 @@ pub struct FontVariation: Sendable {
         if !ItemVarStore.inRange(off, 12, len) {
             return 0.0
         }
-        let recSz: u64 = unsafe { BigEndian.readU16(buf, len, off +% 6) } as u64
-        let recCnt: usize = unsafe { BigEndian.readU16(buf, len, off +% 8) } as usize
-        let ivsRel: u64 = unsafe { BigEndian.readU16(buf, len, off +% 10) } as u64
+        let recSz = unsafe { BigEndian.readU16(buf, len, off +% 6) } as u64
+        let recCnt = unsafe { BigEndian.readU16(buf, len, off +% 8) } as usize
+        let ivsRel = unsafe { BigEndian.readU16(buf, len, off +% 10) } as u64
         if recSz < 8 || recCnt == 0 || recCnt > 256 || ivsRel == 0 {
             return 0.0
         }

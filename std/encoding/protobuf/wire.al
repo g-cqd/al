@@ -134,7 +134,7 @@ pub struct ProtoWire: Sendable {
         }
         var rest: u64 = value
         for i in 0..size {
-            let low: u8 = (rest & 0x7F) as u8
+            let low = (rest & 0x7F) as u8
             rest = rest >> 7
             out[position + i] = (i + 1 < size) ? (low | 0x80) : low
         }
@@ -245,7 +245,7 @@ pub struct ProtoWire: Sendable {
     } {
         let n: usize = ProtoWire.varintLength(buf, at: position, end: limit)
         if n == 0 {
-            let status: u64 = (position + 10 > limit ? WireStatus.truncated : WireStatus.malformedVarint) as u64
+            let status = (position + 10 > limit ? WireStatus.truncated : WireStatus.malformedVarint) as u64
             return status << 48
         }
         let raw: u64 = ProtoWire.varintValue(buf, at: position, length: n)

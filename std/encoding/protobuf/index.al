@@ -56,12 +56,12 @@ pub struct ProtoIndex: Sendable {
         for _ in 0..(limit - start) + 2 invariant open >= 1 && open <= room && position >= start && position <= limit {
             let tagOffset: usize = position
             let packed: u64 = ProtoWire.readTagPacked(buf, at: position, end: limit)
-            let tagStatus: u32 = (packed >> 48) as u32
+            let tagStatus = (packed >> 48) as u32
             if tagStatus != WireStatus.ok {
                 return ((tagStatus as u64) << 32) | (tagOffset as u64)
             }
-            let tagNumber: u32 = (packed & 0xFFFF_FFFF) as u32
-            let tagWire: u8 = ((packed >> 32) & 0xFF) as u8
+            let tagNumber = (packed & 0xFFFF_FFFF) as u32
+            let tagWire = ((packed >> 32) & 0xFF) as u8
             position = position + (((packed >> 40) & 0xFF) as usize)
             if tagWire == WireType.startGroup {
                 if open >= room {
@@ -110,12 +110,12 @@ pub struct ProtoIndex: Sendable {
             }
             let tagOffset: usize = position
             let packed: u64 = ProtoWire.readTagPacked(buf, at: position, end: limit)
-            let tagStatus: u32 = (packed >> 48) as u32
+            let tagStatus = (packed >> 48) as u32
             if tagStatus != WireStatus.ok {
                 return ((tagStatus as u64) << 32) | (count as u64)
             }
-            let tagNumber: u32 = (packed & 0xFFFF_FFFF) as u32
-            let tagWire: u8 = ((packed >> 32) & 0xFF) as u8
+            let tagNumber = (packed & 0xFFFF_FFFF) as u32
+            let tagWire = ((packed >> 32) & 0xFF) as u8
             position = position + (((packed >> 40) & 0xFF) as usize)
             var value: u64 = 0
             var payloadFrom: u64 = 0
@@ -125,11 +125,11 @@ pub struct ProtoIndex: Sendable {
             }
             if tagWire == WireType.startGroup {
                 let extent: u64 = ProtoIndex.groupExtent(buf, opened: tagNumber, start: position, end: limit, depth: 0, maxDepth: maxDepth, &stack)
-                let status: u32 = (extent >> 32) as u32
+                let status = (extent >> 32) as u32
                 if status != WireStatus.ok {
                     return ((status as u64) << 32) | (count as u64)
                 }
-                let endTag: usize = (extent & 0xFFFF_FFFF) as usize
+                let endTag = (extent & 0xFFFF_FFFF) as usize
                 if endTag < position || endTag > limit {
                     return ((WireStatus.truncated as u64) << 32) | (count as u64)
                 }

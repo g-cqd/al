@@ -48,8 +48,8 @@ pub struct SignedDistance: Sendable {
         var out: u32 = 0
         for channelIndex in 0..4 {
             let shift: u32 = 24 - (channelIndex as u32) * 8
-            let c0: f32 = Color8.channel(first, shift: shift) as f32
-            let c1: f32 = Color8.channel(second, shift: shift) as f32
+            let c0 = Color8.channel(first, shift: shift) as f32
+            let c1 = Color8.channel(second, shift: shift) as f32
             out = out | (((FloatMath.roundToInt32(c0 + (c1 - c0) * fraction) as u32) & 255) << shift)
         }
         out

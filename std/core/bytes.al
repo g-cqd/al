@@ -178,7 +178,7 @@ pub struct Bytes: Sendable {
             if c < 48 || c > 57 {
                 return 1
             }
-            let d: u64 = (c - 48) as u64
+            let d = (c - 48) as u64
             if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) {
                 overflow = true
             }
@@ -201,7 +201,7 @@ pub struct Bytes: Sendable {
             if c < 48 || c > 57 {
                 return 0
             }
-            let d: u64 = (c - 48) as u64
+            let d = (c - 48) as u64
             if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) {
                 return 0
             }

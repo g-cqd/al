@@ -84,11 +84,11 @@ pub struct Clock: Sendable {
         ensures result == 29
     } {
         let days: u64 = seconds / 86_400
-        let remaining: u32 = (seconds % 86_400) as u32
+        let remaining = (seconds % 86_400) as u32
         let hour: u32 = remaining / 3_600
         let minute: u32 = (remaining % 3_600) / 60
         let second: u32 = remaining % 60
-        let weekday: u32 = ((days +% 4) % 7) as u32
+        let weekday = ((days +% 4) % 7) as u32
 
         let shiftedDays: u64 = days +% 719_468
         let era: u64 = shiftedDays / 146_097
@@ -97,11 +97,11 @@ pub struct Clock: Sendable {
         let baseYear: u64 = yearOfEra +% (era *% 400)
         let dayOfYear: u64 = dayOfEra -% ((365 *% yearOfEra) +% (yearOfEra / 4) -% (yearOfEra / 100))
         let shiftedMonth: u64 = ((5 *% dayOfYear) +% 2) / 153
-        let day: u32 = (dayOfYear -% (((153 *% shiftedMonth) +% 2) / 5) +% 1) as u32
+        let day = (dayOfYear -% (((153 *% shiftedMonth) +% 2) / 5) +% 1) as u32
         let month64: u64 = shiftedMonth < 10 ? (shiftedMonth +% 3) : (shiftedMonth -% 9)
-        let month: u32 = month64 as u32
+        let month = month64 as u32
         let year64: u64 = month <= 2 ? (baseYear +% 1) : baseYear
-        let year: u32 = year64 as u32
+        let year = year64 as u32
 
         Clock.writeWeekday(&output, at: 0, weekday)
         output[3] = 44

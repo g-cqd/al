@@ -22,7 +22,7 @@ pub struct TrueTypeRasterizer: Sendable {
         let invSpan: f32 = signedDy / (xRight - xLeft)
         var col: i32 = ix0
         for col <= ix1 limit 512 {
-            let cf: f32 = col as f32
+            let cf = col as f32
             let pL: f32 = FloatMath.max(xLeft, cf)
             let pR: f32 = FloatMath.min(xRight, cf + 1.0)
             if pR > pL {
@@ -94,14 +94,14 @@ pub struct TrueTypeRasterizer: Sendable {
         let scan: *inout f32 = scratch.rawScan() as *inout f32
         let atlas: *inout u8 = atlasPtr as *inout u8
         let w2: usize = (width as usize) << 1
-        let aw64: u64 = atlasWidth as u64
-        let dx64: u64 = dstX as u64
-        let dy64: u64 = dstY as u64
+        let aw64 = atlasWidth as u64
+        let dx64 = dstX as u64
+        let dy64 = dstY as u64
         for row in 0..(height as usize) {
             for c in 0..w2 {
                 scan[c] = 0.0
             }
-            let rowY: f32 = row as f32
+            let rowY = row as f32
             for e in 0..(edgeCount as usize) {
                 let b: u64 = (e as u64) << 2
                 TrueTypeRasterizer.accumulateRow(
@@ -116,7 +116,7 @@ pub struct TrueTypeRasterizer: Sendable {
                 let cb: u64 = (col as u64) << 1
                 let cov: f32 = winding + scan[cb]
                 winding = cov + scan[cb +% 1]
-                let px: u8 = (FloatMath.clamp(FloatMath.abs(cov), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8
+                let px = (FloatMath.clamp(FloatMath.abs(cov), lower: 0.0, upper: 1.0) * 255.0 + 0.5) as u8
                 atlas[rowBase +% (col as u64)] = px
             }
         }

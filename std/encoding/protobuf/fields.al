@@ -128,7 +128,7 @@ test "ProtoFields: last occurrence wins, wire type is reported, absent is none" 
     var entries = Span<u64>(capacity: 32)
     var stack = Span<u32>(capacity: 8)
     let r: u64 = ProtoIndex.index(msg, start: 0, end: msg.count, &entries, &stack, maxDepth: 4)
-    let count: usize = (r & 0xFFFF_FFFF) as usize
+    let count = (r & 0xFFFF_FFFF) as usize
     var ok: bool = (r >> 32) == 0 && count == 4
     let one: usize = ProtoFields.last(entries, count: count, number: 1)
     ok = ok && one == 2 && ProtoFields.wireType(entries, index: one) == 0 && entries[one * 4 + 1] == 9

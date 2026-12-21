@@ -74,10 +74,10 @@ pub struct AppKitEvents: Sendable {
         if !AppKitEvents.inContent(x, ay, size) {
             return UIEvent.none()
         }
-        let rawY: f32 = ev.callDouble("scrollingDeltaY") as f32
+        let rawY = ev.callDouble("scrollingDeltaY") as f32
         let precise: u32 = ev.callBool("hasPreciseScrollingDeltas") ? 1 : 0
-        let phase: u32 = (ev.callUInt64("phase") & 63) as u32
-        let mPhase: u32 = (ev.callUInt64("momentumPhase") & 63) as u32
+        let phase = (ev.callUInt64("phase") & 63) as u32
+        let mPhase = (ev.callUInt64("momentumPhase") & 63) as u32
         UIEvent.wheel(x: x, y: size.height - ay, deltaY: rawY, modifiers: precise | (phase << 1) | (mPhase << 7))
     }
 

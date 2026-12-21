@@ -128,7 +128,9 @@ pub struct UIApp: Sendable {
             windowStyle: WindowStyle.opaque(),
             nodeCapacity: nodeCapacity,
             commandCapacity: commandCapacity,
-            escapeQuits: true
+            escapeQuits: true,
+            styleMask: 15,
+            transparentTitlebar: false
         )
         UIApp.runSpec(title: title, spec, body)
     }
@@ -155,7 +157,9 @@ pub struct UIApp: Sendable {
             windowStyle: WindowStyle.opaque(),
             nodeCapacity: nodeCapacity,
             commandCapacity: commandCapacity,
-            escapeQuits: true
+            escapeQuits: true,
+            styleMask: 15,
+            transparentTitlebar: false
         )
         UIApp.runSpecInteractive(title: title, spec, onKey: onKey, onTick: onTick, body)
     }

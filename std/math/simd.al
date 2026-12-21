@@ -161,7 +161,7 @@ suite "Hardware 128-bit SIMD Primitives (Simd2<u64>, Simd4<u32>, Simd16<u8>)" {
         var buf = Span<u8>(capacity: 53)
         var expected: u8 = 0
         for i in 0..53 {
-            let v: u8 = ((i *% 73 +% 19) & 0xFF) as u8
+            let v = ((i *% 73 +% 19) & 0xFF) as u8
             buf[i] = v
             expected = expected ^ v
         }

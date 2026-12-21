@@ -86,7 +86,7 @@ pub struct LratChecker: Sendable {
                 outStatus[1] = 1
                 return proofLen
             }
-            let cid: usize = proof[p] as usize
+            let cid = proof[p] as usize
             if cid == 0 {
                 return p
             }
@@ -94,7 +94,7 @@ pub struct LratChecker: Sendable {
                 outStatus[1] = 1
                 return p
             }
-            let start: usize = (offsets[cid] -% 1) as usize
+            let start = (offsets[cid] -% 1) as usize
             let r: u32 = LratOps.applyHintClause(cnf, start: start, numVars: numVars, &assign, &trail, &trailLen)
             if r == 0 {
                 outStatus[1] = 1
@@ -125,7 +125,7 @@ pub struct LratChecker: Sendable {
             if p >= proofLen || p >= proof.count {
                 return proofLen
             }
-            let cid: usize = proof[p] as usize
+            let cid = proof[p] as usize
             p = p +% 1
             if cid == 0 {
                 return p <= proofLen ? p : proofLen

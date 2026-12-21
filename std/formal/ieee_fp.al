@@ -114,10 +114,10 @@ pub struct IeeeFp: Sendable {
             outGs[1] = anyBit
             return
         }
-        let sh: u64 = shift as u64
+        let sh = shift as u64
         let lostMask: u64 = ((1 as u64) << sh) -% 1
         let lost: u64 = sig0 & lostMask
-        let newGuard: u32 = ((sig0 >> (sh -% 1)) & 1) as u32
+        let newGuard = ((sig0 >> (sh -% 1)) & 1) as u32
         let belowMask: u64 = sh > 1 ? (((1 as u64) << (sh -% 1)) -% 1) : 0
         outSig[0] = sig0 >> sh
         outGs[0] = newGuard
@@ -217,7 +217,7 @@ pub struct IeeeFp: Sendable {
             exp = exp +% 1
         }
         let sig: u64 = prod >> shift
-        let gBit: u32 = ((prod >> (shift -% 1)) & 1) as u32
+        let gBit = ((prod >> (shift -% 1)) & 1) as u32
         let stickyMask: u64 = (1 << (shift -% 1)) -% 1
         let sticky: u32 = (prod & stickyMask) != 0 ? 1 : 0
         IeeeFp.packRoundedF32(sign: sign, exp0: exp, sig0: sig, gBit0: gBit, sticky0: sticky, rm: rm)
@@ -232,7 +232,7 @@ pub struct IeeeFp: Sendable {
         if unitEpsShift >= 63 {
             return ftzFloorScaled +% 1
         }
-        let sh: u64 = unitEpsShift as u64
+        let sh = unitEpsShift as u64
         let roundUp: u64 = (maxMagScaled +% (((1 as u64) << sh) -% 1)) >> sh
         roundUp +% ftzFloorScaled
     }

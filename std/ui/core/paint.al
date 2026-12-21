@@ -50,7 +50,7 @@ pub struct UISceneEngine: Sendable {
     /// Clip-aware Z-order hit-test: returns the topmost enabled interactive `hitID` at `(x, y)` (or `0`).
     pub static fun hitTest(_ scene: UIScene, x: f32, y: f32) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
-        let count: usize = scene.nodeCount() as usize
+        let count = scene.nodeCount() as usize
         if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) {
             return 0
         }
@@ -66,7 +66,7 @@ pub struct UISceneEngine: Sendable {
     /// Clip-aware Z-order scroll hit-test: returns the topmost `ScrollView` `hitID` at `(x, y)` (or `0`).
     pub static fun hitTestScroll(_ scene: UIScene, x: f32, y: f32) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
-        let count: usize = scene.nodeCount() as usize
+        let count = scene.nodeCount() as usize
         if header == 0 || count == 0 || !FloatMath.isFinite(x) || !FloatMath.isFinite(y) {
             return 0
         }
@@ -187,7 +187,7 @@ pub struct UISceneEngine: Sendable {
     /// Emits the entire laid-out `UIScene` into `displayList` with exact scissor clipping (`O(N)`).
     pub static fun paint(_ scene: UIScene, _ dl: DisplayList, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
-        let count: usize = scene.nodeCount() as usize
+        let count = scene.nodeCount() as usize
         let rw: f32 = UISceneLayout.clampExtent(size.width)
         let rh: f32 = UISceneLayout.clampExtent(size.height)
         dl.reset(width: rw, height: rh)
@@ -197,7 +197,7 @@ pub struct UISceneEngine: Sendable {
         let cHi: u64 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 1) }
         var drawn: u32 = 0
         for idx in 0..count {
-            let i: u32 = idx as u32
+            let i = idx as u32
             if unsafe { UISceneLayout.isHidden(header, i) } {
                 continue
             }

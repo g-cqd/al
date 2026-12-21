@@ -11,13 +11,13 @@ pub struct GlyfDecoder: Sendable {
         _ buf: u64, _ len: u64, pos: inout u64, nPts: u32, flags: u64, outArr: u64, bits: u32
     )
     spec { effects unsafe } {
-        let shortBit: u8 = (bits & 0xFF) as u8
-        let sameBit: u8 = ((bits >> 8) & 0xFF) as u8
+        let shortBit = (bits & 0xFF) as u8
+        let sameBit = ((bits >> 8) & 0xFF) as u8
         var cur: i32 = 0
         for p in 0..(nPts as usize) {
             let f: u8 = UnsafeRawBuffer.load<u8>(flags, at: p as u64)
             if (f & shortBit) != 0 {
-                let d: i32 = BigEndian.readU8(buf, len, pos) as i32
+                let d = BigEndian.readU8(buf, len, pos) as i32
                 pos = pos +% 1
                 cur = cur + ((f & sameBit) != 0 ? d : (0 - d))
             } else if (f & sameBit) == 0 {
@@ -33,7 +33,7 @@ pub struct GlyfDecoder: Sendable {
     spec { effects unsafe } {
         var i: u32 = 0
         for i < nPts && pos < len limit 4096 {
-            let flg: u8 = BigEndian.readU8(buf, len, pos) as u8
+            let flg = BigEndian.readU8(buf, len, pos) as u8
             pos = pos +% 1
             UnsafeRawBuffer.store<u8>(flags, at: i as u64, flg)
             i = i +% 1
@@ -219,8 +219,8 @@ pub struct GvarKernel: Sendable {
         }
         let n: u32 = end -% start +% 1
         let info: u64 = GvarKernel.countTouched(touched: touched, start: start, n: n)
-        let firstT: u32 = (info >> 32) as u32
-        let touchedCount: u32 = (info & 0xFFFF_FFFF) as u32
+        let firstT = (info >> 32) as u32
+        let touchedCount = (info & 0xFFFF_FFFF) as u32
         if touchedCount == 0 || touchedCount == n {
             return
         }

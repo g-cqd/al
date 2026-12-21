@@ -37,12 +37,12 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
 
     private mutating fun setInlineByte(at index: usize, _ value: u8) {
         if index < 8 {
-            let sh: u64 = (index *% 8) as u64
+            let sh = (index *% 8) as u64
             self.dataPtr = (self.dataPtr & ~(0xFF << sh)) | ((value as u64) << sh)
             return
         }
         if index < 16 {
-            let sh: u64 = ((index -% 8) *% 8) as u64
+            let sh = ((index -% 8) *% 8) as u64
             self.byteCount = (((self.byteCount as u64) & ~(0xFF << sh)) | ((value as u64) << sh)) as usize
         }
     }
@@ -219,7 +219,7 @@ pub linear struct String: RandomAccessCollection, MutableCollection, Equatable, 
         limit 32 {
             nextCapacity = nextCapacity >= 500_000_000 ? 1_000_000_000 : (nextCapacity * 2)
         }
-        let bytes: u64 = (nextCapacity + 1) as u64
+        let bytes = (nextCapacity + 1) as u64
         let next: u64 = self.dataPtr == 0 ? unsafe { UnsafeRawBuffer.alloc(bytes: bytes) } : unsafe { UnsafeRawBuffer.realloc(self.dataPtr, bytes: bytes) }
         if next == 0 {
             return false

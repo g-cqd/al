@@ -93,7 +93,7 @@ private fun notesScrollList(theme: UITheme, query: TextBuffer, selected: inout i
     let contentH: f32 = (matches as f32) * 62.0
     ScrollView(&scrollY, contentHeight: contentH, viewportHeight: 230.0, id: 900, theme: theme) {
         for i in 0..8 {
-            let idx: i32 = i as i32
+            let idx = i as i32
             if noteMatches(query, idx) {
                 ListRow(
                     noteTitle(idx),

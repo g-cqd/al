@@ -7,7 +7,7 @@ use al.std.graphics.font.sfnt_tables
 pub struct OpenTypeName: Sendable {
     private static fun copyText(_ buf: u64, _ len: u64, off: u64, byteLen: u32, dst: u64, maxOut: u32, isUTF16: bool) -> u32
     spec { effects unsafe } {
-        let count: usize = (isUTF16 ? (byteLen / 2) : byteLen) as usize
+        let count = (isUTF16 ? (byteLen / 2) : byteLen) as usize
         let step: u64 = isUTF16 ? 2 : 1
         var written: u32 = 0
         for i in 0..count {

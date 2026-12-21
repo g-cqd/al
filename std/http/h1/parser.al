@@ -74,8 +74,8 @@ pub struct HTTP1Parser: Sendable {
             if metadata[1] != 1 {
                 return HTTPError.invalidHost
             }
-            let hostOffset: usize = metadata[7] as usize
-            let hostLength: usize = metadata[8] as usize
+            let hostOffset = metadata[7] as usize
+            let hostLength = metadata[8] as usize
             if hostOffset > 990_000 || hostLength > 4_095 || hostOffset + hostLength > buffer.count {
                 return HTTPError.invalidHost
             }
@@ -251,9 +251,9 @@ pub struct HTTP1Parser: Sendable {
         for i in 0..count {
             let e: u64 = headersOutput[i]
             let nOff: u32 = (HeaderCodec.nameOffset(e) as u32) +% 2
-            let nLen: u32 = HeaderCodec.nameLength(e) as u32
+            let nLen = HeaderCodec.nameLength(e) as u32
             let vOff: u32 = (HeaderCodec.valueOffset(e) as u32) +% 2
-            let vLen: u32 = HeaderCodec.valueLength(e) as u32
+            let vLen = HeaderCodec.valueLength(e) as u32
             if nOff < 1_048_576 && nLen < 4_096 && vOff < 1_048_576 && vLen < 4_096 {
                 headersOutput[i] = HeaderCodec.packEntry(nameOffset: nOff, nameLength: nLen, valueOffset: vOff, valueLength: vLen)
             }

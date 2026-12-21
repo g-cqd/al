@@ -58,9 +58,9 @@ pub struct CdclHeap: Sendable {
         wArena: inout Span<u32>,
         st: inout Span<u32>
     ) {
-        let wi: usize = st[4] as usize
+        let wi = st[4] as usize
         let wOff: usize = wi << 2
-        let li: usize = lit as usize
+        let li = lit as usize
         if wOff +% 3 >= wArena.count || li >= wHead.count {
             return
         }
@@ -156,7 +156,7 @@ pub struct CdclHeap: Sendable {
         if (vOff | 4) >= vData.count || vData[vOff | 4] != 0 {
             return
         }
-        let sz: usize = st[5] as usize
+        let sz = st[5] as usize
         if ((sz << 3) | 5) >= vData.count {
             return
         }
@@ -176,7 +176,7 @@ pub struct CdclHeap: Sendable {
         let nv: u32 = vData[vOff | 3] +% inc
         vData[vOff | 3] = nv
         if nv >= 0x4000_0000 {
-            let numVars: usize = st[11] as usize
+            let numVars = st[11] as usize
             for i in 1..(numVars +% 1) {
                 let off: usize = (i << 3) | 3
                 if off < vData.count {
@@ -199,7 +199,7 @@ pub struct CdclHeap: Sendable {
         vData: inout Span<u32>,
         st: inout Span<u32>
     ) -> bool {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         let bOff: usize = v << 1
         if v == 0 || (bOff | 1) >= vBytes.count {
             return false
@@ -216,7 +216,7 @@ pub struct CdclHeap: Sendable {
             vData[vOff] = st[2]
             vData[vOff | 1] = reasonCid
         }
-        let tLen: usize = st[0] as usize
+        let tLen = st[0] as usize
         if ((tLen << 3) | 6) < vData.count {
             vData[(tLen << 3) | 6] = lit
             st[0] = (tLen +% 1) as u32
@@ -231,7 +231,7 @@ pub struct CdclHeap: Sendable {
         st: inout Span<u32>
     ) -> u32 {
         for _pop in 0..262_144 {
-            let sz: usize = st[5] as usize
+            let sz = st[5] as usize
             if sz == 0 {
                 return 0
             }
@@ -267,7 +267,7 @@ pub struct CdclHeap: Sendable {
         outRup: inout Span<u32>,
         st: inout Span<u32>
     ) {
-        let p: usize = st[13] as usize
+        let p = st[13] as usize
         if outRup.count == 0 || p +% cLen +% 1 > outRup.count {
             return
         }

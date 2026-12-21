@@ -46,7 +46,7 @@ pub struct CdclBcp: Sendable {
             if CdclHeap.litVal(vBytes, cand) != 2 {
                 cLits[base +% 1] = cand
                 cLits[base +% k] = falseLit
-                let ci2: usize = cand as usize
+                let ci2 = cand as usize
                 if ci2 < wHead.count && (wOff | 2) < wArena.count {
                     wArena[wOff | 2] = first
                     wArena[wOff] = wHead[ci2]
@@ -94,8 +94,8 @@ pub struct CdclBcp: Sendable {
         if (cOff | 1) >= cMeta.count {
             return 0xFFFF_FFFF
         }
-        let base: usize = cMeta[cOff] as usize
-        let len: usize = cMeta[cOff | 1] as usize
+        let base = cMeta[cOff] as usize
+        let len = cMeta[cOff | 1] as usize
         if len < 2 || base +% len > cLits.count {
             return 0xFFFF_FFFF
         }
@@ -134,14 +134,14 @@ pub struct CdclBcp: Sendable {
         st: inout Span<u32>
     ) -> u32 {
         for _p in 0..262_144 {
-            let head: usize = st[1] as usize
+            let head = st[1] as usize
             if head >= (st[0] as usize) || ((head << 3) | 6) >= vData.count {
                 return 0xFFFF_FFFF
             }
             let p: u32 = vData[(head << 3) | 6]
             st[1] = (head +% 1) as u32
             let falseLit: u32 = p ^ 1
-            let flIdx: usize = falseLit as usize
+            let flIdx = falseLit as usize
             if flIdx >= wHead.count {
                 continue
             }
@@ -180,7 +180,7 @@ pub struct CdclBcp: Sendable {
         }
         let limOff: usize = ((targetLevel as usize) << 3) | 7
         let targetTrail: usize = limOff < vData.count ? (vData[limOff] as usize) : 0
-        var tLen: usize = st[0] as usize
+        var tLen = st[0] as usize
         for _u in 0..262_144 {
             if tLen <= targetTrail || tLen == 0 {
                 break

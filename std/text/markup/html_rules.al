@@ -171,7 +171,7 @@ pub struct HTMLRules: Sendable {
         let lim: usize = depth <= 256 ? (depth as usize) : 256
         for i in 0..lim {
             let slot: u64 = UnsafeRawBuffer.load<u64>(openStack, at: i as u64)
-            let off: u64 = TapeSlot.low(slot) as u64
+            let off = TapeSlot.low(slot) as u64
             let end: u64 = off +% (TapeSlot.rangeLength(slot) as u64)
             if MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "svg")
                 || MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "math") {
@@ -223,8 +223,8 @@ pub struct HTMLRules: Sendable {
         _ doc: MarkupDocument, ptr: u64, len: u64, nameSlot: u64, pos: inout u64
     ) throws(MarkupError)
     spec { effects unsafe } {
-        let nOff: u64 = TapeSlot.low(nameSlot) as u64
-        let nLen: u64 = TapeSlot.rangeLength(nameSlot) as u64
+        let nOff = TapeSlot.low(nameSlot) as u64
+        let nLen = TapeSlot.rangeLength(nameSlot) as u64
         let rawEnd: u64 = HTMLRules.findRawTextClose(ptr, from: pos, len: len, tagStart: nOff, tagLen: nLen)
         if rawEnd > pos {
             let tSlot: u64 = TapeSlot.packRange(

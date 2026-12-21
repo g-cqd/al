@@ -29,7 +29,7 @@ pub struct DirtyLayoutCache: Sendable {
     ) {
         var cur: u32 = node
         for _depth in 0..128 {
-            let idx: usize = cur as usize
+            let idx = cur as usize
             if idx >= DirtyLayoutCache.maxNodes {
                 return
             }
@@ -56,7 +56,7 @@ pub struct DirtyLayoutCache: Sendable {
 
     /// Returns `true` iff `node` is currently marked dirty in `bits`.
     pub static fun isDirty(node: u32, _ bits: Span<u64>) -> bool {
-        let idx: usize = node as usize
+        let idx = node as usize
         let word: usize = idx >> 6
         if idx >= DirtyLayoutCache.maxNodes || word >= bits.count {
             return true
@@ -74,7 +74,7 @@ pub struct DirtyLayoutCache: Sendable {
         _ cachedW: Span<f32>,
         _ cachedH: Span<f32>
     ) -> bool {
-        let idx: usize = node as usize
+        let idx = node as usize
         if idx >= cachedW.count || idx >= cachedH.count || DirtyLayoutCache.isDirty(node: node, bits) {
             return false
         }

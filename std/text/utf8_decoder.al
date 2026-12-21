@@ -74,7 +74,7 @@ pub struct UTF8Decoder: Sendable {
             return UTF8Scalar(codePoint: 0, byteLength: 0)
         }
         let avail: usize = bytes.count - offset
-        let b0: u32 = bytes[offset] as u32
+        let b0 = bytes[offset] as u32
         let b1: u32 = avail >= 2 ? (bytes[offset + 1] as u32) : 0
         let b2: u32 = avail >= 3 ? (bytes[offset + 2] as u32) : 0
         let b3: u32 = avail >= 4 ? (bytes[offset + 3] as u32) : 0

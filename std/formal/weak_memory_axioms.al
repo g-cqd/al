@@ -96,7 +96,7 @@ pub struct WeakMemoryAxioms: Sendable {
             if !WeakMemoryAxioms.isRead(ev[r *% 6 +% 1]) {
                 continue
             }
-            let w: usize = rf[r] as usize
+            let w = rf[r] as usize
             if w >= n {
                 return false
             }

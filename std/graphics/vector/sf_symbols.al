@@ -105,8 +105,8 @@ pub struct SFSymbols: Sendable {
             unsafe { UnsafeRawBuffer.free(scratch) }
         }
         unsafe { finalImg.callPoint("size", scratch: scratch) }
-        let rawW: f32 = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 0) } as f32
-        let rawH: f32 = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 1) } as f32
+        let rawW = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 0) } as f32
+        let rawH = unsafe { UnsafeRawBuffer.load<f64>(scratch, at: 1) } as f32
         let pt: f32 = FloatMath.clamp(FloatMath.sanitize(pointSize as f32, fallback: 24.0), lower: 6.0, upper: 256.0)
         let wtC: f32 = FloatMath.clamp(FloatMath.sanitize(weight as f32, fallback: 0.0), lower: -0.8, upper: 0.8)
         let factor: f32 = (pt / 16.0) * (1.0 + wtC * 0.06)

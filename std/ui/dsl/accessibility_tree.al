@@ -196,7 +196,7 @@ pub linear struct AccessibilityTree {
         let rawCount: u32 = scene.nodeCount()
         let count: u32 = rawCount <= self.capacity ? rawCount : self.capacity
         for rawIdx in 0..(count as usize) {
-            let idx: u32 = rawIdx as u32
+            let idx = rawIdx as u32
             let kind: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.kind) }
             let parent: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.parent) }
             let flags: u32 = unsafe { UISceneStore.loadU32(hdr, idx, UIColumn.flags) }
@@ -293,7 +293,7 @@ pub linear struct AccessibilityTree {
     pub fun firstFocusable() -> u32 {
         let count: u32 = self.nodeCount()
         for rawIdx in 0..(count as usize) {
-            let idx: u32 = rawIdx as u32
+            let idx = rawIdx as u32
             if self.nodeAt(idx).isFocusable() {
                 return idx
             }

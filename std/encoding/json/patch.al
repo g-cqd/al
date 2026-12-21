@@ -38,10 +38,10 @@ pub struct JSONPatch: Sendable {
         let half: usize = scratch.count / 2
         var sa: Span<u8> = scratch[0..half]
         var sb: Span<u8> = scratch[half..scratch.count]
-        let aStart: usize = TapeSlot.low(aSlot) as usize
-        let aLen: usize = TapeSlot.length(aSlot) as usize
-        let bStart: usize = TapeSlot.low(bSlot) as usize
-        let bLen: usize = TapeSlot.length(bSlot) as usize
+        let aStart = TapeSlot.low(aSlot) as usize
+        let aLen = TapeSlot.length(aSlot) as usize
+        let bStart = TapeSlot.low(bSlot) as usize
+        let bLen = TapeSlot.length(bSlot) as usize
         if aStart > aBuf.count || aLen > aBuf.count - aStart {
             return false
         }
@@ -83,10 +83,10 @@ pub struct JSONPatch: Sendable {
             return JSONPatch.unescapedEquals(aBuf, aSlot: aSlot, bBuf, bSlot: bSlot, &scratch)
         }
         if ta == 3 {
-            let aStart: usize = TapeSlot.low(aSlot) as usize
-            let aLen: usize = TapeSlot.length(aSlot) as usize
-            let bStart: usize = TapeSlot.low(bSlot) as usize
-            let bLen: usize = TapeSlot.length(bSlot) as usize
+            let aStart = TapeSlot.low(aSlot) as usize
+            let aLen = TapeSlot.length(aSlot) as usize
+            let bStart = TapeSlot.low(bSlot) as usize
+            let bLen = TapeSlot.length(bSlot) as usize
             if aStart > aBuf.count || aLen > aBuf.count - aStart {
                 return false
             }
@@ -110,8 +110,8 @@ pub struct JSONPatch: Sendable {
         requires buf.count <= 1_000_000_000 && cursor <= out.count + 1 && out.count <= 1_000_000_000 && scratch.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        let s: usize = TapeSlot.low(slot) as usize
-        let n: usize = TapeSlot.length(slot) as usize
+        let s = TapeSlot.low(slot) as usize
+        let n = TapeSlot.length(slot) as usize
         if s > buf.count || n > buf.count - s {
             return out.count + 1
         }
@@ -190,8 +190,8 @@ pub struct JSONPatch: Sendable {
         requires buf.count <= 1_000_000_000 && out.count <= 1_000_000_000
         ensures result <= out.count + 1
     } {
-        let s: usize = TapeSlot.low(slot) as usize
-        let n: usize = TapeSlot.length(slot) as usize
+        let s = TapeSlot.low(slot) as usize
+        let n = TapeSlot.length(slot) as usize
         if s > buf.count || n > buf.count - s {
             return out.count + 1
         }
@@ -216,7 +216,7 @@ pub struct JSONPatch: Sendable {
         let half: usize = scratch.count / 2
         var keyBuf: Span<u8> = scratch[0..half]
         var subBuf: Span<u8> = scratch[half..scratch.count]
-        let count: usize = TapeSlot.aux(targetTape[targetObj]) as usize
+        let count = TapeSlot.aux(targetTape[targetObj]) as usize
         var o: usize = cursor
         var k: usize = targetObj + 1
         for _ in 0..count invariant k <= targetTape.count && o <= out.count + 1 {
@@ -233,7 +233,7 @@ pub struct JSONPatch: Sendable {
                     return out.count + 1
                 }
             }
-            let next: usize = TapeSlot.next(after: (k + 1) as u64, targetTape[k + 1]) as usize
+            let next = TapeSlot.next(after: (k + 1) as u64, targetTape[k + 1]) as usize
             if next > targetTape.count || next <= k {
                 break
             }
@@ -257,7 +257,7 @@ pub struct JSONPatch: Sendable {
         let half: usize = scratch.count / 2
         var keyBuf: Span<u8> = scratch[0..half]
         var subBuf: Span<u8> = scratch[half..scratch.count]
-        let count: usize = TapeSlot.aux(patchTape[patchObj]) as usize
+        let count = TapeSlot.aux(patchTape[patchObj]) as usize
         var o: usize = cursor
         var k: usize = patchObj + 1
         for _ in 0..count invariant k <= patchTape.count && o <= out.count + 1 {
@@ -274,7 +274,7 @@ pub struct JSONPatch: Sendable {
                     return out.count + 1
                 }
             }
-            let next: usize = TapeSlot.next(after: (k + 1) as u64, patchTape[k + 1]) as usize
+            let next = TapeSlot.next(after: (k + 1) as u64, patchTape[k + 1]) as usize
             if next > patchTape.count || next <= k {
                 break
             }
@@ -336,7 +336,7 @@ pub struct JSONPatch: Sendable {
         requires scratch.count <= 1_000_000_000
     } {
         let q: u64 = JSONQuery.pointer(docBuf, docTape, path, length: pathLength, &scratch)
-        let qStatus: u32 = (q >> 32) as u32
+        let qStatus = (q >> 32) as u32
         if qStatus == JSONQueryStatus.invalidSyntax {
             return JSONPatchStatus.invalidOperation
         }
@@ -346,7 +346,7 @@ pub struct JSONPatch: Sendable {
         if qStatus != JSONQueryStatus.ok {
             return JSONPatchStatus.pathNotFound
         }
-        let node: usize = (q & 0xFFFF_FFFF) as usize
+        let node = (q & 0xFFFF_FFFF) as usize
         if node >= docTape.count {
             return JSONPatchStatus.pathNotFound
         }

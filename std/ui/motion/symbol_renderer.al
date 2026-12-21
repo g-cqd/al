@@ -66,7 +66,7 @@ pub linear struct SymbolRenderer {
         ? layer.colorRGBA : fallbackRGBA
         let op: f32 = FloatMath.clamp(FloatMath.sanitize(opacityScale, fallback: 1.0), lower: 0.0, upper: 1.0)
         * FloatMath.clamp(FloatMath.sanitize(layer.opacity, fallback: 1.0), lower: 0.0, upper: 1.0)
-        let alpha: u32 = FloatMath.roundToInt32(FloatMath.clamp(((base & 255) as f32) * op, lower: 0.0, upper: 255.0)) as u32
+        let alpha = FloatMath.roundToInt32(FloatMath.clamp(((base & 255) as f32) * op, lower: 0.0, upper: 255.0)) as u32
         (base & 0xFFFF_FF00) | (alpha & 255)
     }
 
@@ -168,8 +168,8 @@ pub linear struct SymbolRenderer {
         if pose.opacity <= 0.001 || pose.scale <= 0.001 {
             return 0
         }
-        let tileW: u32 = FloatMath.clamp(FloatMath.ceil(destRect.width) + 2.0, lower: 1.0, upper: self.maxTileSize as f32) as u32
-        let tileH: u32 = FloatMath.clamp(FloatMath.ceil(destRect.height) + 2.0, lower: 1.0, upper: self.maxTileSize as f32) as u32
+        let tileW = FloatMath.clamp(FloatMath.ceil(destRect.width) + 2.0, lower: 1.0, upper: self.maxTileSize as f32) as u32
+        let tileH = FloatMath.clamp(FloatMath.ceil(destRect.height) + 2.0, lower: 1.0, upper: self.maxTileSize as f32) as u32
         let effScale: f32 = SymbolRenderer.computeOutlineScale(outline, destRect) * pose.scale
         let m: VectorMetrics = outline.metrics()
         let srcCX: f32 = (m.minX + m.maxX) * 0.5
@@ -292,7 +292,7 @@ pub linear struct SymbolRenderer {
             for x in (minX as usize)..(maxX as usize) {
                 let d: f32 = morph.signedDistance(px: (x as f32) + 0.5, py: py)
                 if d < 0.75 {
-                    let fillCov: u32 = FloatMath.roundToInt32(FloatMath.clamp((0.5 - d) * 255.0, lower: 0.0, upper: 255.0)) as u32
+                    let fillCov = FloatMath.roundToInt32(FloatMath.clamp((0.5 - d) * 255.0, lower: 0.0, upper: 255.0)) as u32
                     if fillCov > 0 {
                         var px: u32 = SymbolRenderer.blendOver(fb.get(x as u32, y as u32), src: fillRGBA, cov: fillCov)
                         if safeBW > 0.05 && (borderRGBA & 255) > 0 && d > (0.0 - safeBW - 0.75) {

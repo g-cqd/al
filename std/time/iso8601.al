@@ -218,7 +218,7 @@ pub struct RFC3339: Sendable {
         if offsetHours > 23 || offsetMinutes > 59 {
             throw .outOfRange
         }
-        let offsetSeconds: i64 = (offsetHours * 3600 + offsetMinutes * 60) as i64
+        let offsetSeconds = (offsetHours * 3600 + offsetMinutes * 60) as i64
         source[position] == '-' ? -offsetSeconds : offsetSeconds
     }
 }

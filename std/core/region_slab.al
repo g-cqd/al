@@ -131,7 +131,7 @@ pub struct RegionSlab {
         if freeMask == 0 {
             return self.slotCount
         }
-        let idx: u32 = (Bits.trailingZeros64(freeMask) & 0xFFFF_FFFF) as u32
+        let idx = (Bits.trailingZeros64(freeMask) & 0xFFFF_FFFF) as u32
         idx < self.slotCount ? idx : self.slotCount
     }
 

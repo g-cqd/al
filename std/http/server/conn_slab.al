@@ -120,7 +120,7 @@ pub struct ConnectionSlab: Sendable {
         if head >= (slots as u64) {
             return slots
         }
-        let s: usize = head as usize
+        let s = head as usize
         let b: usize = s *% 8
         control[0] = metadata[b + 7]
         metadata[b] = fileDescriptor as u64
@@ -157,7 +157,7 @@ pub struct ConnectionSlab: Sendable {
         if fileDescriptorBits == ConnectionSlab.freeFileDescriptor {
             return
         }
-        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         if (metadata[b + 5] & 8) != 0 {
             Reactor.shutdownWrite(fileDescriptor)
         }
@@ -236,7 +236,7 @@ pub struct ConnectionSlab: Sendable {
         if fileDescriptorBits == ConnectionSlab.freeFileDescriptor {
             return
         }
-        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         let transmitOffset: usize = ConnectionSlab.clampUsize(metadata[b + 2], capacity: 16_384)
         let transmitLength: usize = ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384)
         if transmitOffset < transmitLength {
@@ -320,7 +320,7 @@ pub struct ConnectionSlab: Sendable {
         if fileDescriptorBits == ConnectionSlab.freeFileDescriptor {
             return 0
         }
-        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         let receiveLength: usize = ConnectionSlab.receiveIntoSlot(&receiveArena, slot: slot, fileDescriptor: fileDescriptor, receiveLength: ConnectionSlab.clampUsize(metadata[b + 1], capacity: 8_192), eventEOF: eventEOF)
         if receiveLength == 9_000 {
             ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: slot)
@@ -371,13 +371,13 @@ pub struct ConnectionSlab: Sendable {
         var timeoutResponse = Span<u8>(stack: 256)
         var responseLength: usize = 0
         for stepIndex in 1..(steps + 1) {
-            let bucket: usize = ((lastTick +% (stepIndex as u64)) & 255) as usize
+            let bucket = ((lastTick +% (stepIndex as u64)) & 255) as usize
             var currentSlot: u32 = wheel[bucket]
             for _ in 0..16_384 {
                 if currentSlot >= (slots as u32) {
                     break
                 }
-                let s: usize = currentSlot as usize
+                let s = currentSlot as usize
                 let next: u32 = wheel[256 +% (s *% 3) +% 1]
                 let b: usize = s *% 8
                 let fileDescriptorBits: u64 = metadata[b]
@@ -386,7 +386,7 @@ pub struct ConnectionSlab: Sendable {
                         if responseLength == 0 {
                             responseLength = HTTP1Serializer.writeErrorAt(&timeoutResponse, at: 0, errorCode: HTTPError.requestTimeout, dateHeader)
                         }
-                        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+                        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
                         if responseLength <= timeoutResponse.count {
                             let _w: i64 = Reactor.sendNonblocking(fileDescriptor, timeoutResponse, length: responseLength)
                         }

@@ -53,7 +53,7 @@ pub struct ProtoFrames: Sendable {
         if flag != 0 && flag != 1 {
             return ProtoFrames.errorFrame(ProtoFrameStatus.invalidHeader)
         }
-        let payloadLen: usize = Endian.loadBE32(buf, at: start + 1) as usize
+        let payloadLen = Endian.loadBE32(buf, at: start + 1) as usize
         if payloadLen > maxFrameBytes {
             return ProtoFrames.errorFrame(ProtoFrameStatus.frameTooLarge)
         }
@@ -105,7 +105,7 @@ pub struct ProtoFrames: Sendable {
         if vr.value > (maxFrameBytes as u64) {
             return ProtoFrames.errorFrame(ProtoFrameStatus.frameTooLarge)
         }
-        let payloadLen: usize = vr.value as usize
+        let payloadLen = vr.value as usize
         let hdrLen: usize = vr.consumed
         if hdrLen > limit - start || payloadLen > limit - start - hdrLen {
             return ProtoFrames.errorFrame(ProtoFrameStatus.incomplete)

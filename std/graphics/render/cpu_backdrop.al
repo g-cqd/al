@@ -46,12 +46,12 @@ pub struct CPUMaterialRenderer: Sendable {
         }
         let fx: f32 = FloatMath.clamp(FloatMath.sanitize(x, fallback: 0.0), lower: 0.0, upper: FloatMath.max((w as f32) - 1.001, 0.0))
         let fy: f32 = FloatMath.clamp(FloatMath.sanitize(y, fallback: 0.0), lower: 0.0, upper: FloatMath.max((h as f32) - 1.001, 0.0))
-        let x0: u32 = fx as u32
-        let y0: u32 = fy as u32
+        let x0 = fx as u32
+        let y0 = fy as u32
         let x1: u32 = x0 + 1 < w ? x0 + 1 : x0
         let y1: u32 = y0 + 1 < h ? y0 + 1 : y0
-        let tx: u32 = FloatMath.clamp((fx - (x0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
-        let ty: u32 = FloatMath.clamp((fy - (y0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
+        let tx = FloatMath.clamp((fx - (x0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
+        let ty = FloatMath.clamp((fy - (y0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
         let r0: u64 = (y0 as u64) * (w as u64)
         let r1: u64 = (y1 as u64) * (w as u64)
         let c0: u32 = CPUBlur.fastMix(UnsafeRawBuffer.load<u32>(buf, at: r0 +% (x0 as u64)), UnsafeRawBuffer.load<u32>(buf, at: r0 +% (x1 as u64)), tx)
@@ -155,16 +155,16 @@ pub struct CPUMaterialRenderer: Sendable {
         }
         let leftEndF: f32 = (p.cx - (p.hw - p.rimInset)) - (p.rx0 as f32)
         let rightStartF: f32 = (p.cx + (p.hw - p.rimInset)) - (p.rx0 as f32)
-        let xCore0: usize = FloatMath.clamp(FloatMath.ceil(leftEndF), lower: 0.0, upper: p.rw as f32) as usize
-        let xCore1: usize = FloatMath.clamp(FloatMath.floor(rightStartF), lower: xCore0 as f32, upper: p.rw as f32) as usize
+        let xCore0 = FloatMath.clamp(FloatMath.ceil(leftEndF), lower: 0.0, upper: p.rw as f32) as usize
+        let xCore1 = FloatMath.clamp(FloatMath.floor(rightStartF), lower: xCore0 as f32, upper: p.rw as f32) as usize
         for x in 0..xCore0 {
             let gx: u32 = p.rx0 +% (x as u32)
             CPUMaterialRenderer.shadeRimPixel(p, x: x, y: y, px: (gx as f32) + 0.5 - p.cx, py: py, off: rowBase +% (gx as u64), mat: mat, cg: cg)
         }
         let fy: f32 = FloatMath.clamp((y as f32) * p.invDown, lower: 0.0, upper: FloatMath.max((p.bh as f32) - 1.001, 0.0))
-        let y0: u32 = fy as u32
+        let y0 = fy as u32
         let y1: u32 = y0 + 1 < p.bh ? (y0 + 1) : y0
-        let ty: u32 = FloatMath.clamp((fy - (y0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
+        let ty = FloatMath.clamp((fy - (y0 as f32)) * 256.0, lower: 0.0, upper: 256.0) as u32
         CPUMaterialRenderer.fillInteriorSpan(p, rowBase: rowBase, xStart: xCore0, xEnd: xCore1, r0: (y0 as u64) * (p.bw as u64), r1: (y1 as u64) * (p.bw as u64), ty: ty)
         for x in xCore1..(p.rw as usize) {
             let gx: u32 = p.rx0 +% (x as u32)
@@ -174,7 +174,7 @@ pub struct CPUMaterialRenderer: Sendable {
 
     private static fun downsampleRegion(_ fb: Framebuffer, aBuf: u64, rx0: u32, ry0: u32, bw: u32, bh: u32, down: u32) spec { effects unsafe } {
         let fbPix: u64 = fb.rawPixels()
-        let fbW: u64 = fb.width as u64
+        let fbW = fb.width as u64
         for y in 0..(bh as usize) {
             let sy: u32 = ry0 +% (y as u32) *% down
             let cy: u32 = sy < fb.height ? sy : (fb.height - 1)
@@ -243,7 +243,7 @@ pub struct CPUMaterialRenderer: Sendable {
 
     private static fun blitGlyphR8(_ fb: Framebuffer, atlasPix: u64, aw: u32, g: BakedGlyph, dx0: i32, dy0: i32, rgba: u32) spec { effects unsafe } {
         let fbPix: u64 = fb.rawPixels()
-        let fbW: u64 = fb.width as u64
+        let fbW = fb.width as u64
         for row in 0..(g.pixelHeight as usize) {
             let fy: i32 = dy0 + (row as i32)
             if fy < 0 || fy >= (fb.height as i32) {
@@ -271,7 +271,7 @@ pub struct CPUMaterialRenderer: Sendable {
         x: f32, baselineY: f32, fontSize: f32, rgba: u32, scale: f32 = 2.0, fontSlot: u32 = 0
     ) -> f32 {
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 1.0), lower: 1.0, upper: 8.0)
-        let px: u32 = FloatMath.clamp(FloatMath.floor(fontSize * s + 0.5), lower: 8.0, upper: 256.0) as u32
+        let px = FloatMath.clamp(FloatMath.floor(fontSize * s + 0.5), lower: 8.0, upper: 256.0) as u32
         let invS: f32 = 1.0 / s
         let hdr: u64 = unsafe { atlas.headerAddress() }
         let atlasPix: u64 = unsafe { atlas.rawPixels() }

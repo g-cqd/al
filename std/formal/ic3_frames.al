@@ -60,7 +60,7 @@ pub struct Ic3Frames: Sendable {
         if len > src.count || p +% len > dst.count {
             return false
         }
-        let nl32: u32 = numLatches as u32
+        let nl32 = numLatches as u32
         for i in 0..len {
             let w: u32 = src[i]
             if w == 0 {
@@ -93,8 +93,8 @@ pub struct Ic3Frames: Sendable {
             if (fMeta[mOff +% 2] as usize) < frameIdx {
                 continue
             }
-            let base: usize = fMeta[mOff] as usize
-            let len: usize = fMeta[mOff +% 1] as usize
+            let base = fMeta[mOff] as usize
+            let len = fMeta[mOff +% 1] as usize
             if base +% len > fLits.count {
                 return false
             }

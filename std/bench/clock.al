@@ -61,8 +61,8 @@ pub struct BenchClock: Sendable {
         effects no_alloc, no_recursion
         requires denom > 0
     } {
-        let n: u64 = numer as u64
-        let d: u64 = denom as u64
+        let n = numer as u64
+        let d = denom as u64
         if n == d {
             return ticks
         }

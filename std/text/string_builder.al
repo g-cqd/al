@@ -190,7 +190,7 @@ pub linear struct StringBuilder: ExpressibleByStringLiteral {
         for _ in 0..(d as usize) {
             scale = scale *% 10
         }
-        let scaled: u64 = ((v * (scale as f64)) + 0.5) as u64
+        let scaled = ((v * (scale as f64)) + 0.5) as u64
         self.appendU64(scaled / scale)
         if d == 0 {
             return

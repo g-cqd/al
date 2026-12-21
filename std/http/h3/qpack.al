@@ -285,7 +285,7 @@ pub struct QPACKCodec: Sendable {
         if !nlRes.ok || nlRes.value > 65_536 || nlRes.consumed > wireLen -% cur.pos {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
-        let nWireLen: usize = nlRes.value as usize
+        let nWireLen = nlRes.value as usize
         let nWireStart: usize = cur.pos +% nlRes.consumed
         if nWireLen > wireLen -% nWireStart {
             return HPACKHuffmanResult(ok: false, written: 0)

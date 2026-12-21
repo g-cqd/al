@@ -88,7 +88,7 @@ pub linear struct TextBuffer {
             return
         }
         var n: u32 = 0
-        let lim: usize = self.capacity as usize
+        let lim = self.capacity as usize
         for i in 0..lim {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(text, at: i as u64) }
             if b == 0 {
@@ -111,9 +111,9 @@ pub linear struct TextBuffer {
             return false
         }
         let pos: u32 = self.caret() <= len ? self.caret() : len
-        let shiftCount: usize = (len -% pos) as usize
+        let shiftCount = (len -% pos) as usize
         for k in 0..shiftCount {
-            let src: u64 = (len -% 1 -% (k as u32)) as u64
+            let src = (len -% 1 -% (k as u32)) as u64
             unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: src +% 1, UnsafeRawBuffer.load<u8>(self.storage, at: src)) }
         }
         unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: pos as u64, byte) }
@@ -132,10 +132,10 @@ pub linear struct TextBuffer {
         if pos == 0 || len == 0 || len > 4096 {
             return false
         }
-        let tail: usize = (len -% pos) as usize
+        let tail = (len -% pos) as usize
         let baseDst: u32 = pos - 1
         for k in 0..tail {
-            let dst: u64 = (baseDst +% (k as u32)) as u64
+            let dst = (baseDst +% (k as u32)) as u64
             unsafe { UnsafeRawBuffer.store<u8>(self.storage, at: dst, UnsafeRawBuffer.load<u8>(self.storage, at: dst +% 1)) }
         }
         unsafe { UnsafeRawBuffer.store<u32>(self.meta, at: 0, len - 1) }
@@ -239,7 +239,7 @@ pub linear struct TextBuffer {
         if self.storage == 0 {
             return false
         }
-        let hayLen: usize = self.length() as usize
+        let hayLen = self.length() as usize
         var nLen: usize = 0
         for i in 0..64 {
             if unsafe { UnsafeRawBuffer.stringByte(needle, at: i as u64) } == 0 {
@@ -276,7 +276,7 @@ pub linear struct TextBuffer {
 
     /// Returns `true` if this buffer's current text matches `haystack` (case-insensitive substring).
     pub fun matchesText(_ haystack: Str) -> bool {
-        let qLen: usize = self.length() as usize
+        let qLen = self.length() as usize
         if qLen == 0 {
             return true
         }

@@ -261,7 +261,7 @@ pub linear struct ConcentricField {
         let field = ConcentricField(capacity: 64)
         let _w: u32 = field.publishUniform(frame: Rect(x: 0.0, y: 0.0, width: rootW, height: rootH), radius: 12.0, layer: 0)
         for i in 0..count {
-            let idx: u32 = i as u32
+            let idx = i as u32
             let fl: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
             if (fl & 16) != 0 {
                 continue

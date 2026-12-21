@@ -62,7 +62,7 @@ pub struct BenchReport: Sendable {
             cur = BenchReport.writeBytes(&out, pos: cur, "-")
             v = 0.0 - v
         }
-        let scaled: u64 = ((v * 100.0) + 0.5) as u64
+        let scaled = ((v * 100.0) + 0.5) as u64
         let whole: u64 = scaled / 100
         let frac: u64 = scaled % 100
         cur = BenchReport.writeU64(&out, pos: cur, whole)
@@ -86,7 +86,7 @@ pub struct BenchReport: Sendable {
         _ res: BenchResult
     ) -> usize {
         let peakKB: u64 = res.peakFootprintBytes / 1024
-        let zE: u64 = res.zeroEnergyRounds as u64
+        let zE = res.zeroEnergyRounds as u64
         let line: Span<u8> = "\(name): \(res.timeMedianNs, fixed: 2) +- \(res.timeMoE95Ns, fixed: 2) ns/op (95% CI [\(res.timeCi95LowNs, fixed: 2), \(res.timeCi95HighNs, fixed: 2)]) | instr=\(res.instrMedian, fixed: 2) | IPC=\(res.medianIpc, fixed: 2) | allocs=\(res.allocsPerOp, fixed: 2) (\(res.bytesPerOp, fixed: 2) B) | peakKB=\(peakKB) | cpu=\(res.cpuPctMedian, fixed: 2)% | energy=\(res.energyNjMedian, fixed: 2) nJ/op (zE=\(zE))"
         Substring.fromSpan(line).copyInto(&out, at: pos)
     }
@@ -98,7 +98,7 @@ pub struct BenchReport: Sendable {
         name: Span<u8>,
         _ res: BenchResult
     ) -> usize {
-        let zE: u64 = res.zeroEnergyRounds as u64
+        let zE = res.zeroEnergyRounds as u64
         let json: Span<u8> = "{\"name\":\"\(name)\",\"iters\":\(res.iterationsPerRound),\"time_ns_median\":\(res.timeMedianNs, fixed: 2),\"time_ns_moe95\":\(res.timeMoE95Ns, fixed: 2),\"time_ns_p99\":\(res.timeP99Ns, fixed: 2),\"instr_median\":\(res.instrMedian, fixed: 2),\"ipc\":\(res.medianIpc, fixed: 2),\"allocs_per_op\":\(res.allocsPerOp, fixed: 2),\"bytes_per_op\":\(res.bytesPerOp, fixed: 2),\"peak_footprint_bytes\":\(res.peakFootprintBytes),\"cpu_pct\":\(res.cpuPctMedian, fixed: 2),\"energy_nj_median\":\(res.energyNjMedian, fixed: 2),\"zero_energy_rounds\":\(zE)}"
         Substring.fromSpan(json).copyInto(&out, at: pos)
     }

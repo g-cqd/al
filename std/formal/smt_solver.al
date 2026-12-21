@@ -22,8 +22,8 @@ pub struct SmtSolver: Sendable {
         outModelVals: inout Span<u64>,
         outStats: inout Span<u32>
     ) -> u32 {
-        let numVars: usize = bs[0] as usize
-        let cnfLen: usize = bs[1] as usize
+        let numVars = bs[0] as usize
+        let cnfLen = bs[1] as usize
         var satVals = Span<u8>.allocate(count: numVars +% 4)
         var rupBuf = Span<u32>.allocate(count: certifyRup ? 524_288 : 16)
         defer {
@@ -77,7 +77,7 @@ pub struct SmtSolver: Sendable {
         } else {
             return false
         }
-        let sid: usize = SmtBlastOps.nodeA(nodes, varNode) as usize
+        let sid = SmtBlastOps.nodeA(nodes, varNode) as usize
         let slot: usize = (bs[7] as usize) +% sid
         if slot >= work.count || work[slot] != 0xFFFF_FFFF {
             return false
@@ -169,10 +169,10 @@ pub struct SmtSolver: Sendable {
         outModelVals: inout Span<u64>,
         outStats: inout Span<u32>
     ) -> u32 {
-        let nodeCount: usize = pSt[0] as usize
-        let symCount: usize = pSt[1] as usize
-        let assertCount: usize = pSt[2] as usize
-        let argsCount: usize = pSt[3] as usize
+        let nodeCount = pSt[0] as usize
+        let symCount = pSt[1] as usize
+        let assertCount = pSt[2] as usize
+        let argsCount = pSt[3] as usize
         let memoBase: usize = 0
         let symBitsBase: usize = nodeCount +% 4
         let arrBase: usize = symBitsBase +% symCount +% 4

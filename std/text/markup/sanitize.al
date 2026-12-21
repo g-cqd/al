@@ -21,7 +21,7 @@ pub struct HTMLSanitizer: Sendable {
     ) {
         out.pushByte(60)
         out.pushLowerRange(doc, nameSlot)
-        let cnt: usize = doc.attributeCount(tok) as usize
+        let cnt = doc.attributeCount(tok) as usize
         for a in 0..cnt {
             let aName: u64 = doc.slot(tok +% 2 +% ((a as u32) *% 2))
             let aVal: u64 = doc.slot(tok +% 3 +% ((a as u32) *% 2))

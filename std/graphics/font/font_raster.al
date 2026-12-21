@@ -81,7 +81,7 @@ pub struct FontAtlasStore: Sendable {
         let pix: u64 = UnsafeRawBuffer.load<u64>(header, at: 0)
         let tab: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
         let ah: u64 = UnsafeRawBuffer.load<u64>(header, at: 3)
-        let words: usize = ((UnsafeRawBuffer.load<u64>(header, at: 2) * ah) / 8) as usize
+        let words = ((UnsafeRawBuffer.load<u64>(header, at: 2) * ah) / 8) as usize
         for i in 0..words {
             UnsafeRawBuffer.store<u64>(pix, at: i as u64, 0)
         }
@@ -163,8 +163,8 @@ pub struct FontAtlasStore: Sendable {
     }
 
     private static fun markDirtyRows(_ header: u64, penY: u32, gh: u32) spec { effects unsafe } {
-        let r0: u64 = penY as u64
-        let r1: u64 = (penY +% gh +% 2) as u64
+        let r0 = penY as u64
+        let r1 = (penY +% gh +% 2) as u64
         if r0 < UnsafeRawBuffer.load<u64>(header, at: 19) {
             UnsafeRawBuffer.store<u64>(header, at: 19, r0)
         }
@@ -210,14 +210,14 @@ pub struct FontAtlasStore: Sendable {
         let x1: f32 = FloatMath.ceil((box.xMax as f32) * scale + subShift) + 1.0
         let y0: f32 = FloatMath.floor((box.yMin as f32) * scale) - 1.0
         let y1: f32 = FloatMath.ceil((box.yMax as f32) * scale) + 1.0
-        let gw: u32 = FloatMath.clamp(x1 - x0, lower: 1.0, upper: 256.0) as u32
-        let gh: u32 = FloatMath.clamp(y1 - y0, lower: 1.0, upper: 256.0) as u32
+        let gw = FloatMath.clamp(x1 - x0, lower: 1.0, upper: 256.0) as u32
+        let gh = FloatMath.clamp(y1 - y0, lower: 1.0, upper: 256.0) as u32
         let packedPos: u64 = FontAtlasStore.allocShelfRect(header, gw: gw, gh: gh)
         if packedPos == 0xFFFF_FFFF_FFFF_FFFF {
             return
         }
-        let penX: u32 = (packedPos >> 32) as u32
-        let penY: u32 = (packedPos & 0xFFFF_FFFF) as u32
+        let penX = (packedPos >> 32) as u32
+        let penY = (packedPos & 0xFFFF_FFFF) as u32
         let scratch = GlyphRasterScratch.borrowRaw(
             ptX: UnsafeRawBuffer.load<u64>(header, at: 21), ptY: UnsafeRawBuffer.load<u64>(header, at: 22),
             ptFlags: UnsafeRawBuffer.load<u64>(header, at: 23), endPts: UnsafeRawBuffer.load<u64>(header, at: 24),
@@ -383,7 +383,7 @@ pub linear struct FontAtlas {
         if self.header == 0 {
             return
         }
-        let ah: u32 = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 3) } as u32
+        let ah = unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 3) } as u32
         let usedY: u32 = (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 5) } as u32) +% (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 6) } as u32)
         if usedY +% 512 > ah || unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 18) } >= 1536 {
             unsafe { FontAtlasStore.resetCache(self.header) }

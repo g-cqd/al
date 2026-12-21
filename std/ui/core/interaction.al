@@ -94,7 +94,7 @@ pub struct UISceneInput: Sendable {
             return rgba & 0xFFFF_FF00
         }
         let a: f32 = ((rgba & 0xFF) as f32) * FloatMath.clamp(opacity, lower: 0.0, upper: 1.0)
-        let scaled: u32 = FloatMath.clamp(a + 0.5, lower: 0.0, upper: 255.0) as u32
+        let scaled = FloatMath.clamp(a + 0.5, lower: 0.0, upper: 255.0) as u32
         (rgba & 0xFFFF_FF00) | (scaled & 0xFF)
     }
 }

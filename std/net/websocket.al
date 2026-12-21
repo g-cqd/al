@@ -228,7 +228,7 @@ pub struct WebSocket: Sendable {
         }
         let maskOff: usize = 2 +% (len7 < 126 ? 0 : (len7 == 126 ? 2 : 8))
         let payOff: usize = maskOff +% (masked ? 4 : 0)
-        let payLen: usize = payLen64 as usize
+        let payLen = payLen64 as usize
         if payOff +% payLen > available {
             return WebSocket.failFrame()
         }

@@ -48,7 +48,7 @@ pub struct UISceneLayout: Sendable {
         let pt: f32 = hasPt ? sc : (sc * 9.0)
         let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
         let invScale: f32 = 1.0 / bScale
-        let pxSize: u32 = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
+        let pxSize = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
         let track: f32 = UISceneStore.loadF32(header, idx, UIColumn.tracking)
         let extraLead: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing)
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
@@ -296,7 +296,7 @@ pub struct UISceneLayout: Sendable {
     /// Runs the complete bounded iterative layout pass (`O(N)` bottom-up measure + top-down place, clip & concentric).
     pub static fun layout(_ scene: UIScene, size: Size) -> u32 {
         let header: u64 = unsafe { scene.headerAddress() }
-        let count: usize = scene.nodeCount() as usize
+        let count = scene.nodeCount() as usize
         if header == 0 || count == 0 {
             return 0
         }
@@ -310,7 +310,7 @@ pub struct UISceneLayout: Sendable {
         unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameWidth, rw) }
         unsafe { UISceneStore.storeF32(header, 0, UIColumn.frameHeight, rh) }
         for idx in 0..count {
-            let i: u32 = idx as u32
+            let i = idx as u32
             unsafe { UISceneLayout.computeNodeClip(header, i, rootW: rw, rootH: rh) }
             if !unsafe { UISceneLayout.isHidden(header, i) } {
                 unsafe { UIScenePlacer.dispatch(header, i) }

@@ -23,7 +23,7 @@ pub struct ExampleHTTPServer {
         let _dateLength: usize = Clock.formatIMFFixdate(safeSeconds, &dateHeader)
         let limits = HTTPLimits.defaults
 
-        let count: usize = expected as usize
+        let count = expected as usize
         for _ in 0..count {
             let connection: TCPStream = try listener.acceptStream()
             let ready: bool = try connection.waitReadable()

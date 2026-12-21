@@ -212,7 +212,7 @@ pub struct FontBookInput {
             rig.sidebar.endDrag(maxScroll: FontBookLayout.maxSidebarScroll(idx, h), viewportExtent: FloatMath.max(h - 43.0, 120.0))
             return false
         }
-        let row: i32 = FloatMath.floor((y - 49.0 + st.sidebarScroll) / FontBookLayout.rowH()) as i32
+        let row = FloatMath.floor((y - 49.0 + st.sidebarScroll) / FontBookLayout.rowH()) as i32
         if row >= 0 && (row as u32) < idx.familyCount() && (row as u32) != st.familyIdx {
             st.familyIdx = row as u32
             st.faceIdx = FontBookInput.pickDefaultFace(idx, familyIdx: row as u32)
@@ -229,8 +229,8 @@ pub struct FontBookInput {
         }
         let pitch: f32 = FontBookLayout.cellPitch()
         let cols: u32 = FontBookLayout.gridCols(grid.width)
-        let col: i32 = FloatMath.floor((x - grid.x - 16.0) / pitch) as i32
-        let row: i32 = FloatMath.floor((y - grid.y - 14.0 + st.gridScroll) / pitch) as i32
+        let col = FloatMath.floor((x - grid.x - 16.0) / pitch) as i32
+        let row = FloatMath.floor((y - grid.y - 14.0 + st.gridScroll) / pitch) as i32
         if col >= 0 && row >= 0 && (col as u32) < cols {
             let ci: u32 = (row as u32) *% cols +% (col as u32)
             if ci < cov.count() {

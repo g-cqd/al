@@ -25,8 +25,8 @@ pub struct WeakMemoryChecker: Sendable {
         }
         for i in 0..n {
             if WeakMemoryAxioms.isRead(ev[i *% 6 +% 1]) {
-                let reg: usize = ev[i *% 6 +% 5] as usize
-                let w: usize = rf[i] as usize
+                let reg = ev[i *% 6 +% 5] as usize
+                let w = rf[i] as usize
                 if reg < numRegs && w < n {
                     cur[reg] = ev[w *% 6 +% 4]
                 }
@@ -47,7 +47,7 @@ pub struct WeakMemoryChecker: Sendable {
         }
         var cur = Span<u32>(stack: 16)
         WeakMemoryChecker.extractOutcomeRow(ev, n: n, rf, numRegs: numRegs, &cur)
-        let uniq: usize = outStats[1] as usize
+        let uniq = outStats[1] as usize
         for u in 0..uniq {
             let base: usize = u *% numRegs
             var same = true
@@ -105,7 +105,7 @@ pub struct WeakMemoryChecker: Sendable {
         }
         for i in numLocs..n {
             if WeakMemoryAxioms.isWrite(ev[i *% 6 +% 1]) {
-                let loc: usize = ev[i *% 6 +% 2] as usize
+                let loc = ev[i *% 6 +% 2] as usize
                 if loc < numLocs && locCnt[loc] < 8 {
                     let c: usize = locCnt[loc]
                     locWrites[loc *% 8 +% c] = i as u32
@@ -141,7 +141,7 @@ pub struct WeakMemoryChecker: Sendable {
         for _step in 0..4096 {
             for loc in 0..numLocs {
                 for pos in 0..locCnt[loc] {
-                    let wIdx: usize = locWrites[loc *% 8 +% (perms[loc *% 8 +% pos] as usize)] as usize
+                    let wIdx = locWrites[loc *% 8 +% (perms[loc *% 8 +% pos] as usize)] as usize
                     coRank[wIdx] = (pos +% 1) as u32
                 }
             }
@@ -189,7 +189,7 @@ pub struct WeakMemoryChecker: Sendable {
         var readCnt: usize = 0
         for i in 0..n {
             if WeakMemoryAxioms.isWrite(ev[i *% 6 +% 1]) {
-                let loc: usize = ev[i *% 6 +% 2] as usize
+                let loc = ev[i *% 6 +% 2] as usize
                 if loc < numLocs && candCnt[loc] < 16 {
                     cands[loc *% 16 +% candCnt[loc]] = i as u32
                     candCnt[loc] = candCnt[loc] +% 1
@@ -211,7 +211,7 @@ pub struct WeakMemoryChecker: Sendable {
         rfChoice: inout Span<usize>
     ) -> bool {
         for k in 0..readCnt {
-            let loc: usize = ev[(reads[k] as usize) *% 6 +% 2] as usize
+            let loc = ev[(reads[k] as usize) *% 6 +% 2] as usize
             if rfChoice[k] +% 1 < candCnt[loc] {
                 rfChoice[k] = rfChoice[k] +% 1
                 return true
@@ -260,8 +260,8 @@ pub struct WeakMemoryChecker: Sendable {
         for _rfStep in 0..65_536 {
             var selfRf = false
             for k in 0..readCnt {
-                let rIdx: usize = reads[k] as usize
-                let loc: usize = ev[rIdx *% 6 +% 2] as usize
+                let rIdx = reads[k] as usize
+                let loc = ev[rIdx *% 6 +% 2] as usize
                 let wIdx: u32 = cands[loc *% 16 +% rfChoice[k]]
                 selfRf = selfRf || (wIdx as usize) == rIdx
                 rf[rIdx] = wIdx

@@ -216,7 +216,7 @@ pub linear struct SystemFontIndex {
             if ent == 0 {
                 break
             }
-            let nLen: u32 = unsafe { UnsafeRawBuffer.load<u16>(ent, at: 9) } as u32
+            let nLen = unsafe { UnsafeRawBuffer.load<u16>(ent, at: 9) } as u32
             if !unsafe { SystemFontIndex.isTtfEntry(ent, nLen: nLen) } {
                 continue
             }
@@ -299,7 +299,7 @@ pub linear struct SystemFontIndex {
     }
 
     private fun cmpStr(aOff: u32, aLen: u32, bOff: u32, bLen: u32) -> i32 {
-        let minL: usize = (aLen < bLen ? aLen : bLen) as usize
+        let minL = (aLen < bLen ? aLen : bLen) as usize
         for i in 0..minL {
             let ca: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (aOff as u64) +% (i as u64)) }
             let cb: u8 = unsafe { UnsafeRawBuffer.load<u8>(self.strings, at: (bOff as u64) +% (i as u64)) }

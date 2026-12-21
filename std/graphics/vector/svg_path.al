@@ -31,7 +31,7 @@ struct SVGArcConverter {
         cx: f32, cy: f32, rx: f32, ry: f32, cp: f32, sp: f32, theta1: f32, dTheta: f32
     ) {
         let segsF: f32 = FloatMath.ceil(FloatMath.abs(dTheta) / 1.5707964)
-        let segs: usize = FloatMath.clamp(segsF, lower: 1.0, upper: 4.0) as usize
+        let segs = FloatMath.clamp(segsF, lower: 1.0, upper: 4.0) as usize
         let delta: f32 = dTheta / (segs as f32)
         let alpha: f32 = 1.3333334 * FloatMath.sin(delta * 0.5) / (1.0 + FloatMath.cos(delta * 0.5))
         for k in 0..segs {

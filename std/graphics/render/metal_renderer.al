@@ -136,7 +136,7 @@ pub struct MetalUIRenderer: Sendable {
             return
         }
         let startWord: u64 = byteOffset / 8
-        let words: usize = (byteCount / 8) as usize
+        let words = (byteCount / 8) as usize
         for i in 0..words {
             let w: u64 = startWord +% (i as u64)
             UnsafeRawBuffer.store<u64>(dst, at: w, UnsafeRawBuffer.load<u64>(pixels, at: w))
@@ -323,7 +323,7 @@ pub struct MetalUIRenderer: Sendable {
         if screen.isNull() {
             return 60.0
         }
-        let fps: f32 = screen.callUInt64("maximumFramesPerSecond") as f32
+        let fps = screen.callUInt64("maximumFramesPerSecond") as f32
         fps >= 30.0 && fps <= 240.0 ? fps : 60.0
     }
 

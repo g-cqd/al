@@ -76,7 +76,7 @@ pub struct StringInterner: Sendable {
             return StringInterner.full
         }
         let h: u64 = StringInterner.fnv1a(key, at: start, length: len)
-        let first: usize = (h % (cap as u64)) as usize
+        let first = (h % (cap as u64)) as usize
         for probe in 0..cap {
             let bucket: usize = (first + probe) % cap
             let base: usize = bucket * 2

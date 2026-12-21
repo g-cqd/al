@@ -248,7 +248,7 @@ pub struct GlyphAtlas: Sendable {
         let glyphHeight: f32 = 7.0 * clampedScale
         let advance: f32 = 6.0 * clampedScale
         var cursorX: f32 = x
-        var magnitude: u64 = value as u64
+        var magnitude = value as u64
         if value < 0 {
             let _minus: bool = displayList.glyph(
                 Rect(x: cursorX, y: y, width: glyphWidth, height: glyphHeight),

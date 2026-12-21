@@ -55,8 +55,8 @@ pub linear struct SoftwareSurface {
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(scale, fallback: 1.0), lower: 1.0, upper: 4.0)
         let w: u32 = width < 16 ? 16 : (width > 4096 ? 4096 : width)
         let h: u32 = height < 16 ? 16 : (height > 4096 ? 4096 : height)
-        let pw: u32 = FloatMath.clamp((w as f32) * s + 0.5, lower: 16.0, upper: 4096.0) as u32
-        let ph: u32 = FloatMath.clamp((h as f32) * s + 0.5, lower: 16.0, upper: 4096.0) as u32
+        let pw = FloatMath.clamp((w as f32) * s + 0.5, lower: 16.0, upper: 4096.0) as u32
+        let ph = FloatMath.clamp((h as f32) * s + 0.5, lower: 16.0, upper: 4096.0) as u32
         Self(
             scene: UIScene(capacity: nodeCapacity),
             displayList: DisplayList(capacity: commandCapacity),

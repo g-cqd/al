@@ -18,8 +18,8 @@ pub struct CdclAnalyze: Sendable {
         if (cOff | 1) >= cMeta.count {
             return false
         }
-        let base: usize = cMeta[cOff] as usize
-        let len: usize = cMeta[cOff | 1] as usize
+        let base = cMeta[cOff] as usize
+        let len = cMeta[cOff | 1] as usize
         for k in 0..len {
             if base +% k >= cLits.count {
                 break
@@ -127,8 +127,8 @@ pub struct CdclAnalyze: Sendable {
         if (cOff | 1) >= cMeta.count {
             return
         }
-        let base: usize = cMeta[cOff] as usize
-        let len: usize = cMeta[cOff | 1] as usize
+        let base = cMeta[cOff] as usize
+        let len = cMeta[cOff | 1] as usize
         let epoch: u32 = st[7]
         let curLvl: u32 = st[2]
         for k in 0..len {
@@ -170,7 +170,7 @@ pub struct CdclAnalyze: Sendable {
         st[15] = 1
         var cid: u32 = conflictCid
         var skipVar: u32 = 0
-        var tIdx: usize = st[0] as usize
+        var tIdx = st[0] as usize
         for _res in 0..262_144 {
             CdclAnalyze.scanResolveClause(cid: cid, skipVar: skipVar, cLits, cMeta, &vData, &learnt, &st)
             var nextLit: u32 = 0
@@ -223,9 +223,9 @@ pub struct CdclAnalyze: Sendable {
         wArena: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        let cid: usize = st[3] as usize
+        let cid = st[3] as usize
         let cOff: usize = cid << 2
-        let litPos: usize = st[8] as usize
+        let litPos = st[8] as usize
         if (cOff | 2) >= cMeta.count || litPos +% lCount > cLits.count {
             return 0xFFFF_FFFF
         }
@@ -284,11 +284,11 @@ pub struct CdclAnalyze: Sendable {
             if (cOff | 2) >= cMeta.count {
                 break
             }
-            let len: usize = cMeta[cOff | 1] as usize
+            let len = cMeta[cOff | 1] as usize
             if len < 2 {
                 continue
             }
-            let base: usize = cMeta[cOff] as usize
+            let base = cMeta[cOff] as usize
             let lbd: u32 = cMeta[cOff | 2]
             if base != writeLit && base +% len <= cLits.count && writeLit +% len <= cLits.count {
                 for k in 0..len {
@@ -315,13 +315,13 @@ pub struct CdclAnalyze: Sendable {
         wArena: inout Span<u32>,
         st: inout Span<u32>
     ) {
-        let totalC: usize = st[3] as usize
+        let totalC = st[3] as usize
         let _kept: u32 = CdclAnalyze.reduceClausePass(origClauses: origClauses, totalC: totalC, &cMeta)
         let packed: u64 = CdclAnalyze.compactLearntClauses(origClauses: origClauses, totalC: totalC, &cLits, &cMeta)
-        let writeCid: usize = (packed >> 32) as usize
+        let writeCid = (packed >> 32) as usize
         st[3] = writeCid as u32
         st[8] = (packed & 0xFFFF_FFFF) as u32
-        let litSlots: usize = st[12] as usize
+        let litSlots = st[12] as usize
         for li in 0..litSlots {
             if li < wHead.count {
                 wHead[li] = 0
@@ -333,8 +333,8 @@ pub struct CdclAnalyze: Sendable {
             if (cOff | 1) >= cMeta.count {
                 break
             }
-            let len: usize = cMeta[cOff | 1] as usize
-            let base: usize = cMeta[cOff] as usize
+            let len = cMeta[cOff | 1] as usize
+            let base = cMeta[cOff] as usize
             if len < 2 || base +% 1 >= cLits.count {
                 continue
             }

@@ -91,7 +91,7 @@ pub struct JSONTape {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
                 let c: u8 = buf[pos]
-                let open: usize = stack[(depth - 1) * 2] as usize
+                let open = stack[(depth - 1) * 2] as usize
                 if open >= tape.count {
                     return JSONTape.result(JSONStatus.invalid, t)
                 }
@@ -100,7 +100,7 @@ pub struct JSONTape {
                     pos = pos + 1
                     state = isObject ? 3 : 0
                 } else if (c == '}' && isObject) || (c == ']' && !isObject) {
-                    let count: u64 = stack[(depth - 1) * 2 + 1] as u64
+                    let count = stack[(depth - 1) * 2 + 1] as u64
                     if count > 268_435_455 {
                         return JSONTape.result(JSONStatus.tooLarge, t)
                     }
@@ -126,7 +126,7 @@ pub struct JSONTape {
                     if depth == 0 {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
-                    let open: usize = stack[(depth - 1) * 2] as usize
+                    let open = stack[(depth - 1) * 2] as usize
                     if open >= tape.count {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
@@ -146,7 +146,7 @@ pub struct JSONTape {
                     if scanned == 0 {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
-                    let after: usize = (scanned >> 1) as usize
+                    let after = (scanned >> 1) as usize
                     if t >= tape.count {
                         return JSONTape.result(JSONStatus.tapeFull, t)
                     }
@@ -173,7 +173,7 @@ pub struct JSONTape {
                     if depth == 0 {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
-                    let open: usize = stack[(depth - 1) * 2] as usize
+                    let open = stack[(depth - 1) * 2] as usize
                     if open >= tape.count {
                         return JSONTape.result(JSONStatus.invalid, t)
                     }
@@ -213,7 +213,7 @@ pub struct JSONTape {
                         if scanned == 0 {
                             return JSONTape.result(JSONStatus.invalid, t)
                         }
-                        let after: usize = (scanned >> 1) as usize
+                        let after = (scanned >> 1) as usize
                         if after - pos - 2 > 67_108_863 {
                             return JSONTape.result(JSONStatus.tooLarge, t)
                         }
@@ -224,7 +224,7 @@ pub struct JSONTape {
                         if scanned == 0 {
                             return JSONTape.result(JSONStatus.invalid, t)
                         }
-                        let after: usize = (scanned >> 1) as usize
+                        let after = (scanned >> 1) as usize
                         if after - pos > 67_108_863 {
                             return JSONTape.result(JSONStatus.tooLarge, t)
                         }
@@ -235,7 +235,7 @@ pub struct JSONTape {
                         if lit == 0 {
                             return JSONTape.result(JSONStatus.invalid, t)
                         }
-                        let after: usize = (lit >> 4) as usize
+                        let after = (lit >> 4) as usize
                         let kindBits: u64 = lit & 0xF
                         let kind: u64 = kindBits == 8 ? 0 : kindBits
                         tape[t] = TapeSlot.packScalar(kind, offset: pos as u64, length: (after - pos) as u64, flags: 0)
@@ -270,15 +270,15 @@ pub struct JSONTape {
         if (head >> 60) != 5 {
             return 0xFFFF_FFFF
         }
-        let count: usize = TapeSlot.aux(head) as usize
+        let count = TapeSlot.aux(head) as usize
         var i: usize = object + 1
         for _ in 0..count invariant i >= object + 1 && i <= tape.count {
             if i + 1 >= tape.count {
                 return 0xFFFF_FFFF
             }
             let k: u64 = tape[i]
-            let off: usize = TapeSlot.low(k) as usize
-            let len: usize = TapeSlot.length(k) as usize
+            let off = TapeSlot.low(k) as usize
+            let len = TapeSlot.length(k) as usize
             var same: bool = len == key.count && off + len <= buf.count
             if same {
                 for j in 0..len {
@@ -290,7 +290,7 @@ pub struct JSONTape {
             if same {
                 return i + 1
             }
-            let following: usize = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
+            let following = TapeSlot.next(after: (i + 1) as u64, tape[i + 1]) as usize
             if following > tape.count || following <= i {
                 return 0xFFFF_FFFF
             }

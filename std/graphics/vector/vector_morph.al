@@ -52,7 +52,7 @@ pub struct VectorMorph: Sendable {
     pub static fun isCompatible(_ a: VectorOutline, _ b: VectorOutline) -> bool {
         if a.pointCount() != b.pointCount() || a.contourCount() != b.contourCount()
             || a.layerCount() != b.layerCount() { return false }
-        let cc: usize = a.contourCount() as usize
+        let cc = a.contourCount() as usize
         for i in 0..cc {
             let ca: VectorContour = a.contour(i as u32)
             let cb: VectorContour = b.contour(i as u32)
@@ -83,19 +83,19 @@ pub struct VectorMorph: Sendable {
         let safeT: f32 = FloatMath.clamp(FloatMath.sanitize(t, fallback: 0.0), lower: -0.5, upper: 1.5)
         let u: f32 = 1.0 - safeT
         dest.clear()
-        let pc: usize = a.pointCount() as usize
+        let pc = a.pointCount() as usize
         for i in 0..pc {
-            let idx: u32 = i as u32
+            let idx = i as u32
             let x: f32 = a.pointX(idx) * u + b.pointX(idx) * safeT
             let y: f32 = a.pointY(idx) * u + b.pointY(idx) * safeT
             let _p: u32 = dest.pushPoint(x: x, y: y, tag: a.pointTag(idx))
         }
-        let cc: usize = a.contourCount() as usize
+        let cc = a.contourCount() as usize
         for i in 0..cc {
             let c: VectorContour = a.contour(i as u32)
             let _c: u32 = dest.pushContour(firstPoint: c.firstPoint, pointCount: c.pointCount, isClosed: c.isClosed)
         }
-        let lc: usize = a.layerCount() as usize
+        let lc = a.layerCount() as usize
         for i in 0..lc {
             let la: VectorLayer = a.layer(i as u32)
             let lb: VectorLayer = b.layer(i as u32)

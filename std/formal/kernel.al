@@ -195,7 +195,7 @@ pub struct MlttKernel: Sendable {
             return a >= 64 ? TermTag.invalid() : MlttTerm.mkSort(a +% 1, &nodes, &meta)
         }
         if tag == TermTag.boundVar() {
-            let idx: usize = a as usize
+            let idx = a as usize
             if idx >= ctxLen {
                 return TermTag.invalid()
             }

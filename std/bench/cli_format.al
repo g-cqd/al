@@ -59,7 +59,7 @@ pub struct AlBenchCliFormat: Sendable {
     /// Formats one `al-bench cmd` JSON telemetry record.
     pub static fun formatCmdJson(out: inout Span<u8>, label: Span<u8>, _ res: CmdBenchResult) -> usize {
         var sb = StringBuilder(capacity: 256)
-        let r: u64 = res.rounds as u64
+        let r = res.rounds as u64
         sb += "{\"name\":\"\(label)\",\"rounds\":\(r),\"wall_ms_median\":\(res.wallMedianMs, fixed: 2),\"wall_ms_moe95\":\(res.wallMoE95Ms, fixed: 2),\"cpu_ms_median\":\(res.cpuMedianMs, fixed: 2),\"max_rss_kib\":\(res.maxRssKiBMedian, fixed: 2)"
         if res.hasAllocTelemetry {
             sb += ",\"allocs_per_op\":\(res.extAllocsMedian, fixed: 2),\"bytes_per_op\":\(res.extBytesMedian, fixed: 2)"
@@ -70,17 +70,17 @@ pub struct AlBenchCliFormat: Sendable {
 
     /// Formats one `al-bench http` summary line with RPS, status counts, HDR percentiles, and `median +- MoE95`.
     pub static fun formatHttpLine(out: inout Span<u8>, _ res: HttpLoadResult) -> usize {
-        let s2: u64 = res.status2xx as u64
-        let errs: u64 = res.errorCount as u64
+        let s2 = res.status2xx as u64
+        let errs = res.errorCount as u64
         let line: Span<u8> = "http: \(res.requestsPerSecond, fixed: 2) req/s | 2xx=\(s2) err=\(errs) | p50=\(res.hdrP50Us)us p95=\(res.hdrP95Us)us p99=\(res.hdrP99Us)us (med=\(res.latencyMedianUs, fixed: 2) +- \(res.latencyMoE95Us, fixed: 2) us)"
         Substring.fromSpan(line).copyInto(&out, at: 0)
     }
 
     /// Formats one `al-bench http` JSON telemetry record.
     pub static fun formatHttpJson(out: inout Span<u8>, _ res: HttpLoadResult) -> usize {
-        let tot: u64 = res.totalRequests as u64
-        let s2: u64 = res.status2xx as u64
-        let errs: u64 = res.errorCount as u64
+        let tot = res.totalRequests as u64
+        let s2 = res.status2xx as u64
+        let errs = res.errorCount as u64
         let json: Span<u8> = "{\"requests\":\(tot),\"rps\":\(res.requestsPerSecond, fixed: 2),\"status_2xx\":\(s2),\"errors\":\(errs),\"latency_us_median\":\(res.latencyMedianUs, fixed: 2),\"latency_us_moe95\":\(res.latencyMoE95Us, fixed: 2),\"hdr_p50_us\":\(res.hdrP50Us),\"hdr_p95_us\":\(res.hdrP95Us),\"hdr_p99_us\":\(res.hdrP99Us)}"
         Substring.fromSpan(json).copyInto(&out, at: 0)
     }

@@ -97,8 +97,8 @@ pub struct JSONTapeWriter: Sendable {
                 stack[sp] = JSONTapeWriter.frame(tag == 5, TapeSlot.low(slot))
                 sp = sp + 1
             } else if tag == 4 {
-                let start: usize = TapeSlot.low(slot) as usize
-                let length: usize = TapeSlot.length(slot) as usize
+                let start = TapeSlot.low(slot) as usize
+                let length = TapeSlot.length(slot) as usize
                 if start > buf.count || length > buf.count - start {
                     return out.count + 1
                 }
@@ -113,8 +113,8 @@ pub struct JSONTapeWriter: Sendable {
                 o = JSONString.appendEscaped(&out, at: o, scratch, length: decoded)
                 o = JSONTapeWriter.emit(&out, at: o, "\"")
             } else if tag == 3 {
-                let start: usize = TapeSlot.low(slot) as usize
-                let length: usize = TapeSlot.length(slot) as usize
+                let start = TapeSlot.low(slot) as usize
+                let length = TapeSlot.length(slot) as usize
                 if start > buf.count || length > buf.count - start || o > out.count || length > out.count - o {
                     return out.count + 1
                 }

@@ -114,7 +114,7 @@ pub struct NativeKit: Sendable {
         if !unsafe { ObjCRuntime.verifyMethod(cls.rawAddress(), selector: "backingScaleFactor", isClassMethod: false, expectedArgs: 0, expectedReturn: 100) } {
             return 2.0
         }
-        let raw: f32 = unsafe { screen.callDouble("backingScaleFactor") } as f32
+        let raw = unsafe { screen.callDouble("backingScaleFactor") } as f32
         FloatMath.clamp(FloatMath.sanitize(raw, fallback: 2.0), lower: 1.0, upper: 4.0)
     }
 

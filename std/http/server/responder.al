@@ -119,10 +119,10 @@ pub struct ParityResponder: Sendable {
         requires info.count >= 6 && dateHeader.count >= 29 && transmitOffset <= 980_000 && transmitOffset + 2_048 <= transmitBuffer.count
         ensures result >= transmitOffset && result <= transmitBuffer.count
     } {
-        let routeIdentifier: u32 = info[0] as u32
-        let parameterOffset: usize = info[1] as usize
-        let parameterLength: usize = info[2] as usize
-        let version: u8 = info[3] as u8
+        let routeIdentifier = info[0] as u32
+        let parameterOffset = info[1] as usize
+        let parameterLength = info[2] as usize
+        let version = info[3] as u8
         let omitBody: bool = info[4] != 0
         let keepAlive: bool = info[5] != 0
         switch routeIdentifier {

@@ -60,7 +60,7 @@ pub struct SmtParser: Sendable {
         let opOff: usize = tok[0]
         let opLen: usize = tok[1]
         let _n1k: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
-        let n1: u32 = SmtLexer.parseDecU64(src, off: tok[0], len: tok[1]) as u32
+        let n1 = SmtLexer.parseDecU64(src, off: tok[0], len: tok[1]) as u32
         var n2: u32 = 0
         if SmtLexer.sliceEq(src, off: opOff, len: opLen, "extract") {
             let _n2k: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
@@ -140,7 +140,7 @@ pub struct SmtParser: Sendable {
         st: inout Span<u32>
     ) -> u32 {
         let sid: u32 = SmtDag.lookupSymbol(src, syms, symCount: st[1] as usize, off: hOff, len: hLen)
-        let argStart: usize = st[3] as usize
+        let argStart = st[3] as usize
         if sid == 0xFFFF_FFFF || argStart +% argc > argsPool.count {
             st[4] = 1
             return 0xFFFF_FFFF
@@ -277,7 +277,7 @@ pub struct SmtParser: Sendable {
         if SmtLexer.sliceEq(src, off: hOff, len: hLen, "assert") {
             let root: u32 = SmtParser.parseExpr(src, srcLen: srcLen, &p, &syms, &symVal, &nodes, &argsPool, &st, depth: 0)
             let _rp: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
-            let ac: usize = st[2] as usize
+            let ac = st[2] as usize
             if root == 0xFFFF_FFFF || ac >= asserts.count {
                 return false
             }

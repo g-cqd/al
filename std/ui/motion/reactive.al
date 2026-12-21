@@ -146,9 +146,9 @@ pub linear struct UIAnimator {
     }
 
     private static fun lerpChannel(_ a: u32, _ b: u32, shift: u32, t: f32) -> u32 {
-        let ca: f32 = ((a >> shift) & 255) as f32
-        let cb: f32 = ((b >> shift) & 255) as f32
-        let v: u32 = FloatMath.clamp(ca + (cb - ca) * t + 0.5, lower: 0.0, upper: 255.0) as u32
+        let ca = ((a >> shift) & 255) as f32
+        let cb = ((b >> shift) & 255) as f32
+        let v = FloatMath.clamp(ca + (cb - ca) * t + 0.5, lower: 0.0, upper: 255.0) as u32
         (v & 255) << shift
     }
 

@@ -6,14 +6,14 @@ pub struct LratOps: Sendable {
     /// Returns `true` iff `lit` encodes a valid non-zero literal (`var in 1..numVars`).
     pub static fun isValidLit(_ lit: u32, numVars: usize) -> bool
     spec { effects no_alloc, no_recursion } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         lit >= 2 && v >= 1 && v <= numVars
     }
 
     /// Evaluates `lit` under partial assignment `assign` (`0` = unassigned, `1` = true, `2` = false).
     pub static fun litValue(_ assign: Span<u8>, _ lit: u32) -> u8
     spec { effects no_alloc, no_recursion } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         if v >= assign.count {
             return 0
         }
@@ -41,7 +41,7 @@ pub struct LratOps: Sendable {
         if !LratOps.isValidLit(lit, numVars: numVars) {
             return 3
         }
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         if v >= assign.count {
             return 3
         }
@@ -52,7 +52,7 @@ pub struct LratOps: Sendable {
         if cur == 2 {
             return 2
         }
-        let tl: usize = trailLen[0] as usize
+        let tl = trailLen[0] as usize
         if tl >= trail.count {
             return 3
         }
@@ -73,8 +73,8 @@ pub struct LratOps: Sendable {
         effects no_alloc, no_recursion
         requires trailLen.count >= 1
     } {
-        let cur: usize = trailLen[0] as usize
-        let target: usize = to as usize
+        let cur = trailLen[0] as usize
+        let target = to as usize
         if cur <= target {
             return
         }
@@ -82,7 +82,7 @@ pub struct LratOps: Sendable {
         for k in 0..steps {
             let idx: usize = cur -% 1 -% k
             if idx < trail.count {
-                let v: usize = trail[idx] as usize
+                let v = trail[idx] as usize
                 if v < assign.count {
                     assign[v] = 0
                 }

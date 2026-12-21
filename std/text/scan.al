@@ -67,11 +67,11 @@ pub struct SWAR: Sendable {
 
     /// Returns byte index (`0..7`) of the lowest set lane in a non-zero SWAR mask (`8` if zero).
     pub static fun firstLane(_ mask: u64) -> u64 {
-        let lo: u32 = (mask & 0xFFFF_FFFF) as u32
+        let lo = (mask & 0xFFFF_FFFF) as u32
         if lo != 0 {
             return (Bits.trailingZeros32(lo) >> 3) as u64
         }
-        let hi: u32 = (mask >> 32) as u32
+        let hi = (mask >> 32) as u32
         if hi != 0 {
             return (4 +% (Bits.trailingZeros32(hi) >> 3)) as u64
         }

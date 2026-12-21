@@ -62,7 +62,7 @@ pub struct FontBookLayout {
     /// Number of character columns fitting cleanly inside `gridW` with `16pt` left/right inner padding.
     pub static fun gridCols(_ gridW: f32) -> u32 {
         let usable: f32 = FloatMath.max(gridW - 32.0, 64.0)
-        let raw: i32 = FloatMath.floor((usable + 8.0) / FontBookLayout.cellPitch()) as i32
+        let raw = FloatMath.floor((usable + 8.0) / FontBookLayout.cellPitch()) as i32
         (raw < 4 ? 4 : (raw > 20 ? 20 : raw)) as u32
     }
     /// Maximum valid vertical scroll offset for the Typeface sidebar.
@@ -128,7 +128,7 @@ pub struct FontBookViews {
         let listH: f32 = FloatMath.max(h - listTop, 20.0)
         let _cl: bool = dl.pushClip(Rect(x: 0.0, y: listTop, width: sw - 1.0, height: listH))
         let rh: f32 = FontBookLayout.rowH()
-        let first: u32 = FloatMath.max(FloatMath.floor((st.sidebarScroll - 6.0) / rh), 0.0) as u32
+        let first = FloatMath.max(FloatMath.floor((st.sidebarScroll - 6.0) / rh), 0.0) as u32
         let visRows: u32 = (FloatMath.ceil(listH / rh) as u32) + 3
         let total: u32 = idx.familyCount()
         for off in 0..(visRows as usize) {
@@ -312,7 +312,7 @@ pub struct FontBookViews {
         let mm: Rect = FontBookLayout.minimapRect(w, h)
         let cols: u32 = FontBookLayout.gridCols(grid.width)
         let pitch: f32 = FontBookLayout.cellPitch()
-        let firstRow: u32 = FloatMath.max(FloatMath.floor((st.gridScroll - 14.0) / pitch), 0.0) as u32
+        let firstRow = FloatMath.max(FloatMath.floor((st.gridScroll - 14.0) / pitch), 0.0) as u32
         let visRows: u32 = (FloatMath.ceil(grid.height / pitch) as u32) + 3
         let n: u32 = cov.count()
         let _cl: bool = dl.pushClip(grid)
@@ -347,8 +347,8 @@ pub struct FontBookViews {
     private static fun hoveredOrSelectedIdx(grid: Rect, _ st: FontBookState, cols: u32, n: u32) -> u32 {
         if grid.contains(x: st.hoverX, y: st.hoverY) {
             let pitch: f32 = FontBookLayout.cellPitch()
-            let col: i32 = FloatMath.floor((st.hoverX - grid.x - 16.0) / pitch) as i32
-            let row: i32 = FloatMath.floor((st.hoverY - grid.y - 14.0 + st.gridScroll) / pitch) as i32
+            let col = FloatMath.floor((st.hoverX - grid.x - 16.0) / pitch) as i32
+            let row = FloatMath.floor((st.hoverY - grid.y - 14.0 + st.gridScroll) / pitch) as i32
             if col >= 0 && row >= 0 && (col as u32) < cols {
                 let ci: u32 = (row as u32) *% cols +% (col as u32)
                 if ci < n {

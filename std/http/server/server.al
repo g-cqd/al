@@ -28,7 +28,7 @@ pub struct HTTPServer: Sendable {
         requires transmitOffset <= 980_000 && transmitOffset + 4_608 <= transmitOutput.count && metadataOutput.count >= 3
         ensures result >= transmitOffset && result <= transmitOutput.count
     } {
-        let consumed: usize = info[6] as usize
+        let consumed = info[6] as usize
         if consumed > receiveLength {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitOffset
@@ -82,7 +82,7 @@ pub struct HTTPServer: Sendable {
         metadataOutput[0] = 0
         metadataOutput[1] = 0
         metadataOutput[2] = 0
-        let consumed: usize = info[6] as usize
+        let consumed = info[6] as usize
         if consumed > receiveLength {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitOffset
@@ -236,7 +236,7 @@ pub struct HTTPServer: Sendable {
                 resultOutput[3] = 1
                 break
             }
-            let step: usize = metadata[0] as usize
+            let step = metadata[0] as usize
             if step == 0 || step > receiveLength - receivePosition {
                 break
             }
@@ -302,7 +302,7 @@ test "HttpServer.process_conn_rx handles 16 pipelined reqs, HEAD 0-body & RFC 91
         headReceiveBuffer, receiveLength: headPosition, limits: HTTPLimits.defaults,
         dateHeader, maximumPipelined: 1, &transmitBuffer, transmitStart: 0, &resultBox
     )
-    let headTransmitLength: usize = resultBox[1] as usize
+    let headTransmitLength = resultBox[1] as usize
     let headValid: bool = resultBox[2] == 1 && headTransmitLength > 4 && transmitBuffer[headTransmitLength - 1] == 10 && transmitBuffer[headTransmitLength - 2] == 13
         && transmitBuffer[headTransmitLength - 3] == 10 && transmitBuffer[headTransmitLength - 4] == 13
     expect(pipelineValid)

@@ -65,7 +65,7 @@ private linear struct StageCache {
                 UnsafeRawBuffer.store<u64>(self.meta, at: 1, count)
             }
             let src: u64 = fb.rawPixels()
-            let words: usize = (count / 2) as usize
+            let words = (count / 2) as usize
             for i in 0..words {
                 UnsafeRawBuffer.store<u64>(buf, at: i as u64, UnsafeRawBuffer.load<u64>(src, at: i as u64))
             }
@@ -86,7 +86,7 @@ private linear struct StageCache {
                 return
             }
             let dst: u64 = fb.rawPixels()
-            let words: usize = (((fb.width as u64) *% (fb.height as u64)) / 2) as usize
+            let words = (((fb.width as u64) *% (fb.height as u64)) / 2) as usize
             for i in 0..words {
                 UnsafeRawBuffer.store<u64>(dst, at: i as u64, UnsafeRawBuffer.load<u64>(buf, at: i as u64))
             }
@@ -273,10 +273,10 @@ private fun paintHeaderPills(_ dl: DisplayList, st: StudioState) {
 }
 
 private fun paintHeaderFast(_ fb: Framebuffer, _ dl: DisplayList, _ atlas: FontAtlas, st: StudioState, sz: Size, scale: f32, opaque: bool) {
-    let hdrPxH: u32 = FloatMath.clamp(132.0 * scale + 0.5, lower: 1.0, upper: fb.height as f32) as u32
+    let hdrPxH = FloatMath.clamp(132.0 * scale + 0.5, lower: 1.0, upper: fb.height as f32) as u32
     let bgCol: u32 = opaque ? 0x1112_18FF : 0x0000_0000
     let pix: u64 = fb.rawPixels()
-    let totalHdrPx: usize = ((hdrPxH as u64) *% (fb.width as u64)) as usize
+    let totalHdrPx = ((hdrPxH as u64) *% (fb.width as u64)) as usize
     unsafe { for i in 0..totalHdrPx { UnsafeRawBuffer.store<u32>(pix, at: i as u64, bgCol) } }
     dl.reset(width: sz.width, height: sz.height)
     paintHeaderPills(dl, st: st)
@@ -313,8 +313,8 @@ private fun handleClick(st: inout StudioState, x: f32, y: f32) -> bool {
 private fun renderLive(_ win: CPUWindow, _ dl: DisplayList, _ atlas: FontAtlas, _ cf: ConcentricField, _ cache: StageCache, st: inout StudioState, liveResize: bool) {
     let sz: Size = win.contentSize()
     let scale: f32 = liveResize ? (1.0 as f32) : win.backingScale()
-    let pw: u32 = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
-    let ph: u32 = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
+    let pw = FloatMath.clamp(sz.width * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
+    let ph = FloatMath.clamp(sz.height * scale + 0.5, lower: 32.0, upper: 4096.0) as u32
     let opaque: bool = makeWindowStyle(st.winPreset, blurIdx: st.blurPreset).isOpaque()
     let fb = Framebuffer(width: pw, height: ph)
     defer {

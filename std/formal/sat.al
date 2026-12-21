@@ -14,7 +14,7 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         ensures result <= 2
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         if v == 0 || v >= assign.count {
             return 0
         }
@@ -38,12 +38,12 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         requires state.count >= 4
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         let val: u8 = (lit & 1) == 0 ? 1 : 2
         if v > 0 && v < assign.count {
             assign[v] = val
         }
-        let tLen: usize = state[0] as usize
+        let tLen = state[0] as usize
         if tLen < trail.count {
             trail[tLen] = v as u32
             state[0] = (tLen +% 1) as u32
@@ -122,7 +122,7 @@ pub struct SatSolver {
                 }
                 state[3] = state[3] - 1
                 SatSolver.scanClause(cnf, cStart: pos, cnfLen: cnfLen, assign, &cRes)
-                let nextPos: usize = cRes[0] as usize
+                let nextPos = cRes[0] as usize
                 if nextPos <= pos || nextPos > cnfLen {
                     break
                 }
@@ -166,7 +166,7 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         requires state.count >= 4
     } {
-        var tLen: usize = state[0] as usize
+        var tLen = state[0] as usize
         if tLen > trail.count {
             tLen = trail.count
         }
@@ -179,7 +179,7 @@ pub struct SatSolver {
             if tLen >= trail.count {
                 break
             }
-            let v: usize = trail[tLen] as usize
+            let v = trail[tLen] as usize
             if v < assign.count {
                 assign[v] = 0
             }
@@ -198,7 +198,7 @@ pub struct SatSolver {
         effects no_alloc, no_recursion
         requires state.count >= 4
     } {
-        var depth: usize = state[1] as usize
+        var depth = state[1] as usize
         if depth > decStack.count {
             depth = decStack.count
         }
@@ -243,7 +243,7 @@ pub struct SatSolver {
         if nextV == 0 {
             return 1
         }
-        let depth: usize = state[1] as usize
+        let depth = state[1] as usize
         if depth >= decStack.count || depth >= markStack.count {
             return 2
         }
@@ -295,7 +295,7 @@ pub struct SatSolver {
             assign[i] = 0
         }
         var state: Span<u32> = [0, 0, 0, maxSteps]
-        let outerLimit: usize = maxSteps as usize
+        let outerLimit = maxSteps as usize
         for _iter in 0..outerLimit {
             let prop: u32 = SatSolver.propagate(cnf, cnfLen: cnfLen, &assign, &trail, &state)
             if prop == 2 {

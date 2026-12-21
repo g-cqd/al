@@ -61,7 +61,7 @@ pub struct SmtBlastOps: Sendable {
             }
             return off
         }
-        let w: usize = sort as usize
+        let w = sort as usize
         let off: usize = SmtBlast.allocBits(width: w, &bs)
         if off +% w > bitPool.count {
             bs[3] = 1
@@ -195,25 +195,25 @@ pub struct SmtBlastOps: Sendable {
         bitPool: inout Span<u32>,
         bs: inout Span<u32>
     ) -> usize {
-        let outW: usize = SmtBlastOps.nodeSort(nodes, id) as usize
+        let outW = SmtBlastOps.nodeSort(nodes, id) as usize
         let out: usize = SmtBlast.allocBits(width: outW, &bs)
         if out +% outW > bitPool.count {
             bs[3] = 1
             return 0
         }
         if kind == 35 {
-            let wb: usize = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeB(nodes, id)) as usize
-            let wa: usize = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
+            let wb = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeB(nodes, id)) as usize
+            let wa = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
             for i in 0..wb { bitPool[out +% i] = bitPool[bOff +% i] }
             for i in 0..wa { bitPool[out +% wb +% i] = bitPool[aOff +% i] }
             return out
         }
         if kind == 36 {
-            let lo: usize = SmtBlastOps.nodeD(nodes, id) as usize
+            let lo = SmtBlastOps.nodeD(nodes, id) as usize
             for i in 0..outW { bitPool[out +% i] = bitPool[aOff +% lo +% i] }
             return out
         }
-        let aw: usize = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
+        let aw = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
         let fill: u32 = (kind == 38 && aw > 0) ? bitPool[aOff +% aw -% 1] : 3
         for i in 0..outW {
             bitPool[out +% i] = i < aw ? bitPool[aOff +% i] : fill
@@ -240,16 +240,16 @@ pub struct SmtBlastOps: Sendable {
         cnf: inout Span<u32>,
         bs: inout Span<u32>
     ) {
-        let rc: usize = bs[4] as usize
-        let rBase: usize = bs[8] as usize
+        let rc = bs[4] as usize
+        let rBase = bs[8] as usize
         for i in 0..rc {
             for j in (i +% 1)..rc {
                 let bi: usize = rBase +% (i *% 5)
                 let bj: usize = rBase +% (j *% 5)
                 if work[bi] == work[bj] && work[bi +% 2] == work[bj +% 2] {
-                    let aOff: usize = work[bi +% 1] as usize
-                    let bOff: usize = work[bj +% 1] as usize
-                    let idxW: usize = work[bi +% 2] as usize
+                    let aOff = work[bi +% 1] as usize
+                    let bOff = work[bj +% 1] as usize
+                    let idxW = work[bi +% 2] as usize
                     if SmtBlastOps.bitsAreDistinctConst(bitPool, aOff: aOff, bOff: bOff, w: idxW) {
                         continue
                     }
@@ -269,17 +269,17 @@ pub struct SmtBlastOps: Sendable {
         cnf: inout Span<u32>,
         bs: inout Span<u32>
     ) {
-        let uc: usize = bs[5] as usize
-        let uBase: usize = bs[9] as usize
-        let mBase: usize = bs[6] as usize
-        let aBase: usize = bs[10] as usize
+        let uc = bs[5] as usize
+        let uBase = bs[9] as usize
+        let mBase = bs[6] as usize
+        let aBase = bs[10] as usize
         for i in 0..uc {
             for j in (i +% 1)..uc {
                 let bi: usize = uBase +% (i *% 4)
                 let bj: usize = uBase +% (j *% 4)
                 let ni: u32 = work[bi]
                 let nj: u32 = work[bj]
-                let argc: usize = SmtBlastOps.nodeC(nodes, ni) as usize
+                let argc = SmtBlastOps.nodeC(nodes, ni) as usize
                 if work[bi +% 3] == work[bj +% 3] && argc == (SmtBlastOps.nodeC(nodes, nj) as usize) {
                     var allEq: u32 = 2
                     let si: usize = aBase +% (SmtBlastOps.nodeB(nodes, ni) as usize)
@@ -300,7 +300,7 @@ pub struct SmtBlastOps: Sendable {
 
     /// Public fun `evalBitValue`.
     pub static fun evalBitValue(_ satVals: Span<u8>, _ lit: u32) -> bool {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         v < satVals.count && satVals[v] == ((lit & 1) == 0 ? 1 : 2)
     }
 

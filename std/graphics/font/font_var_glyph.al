@@ -109,7 +109,7 @@ struct GvarExecutor {
             return 0
         }
         for c in 0..(numC as usize) {
-            let e: u16 = BigEndian.readU16(buf, len, gOff +% 10 +% (c as u64) *% 2) as u16
+            let e = BigEndian.readU16(buf, len, gOff +% 10 +% (c as u64) *% 2) as u16
             UnsafeRawBuffer.store<u16>(work.ends, at: c as u64, e)
         }
         let nPts: u32 = (UnsafeRawBuffer.load<u16>(work.ends, at: (numC - 1) as u64) as u32) +% 1
@@ -182,7 +182,7 @@ struct GvarExecutor {
         work: GlyphPointWork, coords: Span<f32>, coordCount: u32
     )
     spec { effects unsafe } {
-        let dSz: u64 = BigEndian.readU16(sl.buf, sl.len, hdrPos) as u64
+        let dSz = BigEndian.readU16(sl.buf, sl.len, hdrPos) as u64
         let tIdx: u32 = BigEndian.readU16(sl.buf, sl.len, hdrPos +% 2)
         hdrPos = hdrPos +% 4
         let emb: bool = (tIdx & 0x8000) != 0

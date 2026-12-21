@@ -26,7 +26,7 @@ pub struct OpenTypeGPOS: Sendable {
     private static fun coverageIndex(_ buf: u64, _ len: u64, cov: u64, gid: u32) -> u32
     spec { effects unsafe } {
         let fmt: u32 = BigEndian.readU16(buf, len, cov)
-        let cnt: u64 = BigEndian.readU16(buf, len, cov +% 2) as u64
+        let cnt = BigEndian.readU16(buf, len, cov +% 2) as u64
         if fmt == 1 {
             var lo: u64 = 0
             var hi: u64 = cnt
@@ -75,7 +75,7 @@ pub struct OpenTypeGPOS: Sendable {
             return 0
         }
         if fmt == 2 {
-            let cnt: u64 = BigEndian.readU16(buf, len, cd +% 2) as u64
+            let cnt = BigEndian.readU16(buf, len, cd +% 2) as u64
             var lo: u64 = 0
             var hi: u64 = cnt
             for lo < hi limit 20 {
@@ -103,7 +103,7 @@ pub struct OpenTypeGPOS: Sendable {
             return 0x7FFF_FFFF
         }
         let ps: u64 = sub +% (BigEndian.readU16(buf, len, sub +% 10 +% (ci as u64) *% 2) as u64)
-        let pvCnt: u64 = BigEndian.readU16(buf, len, ps) as u64
+        let pvCnt = BigEndian.readU16(buf, len, ps) as u64
         let recSz: u64 = 2 +% (OpenTypeGPOS.popcount8(vf1) +% OpenTypeGPOS.popcount8(vf2)) *% 2
         let xAdvOff: u64 = OpenTypeGPOS.popcount8(vf1 & 3) *% 2
         var lo: u64 = 0
@@ -195,7 +195,7 @@ pub struct OpenTypeGPOS: Sendable {
             let lcnt: u32 = BigEndian.readU16(buf, len, feat +% 2)
             let lLim: usize = lcnt <= 16 ? (lcnt as usize) : 16
             for k in 0..lLim {
-                let li: u64 = BigEndian.readU16(buf, len, feat +% 4 +% (k as u64) *% 2) as u64
+                let li = BigEndian.readU16(buf, len, feat +% 4 +% (k as u64) *% 2) as u64
                 let lAt: u64 = ll +% (BigEndian.readU16(buf, len, ll +% 2 +% li *% 2) as u64)
                 let adj: i32 = OpenTypeGPOS.evalLookup(buf, len, lookupAt: lAt, left: left, right: right)
                 if adj != 0x7FFF_FFFF {

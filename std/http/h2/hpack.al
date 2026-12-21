@@ -33,7 +33,7 @@ pub struct HPACK: Sendable {
             return HPACKIntegerResult(ok: false, value: 0, consumed: 0)
         }
         let mask: u8 = prefixBits == 8 ? 0xFF : (((1 as u32) << (prefixBits as u32)) -% 1) as u8
-        let first: u64 = (buffer[offset] & mask) as u64
+        let first = (buffer[offset] & mask) as u64
         if first < (mask as u64) {
             return HPACKIntegerResult(ok: true, value: first, consumed: 1)
         }
@@ -44,7 +44,7 @@ pub struct HPACK: Sendable {
         invariant position >= offset && position <= limit
         limit (limit -% position) +% 1 {
             let b: u8 = buffer[position]
-            let low7: u64 = (b & 0x7F) as u64
+            let low7 = (b & 0x7F) as u64
             let part: u64 = low7 << (shift as u64)
             accumulator = accumulator +% part
             if accumulator > 0x7FFF_FFFF {

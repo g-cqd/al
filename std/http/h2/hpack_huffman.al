@@ -78,7 +78,7 @@ pub struct HPACKHuffman: Sendable {
             if written >= maxOut {
                 return HPACKHuffmanResult(ok: false, written: 0)
             }
-            let padBits: u64 = (8 -% bitCount) as u64
+            let padBits = (8 -% bitCount) as u64
             let padMask: u64 = ((1 as u64) << padBits) -% 1
             out[outOffset +% written] = (((bitBuffer << padBits) | padMask) & 0xFF) as u8
             written = written +% 1
@@ -176,7 +176,7 @@ pub struct HPACKHuffman: Sendable {
         for i in 0..length {
             let byteVal: u8 = source[offset + i]
             for bitIdx in 0..8 {
-                let shift: u8 = (7 -% bitIdx) as u8
+                let shift = (7 -% bitIdx) as u8
                 curCode = (curCode << 1) | (((byteVal >> shift) & 1) as u64)
                 curBits = curBits +% 1
                 if curBits > 30 {

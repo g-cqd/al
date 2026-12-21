@@ -223,8 +223,8 @@ pub linear struct UIScene {
         if self.header == 0 || index >= count {
             return Rect(x: 0.0, y: 0.0, width: 0.0, height: 0.0)
         }
-        let cap: u64 = self.capacity as u64
-        let idx: u64 = index as u64
+        let cap = self.capacity as u64
+        let idx = index as u64
         Rect(
             x: unsafe { UnsafeRawBuffer.load<f32>(self.columns, at: UIColumn.frameX * cap + idx) },
             y: unsafe { UnsafeRawBuffer.load<f32>(self.columns, at: UIColumn.frameY * cap + idx) },
@@ -309,12 +309,12 @@ pub struct UISceneStore: Sendable {
             return 0xFFFF_FFFF
         }
         let hdr: *inout u64 = header as *inout u64
-        let cap: u32 = hdr[4] as u32
-        let count: u32 = hdr[6] as u32
+        let cap = hdr[4] as u32
+        let count = hdr[6] as u32
         if count >= cap {
             return 0xFFFF_FFFF
         }
-        let depth: u32 = hdr[8] as u32
+        let depth = hdr[8] as u32
         let stk: *u32 = hdr[3] as *u32
         let parent: u32 = depth > 0 ? stk[(depth - 1) as u64] : 0xFFFF_FFFF
         hdr[6] = (count + 1) as u64
@@ -336,7 +336,7 @@ pub struct UISceneStore: Sendable {
         let hdr: *u64 = header as *u64
         let cap: u64 = hdr[4]
         let cols: *inout u32 = hdr[0] as *inout u32
-        let idx: u64 = index as u64
+        let idx = index as u64
         for col in 0..37 {
             cols[(col as u64) * cap + idx] = 0
         }
@@ -364,8 +364,8 @@ pub struct UISceneStore: Sendable {
             return
         }
         let hdr: *inout u64 = header as *inout u64
-        let tCap: u32 = hdr[5] as u32
-        let tUsed: u32 = hdr[7] as u32
+        let tCap = hdr[5] as u32
+        let tUsed = hdr[7] as u32
         let dst: *inout u8 = hdr[2] as *inout u8
         let src: *u8 = text as *u8
         var written: u32 = 0
@@ -391,8 +391,8 @@ pub struct UISceneStore: Sendable {
             return
         }
         let hdr: *inout u64 = header as *inout u64
-        let tCap: u32 = hdr[5] as u32
-        let tUsed: u32 = hdr[7] as u32
+        let tCap = hdr[5] as u32
+        let tUsed = hdr[7] as u32
         let dst: *inout u8 = hdr[2] as *inout u8
         let lim: usize = count <= bytes.count ? (count <= 256 ? count : 256) : bytes.count
         var written: u32 = 0

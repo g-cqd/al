@@ -81,7 +81,7 @@ pub struct QUICWire: Sendable {
         }
         let b0: u8 = buffer[offset]
         let tag: u8 = b0 >> 6
-        let top6: u64 = (b0 & 0x3F) as u64
+        let top6 = (b0 & 0x3F) as u64
         switch tag {
             case 0 { return QUICVariableIntegerResult(ok: true, value: top6, consumed: 1) }
             case 1 {

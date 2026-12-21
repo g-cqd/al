@@ -205,7 +205,7 @@ pub struct HTTP2Connection {
             if payLen < 1 {
                 return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
             }
-            let padLen: usize = buffer[rawStart] as usize
+            let padLen = buffer[rawStart] as usize
             if padLen >= payLen {
                 return HTTP2Connection.fail(HTTP2ErrorCode.protocolError, conn: true)
             }
@@ -361,7 +361,7 @@ pub struct HTTP2Connection {
             return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true)
         }
         let hdr: HTTP2FrameHeader = HTTP2Codec.decodeHeader(buffer, at: offset)
-        let payLen: usize = hdr.length as usize
+        let payLen = hdr.length as usize
         if hdr.length > self.maxFrameSize || available < 9 +% payLen {
             return HTTP2Connection.fail(HTTP2ErrorCode.frameSizeError, conn: true)
         }

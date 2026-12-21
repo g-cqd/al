@@ -93,7 +93,7 @@ pub struct SVGImporter: Sendable {
             return fallback
         }
         let ptr: u64 = doc.rangeBuffer(val)
-        var p: u64 = TapeSlot.low(val) as u64
+        var p = TapeSlot.low(val) as u64
         let end: u64 = p +% (TapeSlot.rangeLength(val) as u64)
         var ok = false
         let v: f32 = SVGScanner.parseFloat(ptr, &p, end: end, &ok)
@@ -107,7 +107,7 @@ pub struct SVGImporter: Sendable {
             return fallback
         }
         let ptr: u64 = doc.rangeBuffer(val)
-        let s: u64 = TapeSlot.low(val) as u64
+        let s = TapeSlot.low(val) as u64
         SVGAttrParser.parseColor(ptr, start: s, end: s +% (TapeSlot.rangeLength(val) as u64), fallback: fallback)
     }
 
@@ -148,7 +148,7 @@ pub struct SVGImporter: Sendable {
         let vb: u64 = doc.findAttributeValue(tokenIdx: tok, "viewBox")
         if vb != 0 {
             let ptr: u64 = doc.rangeBuffer(vb)
-            var p: u64 = TapeSlot.low(vb) as u64
+            var p = TapeSlot.low(vb) as u64
             let e: u64 = p +% (TapeSlot.rangeLength(vb) as u64)
             var o0 = false
             var o1 = false
@@ -179,7 +179,7 @@ pub struct SVGImporter: Sendable {
         if doc.rangeEquals(nameSlot, "path") {
             let dVal: u64 = doc.findAttributeValue(tokenIdx: tok, "d")
             if dVal != 0 {
-                let s: u64 = TapeSlot.low(dVal) as u64
+                let s = TapeSlot.low(dVal) as u64
                 let _n: u32 = SVGPathParser.parseData(
                     doc.rangeBuffer(dVal), start: s, end: s +% (TapeSlot.rangeLength(dVal) as u64),
                     transform: xf, into: out
@@ -225,7 +225,7 @@ pub struct SVGImporter: Sendable {
         if isPoly || doc.rangeEquals(nameSlot, "polyline") {
             let pts: u64 = doc.findAttributeValue(tokenIdx: tok, "points")
             if pts != 0 {
-                let s: u64 = TapeSlot.low(pts) as u64
+                let s = TapeSlot.low(pts) as u64
                 SVGShapes.emitPoly(
                     doc.rangeBuffer(pts), start: s, end: s +% (TapeSlot.rangeLength(pts) as u64),
                     out, xf, closed: isPoly

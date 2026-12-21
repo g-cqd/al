@@ -37,7 +37,7 @@ pub struct CPUBlur: Sendable {
         if w == 0 || h == 0 || rad < 0 {
             return
         }
-        let span: u32 = ((rad *% 2) +% 1) as u32
+        let span = ((rad *% 2) +% 1) as u32
         let inv16: u32 = (65_536 +% (span / 2)) / span
         let maxX: i32 = (w as i32) - 1
         for y in 0..(h as usize) {
@@ -74,11 +74,11 @@ pub struct CPUBlur: Sendable {
         if w == 0 || h == 0 || rad < 0 {
             return
         }
-        let span: u32 = ((rad *% 2) +% 1) as u32
+        let span = ((rad *% 2) +% 1) as u32
         let inv16: u32 = (65_536 +% (span / 2)) / span
         let maxY: i32 = (h as i32) - 1
-        let wu: usize = w as usize
-        let w64: u64 = w as u64
+        let wu = w as usize
+        let w64 = w as u64
         var acc = Span<u32>.allocate(count: wu *% 3)
         defer {
             acc.deallocate()

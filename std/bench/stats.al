@@ -133,7 +133,7 @@ pub struct BenchStats: Sendable {
             return sorted[count -% 1]
         }
         let pos: f64 = q * ((count -% 1) as f64)
-        let lo: usize = pos as usize
+        let lo = pos as usize
         let hi: usize = (lo +% 1) < count ? (lo +% 1) : (count -% 1)
         let frac: f64 = pos - (lo as f64)
         sorted[lo] + frac * (sorted[hi] - sorted[lo])
@@ -252,7 +252,7 @@ pub struct BenchStats: Sendable {
         var rng: u64 = seed == 0 ? 0xB00757A75EED0001 : seed
         for r in 0..b {
             for i in 0..n {
-                let idx: usize = (BenchStats.nextRandom(&rng) % (n as u64)) as usize
+                let idx = (BenchStats.nextRandom(&rng) % (n as u64)) as usize
                 draw[i] = samples[idx]
             }
             BenchStats.sortF64(&draw, count: n)

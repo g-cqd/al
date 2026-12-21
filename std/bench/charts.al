@@ -27,7 +27,7 @@ pub struct BenchCharts: Sendable {
         name: Span<u8>,
         _ res: BenchResult
     ) -> usize {
-        let zE: u64 = res.zeroEnergyRounds as u64
+        let zE = res.zeroEnergyRounds as u64
         let row: Span<u8> = "| `\(name)` | \(res.timeMedianNs, fixed: 2) ± \(res.timeMoE95Ns, fixed: 2) | [\(res.timeCi95LowNs, fixed: 2), \(res.timeCi95HighNs, fixed: 2)] | \(res.timeP99Ns, fixed: 2) | \(res.instrMedian, fixed: 2) | \(res.medianIpc, fixed: 2) | \(res.allocsPerOp, fixed: 2) | \(res.energyNjMedian, fixed: 2) | \(zE) |\n"
         Substring.fromSpan(row).copyInto(&out, at: pos)
     }
@@ -64,7 +64,7 @@ pub struct BenchCharts: Sendable {
             }
             let bound: u64 = HdrHistogram.bucketUpperBound(i)
             sb += "  <= \(bound) [\(cnt)] |"
-            let filled: usize = ((cnt *% (width as u64)) / peak) as usize
+            let filled = ((cnt *% (width as u64)) / peak) as usize
             let stars: usize = filled == 0 ? 1 : (filled <= width ? filled : width)
             sb.appendRepeated('#', count: stars)
             sb.appendByte('\n')

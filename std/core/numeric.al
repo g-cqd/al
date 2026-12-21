@@ -213,14 +213,14 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     /// Returns `self` with its 8 bytes reversed.
     pub fun byteSwapped() -> u64
     spec { effects no_alloc, no_recursion } {
-        let lo: u64 = ((self & 0xFFFF_FFFF) as u32).byteSwapped() as u64
-        let hi: u64 = (((self >> 32) & 0xFFFF_FFFF) as u32).byteSwapped() as u64
+        let lo = ((self & 0xFFFF_FFFF) as u32).byteSwapped() as u64
+        let hi = (((self >> 32) & 0xFFFF_FFFF) as u32).byteSwapped() as u64
         (lo << 32) | hi
     }
     /// Returns the number of leading zero bits (`0..64`).
     pub fun leadingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
-        let hi: u32 = ((self >> 32) & 0xFFFF_FFFF) as u32
+        let hi = ((self >> 32) & 0xFFFF_FFFF) as u32
         if hi != 0 {
             return hi.leadingZeroBitCount()
         }
@@ -229,7 +229,7 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     /// Returns the number of trailing zero bits (`0..64`).
     pub fun trailingZeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
-        let lo: u32 = (self & 0xFFFF_FFFF) as u32
+        let lo = (self & 0xFFFF_FFFF) as u32
         if lo != 0 {
             return lo.trailingZeroBitCount()
         }
@@ -238,8 +238,8 @@ extend u64: FixedWidthInteger, UnsignedInteger {
     /// Returns the Hamming weight (number of set `1` bits, `0..64`).
     pub fun nonzeroBitCount() -> u32
     spec { effects no_alloc, no_recursion } {
-        let lo: u32 = (self & 0xFFFF_FFFF) as u32
-        let hi: u32 = ((self >> 32) & 0xFFFF_FFFF) as u32
+        let lo = (self & 0xFFFF_FFFF) as u32
+        let hi = ((self >> 32) & 0xFFFF_FFFF) as u32
         lo.nonzeroBitCount() +% hi.nonzeroBitCount()
     }
 }

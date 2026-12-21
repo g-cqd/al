@@ -21,14 +21,14 @@ pub struct SmtGates: Sendable {
 
     /// Reserves `width` contiguous literal slots in `bitPool` and returns the base offset.
     pub static fun allocBits(width: usize, bs: inout Span<u32>) -> usize {
-        let off: usize = bs[2] as usize
+        let off = bs[2] as usize
         bs[2] = (off +% width) as u32
         off
     }
 
     /// Appends a 1-literal unit clause `(a)` to `cnf`.
     pub static fun addClause1(_ a: u32, cnf: inout Span<u32>, bs: inout Span<u32>) {
-        let p: usize = bs[1] as usize
+        let p = bs[1] as usize
         if p +% 2 > cnf.count {
             bs[3] = 1
             return
@@ -40,7 +40,7 @@ pub struct SmtGates: Sendable {
 
     /// Appends a 2-literal binary clause `(a ∨ b)` to `cnf`.
     pub static fun addClause2(_ a: u32, _ b: u32, cnf: inout Span<u32>, bs: inout Span<u32>) {
-        let p: usize = bs[1] as usize
+        let p = bs[1] as usize
         if p +% 3 > cnf.count {
             bs[3] = 1
             return
@@ -53,7 +53,7 @@ pub struct SmtGates: Sendable {
 
     /// Appends a 3-literal ternary clause `(a ∨ b ∨ c)` to `cnf`.
     pub static fun addClause3(_ a: u32, _ b: u32, _ c: u32, cnf: inout Span<u32>, bs: inout Span<u32>) {
-        let p: usize = bs[1] as usize
+        let p = bs[1] as usize
         if p +% 4 > cnf.count {
             bs[3] = 1
             return
@@ -67,7 +67,7 @@ pub struct SmtGates: Sendable {
 
     /// Appends a 4-literal clause `(a ∨ b ∨ c ∨ d)` to `cnf`.
     pub static fun addClause4(_ a: u32, _ b: u32, _ c: u32, _ d: u32, cnf: inout Span<u32>, bs: inout Span<u32>) {
-        let p: usize = bs[1] as usize
+        let p = bs[1] as usize
         if p +% 5 > cnf.count {
             bs[3] = 1
             return

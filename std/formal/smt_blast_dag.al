@@ -22,7 +22,7 @@ pub struct SmtBlastDag: Sendable {
             return 0
         }
         for i in 0..elemW { bitPool[resOff +% i] = SmtBlast.freshVar(&bs) }
-        let rIdx: usize = bs[4] as usize
+        let rIdx = bs[4] as usize
         let base: usize = (bs[8] as usize) +% (rIdx *% 5)
         if base +% 5 <= work.count {
             work[base] = arrSymId
@@ -61,8 +61,8 @@ pub struct SmtBlastDag: Sendable {
             return SmtBlastDag.blastNode(nodes, id: SmtBlastOps.nodeA(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
         }
         let arrSort: u32 = SmtBlastOps.nodeSort(nodes, arrNode)
-        let idxW: usize = ((arrSort >> 8) & 0xFF) as usize
-        let elemW: usize = (arrSort & 0xFF) as usize
+        let idxW = ((arrSort >> 8) & 0xFF) as usize
+        let elemW = (arrSort & 0xFF) as usize
         if ak == 40 {
             let wIdxOff: usize = SmtBlastDag.blastNode(nodes, id: SmtBlastOps.nodeB(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
             let wValOff: usize = SmtBlastDag.blastNode(nodes, id: SmtBlastOps.nodeC(nodes, arrNode), &work, &bitPool, &cnf, &bs, depth: depth +% 1)
@@ -91,7 +91,7 @@ pub struct SmtBlastDag: Sendable {
         depth: u32
     ) -> usize {
         let argBase: usize = (bs[10] as usize) +% (SmtBlastOps.nodeB(nodes, id) as usize)
-        let argc: usize = SmtBlastOps.nodeC(nodes, id) as usize
+        let argc = SmtBlastOps.nodeC(nodes, id) as usize
         for i in 0..argc {
             let argNode: u32 = work[argBase +% i]
             let _a: usize = SmtBlastDag.blastNode(nodes, id: argNode, &work, &bitPool, &cnf, &bs, depth: depth +% 1)
@@ -104,7 +104,7 @@ pub struct SmtBlastDag: Sendable {
             return 0
         }
         for i in 0..w { bitPool[resOff +% i] = SmtBlast.freshVar(&bs) }
-        let uIdx: usize = bs[5] as usize
+        let uIdx = bs[5] as usize
         let base: usize = (bs[9] as usize) +% (uIdx *% 4)
         if base +% 4 <= work.count {
             work[base] = id
@@ -146,7 +146,7 @@ pub struct SmtBlastDag: Sendable {
             return SmtBlastOps.blastBvArith(kind: kind, aOff: ops[0], bOff: ops[1], w: sort as usize, &bitPool, &cnf, &bs)
         }
         if kind <= 34 {
-            let aw: usize = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
+            let aw = SmtBlastOps.nodeSort(nodes, SmtBlastOps.nodeA(nodes, id)) as usize
             return SmtBlastOps.blastBvCmp(kind: kind, aOff: ops[0], bOff: ops[1], w: aw, &bitPool, &cnf, &bs)
         }
         SmtBlastOps.blastBvStruct(kind: kind, nodes, id: id, aOff: ops[0], bOff: ops[1], &bitPool, &bs)

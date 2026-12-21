@@ -53,15 +53,15 @@ pub struct FontTables: Sendable {
     /// Finds SFNT table `tag` and returns `(offset << 32) | length`, validated in-bounds.
     pub static fun find(_ buffer: u64, _ length: u64, tag: u32) throws(FontError) -> u64
     spec { effects unsafe } {
-        let count: usize = BigEndian.readU16(buffer, length, 4) as usize
+        let count = BigEndian.readU16(buffer, length, 4) as usize
         if !BigEndian.fits(12, 8, length) || (count as u64) *% 16 > length -% 12 {
             throw .truncated
         }
         for index in 0..count {
             let rec: u64 = 12 +% (index as u64) *% 16
             if BigEndian.readU32(buffer, length, rec) == tag {
-                let off: u64 = BigEndian.readU32(buffer, length, rec +% 8) as u64
-                let ln: u64 = BigEndian.readU32(buffer, length, rec +% 12) as u64
+                let off = BigEndian.readU32(buffer, length, rec +% 8) as u64
+                let ln = BigEndian.readU32(buffer, length, rec +% 12) as u64
                 if off > length || ln > length -% off {
                     throw .truncated
                 }
@@ -80,7 +80,7 @@ pub struct FontTables: Sendable {
     /// Locates a Unicode (or Microsoft Symbol `pid=3,eid=0` fallback) `cmap` subtable of `format` (`4` or `12`).
     pub static fun findCmap(_ buffer: u64, _ length: u64, cmap: u64, format: u32) -> u64
     spec { effects unsafe } {
-        let count: usize = BigEndian.readU16(buffer, length, cmap +% 2) as usize
+        let count = BigEndian.readU16(buffer, length, cmap +% 2) as usize
         var symFallback: u64 = 0
         for index in 0..count {
             let rec: u64 = cmap +% 4 +% (index as u64) *% 8
@@ -113,7 +113,7 @@ pub struct FontTables: Sendable {
             if !BigEndian.fits(pos, 6, length) {
                 break
             }
-            let subLen: u64 = BigEndian.readU16(buffer, length, pos +% 2) as u64
+            let subLen = BigEndian.readU16(buffer, length, pos +% 2) as u64
             let cov: u32 = BigEndian.readU16(buffer, length, pos +% 4)
             if (cov & 0xFF00) == 0 && (cov & 1) != 0 {
                 return pos +% 6

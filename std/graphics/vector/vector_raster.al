@@ -264,7 +264,7 @@ pub struct VectorRasterizer: Sendable {
         if midX <= 0.0 {
             UnsafeRawBuffer.store<f32>(sb, at: 0, UnsafeRawBuffer.load<f32>(sb, at: 0) + sdy)
         } else if midX < (width as f32) {
-            let col: u64 = FloatMath.clamp(FloatMath.floor(midX), lower: 0.0, upper: (width -% 1) as f32) as u64
+            let col = FloatMath.clamp(FloatMath.floor(midX), lower: 0.0, upper: (width -% 1) as f32) as u64
             let rf: f32 = FloatMath.clamp(((col as f32) + 1.0) - midX, lower: 0.0, upper: 1.0)
             let cb: u64 = col << 1
             UnsafeRawBuffer.store<f32>(sb, at: cb, UnsafeRawBuffer.load<f32>(sb, at: cb) + sdy * rf)
@@ -282,12 +282,12 @@ pub struct VectorRasterizer: Sendable {
             return
         }
         let w2: usize = (width as usize) << 1
-        let w64: u64 = width as u64
+        let w64 = width as u64
         for row in 0..(height as usize) {
             for c in 0..w2 {
                 UnsafeRawBuffer.store<f32>(sb, at: c as u64, 0.0)
             }
-            let rowY: f32 = row as f32
+            let rowY = row as f32
             for e in 0..(safeEdges as usize) {
                 VectorRasterizer.accumulateEvenOddEdge(sb: sb, eb: eb, edgeIdx: e, rowY: rowY, width: width)
             }

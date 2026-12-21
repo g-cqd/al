@@ -68,8 +68,8 @@ pub struct JSONRPC: Sendable {
         if node >= tape.count || TapeSlot.tag(tape[node]) != 4 {
             return false
         }
-        let start: usize = TapeSlot.low(tape[node]) as usize
-        let len: usize = TapeSlot.length(tape[node]) as usize
+        let start = TapeSlot.low(tape[node]) as usize
+        let len = TapeSlot.length(tape[node]) as usize
         if start > buf.count || len > buf.count - start {
             return false
         }

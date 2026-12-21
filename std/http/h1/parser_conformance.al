@@ -37,8 +37,8 @@ test "regression: request-head conformance (RFC 9112 §2.2/§2.3/§3.2, RFC 9110
     let rEmptyHost: HTTP1RequestHead = HTTP1Parser.parseRequest(emptyHost, length: emptyHost.count, limits: lim, &h)
     let rFragment: HTTP1RequestHead = HTTP1Parser.parseRequest(fragment, length: fragment.count, limits: lim, &h)
     let rLeading: HTTP1RequestHead = HTTP1Parser.parseRequest(leading, length: leading.count, limits: lim, &h)
-    let leadingNameOffset: usize = (h[0] & 0xF_FFFF) as usize
-    let leadingValueOffset: usize = ((h[1] >> 32) & 0xF_FFFF) as usize
+    let leadingNameOffset = (h[0] & 0xF_FFFF) as usize
+    let leadingValueOffset = ((h[1] >> 32) & 0xF_FFFF) as usize
     let rTwo: HTTP1RequestHead = HTTP1Parser.parseRequest(twoLeading, length: twoLeading.count, limits: lim, &h)
     let rTeComma: HTTP1RequestHead = HTTP1Parser.parseRequest(teComma, length: teComma.count, limits: lim, &h)
     let rTeLead: HTTP1RequestHead = HTTP1Parser.parseRequest(teLeadingComma, length: teLeadingComma.count, limits: lim, &h)

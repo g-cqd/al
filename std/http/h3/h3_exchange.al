@@ -66,7 +66,7 @@ pub struct HTTP3Exchange: Sendable {
         if !fh.ok || fh.frameType != HTTP3FrameType.headers || fh.headerBytes > length {
             return false
         }
-        let qLen: usize = fh.payloadLength as usize
+        let qLen = fh.payloadLength as usize
         if qLen > 1024 || fh.headerBytes +% qLen > length {
             return false
         }
@@ -99,9 +99,9 @@ pub struct HTTP3Exchange: Sendable {
         effects no_alloc, no_recursion
         requires meta.count >= 4
     } {
-        let nOff: usize = meta[0] as usize
-        let nLen: usize = meta[1] as usize
-        let vOff: usize = meta[2] as usize
+        let nOff = meta[0] as usize
+        let nLen = meta[1] as usize
+        let vOff = meta[2] as usize
         dec.ok && dec.headerCount >= 1
             && HTTP3Exchange.isStatusName(arena, at: nOff, length: nLen)
             && meta[3] == 3 && vOff <= arena.count && 3 <= arena.count -% vOff
@@ -118,7 +118,7 @@ pub struct HTTP3Exchange: Sendable {
         if !h1.ok || h1.frameType != HTTP3FrameType.headers || h1.payloadLength > 512 || h1.headerBytes > length {
             return false
         }
-        let qLen: usize = h1.payloadLength as usize
+        let qLen = h1.payloadLength as usize
         let dataOff: usize = h1.headerBytes +% qLen
         if dataOff > length {
             return false

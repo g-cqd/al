@@ -69,7 +69,7 @@ pub struct HdrHistogram: Sendable {
         if index >= 511 {
             return 0xFFFF_FFFF_FFFF_FFFF
         }
-        let idx64: u64 = index as u64
+        let idx64 = index as u64
         let shift: u64 = (idx64 / 8) -% 2
         let sub: u64 = idx64 & 7
         let base: u64 = (8 +% sub) << shift

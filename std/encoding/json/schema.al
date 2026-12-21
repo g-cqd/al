@@ -93,8 +93,8 @@ pub struct JSONSchema: Sendable {
         if index >= tape.count || TapeSlot.tag(tape[index]) != 4 {
             return true
         }
-        let s: usize = TapeSlot.low(tape[index]) as usize
-        let n: usize = TapeSlot.length(tape[index]) as usize
+        let s = TapeSlot.low(tape[index]) as usize
+        let n = TapeSlot.length(tape[index]) as usize
         if s > buf.count || n > buf.count - s {
             return false
         }
@@ -120,8 +120,8 @@ pub struct JSONSchema: Sendable {
         if index >= tape.count || TapeSlot.tag(tape[index]) != 3 {
             return true
         }
-        let s: usize = TapeSlot.low(tape[index]) as usize
-        let n: usize = TapeSlot.length(tape[index]) as usize
+        let s = TapeSlot.low(tape[index]) as usize
+        let n = TapeSlot.length(tape[index]) as usize
         if s > buf.count || n > buf.count - s {
             return false
         }
@@ -149,7 +149,7 @@ pub struct JSONSchema: Sendable {
         if index >= tape.count || TapeSlot.tag(tape[index]) != expectedTag {
             return true
         }
-        let count: usize = TapeSlot.aux(tape[index]) as usize
+        let count = TapeSlot.aux(tape[index]) as usize
         count >= minCount && count <= maxCount
     }
 
@@ -180,7 +180,7 @@ pub struct JSONSchema: Sendable {
         if index >= docTape.count || TapeSlot.tag(enumTape[0]) != 6 {
             return false
         }
-        let count: usize = TapeSlot.aux(enumTape[0]) as usize
+        let count = TapeSlot.aux(enumTape[0]) as usize
         var i: usize = 1
         for _ in 0..count invariant i <= enumTape.count {
             if i >= enumTape.count {
@@ -189,7 +189,7 @@ pub struct JSONSchema: Sendable {
             if JSONPatch.scalarsEqual(docBuf, aSlot: docTape[index], enumBuf, bSlot: enumTape[i], &scratch) {
                 return true
             }
-            let next: usize = TapeSlot.next(after: i as u64, enumTape[i]) as usize
+            let next = TapeSlot.next(after: i as u64, enumTape[i]) as usize
             if next > enumTape.count || next <= i {
                 return false
             }

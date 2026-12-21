@@ -62,7 +62,7 @@ pub fun TextInt(_ value: i64, size: f32 = 16.0) -> View {
 /// Zero-allocation declarative percentage label (`0.0..1.0` formatted as `"0%".."100%"`).
 pub fun TextPercent(_ fraction: f32, size: f32 = 14.0) -> View {
     let clamped: f32 = FloatMath.clamp(FloatMath.sanitize(fraction, fallback: 0.0), lower: 0.0, upper: 1.0)
-    let pct: i64 = FloatMath.roundToInt32(clamped * 100.0) as i64
+    let pct = FloatMath.roundToInt32(clamped * 100.0) as i64
     var buf = Span<u8>(capacity: 24)
     let n: usize = ComponentFormat.signed64(pct, &buf)
     if n < buf.count {

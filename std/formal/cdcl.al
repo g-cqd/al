@@ -29,7 +29,7 @@ pub struct CdclEngine: Sendable {
                 break
             }
             var len: usize = 0
-            let startPos: usize = st[8] as usize
+            let startPos = st[8] as usize
             for _l in 0..4096 {
                 if pos >= cnfLen {
                     break
@@ -52,7 +52,7 @@ pub struct CdclEngine: Sendable {
                     return 0
                 }
             } else {
-                let cid: usize = st[3] as usize
+                let cid = st[3] as usize
                 let cOff: usize = cid << 2
                 if (cOff | 1) >= cMeta.count {
                     return 2
@@ -116,7 +116,7 @@ pub struct CdclEngine: Sendable {
         if nextV == 0 {
             return 1
         }
-        let curLvl: usize = st[2] as usize
+        let curLvl = st[2] as usize
         if ((curLvl << 3) | 7) >= vData.count {
             return 2
         }
@@ -164,8 +164,8 @@ pub struct CdclEngine: Sendable {
                 return 2
             }
             let packed: u64 = CdclAnalyze.analyze1UIP(conflictCid: confl, cLits, cMeta, &vData, &learnt, &st)
-            let btLevel: u32 = (packed >> 32) as u32
-            let lCount: usize = (packed & 0xFFFF_FFFF) as usize
+            let btLevel = (packed >> 32) as u32
+            let lCount = (packed & 0xFFFF_FFFF) as usize
             let lbd: u32 = CdclAnalyze.computeLbd(learnt, lCount: lCount, vData, &lbdMark, &st)
             CdclHeap.appendRup(learnt, cLen: lCount, &outRup, &st)
             CdclBcp.backtrackTo(targetLevel: btLevel, &vBytes, &vData, &st)
@@ -282,7 +282,7 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
         var pos: usize = 0
         for p in 0..6 {
             for h in 0..5 {
-                let v: u32 = ((p *% 5) +% h +% 1) as u32
+                let v = ((p *% 5) +% h +% 1) as u32
                 cnf[pos] = v << 1
                 pos = pos +% 1
             }
@@ -292,8 +292,8 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
         for h in 0..5 {
             for p1 in 0..6 {
                 for p2 in (p1 +% 1)..6 {
-                    let v1: u32 = ((p1 *% 5) +% h +% 1) as u32
-                    let v2: u32 = ((p2 *% 5) +% h +% 1) as u32
+                    let v1 = ((p1 *% 5) +% h +% 1) as u32
+                    let v2 = ((p2 *% 5) +% h +% 1) as u32
                     cnf[pos] = (v1 << 1) | 1
                     cnf[pos +% 1] = (v2 << 1) | 1
                     cnf[pos +% 2] = 0
@@ -311,7 +311,7 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
         var pos: usize = 0
         for p in 0..5 {
             for h in 0..4 {
-                let v: u32 = ((p *% 4) +% h +% 1) as u32
+                let v = ((p *% 4) +% h +% 1) as u32
                 cnf[pos] = v << 1
                 pos = pos +% 1
             }
@@ -321,8 +321,8 @@ suite "std.formal.cdcl — SOTA 2-Watched-Literal CDCL + 1-UIP + VSIDS + Phase S
         for h in 0..4 {
             for p1 in 0..5 {
                 for p2 in (p1 +% 1)..5 {
-                    let v1: u32 = ((p1 *% 4) +% h +% 1) as u32
-                    let v2: u32 = ((p2 *% 4) +% h +% 1) as u32
+                    let v1 = ((p1 *% 4) +% h +% 1) as u32
+                    let v2 = ((p2 *% 4) +% h +% 1) as u32
                     cnf[pos] = (v1 << 1) | 1
                     cnf[pos +% 1] = (v2 << 1) | 1
                     cnf[pos +% 2] = 0

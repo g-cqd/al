@@ -39,10 +39,10 @@ pub struct ColorRGB: Sendable {
 
     /// Packs this `ColorRGB` back into a `0xRRGGBBAA` integer with round-to-nearest quantization.
     pub fun toRGBA8() -> u32 {
-        let ri: u32 = FloatMath.clamp(self.r * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
-        let gi: u32 = FloatMath.clamp(self.g * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
-        let bi: u32 = FloatMath.clamp(self.b * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
-        let ai: u32 = FloatMath.clamp(self.a * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
+        let ri = FloatMath.clamp(self.r * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
+        let gi = FloatMath.clamp(self.g * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
+        let bi = FloatMath.clamp(self.b * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
+        let ai = FloatMath.clamp(self.a * 255.0 + 0.5, lower: 0.0, upper: 255.0) as u32
         (ri << 24) | (gi << 16) | (bi << 8) | ai
     }
 

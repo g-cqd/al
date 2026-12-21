@@ -59,7 +59,7 @@ pub struct CivilDate: Comparable, Hashable, Sendable {
         effects no_alloc, no_recursion
         requires year >= -1_000_000 && year <= 1_000_000
     } {
-        let year32: i32 = year as i32
+        let year32 = year as i32
         (year32 % 4 == 0 && year32 % 100 != 0) || year32 % 400 == 0
     }
 

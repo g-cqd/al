@@ -28,7 +28,7 @@ pub struct QfBvBlaster {
         effects no_alloc, no_recursion
         requires state.count >= 2
     } {
-        let pos: usize = state[1] as usize
+        let pos = state[1] as usize
         if pos < cnf.count {
             cnf[pos] = lit
             state[1] = (pos +% 1) as u32
@@ -235,7 +235,7 @@ pub struct QfBvBlaster {
     } {
         var val: u64 = 0
         for bit in 0..(width as usize) {
-            let v: usize = (baseVar +% (bit as u32)) as usize
+            let v = (baseVar +% (bit as u32)) as usize
             if v < assign.count && assign[v] == 1 {
                 val = val | (1 << (bit as u64))
             }
@@ -255,13 +255,13 @@ suite "std.formal.smt — Pure-al QF_BV Bit-Blaster & Counterexample Model Extra
         // Assert xy != yx by requiring at least one XOR bit to be 1.
         let diff: u32 = QfBvBlaster.blastBvXor(&cnf, &st, aBase: xy, bBase: yx, width: 4)
         for bit in 0..4 {
-            let pos: usize = st[1] as usize
+            let pos = st[1] as usize
             if pos < cnf.count {
                 cnf[pos] = (diff +% (bit as u32)) << 1
                 st[1] = (pos +% 1) as u32
             }
         }
-        let endP: usize = st[1] as usize
+        let endP = st[1] as usize
         if endP < cnf.count {
             cnf[endP] = 0
             st[1] = (endP +% 1) as u32

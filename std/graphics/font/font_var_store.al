@@ -90,10 +90,10 @@ pub struct ItemVarStore: Sendable {
         regIdxTable: u64, deltaBase: u64, countsAndLong: u64, coords: Span<f32>, coordCount: u32
     ) -> f32
     spec { effects unsafe } {
-        let regAxisCnt: u32 = (regAxisAndCnt >> 32) as u32
-        let regCount: u32 = (regAxisAndCnt & 0xFFFF_FFFF) as u32
-        let regIdxCount: u32 = ((countsAndLong >> 32) & 0xFFFF) as u32
-        let wordCount: u32 = ((countsAndLong >> 16) & 0xFFFF) as u32
+        let regAxisCnt = (regAxisAndCnt >> 32) as u32
+        let regCount = (regAxisAndCnt & 0xFFFF_FFFF) as u32
+        let regIdxCount = ((countsAndLong >> 32) & 0xFFFF) as u32
+        let wordCount = ((countsAndLong >> 16) & 0xFFFF) as u32
         let longWords: bool = (countsAndLong & 1) != 0
         var total: f32 = 0.0
         var cur: u64 = deltaBase
@@ -192,7 +192,7 @@ pub struct ItemVarStore: Sendable {
         if mapCount == 0 {
             return 0
         }
-        let entrySize: u64 = (((entryFmt >> 4) & 0x03) +% 1) as u64
+        let entrySize = (((entryFmt >> 4) & 0x03) +% 1) as u64
         let idx: u32 = glyphID < mapCount ? glyphID : (mapCount - 1)
         let eOff: u64 = mapOff +% (fmt == 0 ? 4 : 6) +% (idx as u64) *% entrySize
         if !ItemVarStore.inRange(eOff, entrySize, len) {

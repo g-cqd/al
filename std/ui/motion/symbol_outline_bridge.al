@@ -56,10 +56,10 @@ pub struct SymbolOutlineBridge: Sendable {
 
     /// Returns the number of distinct motion groups (`>= 1`) referenced across all layers of `outline`.
     pub static fun motionGroupCount(_ outline: VectorOutline) -> u32 {
-        let lc: usize = outline.layerCount() as usize
+        let lc = outline.layerCount() as usize
         var maxGrp: u32 = 0
         for i in 0..lc {
-            let grp: u32 = outline.layer(i as u32).motionGroup as u32
+            let grp = outline.layer(i as u32).motionGroup as u32
             if grp > maxGrp {
                 maxGrp = grp
             }

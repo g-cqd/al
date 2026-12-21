@@ -113,7 +113,7 @@ pub struct UITextRenderer: Sendable {
         let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
         let pt: f32 = (flags & 8) != 0 ? sc : (sc * 9.0)
         let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
-        let pxSize: u32 = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
+        let pxSize = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
         let rawFg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor)
         TextRunStyle(
             atlasHdr: atlasHdr,
@@ -144,7 +144,7 @@ pub struct UITextRenderer: Sendable {
         var lines: u32 = 0
         for pos < endLim && lines < 32 limit 32 {
             let packed: u64 = UITextWrap.nextWrapBreak(style, start: pos, endLim: endLim, maxW: maxW)
-            let nxt: u32 = (packed & 0xFFFF_FFFF) as u32
+            let nxt = (packed & 0xFFFF_FFFF) as u32
             lines += 1
             if nxt <= pos {
                 break
@@ -249,8 +249,8 @@ pub struct UITextRenderer: Sendable {
         var lineIdx: u32 = 0
         for pos < endLim && lineIdx < 32 limit 32 {
             let packed: u64 = UITextWrap.nextWrapBreak(style, start: pos, endLim: endLim, maxW: innerW)
-            let lEnd: u32 = (packed >> 32) as u32
-            let nxt: u32 = (packed & 0xFFFF_FFFF) as u32
+            let lEnd = (packed >> 32) as u32
+            let nxt = (packed & 0xFFFF_FFFF) as u32
             let lw: f32 = UITextWrap.measureRun(style, off: pos, endLim: lEnd)
             let sx: f32 = rect.x + padH + UITextRenderer.alignOffset(innerW, lw, align: align == 3 ? 0 : align)
             let baseY: f32 = UITextRenderer.snapPixel(

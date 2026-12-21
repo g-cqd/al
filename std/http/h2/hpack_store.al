@@ -60,7 +60,7 @@ pub struct HPACKStore: Sendable {
         if !lenRes.ok {
             return HPACKStringResult(ok: false, consumed: 0, written: 0)
         }
-        let strLen: usize = lenRes.value as usize
+        let strLen = lenRes.value as usize
         let dataStart: usize = offset +% lenRes.consumed
         if strLen > 65_536 || dataStart > limit || strLen > (limit -% dataStart) {
             return HPACKStringResult(ok: false, consumed: 0, written: 0)
@@ -102,14 +102,14 @@ pub struct HPACKStore: Sendable {
             ? HPACKStaticTable.writeValue(idx, &arena, at: dstOff)
             : HPACKStaticTable.writeName(idx, &arena, at: dstOff)
         }
-        let dynOffset: usize = (idx -% 62) as usize
+        let dynOffset = (idx -% 62) as usize
         if dynOffset >= (dynTable.tail -% dynTable.head) {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
         let slot: usize = RingMath.slot((dynTable.tail -% 1) -% dynOffset, capacity: dynTable.capacity)
         let mBase: usize = slot * 4
-        let dOff: usize = (wantValue ? dynMeta[mBase + 2] : dynMeta[mBase]) as usize
-        let dLen: usize = (wantValue ? dynMeta[mBase + 3] : dynMeta[mBase + 1]) as usize
+        let dOff = (wantValue ? dynMeta[mBase + 2] : dynMeta[mBase]) as usize
+        let dLen = (wantValue ? dynMeta[mBase + 3] : dynMeta[mBase + 1]) as usize
         if dOff > 1_000_000 || dLen > 65_536 || dOff +% dLen > dynBytes.count {
             return HPACKHuffmanResult(ok: false, written: 0)
         }
@@ -138,7 +138,7 @@ pub struct HPACKStore: Sendable {
         for step in 0..liveBefore {
             let hSlot: usize = RingMath.slot(dynTable.head +% step, capacity: cap)
             let hmBase: usize = hSlot * 4
-            let hStart: usize = dynMeta[hmBase] as usize
+            let hStart = dynMeta[hmBase] as usize
             let hEnd: usize = hStart +% (dynMeta[hmBase + 1] as usize) +% (dynMeta[hmBase + 3] as usize)
             if hEnd > writeOff && hStart < writeEnd {
                 evictCount = step +% 1

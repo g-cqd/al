@@ -261,7 +261,7 @@ pub linear struct MarkupTree {
             return MarkupNodeID.none
         }
         unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, idx +% 1) }
-        let n: u32 = idx as u32
+        let n = idx as u32
         let packed: u32 = (kind as u32) | ((ns as u32) << 8) | ((depth & 0xFFFF) << 16)
         self.storeWord(n, field: 0, packed)
         self.storeWord(n, field: 1, tokenSlot)

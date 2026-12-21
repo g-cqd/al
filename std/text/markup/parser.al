@@ -22,8 +22,8 @@ struct MarkupTagReader {
         let _sp: bool = st.skipSpaces(&pos)
         let dataStart: u64 = pos <= endIdx ? pos : endIdx
         pos = endIdx +% 2
-        let tOff: u64 = TapeSlot.low(targetSlot) as u64
-        let tLen: u64 = TapeSlot.rangeLength(targetSlot) as u64
+        let tOff = TapeSlot.low(targetSlot) as u64
+        let tLen = TapeSlot.rangeLength(targetSlot) as u64
         if st.opts.strictXML && MarkupCodec.eqLowerASCII(st.ptr, start: tOff, end: tOff +% tLen, "xml") {
             let atStart: bool = start == 0 || (start == 3 && st.matches(at: 0, "\u{FEFF}"))
             if !atStart || !MarkupCodec.eqBytes(st.ptr, start: tOff, end: tOff +% tLen, "xml") {
@@ -51,7 +51,7 @@ struct MarkupTagReader {
             if endIdx +% 2 >= st.len || UnsafeRawBuffer.load<u8>(st.ptr, at: endIdx +% 2) != '>' {
                 throw .expected(endIdx as u32)
             }
-            let cLen: u32 = (endIdx -% (pos +% 4)) as u32
+            let cLen = (endIdx -% (pos +% 4)) as u32
             let cSlot: u64 = TapeSlot.packRange(
                 tag: MarkupTag.comment(), offset: (pos +% 4) as u32, length: cLen, inScratch: false
             )
@@ -66,7 +66,7 @@ struct MarkupTagReader {
         if endIdx == 0xFFFF_FFFF_FFFF_FFFF {
             throw .unterminated(start as u32)
         }
-        let cdLen: u32 = (endIdx -% (pos +% 9)) as u32
+        let cdLen = (endIdx -% (pos +% 9)) as u32
         let cd: u64 = TapeSlot.packRange(
             tag: MarkupTag.cdata(), offset: (pos +% 9) as u32, length: cdLen, inScratch: false
         )
@@ -110,7 +110,7 @@ pub struct MarkupParser: Sendable {
         if !st.opts.strictXML {
             return
         }
-        let aStart: u64 = TapeSlot.low(aName) as u64
+        let aStart = TapeSlot.low(aName) as u64
         let aEnd: u64 = aStart +% (TapeSlot.rangeLength(aName) as u64)
         for prev in 0..(attrCnt as usize) {
             if st.sameSlice(doc.slot(headerIdx +% 2 +% ((prev as u32) *% 2)), startB: aStart, endB: aEnd) {
@@ -228,7 +228,7 @@ pub struct MarkupParser: Sendable {
         }
         pos = pos +% 1
         let d: u32 = st.depth()
-        let nOff: u64 = TapeSlot.low(nameSlot) as u64
+        let nOff = TapeSlot.low(nameSlot) as u64
         let nEnd: u64 = nOff +% (TapeSlot.rangeLength(nameSlot) as u64)
         let topOpen: u64 = d > 0 ? UnsafeRawBuffer.load<u64>(st.openStack, at: (d - 1) as u64) : 0
         if d == 0 || !st.sameSlice(topOpen, startB: nOff, endB: nEnd) {

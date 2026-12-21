@@ -214,7 +214,7 @@ pub struct SmtLexer: Sendable {
         if SmtLexer.sliceEq(src, off: tok[0], len: tok[1], "_") {
             let _bv: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
             let _wk: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
-            let w: u32 = SmtLexer.parseDecU64(src, off: tok[0], len: tok[1]) as u32
+            let w = SmtLexer.parseDecU64(src, off: tok[0], len: tok[1]) as u32
             let _rp: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
             return w
         }
@@ -313,7 +313,7 @@ pub struct SmtLexer: Sendable {
                 let c8: u64 = lo >> 61
                 let sumLo: u64 = lo8 +% lo2
                 let cSum: u64 = sumLo < lo8 ? 1 : 0
-                let d: u64 = (b -% '0') as u64
+                let d = (b -% '0') as u64
                 let newLo: u64 = sumLo +% d
                 let cD: u64 = newLo < sumLo ? 1 : 0
                 hi = (hi *% 10) +% c8 +% c2 +% cSum +% cD

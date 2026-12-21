@@ -45,7 +45,7 @@ pub struct FloatMath: Sendable {
         if value >= 8388608.0 || value <= -8388608.0 {
             return value
         }
-        let truncated: f32 = (value as i32) as f32
+        let truncated = (value as i32) as f32
         truncated > value ? truncated - 1.0 : truncated
     }
 
@@ -104,7 +104,7 @@ pub struct FloatMath: Sendable {
             return 0.0
         }
         let k: i32 = FloatMath.roundToInt32(value * 1.44269504)
-        let kf: f32 = k as f32
+        let kf = k as f32
         let rem: f32 = (value - kf * 0.693145751953125) - kf * 0.00000142860677
         let high: f32 = 0.041666668 + rem * (0.008333334 + rem * (0.0013888889 + rem * 0.00019841270))
         let poly: f32 = 1.0 + rem * (1.0 + rem * (0.5 + rem * (0.16666667 + rem * high)))

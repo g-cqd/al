@@ -39,7 +39,7 @@ pub struct Rational: Sendable {
             return Rational(num: 0, den: 1)
         }
         let g: u64 = Rational.gcdU64(Rational.absI64(n1), d1 as u64)
-        let gn: i64 = g as i64
+        let gn = g as i64
         if gn <= 0 {
             return Rational(num: n1, den: d1)
         }

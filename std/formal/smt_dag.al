@@ -75,7 +75,7 @@ pub struct SmtDag: Sendable {
             na = b
             nb = a
         }
-        let id: usize = st[0] as usize
+        let id = st[0] as usize
         let existing: u32 = SmtDag.findExistingNode(nodes, count: id, kind: kind, sort: sort, a: na, b: nb, c: c, d: d)
         if existing != 0xFFFF_FFFF {
             return existing
@@ -101,8 +101,8 @@ pub struct SmtDag: Sendable {
         width: u32,
         val: u64
     ) -> u32 {
-        let lo: u32 = (val & 0xFFFF_FFFF) as u32
-        let hi: u32 = ((val >> 32) & 0xFFFF_FFFF) as u32
+        let lo = (val & 0xFFFF_FFFF) as u32
+        let hi = ((val >> 32) & 0xFFFF_FFFF) as u32
         SmtDag.addNode(&nodes, &st, kind: 2, sort: width, a: lo, b: hi, c: 0, d: 0)
     }
 
@@ -115,7 +115,7 @@ pub struct SmtDag: Sendable {
         sort: u32,
         flags: u32
     ) -> u32 {
-        let id: usize = st[1] as usize
+        let id = st[1] as usize
         let base: usize = id *% 4
         if base +% 4 > syms.count {
             st[4] = 1
@@ -145,7 +145,7 @@ pub struct SmtDag: Sendable {
             i = i -% 1
             let base: usize = i *% 4
             if base +% 4 <= syms.count && (syms[base +% 1] as usize) == len {
-                let sOff: usize = syms[base] as usize
+                let sOff = syms[base] as usize
                 var same = true
                 for k in 0..len {
                     if sOff +% k >= src.count || off +% k >= src.count || src[sOff +% k] != src[off +% k] {
@@ -264,7 +264,7 @@ pub struct SmtDag: Sendable {
         let bvOff: usize = tok[0]
         let bvLen: usize = tok[1]
         let _wk: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
-        let w: u32 = SmtLexer.parseDecU64(src, off: tok[0], len: tok[1]) as u32
+        let w = SmtLexer.parseDecU64(src, off: tok[0], len: tok[1]) as u32
         let _rp: u32 = SmtLexer.nextTok(src, srcLen: srcLen, &p, &tok)
         if bvLen < 3 || src[bvOff] != 98 || src[bvOff +% 1] != 118 {
             st[4] = 1

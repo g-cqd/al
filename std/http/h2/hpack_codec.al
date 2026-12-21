@@ -90,7 +90,7 @@ pub struct HPACKCodec: Sendable {
         if !idxRes.ok || idxRes.value == 0 || idxRes.value > 1_000_000 {
             return false
         }
-        let idx: u32 = idxRes.value as u32
+        let idx = idxRes.value as u32
         cur.pos = cur.pos +% idxRes.consumed
         let nameStart: usize = cur.arenaUsed
         let nr: HPACKHuffmanResult = HPACKStore.writeTableField(idx, wantValue: false, dynTable, dynMeta, dynBytes, &arena, at: nameStart)
@@ -320,7 +320,7 @@ test "HPACKCodec decodes RFC 7541 Appendix C.4.1 Huffman GET request, indexes in
     var arena = Span<u8>(capacity: 512)
     let limOk = HPACKDecodeLimits(wireLength: wPos, protocolMaxTableSize: 4096, maxHeaderListSize: 8192, dynByteCursorIn: 0)
     let res: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(wire, limOk, &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
-    let h4ValOff: usize = headerMeta[4 * 5 + 2] as usize
+    let h4ValOff = headerMeta[4 * 5 + 2] as usize
     let authValOk: bool = headerMeta[4 * 5 + 1] == 10 && headerMeta[4 * 5 + 3] == 15
         && arena[h4ValOff] == 119 && arena[h4ValOff + 4] == 101 && arena[h4ValOff + 14] == 109
     var dynTable2 = HPACKDynamicTable(capacity: 16, maximumBytes: 4096)

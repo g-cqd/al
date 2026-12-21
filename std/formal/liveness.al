@@ -19,13 +19,13 @@ pub struct LivenessChecker: Sendable {
             if sccId[u] != targetScc {
                 continue
             }
-            let s0: usize = rowPtr[u] as usize
-            let s1: usize = rowPtr[u +% 1] as usize
+            let s0 = rowPtr[u] as usize
+            let s1 = rowPtr[u +% 1] as usize
             if s0 > s1 || s1 > colIdx.count {
                 continue
             }
             for e in s0..s1 {
-                let v: usize = colIdx[e] as usize
+                let v = colIdx[e] as usize
                 if v < stateCount && sccId[v] == targetScc {
                     return true
                 }
@@ -46,13 +46,13 @@ pub struct LivenessChecker: Sendable {
             if sccId[u] != targetScc {
                 continue
             }
-            let s0: usize = rowPtr[u] as usize
-            let s1: usize = rowPtr[u +% 1] as usize
+            let s0 = rowPtr[u] as usize
+            let s1 = rowPtr[u +% 1] as usize
             if s0 > s1 || s1 > colIdx.count {
                 continue
             }
             for e in s0..s1 {
-                let v: usize = colIdx[e] as usize
+                let v = colIdx[e] as usize
                 if v < stateCount && sccId[v] == targetScc && e < takenEdge.count && takenEdge[e] != 0 {
                     return true
                 }
@@ -135,7 +135,7 @@ pub struct LivenessChecker: Sendable {
     ) -> u32 {
         var prunedAny = false
         for sidIdx in 1..((numSccs as usize) +% 1) {
-            let sid: u32 = sidIdx as u32
+            let sid = sidIdx as u32
             if !LivenessChecker.sccHasEdge(stateCount: stateCount, rowPtr, colIdx, sccId, targetScc: sid) {
                 continue
             }

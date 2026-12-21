@@ -304,7 +304,7 @@ pub struct ChunkedCodec: Sendable {
         requires n <= source.count && n <= 1_000_000 && dataStart <= n
     } {
         let t: u64 = ChunkedCodec.consumeTrailers(source, from: dataStart, limit: n)
-        let status: u32 = (t >> 32) as u32
+        let status = (t >> 32) as u32
         if status != HTTPError.ok {
             return ChunkDecodeResult(status: status, written: lengthOutput, consumed: position)
         }
@@ -327,7 +327,7 @@ pub struct ChunkedCodec: Sendable {
         if (lengthOutput as u64) +% csz > maximumBody || (lengthOutput as u64) +% csz > (destinationCapacity as u64) || csz > 1_000_000 {
             return HTTPError.bodyTooLarge
         }
-        let chunkSizeUsize: usize = csz as usize
+        let chunkSizeUsize = csz as usize
         if dataStart +% chunkSizeUsize +% 2 > n {
             return HTTPError.incomplete
         }
@@ -356,7 +356,7 @@ pub struct ChunkedCodec: Sendable {
                 return ChunkDecodeResult(status: resultCode, written: lengthOutput, consumed: position)
             }
             let csz: u64 = sizeBox[0]
-            let dataStart: usize = nextOffsetBox[0] as usize
+            let dataStart = nextOffsetBox[0] as usize
             if dataStart > n {
                 return ChunkDecodeResult(status: HTTPError.invalidChunk, written: lengthOutput, consumed: position)
             }
@@ -370,7 +370,7 @@ pub struct ChunkedCodec: Sendable {
             if drc != HTTPError.ok {
                 return ChunkDecodeResult(status: drc, written: lengthOutput, consumed: position)
             }
-            let chunkSizeUsize: usize = csz as usize
+            let chunkSizeUsize = csz as usize
             if chunkSizeUsize <= 1_000_000 && lengthOutput +% chunkSizeUsize <= 1_000_000 && dataStart +% chunkSizeUsize +% 2 <= n && dataStart +% chunkSizeUsize +% 2 > position {
                 ChunkedCodec.copyChunkBytes(source, from: dataStart, &destination, at: lengthOutput, length: chunkSizeUsize)
                 lengthOutput = lengthOutput +% chunkSizeUsize

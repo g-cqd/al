@@ -64,8 +64,8 @@ pub struct TLS13Schedule: Sendable {
             nonce12[i] = iv12[i]
         }
         for j in 0..8 {
-            let shift: u64 = ((7 -% j) *% 8) as u64
-            let sb: u8 = ((seq >> shift) & 0xFF) as u8
+            let shift = ((7 -% j) *% 8) as u64
+            let sb = ((seq >> shift) & 0xFF) as u8
             nonce12[4 + j] = iv12[4 + j] ^ sb
         }
     }

@@ -62,7 +62,7 @@ pub struct RupChecker: Sendable {
             }
             tl = tl -% 1
             if tl < trail.count {
-                let v: usize = trail[tl] as usize
+                let v = trail[tl] as usize
                 if v < vals.count {
                     vals[v] = 0
                 }
@@ -117,15 +117,15 @@ pub struct RupChecker: Sendable {
 
     private static fun watchSkipsClause(_ db: Span<u32>, _ meta: Span<u32>, _ vals: Span<u8>, ci: usize) -> bool {
         let base: usize = ci *% 4
-        let s: usize = meta[base] as usize
-        let e: usize = meta[base +% 1] as usize
-        let p0: usize = meta[base +% 2] as usize
+        let s = meta[base] as usize
+        let e = meta[base +% 1] as usize
+        let p0 = meta[base +% 2] as usize
         let v0: u8 = p0 < db.count ? RupChecker.litVal(vals, db[p0]) : 2
         if v0 == 1 {
             return true
         }
         if e -% s >= 2 {
-            let p1: usize = meta[base +% 3] as usize
+            let p1 = meta[base +% 3] as usize
             let v1: u8 = p1 < db.count ? RupChecker.litVal(vals, db[p1]) : 2
             return v1 == 1 || (v0 == 0 && v1 == 0 && p0 != p1)
         }
@@ -145,8 +145,8 @@ pub struct RupChecker: Sendable {
             var changed = false
             for ci in 0..numClauses {
                 let base: usize = ci *% 4
-                let s: usize = meta[base] as usize
-                let e: usize = meta[base +% 1] as usize
+                let s = meta[base] as usize
+                let e = meta[base +% 1] as usize
                 if s >= e {
                     return 2
                 }
