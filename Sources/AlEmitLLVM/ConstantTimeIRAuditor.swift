@@ -84,6 +84,15 @@ public enum ConstantTimeIRAuditor {
                         )
                     )
                 }
+                if let branchReg = findSecretBranchReg(in: t.block.body, secretParamNames: secParams) {
+                    violations.append(
+                        ConstantTimeIRViolation(
+                            functionName: t.name,
+                            reason:
+                                "secret-dependent conditional branch on '\(branchReg)' inside 'effects constant_time'"
+                        )
+                    )
+                }
                 if platform == .darwinArm64,
                     let dmpReg = findPotentialDmpStoreValue(in: t.block.body, secretParamNames: secParams)
                 {
@@ -110,17 +119,37 @@ public enum ConstantTimeIRAuditor {
         return names
     }
 
-    private static func isSecretTypeExpr(_ ty: TypeExpr, structs: [String: StructLayout]) -> Bool {
+    private static func isSecretAlType(
+        _ ty: AlType,
+        structs: [String: StructLayout],
+        visited: inout Set<String>
+    ) -> Bool {
+        switch ty {
+            case .secret: return true
+            case .span(let elem): return isSecretAlType(elem, structs: structs, visited: &visited)
+            case .structType(let sName), .linear(let sName):
+                guard visited.insert(sName).inserted, let layout = structs[sName] else { return false }
+                return layout.fields.contains { isSecretAlType($0.type, structs: structs, visited: &visited) }
+            case .untrusted(let i): return isSecretAlType(i, structs: structs, visited: &visited)
+            default: return false
+        }
+    }
+
+    private static func isSecretTypeExpr(
+        _ ty: TypeExpr,
+        structs: [String: StructLayout],
+        visited: Set<String> = []
+    ) -> Bool {
         switch ty {
             case .secret: return true
             case .named(let sName, let args) where args.isEmpty:
-                if let layout = structs[sName] {
-                    return layout.fields.contains { $0.type.isSecret }
-                }
-                return false
+                var seen = visited
+                guard seen.insert(sName).inserted, let layout = structs[sName] else { return false }
+                return layout.fields.contains { isSecretAlType($0.type, structs: structs, visited: &seen) }
             case .named(_, let args):
-                return args.contains { isSecretTypeExpr($0, structs: structs) }
-            case .optional(let i), .untrusted(let i), .linear(let i): return isSecretTypeExpr(i, structs: structs)
+                return args.contains { isSecretTypeExpr($0, structs: structs, visited: visited) }
+            case .optional(let i), .untrusted(let i), .linear(let i):
+                return isSecretTypeExpr(i, structs: structs, visited: visited)
             default: return false
         }
     }
@@ -218,7 +247,9 @@ public enum ConstantTimeIRAuditor {
         for reg in regs where rhs.contains(reg) {
             if let r = rhs.range(of: reg) {
                 let next = r.upperBound
-                if next == rhs.endIndex || (!rhs[next].isLetter && !rhs[next].isNumber && rhs[next] != "_") {
+                if next == rhs.endIndex
+                    || (!rhs[next].isLetter && !rhs[next].isNumber && rhs[next] != "_" && rhs[next] != ".")
+                {
                     return true
                 }
             }
@@ -368,6 +399,45 @@ extension ConstantTimeIRAuditor {
 }
 
 extension ConstantTimeIRAuditor {
+    /// Detects any conditional branch (`br i1 %reg, ...`) whose condition is data-dependent on a secret parameter
+    /// (`CRIT-08`: closes secret short-circuit `&&`/`||` and any LLVM-introduced branch on tainted values).
+    private static func findSecretBranchReg(in body: String, secretParamNames: Set<String>) -> String? {
+        guard !secretParamNames.isEmpty else { return nil }
+        var taintedRegs = secretParamNames
+        var localAllocas: Set<String> = []
+        var taintedAllocas: Set<String> = []
+        for rawLine in body.split(separator: "\n") {
+            let line = rawLine.trimmingCharacters(in: .whitespaces)
+            if let eq = line.range(of: " = ") {
+                propagateAssignDmpTaint(
+                    lhs: String(line[..<eq.lowerBound]),
+                    rhs: String(line[eq.upperBound...]),
+                    localAllocas: &localAllocas,
+                    taintedAllocas: &taintedAllocas,
+                    taintedRegs: &taintedRegs
+                )
+            } else if line.hasPrefix("store "), let comma = line.firstIndex(of: ",") {
+                let valPart = String(line[..<comma])
+                let destPart = String(line[line.index(after: comma)...]).trimmingCharacters(in: .whitespaces)
+                if let valReg = extractTrailingReg(from: valPart),
+                    let destReg = extractPtrReg(from: destPart), localAllocas.contains(destReg)
+                {
+                    if taintedRegs.contains(valReg) {
+                        taintedAllocas.insert(destReg)
+                    } else {
+                        taintedAllocas.remove(destReg)
+                    }
+                }
+            } else if line.hasPrefix("br i1 "), let comma = line.firstIndex(of: ",") {
+                let condReg = String(line.dropFirst(6)[..<comma]).trimmingCharacters(in: .whitespaces)
+                if taintedRegs.contains(condReg) {
+                    return condReg
+                }
+            }
+        }
+        return nil
+    }
+
     /// Computes a Blade-style min-cut protection plan over a secret dataflow graph:
     /// given `(sources, sinks, edges)`, returns the minimum set of edges whose protection
     /// (`protect(v)` / masking) separates all secret sources from all public/memory sinks

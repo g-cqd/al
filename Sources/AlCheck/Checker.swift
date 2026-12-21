@@ -59,6 +59,11 @@ public enum Checker {
         var borrowRefs: [String: [(owner: String, gen: Int)]] = [:]
         /// Span bindings provably derived from the function's single input `Span` parameter (lifetime-tied return).
         var spanDerivedFromInputParam: Set<String> = []
+        /// Root backing-buffer provenance for every derived `Span` binding (`var s1 = buf[0..4]` -> `["buf"]`),
+        /// preventing simultaneous overlapping `&s1, &s2` aliasing (`CRIT-02`) and stack-`Span` escape (`CRIT-05`).
+        var spanBackingRoots: [String: Set<String>] = [:]
+        /// Bindings whose backing storage is stack-allocated (`Span<T>(stack: N)` or slice/alias thereof).
+        var stackBackedSpans: Set<String> = []
         /// Outer mutable non-thread-safe bindings forbidden from being captured inside `TaskGroup.run` / `async let`.
         var concurrentOuterMutable: Set<String> = []
         var ghostBindings: Set<String> = []

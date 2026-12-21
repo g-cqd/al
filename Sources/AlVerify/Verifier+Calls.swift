@@ -225,6 +225,29 @@ extension Verifier {
         }
     }
 
+    private static func lowerBuiltinControlCall(
+        callee: Expr,
+        args: [CallArg],
+        env: [String: SMTBinding],
+        ctx: inout SMTContext
+    ) -> String? {
+        guard case .ident(let bName) = callee else { return nil }
+        if bName == "assert", let first = args.first {
+            let condSMT = lowerExpr(first.value, env: env, ctx: &ctx, hint: .bool)
+            ctx.addSafety(name: "assert_holds", condition: condSMT)
+            ctx.assumptions.append(condSMT)
+            return "true"
+        }
+        if bName == "trap" {
+            ctx.addSafety(name: "trap_unreachable", condition: "false")
+            return "false"
+        }
+        if bName == "likely" || bName == "unlikely", let first = args.first {
+            return lowerExpr(first.value, env: env, ctx: &ctx, hint: .bool)
+        }
+        return nil
+    }
+
     private static func lowerBuiltinCall(
         callee: Expr,
         genericArgs: [TypeExpr],
@@ -233,8 +256,8 @@ extension Verifier {
         ctx: inout SMTContext,
         hint: AlType
     ) -> String? {
-        if case .ident(let bName) = callee, bName == "likely" || bName == "unlikely", let first = args.first {
-            return lowerExpr(first.value, env: env, ctx: &ctx, hint: .bool)
+        if let ctrlRes = lowerBuiltinControlCall(callee: callee, args: args, env: env, ctx: &ctx) {
+            return ctrlRes
         }
         if let simdRes = lowerSimdBuiltinCall(callee: callee, args: args, env: env, ctx: &ctx, hint: hint) {
             return simdRes

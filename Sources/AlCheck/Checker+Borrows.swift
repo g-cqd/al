@@ -473,5 +473,16 @@ extension Checker {
         } else {
             ctx.spanDerivedFromInputParam.remove(binding)
         }
+        let roots = resolveSpanBackingRoots(val, ctx: ctx)
+        if roots.isEmpty {
+            ctx.spanBackingRoots.removeValue(forKey: binding)
+        } else {
+            ctx.spanBackingRoots[binding] = roots
+        }
+        if exprIsStackBackedSpan(val, ctx: ctx) {
+            ctx.stackBackedSpans.insert(binding)
+        } else {
+            ctx.stackBackedSpans.remove(binding)
+        }
     }
 }

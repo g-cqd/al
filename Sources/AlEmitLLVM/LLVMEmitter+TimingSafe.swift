@@ -481,13 +481,18 @@ extension LLVMEmitter {
             return "0"
         }
         if method == "munmap" || method == "munmap_u64" {
+            if ir.platform.isWasm32 {
+                emitVolatileWipe(slot: slot, into: &ir)
+                return "0"
+            }
             ir.runtime.needsMmap = true
             emitVolatileWipe(slot: slot, into: &ir)
+            let szTy = LLVMEmitter.usizeIR
             let scale = method == "munmap_u64" ? 8 : 1
             let bytes = ir.fresh("unmap_bytes")
-            ir.emit("\(bytes) = mul i64 \(heapLen), \(scale)")
+            ir.emit("\(bytes) = mul \(szTy) \(heapLen), \(scale)")
             let rc = ir.fresh("unmap_rc")
-            ir.emit("\(rc) = call i32 @munmap(ptr \(heapPtr), i64 \(bytes))")
+            ir.emit("\(rc) = call i32 @munmap(ptr \(heapPtr), \(szTy) \(bytes))")
             return "0"
         }
         return nil

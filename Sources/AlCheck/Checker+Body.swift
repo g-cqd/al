@@ -87,42 +87,7 @@ extension Checker {
                 checkGhostBinding(name: name, tyExpr: tyExpr, val: val, ctx: &ctx)
 
             case .assign(let target, let op, let val):
-                checkConcurrentCapture(target, ctx: &ctx)
-                rejectWriteToConstant(targetExpr(target), what: "assign to", ctx: &ctx)
-                checkMutable(target, what: "assign to", ctx: &ctx)
-                invalidateBorrows(of: target, ctx: &ctx)
-                let rhsTy = checkExpr(val, ctx: &ctx)
-                if op == .set { checkLinearReassignment(target, value: rhsTy, ctx: &ctx) }
-                if let lhsTy = ctx.env[target] {
-                    if ctx.mutParamNames.contains(target),
-                        let ownerName = structTypeName(lhsTy), ctx.structLayouts[ownerName]?.isLocal == true
-                    {
-                        ctx.error(
-                            "cannot assign local struct '\(ownerName)' into caller-owned 'mut' parameter '\(target)' (stack buffers inside it would dangle on return)"
-                        )
-                    }
-                    checkConcreteTypeCompatibility(
-                        expected: lhsTy,
-                        actual: rhsTy,
-                        actualExpr: val,
-                        what: "assignment to '\(target)'",
-                        ctx: &ctx
-                    )
-                    checkAssignLiteralFits(val, op: op, as: lhsTy, target: target, ctx: &ctx)
-                    updateReadOnlySpanBacking(name: target, type: lhsTy, from: val, isReassign: true, ctx: &ctx)
-                    if rhsTy.isSecret && !lhsTy.isSecret {
-                        ctx.error("cannot assign 'secret' value to public variable '\(target)'")
-                    }
-                    if rhsTy.isUntrusted && !lhsTy.isUntrusted {
-                        ctx.error(
-                            "cannot assign 'untrusted' value to trusted variable '\(target)' without 'reflect.endorse(...)'"
-                        )
-                    }
-                } else if !isKnownConstant(target, ctx: ctx) {
-                    ctx.error("assignment to undeclared identifier '\(target)'")
-                }
-                recordBorrowRef(binding: target, from: val, ctx: &ctx)
-                updateInputSpanDerived(binding: target, from: val, ctx: &ctx)
+                checkAssignStmt(target: target, op: op, val: val, ctx: &ctx)
 
             case .memberAssign(let target, let field, let op, let val):
                 checkConcurrentCapture(target, ctx: &ctx)
@@ -477,14 +442,67 @@ extension Checker {
         }
     }
 
+    private static func checkAssignStmt(target: String, op: AssignOp, val: Expr, ctx: inout FunctionContext) {
+        checkConcurrentCapture(target, ctx: &ctx)
+        rejectWriteToConstant(targetExpr(target), what: "assign to", ctx: &ctx)
+        checkMutable(target, what: "assign to", ctx: &ctx)
+        invalidateBorrows(of: target, ctx: &ctx)
+        let rhsTy = checkExpr(val, ctx: &ctx)
+        if op == .set { checkLinearReassignment(target, value: rhsTy, ctx: &ctx) }
+        if let lhsTy = ctx.env[target] {
+            if ctx.mutParamNames.contains(target),
+                case .span = lhsTy.unwrappedSecret,
+                exprIsStackBackedSpan(val, ctx: ctx)
+            {
+                ctx.error(
+                    "cannot assign stack-backed Span into caller-owned 'inout' parameter '\(target)' (stack memory would dangle on return)"
+                )
+            }
+            if ctx.mutParamNames.contains(target),
+                let ownerName = structTypeName(lhsTy), ctx.structLayouts[ownerName]?.isLocal == true
+            {
+                ctx.error(
+                    "cannot assign local struct '\(ownerName)' into caller-owned 'mut' parameter '\(target)' (stack buffers inside it would dangle on return)"
+                )
+            }
+            checkConcreteTypeCompatibility(
+                expected: lhsTy,
+                actual: rhsTy,
+                actualExpr: val,
+                what: "assignment to '\(target)'",
+                ctx: &ctx
+            )
+            checkAssignLiteralFits(val, op: op, as: lhsTy, target: target, ctx: &ctx)
+            updateReadOnlySpanBacking(name: target, type: lhsTy, from: val, isReassign: true, ctx: &ctx)
+            if rhsTy.isSecret && !lhsTy.isSecret {
+                ctx.error("cannot assign 'secret' value to public variable '\(target)'")
+            }
+            if rhsTy.isUntrusted && !lhsTy.isUntrusted {
+                ctx.error(
+                    "cannot assign 'untrusted' value to trusted variable '\(target)' without 'reflect.endorse(...)'"
+                )
+            }
+        } else if !isKnownConstant(target, ctx: ctx) {
+            ctx.error("assignment to undeclared identifier '\(target)'")
+        }
+        recordBorrowRef(binding: target, from: val, ctx: &ctx)
+        updateInputSpanDerived(binding: target, from: val, ctx: &ctx)
+    }
+
     private static func checkMember(base: Expr, name: String, ctx: inout FunctionContext) -> AlType {
         checkMemberAccess(base: base, name: name, ctx: &ctx)
     }
 
     private static func checkIndex(base: Expr, idx: Expr, ctx: inout FunctionContext) -> AlType {
         let baseTy = checkExpr(base, ctx: &ctx)
-        if checkExpr(idx, ctx: &ctx).isSecret {
+        let idxTy = checkExpr(idx, ctx: &ctx)
+        if idxTy.isSecret {
             ctx.error("secret value cannot be used as an array/span index (cache timing side-channel)")
+        }
+        if idxTy.isUntrusted {
+            ctx.error(
+                "untrusted value cannot be used as an array/span index without bounds validation and 'reflect.endorse(...)'"
+            )
         }
         if let baseLen = evalConstSpanLen(base, ctx: ctx), let idxVal = evalConstInt(idx) {
             if idxVal < 0 || idxVal >= baseLen {

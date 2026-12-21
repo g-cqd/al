@@ -296,6 +296,18 @@ extension LLVMEmitter {
         suspendActorLock: Bool = false,
         into ir: inout IRBuilder
     ) -> String? {
+        if case .ident("assert") = callee, let first = args.first {
+            let cVal = emitExpr(first.value, hint: .bool, into: &ir)
+            emitTrapGuard(cond: cVal, into: &ir)
+            return "0"
+        }
+        if case .ident("trap") = callee {
+            ir.runtime.needsTrap = true
+            ir.emit("call void @llvm.trap()")
+            ir.emitTerminator("unreachable")
+            ir.label(ir.freshLabel("after_trap"))
+            return "0"
+        }
         if case .ident(let bName) = callee, bName == "likely" || bName == "unlikely", let first = args.first {
             return emitExpr(first.value, hint: .bool, into: &ir)
         }

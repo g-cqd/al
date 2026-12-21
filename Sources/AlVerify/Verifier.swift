@@ -96,6 +96,17 @@ public enum Verifier {
         certifyRUP: Bool = false,
         stepBudget: Int = 1_000_000
     ) -> ModuleVerificationReport {
+        let ptrBits = checked.target.arch == .wasm32 ? 32 : 64
+        return AlType.$activePointerBits.withValue(ptrBits) {
+            verifyScoped(checked, certifyRUP: certifyRUP, stepBudget: stepBudget)
+        }
+    }
+
+    private static func verifyScoped(
+        _ checked: CheckedModule,
+        certifyRUP: Bool,
+        stepBudget: Int
+    ) -> ModuleVerificationReport {
         let shouldCertify = certifyRUP || ProcessInfo.processInfo.environment["AL_CERTIFY_PROOFS"] == "1"
         var receipts = verifyInvariantSatisfiability(
             checked,

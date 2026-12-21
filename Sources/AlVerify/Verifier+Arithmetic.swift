@@ -102,6 +102,29 @@ extension Verifier {
         }
     }
 
+    static func lowerUnary(
+        op: UnaryOp,
+        inner: Expr,
+        env: [String: SMTBinding],
+        ctx: inout SMTContext,
+        hint: AlType
+    ) -> String {
+        let innerTy = inferExprType(inner, env: env, hint: hint, functions: ctx.functions)
+        let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
+        switch op {
+            case .neg:
+                if innerTy.isSignedInt, case .intLit = inner {
+                    // Literal negative constants like `-1` / `-128` are folded directly.
+                } else if innerTy.isSignedInt, let width = innerTy.portableBitWidth {
+                    let minVal = "(concat #b1 (_ bv0 \(width - 1)))"
+                    ctx.addSafety(name: "signed_neg_no_overflow", condition: "(not (= \(lowered) \(minVal)))")
+                }
+                return "(bvneg \(lowered))"
+            case .not: return "(not \(lowered))"
+            case .bitNot: return "(bvnot \(lowered))"
+        }
+    }
+
     static func lowerBinary(
         op: BinaryOp,
         lhs: Expr,
@@ -149,11 +172,12 @@ extension Verifier {
             case .mul:
                 emitMulOverflowCheck(l: lSMT, r: rSMT, width: width, signed: signed, ctx: &ctx)
                 return "(bvmul \(lSMT) \(rSMT))"
-            case .mulWrap, .mulSat: return "(bvmul \(lSMT) \(rSMT))"
+            case .mulWrap: return "(bvmul \(lSMT) \(rSMT))"
+            case .mulSat: return lowerMulSat(l: lSMT, r: rSMT, width: width, signed: signed)
             case .addWrap: return "(bvadd \(lSMT) \(rSMT))"
             case .subWrap: return "(bvsub \(lSMT) \(rSMT))"
-            case .addSat: return lowerAddSat(l: lSMT, r: rSMT, width: width)
-            case .subSat: return "(ite (bvult \(lSMT) \(rSMT)) \(bvConst(0, width: width)) (bvsub \(lSMT) \(rSMT)))"
+            case .addSat: return lowerAddSat(l: lSMT, r: rSMT, width: width, signed: signed)
+            case .subSat: return lowerSubSat(l: lSMT, r: rSMT, width: width, signed: signed)
             case .div:
                 ctx.addSafety(name: "div_by_zero", condition: "(not (= \(rSMT) \(bvConst(0, width: width))))")
                 if signed { addSignedDivisionSafety(l: lSMT, r: rSMT, width: width, ctx: &ctx) }
@@ -190,11 +214,47 @@ extension Verifier {
         }
     }
 
-    private static func lowerAddSat(l: String, r: String, width: Int) -> String {
+    private static func lowerAddSat(l: String, r: String, width: Int, signed: Bool) -> String {
+        if signed {
+            let sum = "(bvadd ((_ sign_extend 1) \(l)) ((_ sign_extend 1) \(r)))"
+            let maxS = "(concat #b0 (bvnot (_ bv0 \(width - 1))))"
+            let minS = "(concat #b1 (_ bv0 \(width - 1)))"
+            let maxExt = "((_ sign_extend 1) \(maxS))"
+            let minExt = "((_ sign_extend 1) \(minS))"
+            return "(ite (bvsgt \(sum) \(maxExt)) \(maxS) (ite (bvslt \(sum) \(minExt)) \(minS) (bvadd \(l) \(r))))"
+        }
         let sum = "(bvadd ((_ zero_extend 1) \(l)) ((_ zero_extend 1) \(r)))"
         let maxVal = bvConst(Int64(-1), width: width)
         let ovf = "(= ((_ extract \(width) \(width)) \(sum)) (_ bv1 1))"
         return "(ite \(ovf) \(maxVal) (bvadd \(l) \(r)))"
+    }
+
+    private static func lowerSubSat(l: String, r: String, width: Int, signed: Bool) -> String {
+        if signed {
+            let diff = "(bvsub ((_ sign_extend 1) \(l)) ((_ sign_extend 1) \(r)))"
+            let maxS = "(concat #b0 (bvnot (_ bv0 \(width - 1))))"
+            let minS = "(concat #b1 (_ bv0 \(width - 1)))"
+            let maxExt = "((_ sign_extend 1) \(maxS))"
+            let minExt = "((_ sign_extend 1) \(minS))"
+            return "(ite (bvsgt \(diff) \(maxExt)) \(maxS) (ite (bvslt \(diff) \(minExt)) \(minS) (bvsub \(l) \(r))))"
+        }
+        return "(ite (bvult \(l) \(r)) \(bvConst(0, width: width)) (bvsub \(l) \(r)))"
+    }
+
+    private static func lowerMulSat(l: String, r: String, width: Int, signed: Bool) -> String {
+        if signed {
+            let prod = "(bvmul ((_ sign_extend \(width)) \(l)) ((_ sign_extend \(width)) \(r)))"
+            let maxS = "(concat #b0 (bvnot (_ bv0 \(width - 1))))"
+            let minS = "(concat #b1 (_ bv0 \(width - 1)))"
+            let maxExt = "((_ sign_extend \(width)) \(maxS))"
+            let minExt = "((_ sign_extend \(width)) \(minS))"
+            return
+                "(ite (bvsgt \(prod) \(maxExt)) \(maxS) (ite (bvslt \(prod) \(minExt)) \(minS) ((_ extract \(width - 1) 0) \(prod))))"
+        }
+        let prod = "(bvmul ((_ zero_extend \(width)) \(l)) ((_ zero_extend \(width)) \(r)))"
+        let hi = "((_ extract \(2 * width - 1) \(width)) \(prod))"
+        let maxVal = bvConst(Int64(-1), width: width)
+        return "(ite (= \(hi) \(bvConst(0, width: width))) ((_ extract \(width - 1) 0) \(prod)) \(maxVal))"
     }
 
     static func emitAssignOverflowCheck(

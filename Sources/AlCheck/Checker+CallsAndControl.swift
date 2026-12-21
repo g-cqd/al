@@ -9,13 +9,8 @@ extension Checker {
         argTypes: [AlType],
         ctx: inout FunctionContext
     ) -> (directType: AlType?, name: String?) {
-        if name == "likely" || name == "unlikely" {
-            if args.count != 1 {
-                ctx.error("call to '\(name)' expects 1 boolean argument, got \(args.count)")
-            } else if argTypes.first?.unwrappedSecret != .bool {
-                ctx.error("argument 1 of '\(name)' must be 'bool'")
-            }
-            return (.bool, nil)
+        if let builtinTy = checkBuiltinControlCall(name: name, args: args, argTypes: argTypes, ctx: &ctx) {
+            return (builtinTy, nil)
         }
         if !genericArgs.isEmpty, let spec = specializedStructName(name, args: genericArgs) {
             if ctx.structLayouts[spec] != nil {
@@ -215,6 +210,41 @@ extension Checker {
         }
     }
 
+    private static func checkBuiltinControlCall(
+        name: String,
+        args: [CallArg],
+        argTypes: [AlType],
+        ctx: inout FunctionContext
+    ) -> AlType? {
+        if name == "assert" {
+            if args.count != 1 {
+                ctx.error("call to 'assert' expects 1 boolean argument, got \(args.count)")
+            } else if let firstTy = argTypes.first {
+                if firstTy.unwrappedSecret != .bool {
+                    ctx.error("argument 1 of 'assert' must be 'bool'")
+                } else if firstTy.isSecret {
+                    ctx.error("cannot branch or trap on 'secret bool' inside 'assert' (timing side-channel)")
+                }
+            }
+            return .void
+        }
+        if name == "trap" {
+            if !args.isEmpty {
+                ctx.error("call to 'trap' expects 0 arguments, got \(args.count)")
+            }
+            return .void
+        }
+        if name == "likely" || name == "unlikely" {
+            if args.count != 1 {
+                ctx.error("call to '\(name)' expects 1 boolean argument, got \(args.count)")
+            } else if argTypes.first?.unwrappedSecret != .bool {
+                ctx.error("argument 1 of '\(name)' must be 'bool'")
+            }
+            return .bool
+        }
+        return nil
+    }
+
     private static func checkCallIFCAndThrowing(
         name: String,
         argTypes: [AlType],
@@ -320,6 +350,11 @@ extension Checker {
         let consumedByLeft = ctx.consumedLinear
         let rt = checkExpr(rhs, ctx: &ctx)
         if op == .and || op == .or {
+            if lt.isSecret {
+                ctx.error(
+                    "cannot short-circuit '\(op == .and ? "&&" : "||")' on 'secret bool' (branch leaks secret via timing); use bitwise '&' or '|'"
+                )
+            }
             // The right operand runs only when the left one does not decide: a value consumed there may leak.
             for name in ctx.consumedLinear.subtracting(consumedByLeft).sorted() {
                 ctx.error(

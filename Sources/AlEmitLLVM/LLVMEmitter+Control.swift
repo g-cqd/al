@@ -271,6 +271,39 @@ extension LLVMEmitter {
         )
     }
 
+    private static func emitMmapAlloc(name: String, fn: String, first: Expr, into ir: inout IRBuilder) -> Bool {
+        let elem: AlType = fn == "mmap_u64" ? .u64 : .u8
+        let elemBytes = fn == "mmap_u64" ? 8 : 1
+        let rawCount = emitExpr(first, hint: .usize, into: &ir)
+        let countVal = coerceValue(
+            rawCount,
+            from: inferExprType(first, ir: ir, hint: .usize),
+            to: .usize,
+            into: &ir
+        )
+        if ir.platform.isWasm32 {
+            ir.runtime.needsTrap = true
+            ir.emit("call void @llvm.trap()")
+            ir.emitTerminator("unreachable")
+            ir.label(ir.freshLabel("after_wasm_mmap_trap"))
+            ir.locals[name] = LocalSlot(irName: "null", type: .span(elem), isPointer: false, lenName: countVal)
+            return true
+        }
+        ir.runtime.needsMmap = true
+        let szTy = LLVMEmitter.usizeIR
+        let sizeOk = ir.fresh("mmap_size_ok")
+        ir.emit("\(sizeOk) = icmp ule \(szTy) \(countVal), \(UInt64.max / UInt64(elemBytes))")
+        emitTrapGuard(cond: sizeOk, into: &ir)
+        let bytes = ir.fresh("mmap_bytes")
+        let ptr = ir.fresh("\(name)_mmap")
+        ir.emit("\(bytes) = mul nuw \(szTy) \(countVal), \(elemBytes)")
+        let mmapFlags = ir.platform.isLinux ? 34 : 4098
+        ir.emit("\(ptr) = call ptr @mmap(ptr null, \(szTy) \(bytes), i32 3, i32 \(mmapFlags), i32 -1, i64 0)")
+        emitAllocationFailureGuard(ptr: ptr, failure: "inttoptr (\(szTy) -1 to ptr)", count: countVal, into: &ir)
+        ir.locals[name] = LocalSlot(irName: ptr, type: .span(elem), isPointer: false, lenName: countVal)
+        return true
+    }
+
     private static func emitBufferBindingIfNeeded(name: String, val: Expr, into ir: inout IRBuilder) -> Bool {
         guard case .call(.member(.ident(let base), let fn), _, let args) = val, let first = args.first?.value else {
             return false
@@ -298,30 +331,7 @@ extension LLVMEmitter {
         }
         if base == "HeapBuf" {
             if fn == "mmap" || fn == "mmap_u64" {
-                ir.runtime.needsMmap = true
-                let elem: AlType = fn == "mmap_u64" ? .u64 : .u8
-                let elemBytes = fn == "mmap_u64" ? 8 : 1
-                let rawCount = emitExpr(first, hint: .usize, into: &ir)
-                let count64 = coerceValue(
-                    rawCount,
-                    from: inferExprType(first, ir: ir, hint: .usize),
-                    to: .usize,
-                    into: &ir
-                )
-                // The byte size must not wrap: a wrapped size maps fewer bytes than the span claims.
-                let sizeOk = ir.fresh("mmap_size_ok")
-                ir.emit("\(sizeOk) = icmp ule i64 \(count64), \(UInt64.max / UInt64(elemBytes))")
-                emitTrapGuard(cond: sizeOk, into: &ir)
-                let bytes = ir.fresh("mmap_bytes")
-                let ptr = ir.fresh("\(name)_mmap")
-                ir.emit("\(bytes) = mul nuw i64 \(count64), \(elemBytes)")
-                // Darwin MAP_PRIVATE|MAP_ANON = 0x1002 (4098); Linux MAP_PRIVATE|MAP_ANONYMOUS = 0x22 (34)
-                let mmapFlags = ir.platform.isLinux ? 34 : 4098
-                ir.emit("\(ptr) = call ptr @mmap(ptr null, i64 \(bytes), i32 3, i32 \(mmapFlags), i32 -1, i64 0)")
-                // MAP_FAILED is (void *)-1: a failed mapping must trap, never become a span base.
-                emitAllocationFailureGuard(ptr: ptr, failure: "inttoptr (i64 -1 to ptr)", count: count64, into: &ir)
-                ir.locals[name] = LocalSlot(irName: ptr, type: .span(elem), isPointer: false, lenName: count64)
-                return true
+                return emitMmapAlloc(name: name, fn: fn, first: first, into: &ir)
             }
             let spec: (elem: AlType, bytes: Int)? =
                 switch fn {

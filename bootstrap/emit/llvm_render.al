@@ -223,20 +223,40 @@ pub struct LlvmRender {
         C11Buf.putB(&out, &cur, 10)
     }
 
+    /// Pass 1 helper: emits hoisted `alloca` lines in `entry:` for `op == 2`, `op == 33`, and `op == 27`.
+    private static fun renderHoistedAlloca(_ word0: u64, _ word1: u64, out: inout Span<u8>, cur: inout Span<u32>) {
+        let opCode: u32 = (word0 & 0xFF) as u32
+        let ty: LlvmTy = LlvmTy(code: ((word0 >> 8) & 0xFF) as u32)
+        let dst: u32 = ((word0 >> 16) & 0xFFFF) as u32
+        if opCode == 2 || opCode == 33 {
+            LlvmRender.putS("  ", &out, &cur)
+            LlvmRender.putRegister(&out, &cur, dst)
+            LlvmRender.putS(" = alloca ", &out, &cur)
+            LlvmRender.putType(&out, &cur, ty)
+            C11Buf.putB(&out, &cur, 10)
+        } else if opCode == 27 {
+            let elem: LlvmTy = LlvmTy.spanElement(ty)
+            let allocN: u64 = word1 > 0 ? word1 : 1
+            LlvmRender.putS("  %sa_", &out, &cur)
+            C11Buf.putU32(&out, &cur, dst)
+            LlvmRender.putS(" = alloca [", &out, &cur)
+            LlvmRender.putU64(&out, &cur, allocN)
+            LlvmRender.putS(" x ", &out, &cur)
+            LlvmRender.putType(&out, &cur, elem)
+            LlvmRender.putS("]\n", &out, &cur)
+        }
+    }
+
     private static fun renderStackSpan(_ spanType: LlvmTy, dst: u32, count: u64, out: inout Span<u8>, cur: inout Span<u32>) {
-        let elem: LlvmTy = LlvmTy.spanElement(spanType)
         let bytes: u64 = count *% LlvmTy.spanElementBytes(spanType)
-        LlvmRender.putS("  %sa_", &out, &cur)
-        C11Buf.putU32(&out, &cur, dst)
-        LlvmRender.putS(" = alloca [", &out, &cur)
-        LlvmRender.putU64(&out, &cur, count)
-        LlvmRender.putS(" x ", &out, &cur)
-        LlvmRender.putType(&out, &cur, elem)
-        LlvmRender.putS("]\n  call void @llvm.memset.p0.i64(ptr %sa_", &out, &cur)
-        C11Buf.putU32(&out, &cur, dst)
-        LlvmRender.putS(", i8 0, i64 ", &out, &cur)
-        LlvmRender.putU64(&out, &cur, bytes)
-        LlvmRender.putS(", i1 false)\n  %sp_", &out, &cur)
+        if bytes > 0 {
+            LlvmRender.putS("  call void @llvm.memset.p0.i64(ptr %sa_", &out, &cur)
+            C11Buf.putU32(&out, &cur, dst)
+            LlvmRender.putS(", i8 0, i64 ", &out, &cur)
+            LlvmRender.putU64(&out, &cur, bytes)
+            LlvmRender.putS(", i1 false)\n", &out, &cur)
+        }
+        LlvmRender.putS("  %sp_", &out, &cur)
         C11Buf.putU32(&out, &cur, dst)
         LlvmRender.putS(" = insertvalue %al_span undef, ptr %sa_", &out, &cur)
         C11Buf.putU32(&out, &cur, dst)
@@ -264,18 +284,10 @@ pub struct LlvmRender {
                 C11Buf.putB(&out, &cur, 10)
             }
             case 2 {
-                LlvmRender.putS("  ", &out, &cur)
-                LlvmRender.putRegister(&out, &cur, dst)
-                LlvmRender.putS(" = alloca ", &out, &cur)
-                LlvmRender.putType(&out, &cur, ty)
-                C11Buf.putB(&out, &cur, 10)
+                // Hoisted into `entry:` block by `renderBody` pass 1!
             }
             case 33 {
-                LlvmRender.putS("  ", &out, &cur)
-                LlvmRender.putRegister(&out, &cur, dst)
-                LlvmRender.putS(" = alloca ", &out, &cur)
-                LlvmRender.putType(&out, &cur, ty)
-                LlvmRender.putS("\n  store ", &out, &cur)
+                LlvmRender.putS("  store ", &out, &cur)
                 LlvmRender.putType(&out, &cur, ty)
                 LlvmRender.putS(" %p", &out, &cur)
                 C11Buf.putU32(&out, &cur, lhs)
@@ -842,10 +854,18 @@ pub struct LlvmRender {
     }
 
     /// Serializes an entire validated `LlvmBuilder` instruction stream `ir[0..inst_cnt*2]` into `out`.
+    /// Two-pass render: pass 1 hoists every static `alloca` (`op == 2/33/27`) into `entry:` so loops
+    /// never leak stack frames or defeat LLVM `mem2reg`/SROA!
     pub static fun renderBody(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ir: Span<u64>, _ cpool: Span<u32>,
         instructionCount: usize, out: inout Span<u8>, cur: inout Span<u32>
     ) {
+        for i in 0..instructionCount {
+            let base: usize = i *% 2
+            if base +% 1 < ir.count {
+                LlvmRender.renderHoistedAlloca(ir[base], ir[base +% 1], &out, &cur)
+            }
+        }
         for i in 0..instructionCount {
             let base: usize = i *% 2
             if base +% 1 < ir.count {

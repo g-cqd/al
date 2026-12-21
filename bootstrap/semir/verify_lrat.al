@@ -98,10 +98,19 @@ pub struct SemLratChecker {
         trailLength[0] = mark
     }
 
+    private static fun isValidLratLit(_ lit: u32, numVariables: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        let v: usize = (lit >> 1) as usize
+        lit >= 2 && v > 0 && v <= numVariables
+    }
+
     private static fun assumeNegatedLemma(
         _ proof: Span<u32>,
         proofLength: usize,
         from start: usize,
+        numVariables: usize,
         assign: inout Span<u8>,
         trail: inout Span<u32>,
         trailLength: inout Span<u32>,
@@ -109,17 +118,28 @@ pub struct SemLratChecker {
     ) -> usize
     spec {
         effects no_alloc, no_recursion
-        requires proofLength <= 1_000_000 && start <= proofLength && trailLength.count >= 1 && outInfo.count >= 2
+        requires proofLength <= 1_000_000 && start <= proofLength && trailLength.count >= 1 && outInfo.count >= 3
         ensures result >= start && result <= proofLength
     } {
         var pi: usize = start
         var litCount: u32 = 0
         var trivial: u32 = 0
+        var invalid: u32 = 0
+        var terminated: bool = false
         for _l in 0..4096 invariant pi >= start && pi <= proofLength {
-            if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
+            if pi >= proofLength || pi >= proof.count {
                 break
             }
-            let nl: u32 = proof[pi] ^ 1
+            let lit: u32 = proof[pi]
+            if lit == 0 {
+                terminated = true
+                break
+            }
+            if !SemLratChecker.isValidLratLit(lit, numVariables: numVariables) {
+                invalid = 1
+                break
+            }
+            let nl: u32 = lit ^ 1
             if RupChecker.literalValue(assign, nl) == 2 {
                 trivial = 1
             } else {
@@ -130,6 +150,7 @@ pub struct SemLratChecker {
         }
         outInfo[0] = litCount
         outInfo[1] = trivial
+        outInfo[2] = (!terminated || invalid != 0) ? 1 : 0
         pi >= start && pi <= proofLength ? pi : proofLength
     }
 
@@ -198,6 +219,9 @@ pub struct SemLratChecker {
         pi >= hintStart && pi <= proofLength ? pi : proofLength
     }
 
+    /// Appends derived clause `proof[litStart..litEnd)` + `0` into `cnf` and records `clauseOffsets[newCid]`.
+    /// Fail-closed (`CRIT-06`): returns `0xFFFF_FFFF` if `newCid` is out of bounds or already active,
+    /// or if `cnf` cannot fit the entire clause plus terminating `0` (never truncates!).
     private static fun appendDerivedClause(
         cnf: inout Span<u32>,
         clauseOffsets: inout Span<u32>,
@@ -210,23 +234,28 @@ pub struct SemLratChecker {
     spec {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && cnfCursor <= 1_000_000 && litStart <= litEnd
-        ensures result <= 1_000_000
+        ensures result <= 1_000_000 || result == 0xFFFF_FFFF
     } {
-        var cur: usize = cnfCursor
-        if newCid < clauseOffsets.count && cur < cnf.count {
-            clauseOffsets[newCid] = cur as u32
+        let len: usize = litEnd -% litStart
+        if newCid >= clauseOffsets.count || clauseOffsets[newCid] != 0xFFFF_FFFF {
+            return 0xFFFF_FFFF
         }
-        for k in litStart..litEnd invariant cur <= 1_000_000 {
+        if litEnd > proof.count || len > 1_000_000 || cnfCursor +% len +% 1 > cnf.count {
+            return 0xFFFF_FFFF
+        }
+        clauseOffsets[newCid] = cnfCursor as u32
+        var cur: usize = cnfCursor
+        for k in litStart..litEnd invariant cur <= 1_000_000 && cur <= cnf.count {
             if k < proof.count && cur < cnf.count {
                 cnf[cur] = proof[k]
                 cur = cur + 1
             }
         }
-        if cur < cnf.count {
-            cnf[cur] = 0
-            cur = cur + 1
+        if cur >= cnf.count {
+            return 0xFFFF_FFFF
         }
-        cur
+        cnf[cur] = 0
+        cur + 1
     }
 
     /// Verifies an LRAT UNSAT proof certificate in strictly linear O(|proof|) time.
@@ -243,13 +272,13 @@ pub struct SemLratChecker {
         effects no_alloc, no_recursion
         requires cnf.count <= 1_000_000 && origCnfLength <= 1_000_000 && proofLength <= 1_000_000
     } {
-        if numVariables >= 512 {
+        if numVariables == 0 || numVariables >= 512 {
             return false
         }
         var assign: Span<u8> = Span<u8>(stack: 512)
         var trail: Span<u32> = Span<u32>(stack: 512)
         var trailLength: Span<u32> = Span<u32>(stack: 2)
-        var litInfo: Span<u32> = Span<u32>(stack: 2)
+        var litInfo: Span<u32> = Span<u32>(stack: 4)
         var conflictOut: Span<u32> = Span<u32>(stack: 2)
         trailLength[0] = 0
         var cnfCur: usize = origCnfLength
@@ -264,8 +293,13 @@ pub struct SemLratChecker {
             let litStart: usize = pi
             let mark: u32 = trailLength[0]
             let litEnd: usize = SemLratChecker.assumeNegatedLemma(
-                proof, proofLength: proofLength, from: litStart, &assign, &trail, &trailLength, &litInfo
+                proof, proofLength: proofLength, from: litStart, numVariables: numVariables,
+                &assign, &trail, &trailLength, &litInfo
             )
+            if litInfo[2] != 0 {
+                SemLratChecker.unwindAssign(&assign, trail, &trailLength, to: mark)
+                return false
+            }
             let hintStart: usize = litEnd < proofLength ? (litEnd + 1) : proofLength
             let hintEnd: usize = SemLratChecker.replayHints(
                 cnf, clauseOffsets, proof, proofLength: proofLength, from: hintStart,
@@ -278,9 +312,15 @@ pub struct SemLratChecker {
             if litInfo[0] == 0 {
                 return true
             }
-            cnfCur = SemLratChecker.appendDerivedClause(
-                &cnf, &clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
-            )
+            if litInfo[1] == 0 {
+                let nextCur: usize = SemLratChecker.appendDerivedClause(
+                    &cnf, &clauseOffsets, cnfCursor: cnfCur, newCid: newCid, proof, litStart: litStart, litEnd: litEnd
+                )
+                if nextCur == 0xFFFF_FFFF {
+                    return false
+                }
+                cnfCur = nextCur
+            }
             pi = hintEnd < proofLength ? (hintEnd + 1) : proofLength
         }
         false

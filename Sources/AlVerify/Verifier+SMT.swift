@@ -493,12 +493,7 @@ extension Verifier {
                     ctx: &ctx
                 )
             case .unary(let op, let inner):
-                let lowered = lowerExpr(inner, env: env, ctx: &ctx, hint: hint)
-                switch op {
-                    case .neg: return "(bvneg \(lowered))"
-                    case .not: return "(not \(lowered))"
-                    case .bitNot: return "(bvnot \(lowered))"
-                }
+                return lowerUnary(op: op, inner: inner, env: env, ctx: &ctx, hint: hint)
             case .cast(let inner, let targetTy):
                 return lowerCast(inner: inner, targetTy: targetTy, env: env, ctx: &ctx, hint: hint)
             case .binary(let op, let lhs, let rhs):

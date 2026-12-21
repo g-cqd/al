@@ -90,13 +90,17 @@ public indirect enum AlType: Sendable, Equatable, Hashable {
         return false
     }
 
-    /// Portable 64-bit ABI bit width for formal verification (`usize` matches 64-bit native ABI).
+    /// Active target pointer / `usize` bit width (`64` on 64-bit targets, `32` on `--target wasm32`).
+    @TaskLocal public static var activePointerBits: Int = 64
+
+    /// Target-aware ABI bit width for formal verification (`usize` matches 32-bit on `wasm32`, 64-bit on arm64/x86_64).
     public var portableBitWidth: Int? {
         switch unwrappedSecret {
             case .u8: return 8
             case .u16: return 16
             case .u32, .i32: return 32
-            case .u64, .i64, .usize: return 64
+            case .u64, .i64: return 64
+            case .usize: return AlType.activePointerBits
             case .u128, .i128: return 128
             default: return nil
         }

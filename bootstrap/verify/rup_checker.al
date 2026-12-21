@@ -166,12 +166,21 @@ pub struct RupChecker {
         pi
     }
 
+    private static fun isValidProofLit(_ lit: u32, numberVariables: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+    } {
+        let v: usize = (lit >> 1) as usize
+        lit >= 2 && v > 0 && v <= numberVariables
+    }
+
     private static fun verifyStep(
         cnf: inout Span<u32>,
         currentCNFLength: usize,
         _ proof: Span<u32>,
         proofLength: usize,
         start: usize,
+        numberVariables: usize,
         assign: inout Span<u8>,
         trail: inout Span<u32>,
         tLength: inout Span<u32>,
@@ -187,11 +196,17 @@ pub struct RupChecker {
         var pi: usize = start
         var literalCount: usize = 0
         var trivial: bool = false
+        var invalid: bool = false
         for _l in 0..proofLength invariant pi >= start && pi <= proofLength {
             if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
                 break
             }
-            let nl: u32 = proof[pi] ^ 1
+            let lit: u32 = proof[pi]
+            if !RupChecker.isValidProofLit(lit, numberVariables: numberVariables) {
+                invalid = true
+                break
+            }
+            let nl: u32 = lit ^ 1
             if RupChecker.literalValue(assign, nl) == 2 {
                 trivial = true
                 pi = RupChecker.skipToClauseEnd(proof, proofLength: proofLength, from: pi)
@@ -201,33 +216,39 @@ pub struct RupChecker {
             literalCount = literalCount +% 1
             pi = pi + 1
         }
-        let conflict: u32 = trivial ? 1 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, &assign, &trail, &tLength)
+        let terminated: bool = !invalid && pi < proofLength && pi < proof.count && proof[pi] == 0
+        let conflict: u32 = !terminated ? 0 : (trivial ? 2 : RupChecker.unitPropagate(cnf, cnfLength: currentCNFLength, &assign, &trail, &tLength))
         RupChecker.unwindTrail(&assign, trail, &tLength, to: mark)
         res[0] = conflict
         res[1] = literalCount as u32
         pi >= start && pi <= proofLength ? pi : proofLength
     }
 
+    /// Appends `proof[start..end)` + trailing `0` into `cnf`, returning `0xFFFF_FFFF` (fail-closed!) on capacity overflow.
     private static fun appendLemma(
         cnf: inout Span<u32>, currentCNFLength: usize, _ proof: Span<u32>, start: usize, end: usize
     ) -> usize
     spec {
         effects no_alloc, no_recursion
         requires currentCNFLength <= 1_000_000_000 && cnf.count <= 1_000_000_000 && start <= end
-        ensures result <= 1_000_000_000
+        ensures result <= 1_000_000_000 || result == 0xFFFF_FFFF
     } {
+        let len: usize = end -% start
+        if end > proof.count || len > 1_000_000_000 || currentCNFLength +% len +% 1 > cnf.count {
+            return 0xFFFF_FFFF
+        }
         var cur: usize = currentCNFLength
-        for k in start..end invariant cur <= 1_000_000_000 {
+        for k in start..end invariant cur <= 1_000_000_000 && cur <= cnf.count {
             if k < proof.count && cur < cnf.count {
                 cnf[cur] = proof[k]
                 cur = cur + 1
             }
         }
-        if cur < cnf.count {
-            cnf[cur] = 0
-            cur = cur + 1
+        if cur >= cnf.count {
+            return 0xFFFF_FFFF
         }
-        cur
+        cnf[cur] = 0
+        cur + 1
     }
 
     /// Independently checks a RUP UNSAT proof trace `proof[0..proofLength]` against `cnf[0..origLength]`.
@@ -244,7 +265,7 @@ pub struct RupChecker {
         var tLength: Span<u32> = Span<u32>(stack: 2)
         var stepResult: Span<u32> = Span<u32>(stack: 2)
         tLength[0] = 0
-        if numberVariables >= 512 {
+        if numberVariables == 0 || numberVariables >= 512 {
             return false
         }
         var currentCNFLength: usize = origLength
@@ -256,7 +277,7 @@ pub struct RupChecker {
             let stepStart: usize = pi
             pi = RupChecker.verifyStep(
                 &cnf, currentCNFLength: currentCNFLength, proof, proofLength: proofLength, start: stepStart,
-                &assign, &trail, &tLength, &stepResult
+                numberVariables: numberVariables, &assign, &trail, &tLength, &stepResult
             )
             if stepResult[0] == 0 {
                 return false
@@ -264,9 +285,15 @@ pub struct RupChecker {
             if stepResult[1] == 0 {
                 return true
             }
-            currentCNFLength = RupChecker.appendLemma(
-                &cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
-            )
+            if stepResult[0] == 1 {
+                let nextLen: usize = RupChecker.appendLemma(
+                    &cnf, currentCNFLength: currentCNFLength, proof, start: stepStart, end: pi
+                )
+                if nextLen == 0xFFFF_FFFF {
+                    return false
+                }
+                currentCNFLength = nextLen
+            }
             if pi < proofLength { pi = pi + 1 } else {
                 break
             }
