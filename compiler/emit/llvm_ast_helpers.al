@@ -136,12 +136,15 @@ pub struct LlvmAstHelpers {
         let poff: usize = AstArena.nodeA(ast, arm) as usize
         let scrutOwner: u32 = bst[20]
         var cond: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
+        let scrutTag: LlvmVal = scrut.ty.id == 13
+        ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64()), to: LlvmTy.i32())
+        : scrut
         for j in 0..pn {
             if poff +% j >= extra.count {
                 break
             }
             let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: extra[poff +% j], scrutOwner: scrutOwner, &ir, &bst, &cpool)
-            let eq: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrut, pv)
+            let eq: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrutTag, pv)
             cond = j == 0 ? eq : LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), cond, eq)
         }
         cond
@@ -316,10 +319,13 @@ pub struct LlvmAstHelpers {
         let lNext: u32 = LlvmBuilder.nextLabel(&bst)
         let mSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0), into: mSlot, ty: LlvmTy.i1())
+        let scrutTag: LlvmVal = scrut.ty.id == 13
+        ? LlvmBuilder.coerce(&ir, &bst, LlvmObjOps.objectGet(&ir, &bst, scrut, fieldIndex: 0, fieldType: LlvmTy.i64()), to: LlvmTy.i32())
+        : scrut
         for j in 0..pn {
             if poff +% j < extra.count {
                 let pv: LlvmVal = LlvmAstHelpers.lowerSwitchPattern(src, tokens, ast, extra, syms, lvars, patN: extra[poff +% j], scrutOwner: scrutOwner, &ir, &bst, &cpool)
-                let eq: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrut, pv)
+                let eq: LlvmVal = LlvmBuilder.icmp(&ir, &bst, LlvmOp.icmpEquals(), scrutTag, pv)
                 let previousM: LlvmVal = LlvmBuilder.load(&ir, &bst, mSlot, LlvmTy.i1())
                 LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmOp.bitOr(), previousM, eq), into: mSlot, ty: LlvmTy.i1())
             }

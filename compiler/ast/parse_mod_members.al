@@ -418,10 +418,21 @@ pub struct AstModMembers {
             || AstFamily1.receiverModifierMode(src, tok) != 0
     }
 
+    private static fun enumHasPayloadCase(_ ast: Span<u32>, _ cases: Span<u32>, count: usize) -> u32 {
+        for ci in 0..count {
+            if AstArena.nodeKind(ast, cases[ci]) == AstKind.enumCase() && (AstArena.nodeAux(ast, cases[ci]) & 1) != 0 {
+                return 2
+            }
+        }
+        0
+    }
+
     pub static fun parseEnumCase(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let _ck: u32 = AstArena.bump(tokens, &st)
         let cname: u32 = AstArena.bump(tokens, &st)
+        var hasPayload: u32 = 0
         if tokenKind(AstArena.cur(tokens, st)) == 35 {
+            hasPayload = 1
             AstModFn.skipParens(tokens, &st)
         }
         var valueE: u32 = 0
@@ -429,7 +440,7 @@ pub struct AstModMembers {
             let _eq: u32 = AstArena.bump(tokens, &st)
             valueE = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
         }
-        AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: 0, tok: cname, a: valueE, b: 0)
+        AstArena.alloc(&ast, &st, kind: AstKind.enumCase(), aux: hasPayload, tok: cname, a: valueE, b: 0)
     }
 
     pub static fun parseEnum(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isPublic: u32) -> u32 {
@@ -467,7 +478,8 @@ pub struct AstModMembers {
         }
         AstComputedParser.rejectAccessorClashes(src, tokens, ast, cases, count: n, &st)
         let off: u32 = AstArena.commitList(&extra, &st, cases, count: n)
-        AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration(), aux: isPublic, tok: nameToken, a: off, b: n as u32)
+        let payloadFlag: u32 = AstModMembers.enumHasPayloadCase(ast, cases, count: n)
+        AstArena.alloc(&ast, &st, kind: AstKind.enumDeclaration(), aux: isPublic | payloadFlag, tok: nameToken, a: off, b: n as u32)
     }
 
 }

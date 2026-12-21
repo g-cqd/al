@@ -57,6 +57,7 @@ SUITES=(
     std/compiler/wasm_emit.al
     std/concurrency/atomic.al
     std/concurrency/parallel.al
+    std/concurrency/session.al
     std/concurrency/thread.al
     std/concurrency/worksteal.al
     std/core/arena.al
@@ -74,13 +75,16 @@ SUITES=(
     std/crypto/argon2.al
     std/crypto/blake2b.al
     std/crypto/chacha20.al
+    std/crypto/constant_time.al
     std/crypto/csprng.al
     std/crypto/curve25519_field.al
+    std/crypto/dmp_slot.al
     std/crypto/hkdf.al
     std/crypto/hmac.al
     std/crypto/keccak.al
     std/crypto/ml_kem.al
     std/crypto/ml_kem_ntt.al
+    std/crypto/ml_kem_ntt16.al
     std/crypto/obfuscation.al
     std/crypto/poly1305.al
     std/crypto/sha256.al
@@ -254,6 +258,7 @@ SUITES=(
     std/text/markup/tape.al
     std/text/utf8_decoder.al
     std/ui/core/arena.al
+    std/ui/core/layout_cache.al
     std/graphics/render/window_style.al
 )
 

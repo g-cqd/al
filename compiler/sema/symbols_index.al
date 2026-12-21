@@ -208,8 +208,9 @@ pub struct SemaIndex {
         let enToken: u32 = AstArena.nodeToken(ast, enNode)
         let cOffset: usize = AstArena.nodeA(ast, enNode) as usize
         let cCount: usize = AstArena.nodeB(ast, enNode) as usize
+        let enRetTy: u32 = (AstArena.nodeAux(ast, enNode) & 2) != 0 ? SemaTy.typeUser() : SemaTy.typeU32()
         let eh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
-        SemaDefaults.registerEntry(eh, returnType: SemaTy.typeU32(), parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
+        SemaDefaults.registerEntry(eh, returnType: enRetTy, parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
         var cidx: u32 = 0
         for j in 0..cCount {
             if cOffset +% j >= extra.count {
@@ -222,11 +223,11 @@ pub struct SemaIndex {
                 let ctok: u32 = AstArena.nodeToken(ast, cn)
                 let cval: u32 = SemaIndex.enumCaseRawVal(src, tokens, ast, cn: cn, fallback: cidx)
                 let ch: u64 = SemaMeta.qualHash(src, tokens, ownerToken: enToken, nameToken: ctok)
-                SemaDefaults.registerEntry(ch, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
+                SemaDefaults.registerEntry(ch, returnType: enRetTy, parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
                 let dh: u64 = SemaMeta.dotHash(src, tokens, nameToken: ctok)
                 let prevDot: u32 = SemaMeta.lookup(syms, symbolCount: symbolState[0], dh)
                 if prevDot == 0xFFFF_FFFF {
-                    SemaDefaults.registerEntry(dh, returnType: SemaTy.typeU32(), parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
+                    SemaDefaults.registerEntry(dh, returnType: enRetTy, parameterCount: cval, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: cn, nameToken: ctok, packed: 0, &syms, &symbolState)
                 } else {
                     let pBase: usize = (prevDot as usize) *% SemaMeta.symStride(syms)
                     if pBase +% 9 < syms.count && (SemaMeta.symbolFlags(syms, prevDot) != 0x80 || SemaDefaults.symbolParameterCount(syms, prevDot) != cval) {
@@ -337,7 +338,8 @@ pub struct SemaIndex {
                 let tok: u32 = AstArena.nodeToken(ast, d)
                 let h: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tok)
                 let fl: u32 = dk == AstKind.enumDeclaration() ? 0x80 : 0x20
-                let rt: u32 = dk == AstKind.enumDeclaration() ? SemaTy.typeU32() : SemaTy.typeUser()
+                let isPayloadEnum: bool = dk == AstKind.enumDeclaration() && (AstArena.nodeAux(ast, d) & 2) != 0
+                let rt: u32 = dk == AstKind.enumDeclaration() ? (isPayloadEnum ? SemaTy.typeUser() : SemaTy.typeU32()) : SemaTy.typeUser()
                 if SemaMeta.lookup(syms, symbolCount: symbolState[0], h) == 0xFFFF_FFFF {
                     SemaDefaults.registerEntry(h, returnType: rt, parameterCount: 0, flags: fl, fileIdentifier: fileIdentifier, ownerToken: tok, node: d, nameToken: tok, packed: 0, &syms, &symbolState)
                 }

@@ -42,6 +42,32 @@ pub struct LlvmExprP1 {
         LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmRtHeader.spanTypeFromName(src, tokens, mtok), count: cnt)
     }
 
+    /// Builds a tagged enum value (`i32` for plain enum, `%al_obj` `{ tag, payload... }` for payload enum).
+    pub static fun buildEnumTagVal(_ syms: Span<u64>, symIdx: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let tagV: u64 = SemaTable.symbolParameterCount(syms, symIdx) as u64
+        if SemaTable.symbolReturnType(syms, symIdx) == SemaTy.typeUser() {
+            let obj: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+            return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), tagV))
+        }
+        LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), tagV)
+    }
+
+    pub static fun packEnumPayloads(
+        tagVal: LlvmVal, _ rawR: Span<u32>, _ rawT: Span<u32>, argc: usize,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if argc == 0 || tagVal.ty.id != 13 {
+            return tagVal
+        }
+        var obj: LlvmVal = tagVal
+        let lim: usize = argc <= 4 ? argc : 4
+        for ai in 0..lim {
+            let pv = LlvmVal(reg: rawR[ai], ty: LlvmTy.fromIdentifier(rawT[ai]))
+            obj = LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: (ai +% 1) as u32, value: pv)
+        }
+        obj
+    }
+
     pub static fun tryLowerExpectedEnum(
         _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolCount: u32, etok: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -57,7 +83,7 @@ pub struct LlvmExprP1 {
         }
         let scoped: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: expOwner, nameToken: etok))
         if scoped != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, scoped) == 0x80 {
-            return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, scoped) as u64)
+            return LlvmExprP1.buildEnumTagVal(syms, symIdx: scoped, &ir, &bst)
         }
         if scoped != 0xFFFF_FFFF && SemaTable.symbolIsConstant(syms, scoped) {
             return LlvmExprP1.lowerConstCall(syms, ownerToken: expOwner, nameToken: etok, symIdx: scoped, &ir, &bst, &cpool)
@@ -95,7 +121,7 @@ pub struct LlvmExprP1 {
                 return LlvmExprP1.lowerConstCall(syms, ownerToken: SemaTable.symbolOwnerToken(syms, ds), nameToken: etok, symIdx: ds, &ir, &bst, &cpool)
             }
             if SemaTable.symbolFlags(syms, ds) == 0x80 {
-                return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, ds) as u64)
+                return LlvmExprP1.buildEnumTagVal(syms, symIdx: ds, &ir, &bst)
             }
         }
         let es: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: etok))
