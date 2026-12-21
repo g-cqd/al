@@ -207,9 +207,12 @@ pub struct SemaMeta {
         }
         let tn: u32 = AstArena.nodeToken(ast, typeNode)
         let sidx: u32 = SemaMeta.lookup(syms, symbolCount: symbolCount, SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: tn))
-        if sidx != 0xFFFF_FFFF && SemaMeta.symbolFlags(syms, sidx) == 0x80 {
-            let b: usize = ((sidx as usize) *% SemaMeta.symStride(syms)) +% 1
-            return b < syms.count ? SemaMeta.metadataReturnType(syms[b]) : SemaTy.typeU32()
+        if sidx != 0xFFFF_FFFF {
+            if SemaMeta.symbolFlags(syms, sidx) == 0x80 {
+                let b: usize = ((sidx as usize) *% SemaMeta.symStride(syms)) +% 1
+                return b < syms.count ? SemaMeta.metadataReturnType(syms[b]) : SemaTy.typeU32()
+            }
+            return base
         }
         if (tn as usize) < tokens.count && tokenLength(tokens[tn as usize]) == 1 {
             let off: usize = tokenOffset(tokens[tn as usize])
