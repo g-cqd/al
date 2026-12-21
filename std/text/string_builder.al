@@ -110,7 +110,7 @@ pub linear struct StringBuilder {
     /// Appends `text` followed by `'\n'`.
     pub mutating fun appendLine(_ text: Span<u8>) {
         self.append(text)
-        self.appendByte(10)
+        self.appendByte('\n')
     }
 
     /// Appends a [[Substring]] slice, automatically growing the buffer if needed.
@@ -132,14 +132,14 @@ pub linear struct StringBuilder {
     /// Appends an unsigned 64-bit decimal integer (`u64`).
     pub mutating fun appendU64(_ value: u64) {
         if value == 0 {
-            self.appendByte(48)
+            self.appendByte('0')
             return
         }
         var digits = Span<u8>(stack: 24)
         var n: usize = 0
         var v: u64 = value
         while v > 0 && n < 24 limit 24 {
-            digits[n] = (48 +% (v % 10)) as u8
+            digits[n] = ('0' +% (v % 10) as u8)
             v = v / 10
             n = n +% 1
         }
@@ -153,7 +153,7 @@ pub linear struct StringBuilder {
     /// Appends a signed 64-bit decimal integer (`i64`).
     pub mutating fun appendI64(_ value: i64) {
         if value < 0 {
-            self.appendByte(45)
+            self.appendByte('-')
             let mag: u64 = 0 -% (value as u64)
             self.appendU64(mag)
             return
@@ -161,19 +161,39 @@ pub linear struct StringBuilder {
         self.appendU64(value as u64)
     }
 
-    /// Appends a floating-point `f64` formatted to 2 fixed decimal places (e.g. `-12.34`).
-    pub mutating fun appendFixed2(_ value: f64) {
+    /// Appends a floating-point `f64` formatted to `decimals` fixed places (`0..6`, clamped).
+    pub mutating fun appendFixed(_ value: f64, decimals: u32) {
+        let d: u32 = decimals <= 6 ? decimals : 6
         var v: f64 = value
         if v < 0.0 {
-            self.appendByte(45)
+            self.appendByte('-')
             v = 0.0 - v
         }
-        let scaled: u64 = ((v * 100.0) + 0.5) as u64
-        self.appendU64(scaled / 100)
-        self.appendByte(46)
-        let frac: u64 = scaled % 100
-        self.appendByte((48 +% (frac / 10)) as u8)
-        self.appendByte((48 +% (frac % 10)) as u8)
+        var scale: u64 = 1
+        for _ in 0..(d as usize) {
+            scale = scale *% 10
+        }
+        let scaled: u64 = ((v * (scale as f64)) + 0.5) as u64
+        self.appendU64(scaled / scale)
+        if d == 0 {
+            return
+        }
+        self.appendByte('.')
+        var frac: u64 = scaled % scale
+        var div: u64 = scale / 10
+        for _ in 0..(d as usize) {
+            if div == 0 {
+                break
+            }
+            self.appendByte('0' +% ((frac / div) as u8))
+            frac = frac % div
+            div = div / 10
+        }
+    }
+
+    /// Appends a floating-point `f64` formatted to 2 fixed decimal places (e.g. `-12.34`).
+    pub mutating fun appendFixed2(_ value: f64) {
+        self.appendFixed(value, decimals: 2)
     }
 
     /// Appends `"true"` or `"false"`.
@@ -189,16 +209,16 @@ pub linear struct StringBuilder {
     pub mutating fun appendJsonEscaped(_ text: Substring) {
         for i in 0..text.count {
             let b: u8 = text.byteAt(i)
-            if b == 34 {
-                self.append("\\\"")
-            } else if b == 92 {
-                self.append("\\\\")
-            } else if b == 10 {
-                self.append("\\n")
-            } else if b == 13 {
-                self.append("\\r")
-            } else if b == 9 {
-                self.append("\\t")
+            if b == '"' {
+                self.append(#"\""#)
+            } else if b == '\\' {
+                self.append(#"\\"#)
+            } else if b == '\n' {
+                self.append(#"\n"#)
+            } else if b == '\r' {
+                self.append(#"\r"#)
+            } else if b == '\t' {
+                self.append(#"\t"#)
             } else {
                 self.appendByte(b)
             }
@@ -262,14 +282,16 @@ suite "StringBuilder Zero-Cursor-Math Formatting & JSON Escaping" {
 
         let sub: Substring = sb.asSubstring()
         expect(!sb.didOverflow && !sb.isEmpty)
-        expect(sub.equalsLiteral("{\"name\":\"a\\\"b\\\\c\",\"val\":-12.35,\"n\":42,\"ok\":true}"))
+        expect(sub.equalsLiteral(#"{"name":"a\"b\\c","val":-12.35,"n":42,"ok":true}"#))
 
         sb.clear()
         expect(sb.isEmpty)
-        sb.appendRepeated(35, count: 4)
+        sb.appendRepeated('#', count: 4)
         sb.appendI64(-7)
+        sb.append(" ")
+        sb.appendFixed(3.14159, decimals: 4)
         let s2: Substring = sb.asSubstring()
-        expect(s2.equalsLiteral("####-7"))
+        expect(s2.equalsLiteral("####-7 3.1416"))
 
         // Verify automatic realloc growth AND P0 scope-exit RAII auto-release (0 manual release() needed!)
         var small = StringBuilder(capacity: 64)

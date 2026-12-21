@@ -10,15 +10,12 @@ pub struct BenchCharts: Sendable {
     /// Writes a GitHub-Flavored Markdown table header for scientific benchmark summaries into `out[pos..)`.
     pub static fun writeMarkdownHeader(out: inout Span<u8>, pos: usize) -> usize
     spec { effects no_alloc, no_recursion } {
-        var c: usize = pos
-        c = BenchReport.writeBytes(
-            &out, pos: c,
-            "| Benchmark | Median ± MoE95 (ns/op) | 95% CI | p99 | Instr/op | IPC | Allocs/op | Energy (nJ/op) | zE |\n"
-        )
-        BenchReport.writeBytes(
-            &out, pos: c,
-            "|---|---:|---:|---:|---:|---:|---:|---:|---:|\n"
-        )
+        let hdr: Span<u8> = """
+            | Benchmark | Median ± MoE95 (ns/op) | 95% CI | p99 | Instr/op | IPC | Allocs/op | Energy (nJ/op) | zE |
+            |---|---:|---:|---:|---:|---:|---:|---:|---:|
+            """
+        var c: usize = BenchReport.writeBytes(&out, pos: pos, hdr)
+        BenchReport.writeBytes(&out, pos: c, "\n")
     }
 
     /// Writes one Markdown table row for `res` into `out[pos..)`.

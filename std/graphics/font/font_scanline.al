@@ -126,3 +126,27 @@ pub struct TrueTypeRasterizer: Sendable {
         }
     }
 }
+
+suite "TrueTypeRasterizer Analytical Scanline Coverage" {
+    test "rasterizes a 4x4 filled square contour into R8 atlas with full interior coverage" {
+        let sc = GlyphRasterScratch(maxPoints: 256, maxEdges: 512, maxWidth: 64)
+        let eb: u64 = unsafe { sc.rawEdges() }
+        // Edge 0: left side (1,1) -> (1,5) (+winding); Edge 1: right side (5,5) -> (5,1) (-winding)
+        unsafe {
+            UnsafeRawBuffer.store<f32>(eb, at: 0, 1.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 1, 1.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 2, 1.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 3, 5.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 4, 5.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 5, 5.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 6, 5.0)
+            UnsafeRawBuffer.store<f32>(eb, at: 7, 1.0)
+        }
+        var atlas = Span<u8>(stack: 64)
+        for i in 0..64 { atlas[i] = 0 }
+        unsafe {
+            TrueTypeRasterizer.rasterizeR8(sc, edgeCount: 2, atlasPtr: UnsafeRawBuffer.pointerToU64(atlas.ptr), atlasWidth: 8, dstX: 0, dstY: 0, width: 8, height: 8, atlasHeight: 8)
+        }
+        expect(atlas[0] == 0 && atlas[2 *% 8 +% 2] == 255 && atlas[3 *% 8 +% 3] == 255)
+    }
+}

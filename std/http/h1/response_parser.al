@@ -147,3 +147,20 @@ pub struct HTTP1ResponseParser: Sendable {
         HTTP1ResponseParser.finalizeResponse(version: version, code: code, metadata: metadata)
     }
 }
+
+suite "HTTP1ResponseParser Framing & Smuggling Rejection" {
+    test "parses HTTP/1.1 200 OK with Content-Length and rejects dual CL+TE smuggling responses" {
+        let ok: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello"
+        let lim = HTTPLimits(
+            maximumRequestLine: 8192, maximumHeaderCount: 100,
+            maximumHeaderBytes: 65_536, maximumFieldBytes: 8192, maximumBodyBytes: 16_777_216
+        )
+        var hdrs = Span<u64>(stack: 8)
+        let res: HTTP1ResponseHead = HTTP1ResponseParser.parseResponse(ok, length: ok.count, limits: lim, &hdrs)
+        expect(res.status == HTTPError.ok && res.httpStatus == 200 && res.contentLength == 5 && res.keepAlive)
+
+        let smug: Span<u8> = "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nTransfer-Encoding: chunked\r\n\r\n"
+        let bad: HTTP1ResponseHead = HTTP1ResponseParser.parseResponse(smug, length: smug.count, limits: lim, &hdrs)
+        expect(bad.status == HTTPError.smugglingContentLengthTransferEncoding)
+    }
+}

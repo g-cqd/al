@@ -332,3 +332,14 @@ pub struct SVGPathParser: Sendable {
         out.contourCount() -% initialContours
     }
 }
+
+suite "SVGPathParser Path Data Parsing (M/L/Q/C/Z)" {
+    test "parses closed triangle and quadratic curve SVG path commands into VectorOutline" {
+        let pathData: Str = "M 0 0 L 10 0 L 10 10 Z M 0 0 Q 5 10 10 0 Z"
+        let out = VectorOutline(maxPoints: 64, maxContours: 8, maxLayers: 4)
+        let n: u32 = unsafe {
+            SVGPathParser.parseData(UnsafeRawBuffer.pointerToU64(pathData), start: 0, end: 43, transform: SVGMatrix.identity(), into: out)
+        }
+        expect(n == 2 && out.contourCount() == 2 && out.pointCount() >= 6)
+    }
+}

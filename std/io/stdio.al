@@ -51,10 +51,10 @@ pub struct FDStream: Sendable {
             return false
         }
         unsafe {
-            UnsafeRawBuffer.load<u8>(ptr, at: 0) == 100
-                && UnsafeRawBuffer.load<u8>(ptr, at: 1) == 117
-                && UnsafeRawBuffer.load<u8>(ptr, at: 2) == 109
-                && UnsafeRawBuffer.load<u8>(ptr, at: 3) == 98
+            UnsafeRawBuffer.load<u8>(ptr, at: 0) == 'd'
+                && UnsafeRawBuffer.load<u8>(ptr, at: 1) == 'u'
+                && UnsafeRawBuffer.load<u8>(ptr, at: 2) == 'm'
+                && UnsafeRawBuffer.load<u8>(ptr, at: 3) == 'b'
                 && UnsafeRawBuffer.load<u8>(ptr, at: 4) == 0
         }
     }
@@ -146,8 +146,8 @@ pub struct FDStream: Sendable {
             }
             gotAny = true
             let b: u8 = one[0]
-            if b == 10 {
-                if len > 0 && out[len -% 1] == 13 {
+            if b == '\n' {
+                if len > 0 && out[len -% 1] == '\r' {
                     len = len -% 1
                 }
                 return len
@@ -244,13 +244,13 @@ pub struct BufWriter: Sendable {
         var tmp = Span<u8>(stack: 24)
         var rev = Span<u8>(stack: 24)
         if value == 0 {
-            tmp[0] = 48
+            tmp[0] = '0'
             return BufWriter.writeBytes(fd: fd, &buf, &cursor, tmp, len: 1)
         }
         var v: u64 = value
         var n: usize = 0
         while v > 0 && n < 24 limit 24 {
-            rev[n] = (48 +% (v % 10)) as u8
+            rev[n] = '0' +% ((v % 10) as u8)
             v = v / 10
             n = n +% 1
         }
@@ -321,7 +321,7 @@ suite "Stdio FDStream, BufWriter & Console" {
         expect(BufWriter.writeBytes(fd: StandardFD.stdout, &buf, &cur, "count=", len: 6))
         expect(BufWriter.writeU64(fd: StandardFD.stdout, &buf, &cur, 420))
         expect(cur[0] == 9)
-        expect(buf[0] == 99 && buf[5] == 61 && buf[6] == 52 && buf[7] == 50 && buf[8] == 48)
+        expect(buf[0] == 'c' && buf[5] == '=' && buf[6] == '4' && buf[7] == '2' && buf[8] == '0')
         // Reset cursor without emitting noise to test stdout
         cur[0] = 0
         expect(BufWriter.flush(fd: StandardFD.stdout, buf, &cur))

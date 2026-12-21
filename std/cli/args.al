@@ -123,7 +123,7 @@ pub struct ArgCursor: Sendable {
         }
         let cur: Substring = self.peek()
         // Case 1: `--key=value`
-        if longName.count > 0 && cur.hasPrefix(longName) && cur.count > longName.count && cur.byteAt(longName.count) == 61 {
+        if longName.count > 0 && cur.hasPrefix(longName) && cur.count > longName.count && cur.byteAt(longName.count) == '=' {
             matched[0] = 1
             self.index = self.index +% 1
             return cur.dropFirst(longName.count +% 1)

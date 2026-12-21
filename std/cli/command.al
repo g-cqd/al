@@ -56,8 +56,8 @@ pub struct CommandHelp: Sendable {
     pub static fun printRow(_ spec: Span<u8>, help: Span<u8>) {
         var line = Span<u8>(stack: 256)
         var c: usize = 0
-        line[0] = 32
-        line[1] = 32
+        line[0] = ' '
+        line[1] = ' '
         c = 2
         for i in 0..spec.count {
             if c < 250 {
@@ -66,11 +66,11 @@ pub struct CommandHelp: Sendable {
             }
         }
         while c < 28 limit 32 {
-            line[c] = 32
+            line[c] = ' '
             c = c +% 1
         }
-        line[c] = 32
-        line[c +% 1] = 32
+        line[c] = ' '
+        line[c +% 1] = ' '
         c = c +% 2
         for i in 0..help.count {
             if c < 254 {
@@ -78,7 +78,7 @@ pub struct CommandHelp: Sendable {
                 c = c +% 1
             }
         }
-        line[c] = 10
+        line[c] = '\n'
         c = c +% 1
         let _ok: bool = Console.writeStdout(line, len: c)
     }

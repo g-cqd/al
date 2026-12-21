@@ -146,32 +146,52 @@ UnsafeRawBuffer.store<u32>(dst, at: dstRow +% (x as u64), out)
 let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
 ```
 
-### Clean, Safe-by-Design Pointer Syntax (`*T` / `*mut T` / `*void`)
-Keep `unsafe { ... }` blocks mandatory (preserving `al`'s `safe`/`proven` trust boundary!), while replacing verbose untyped `u64` intrinsics with typed pointer syntax that **infers `T` from context**:
-1. **Types:**
-   - `*T` (read-only typed pointer, non-`Sendable`, 1 machine word, ABI = LLVM `ptr`)
-   - `*mut T` (mutable typed pointer, non-`Sendable`, 1 machine word)
-   - `*void` / `RawPtr` (untyped opaque address for C FFI like `mmap`/`dlsym`, replacing raw `u64`!)
-2. **Concise Operators (inside `unsafe { ... }` or `effects unsafe`):**
-   - **Dereference & indexed access (type inferred from pointer type `*T`!):**
-     - `*p` → reads `T` (replaces `UnsafeRawBuffer.load<T>(p, at: 0)`)
-     - `*p = val` → writes `T` (replaces `UnsafeRawBuffer.store<T>(p, at: 0, val)`)
-     - `p[i]` / `p[i] = val` → scaled element load/store at offset `i * sizeof(T)` (**eliminates `1,074` `load<T>`/`store<T>` calls!**)
-     - `p + offset` → typed pointer arithmetic
-   - **Address-of & Span bridging:**
-     - `&raw x` (or `span.rawPtr` returning `*T` / `*mut T` — **eliminates `442` `pointerToU64` calls!**)
-     - `p as *U` (explicit typed pointer cast, inferred on typed bindings: `let q: *u32 = p.cast()`)
-   - **Before vs After:**
-     ```al
-     // Before:
-     let p: u32 = unsafe { UnsafeRawBuffer.load<u32>(src, at: rowOff +% (x as u64)) }
-     unsafe { UnsafeRawBuffer.store<u32>(dst, at: dstRow +% (x as u64), out) }
+### Clean, `al`-Native Pointer Syntax (Zero `*mut` Rust-ism!)
+`al` ALREADY uses **`let` vs `var`** (immutable vs mutable bindings, just like Swift!) and **`inout`** (mutable parameter borrows), NOT Rust's `mut`! So `*mut T` feels alien to `al`. Look at the 3 clean, `al`-native alternatives:
 
-     // After (type u32 inferred from src: *u32, dst: *mut u32!):
-     let p = unsafe { src[rowOff +% x] }
-     unsafe { dst[dstRow +% x] = out }
-     ```
-3. **Incremental Compiler Path:** Keep `UnsafeRawBuffer` as deprecated backing intrinsics while adding `*T` / `*mut T` in `compiler/ast` + `compiler/sema` + `compiler/emit` (it lowers to the exact same `getelementptr` + `load`/`store` LLVM IR already in `llvm_expr_emit.al`!).
+| Option | Immutable Pointer | Mutable Pointer | Nullable | Read / Write (`unsafe`) | Verdict |
+|---|---|---|---|---|---|
+| **A. `*let T` / `*var T`** *(Recommended — 100% consistent with `al`'s `let`/`var`!)* | `*T` *(shorthand for `*let T`)* | **`*var T`** | `(*T)?` / `(*var T)?` | `*p`, `p[i]`, `*p = v`, `p[i] = v` | **Most `al`-idiomatic!** Reuses the exact `let`/`var` vocabulary already in every line of `al`, no new keyword, visually crystal clear (`src: *u32`, `dst: *var u32`)! |
+| **B. `let *T` / `var *T`** *(Mutability on the binding/param)* | `src: *u32` (read-only) | `dst: inout *u32` or `var dst: *u32` | `(*T)?` | `*p`, `p[i]`, `p[i] = v` | Shortest syntax (`*T` is the ONLY pointer type!), **caveat:** confounds "can I reassign the pointer variable `p = p + 1`?" vs "can I write through `*p = v`?" |
+| **C. `*T` / `*inout T`** *(Matches `al` parameter mutability)* | `*T` | `*inout T` | `(*T)?` | `*p`, `p[i]`, `p[i] = v` | Consistent with `inout Span<T>`, slightly longer than `*var T` |
+
+**Selected Convention (User Approved): Option B (`*T` read-only, `*inout T` mutable, `(*T)?` / `(*inout T)?` nullable, `*void` opaque FFI):**
+```al
+// Before (current verbose untyped u64 intrinsics):
+pub static fun copyPixels(_ src: u64, _ dst: u64, count: usize) spec { effects unsafe } {
+    for i in 0..count {
+        let p: u32 = UnsafeRawBuffer.load<u32>(src, at: i as u64)
+        UnsafeRawBuffer.store<u32>(dst, at: i as u64, p)
+    }
+}
+
+// After (Option B — *T / *inout T, matches `inout Span<T>`, element type u32 inferred automatically!):
+pub static fun copyPixels(_ src: *u32, _ dst: *inout u32, count: usize) spec { effects unsafe } {
+    for i in 0..count {
+        dst[i] = src[i]
+    }
+}
+```
+
+---
+
+### Root Causes of Why String Code STILL Reads Hard (5 Concrete Fixes!)
+Auditing the actual hotspots in `std/` (`cli_format.al`: 77 `write*` calls; `report.al`: 72; `charts.al`: 33; `serializer.al`: 32; `command.al`: 25 `sb.append` calls) shows **5 distinct readability killers** — not just one:
+
+1. **Magic ASCII integers everywhere (`b == 34`, `b == 92`, `b == 61`, `out[0] = 48`)** — why?
+   - **LIVE COMPILER BUG JUST CAUGHT:** `'a'` and `'\n'` character literals currently compile to **`ret i8 0`** in pure-`al`! (`compiler/lexer/scanners.al:184` lexes them, but `compiler/emit/` doesn't lower char-literal AST nodes!)
+   - Fixing char literals (~15 LOC in `compiler/emit/`) turns `if b == 34 || b == 92 || b == 10` into **`if b == '"' || b == '\\' || b == '\n'`** across every parser and formatter!
+2. **Manual cursor plumbing & 20-line `.append(...)` walls (`c = writeBytes(&out, pos: c, ...)`, `sb.append(...); sb.appendFixed2(...)`)** — why?
+   - No working **string interpolation `"\(expr)"`** and no working **multiline `"""..."""`** yet!
+   - Once P2A + P2B land, a 25-line `formatJson` / `formatSummaryLine` / `formatZshCompletion` collapses to **1 readable interpolated template**!
+3. **Verbose method names instead of operators (`s.equalsLiteral("--json")` instead of `s == "--json"`, `Substring.fromSpan("foo")` instead of `"foo"`):**
+   - Adding **`==` / `!=` on `Substring` / `Span<u8>` / `String` against string literals** + **implicit `Span<u8>`/`"..."` → `Substring` conversion** turns:
+     - `if sub.equalsLiteral("self")` → **`if sub == "self"`** (or **`switch sub { case "self" ... }`**!)
+     - `Substring.fromSpan("al-bench")` → **`"al-bench"`**!
+4. **No `+` concatenation / `+=` append operator on `String` / `StringBuilder`:**
+   - Writing `sb += "hello"` or `let full = prefix + "/" + name` reads 3× cleaner than `sb.append("hello")`.
+5. **No built-in formatting specifiers inside interpolation (`\(x, .fixed(2))` or `\(x.fixed2)`):**
+   - For numeric output (JSON, Markdown tables, CLI summaries), `"\(res.timeMedianNs.fixed2) ± \(res.timeMoE95Ns.fixed2) ns/op"` eliminates ALL 182 `BenchReport.writeBytes`/`writeFixed2`/`writeU64` calls in `std/bench/`!
 
 ---
 

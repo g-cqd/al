@@ -97,7 +97,7 @@ pub linear struct MarkupBuffer {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
-            self.pushByte((b >= 65 && b <= 90) ? (b + 32) : b)
+            self.pushByte((b >= 'A' && b <= 'Z') ? (b + 32) : b)
         }
     }
 
@@ -106,11 +106,11 @@ pub linear struct MarkupBuffer {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
-            if b == 38 {
+            if b == '&' {
                 self.pushStr("&amp;")
-            } else if b == 60 {
+            } else if b == '<' {
                 self.pushStr("&lt;")
-            } else if b == 62 {
+            } else if b == '>' {
                 self.pushStr("&gt;")
             } else {
                 self.pushByte(b)
@@ -123,13 +123,13 @@ pub linear struct MarkupBuffer {
         let len: u32 = doc.rangeSafeLength(slot)
         for i in 0..(len as usize) {
             let b: u8 = doc.rangeByte(slot, at: i as u32)
-            if b == 38 {
+            if b == '&' {
                 self.pushStr("&amp;")
-            } else if b == 34 {
+            } else if b == '"' {
                 self.pushStr("&quot;")
-            } else if b == 60 {
+            } else if b == '<' {
                 self.pushStr("&lt;")
-            } else if b == 62 {
+            } else if b == '>' {
                 self.pushStr("&gt;")
             } else {
                 self.pushByte(b)
@@ -172,7 +172,7 @@ pub linear struct MarkupBuffer {
             var ok = true
             for k in 0..(nLen as usize) {
                 let b: u8 = self.byte(at: (i as u64) +% (k as u64))
-                let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
+                let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
                 if low != unsafe { UnsafeRawBuffer.stringByte(needleLower, at: k as u64) } {
                     ok = false
                     break
@@ -196,7 +196,7 @@ pub struct HTMLScriptEscape: Sendable {
         }
         for k in 0..(litLen as usize) {
             let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: pos +% (k as u64))
-            let low: u8 = (b >= 65 && b <= 90) ? (b + 32) : b
+            let low: u8 = (b >= 'A' && b <= 'Z') ? (b + 32) : b
             if low != UnsafeRawBuffer.stringByte(lit, at: k as u64) {
                 return false
             }
@@ -262,25 +262,25 @@ pub struct HTMLScriptEscape: Sendable {
         }
         var pos: u64 = 0
         for pos < length limit 1_048_576 {
-            let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: 60)
+            let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: '<')
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
             pos = lt
             if lt >= length {
                 break
             }
             if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "</script", litLen: 8) {
-                out.pushStr("\\u003C\\/")
+                out.pushStr(#"\u003C\/"#)
                 HTMLScriptEscape.copySpan(out, ptr, from: lt +% 2, to: lt +% 8)
                 pos = lt +% 8
             } else if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "<script", litLen: 7) {
-                out.pushStr("\\u003C")
+                out.pushStr(#"\u003C"#)
                 HTMLScriptEscape.copySpan(out, ptr, from: lt +% 1, to: lt +% 7)
                 pos = lt +% 7
             } else if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "<!--", litLen: 4) {
-                out.pushStr("\\u003C!--")
+                out.pushStr(#"\u003C!--"#)
                 pos = lt +% 4
             } else {
-                out.pushByte(60)
+                out.pushByte('<')
                 pos = lt +% 1
             }
         }
@@ -317,18 +317,18 @@ pub struct HTMLScriptEscape: Sendable {
         }
         var pos: u64 = 0
         for pos < length limit 1_048_576 {
-            let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: 60)
+            let lt: u64 = ByteScan.findByte(ptr, from: pos, to: length, needle: '<')
             HTMLScriptEscape.copySpan(out, ptr, from: pos, to: lt)
             pos = lt
             if lt >= length {
                 break
             }
             if HTMLScriptEscape.matchLowerAt(ptr, at: lt, len: length, "</style", litLen: 7) {
-                out.pushStr("<\\/")
+                out.pushStr(#"<\/"#)
                 HTMLScriptEscape.copySpan(out, ptr, from: lt +% 2, to: lt +% 7)
                 pos = lt +% 7
             } else {
-                out.pushByte(60)
+                out.pushByte('<')
                 pos = lt +% 1
             }
         }
@@ -344,6 +344,12 @@ suite "HTMLScriptEscape Script & Style XSS Neutralization" {
         let out: MarkupBuffer = HTMLScriptEscape.escapeStyle("body{content:'</STYLE>'}")
         expect(out.isValid())
         expect(!out.containsLower("</style"))
-        expect(out.containsLower("<\\/style"))
+        expect(out.containsLower(#"<\/style"#))
+    }
+
+    test "escapeScript neutralizes <!--, <SCRIPT>, and </ScRiPt> tokens" {
+        let out: MarkupBuffer = HTMLScriptEscape.escapeScript(#"const s = "<!-- <SCRIPT>x</ScRiPt>";"#)
+        expect(out.isValid())
+        expect(!out.containsLower("<!--") && !out.containsLower("<script") && !out.containsLower("</script"))
     }
 }

@@ -236,12 +236,9 @@ pub struct BenchBaseline: Sendable {
 
 suite "BenchBaseline JSON Parsing & CI Regression Gates" {
     test "parses BenchReport JSON records and gates regressions across time, instr, allocs, and energy" {
-        let baseJson: Span<u8> =
-            "{\"name\":\"k\",\"iters\":100,\"time_ns_median\":100.00,\"time_ns_moe95\":1.50,\"instr_median\":500.00,\"allocs_per_op\":0.00,\"energy_nj_median\":200.00,\"peak_footprint_bytes\":4096}"
-        let okJson: Span<u8> =
-            "{\"name\":\"k\",\"iters\":100,\"time_ns_median\":102.00,\"time_ns_moe95\":1.20,\"instr_median\":505.00,\"allocs_per_op\":0.00,\"energy_nj_median\":205.00,\"peak_footprint_bytes\":4096}"
-        let regJson: Span<u8> =
-            "{\"name\":\"k\",\"iters\":100,\"time_ns_median\":120.00,\"time_ns_moe95\":2.00,\"instr_median\":550.00,\"allocs_per_op\":1.00,\"energy_nj_median\":260.00,\"peak_footprint_bytes\":8192}"
+        let baseJson: Span<u8> = #"{"name":"k","iters":100,"time_ns_median":100.00,"time_ns_moe95":1.50,"instr_median":500.00,"allocs_per_op":0.00,"energy_nj_median":200.00,"peak_footprint_bytes":4096}"#
+        let okJson: Span<u8> = #"{"name":"k","iters":100,"time_ns_median":102.00,"time_ns_moe95":1.20,"instr_median":505.00,"allocs_per_op":0.00,"energy_nj_median":205.00,"peak_footprint_bytes":4096}"#
+        let regJson: Span<u8> = #"{"name":"k","iters":100,"time_ns_median":120.00,"time_ns_moe95":2.00,"instr_median":550.00,"allocs_per_op":1.00,"energy_nj_median":260.00,"peak_footprint_bytes":8192}"#
 
         let b: BaselineRecord = BenchBaseline.parseRecord(baseJson, len: baseJson.count)
         let ok: BaselineRecord = BenchBaseline.parseRecord(okJson, len: okJson.count)

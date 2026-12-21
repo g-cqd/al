@@ -4,6 +4,7 @@ mod al.std.bench.report
 
 use al.std.bench.runner
 use al.std.bench.stats_compare
+use al.std.text.string_builder
 
 /// Deterministic buffer-writing formatter for benchmark telemetry (zero heap allocation).
 pub struct BenchReport: Sendable {
@@ -28,14 +29,14 @@ pub struct BenchReport: Sendable {
             return pos
         }
         if value == 0 {
-            out[pos] = 48
+            out[pos] = '0'
             return pos +% 1
         }
         var digits = Span<u8>(stack: 24)
         var n: usize = 0
         var v: u64 = value
         while v > 0 && n < 24 limit 24 {
-            digits[n] = (48 +% (v % 10)) as u8
+            digits[n] = '0' +% ((v % 10) as u8)
             v = v / 10
             n = n +% 1
         }
@@ -67,11 +68,11 @@ pub struct BenchReport: Sendable {
         cur = BenchReport.writeU64(&out, pos: cur, whole)
         cur = BenchReport.writeBytes(&out, pos: cur, ".")
         if cur < out.count {
-            out[cur] = (48 +% (frac / 10)) as u8
+            out[cur] = '0' +% ((frac / 10) as u8)
             cur = cur +% 1
         }
         if cur < out.count {
-            out[cur] = (48 +% (frac % 10)) as u8
+            out[cur] = '0' +% ((frac % 10) as u8)
             cur = cur +% 1
         }
         cur
@@ -83,73 +84,73 @@ pub struct BenchReport: Sendable {
         pos: usize,
         name: Span<u8>,
         _ res: BenchResult
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = pos
-        c = BenchReport.writeBytes(&out, pos: c, name)
-        c = BenchReport.writeBytes(&out, pos: c, ": ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeMedianNs)
-        c = BenchReport.writeBytes(&out, pos: c, " +- ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeMoE95Ns)
-        c = BenchReport.writeBytes(&out, pos: c, " ns/op (95% CI [")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeCi95LowNs)
-        c = BenchReport.writeBytes(&out, pos: c, ", ")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeCi95HighNs)
-        c = BenchReport.writeBytes(&out, pos: c, "]) | instr=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.instrMedian)
-        c = BenchReport.writeBytes(&out, pos: c, " | IPC=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.medianIpc)
-        c = BenchReport.writeBytes(&out, pos: c, " | allocs=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp)
-        c = BenchReport.writeBytes(&out, pos: c, " (")
-        c = BenchReport.writeFixed2(&out, pos: c, res.bytesPerOp)
-        c = BenchReport.writeBytes(&out, pos: c, " B) | peakKB=")
-        c = BenchReport.writeU64(&out, pos: c, res.peakFootprintBytes / 1024)
-        c = BenchReport.writeBytes(&out, pos: c, " | cpu=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.cpuPctMedian)
-        c = BenchReport.writeBytes(&out, pos: c, "% | energy=")
-        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjMedian)
-        c = BenchReport.writeBytes(&out, pos: c, " nJ/op (zE=")
-        c = BenchReport.writeU64(&out, pos: c, res.zeroEnergyRounds as u64)
-        BenchReport.writeBytes(&out, pos: c, ")")
+    ) -> usize {
+        var sb = StringBuilder(capacity: 384)
+        sb.append(name)
+        sb.append(": ")
+        sb.appendFixed2(res.timeMedianNs)
+        sb.append(" +- ")
+        sb.appendFixed2(res.timeMoE95Ns)
+        sb.append(" ns/op (95% CI [")
+        sb.appendFixed2(res.timeCi95LowNs)
+        sb.append(", ")
+        sb.appendFixed2(res.timeCi95HighNs)
+        sb.append("]) | instr=")
+        sb.appendFixed2(res.instrMedian)
+        sb.append(" | IPC=")
+        sb.appendFixed2(res.medianIpc)
+        sb.append(" | allocs=")
+        sb.appendFixed2(res.allocsPerOp)
+        sb.append(" (")
+        sb.appendFixed2(res.bytesPerOp)
+        sb.append(" B) | peakKB=")
+        sb.appendU64(res.peakFootprintBytes / 1024)
+        sb.append(" | cpu=")
+        sb.appendFixed2(res.cpuPctMedian)
+        sb.append("% | energy=")
+        sb.appendFixed2(res.energyNjMedian)
+        sb.append(" nJ/op (zE=")
+        sb.appendU64(res.zeroEnergyRounds as u64)
+        sb.append(")")
+        sb.copyInto(&out, at: pos)
     }
 
-    /// Writes a machine-readable JSON telemetry record for CI baseline comparison and archival.
+    /// Writes a JSON benchmark record into `out[pos..)` using zero-cursor-math `StringBuilder`.
     pub static fun formatJson(
         out: inout Span<u8>,
         pos: usize,
         name: Span<u8>,
         _ res: BenchResult
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = pos
-        c = BenchReport.writeBytes(&out, pos: c, "{\"name\":\"")
-        c = BenchReport.writeBytes(&out, pos: c, name)
-        c = BenchReport.writeBytes(&out, pos: c, "\",\"iters\":")
-        c = BenchReport.writeU64(&out, pos: c, res.iterationsPerRound)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"time_ns_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeMedianNs)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"time_ns_moe95\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeMoE95Ns)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"time_ns_p99\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.timeP99Ns)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"instr_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.instrMedian)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"ipc\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.medianIpc)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"allocs_per_op\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.allocsPerOp)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"bytes_per_op\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.bytesPerOp)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"peak_footprint_bytes\":")
-        c = BenchReport.writeU64(&out, pos: c, res.peakFootprintBytes)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"cpu_pct\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.cpuPctMedian)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"energy_nj_median\":")
-        c = BenchReport.writeFixed2(&out, pos: c, res.energyNjMedian)
-        c = BenchReport.writeBytes(&out, pos: c, ",\"zero_energy_rounds\":")
-        c = BenchReport.writeU64(&out, pos: c, res.zeroEnergyRounds as u64)
-        BenchReport.writeBytes(&out, pos: c, "}")
+    ) -> usize {
+        var sb = StringBuilder(capacity: 512)
+        sb.append(#"{"name":""#)
+        sb.append(name)
+        sb.append(#"","iters":"#)
+        sb.appendU64(res.iterationsPerRound)
+        sb.append(#","time_ns_median":"#)
+        sb.appendFixed2(res.timeMedianNs)
+        sb.append(#","time_ns_moe95":"#)
+        sb.appendFixed2(res.timeMoE95Ns)
+        sb.append(#","time_ns_p99":"#)
+        sb.appendFixed2(res.timeP99Ns)
+        sb.append(#","instr_median":"#)
+        sb.appendFixed2(res.instrMedian)
+        sb.append(#","ipc":"#)
+        sb.appendFixed2(res.medianIpc)
+        sb.append(#","allocs_per_op":"#)
+        sb.appendFixed2(res.allocsPerOp)
+        sb.append(#","bytes_per_op":"#)
+        sb.appendFixed2(res.bytesPerOp)
+        sb.append(#","peak_footprint_bytes":"#)
+        sb.appendU64(res.peakFootprintBytes)
+        sb.append(#","cpu_pct":"#)
+        sb.appendFixed2(res.cpuPctMedian)
+        sb.append(#","energy_nj_median":"#)
+        sb.appendFixed2(res.energyNjMedian)
+        sb.append(#","zero_energy_rounds":"#)
+        sb.appendU64(res.zeroEnergyRounds as u64)
+        sb.append("}")
+        sb.copyInto(&out, at: pos)
     }
 
     /// Formats a paired A/B comparison verdict line (`speedup`, `ratio`, `95% CI`, `verdict`).
@@ -158,26 +159,26 @@ pub struct BenchReport: Sendable {
         pos: usize,
         label: Span<u8>,
         _ cmp: PairedComparison
-    ) -> usize
-    spec { effects no_alloc, no_recursion } {
-        var c: usize = pos
-        c = BenchReport.writeBytes(&out, pos: c, label)
-        c = BenchReport.writeBytes(&out, pos: c, ": ratio=")
-        c = BenchReport.writeFixed2(&out, pos: c, cmp.ratioMedian)
-        c = BenchReport.writeBytes(&out, pos: c, " [")
-        c = BenchReport.writeFixed2(&out, pos: c, cmp.ci95Low)
-        c = BenchReport.writeBytes(&out, pos: c, ", ")
-        c = BenchReport.writeFixed2(&out, pos: c, cmp.ci95High)
-        c = BenchReport.writeBytes(&out, pos: c, "] (")
-        c = BenchReport.writeFixed2(&out, pos: c, cmp.speedup)
-        c = BenchReport.writeBytes(&out, pos: c, "x) -> ")
+    ) -> usize {
+        var sb = StringBuilder(capacity: 192)
+        sb.append(label)
+        sb.append(": ratio=")
+        sb.appendFixed2(cmp.ratioMedian)
+        sb.append(" [")
+        sb.appendFixed2(cmp.ci95Low)
+        sb.append(", ")
+        sb.appendFixed2(cmp.ci95High)
+        sb.append("] (")
+        sb.appendFixed2(cmp.speedup)
+        sb.append("x) -> ")
         if cmp.verdict == CompareVerdict.faster {
-            return BenchReport.writeBytes(&out, pos: c, "FASTER")
+            sb.append("FASTER")
+        } else if cmp.verdict == CompareVerdict.slower {
+            sb.append("SLOWER")
+        } else {
+            sb.append("NO_CHANGE")
         }
-        if cmp.verdict == CompareVerdict.slower {
-            return BenchReport.writeBytes(&out, pos: c, "SLOWER")
-        }
-        BenchReport.writeBytes(&out, pos: c, "NO_CHANGE")
+        sb.copyInto(&out, at: pos)
     }
 
     /// Renders an 8-level ASCII sparkline bar (`_.-:=+*#`) for `counts[0..bins)` into `out[pos..)`.
@@ -214,12 +215,12 @@ suite "BenchReport Formatting & Sparklines" {
 
         var json = Span<u8>(capacity: 512)
         let nJson: usize = BenchReport.formatJson(&json, pos: 0, name: "lcg128", res)
-        expect(nJson > 80 && json[0] == 123 && json[nJson -% 1] == 125)
+        expect(nJson > 80 && json[0] == '{' && json[nJson -% 1] == '}')
 
         let bins: Span<u64> = [0, 1, 2, 4, 8, 4, 2, 0]
         var spark = Span<u8>(capacity: 16)
         let nSpark: usize = BenchReport.formatSparkline(&spark, pos: 0, bins, bins: 8)
         expect(nSpark == 8)
-        expect(spark[0] == 95 && spark[4] == 35)
+        expect(spark[0] == '_' && spark[4] == '#')
     }
 }

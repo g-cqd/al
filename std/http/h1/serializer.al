@@ -45,18 +45,18 @@ pub struct HTTP1Serializer: Sendable {
         ensures result >= position + 1 && result <= position + 20
     } {
         if v == 0 {
-            out[position] = 48
+            out[position] = '0'
             return position + 1
         }
         var tmp = Span<u8>(capacity: 20)
         var x: u64 = v
-        tmp[0] = (48 +% ((x % 10) as u32)) as u8
+        tmp[0] = '0' +% ((x % 10) as u8)
         x = x / 10
         var cnt: usize = 1
         for x > 0 && cnt < 20
         invariant cnt >= 1 && cnt <= 20
         limit 20 - cnt {
-            tmp[cnt] = (48 +% ((x % 10) as u32)) as u8
+            tmp[cnt] = '0' +% ((x % 10) as u8)
             x = x / 10
             cnt = cnt +% 1
         }

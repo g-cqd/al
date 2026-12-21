@@ -106,7 +106,7 @@ pub struct Substring: Sendable {
 
     private static fun isAsciiSpace(_ b: u8) -> bool
     spec { effects no_alloc, no_recursion } {
-        b == 32 || b == 9 || b == 10 || b == 13
+        b == ' ' || b == '\t' || b == '\n' || b == '\r'
     }
 
     /// Strips leading and trailing ASCII whitespace (`' '`, `'\t'`, `'\n'`, `'\r'`).
@@ -216,10 +216,10 @@ pub struct Substring: Sendable {
         var acc: u64 = 0
         for i in 0..self.count {
             let b: u8 = self.byteAt(i)
-            if b < 48 || b > 57 {
+            if b < '0' || b > '9' {
                 return fallback
             }
-            acc = (acc *% 10) +% ((b -% 48) as u64)
+            acc = (acc *% 10) +% ((b -% '0') as u64)
         }
         acc
     }
@@ -230,7 +230,7 @@ pub struct Substring: Sendable {
         if self.count == 0 {
             return fallback
         }
-        let neg: bool = self.firstByte == 45
+        let neg: bool = self.firstByte == '-'
         let digits: Substring = neg ? self.dropFirst(1) : self
         if digits.count == 0 || digits.count > 19 {
             return fallback
@@ -238,10 +238,10 @@ pub struct Substring: Sendable {
         var acc: u64 = 0
         for i in 0..digits.count {
             let b: u8 = digits.byteAt(i)
-            if b < 48 || b > 57 {
+            if b < '0' || b > '9' {
                 return fallback
             }
-            acc = (acc *% 10) +% ((b -% 48) as u64)
+            acc = (acc *% 10) +% ((b -% '0') as u64)
         }
         neg ? (0 -% (acc as i64)) : (acc as i64)
     }
@@ -284,7 +284,7 @@ suite "Substring Swift-Idiomatic Slice, Parsing & Typo Distance" {
         let trimmed: Substring = Substring.fromSpan(raw).trimmed()
         expect(trimmed.hasPrefix("--"))
         expect(trimmed.hasSuffix("21"))
-        let eqIdx: usize = trimmed.firstIndex(of: 61)
+        let eqIdx: usize = trimmed.firstIndex(of: '=')
         require(eqIdx == 8)
         let key: Substring = trimmed.slice(from: 0, to: eqIdx)
         let val: Substring = trimmed.dropFirst(eqIdx +% 1)

@@ -15,7 +15,7 @@ pub struct HTTP1Scanner: Sendable {
         ensures result >= start && result <= limit
     } {
         var i: usize = start
-        let lineFeedVector = Simd16<u8>.splat(10)
+        let lineFeedVector = Simd16<u8>.splat('\n')
         for i + 16 <= limit
         invariant i >= start && i <= limit
         limit (limit - i) + 1 {
@@ -32,7 +32,7 @@ pub struct HTTP1Scanner: Sendable {
         if i < start || i > limit {
             return limit
         }
-        HTTP1Scanner.findByte(buffer, from: i, limit: limit, 10)
+        HTTP1Scanner.findByte(buffer, from: i, limit: limit, '\n')
     }
 
     /// Scans for `needle` byte in `buf[start..lim)`; returns `lim` if absent.
@@ -90,7 +90,7 @@ pub struct HTTP1Scanner: Sendable {
         invariant p >= start && p <= end
         limit (end -% p) +% 1 {
             let b: u8 = buffer[p]
-            if b != 32 && b != 9 {
+            if b != ' ' && b != '\t' {
                 return p
             }
             p = p +% 1
@@ -109,7 +109,7 @@ pub struct HTTP1Scanner: Sendable {
         invariant e >= start && e <= end
         limit (e -% start) +% 1 {
             let b: u8 = buffer[e - 1]
-            if b != 32 && b != 9 {
+            if b != ' ' && b != '\t' {
                 return e
             }
             e = e - 1
@@ -187,10 +187,10 @@ pub struct HTTP1Scanner: Sendable {
         effects no_alloc, no_recursion
         requires position < lineEnd && lineEnd <= buffer.count && lineEnd <= 990_000 && metadata.count >= 9
     } {
-        if buffer[position] == 32 || buffer[position] == 9 {
+        if buffer[position] == ' ' || buffer[position] == '\t' {
             return HTTPError.obsoleteLineFold
         }
-        let colon: usize = HTTP1Scanner.findByte(buffer, from: position, limit: lineEnd, 58)
+        let colon: usize = HTTP1Scanner.findByte(buffer, from: position, limit: lineEnd, ':')
         if colon == lineEnd || colon == position {
             return HTTPError.invalidHeaderName
         }
@@ -235,7 +235,7 @@ pub struct HTTP1Scanner: Sendable {
             if lineFeed == limit {
                 return HTTPError.incomplete
             }
-            if lineFeed == position || buffer[lineFeed - 1] != 13 {
+            if lineFeed == position || buffer[lineFeed - 1] != '\r' {
                 return HTTPError.invalidHeaderValue
             }
             let lineEnd: usize = lineFeed - 1
@@ -260,5 +260,24 @@ pub struct HTTP1Scanner: Sendable {
             position = lineFeed +% 1
         }
         HTTPError.incomplete
+    }
+}
+
+suite "HTTP1Scanner Header Parsing & Smuggling Defenses" {
+    test "parses valid RFC 9112 headers and rejects obs-fold and invalid header names" {
+        let valid: Span<u8> = "Host: example.com\r\nContent-Length: 42\r\n\r\n"
+        let lim = HTTPLimits(
+            maximumRequestLine: 8192, maximumHeaderCount: 100,
+            maximumHeaderBytes: 65_536, maximumFieldBytes: 8192, maximumBodyBytes: 16_777_216
+        )
+        var hdrs = Span<u64>(stack: 8)
+        var meta = Span<u64>(stack: 9)
+        for k in 0..9 { meta[k] = 0 }
+        let rc: u32 = HTTP1Scanner.parseHeaders(valid, from: 0, limit: valid.count, limits: lim, &hdrs, &meta)
+        expect(rc == HTTPError.ok && meta[0] == 2 && meta[4] == 42 && meta[6] == valid.count as u64)
+
+        let fold: Span<u8> = "Host: a\r\n continued\r\n\r\n"
+        for k in 0..9 { meta[k] = 0 }
+        expect(HTTP1Scanner.parseHeaders(fold, from: 0, limit: fold.count, limits: lim, &hdrs, &meta) == HTTPError.obsoleteLineFold)
     }
 }
