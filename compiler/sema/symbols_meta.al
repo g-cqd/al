@@ -62,49 +62,34 @@ pub struct SemaMeta {
     }
 
     /// Resolves a primitive or `Span<T>` `AstKind.type_ref()` node in O(1) via packed SWAR matching.
-    pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
-        if typeNode == 0 {
-            return SemaTy.typeVoid()
+    private static fun resolvePointerType(_ inner: u32, isMut: bool) -> u32 {
+        let base: u32 = isMut ? 40 : 30
+        switch inner {
+            case 4 { base +% 1 }
+            case 5, 8 { base +% 2 }
+            case 6 { base +% 3 }
+            case 7 { base +% 4 }
+            case 19 { base +% 5 }
+            case 20 { base +% 6 }
+            default { base }
         }
-        let taux: u32 = AstArena.nodeAux(ast, typeNode)
-        if (taux & 32) != 0 || (taux & 64) != 0 {
-            return SemaTy.typeUser()
+    }
+
+    private static fun resolveSpanType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, innerNode: u32) -> u32 {
+        switch SemaMeta.resolveType(src, tokens, ast, innerNode) {
+            case 2 { SemaTy.typeSpanU8() }
+            case 4 { SemaTy.typeSpanU32() }
+            case 6 { SemaTy.typeSpanI32() }
+            case 5 { SemaTy.typeSpanU64() }
+            case 7 { SemaTy.typeSpanI64() }
+            case 8 { SemaTy.typeSpanUsize() }
+            case 19 { SemaTy.typeSpanF32() }
+            case 20 { SemaTy.typeSpanF64() }
+            default { SemaTy.typeSpanU8() }
         }
-        if (taux & 16) != 0 {
-            return SemaTy.typeString()
-        }
-        let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
-        if ti >= tokens.count {
-            return SemaTy.typeU64()
-        }
-        let tok: u64 = tokens[ti]
-        let len: usize = tokenLength(tok)
-        let off: usize = tokenOffset(tok)
-        if len == 0 || off +% len > src.count {
-            return SemaTy.typeU64()
-        }
-        if len > 8 {
-            return SemaTy.typeUser()
-        }
-        var w: u64 = 0
-        for i in 0..len {
-            w = w | ((src[off +% i] as u64) << ((i *% 8) as u64))
-        }
-        if w == 0x6E617053 && len == 4 {
-            // "Span": inspect generic inner type argument
-            let innerType: u32 = SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode))
-            switch innerType {
-                case 2 { return SemaTy.typeSpanU8() }
-                case 4 { return SemaTy.typeSpanU32() }
-                case 6 { return SemaTy.typeSpanI32() }
-                case 5 { return SemaTy.typeSpanU64() }
-                case 7 { return SemaTy.typeSpanI64() }
-                case 8 { return SemaTy.typeSpanUsize() }
-                case 19 { return SemaTy.typeSpanF32() }
-                case 20 { return SemaTy.typeSpanF64() }
-                default { return SemaTy.typeSpanU8() }
-            }
-        }
+    }
+
+    private static fun resolveTypeWord(_ w: u64) -> u32 {
         switch w {
             case 0x64696F76 { SemaTy.typeVoid() } // void
             case 0x6C6F6F62 { SemaTy.typeBool() } // bool
@@ -128,6 +113,26 @@ pub struct SemaMeta {
             case 0x6C61566D766C4C { 15 } // LlvmVal
             default { SemaTy.typeUser() }
         }
+    }
+
+    pub static fun resolveType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ typeNode: u32) -> u32 {
+        if typeNode == 0 { return SemaTy.typeVoid() }
+        let taux: u32 = AstArena.nodeAux(ast, typeNode)
+        if (taux & 96) != 0 { return SemaTy.typeUser() }
+        if (taux & 128) != 0 {
+            return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)), isMut: (taux & 256) != 0)
+        }
+        if (taux & 16) != 0 { return SemaTy.typeString() }
+        let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
+        if ti >= tokens.count { return SemaTy.typeU64() }
+        let tok: u64 = tokens[ti]
+        let len: usize = tokenLength(tok)
+        let off: usize = tokenOffset(tok)
+        if len == 0 || off +% len > src.count { return SemaTy.typeU64() }
+        if len > 8 { return SemaTy.typeUser() }
+        var w: u64 = 0
+        for i in 0..len { w = w | ((src[off +% i] as u64) << ((i *% 8) as u64)) }
+        (w == 0x6E617053 && len == 4) ? SemaMeta.resolveSpanType(src, tokens, ast, innerNode: AstArena.nodeA(ast, typeNode)) : SemaMeta.resolveTypeWord(w)
     }
 
     /// Resolves `typeNode` consulting `syms` so registered `enum` types lower to `u32` (tag) and

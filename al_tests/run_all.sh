@@ -38,6 +38,7 @@ SUITES=(
     compiler/tests/sh29_string_eq_and_switch.al
     compiler/tests/sh30_expressible_and_interp.al
     compiler/tests/sh31_string_ergonomics.al
+    compiler/tests/sh32_typed_pointers.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

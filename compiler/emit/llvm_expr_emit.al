@@ -247,8 +247,11 @@ pub struct LlvmExprEmit {
         v
     }
 
-    /// Emits unary operator (`-`, `~`, `!`) from pre-evaluated operand `sub`.
+    /// Emits unary operator (`-`, `*` typed-pointer deref, `~`, `!`) from pre-evaluated operand `sub`.
     pub static fun emitUnaryOp(op: u32, sub: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if op == 54 {
+            return LlvmBuilder.load(&ir, &bst, sub, LlvmTy.ptrElement(sub.ty))
+        }
         if op == 53 {
             let negTy: LlvmTy = sub.ty.id == 5 ? LlvmTy.si64() : (sub.ty.id == 4 ? LlvmTy.si32() : sub.ty)
             let z: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: negTy)

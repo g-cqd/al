@@ -58,7 +58,9 @@ pub struct LlvmExprLower {
     }
 
     private static fun lowerTernaryBranch(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, branchN: u32, tyId: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
-        if tyId != 0 && AstArena.nodeKind(ast, branchN) == AstKind.stringLiteral() {
+        let bk: u32 = AstArena.nodeKind(ast, branchN)
+        if tyId != 0 && bk == 37 { return LlvmExprLower.lowerTernaryTypedSpan(src, tokens, ast, extra, syms, lvars, node: branchN, tyId: tyId, &ir, &bst, &cpool) }
+        if tyId != 0 && bk == AstKind.stringLiteral() {
             let ti: u32 = AstArena.nodeToken(ast, branchN)
             if (ti as usize) < tokens.count && StringDecode.hasInterpolation(src, tokens[ti as usize]) {
                 let sp: LlvmVal = LlvmExprLower.lowerInterpLiteral(src, tokens, syms, lvars, litTokIdx: ti, &ir, &bst, &cpool)
@@ -460,11 +462,7 @@ pub struct LlvmExprLower {
         }
     }
 
-    pub static fun lower(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
-        _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32,
-        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
-    ) -> LlvmVal {
+    pub static fun lower(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         if node == 0 { return LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0) }
         let k: u32 = AstArena.nodeKind(ast, node)
         if k <= 37 { return LlvmExprLower.lowerAtom(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, node, &ir, &bst, &cpool) }

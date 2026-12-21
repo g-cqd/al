@@ -21,9 +21,9 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: LlvmTy.pointerType())
     }
 
-    /// Loads a value of exact type `ty` from `ptr` (validates `ptr.ty == LlvmTy.ptr_ty()`).
+    /// Loads a value of exact type `ty` from `ptr` (accepts raw `ptr` and typed `*T`/`*inout T`).
     pub static fun load(ir: inout Span<u64>, bst: inout Span<u32>, _ ptr: LlvmVal, _ ty: LlvmTy) -> LlvmVal {
-        if !LlvmTy.isEquals(ptr.ty, LlvmTy.pointerType()) && bst.count >= 5 {
+        if !LlvmTy.isAnyPtr(ptr.ty) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
@@ -31,9 +31,9 @@ pub struct LlvmBuilder {
         LlvmVal(reg: r, ty: ty)
     }
 
-    /// Stores `val` (strictly coerced to `ty`) into `ptr` (validates `ptr.ty == LlvmTy.ptr_ty()`).
+    /// Stores `val` (strictly coerced to `ty`) into `ptr` (accepts raw `ptr` and `*inout T`).
     pub static fun store(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, into ptr: LlvmVal, ty: LlvmTy) {
-        if !LlvmTy.isEquals(ptr.ty, LlvmTy.pointerType()) && bst.count >= 5 {
+        if !LlvmTy.isAnyPtr(ptr.ty) && bst.count >= 5 {
             bst[4] = bst[4] +% 1
         }
         let typedV: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, val, to: ty)
@@ -144,15 +144,36 @@ pub struct LlvmBuilder {
         LlvmVal(reg: gep, ty: LlvmTy.pointerType())
     }
 
-    /// Loads `span[idx]` returning its exact element type (`i8`, `i32`, or `i64`)!
+    /// Unchecked typed pointer GEP (`&ptr[idx]`, `aux = 0`) for explicit `unsafe` `*T` / `*inout T` indexing.
+    pub static fun ptrElementPointer(ir: inout Span<u64>, bst: inout Span<u32>, _ ptr: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
+        let elemTy: LlvmTy = LlvmTy.ptrElement(ptr.ty)
+        let idx64: LlvmVal = LlvmBuilderCore.coerce(&ir, &bst, idx, to: LlvmTy.i64())
+        let gep: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
+        LlvmBuilderCore.push(&ir, &bst, LlvmOp.gep(), elemTy, dst: gep, lhs: ptr.reg, rhs: idx64.reg, aux: 0)
+        LlvmVal(reg: gep, ty: ptr.ty)
+    }
+
+    /// Loads `span[idx]` (bounds-checked) or typed pointer `ptr[idx]` (unchecked inside `unsafe`).
     pub static fun loadSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal) -> LlvmVal {
+        if LlvmTy.isTypedPtr(span.ty) {
+            let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, span, idx)
+            return LlvmBuilder.load(&ir, &bst, ep, LlvmTy.ptrElement(span.ty))
+        }
         let elementType = LlvmTy.spanElement(span.ty)
         let ep: LlvmVal = LlvmBuilder.spanElementPointer(&ir, &bst, span, idx)
         LlvmBuilder.load(&ir, &bst, ep, elementType)
     }
 
-    /// Stores `val` (strictly coerced to `span`'s exact element type) into `span[idx]`.
+    /// Stores `val` into `span[idx]` (bounds-checked) or `*inout T` `ptr[idx]` (rejects read-only `*T`!).
     pub static fun storeSpan(ir: inout Span<u64>, bst: inout Span<u32>, _ span: LlvmVal, _ idx: LlvmVal, _ val: LlvmVal) {
+        if LlvmTy.isTypedPtr(span.ty) {
+            if !LlvmTy.isMutPtr(span.ty) && bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
+            let ep: LlvmVal = LlvmBuilder.ptrElementPointer(&ir, &bst, span, idx)
+            LlvmBuilder.store(&ir, &bst, val, into: ep, ty: LlvmTy.ptrElement(span.ty))
+            return
+        }
         let elementType = LlvmTy.spanElement(span.ty)
         let ep: LlvmVal = LlvmBuilder.spanElementPointer(&ir, &bst, span, idx)
         LlvmBuilder.store(&ir, &bst, val, into: ep, ty: elementType)

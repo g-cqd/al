@@ -137,28 +137,9 @@ pub struct LlvmBuilderCore {
         LlvmVal(reg: r, ty: target)
     }
 
-    /// Strictly coerces an integer or float `LlvmVal` to `target` via inline folding, `ZExt`/`SExt`/`Trunc`, or FP casts.
-    pub static fun coerce(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
-        if LlvmTy.isEquals(val.ty, target) {
-            return val
-        }
-        if LlvmTy.isFloat(val.ty) || LlvmTy.isFloat(target) {
-            return LlvmBuilderCore.coerceFloat(&ir, &bst, val, to: target)
-        }
-        let sourceB: u32 = LlvmTy.intBits(val.ty)
-        let destinationB: u32 = LlvmTy.intBits(target)
-        if sourceB == 0 || destinationB == 0 {
-            if bst.count >= 5 {
-                bst[4] = bst[4] +% 1
-            }
-            return val
-        }
-        if sourceB == destinationB {
-            return LlvmVal(reg: val.reg, ty: target)
-        }
-        if val.reg >= 0xC000 {
-            return LlvmBuilderCore.foldImmCoerce(val.reg, destinationB: destinationB, target)
-        }
+    private static fun coerceIntWidth(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, sourceB: u32, destinationB: u32, to target: LlvmTy) -> LlvmVal {
+        if sourceB == destinationB { return LlvmVal(reg: val.reg, ty: target) }
+        if val.reg >= 0xC000 { return LlvmBuilderCore.foldImmCoerce(val.reg, destinationB: destinationB, target) }
         let r: u32 = LlvmBuilderCore.nextVirtualRegister(&bst)
         if destinationB > sourceB {
             LlvmBuilderCore.push(&ir, &bst, LlvmTy.isSigned(val.ty) ? LlvmOp.sext() : LlvmOp.zext(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
@@ -168,6 +149,20 @@ pub struct LlvmBuilderCore {
             LlvmBuilderCore.push(&ir, &bst, LlvmOp.trunc(), target, dst: r, lhs: val.reg, rhs: 0, aux: val.ty.id as u64)
         }
         LlvmVal(reg: r, ty: target)
+    }
+
+    /// Strictly coerces an integer, pointer, or float `LlvmVal` to `target` via inline folding, `ZExt`/`SExt`/`Trunc`, or FP casts.
+    pub static fun coerce(ir: inout Span<u64>, bst: inout Span<u32>, _ val: LlvmVal, to target: LlvmTy) -> LlvmVal {
+        if LlvmTy.isEquals(val.ty, target) { return val }
+        if LlvmTy.isAnyPtr(val.ty) && LlvmTy.isAnyPtr(target) { return LlvmVal(reg: val.reg, ty: target) }
+        if LlvmTy.isFloat(val.ty) || LlvmTy.isFloat(target) { return LlvmBuilderCore.coerceFloat(&ir, &bst, val, to: target) }
+        let sourceB: u32 = LlvmTy.intBits(val.ty)
+        let destinationB: u32 = LlvmTy.intBits(target)
+        if sourceB == 0 || destinationB == 0 {
+            if bst.count >= 5 { bst[4] = bst[4] +% 1 }
+            return val
+        }
+        LlvmBuilderCore.coerceIntWidth(&ir, &bst, val, sourceB: sourceB, destinationB: destinationB, to: target)
     }
 
     /// Allocates a stack slot of type `ty`, returning a typed `LlvmTy.ptr_ty()` handle.

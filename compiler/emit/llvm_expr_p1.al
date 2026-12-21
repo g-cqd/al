@@ -320,19 +320,16 @@ pub struct LlvmExprP1 {
     }
 
     pub static fun lowerSpanMember(_ src: Span<u8>, _ tokens: Span<u64>, _ base: LlvmVal, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let inRange: bool = (mtok as usize) < tokens.count
-        if LlvmExprP1.isSpanType(base.ty.id) && inRange && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x727470, len: 3) {
-            return LlvmBuilder.spanPointer(&ir, &bst, base)
+        if LlvmExprP1.isSpanType(base.ty.id) && (mtok as usize) < tokens.count {
+            let t: u64 = tokens[mtok as usize]
+            if AstArena.tokenIsWord(src, t, 0x727470, len: 3) { return LlvmBuilder.spanPointer(&ir, &bst, base) }
+            if AstArena.tokenIsWord(src, t, 0x727450776172, len: 6) {
+                return LlvmVal(reg: LlvmBuilder.spanPointer(&ir, &bst, base).reg, ty: LlvmTy.spanToMutPtr(base.ty))
+            }
+            if AstArena.tokenIsWord(src, t, 0x746E756F63, len: 5) { return LlvmBuilder.spanLength(&ir, &bst, base) }
+            if AstArena.tokenIsWord(src, t, 0x38667475, len: 4) { return base }
         }
-        if LlvmExprP1.isSpanType(base.ty.id) && inRange && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x746E756F63, len: 5) {
-            return LlvmBuilder.spanLength(&ir, &bst, base)
-        }
-        if LlvmExprP1.isSpanType(base.ty.id) && inRange && AstArena.tokenIsWord(src, tokens[mtok as usize], 0x38667475, len: 4) {
-            return base
-        }
-        if bst.count >= 32 {
-            bst[31] = bst[31] +% 1
-        }
+        if bst.count >= 32 { bst[31] = bst[31] +% 1 }
         base
     }
 

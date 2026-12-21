@@ -228,7 +228,12 @@ pub struct OwnershipEnv {
         false
     }
 
-    /// Returns the root identifier node of a place (`x`, `x.f.g`, `x[i].f`), or `0` when the place has no root binding.
+    /// Returns `true` iff `typeNode` is a mutable typed pointer `*inout T` (`aux & 384 == 384`).
+    pub static fun isMutPtrTypeNode(_ ast: Span<u32>, _ typeNode: u32) -> bool {
+        typeNode != 0 && AstArena.nodeKind(ast, typeNode) == AstKind.typeReference() && (AstArena.nodeAux(ast, typeNode) & 384) == 384
+    }
+
+    /// Returns the root identifier node of a place (`x`, `*p`, `x.f.g`, `x[i].f`), or `0` when the place has no root binding.
     pub static fun placeRoot(_ ast: Span<u32>, _ node: u32) -> u32 {
         var cur: u32 = node
         for cur != 0 limit 16 {
@@ -236,7 +241,7 @@ pub struct OwnershipEnv {
             if k == AstKind.ident() {
                 return cur
             }
-            if k != AstKind.member() && k != AstKind.index() {
+            if k != AstKind.member() && k != AstKind.index() && !(k == AstKind.unary() && AstArena.nodeAux(ast, cur) == 54) {
                 return 0
             }
             cur = AstArena.nodeA(ast, cur)

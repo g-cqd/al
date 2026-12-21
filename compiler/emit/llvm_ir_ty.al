@@ -40,6 +40,40 @@ pub struct LlvmTy {
     pub static fun spanF64() -> LlvmTy { LlvmTy(id: 24) }
     pub static fun spanI32() -> LlvmTy { LlvmTy(id: 25) }
     pub static fun spanI64() -> LlvmTy { LlvmTy(id: 26) }
+    pub static fun isTypedPtr(_ ty: LlvmTy) -> bool {
+        (ty.id >= 30 && ty.id <= 36) || (ty.id >= 40 && ty.id <= 46)
+    }
+    pub static fun isMutPtr(_ ty: LlvmTy) -> bool {
+        ty.id >= 40 && ty.id <= 46
+    }
+    pub static fun isAnyPtr(_ ty: LlvmTy) -> bool {
+        ty.id == 6 || LlvmTy.isTypedPtr(ty)
+    }
+    /// Returns the pointee `LlvmTy` of a typed pointer (`*T` / `*inout T`), or `i8` for `*void`/`*u8`.
+    pub static fun ptrElement(_ ty: LlvmTy) -> LlvmTy {
+        let off: u32 = ty.id >= 40 ? (ty.id -% 40) : (ty.id >= 30 ? (ty.id -% 30) : 0)
+        switch off {
+            case 1 { LlvmTy.i32() }
+            case 2 { LlvmTy.i64() }
+            case 3 { LlvmTy.si32() }
+            case 4 { LlvmTy.si64() }
+            case 5 { LlvmTy.f32() }
+            case 6 { LlvmTy.f64() }
+            default { LlvmTy.i8() }
+        }
+    }
+    /// Maps a `Span<T>` type to its matching mutable typed pointer `*inout T` (for `span.rawPtr`).
+    pub static fun spanToMutPtr(_ ty: LlvmTy) -> LlvmTy {
+        switch ty.id {
+            case 8 { LlvmTy(id: 41) }
+            case 9 { LlvmTy(id: 42) }
+            case 25 { LlvmTy(id: 43) }
+            case 26 { LlvmTy(id: 44) }
+            case 23 { LlvmTy(id: 45) }
+            case 24 { LlvmTy(id: 46) }
+            default { LlvmTy(id: 40) }
+        }
+    }
     pub static fun isSpan(_ ty: LlvmTy) -> bool {
         (ty.id >= 7 && ty.id <= 9) || (ty.id >= 23 && ty.id <= 26)
     }
@@ -71,8 +105,11 @@ pub struct LlvmTy {
         ba >= bb ? LlvmTy.widerPick(a, bits: ba, isSigned: sgn) : LlvmTy.widerPick(b, bits: bb, isSigned: sgn)
     }
 
-    /// Maps compact `SemaTy` code (`0..22`) to nominal `LlvmTy` (preserving signedness, `u128`/`i128`, `f32`/`f64`).
+    /// Maps compact `SemaTy` code (`0..46`) to nominal `LlvmTy` (preserving signedness, `u128`/`i128`, `f32`/`f64`, `*T`/`*inout T`).
     pub static fun fromSema(_ st: u32) -> LlvmTy {
+        if st >= 30 && st <= 46 {
+            return LlvmTy(id: st)
+        }
         switch st {
             case 0 { return LlvmTy.voidType() }
             case 1 { return LlvmTy.i1() }

@@ -82,11 +82,27 @@ pub struct AstTypeParser {
         AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: qualBits | fnBit | tupBit | optBit, tok: tok0, a: rt, b: 0)
     }
 
-    /// Parses a type reference (`u64`, `Span<u8>`, `[T]`, `[K: V]`, `Dictionary<K, V>`, `(A) -> B`, `(A, B)`, `T?`).
-    /// `aux`: bit 0 = generic arg, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`, bit 4 = fn, bit 5 = `?`, bit 6 = tuple.
+    /// Parses a typed pointer (`*T`, `*inout T`, `*void`, `(*T)?`) when `k0 == 54` (`*`).
+    private static fun parsePointerType(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>, qualBits: u32) -> u32 {
+        let starTok: u32 = AstArena.bump(tokens, &st)
+        var mutBit: u32 = 0
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74756F6E69, len: 5) {
+            let _io: u32 = AstArena.bump(tokens, &st)
+            mutBit = 256
+        }
+        let inner: u32 = AstTypeParser.parseType(src, tokens, &ast, &st)
+        let optBit: u32 = AstTypeParser.consumeOptionalSuffix(tokens, &st)
+        AstArena.alloc(&ast, &st, kind: AstKind.typeReference(), aux: 128 | mutBit | qualBits | optBit, tok: starTok, a: inner, b: 0)
+    }
+
+    /// Parses a type reference (`u64`, `Span<u8>`, `*T`, `*inout T`, `[T]`, `(A) -> B`, `(A, B)`, `T?`).
+    /// `aux`: bit 0 = generic arg, bit 1 = `secret`, bit 2 = `untrusted`, bit 3 = `linear`, bit 4 = fn, bit 5 = `?`, bit 6 = tuple, bit 7 = `*T`, bit 8 = `inout`.
     pub static fun parseType(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, st: inout Span<u32>) -> u32 {
         let qualBits: u32 = AstTypeParser.parseTypeQualifiers(src, tokens, &st)
         let k0: u8 = tokenKind(AstArena.cur(tokens, st))
+        if k0 == 54 {
+            return AstTypeParser.parsePointerType(src, tokens, &ast, &st, qualBits: qualBits)
+        }
         if k0 == 37 || k0 == 35 {
             return AstTypeParser.parseParenOrBracketType(src, tokens, &ast, &st, qualBits: qualBits, k0: k0)
         }

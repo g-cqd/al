@@ -107,12 +107,46 @@ pub struct LlvmAstAssign {
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, ptr, v.ty), v), into: ptr, ty: v.ty)
     }
 
+    private static fun lowerDerefAssign(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, ak: u32, v: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) {
+        let pv: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
+        if !LlvmTy.isMutPtr(pv.ty) && bst.count >= 32 { bst[31] = bst[31] +% 1 }
+        let pt: LlvmTy = LlvmTy.ptrElement(pv.ty)
+        let nv: LlvmVal = ak == 47 ? v : LlvmBuilder.binop(&ir, &bst, LlvmObjOps.compoundOpcode(ak), LlvmBuilder.load(&ir, &bst, pv, pt), v)
+        LlvmBuilder.store(&ir, &bst, nv, into: pv, ty: pt)
+    }
+
+    private static fun lowerAssignRhs(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, _ lvars: Span<u64>, lhs: u32, rhsN: u32, ak: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let prevAo: u32 = LlvmExprEmit2.pushAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
+        var v: LlvmVal = LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        if ak == 47 && AstArena.nodeKind(ast, lhs) == AstKind.ident() {
+            let si: LlvmVal = LlvmExprLower.lvarFind(src, tokens, AstArena.nodeToken(ast, lhs), lvars, bst)
+            if si.ty.id == 7 || si.ty.id == 13 {
+                v = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rhsN, ty: si.ty, &ir, &bst, &cpool)
+            }
+        }
+        if v.ty.id == 0 {
+            v = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, rhsN, &ir, &bst, &cpool)
+        }
+        if bst.count >= 22 { bst[21] = prevAo }
+        v
+    }
+
     pub static fun lowerAssign(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         let lhs: u32 = AstArena.nodeA(ast, node)
         let ak: u32 = AstArena.nodeAux(ast, node)
-        let prevAo: u32 = LlvmExprEmit2.pushAssignOwner(src, tokens, ast, lvars, lhs: lhs, &bst)
-        let v: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, node), &ir, &bst, &cpool)
-        if bst.count >= 22 { bst[21] = prevAo }
+        let v: LlvmVal = LlvmAstAssign.lowerAssignRhs(src, tokens, ast, extra, syms, lvars, lhs: lhs, rhsN: AstArena.nodeB(ast, node), ak: ak, &ir, &bst, &cpool)
+        if AstArena.nodeKind(ast, lhs) == AstKind.unary() && AstArena.nodeAux(ast, lhs) == 54 {
+            LlvmAstAssign.lowerDerefAssign(src, tokens, ast, extra, syms, lvars, lhs: lhs, ak: ak, v: v, &ir, &bst, &cpool)
+            return
+        }
         if AstArena.nodeKind(ast, lhs) == AstKind.index() {
             let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, lhs), &ir, &bst, &cpool)
             let ix: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeB(ast, lhs), &ir, &bst, &cpool)

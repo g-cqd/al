@@ -28,8 +28,9 @@ pub struct OwnershipStmts {
             let pn: u32 = extra[pOff +% i]
             let aux: u32 = AstArena.nodeAux(ast, pn)
             let mode: u32 = aux & 3
-            let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0
-            let owner: u32 = mode >= 2 ? state[3] : OwnershipEnv.ownerToken(ast, typeNode: AstArena.nodeA(ast, pn), initNode: 0)
+            let pTypeN: u32 = AstArena.nodeA(ast, pn)
+            let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0 || OwnershipEnv.isMutPtrTypeNode(ast, pTypeN)
+            let owner: u32 = mode >= 2 ? state[3] : OwnershipEnv.ownerToken(ast, typeNode: pTypeN, initNode: 0)
             let f: u32 = (isMutable ? OwnershipEnv.mutableFlag() : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, pn), flags: f | OwnershipStmts.linearParamFlags(src, tokens, syms, aux: aux, owner: owner, state), owner: owner, &names, &flags, &owners, &state)
         }
@@ -163,8 +164,9 @@ pub struct OwnershipStmts {
             OwnershipLinear.moveIfLinear(src, tokens, ast, node: initNode, names, &flags, &state)
         }
         OwnershipLinear.rejectShadowing(src, tokens, tok: AstArena.nodeToken(ast, s), names, flags, &state)
-        let isVar: bool = AstArena.nodeKind(ast, s) == AstKind.variableStatement()
-        let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: AstArena.nodeA(ast, s), initNode: initNode)
+        let tyN: u32 = AstArena.nodeA(ast, s)
+        let isVar: bool = AstArena.nodeKind(ast, s) == AstKind.variableStatement() || OwnershipEnv.isMutPtrTypeNode(ast, tyN)
+        let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: tyN, initNode: initNode)
         let f: u32 = (isVar ? OwnershipEnv.mutableFlag() : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner) | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
         OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: f, owner: owner, &names, &flags, &owners, &state)
     }

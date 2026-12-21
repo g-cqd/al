@@ -384,7 +384,7 @@ pub struct AstExprParser {
             return AstArena.alloc(&ast, &st, kind: AstKind.tryExpression(), aux: 0, tok: tt, a: sub, b: 0)
         }
         let k: u8 = tokenKind(currentT)
-        if k == 53 || k == 71 || k == 70 {
+        if k == 53 || k == 54 || k == 71 || k == 70 {
             let opTok: u32 = AstArena.bump(tokens, &st)
             let sub: u32 = AstExprParser.parseUnary(src, tokens, &ast, &extra, &st)
             return AstArena.alloc(&ast, &st, kind: AstKind.unary(), aux: k as u32, tok: opTok, a: sub, b: 0)
@@ -406,6 +406,26 @@ pub struct AstExprParser {
         lhs
     }
 
+    /// Returns `true` when `*` starts a new line AND is tightly attached to its operand (`*p = v`),
+    /// so semicolon-free `al` parses it as a new dereference statement rather than binary multiply.
+    private static fun isNewlinePrefixStar(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, op: u32) -> bool {
+        let idx: usize = st[0] as usize
+        if op != 54 || idx == 0 || idx +% 1 >= tokens.count || !tokenAdjacent(tokens[idx +% 1]) {
+            return false
+        }
+        let prevEnd: usize = tokenOffset(tokens[idx -% 1]) +% tokenLength(tokens[idx -% 1])
+        let curOff: usize = tokenOffset(tokens[idx])
+        if curOff > src.count || prevEnd >= curOff {
+            return false
+        }
+        for i in prevEnd..curOff {
+            if src[i] == 10 {
+                return true
+            }
+        }
+        false
+    }
+
     /// Iterative (ZERO call-stack recursion) Pratt binary precedence parser over explicit stack frames.
     private static fun parseBinaryRight(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, minimumPrec: u32
@@ -420,7 +440,7 @@ pub struct AstExprParser {
         for true limit 256 {
             let op: u32 = AstTypeParser.peekBinop(tokens, &st)
             let prec: u32 = AstTypeParser.binaryPrec(op)
-            if prec == 0 || prec < minimumPrec {
+            if prec == 0 || prec < minimumPrec || AstExprParser.isNewlinePrefixStar(src, tokens, st, op: op) {
                 break
             }
             lhs = AstExprParser.popPendingBinops(&ast, &st, valStack, opStack, tokStack, precStack, &spBox, minPrec: prec, lhsIn: lhs)
