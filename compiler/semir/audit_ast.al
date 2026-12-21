@@ -21,7 +21,7 @@ pub struct SemAstAudit {
     }
 
     pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
-        let i: usize = tokIdx as usize
+        let i = tokIdx as usize
         if i >= tokens.count {
             return 0
         }
@@ -32,7 +32,7 @@ pub struct SemAstAudit {
         if tbl.count == 0 {
             return 0
         }
-        let cnt: usize = tbl[0] as usize
+        let cnt = tbl[0] as usize
         var found: u8 = 0
         for i in 0..cnt {
             let b: usize = 1 +% (i *% 2)
@@ -48,7 +48,7 @@ pub struct SemAstAudit {
         if m == 0 || tbl.count < 3 {
             return
         }
-        let n: usize = tbl[0] as usize
+        let n = tbl[0] as usize
         for i in 0..n {
             let b: usize = 1 +% (i *% 2)
             if b +% 1 < tbl.count && tbl[b] == h {
@@ -73,7 +73,7 @@ pub struct SemAstAudit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ tbl: Span<u32>, node: u32, depth: u32
     ) -> u8 {
         let cT: u8 = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, node), depth: depth +% 1)
-        let p: usize = AstArena.nodeB(ast, node) as usize
+        let p = AstArena.nodeB(ast, node) as usize
         var armsT: u8 = 0
         if p +% 1 < extra.count {
             armsT = SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[p], depth: depth +% 1)
@@ -126,7 +126,7 @@ pub struct SemAstAudit {
     ) -> usize {
         var errs: usize = 0
         if sk == 17 {
-            let rOff: usize = AstArena.nodeA(ast, st) as usize
+            let rOff = AstArena.nodeA(ast, st) as usize
             if rOff +% 1 < extra.count && (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: extra[rOff +% 1], depth: 0) & 5) != 0 {
                 errs = errs +% 1
             }
@@ -141,8 +141,8 @@ pub struct SemAstAudit {
         tbl: inout Span<u32>, retQual: u8, st: u32, depth: u32
     ) -> usize {
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
-        let aOff: usize = AstArena.nodeB(ast, st) as usize
-        let aCnt: usize = AstArena.nodeAux(ast, st) as usize
+        let aOff = AstArena.nodeB(ast, st) as usize
+        let aCnt = AstArena.nodeAux(ast, st) as usize
         for j in 0..aCnt {
             if aOff +% j < extra.count {
                 errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: AstArena.nodeB(ast, extra[aOff +% j]), depth: depth +% 1)
@@ -162,7 +162,7 @@ pub struct SemAstAudit {
             return SemAstAudit.auditLoopIfc(src, tokens, ast, extra, &tbl, retQual: retQual, st: st, sk: sk, depth: depth)
         }
         var errs: usize = (SemAstAudit.exprTaint(src, tokens, ast, extra, tbl, node: AstArena.nodeA(ast, st), depth: 0) & 5) != 0 ? 1 : 0
-        let pair: usize = AstArena.nodeB(ast, st) as usize
+        let pair = AstArena.nodeB(ast, st) as usize
         if pair +% 1 < extra.count {
             errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair], depth: depth +% 1)
             errs = errs +% SemAstAudit.auditBlockIfc(src, tokens, ast, extra, &tbl, retQual: retQual, blk: extra[pair +% 1], depth: depth +% 1)
@@ -204,8 +204,8 @@ pub struct SemAstAudit {
         if blk == 0 || depth > 16 || tbl.count == 0 {
             return 0
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let n = AstArena.nodeB(ast, blk) as usize
         var errs: usize = 0
         for i in 0..n {
             if off +% i >= extra.count {
@@ -221,7 +221,7 @@ pub struct SemAstAudit {
         if bodyNode == 0 {
             return 0
         }
-        let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
+        let startTok = AstArena.nodeToken(ast, bodyNode) as usize
         if startTok >= tokens.count {
             return 0
         }
@@ -281,7 +281,7 @@ pub struct SemAstAudit {
         if bodyNode == 0 {
             return edgeCursor
         }
-        let startTok: usize = AstArena.nodeToken(ast, bodyNode) as usize
+        let startTok = AstArena.nodeToken(ast, bodyNode) as usize
         if startTok >= tokens.count {
             return edgeCursor
         }

@@ -31,7 +31,7 @@ pub struct MLKEMNtt16: Sendable {
         requires (idx >> 1) < packed.count
     } {
         let word: u32 = packed[idx >> 1]
-        let shift: u32 = ((idx & 1) << 4) as u32
+        let shift = ((idx & 1) << 4) as u32
         MLKEMNtt16.sext16(((word >> shift) & 0xFFFF) as i32)
     }
 
@@ -42,7 +42,7 @@ pub struct MLKEMNtt16: Sendable {
         requires (idx >> 1) < packed.count
     } {
         let wi: usize = idx >> 1
-        let shift: u32 = ((idx & 1) << 4) as u32
+        let shift = ((idx & 1) << 4) as u32
         let mask: u32 = (0xFFFF as u32) << shift
         let bits: u32 = ((val as u32) & 0xFFFF) << shift
         packed[wi] = (packed[wi] & (~mask)) | bits
@@ -113,7 +113,7 @@ pub struct MLKEMNtt16: Sendable {
     } {
         let bit: u32 = valid ? 1 : 0
         let mask32: u32 = ConstantTime.barrier(0 -% bit)
-        let mask: u8 = (mask32 & 0xFF) as u8
+        let mask = (mask32 & 0xFF) as u8
         let invMask: u8 = mask ^ 0xFF
         for i in 0..32 {
             out[i] = (kValid[i] & mask) | (kReject[i] & invMask)
@@ -233,7 +233,7 @@ suite "std.crypto.ml_kem_ntt16 — Signed 16-Bit Montgomery NTT & CT-6 FO Reject
         var poly = Span<u32>(stack: 128)
         var orig = Span<u32>(stack: 256)
         for i in 0..256 {
-            let v: u32 = ((i *% 73 +% 19) % 3329) as u32
+            let v = ((i *% 73 +% 19) % 3329) as u32
             orig[i] = v
             MLKEMNtt16.setCoeff(&poly, at: i, v as i32)
         }

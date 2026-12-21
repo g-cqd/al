@@ -101,7 +101,7 @@ pub struct LlvmExprP2 {
             return lo != 0xFFFF_FFFF ? lo : LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: AstArena.nodeB(ast, exprNode), depth: depth +% 1)
         }
         if k == AstKind.ternary() {
-            let pair: usize = AstArena.nodeB(ast, exprNode) as usize
+            let pair = AstArena.nodeB(ast, exprNode) as usize
             let to: u32 = pair < extra.count ? LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair], depth: depth +% 1) : 0xFFFF_FFFF
             return to != 0xFFFF_FFFF ? to : (pair +% 1 < extra.count ? LlvmExprP2.inferStructOwner(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair +% 1], depth: depth +% 1) : 0xFFFF_FFFF)
         }
@@ -261,7 +261,7 @@ pub struct LlvmExprP2 {
         if node == 0 || AstArena.nodeKind(ast, node) != AstKind.ident() {
             return false
         }
-        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        let ti = AstArena.nodeToken(ast, node) as usize
         ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x6C696E, len: 3)
     }
 

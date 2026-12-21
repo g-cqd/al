@@ -47,7 +47,7 @@ pub struct PureFS {
         for written < byteCount limit byteCount +% 1 {
             let chunk: Span<u8> = buf[written..byteCount]
             let n: i64 = write(fd, chunk.ptr, chunk.count)
-            let nu: u64 = n as u64
+            let nu = n as u64
             if nu == 0 || nu >= 0x8000_0000_0000_0000 {
                 return false
             }
@@ -102,8 +102,8 @@ pub struct PureFS {
     /// Prints an elapsed duration `ns` formatted as `X.XX ms`.
     pub static fun printMs(_ ns: u64) {
         let hundredths: u64 = ns / 10_000
-        let whole: u32 = (hundredths / 100) as u32
-        let frac: u32 = (hundredths -% ((whole as u64) *% 100)) as u32
+        let whole = (hundredths / 100) as u32
+        let frac = (hundredths -% ((whole as u64) *% 100)) as u32
         PureFS.printU32(whole)
         PureFS.printStr(".")
         if frac < 10 {
@@ -142,7 +142,7 @@ pub struct PureFS {
             let want: usize = avail > 65536 ? 65536 : avail
             let dst: Span<u8> = pool[(offset +% total)..(offset +% total +% want)]
             let n: i64 = read(fd, dst.ptr, dst.count)
-            let nu: u64 = n as u64
+            let nu = n as u64
             if nu == 0 || nu >= 0x8000_0000_0000_0000 {
                 break
             }
@@ -209,9 +209,9 @@ pub struct PureFS {
     private static fun findOrAddPath(
         _ candidate: Str, pathPool: inout Span<u8>, pathOffs: inout Span<u32>, counts: inout Span<u32>
     ) -> usize {
-        let n: usize = counts[0] as usize
+        let n = counts[0] as usize
         for i in 0..n {
-            let off: usize = pathOffs[i] as usize
+            let off = pathOffs[i] as usize
             let existing: Span<u8> = pathPool[off..pathPool.count]
             if PureFS.strEquals(existing.ptr, candidate) {
                 return i
@@ -220,7 +220,7 @@ pub struct PureFS {
         if n >= pathOffs.count {
             return 0xFFFF_FFFF
         }
-        let pOff: usize = counts[1] as usize
+        let pOff = counts[1] as usize
         pathOffs[n] = pOff as u32
         counts[1] = PureFS.copyStr(candidate, &pathPool, at: pOff) as u32
         counts[0] = (n +% 1) as u32
@@ -235,7 +235,7 @@ pub struct PureFS {
         var icur = Span<u32>(stack: 4)
         icur[0] = 0
         let _ic: u32 = al1_extract_imports(src, &toks, &scratch, &impBuf, &icur)
-        let ilen: usize = icur[0] as usize
+        let ilen = icur[0] as usize
         var p: usize = 0
         var cand = Span<u8>(stack: 256)
         for p < ilen limit 128 {
@@ -246,7 +246,7 @@ pub struct PureFS {
             if e > p {
                 let _cn: usize = PureFS.copyImportLine(impBuf, start: p, end: e, &cand)
                 let depIdx: usize = PureFS.findOrAddPath(cand.ptr, &pathPool, &pathOffs, &counts)
-                let ec: usize = counts[2] as usize
+                let ec = counts[2] as usize
                 if depIdx != 0xFFFF_FFFF && depIdx != fileIdx && ec < edgeFrom.count {
                     edgeFrom[ec] = depIdx as u32
                     edgeTo[ec] = fileIdx as u32
@@ -265,7 +265,7 @@ pub struct PureFS {
         var indeg = Span<u32>(stack: 512)
         var visited = Span<u8>(stack: 512)
         for i in 0..edgeCount {
-            let u: usize = edgeFrom[i] as usize
+            let u = edgeFrom[i] as usize
             if u +% 1 < rowPtr.count {
                 rowPtr[u +% 1] = rowPtr[u +% 1] +% 1
             }
@@ -278,8 +278,8 @@ pub struct PureFS {
             cur[i] = rowPtr[i]
         }
         for i in 0..edgeCount {
-            let u: usize = edgeFrom[i] as usize
-            let pos: usize = cur[u] as usize
+            let u = edgeFrom[i] as usize
+            let pos = cur[u] as usize
             if pos < colIdx.count {
                 colIdx[pos] = edgeTo[i]
                 cur[u] = (pos +% 1) as u32
@@ -303,9 +303,9 @@ pub struct PureFS {
         var edgeTo = Span<u32>.allocate(count: 4096)
         var i: usize = 0
         for i < (counts[0] as usize) limit 512 {
-            let pOff: usize = pathOffs[i] as usize
+            let pOff = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
-            let sOff: usize = counts[3] as usize
+            let sOff = counts[3] as usize
             let sLen: usize = PureFS.readFileInto(pSlice.ptr, &srcPool, at: sOff)
             if sLen == 0xFFFF_FFFF {
                 PureFS.printStr("al-pure: cannot read: ")
@@ -325,7 +325,7 @@ pub struct PureFS {
             PureFS.scanImportsForFile(fileIdx: i, srcSlice, &toks, &scratch, &impBuf, &pathPool, &pathOffs, &counts, &edgeFrom, &edgeTo)
             i = i +% 1
         }
-        let n: usize = counts[0] as usize
+        let n = counts[0] as usize
         let sorted: usize = PureFS.topoSortEdges(nodeCount: n, edgeCount: counts[2] as usize, edgeFrom, edgeTo, &order)
         toks.deallocate()
         scratch.deallocate()

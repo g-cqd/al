@@ -357,8 +357,8 @@ pub struct LlvmAstAssign {
         _ syms: Span<u64>, _ lvars: Span<u64>, exprN: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> u32 {
-        let argc: usize = AstArena.nodeAux(ast, exprN) as usize
-        let argOff: usize = AstArena.nodeB(ast, exprN) as usize
+        let argc = AstArena.nodeAux(ast, exprN) as usize
+        let argOff = AstArena.nodeB(ast, exprN) as usize
         if argc == 0 || argOff >= extra.count {
             return 0xFFFF_FFFF
         }
@@ -404,7 +404,7 @@ pub struct LlvmAstAssign {
         outPair: inout Span<u32>, outLabels: inout Span<u32>
     ) {
         let cond: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), to: LlvmTy.i1())
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         let tb: u32 = pair < extra.count ? extra[pair] : 0
         let eb: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         let lt: u32 = LlvmBuilder.nextLabel(&bst)
@@ -422,7 +422,7 @@ pub struct LlvmAstAssign {
         if bst.count < 80 || bst[58] == 0 {
             return 0
         }
-        let cnt: usize = bst[58] as usize
+        let cnt = bst[58] as usize
         let lim: usize = cnt <= 16 ? cnt : 16
         for i in 0..lim {
             labels[i] = bst[59 +% i]

@@ -149,7 +149,7 @@ pub struct Argon2: Sendable {
         let seg: u32 = laneLength >> 2
         let base: u32 = pass == 0 ? (slice *% seg) : (laneLength -% seg)
         let area: u32 = sameLane ? (base +% index -% 1) : (index == 0 ? (base -% 1) : base)
-        let p64: u64 = pseudoLow as u64
+        let p64 = pseudoLow as u64
         let sq: u64 = (p64 *% p64) >> 32
         let rel: u64 = (area as u64) -% 1 -% (((area as u64) *% sq) >> 32)
         let start: u32 = (pass == 0 || slice == 3) ? 0 : ((slice +% 1) *% seg)

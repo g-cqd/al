@@ -93,13 +93,13 @@ pub struct SemEffectCheck {
             if u + 1 >= rowPtr.count {
                 continue
             }
-            let start: usize = rowPtr[u] as usize
-            let end: usize = rowPtr[u + 1] as usize
+            let start = rowPtr[u] as usize
+            let end = rowPtr[u + 1] as usize
             if start > end || end > colIdx.count {
                 continue
             }
             for e in start..end {
-                let v: usize = colIdx[e] as usize
+                let v = colIdx[e] as usize
                 if v < fnCount {
                     let propagated: u64 = actualEffects[v] & 0xFFFF_FF18
                     let merged: u64 = actualEffects[u] | propagated
@@ -131,13 +131,13 @@ pub struct SemEffectCheck {
         if u + 1 >= rowPtr.count {
             return false
         }
-        let start: usize = rowPtr[u] as usize
-        let end: usize = rowPtr[u + 1] as usize
+        let start = rowPtr[u] as usize
+        let end = rowPtr[u + 1] as usize
         if start > end || end > colIdx.count {
             return false
         }
         for e in start..end {
-            let v: usize = colIdx[e] as usize
+            let v = colIdx[e] as usize
             if v < fnCount && (declaredEffects[v] & SemEffectCheck.effConstantTime()) == 0 {
                 return true
             }

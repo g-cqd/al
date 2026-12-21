@@ -14,8 +14,8 @@ pub struct ConstCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         containerNode: u32, targetKey: u64, ownerTok: u32
     ) -> u32 {
-        let off: usize = AstArena.nodeA(ast, containerNode) as usize
-        let cnt: usize = AstArena.nodeB(ast, containerNode) as usize
+        let off = AstArena.nodeA(ast, containerNode) as usize
+        let cnt = AstArena.nodeB(ast, containerNode) as usize
         for i in 0..cnt {
             if off +% i >= extra.count {
                 break
@@ -34,8 +34,8 @@ pub struct ConstCheck {
     private static fun findInModule(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, targetKey: u64
     ) -> u32 {
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
@@ -122,8 +122,8 @@ pub struct ConstCheck {
         if !ConstCheck.isAllowedCall(src, tokens, ast, syms, symCount: ctx[0], ownerTok: ctx[2], callNode: callNode) {
             return false
         }
-        let argOff: usize = AstArena.nodeB(ast, callNode) as usize
-        let argc: usize = AstArena.nodeAux(ast, callNode) as usize
+        let argOff = AstArena.nodeB(ast, callNode) as usize
+        let argc = AstArena.nodeAux(ast, callNode) as usize
         for i in 0..argc {
             if argOff +% i < extra.count {
                 if !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, extra[argOff +% i]), targetKey: targetKey, depth: depth +% 1) {
@@ -146,7 +146,7 @@ pub struct ConstCheck {
             return true
         }
         let nb: u32 = AstArena.nodeB(ast, nextDecl)
-        let nbo: usize = AstArena.nodeA(ast, nb) as usize
+        let nbo = AstArena.nodeA(ast, nb) as usize
         if nbo >= extra.count {
             return true
         }
@@ -171,7 +171,7 @@ pub struct ConstCheck {
             return ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1)
         }
         if k == AstKind.ternary() {
-            let pair: usize = AstArena.nodeB(ast, exprNode) as usize
+            let pair = AstArena.nodeB(ast, exprNode) as usize
             if !ConstCheck.checkExpr(src, tokens, ast, extra, syms, ctx, exprNode: AstArena.nodeA(ast, exprNode), targetKey: targetKey, depth: depth +% 1) {
                 return false
             }
@@ -217,7 +217,7 @@ pub struct ConstCheck {
             return false
         }
         let body: u32 = AstArena.nodeB(ast, functionNode)
-        let boff: usize = AstArena.nodeA(ast, body) as usize
+        let boff = AstArena.nodeA(ast, body) as usize
         if body == 0 || boff >= extra.count {
             return true
         }

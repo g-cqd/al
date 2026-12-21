@@ -16,7 +16,7 @@ pub struct LlvmRtHeader {
         if cur.count == 0 {
             return
         }
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         for i in 0..4096 {
             let b: u8 = unsafe { UnsafeRawBuffer.stringByte(s, at: i) }
             if b == 0 {

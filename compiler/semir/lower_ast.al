@@ -107,7 +107,7 @@ pub struct SemAstLower {
             return ssaID
         }
         if sk == SemLowerKind.deferStmt() {
-            let dc: usize = deferState[0] as usize
+            let dc = deferState[0] as usize
             if dc < 32 {
                 defers[dc] = SemExprLower.readA(ast, sid)
                 deferState[0] = (dc + 1) as u64
@@ -151,8 +151,8 @@ pub struct SemAstLower {
         requires words.count <= 2_000_000 && instCount.count >= 1
     } {
         let _beg: bool = SemInstBuf.beginBlock(&blocks, blockID: blockID, instCount)
-        let stmtOff: usize = SemExprLower.readA(ast, blockNode) as usize
-        let rawCnt: usize = SemExprLower.readB(ast, blockNode) as usize
+        let stmtOff = SemExprLower.readA(ast, blockNode) as usize
+        let rawCnt = SemExprLower.readB(ast, blockNode) as usize
         let stmtCnt: usize = rawCnt <= 128 ? rawCnt : 128
 
         var defers = Span<u32>(stack: 32)

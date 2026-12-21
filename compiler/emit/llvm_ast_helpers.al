@@ -30,8 +30,8 @@ pub struct LlvmAstHelpers {
         if AstArena.nodeKind(ast, patN) != AstKind.call() {
             return
         }
-        let aCnt: usize = AstArena.nodeAux(ast, patN) as usize
-        let aOff: usize = AstArena.nodeB(ast, patN) as usize
+        let aCnt = AstArena.nodeAux(ast, patN) as usize
+        let aOff = AstArena.nodeB(ast, patN) as usize
         for ai in 0..aCnt {
             if aOff +% ai >= extra.count {
                 break
@@ -97,8 +97,8 @@ pub struct LlvmAstHelpers {
         if modRoot == 0 {
             return 0xFFFF_FFFF
         }
-        let dOff: usize = AstArena.nodeA(ast, modRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, modRoot) as usize
+        let dOff = AstArena.nodeA(ast, modRoot) as usize
+        let dCnt = AstArena.nodeB(ast, modRoot) as usize
         var found: u32 = 0xFFFF_FFFF
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
@@ -134,8 +134,8 @@ pub struct LlvmAstHelpers {
         _ syms: Span<u64>, _ lvars: Span<u64>, scrut: LlvmVal, arm: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let pn: usize = AstArena.nodeAux(ast, arm) as usize
-        let poff: usize = AstArena.nodeA(ast, arm) as usize
+        let pn = AstArena.nodeAux(ast, arm) as usize
+        let poff = AstArena.nodeA(ast, arm) as usize
         let scrutOwner: u32 = bst[20]
         var cond: LlvmVal = LlvmBuilder.iconst(&ir, &bst, LlvmTy.i1(), 0)
         for j in 0..pn {
@@ -160,7 +160,7 @@ pub struct LlvmAstHelpers {
         if bst.count < 64 {
             return
         }
-        let d: usize = bst[32] as usize
+        let d = bst[32] as usize
         if d >= 16 {
             bst[31] = bst[31] +% 1
             return
@@ -272,7 +272,7 @@ pub struct LlvmAstHelpers {
     ) {
         let ivToken: u32 = AstArena.nodeToken(ast, node)
         LlvmAstHelpers.checkReservedTarget(src, tokens, tok: ivToken, &bst)
-        let pair: usize = AstArena.nodeA(ast, node) as usize
+        let pair = AstArena.nodeA(ast, node) as usize
         let lo: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, pair < extra.count ? extra[pair] : 0, &ir, &bst, &cpool), to: LlvmTy.i64())
         let hi: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, pair +% 1 < extra.count ? extra[pair +% 1] : 0, &ir, &bst, &cpool), to: LlvmTy.i64())
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
@@ -313,8 +313,8 @@ pub struct LlvmAstHelpers {
         _ syms: Span<u64>, lvars: inout Span<u64>, scrut: LlvmVal, scrutOwner: u32,
         arm: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> u32 {
-        let poff: usize = AstArena.nodeA(ast, arm) as usize
-        let pn: usize = AstArena.nodeAux(ast, arm) as usize
+        let poff = AstArena.nodeA(ast, arm) as usize
+        let pn = AstArena.nodeAux(ast, arm) as usize
         let lHit: u32 = LlvmBuilder.nextLabel(&bst)
         let lNext: u32 = LlvmBuilder.nextLabel(&bst)
         let mSlot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i1())

@@ -48,12 +48,12 @@ pub struct LlvmAstLower {
         out: inout Span<u8>, cur: inout Span<u32>
     ) {
         let body: u32 = AstArena.nodeB(ast, functionNode)
-        let metadataOffset: usize = AstArena.nodeA(ast, functionNode) as usize
+        let metadataOffset = AstArena.nodeA(ast, functionNode) as usize
         if metadataOffset +% 2 >= extra.count {
             return
         }
-        let pOffset: usize = extra[metadataOffset] as usize
-        let pCount: usize = extra[metadataOffset +% 1] as usize
+        let pOffset = extra[metadataOffset] as usize
+        let pCount = extra[metadataOffset +% 1] as usize
         let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveType(src, tokens, ast, extra[metadataOffset +% 2]))
         if body == 0 {
             if (AstArena.nodeAux(ast, functionNode) & 2) != 0 {
@@ -139,8 +139,8 @@ pub struct LlvmAstLower {
         if bst.count >= 29 {
             bst[28] = AstArena.nodeToken(ast, stateNode)
         }
-        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        let mOffset = AstArena.nodeA(ast, stateNode) as usize
+        let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 LlvmAstLower.emitOneFunction(src, tokens, ast, extra, syms, functionNode: extra[mOffset +% j], &ir, &bst, &lvars, &cpool, &out, &cur)
@@ -205,8 +205,8 @@ pub struct LlvmAstLower {
         bst[23] = moduleRoot
         bst[79] = cur.count >= 11 ? cur[10] : 0
         bst[78] = cur.count >= 12 ? cur[11] : 0
-        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         let tgtCode: u32 = bst[79] & 3
         for i in 0..dCount {
             if dOffset +% i >= extra.count {

@@ -41,7 +41,7 @@ pub struct C11ExprOps {
         if AstArena.nodeKind(ast, node) != AstKind.ident() {
             return false
         }
-        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        let ti = AstArena.nodeToken(ast, node) as usize
         if ti >= tokens.count {
             return false
         }
@@ -52,7 +52,7 @@ pub struct C11ExprOps {
         if AstArena.nodeKind(ast, node) != AstKind.ident() {
             return false
         }
-        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        let ti = AstArena.nodeToken(ast, node) as usize
         if ti >= tokens.count {
             return false
         }
@@ -64,7 +64,7 @@ pub struct C11ExprOps {
         if AstArena.nodeKind(ast, node) != AstKind.ident() {
             return false
         }
-        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        let ti = AstArena.nodeToken(ast, node) as usize
         if ti >= tokens.count {
             return false
         }
@@ -76,11 +76,11 @@ pub struct C11ExprOps {
             return 0xFFFF_FFFF
         }
         let vh: u64 = AstArena.tokenHash(src, tokens[variableToken as usize])
-        let n: usize = cur[6] as usize
+        let n = cur[6] as usize
         for i in 0..n {
             let slot: usize = 8 +% (i *% 2)
             if slot +% 1 < cur.count {
-                let stateToken: usize = cur[slot] as usize
+                let stateToken = cur[slot] as usize
                 if stateToken < tokens.count && AstArena.tokenHash(src, tokens[stateToken]) == vh {
                     return cur[slot +% 1]
                 }

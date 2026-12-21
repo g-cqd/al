@@ -16,11 +16,11 @@ pub struct OwnershipStmts {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, functionNode: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
     ) {
-        let mOff: usize = AstArena.nodeA(ast, functionNode) as usize
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
         if mOff +% 1 >= extra.count {
             return
         }
-        let pOff: usize = extra[mOff] as usize
+        let pOff = extra[mOff] as usize
         for i in 0..(extra[mOff +% 1] as usize) {
             if pOff +% i >= extra.count {
                 return
@@ -75,7 +75,7 @@ pub struct OwnershipStmts {
         if state.count <= 5 {
             return
         }
-        let dCnt: usize = state[5] as usize
+        let dCnt = state[5] as usize
         if 6 +% dCnt < state.count {
             state[6 +% dCnt] = AstArena.nodeA(ast, stmtNode)
             state[5] = (dCnt +% 1) as u32
@@ -90,7 +90,7 @@ pub struct OwnershipStmts {
         if state.count <= 5 {
             return
         }
-        var cur: usize = state[5] as usize
+        var cur = state[5] as usize
         for cur > fromDepth limit 16 {
             cur = cur -% 1
             state[5] = cur as u32
@@ -104,8 +104,8 @@ pub struct OwnershipStmts {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         blk: u32, saved: u32, names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let count: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let count = AstArena.nodeB(ast, blk) as usize
         if depth == 0 && count > 0 && off +% count <= extra.count {
             OwnershipStmts.moveTailValue(src, tokens, ast, extra[off +% count -% 1], names, &flags, &state)
         }
@@ -129,8 +129,8 @@ pub struct OwnershipStmts {
         }
         let saved: u32 = state[0]
         let savedDefers: usize = state.count > 5 ? (state[5] as usize) : 0
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let count: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let count = AstArena.nodeB(ast, blk) as usize
         for i in 0..count {
             if off +% i >= extra.count {
                 break
@@ -177,9 +177,9 @@ pub struct OwnershipStmts {
     ) {
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
         let aux: u32 = AstArena.nodeAux(ast, s)
-        let count: usize = ((aux & 0xFF) +% ((aux >> 8) & 1)) as usize
+        let count = ((aux & 0xFF) +% ((aux >> 8) & 1)) as usize
         let isVar: bool = ((aux >> 9) & 1) != 0
-        let off: usize = AstArena.nodeB(ast, s) as usize
+        let off = AstArena.nodeB(ast, s) as usize
         for i in 0..count {
             if off +% i < extra.count {
                 OwnershipEnv.push(src, tokens, tok: extra[off +% i], flags: isVar ? OwnershipEnv.mutableFlag() : 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
@@ -192,7 +192,7 @@ pub struct OwnershipStmts {
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
             return false
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
         for i in 0..(AstArena.nodeB(ast, blk) as usize) {
             if off +% i >= extra.count {
                 return false
@@ -214,7 +214,7 @@ pub struct OwnershipStmts {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ blk: u32, _ base: Span<u32>,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) -> bool {
-        let n: usize = state[0] as usize
+        let n = state[0] as usize
         OwnershipEnv.restore(&flags, count: n, base)
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, blk, &names, &flags, &owners, &state, depth: depth +% 1)
         let exits: bool = OwnershipStmts.blockExits(ast, extra, blk)
@@ -230,11 +230,11 @@ pub struct OwnershipStmts {
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
-        let pair: usize = AstArena.nodeB(ast, s) as usize
+        let pair = AstArena.nodeB(ast, s) as usize
         if pair +% 1 >= extra.count {
             return
         }
-        let n: usize = state[0] as usize
+        let n = state[0] as usize
         let ifAux: u32 = AstArena.nodeAux(ast, s)
         if ifAux == 2 {
             var gBase = Span<u32>(stack: 256)
@@ -268,8 +268,8 @@ pub struct OwnershipStmts {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, arm: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
     ) {
-        let pOff: usize = AstArena.nodeA(ast, arm) as usize
-        let pCnt: usize = AstArena.nodeAux(ast, arm) as usize
+        let pOff = AstArena.nodeA(ast, arm) as usize
+        let pCnt = AstArena.nodeAux(ast, arm) as usize
         for j in 0..pCnt {
             if pOff +% j >= extra.count {
                 break
@@ -278,8 +278,8 @@ pub struct OwnershipStmts {
             if AstArena.nodeKind(ast, pat) != AstKind.call() {
                 continue
             }
-            let aOff: usize = AstArena.nodeB(ast, pat) as usize
-            let aCnt: usize = AstArena.nodeAux(ast, pat) as usize
+            let aOff = AstArena.nodeB(ast, pat) as usize
+            let aCnt = AstArena.nodeAux(ast, pat) as usize
             for k in 0..aCnt {
                 if aOff +% k >= extra.count {
                     break
@@ -311,14 +311,14 @@ pub struct OwnershipStmts {
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, s), names, &flags, owners, &state, depth: 0)
-        let n: usize = state[0] as usize
+        let n = state[0] as usize
         var base = Span<u32>(stack: 256)
         var merged = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &base)
         OwnershipEnv.snapshot(flags, count: n, &merged)
         var first = Span<u32>(stack: 256)
         var seen = false
-        let off: usize = AstArena.nodeB(ast, s) as usize
+        let off = AstArena.nodeB(ast, s) as usize
         for i in 0..(AstArena.nodeAux(ast, s) as usize) {
             if off +% i >= extra.count {
                 break
@@ -345,7 +345,7 @@ pub struct OwnershipStmts {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, body: u32, ivar: u32,
         names: inout Span<u64>, flags: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>, depth: u32
     ) {
-        let n: usize = state[0] as usize
+        let n = state[0] as usize
         let prevLoopFloor: u32 = state[4]
         state[4] = n as u32
         var before = Span<u32>(stack: 256)
@@ -367,7 +367,7 @@ pub struct OwnershipStmts {
     ) {
         let k: u32 = AstArena.nodeKind(ast, s)
         if k == AstKind.forRange() {
-            let off: usize = AstArena.nodeA(ast, s) as usize
+            let off = AstArena.nodeA(ast, s) as usize
             for i in 0..2 {
                 if off +% i < extra.count {
                     OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, extra[off +% i], names, &flags, owners, &state, depth: 0)

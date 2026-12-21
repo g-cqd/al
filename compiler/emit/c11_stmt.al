@@ -27,7 +27,7 @@ pub struct C11StmtEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, tailReturn: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         let thenBlock: u32 = pair < extra.count ? extra[pair] : 0
         let elseN: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         C11Buf.putIndent(&out, &cur)
@@ -60,15 +60,15 @@ pub struct C11StmtEmit {
         C11Buf.putW(&out, &cur, 0x28686374697773, len: 7) // "switch("
         C11ExprEmit.emitExpression(src, tokens, ast, extra, AstArena.nodeA(ast, node), &out, &cur)
         C11Buf.putW(&out, &cur, 0x0A7B2029, len: 4)
-        let armOffset: usize = AstArena.nodeB(ast, node) as usize
-        let armN: usize = AstArena.nodeAux(ast, node) as usize
+        let armOffset = AstArena.nodeB(ast, node) as usize
+        let armN = AstArena.nodeAux(ast, node) as usize
         for i in 0..armN {
             if armOffset +% i >= extra.count {
                 break
             }
             let arm: u32 = extra[armOffset +% i]
-            let patternN: usize = AstArena.nodeAux(ast, arm) as usize
-            let patternOffset: usize = AstArena.nodeA(ast, arm) as usize
+            let patternN = AstArena.nodeAux(ast, arm) as usize
+            let patternOffset = AstArena.nodeA(ast, arm) as usize
             if patternN == 0 {
                 C11Buf.putIndent(&out, &cur)
                 C11Buf.putW(&out, &cur, 0x3A746C7561666564, len: 8)
@@ -102,7 +102,7 @@ pub struct C11StmtEmit {
     ) {
         let ivarToken: u32 = AstArena.nodeToken(ast, node)
         let isIncl: bool = AstArena.nodeAux(ast, node) != 0
-        let pair: usize = AstArena.nodeA(ast, node) as usize
+        let pair = AstArena.nodeA(ast, node) as usize
         let lo: u32 = pair < extra.count ? extra[pair] : 0
         let hi: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         let isWild: bool = (ivarToken as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ivarToken as usize], 95, len: 1)
@@ -200,6 +200,9 @@ pub struct C11StmtEmit {
         if ik == AstKind.call() {
             return C11StmtEmit.emitInferredCallType(src, tokens, ast, initNode: initNode, &out, &cur, &inferredOwner)
         }
+        if ik == AstKind.castExpression() {
+            return C11Buf.putTypeNode(src, tokens, ast, AstArena.nodeB(ast, initNode), &out, &cur)
+        }
         C11Buf.putCType(&out, &cur, SemaTy.typeU64())
         SemaTy.typeU64()
     }
@@ -218,7 +221,7 @@ pub struct C11StmtEmit {
         ? C11Buf.putTypeNode(src, tokens, ast, typeNode, &out, &cur)
         : C11StmtEmit.emitInferredLocalType(src, tokens, ast, initNode: initNode, &out, &cur, &inferredOwner)
         if ty == SemaTy.typeUser() && inferredOwner[0] != 0xFFFF_FFFF && cur.count >= 32 {
-            let ln: usize = cur[6] as usize
+            let ln = cur[6] as usize
             if ln < 12 {
                 cur[8 +% (ln *% 2)] = nt
                 cur[8 +% (ln *% 2) +% 1] = inferredOwner[0]
@@ -417,8 +420,8 @@ pub struct C11StmtEmit {
         if cur.count >= 2 {
             cur[1] = cur[1] +% 1
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i < extra.count {
                 let isLast: bool = tailReturn && (i +% 1 == cnt)

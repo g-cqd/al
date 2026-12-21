@@ -190,7 +190,7 @@ pub struct SemType {
         let k: u64 = (kind as u64) << 56
         let q: u64 = (qualifiers as u64) << 48
         let a: u64 = (aux as u64) << 32
-        let p: u64 = payload as u64
+        let p = payload as u64
         k | q | a | p
     }
 
@@ -255,7 +255,7 @@ pub struct SemType {
         effects no_alloc, no_recursion
         requires countOut.count >= 1 && table.count <= 1_000_000
     } {
-        let rawCount: usize = countOut[0] as usize
+        let rawCount = countOut[0] as usize
         let used: usize = rawCount <= table.count ? rawCount : table.count
         for i in 0..used {
             if table[i] == entry {

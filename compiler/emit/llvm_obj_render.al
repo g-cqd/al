@@ -22,7 +22,7 @@ pub struct LlvmObjRender {
         if cur.count == 0 {
             return
         }
-        var pos: usize = cur[0] as usize
+        var pos = cur[0] as usize
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
@@ -296,7 +296,7 @@ pub struct LlvmObjRender {
         _ node: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let etok: u32 = AstArena.nodeToken(ast, node)
-        let argumentOffset: usize = AstArena.nodeB(ast, node) as usize
+        let argumentOffset = AstArena.nodeB(ast, node) as usize
         let sty = LlvmTy.fromIdentifier(LlvmObjRender.spanCtorTypeId(src, tokens, etok: etok))
         let argumentE: u32 = argumentOffset < extra.count ? AstArena.nodeA(ast, extra[argumentOffset]) : 0
         if AstArena.nodeKind(ast, argumentE) != AstKind.intLiteral() {
@@ -314,10 +314,10 @@ pub struct LlvmObjRender {
         _ sp: LlvmVal, _ node: u32, lvars: inout Span<u64>, ir: inout Span<u64>, bst: inout Span<u32>
     ) {
         let aux: u32 = AstArena.nodeAux(ast, node)
-        let pcnt: usize = (aux & 0xFF) as usize
+        let pcnt = (aux & 0xFF) as usize
         let hasRest: bool = ((aux >> 8) & 1) != 0
         let isVar: bool = ((aux >> 9) & 1) != 0
-        let off: usize = AstArena.nodeB(ast, node) as usize
+        let off = AstArena.nodeB(ast, node) as usize
         if sp.ty.id == 13 {
             let lim: usize = pcnt < 8 ? pcnt : 8
             for i in 0..lim {

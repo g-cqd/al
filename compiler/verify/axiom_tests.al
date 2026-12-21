@@ -15,8 +15,8 @@ pub struct AxiomTestHarness {
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
             return 0
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let n = AstArena.nodeB(ast, blk) as usize
         if n == 0 || off +% (n -% 1) >= extra.count {
             return 0
         }
@@ -39,16 +39,16 @@ pub struct AxiomTestHarness {
         if st[3] != 0 || root == 0 {
             return 999
         }
-        let dOff: usize = AstArena.nodeA(ast, root) as usize
-        let dCnt: usize = AstArena.nodeB(ast, root) as usize
+        let dOff = AstArena.nodeA(ast, root) as usize
+        let dCnt = AstArena.nodeB(ast, root) as usize
         if dCnt == 0 {
             return 997
         }
         let lawFn: u32 = extra[dOff +% (dCnt -% 1)]
         let guardFn: u32 = (hasGuard && dCnt >= 2) ? extra[dOff +% (dCnt -% 2)] : 0
-        let meta: usize = AstArena.nodeA(ast, lawFn) as usize
-        let pOff: usize = extra[meta] as usize
-        let pCnt: usize = extra[meta +% 1] as usize
+        let meta = AstArena.nodeA(ast, lawFn) as usize
+        let pOff = extra[meta] as usize
+        let pCnt = extra[meta +% 1] as usize
         var pHashes = Span<u32>(stack: 4)
         for i in 0..pCnt {
             if i < 4 && pOff +% i < extra.count {

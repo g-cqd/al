@@ -210,20 +210,20 @@ pub struct PureLlvm {
         PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2) | ((cfg[5] & 32) << 2), &ct)
         var fnMap = Span<u64>.allocate(count: 8192)
         ct[31] = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
-        let fileCount: usize = cfg[0] as usize
-        let fStart: usize = cfg[1] as usize
-        let fEnd: usize = cfg[2] as usize
+        let fileCount = cfg[0] as usize
+        let fStart = cfg[1] as usize
+        let fEnd = cfg[2] as usize
         let renameMain: bool = (cfg[5] & 2) != 0
         let isShard: bool = cfg[3] != 0
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
-            let bO: usize = binMeta[idx *% 2] as usize
-            let bW: usize = binMeta[idx *% 2 +% 1] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
+            let bO = binMeta[idx *% 2] as usize
+            let bW = binMeta[idx *% 2 +% 1] as usize
             PureCapiOps.declareFileFns(api, ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], isShard: isShard, renameMain: renameMain)
         }
         var vregs = Span<u64>.allocate(count: 8192)
@@ -231,14 +231,14 @@ pub struct PureLlvm {
         var cpool = Span<u32>.allocate(count: 2048)
         var phis = Span<u64>.allocate(count: 1024)
         for idx in fStart..fEnd {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
-            let bO: usize = binMeta[idx *% 2] as usize
-            let bW: usize = binMeta[idx *% 2 +% 1] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
+            let bO = binMeta[idx *% 2] as usize
+            let bW = binMeta[idx *% 2 +% 1] as usize
             PureCapiOps.emitFileBodies(api, &ct, srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], binPool[bO..(bO +% bW)], renameMain: renameMain, &vregs, &bbs, &cpool, &phis)
         }
         vregs.deallocate()
@@ -257,7 +257,7 @@ pub struct PureLlvm {
     }
 
     private static fun createTargetMachine(_ lib: Str, tgt: u64, triple: u64, tgtCode: u32, level: u32) -> u64 {
-        let cgOpt: u64 = (level <= 3 ? level : 2) as u64
+        let cgOpt = (level <= 3 ? level : 2) as u64
         let reloc: u64 = tgtCode == 2 ? 0 : 2
         if tgtCode != 0 {
             return unsafe { UnsafeRawBuffer.call7(
@@ -355,7 +355,7 @@ pub struct PureLlvm {
             let _dj1: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
             return 27
         }
-        let ret: i32 = (unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(mainAddr[0])) } & 0xFFFF_FFFF) as i32
+        let ret = (unsafe { UnsafeRawBuffer.call0(UnsafeRawBuffer.u64ToPointer(mainAddr[0])) } & 0xFFFF_FFFF) as i32
         let _dj: u64 = unsafe { UnsafeRawBuffer.call1(dlsym(lib, "LLVMOrcDisposeLLJIT"), jit) }
         ret
     }

@@ -52,8 +52,8 @@ pub struct CfgAnalysis {
         requires blockCount <= idom.count && blockCount <= rpoPositions.count
     } {
         let nil: u32 = CfgAnalysis.undef()
-        let lo: usize = predecessorOffsets[b] as usize
-        let hi: usize = predecessorOffsets[b + 1] as usize
+        let lo = predecessorOffsets[b] as usize
+        let hi = predecessorOffsets[b + 1] as usize
         if lo > hi || hi > predecessorColumns.count {
             return nil
         }
@@ -151,12 +151,12 @@ pub struct CfgAnalysis {
             iters = iters +% 1
             for k in 0..blockCount {
                 let b: usize = (blockCount - 1) - k
-                let lo: usize = successorOffsets[b] as usize
-                let hi: usize = successorOffsets[b + 1] as usize
+                let lo = successorOffsets[b] as usize
+                let hi = successorOffsets[b + 1] as usize
                 var outMask: u64 = 0
                 if lo <= hi && hi <= successorColumns.count {
                     for e in lo..hi {
-                        let s: usize = successorColumns[e] as usize
+                        let s = successorColumns[e] as usize
                         if s < blockCount {
                             outMask = outMask | liveIn[s]
                         }
@@ -183,14 +183,14 @@ pub struct CfgAnalysis {
         effects no_alloc, no_recursion
         requires b < blockCount && blockCount <= 4_096 && blockCount + 1 <= successorOffsets.count && blockCount <= heldIn.count
     } {
-        let lo: usize = successorOffsets[b] as usize
-        let hi: usize = successorOffsets[b + 1] as usize
+        let lo = successorOffsets[b] as usize
+        let hi = successorOffsets[b + 1] as usize
         if lo > hi || hi > successorColumns.count {
             return false
         }
         var changed = false
         for e in lo..hi {
-            let s: usize = successorColumns[e] as usize
+            let s = successorColumns[e] as usize
             if s < blockCount {
                 let nextIn: u64 = heldIn[s] | heldOutValue
                 if nextIn != heldIn[s] {

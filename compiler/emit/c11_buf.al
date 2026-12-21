@@ -14,7 +14,7 @@ pub struct C11Buf {
         if cur.count == 0 {
             return
         }
-        let p: usize = cur[0] as usize
+        let p = cur[0] as usize
         if p < out.count {
             out[p] = b
             cur[0] = (p +% 1) as u32
@@ -26,7 +26,7 @@ pub struct C11Buf {
         if cur.count == 0 {
             return
         }
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         for i in 0..n {
             if p < out.count {
                 out[p] = ((word >> ((i *% 8) as u64)) & 0xFF) as u8
@@ -41,7 +41,7 @@ pub struct C11Buf {
         if cur.count == 0 {
             return
         }
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         for i in 0..len {
             if off +% i < src.count && p < out.count {
                 out[p] = src[off +% i]
@@ -68,7 +68,7 @@ pub struct C11Buf {
         let tok: u64 = tokens[ti as usize]
         let off: usize = tokenOffset(tok)
         let len: usize = tokenLength(tok)
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         for i in 0..len {
             if off +% i < src.count {
                 let b: u8 = src[off +% i]
@@ -101,7 +101,7 @@ pub struct C11Buf {
         if cur.count == 0 {
             return
         }
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         if v < 10 {
             if p < out.count {
                 out[p] = (48 +% v) as u8

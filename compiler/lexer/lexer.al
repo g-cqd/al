@@ -370,7 +370,7 @@ spec {
         var sawNl = false
         if cls >= 128 {
             let tr: u64 = skipTriviaPacked(src, from: i, cls: cls)
-            let nextI: usize = (tr & 0xFFFFFFFF) as usize
+            let nextI = (tr & 0xFFFFFFFF) as usize
             sawNl = ((tr >> 56) & 1) != 0
             if ((tr >> 52) & 1) != 0 {
                 return emitUnclosedComment(&out, count: count, sawNl: sawNl, start: triviaStart, end: nextI, total: n)
@@ -383,7 +383,7 @@ spec {
             cls = asciiClass(b)
         }
         let tok: u64 = scanAnyTokenPacked(src, from: i, byte: b, cls: cls)
-        let end: usize = (tok & 0xFFFFFFFF) as usize
+        let end = (tok & 0xFFFFFFFF) as usize
         let flags: u8 = (sawNl ? 1 : 0) | ((firstToken2 || i > triviaStart) ? 0 : 2) | (((tok >> 52) & 0x0F) as u8)
         count = appendPackedToken(&out, count: count, kind: ((tok >> 56) & 0xFF) as u8, flags: flags, offset: i, length: end - i)
         i = end

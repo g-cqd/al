@@ -177,7 +177,7 @@ pub struct SemExprLower {
         effects no_alloc, no_recursion
         requires locals.count <= 2_000_000 && localCountOut.count >= 1
     } {
-        let idx: usize = localCountOut[0] as usize
+        let idx = localCountOut[0] as usize
         if idx >= 256 {
             return false
         }
@@ -318,7 +318,7 @@ pub struct SemExprLower {
         requires words.count <= 2_000_000 && instCount.count >= 1
         requires valStack.count >= 64 && vspBox.count >= 1 && localCount <= 256
     } {
-        let vsp: usize = vspBox[0] as usize
+        let vsp = vspBox[0] as usize
         var lhsV: u32 = 0
         var rhsV: u32 = 0
         if isBin && vsp >= 2 && vsp <= 64 {
@@ -372,7 +372,7 @@ pub struct SemExprLower {
         requires nodeStack.count >= 64 && stateStack.count >= 64 && valStack.count >= 64
         requires spBox.count >= 1 && vspBox.count >= 1 && words.count <= 2_000_000 && instCount.count >= 1
     } {
-        let sp: usize = spBox[0] as usize
+        let sp = spBox[0] as usize
         if sp == 0 || sp > 64 {
             return false
         }
@@ -399,7 +399,7 @@ pub struct SemExprLower {
             ast, nid: nid, kind: kind, isBin: isBin, isUn: isUn,
             valStack, &vspBox, locals, localCount: localCount, &words, &instCount
         )
-        let curVsp: usize = vspBox[0] as usize
+        let curVsp = vspBox[0] as usize
         if outID == 0xFFFF_FFFF || curVsp >= 64 {
             return false
         }

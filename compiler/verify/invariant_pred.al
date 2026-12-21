@@ -53,8 +53,8 @@ pub struct InvariantPred {
         if b == 0xFFFF_FFFF || b +% 3 >= env.count {
             return 1
         }
-        let lo: i64 = env[b +% 1] as i64
-        let hi: i64 = env[b +% 2] as i64
+        let lo = env[b +% 1] as i64
+        let hi = env[b +% 2] as i64
         let ub: u64 = env[b +% 3]
         if !InvariantEnv.isBoundProven(lo: lo, hi: hi, ub: ub, op: op, c: c) {
             return 1
@@ -138,8 +138,8 @@ pub struct InvariantPred {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         structNode: u32, _ mEnv: Span<u64>, _ mutatedFields: Span<u32>, rep: inout Span<u32>
     ) -> u32 {
-        let mOff: usize = AstArena.nodeA(ast, structNode) as usize
-        let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
         var errs: u32 = 0
         for j2 in 0..mCnt {
             if mOff +% j2 >= extra.count {
@@ -147,8 +147,8 @@ pub struct InvariantPred {
             }
             let invM: u32 = extra[mOff +% j2]
             if AstArena.nodeKind(ast, invM) == AstKind.invariantDeclaration() {
-                let pOff: usize = AstArena.nodeA(ast, invM) as usize
-                let pCnt: usize = AstArena.nodeB(ast, invM) as usize
+                let pOff = AstArena.nodeA(ast, invM) as usize
+                let pCnt = AstArena.nodeB(ast, invM) as usize
                 for k in 0..pCnt {
                     if pOff +% k < extra.count {
                         errs = errs +% InvariantPred.verifyPredAgainstEnv(src, tokens, ast, extra, exprN: extra[pOff +% k], depth: 0, mEnv, mutatedFields, &rep)
@@ -173,8 +173,8 @@ pub struct InvariantPred {
             }
             let m: u32 = extra[mOff +% j]
             if AstArena.nodeKind(ast, m) == AstKind.invariantDeclaration() {
-                let pOff: usize = AstArena.nodeA(ast, m) as usize
-                let pCnt: usize = AstArena.nodeB(ast, m) as usize
+                let pOff = AstArena.nodeA(ast, m) as usize
+                let pCnt = AstArena.nodeB(ast, m) as usize
                 for k in 0..pCnt {
                     if pOff +% k < extra.count {
                         let pr: u32 = extra[pOff +% k]

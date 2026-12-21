@@ -87,7 +87,7 @@ pub struct AlStyleLinter {
         let cmtAt: usize = AlStyleLinter.clampRange(bounds[4], lo: tLo, hi: tHi)
         let codeHi: usize = AlStyleLinter.clampRange(bounds[5], lo: tLo, hi: cmtAt)
         let flags: u32 = cfg[9]
-        let sup: u32 = (st[14] & 0xFFFF) as u32
+        let sup = (st[14] & 0xFFFF) as u32
         let hasSemi: bool = (flags & 2) != 0 && FormatHelpers.lineHasSemicolon(src, from: tLo, to: codeHi)
         AlStyleLinter.checkOneLineFlagRule(cfg[1] > 0 && cleanHi - lo > (cfg[1] as usize), lineNo: lineNo, code: 1, suppressMask: sup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule((flags & 8) != 0 && tHi < cleanHi, lineNo: lineNo, code: 7, suppressMask: sup, &diagLines, &diagCodes, &dCount)
@@ -261,7 +261,7 @@ pub struct AlStyleLinter {
         effects no_alloc, no_recursion
         requires cfg.count >= 16 && st.count >= 20 && diagLines.count == diagCodes.count && dCount.count >= 1
     } {
-        let bMask: u32 = (st[13] & 0xFFFF) as u32
+        let bMask = (st[13] & 0xFFFF) as u32
         st[10] = 0
         st[1] = st[1] < 100 ? st[1] + 1 : 100
         if st[1] > (cfg[2] as usize) {
@@ -345,7 +345,7 @@ pub struct AlStyleLinter {
             AlStyleLinter.lintOneLine(src, from: cur, to: endIdx, lineNo: lineNo, cfg, &st, &diagLines, &diagCodes, &dCount)
             cur = endIdx < src.count ? endIdx + 1 : src.count
         }
-        let endSup: u32 = (st[13] & 0xFFFF) as u32
+        let endSup = (st[13] & 0xFFFF) as u32
         AlStyleLinter.checkOneLineFlagRule(cfg[3] > 0 && (lineNo as usize) > (cfg[3] as usize), lineNo: lineNo, code: 2, suppressMask: endSup, &diagLines, &diagCodes, &dCount)
         AlStyleLinter.checkOneLineFlagRule((cfg[9] & 16) != 0 && src[src.count - 1] != 10, lineNo: lineNo, code: 8, suppressMask: endSup, &diagLines, &diagCodes, &dCount)
         dCount[0]

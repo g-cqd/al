@@ -187,7 +187,7 @@ pub struct LlvmObjOps {
         if (nameToken as usize) >= tokens.count {
             return
         }
-        let n: usize = bst[5] as usize
+        let n = bst[5] as usize
         let base: usize = n *% 3
         if base +% 2 < lvars.count {
             lvars[base] = AstArena.tokenHash(src, tokens[nameToken as usize])
@@ -204,7 +204,7 @@ pub struct LlvmObjOps {
         if (nameToken as usize) >= tokens.count {
             return
         }
-        let n: usize = bst[5] as usize
+        let n = bst[5] as usize
         let base: usize = n *% 3
         if base +% 2 < lvars.count {
             lvars[base] = AstArena.tokenHash(src, tokens[nameToken as usize])
@@ -220,7 +220,7 @@ pub struct LlvmObjOps {
             return false
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
-        var i: usize = bst[5] as usize
+        var i = bst[5] as usize
         for i > 0 limit 128 {
             i = i -% 1
             let base: usize = i *% 3
@@ -267,7 +267,7 @@ pub struct LlvmObjOps {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
-        var i: usize = bst[5] as usize
+        var i = bst[5] as usize
         for i > 0 limit 128 {
             i = i -% 1
             let base: usize = i *% 3
@@ -283,7 +283,7 @@ pub struct LlvmObjOps {
             return 0xFFFF_FFFF
         }
         let h: u64 = AstArena.tokenHash(src, tokens[nameToken as usize])
-        var i: usize = bst[5] as usize
+        var i = bst[5] as usize
         for i > 0 limit 128 {
             i = i -% 1
             let base: usize = i *% 3
@@ -455,7 +455,7 @@ pub struct LlvmObjOps {
         h = (h ^ 0x65) *% 1_099_511_628_211
         h = (h ^ 0x6C) *% 1_099_511_628_211
         h = (h ^ 0x66) *% 1_099_511_628_211
-        let n: usize = bst[5] as usize
+        let n = bst[5] as usize
         let base: usize = n *% 3
         if base +% 2 < lvars.count {
             lvars[base] = h

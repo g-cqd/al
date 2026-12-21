@@ -94,7 +94,7 @@ pub struct SemaDefaults {
         if wordIdx >= syms.count {
             return 0
         }
-        let shift: u64 = ((defIndex & 1) *% 32) as u64
+        let shift = ((defIndex & 1) *% 32) as u64
         ((syms[wordIdx] >> shift) & 0xFFFF_FFFF) as u32
     }
 
@@ -193,7 +193,7 @@ pub struct SemaDefaults {
         if symbolState.count < 2 {
             return
         }
-        let idx: usize = symbolState[0] as usize
+        let idx = symbolState[0] as usize
         let key: u64 = keyRaw != 0 ? keyRaw : 1
         let stride: usize = SemaMeta.symStride(syms)
         let slot: usize = SemaMeta.findInsertSlot(syms, key, fallbackIndex: idx)
@@ -246,7 +246,7 @@ pub struct SemaDefaults {
         let rel: u32 = (paux >> 4) & 0x7FF
         let isNeg: bool = (paux & 8) != 0
         let pv: u64 = SemaDefaults.packDefaultDotOrScalar(src, tokens, ast, syms, symCount: symbolState[0], ownerToken: ownerToken, pn: pn, paramTy: paramTy, rel: rel, isNeg: isNeg)
-        let lh: u64 = SemaMeta.paramLabelHash16(src, tokens, lblTok: AstArena.nodeB(ast, pn)) as u64
+        let lh = SemaMeta.paramLabelHash16(src, tokens, lblTok: AstArena.nodeB(ast, pn)) as u64
         let defSlotKey: u64 = SemaDefaults.defaultFactoryKey(fnKey, defSlot)
         if defSlot >= 6 {
             let extraPacked: u64 = (pv & 0xFFFF_FFFF) | ((lh & 0xFFFF) << 32) | (((pv >> 32) & 3) << 48)
@@ -257,7 +257,7 @@ pub struct SemaDefaults {
             return
         }
         let wordIdx: usize = defSlot / 2
-        let shift: u64 = ((defSlot & 1) *% 32) as u64
+        let shift = ((defSlot & 1) *% 32) as u64
         out[wordIdx] = out[wordIdx] | ((pv & 0xFFFF_FFFF) << shift)
         if defSlot < 4 {
             out[3] = out[3] | (lh << ((defSlot *% 16) as u64))
@@ -403,7 +403,7 @@ pub struct SemaDefaults {
         if !any {
             return 0
         }
-        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
+        let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
         tag != 0 ? tag : 1
     }
 
@@ -423,7 +423,7 @@ pub struct SemaDefaults {
         if !any {
             return 0
         }
-        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
+        let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
         tag != 0 ? tag : 1
     }
 

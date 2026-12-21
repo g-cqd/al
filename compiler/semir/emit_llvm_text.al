@@ -20,7 +20,7 @@ pub struct SemLlvmText {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1
     } {
-        let p: usize = cur[0] as usize
+        let p = cur[0] as usize
         if p < out.count {
             out[p] = b
             cur[0] = (p + 1) as u32

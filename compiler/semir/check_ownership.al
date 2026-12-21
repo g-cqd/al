@@ -51,7 +51,7 @@ pub struct SemOwnCheck {
         requires words.count <= 2_000_000 && lim <= (words.count >> 1)
         ensures result <= 15
     } {
-        let idx: usize = id as usize
+        let idx = id as usize
         if idx >= lim {
             return 0
         }
@@ -63,7 +63,7 @@ pub struct SemOwnCheck {
         effects no_alloc, no_recursion
         requires lim <= linearState.count
     } {
-        let idx: usize = id as usize
+        let idx = id as usize
         idx < lim && linearState[idx] == 2
     }
 
@@ -161,7 +161,7 @@ pub struct SemOwnCheck {
         requires lim <= linearState.count
         ensures result == 0 || result == 2
     } {
-        let target: usize = arg0 as usize
+        let target = arg0 as usize
         if target >= lim {
             return 0
         }

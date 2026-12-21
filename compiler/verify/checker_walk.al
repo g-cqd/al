@@ -34,7 +34,7 @@ use compiler.verify.spec_verify
 pub struct SelfHostCheckWalk {
     /// Computes a deterministic 32-bit FNV-1a key from a token's identifier text.
     pub static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
-        let ti: usize = tokIdx as usize
+        let ti = tokIdx as usize
         if ti >= tokens.count {
             return tokIdx
         }
@@ -53,7 +53,7 @@ pub struct SelfHostCheckWalk {
     pub static fun checkConstRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, node: u32, rep: inout Span<u32>
     ) {
-        let off: usize = AstArena.nodeA(ast, node) as usize
+        let off = AstArena.nodeA(ast, node) as usize
         if off +% 1 >= extra.count {
             return
         }
@@ -179,7 +179,7 @@ pub struct SelfHostCheckWalk {
         if off >= src.count || src[off] < 65 || src[off] > 90 {
             return
         }
-        let idx: usize = lcnt[0] as usize
+        let idx = lcnt[0] as usize
         if idx < lkeys.count {
             lkeys[idx] = SelfHostCheckWalk.hashIdentTok(src, tokens, tokIdx: nameTok)
             lowners[idx] = otok
@@ -198,8 +198,8 @@ pub struct SelfHostCheckWalk {
         switch AstArena.nodeKind(ast, node) {
             case 38 {
                 SelfHostCheckWalk.checkCallNode(src, tokens, ast, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: node, &rep)
-                let off: usize = AstArena.nodeB(ast, node) as usize
-                let cnt: usize = AstArena.nodeAux(ast, node) as usize
+                let off = AstArena.nodeB(ast, node) as usize
+                let cnt = AstArena.nodeAux(ast, node) as usize
                 for i in 0..cnt {
                     if off +% i < extra.count {
                         SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt, node: AstArena.nodeA(ast, extra[off +% i]), depth: depth +% 1, &rep)
@@ -242,7 +242,7 @@ pub struct SelfHostCheckWalk {
             case 19, 22, 24 { SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep) }
             case 14 {
                 SelfHostCheckWalk.checkExpressionWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, lkeys, lowners, lcnt: lcnt[0] as usize, node: AstArena.nodeA(ast, st), depth: 0, &rep)
-                let pair: usize = AstArena.nodeB(ast, st) as usize
+                let pair = AstArena.nodeB(ast, st) as usize
                 if pair +% 1 < extra.count {
                     SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair], depth: depth +% 1, &rep)
                     SelfHostCheckWalk.checkBlockWalk(src, tokens, ast, extra, syms, symbolCount: symbolCount, &lkeys, &lowners, &lcnt, blk: extra[pair +% 1], depth: depth +% 1, &rep)
@@ -260,8 +260,8 @@ pub struct SelfHostCheckWalk {
         if blk == 0 || depth > 16 {
             return
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count {
                 break

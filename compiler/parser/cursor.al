@@ -59,7 +59,7 @@ spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6
 } {
-    let idx: usize = meta[4] as usize
+    let idx = meta[4] as usize
     idx < tokens.count ? tokens[idx] : 0
 }
 
@@ -69,7 +69,7 @@ spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && offset <= 1_000_000_000
 } {
-    let base: usize = meta[4] as usize
+    let base = meta[4] as usize
     if base >= tokens.count || offset >= tokens.count - base {
         return 0
     }
@@ -82,7 +82,7 @@ spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && tokens.count <= 1_000_000_000
 } {
-    let idx: usize = meta[4] as usize
+    let idx = meta[4] as usize
     let tok: u64 = idx < tokens.count ? tokens[idx] : 0
     if idx < tokens.count && idx + 1 < tokens.count {
         meta[4] = (idx + 1) as u64
@@ -151,7 +151,7 @@ spec {
     effects no_alloc, no_recursion
     requires meta.count >= 6 && nodes.count <= 1_000_000_000
 } {
-    let n: usize = meta[5] as usize
+    let n = meta[5] as usize
     if n < nodes.count {
         nodes[n] = packNode(kind, aux: aux, tokenIndex: tokenIndex, payload: payload)
         meta[5] = (n + 1) as u64

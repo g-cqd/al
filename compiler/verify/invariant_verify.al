@@ -63,7 +63,7 @@ pub struct InvariantVerifier {
         structNode: u32, st: u32, _ fHashes: Span<u32>, fCnt: usize, mEnv: inout Span<u64>, mutatedFields: inout Span<u32>, defers: inout Span<u32>, rep: inout Span<u32>
     ) -> u32 {
         if AstArena.nodeKind(ast, st) == AstKind.deferStatement() {
-            let dCnt: usize = defers[16] as usize
+            let dCnt = defers[16] as usize
             if dCnt >= 16 {
                 return 1
             }
@@ -118,8 +118,8 @@ pub struct InvariantVerifier {
         if blk == 0 || AstArena.nodeKind(ast, blk) != AstKind.block() {
             return mutatedFields[33]
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let n = AstArena.nodeB(ast, blk) as usize
         var defers = Span<u32>(stack: 17)
         defers[16] = 0
         var errs: u32 = 0
@@ -157,8 +157,8 @@ pub struct InvariantVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         callN: u32, structNode: u32, enclosingFn: u32, rep: inout Span<u32>
     ) -> u32 {
-        let mOff: usize = AstArena.nodeA(ast, structNode) as usize
-        let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
         var fHashes = Span<u32>(stack: 32)
         var fCnt: usize = 0
         for j in 0..mCnt {
@@ -260,8 +260,8 @@ pub struct InvariantVerifier {
         if dk != AstKind.structDeclaration() {
             return 0
         }
-        let dmOff: usize = AstArena.nodeA(ast, decl) as usize
-        let dmCnt: usize = AstArena.nodeB(ast, decl) as usize
+        let dmOff = AstArena.nodeA(ast, decl) as usize
+        let dmCnt = AstArena.nodeB(ast, decl) as usize
         let sameOwner: bool = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, decl)) == nameHash
         var errs: u32 = 0
         for j in 0..dmCnt {
@@ -286,8 +286,8 @@ pub struct InvariantVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, structNode: u32, rep: inout Span<u32>
     ) -> u32 {
-        let mOff: usize = AstArena.nodeA(ast, structNode) as usize
-        let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
         var fHashes = Span<u32>(stack: 32)
         var fAux = Span<u32>(stack: 32)
         var refFlags = Span<u32>(stack: 32)
@@ -323,8 +323,8 @@ pub struct InvariantVerifier {
         if errs != 0 {
             return errs
         }
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i < extra.count {
                 errs = errs +% InvariantVerifier.checkDeclMethodsAndCtors(src, tokens, ast, extra, decl: extra[dOff +% i], structNode: structNode, fHashes, fCnt: fCnt, baseEnv, &rep)
@@ -337,8 +337,8 @@ pub struct InvariantVerifier {
     pub static fun verifyModuleInvariants(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         var errs: u32 = 0
         for i in 0..dCnt {
             if dOff +% i >= extra.count {

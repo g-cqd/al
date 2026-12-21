@@ -68,7 +68,7 @@ pub struct SHA256: CryptographicDigest, Sendable {
         let b0: u32 = (buf[off] as u32) << 24
         let b1: u32 = (buf[off + 1] as u32) << 16
         let b2: u32 = (buf[off + 2] as u32) << 8
-        let b3: u32 = buf[off + 3] as u32
+        let b3 = buf[off + 3] as u32
         b0 | b1 | b2 | b3
     }
 

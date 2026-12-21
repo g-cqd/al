@@ -30,13 +30,13 @@ pub struct InvariantRel {
         if fnNode == 0 || (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
             return false
         }
-        let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let metaOff = AstArena.nodeA(ast, fnNode) as usize
         if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
             return false
         }
         let specNode: u32 = extra[metaOff +% 3]
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0
                 && InvariantRel.reqContainsFieldRel(src, tokens, ast, req: AstArena.nodeA(ast, extra[cOff +% i]), fhL: fhL, fhR: fhR, op: op, depth: 0)
@@ -87,7 +87,7 @@ pub struct InvariantRel {
         if InvariantRel.isConstBitAndZero(aV, bV) {
             return true
         }
-        let fnNode: u32 = env[2] as u32
+        let fnNode = env[2] as u32
         if fnNode != 0 && InvariantRel.isDisjointBitmaskPreserved(src, tokens, ast, extra, fnNode: fnNode, targetLhs: lhs) {
             return true
         }
@@ -133,13 +133,13 @@ pub struct InvariantRel {
         if fhA == 0 || fhB == 0 || fhA == fhB || (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
             return false
         }
-        let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let metaOff = AstArena.nodeA(ast, fnNode) as usize
         if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
             return false
         }
         let specNode: u32 = extra[metaOff +% 3]
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0
                 && InvariantRel.reqMatchesDisjoint(src, tokens, ast, req: AstArena.nodeA(ast, extra[cOff +% i]), fhA: fhA, fhB: fhB)
@@ -203,13 +203,13 @@ pub struct InvariantRel {
         if fnNode == 0 || (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
             return false
         }
-        let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let metaOff = AstArena.nodeA(ast, fnNode) as usize
         if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
             return false
         }
         let specNode: u32 = extra[metaOff +% 3]
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0
                 && InvariantRel.exprMatchesRequireBitAndZero(src, tokens, ast, req: AstArena.nodeA(ast, extra[cOff +% i]), targetLhs: targetLhs, depth: 0)

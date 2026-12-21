@@ -46,7 +46,7 @@ pub struct SemIfcCheck {
         requires words.count <= 2_000_000 && instCount <= 1_000_000
         ensures result <= 15
     } {
-        let idx: usize = id as usize
+        let idx = id as usize
         let cap: usize = words.count >> 1
         if idx >= instCount || idx >= cap {
             return 0

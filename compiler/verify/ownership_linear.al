@@ -140,8 +140,8 @@ pub struct OwnershipLinear {
         state[0] = 0
         state[1] = 0
         state[2] = symbolCount
-        let mOff: usize = AstArena.nodeA(ast, structNode) as usize
-        let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
         for i in 0..mCnt {
             if mOff +% i >= extra.count {
                 break

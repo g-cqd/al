@@ -51,7 +51,7 @@ pub struct SelfHostCheck {
     /// Computes a deterministic 32-bit FNV-1a key from a token's identifier text so `locals` matches
     /// every identifier occurrence of the same parameter/variable name (not just identical token indices!).
     private static fun hashIdentTok(_ src: Span<u8>, _ tokens: Span<u64>, tokIdx: u32) -> u32 {
-        let ti: usize = tokIdx as usize
+        let ti = tokIdx as usize
         if ti >= tokens.count {
             return tokIdx
         }
@@ -94,7 +94,7 @@ pub struct SelfHostCheck {
         if bodyNode == 0 {
             return 0
         }
-        let metaOff: usize = AstArena.nodeA(ast, functionNode) as usize
+        let metaOff = AstArena.nodeA(ast, functionNode) as usize
         let pOff: usize = metaOff < extra.count ? (extra[metaOff] as usize) : 0
         let pCnt: usize = metaOff +% 1 < extra.count ? (extra[metaOff +% 1] as usize) : 0
         let retQual: u8 = SemPipeline.extractTypeQual(ast, typeNode: metaOff +% 2 < extra.count ? extra[metaOff +% 2] : 0)
@@ -122,12 +122,12 @@ pub struct SelfHostCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, lkeys: inout Span<u32>, lowners: inout Span<u32>, lcnt: inout Span<u32>
     ) {
-        let mOff: usize = AstArena.nodeA(ast, functionNode) as usize
+        let mOff = AstArena.nodeA(ast, functionNode) as usize
         if mOff +% 1 >= extra.count {
             return
         }
-        let pOff: usize = extra[mOff] as usize
-        let pCnt: usize = extra[mOff +% 1] as usize
+        let pOff = extra[mOff] as usize
+        let pCnt = extra[mOff +% 1] as usize
         for i in 0..pCnt {
             if pOff +% i < extra.count {
                 let pn: u32 = extra[pOff +% i]
@@ -179,8 +179,8 @@ pub struct SelfHostCheck {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, structNode: u32, rep: inout Span<u32>,
         fnNodes: inout Span<u32>, fnIdx: usize
     ) -> usize {
-        let mOffset: usize = AstArena.nodeA(ast, structNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOffset = AstArena.nodeA(ast, structNode) as usize
+        let mCount = AstArena.nodeB(ast, structNode) as usize
         let ownerTok: u32 = AstArena.nodeToken(ast, structNode)
         if AstArena.nodeKind(ast, structNode) == AstKind.structDeclaration() {
             let linErrs: u32 = OwnershipLinear.checkStructLinearFields(src, tokens, ast, extra, syms, symbolCount: symbolCount, structNode: structNode)
@@ -237,8 +237,8 @@ pub struct SelfHostCheck {
         }
         var fnNodes = Span<u32>(stack: 64)
         var fnIdx: usize = 0
-        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break

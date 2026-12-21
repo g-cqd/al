@@ -397,7 +397,7 @@ pub struct AstExprParser {
         _ tokStack: Span<u32>, _ precStack: Span<u32>, spBox: inout Span<u64>, minPrec: u32, lhsIn: u32
     ) -> u32 {
         var lhs: u32 = lhsIn
-        var sp: usize = spBox[0] as usize
+        var sp = spBox[0] as usize
         for sp > 0 && precStack[sp -% 1] >= minPrec limit 64 {
             sp = sp -% 1
             lhs = AstArena.alloc(&ast, &st, kind: AstKind.binary(), aux: opStack[sp], tok: tokStack[sp], a: valStack[sp], b: lhs)
@@ -409,7 +409,7 @@ pub struct AstExprParser {
     /// Returns `true` when `*` starts a new line AND is tightly attached to its operand (`*p = v`),
     /// so semicolon-free `al` parses it as a new dereference statement rather than binary multiply.
     private static fun isNewlinePrefixStar(_ src: Span<u8>, _ tokens: Span<u64>, _ st: Span<u32>, op: u32) -> bool {
-        let idx: usize = st[0] as usize
+        let idx = st[0] as usize
         if op != 54 || idx == 0 || idx +% 1 >= tokens.count || !tokenAdjacent(tokens[idx +% 1]) {
             return false
         }
@@ -449,7 +449,7 @@ pub struct AstExprParser {
             if width == 2 {
                 let _t2: u32 = AstArena.bump(tokens, &st)
             }
-            let sp: usize = spBox[0] as usize
+            let sp = spBox[0] as usize
             if sp < 64 {
                 valStack[sp] = lhs
                 opStack[sp] = op

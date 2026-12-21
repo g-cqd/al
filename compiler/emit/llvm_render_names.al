@@ -20,7 +20,7 @@ pub struct LlvmRenderNames {
         if cur.count == 0 {
             return
         }
-        var pos: usize = cur[0] as usize
+        var pos = cur[0] as usize
         let cap: usize = out.count
         var i: usize = 0
         for i < 256 limit 256 {
@@ -370,8 +370,8 @@ pub struct LlvmRenderNames {
                 return
             }
             if k == key {
-                let off: usize = ((fnMap[slot +% 1] >> 16) & 0xFFFF_FFFF) as usize
-                let len: usize = (fnMap[slot +% 1] & 0xFFFF) as usize
+                let off = ((fnMap[slot +% 1] >> 16) & 0xFFFF_FFFF) as usize
+                let len = (fnMap[slot +% 1] & 0xFFFF) as usize
                 for i in 0..len {
                     if off +% i < fnBuf.count {
                         C11Buf.putB(&out, &cur, fnBuf[off +% i])
@@ -392,7 +392,7 @@ pub struct LlvmRenderNames {
         }
         let ownerToken: u32 = cpool[off]
         let nameToken: u32 = cpool[off +% 1]
-        let argc: usize = cpool[off +% 2] as usize
+        let argc = cpool[off +% 2] as usize
         LlvmRenderNames.putS("  ", &out, &cur)
         if !LlvmTy.isEquals(returnType, LlvmTy.voidType()) {
             LlvmRenderNames.putRegister(&out, &cur, dst)

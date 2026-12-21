@@ -124,7 +124,7 @@ pub struct SemaMeta {
             return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)), isMut: (taux & 256) != 0)
         }
         if (taux & 16) != 0 { return SemaTy.typeString() }
-        let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
+        let ti = AstArena.nodeToken(ast, typeNode) as usize
         if ti >= tokens.count { return SemaTy.typeU64() }
         let tok: u64 = tokens[ti]
         let len: usize = tokenLength(tok)
@@ -196,7 +196,7 @@ pub struct SemaMeta {
             }
             return 0xFFFF_FFFF
         }
-        let n: usize = symbolCount as usize
+        let n = symbolCount as usize
         for i in 0..n {
             let base: usize = i *% stride
             if base < syms.count && syms[base] == key {
@@ -288,7 +288,7 @@ pub struct SemaMeta {
                 h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
             }
         }
-        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
+        let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0xFFFF) as u32
         tag != 0 ? tag : 1
     }
 

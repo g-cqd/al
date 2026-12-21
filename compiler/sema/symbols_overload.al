@@ -35,7 +35,7 @@ pub struct SemaOverload {
         h = (h ^ 118) *% 1_099_511_628_211
         for i in 0..3 {
             let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            let ch: u64 = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
+            let ch = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
             h = (h ^ ch) *% 1_099_511_628_211
         }
         h
@@ -75,7 +75,7 @@ pub struct SemaOverload {
                 h = (h ^ (src[lo +% i] as u64)) *% 1_099_511_628_211
             }
         }
-        let tag: u32 = (((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32
+        let tag = (((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32
         0xFFFF_E000 | tag
     }
 
@@ -172,7 +172,7 @@ pub struct SemaOverload {
         if typeNode == 0 {
             return true
         }
-        let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
+        let ti = AstArena.nodeToken(ast, typeNode) as usize
         ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x746572636553, len: 6)
     }
 
@@ -180,7 +180,7 @@ pub struct SemaOverload {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symCount: u32, ownerToken: u32, bodyNode: u32, retTy: u32
     ) -> u64 {
-        let boff: usize = AstArena.nodeA(ast, bodyNode) as usize
+        let boff = AstArena.nodeA(ast, bodyNode) as usize
         if bodyNode == 0 || boff >= extra.count {
             return 0
         }
@@ -314,7 +314,7 @@ pub struct SemaOverload {
         _ meta: Span<u32>, sbase: usize, stride: usize, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let fAux: u32 = meta[4]
-        let pOffset: usize = meta[6] as usize
+        let pOffset = meta[6] as usize
         let pCount: u32 = meta[7]
         let defCnt: u32 = meta[9]
         if (fAux & 16) == 0 || defCnt == 0 || pCount < defCnt {

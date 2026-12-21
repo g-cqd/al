@@ -61,7 +61,7 @@ pub struct ChaseLevDeque: Sendable {
         requires ring.count >= 1 && ring.count <= 65536
         requires (ring.count & (ring.count - 1)) == 0
     } {
-        let cap: u64 = ring.count as u64
+        let cap = ring.count as u64
         let bot: u64 = bottomAtom.load()
         let top: u64 = topAtom.load()
         if !unsafe { ChaseLevDeque.canPush(top: top, bottom: bot, capacity: cap) } {

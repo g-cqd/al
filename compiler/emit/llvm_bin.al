@@ -27,11 +27,11 @@ pub struct LlvmBinEmit {
         if cur.count == 0 {
             return
         }
-        let instructionCount: usize = (w2 & 0xFFFF_FFFF) as usize
-        let cpoolCount: usize = ((w2 >> 32) & 0xFFFF_FFFF) as usize
+        let instructionCount = (w2 & 0xFFFF_FFFF) as usize
+        let cpoolCount = ((w2 >> 32) & 0xFFFF_FFFF) as usize
         let cpWords2: usize = (cpoolCount +% 1) / 2
         let need: usize = 5 +% (instructionCount *% 2) +% cpWords2
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         if p +% need > binaryOutput.count {
             return
         }
@@ -183,12 +183,12 @@ pub struct LlvmBinEmit {
         binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) {
         let body: u32 = AstArena.nodeB(ast, functionNode)
-        let metadataOffset: usize = AstArena.nodeA(ast, functionNode) as usize
+        let metadataOffset = AstArena.nodeA(ast, functionNode) as usize
         if metadataOffset +% 2 >= extra.count {
             return
         }
-        let pOffset: usize = extra[metadataOffset] as usize
-        let pCount: usize = extra[metadataOffset +% 1] as usize
+        let pOffset = extra[metadataOffset] as usize
+        let pCount = extra[metadataOffset +% 1] as usize
         let returnType: LlvmTy = (AstArena.nodeAux(ast, functionNode) & 16) != 0 ? LlvmTy.userObject() : LlvmTy.fromSema(SemaTable.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: bst[25], extra[metadataOffset +% 2]))
         if body == 0 {
             LlvmBinEmit.packExternFunction(src, tokens, ast, extra, functionNode: functionNode, pOffset: pOffset, pCount: pCount, returnType: returnType, ir, cpool, &binaryOutput, &cur)
@@ -245,8 +245,8 @@ pub struct LlvmBinEmit {
         if AstArena.nodeKind(ast, iterN) != AstKind.structLiteral() {
             return LlvmTy.spanU64()
         }
-        let cnt: usize = AstArena.nodeAux(ast, iterN) as usize
-        let off: usize = AstArena.nodeA(ast, iterN) as usize
+        let cnt = AstArena.nodeAux(ast, iterN) as usize
+        let off = AstArena.nodeA(ast, iterN) as usize
         if cnt == 0 {
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
@@ -281,8 +281,8 @@ pub struct LlvmBinEmit {
         LlvmBuilder.label(&ir, &bst, lb)
         LlvmExprLower.lvarBindSSA(src, tokens, AstArena.nodeToken(ast, fnode), LlvmBuilder.loadSpan(&ir, &bst, sp, iv), &lvars, &bst)
         let blk: u32 = AstArena.nodeB(ast, fnode)
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count {
                 break
@@ -363,8 +363,8 @@ pub struct LlvmBinEmit {
             bst[28] = AstArena.nodeToken(ast, stateNode)
         }
         LlvmBinEmit.validateStructDecl(src, tokens, ast, syms, stateNode: stateNode, bst, &cur)
-        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        let mOffset = AstArena.nodeA(ast, stateNode) as usize
+        let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 LlvmBinEmit.packOneFunction(src, tokens, ast, extra, syms, functionNode: extra[mOffset +% j], &ir, &bst, &lvars, &cpool, &binaryOutput, &cur)
@@ -408,8 +408,8 @@ pub struct LlvmBinEmit {
     ) {
         let dk: u32 = AstArena.nodeKind(ast, d)
         let moduleRoot: u32 = bst[23]
-        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         if dk == AstKind.funDeclaration() {
             if LlvmBinEmit.shouldEmitTargetVariant(src, tokens, ast, extra, dOffset: dOffset, dCount: dCount, fnNode: d, targetCode: bst[79] & 3) {
                 bst[28] = 0xFFFF_FFFF
@@ -439,8 +439,8 @@ pub struct LlvmBinEmit {
         if cur.count >= 12 {
             bst[78] = cur[11]
         }
-        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break

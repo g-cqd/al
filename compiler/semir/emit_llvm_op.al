@@ -197,7 +197,7 @@ pub struct SemLlvmBuf {
         effects no_alloc, no_recursion
         requires irOut.count <= 2_000_000 && irCount.count >= 1
     } {
-        let idx: usize = irCount[0] as usize
+        let idx = irCount[0] as usize
         if idx >= 500_000 {
             return false
         }

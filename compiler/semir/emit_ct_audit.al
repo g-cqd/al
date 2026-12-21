@@ -176,8 +176,8 @@ pub struct SemCtDmpAudit {
         let w0: u64 = SemInstBuf.readWord0(words, id: i as u32)
         let w1: u64 = SemInstBuf.readWord1(words, id: i as u32)
         let op: u8 = SemInstBuf.unpackOp(w0)
-        let a0: usize = SemInstBuf.unpackArg0(w1) as usize
-        let a1: usize = SemInstBuf.unpackArg1(w1) as usize
+        let a0 = SemInstBuf.unpackArg0(w1) as usize
+        let a1 = SemInstBuf.unpackArg1(w1) as usize
         let s0: bool = SemProofFacts.arg0IsSsa(op) && a0 < i && SemProofFacts.bitTest(secBits, at: a0)
         let s1: bool = SemProofFacts.arg1IsSsa(op) && a1 < i && SemProofFacts.bitTest(secBits, at: a1)
         let tainted: bool = !SemType.canBranchOrIndex(SemInstBuf.unpackQualifiers(w0)) || s0 || s1

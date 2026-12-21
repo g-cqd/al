@@ -12,7 +12,7 @@ use compiler.verify.sat_rup
 /// Real bit-blasted CNF + RUP-certified obligation prover (zero hardcoded tautologies!).
 pub struct RupIntervalCert {
     private static fun pushClause2(cnf: inout Span<u32>, n: inout Span<u32>, a: u32, b: u32) {
-        let p: usize = n[0] as usize
+        let p = n[0] as usize
         if p +% 3 > cnf.count {
             return
         }
@@ -23,7 +23,7 @@ pub struct RupIntervalCert {
     }
 
     private static fun pushClause3(cnf: inout Span<u32>, n: inout Span<u32>, a: u32, b: u32, c: u32) {
-        let p: usize = n[0] as usize
+        let p = n[0] as usize
         if p +% 4 > cnf.count {
             return
         }
@@ -35,7 +35,7 @@ pub struct RupIntervalCert {
     }
 
     private static fun pushUnit(cnf: inout Span<u32>, n: inout Span<u32>, a: u32) {
-        let p: usize = n[0] as usize
+        let p = n[0] as usize
         if p +% 2 > cnf.count {
             return
         }
@@ -80,7 +80,7 @@ pub struct RupIntervalCert {
             let tBit: u32 = (target >> (bit as u32)) & 1
             RupIntervalCert.pushClause2(&cnf, &n, outLit ^ 1, tBit == 1 ? xv : (xv ^ 1))
         }
-        let p: usize = n[0] as usize
+        let p = n[0] as usize
         if p +% 6 <= cnf.count {
             for bit in 0..4 {
                 let xv: u32 = (xBase +% (bit as u32)) << 1
@@ -130,7 +130,7 @@ pub struct RupIntervalCert {
         if MiniSat.solveWithRUP(cnf, cnfLength: origLen, numberVariables: 17, &proof, &pLen) != 0 {
             return false
         }
-        let pCnt: usize = pLen[0] as usize
+        let pCnt = pLen[0] as usize
         if pCnt == 0 || pCnt > 192 {
             return false
         }

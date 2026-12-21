@@ -24,7 +24,7 @@ pub struct LlvmExprEmit2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         initializeN: u32, ty: LlvmTy, outMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let argOff: usize = AstArena.nodeB(ast, initializeN) as usize
+        let argOff = AstArena.nodeB(ast, initializeN) as usize
         let aw: u32 = argOff < extra.count ? extra[argOff] : 0
         let rawLbl: u32 = AstArena.nodeToken(ast, aw)
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
@@ -102,7 +102,7 @@ pub struct LlvmExprEmit2 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, outMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
         let aw: u32 = argOff < extra.count ? extra[argOff] : 0
         let rawLbl: u32 = AstArena.nodeToken(ast, aw)
         let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
@@ -184,8 +184,8 @@ pub struct LlvmExprEmit2 {
         _ syms: Span<u64>, initSym: u32, node: u32, nArgs: usize
     ) -> u32 {
         let storedTok: u32 = SemaTable.symbolNameToken(syms, initSym)
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         let rawLbl: u32 = (argc > 0 && argOff < extra.count) ? AstArena.nodeToken(ast, extra[argOff]) : 0
         let firstLbl: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
         storedTok != 0 ? storedTok : SemaTable.initSynthToken(src, tokens, pCount: nArgs as u32, firstLabelTok: firstLbl)
@@ -337,7 +337,7 @@ pub struct LlvmExprEmit2 {
         let symIdx: u32 = callMeta[0]
         let rtk: u32 = callMeta[1]
         let mtok: u32 = callMeta[2]
-        let argIdx: usize = callMeta[3] as usize
+        let argIdx = callMeta[3] as usize
         let scopedEnum: LlvmVal = LlvmExprP4.tryLowerScopedEnumArg(src, tokens, ast, syms, symIdx: symIdx, argIdx: argIdx, argNode: argNode, &ir, &bst)
         if scopedEnum.ty.id != 0 {
             outKind[0] = 1
@@ -440,8 +440,8 @@ pub struct LlvmExprEmit2 {
         ar: inout Span<u32>, at: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> bool {
         let node: u32 = cm[5]
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         let symIdx: u32 = cm[0]
         let ntMask: u32 = SemaTable.symbolNonTrailingDefaultMask(syms, symIdx)
         let pi: usize = idxPack[0]

@@ -115,8 +115,8 @@ pub struct LlvmRaii {
         _ src: Span<u8>, _ tokens: Span<u64>, _ meta: Span<u32>, relKey: u64,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) {
-        let r: usize = bst[82] as usize
-        let d: usize = bst[32] as usize
+        let r = bst[82] as usize
+        let d = bst[32] as usize
         if r >= 16 || d >= 16 {
             return
         }
@@ -186,8 +186,8 @@ pub struct LlvmRaii {
         if bst.count < 184 || bst[82] == 0 || (nameToken as usize) >= tokens.count {
             return
         }
-        let h32: u32 = (AstArena.tokenHash(src, tokens[nameToken as usize]) & 0xFFFF_FFFF) as u32
-        var i: usize = bst[82] as usize
+        let h32 = (AstArena.tokenHash(src, tokens[nameToken as usize]) & 0xFFFF_FFFF) as u32
+        var i = bst[82] as usize
         for _step in 0..16 {
             if i == 0 {
                 return
@@ -228,7 +228,7 @@ pub struct LlvmRaii {
     pub static fun emitCleanup(
         idx: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        let r: usize = (idx & 0xF) as usize
+        let r = (idx & 0xF) as usize
         if bst.count < 184 || r >= (bst[82] as usize) { return }
         let base: usize = 84 +% (r *% 4)
         let packed: u32 = bst[base]

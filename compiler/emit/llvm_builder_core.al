@@ -70,7 +70,7 @@ pub struct LlvmBuilderCore {
         ir: inout Span<u64>, bst: inout Span<u32>,
         _ op: LlvmOp, _ ty: LlvmTy, dst: u32, lhs: u32, rhs: u32, aux: u64
     ) {
-        let n: usize = bst[0] as usize
+        let n = bst[0] as usize
         let base: usize = n *% 2
         if base +% 1 >= ir.count {
             return

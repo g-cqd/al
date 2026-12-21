@@ -90,7 +90,7 @@ pub struct AlStyleIO {
             let want: usize = rem > 65536 ? 65536 : rem
             let dst: Span<u8> = buf[total..(total +% want)]
             let n: i64 = read(fd, dst.ptr, dst.count)
-            let nu: u64 = n as u64
+            let nu = n as u64
             if nu == 0 {
                 break
             }
@@ -118,7 +118,7 @@ pub struct AlStyleIO {
         for off < len limit len +% 1 {
             let chunk: Span<u8> = buf[off..len]
             let n: i64 = write(fd, chunk.ptr, chunk.count)
-            let nu: u64 = n as u64
+            let nu = n as u64
             if nu == 0 || nu >= 0x8000_0000_0000_0000 {
                 return false
             }
@@ -142,7 +142,7 @@ pub struct AlStyleIO {
             dst[p] = suffix[j]
             p = p +% 1
         }
-        var pid: u32 = getpid() as u32
+        var pid = getpid() as u32
         var rev = Span<u8>(stack: 12)
         var n: usize = 0
         if pid == 0 {

@@ -332,8 +332,8 @@ pub struct AstStmtParser {
     }
 
     private static fun blockExitsScope(_ ast: Span<u32>, _ extra: Span<u32>, _ blk: u32) -> bool {
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i >= extra.count {
                 break

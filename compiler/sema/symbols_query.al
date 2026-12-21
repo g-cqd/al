@@ -129,7 +129,7 @@ pub struct SemaQuery {
         if idx >= syms.count {
             return 1
         }
-        let w: u32 = ((syms[idx] >> ((fidx *% 8) as u64)) & 0xFF) as u32
+        let w = ((syms[idx] >> ((fidx *% 8) as u64)) & 0xFF) as u32
         w > 0 ? w : 1
     }
 

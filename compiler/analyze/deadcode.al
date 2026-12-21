@@ -21,13 +21,13 @@ pub struct DeadCodeKernel {
         ensures result <= n
     } {
         var tail: usize = tailInput
-        let lo: usize = rowOffsets[u] as usize
-        let hi: usize = rowOffsets[u + 1] as usize
+        let lo = rowOffsets[u] as usize
+        let hi = rowOffsets[u + 1] as usize
         if lo > hi || hi > columnIndices.count {
             return tail
         }
         for e in lo..hi invariant tail <= n {
-            let v: usize = columnIndices[e] as usize
+            let v = columnIndices[e] as usize
             if v < n && status[v] < level && tail < n {
                 status[v] = level
                 queue[tail] = v as u32
@@ -64,7 +64,7 @@ pub struct DeadCodeKernel {
             if head >= tail {
                 break
             }
-            let u: usize = queue[head] as usize
+            let u = queue[head] as usize
             head = head + 1
             if u < n {
                 tail = DeadCodeKernel.expandBreadthFirst(u: u, n: n, rowOffsets, columnIndices, level: level, tailInput: tail, &queue, &status)
@@ -129,18 +129,18 @@ pub struct DeadCodeKernel {
             if head >= tail || head >= n {
                 break
             }
-            let u: usize = queue[head] as usize
+            let u = queue[head] as usize
             head = head + 1
             if u >= n {
                 continue
             }
-            let lo: usize = rowOffsets[u] as usize
-            let hi: usize = rowOffsets[u + 1] as usize
+            let lo = rowOffsets[u] as usize
+            let hi = rowOffsets[u + 1] as usize
             if lo > hi || hi > columnIndices.count {
                 continue
             }
             for e in lo..hi invariant tail <= n {
-                let v: usize = columnIndices[e] as usize
+                let v = columnIndices[e] as usize
                 if v < n && status[v] == targetStatus && groupRoots[v] == nil && tail < n {
                     groupRoots[v] = seed as u32
                     queue[tail] = v as u32
@@ -164,13 +164,13 @@ pub struct DeadCodeKernel {
             if status[u] != targetStatus {
                 continue
             }
-            let lo: usize = rowOffsets[u] as usize
-            let hi: usize = rowOffsets[u + 1] as usize
+            let lo = rowOffsets[u] as usize
+            let hi = rowOffsets[u + 1] as usize
             if lo > hi || hi > columnIndices.count {
                 continue
             }
             for e in lo..hi {
-                let v: usize = columnIndices[e] as usize
+                let v = columnIndices[e] as usize
                 if v < n && v != u && status[v] == targetStatus {
                     inDegree[v] = inDegree[v] +% 1
                 }

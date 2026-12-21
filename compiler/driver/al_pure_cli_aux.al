@@ -81,11 +81,11 @@ pub struct PureCliAux {
         _ src: Span<u8>, _ toks: Span<u64>, _ ast: Span<u32>, _ ext: Span<u32>,
         ownerTok: u32, fnNode: u32, start: u32, len: u32, fnMap: inout Span<u64>
     ) {
-        let mOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let mOff = AstArena.nodeA(ast, fnNode) as usize
         if mOff +% 1 >= ext.count {
             return
         }
-        let pOff: usize = ext[mOff] as usize
+        let pOff = ext[mOff] as usize
         let pCnt: u32 = ext[mOff +% 1]
         let pref: u64 = SemaTable.ownerPrefixHash(src, toks, ownerToken: ownerTok)
         let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
@@ -121,7 +121,7 @@ pub struct PureCliAux {
         fnMap: inout Span<u64>, fnBuf: inout Span<u8>, fnCur: inout Span<u32>
     ) {
         let fnTok: u32 = AstArena.nodeToken(ast, fnNode)
-        let mOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let mOff = AstArena.nodeA(ast, fnNode) as usize
         let pOff: usize = mOff +% 1 < ext.count ? (ext[mOff] as usize) : 0
         let pCnt: usize = mOff +% 1 < ext.count ? (ext[mOff +% 1] as usize) : 0
         let ovTag: u32 = SemaTable.methodOverloadTagForDecl(src, toks, ast, ext, syms, symCount: symCnt, ownerToken: ownerTok, functionNode: fnNode, pOffset: pOff, pCount: pCnt)
@@ -158,8 +158,8 @@ pub struct PureCliAux {
         _ syms: Span<u64>, symCnt: u32, modRoot: u32,
         fnMap: inout Span<u64>, fnBuf: inout Span<u8>, fnCur: inout Span<u32>
     ) {
-        let dOff: usize = AstArena.nodeA(ast, modRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, modRoot) as usize
+        let dOff = AstArena.nodeA(ast, modRoot) as usize
+        let dCnt = AstArena.nodeB(ast, modRoot) as usize
         for di in 0..dCnt {
             if dOff +% di >= ext.count {
                 break
@@ -168,8 +168,8 @@ pub struct PureCliAux {
             let dk: u32 = AstArena.nodeKind(ast, d)
             if dk == AstKind.structDeclaration() || dk == AstKind.enumDeclaration() {
                 let oTok: u32 = AstArena.nodeToken(ast, d)
-                let mOff: usize = AstArena.nodeA(ast, d) as usize
-                let mCnt: usize = AstArena.nodeB(ast, d) as usize
+                let mOff = AstArena.nodeA(ast, d) as usize
+                let mCnt = AstArena.nodeB(ast, d) as usize
                 for mi in 0..mCnt {
                     if mOff +% mi < ext.count && AstArena.nodeKind(ast, ext[mOff +% mi]) == AstKind.funDeclaration() {
                         PureCliAux.recordMethodName(src, toks, ast, ext, syms, symCnt: symCnt, ownerTok: oTok, fnNode: ext[mOff +% mi], &fnMap, &fnBuf, &fnCur)
@@ -186,13 +186,13 @@ pub struct PureCliAux {
     ) {
         let symCnt: u32 = fileMeta[4103]
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let aO: usize = fileMeta[mBase +% 2] as usize
-            let eO: usize = fileMeta[mBase +% 4] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let aO = fileMeta[mBase +% 2] as usize
+            let eO = fileMeta[mBase +% 4] as usize
             PureCliAux.indexOneFileMethodNames(
                 srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                 astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
@@ -259,16 +259,16 @@ pub struct PureCliAux {
             al_emit_c11_prelude(&pout, &pcur)
         }
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
-            let aO: usize = fileMeta[mBase +% 2] as usize
-            let aC: usize = fileMeta[mBase +% 3] as usize
-            let eO: usize = fileMeta[mBase +% 4] as usize
-            let eC: usize = fileMeta[mBase +% 5] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
+            let aO = fileMeta[mBase +% 2] as usize
+            let aC = fileMeta[mBase +% 3] as usize
+            let eO = fileMeta[mBase +% 4] as usize
+            let eC = fileMeta[mBase +% 5] as usize
             if isC11 {
                 al1_emit_both(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], fileMeta[mBase +% 6], &pout, &pcur, &bout, &bcur)
             }
@@ -392,7 +392,7 @@ pub struct PureCliAux {
         var cacheAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var entryAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
         var i: usize = 2
-        let nArgs: usize = argc as usize
+        let nArgs = argc as usize
         for i < nArgs limit 128 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if PureFS.strEquals(arg, "--auto") {
@@ -445,16 +445,16 @@ pub struct PureCliAux {
         for _iter in 0..100 {
             var bUsed: usize = 0
             for idx in 0..fileCount {
-                let fi: usize = order[idx] as usize
+                let fi = order[idx] as usize
                 let mBase: usize = idx *% 8
-                let sOff: usize = srcMeta[fi *% 2] as usize
-                let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-                let tO: usize = fileMeta[mBase] as usize
-                let tC: usize = fileMeta[mBase +% 1] as usize
-                let aO: usize = fileMeta[mBase +% 2] as usize
-                let aC: usize = fileMeta[mBase +% 3] as usize
-                let eO: usize = fileMeta[mBase +% 4] as usize
-                let eC: usize = fileMeta[mBase +% 5] as usize
+                let sOff = srcMeta[fi *% 2] as usize
+                let sLen = srcMeta[fi *% 2 +% 1] as usize
+                let tO = fileMeta[mBase] as usize
+                let tC = fileMeta[mBase +% 1] as usize
+                let aO = fileMeta[mBase +% 2] as usize
+                let aC = fileMeta[mBase +% 3] as usize
+                let eO = fileMeta[mBase +% 4] as usize
+                let eC = fileMeta[mBase +% 5] as usize
                 bcur[0] = 0
                 var bSlice: Span<u64> = binPool[bUsed..binPool.count]
                 bUsed = bUsed +% al1_emit_llvm_bin(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], astPool[aO..(aO +% aC)], extPool[eO..(eO +% eC)], syms, symCnt, fileMeta[mBase +% 6], &bSlice, &bcur)

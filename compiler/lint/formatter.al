@@ -234,7 +234,7 @@ pub struct AlFormatter {
         let cmtAt: usize = FormatHelpers.findLineComment(src, from: tLo, to: tHi)
         let codeHi: usize = FormatHelpers.trimEnd(src, from: tLo, to: cmtAt)
         let effMask: u32 = AlFormatter.stepFormatDirectives(src, tLo: tLo, codeHi: codeHi, cmtAt: cmtAt, tHi: tHi, &state)
-        let maxBlanks: usize = cfg[2] as usize
+        let maxBlanks = cfg[2] as usize
         let flags: u32 = cfg[9]
         if (effMask & 1) != 0 {
             let p1: usize = AlFormatter.flushImportsIfAny(src, &impStarts, &impEnds, &state, &out, at: startPos)

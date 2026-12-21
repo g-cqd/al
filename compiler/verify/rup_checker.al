@@ -21,7 +21,7 @@ pub struct RupChecker {
         effects no_alloc, no_recursion
         ensures result <= 2
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         if v >= assign.count {
             return 0
         }
@@ -42,10 +42,10 @@ pub struct RupChecker {
         effects no_alloc, no_recursion
         requires tLength.count >= 1
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         if v < assign.count && assign[v] == 0 {
             assign[v] = (lit & 1) == 0 ? 1 : 2
-            let ti: usize = tLength[0] as usize
+            let ti = tLength[0] as usize
             if ti < trail.count {
                 trail[ti] = v as u32
                 tLength[0] = (ti +% 1) as u32
@@ -133,15 +133,15 @@ pub struct RupChecker {
         effects no_alloc, no_recursion
         requires tLength.count >= 1
     } {
-        var n: usize = tLength[0] as usize
-        let m: usize = mark as usize
+        var n = tLength[0] as usize
+        let m = mark as usize
         for _u in 0..4096 {
             if n <= m {
                 break
             }
             n = n -% 1
             if n < trail.count {
-                let v: usize = trail[n] as usize
+                let v = trail[n] as usize
                 if v < assign.count {
                     assign[v] = 0
                 }
@@ -170,7 +170,7 @@ pub struct RupChecker {
     spec {
         effects no_alloc, no_recursion
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         lit >= 2 && v > 0 && v <= numberVariables
     }
 

@@ -44,7 +44,7 @@ pub struct LlvmExprP1 {
 
     /// Builds a tagged enum value (`i32` for plain enum, `%al_obj` `{ tag, payload... }` for payload enum).
     pub static fun buildEnumTagVal(_ syms: Span<u64>, symIdx: u32, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
-        let tagV: u64 = SemaTable.symbolParameterCount(syms, symIdx) as u64
+        let tagV = SemaTable.symbolParameterCount(syms, symIdx) as u64
         if SemaTable.symbolReturnType(syms, symIdx) == SemaTy.typeUser() {
             let obj: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
             return LlvmObjOps.objectSet(&ir, &bst, obj, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), tagV))
@@ -182,7 +182,7 @@ pub struct LlvmExprP1 {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, _ bst: Span<u32>,
         exprNode: u32, depth: u32
     ) -> u64 {
-        let pair: usize = AstArena.nodeB(ast, exprNode) as usize
+        let pair = AstArena.nodeB(ast, exprNode) as usize
         let tp: u64 = pair < extra.count ? LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair], depth: depth +% 1) : 0
         tp != 0 ? tp : (pair +% 1 < extra.count ? LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: extra[pair +% 1], depth: depth +% 1) : 0)
     }

@@ -149,7 +149,7 @@ pub struct PureCapiObjC {
             ps[2 +% i] = extraTy
             cp[2 +% i] = extraTy
         }
-        let nArgs: u64 = (2 +% nExtra) as u64
+        let nArgs = (2 +% nExtra) as u64
         let fnRet: u64 = retMode == 0 ? ct[0] : (retMode == 1 ? ct[25] : ct[5])
         let callRet: u64 = retMode == 0 ? ct[0] : (retMode == 1 ? ct[25] : ct[6])
         let f: u64 = PureCapiObjC.startFn(api, ct, ob: ob, name, fty: PureCapiObjC.c4(api[13], fnRet, unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, nArgs, 0))

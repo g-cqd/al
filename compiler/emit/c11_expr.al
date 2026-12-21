@@ -136,7 +136,7 @@ pub struct C11ExprEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, forceHeap: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
         let argWrap: u32 = argOff < extra.count ? extra[argOff] : 0
         let mode: u32 = C11ExprOps.spanCtorMode(src, tokens, rawLbl: AstArena.nodeToken(ast, argWrap), forceHeap: forceHeap)
         let ek: u32 = C11ExprOps.c11SpanElemKind(src, tokens, etok: AstArena.nodeToken(ast, node))
@@ -222,7 +222,7 @@ pub struct C11ExprEmit {
     ) {
         let callee: u32 = AstArena.nodeA(ast, node)
         let argumentOffset: u32 = AstArena.nodeB(ast, node)
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         if C11ExprOps.isUpperIdentifier(src, tokens, ast, callee) {
             let ct: u32 = AstArena.nodeToken(ast, callee)
             if (ct as usize) < tokens.count && AstArena.tokenIsWord(src, tokens[ct as usize], 0x6E617053, len: 4) {
@@ -317,7 +317,7 @@ pub struct C11ExprEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ node: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         let te: u32 = pair < extra.count ? extra[pair] : 0
         let ee: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         C11Buf.putB(&out, &cur, 40)
@@ -355,7 +355,7 @@ pub struct C11ExprEmit {
 
     private static fun emitSlice(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, out: inout Span<u8>, cur: inout Span<u32>) {
         let baseN: u32 = AstArena.nodeA(ast, node)
-        let off: usize = AstArena.nodeB(ast, node) as usize
+        let off = AstArena.nodeB(ast, node) as usize
         let loN: u32 = off < extra.count ? extra[off] : 0
         let hiN: u32 = off +% 1 < extra.count ? extra[off +% 1] : 0
         C11Buf.putW(&out, &cur, 0x657079745F5F28, len: 7)

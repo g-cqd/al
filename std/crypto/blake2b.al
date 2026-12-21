@@ -176,7 +176,7 @@ suite "RFC 7693 BLAKE2b (Pure al)" {
             blk[i] = 0
         }
         Blake2b.compress(&st, blk, countLow: 0, countHigh: 0, isLast: true)
-        let directByte0: u8 = (st[0] & 0xFF) as u8
+        let directByte0 = (st[0] & 0xFF) as u8
 
         expect(digest[0] == 0xBA)
         expect(digest[1] == 0x80)

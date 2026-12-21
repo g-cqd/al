@@ -35,7 +35,7 @@ pub struct LlvmComputedOps {
         _ args: Span<u32>, _ types: Span<u32>, argc: usize, returnType: LlvmTy
     ) -> LlvmVal {
         let ot: u32 = Wire.calleeTag() | ((key & Wire.calleeKeyMask()) as u32)
-        let nt: u32 = ((key >> 16) & 0xFFFF_FFFF) as u32
+        let nt = ((key >> 16) & 0xFFFF_FFFF) as u32
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, args, types, argc: argc, returnType: returnType)
     }
 

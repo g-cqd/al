@@ -46,7 +46,7 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         functionNode: u32, ownerToken: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) -> u32 {
-        let metadataOffset: usize = AstArena.nodeA(ast, functionNode) as usize
+        let metadataOffset = AstArena.nodeA(ast, functionNode) as usize
         if metadataOffset +% 2 >= extra.count {
             return 0
         }
@@ -75,8 +75,8 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        let mOffset = AstArena.nodeA(ast, stateNode) as usize
+        let mCount = AstArena.nodeB(ast, stateNode) as usize
         var hasFields = false
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.fieldDeclaration() {
@@ -140,8 +140,8 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         enNode: u32, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let cOffset: usize = AstArena.nodeA(ast, enNode) as usize
-        let cCount: usize = AstArena.nodeB(ast, enNode) as usize
+        let cOffset = AstArena.nodeA(ast, enNode) as usize
+        let cCount = AstArena.nodeB(ast, enNode) as usize
         let enToken: u32 = AstArena.nodeToken(ast, enNode)
         C11Buf.putW(&out, &cur, 0x2066656465707974, len: 8) // "typedef "
         C11Buf.putW(&out, &cur, 0x207B206D756E65, len: 7) // "enum { "
@@ -282,8 +282,8 @@ pub struct C11AstEmit {
             C11AstEmit.emitStructTypedef(src, tokens, ast, extra, stateNode: stateNode, &out, &cur)
         }
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
-        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        let mOffset = AstArena.nodeA(ast, stateNode) as usize
+        let mCount = AstArena.nodeB(ast, stateNode) as usize
         for j in 0..mCount {
             if mOffset +% j < extra.count && AstArena.nodeKind(ast, extra[mOffset +% j]) == AstKind.funDeclaration() {
                 C11AstEmit.emitOneFunction(src, tokens, ast, extra, functionNode: extra[mOffset +% j], ownerToken: stateToken, prototypeOnly: prototypeOnly, &out, &cur)
@@ -296,8 +296,8 @@ pub struct C11AstEmit {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, prototypeOnly: bool, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let dOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
             if dOffset +% i >= extra.count {
                 break

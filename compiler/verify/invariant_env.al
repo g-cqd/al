@@ -27,7 +27,7 @@ pub struct InvariantEnv {
         if AstArena.nodeKind(ast, node) != AstKind.ident() {
             return false
         }
-        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        let ti = AstArena.nodeToken(ast, node) as usize
         ti < tokens.count && AstArena.tokenIsWord(src, tokens[ti], 0x666C6573, len: 4)
     }
 
@@ -77,8 +77,8 @@ pub struct InvariantEnv {
     }
 
     pub static fun findField(_ env: Span<u64>, k: u32) -> usize {
-        let n: usize = env[0] as usize
-        let ku: u64 = k as u64
+        let n = env[0] as usize
+        let ku = k as u64
         for i in 0..n {
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && env[b] == ku {
@@ -96,7 +96,7 @@ pub struct InvariantEnv {
             env[b +% 3] = ub as u64
             return
         }
-        let n: usize = env[0] as usize
+        let n = env[0] as usize
         let nb: usize = 4 +% (n *% 4)
         if n < 32 && nb +% 3 < env.count {
             env[nb] = k as u64
@@ -109,7 +109,7 @@ pub struct InvariantEnv {
 
     /// Havocs every field currently present in `env` (used for whole `self = ...` or `mut self` escape).
     pub static fun havocAllFields(env: inout Span<u64>) {
-        let n: usize = env[0] as usize
+        let n = env[0] as usize
         for i in 0..n {
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count {
@@ -136,8 +136,8 @@ pub struct InvariantEnv {
 
     /// Narrows `fh` by `self.fh op c`; returns `1` on impossible `> i64.max` or `< i64.min` (RT-AX-2P1 CRITICAL-5).
     pub static fun narrowByOp(env: inout Span<u64>, fh: u32, op: u32, c: i64) -> u32 {
-        let i64Max: i64 = 0x7FFF_FFFF_FFFF_FFFF as i64
-        let i64Min: i64 = (0x8000_0000_0000_0000 as u64) as i64
+        let i64Max = 0x7FFF_FFFF_FFFF_FFFF as i64
+        let i64Min = (0x8000_0000_0000_0000 as u64) as i64
         if (op == 46 && c == i64Max) || (op == 45 && c == i64Min) {
             return 1
         }
@@ -197,11 +197,11 @@ pub struct InvariantEnv {
         if b1 +% 3 >= env.count || b2 +% 3 >= env.count {
             return false
         }
-        let lo1: i64 = env[b1 +% 1] as i64
-        let hi1: i64 = env[b1 +% 2] as i64
+        let lo1 = env[b1 +% 1] as i64
+        let hi1 = env[b1 +% 2] as i64
         let u1: u64 = env[b1 +% 3]
-        let lo2: i64 = env[b2 +% 1] as i64
-        let hi2: i64 = env[b2 +% 2] as i64
+        let lo2 = env[b2 +% 1] as i64
+        let hi2 = env[b2 +% 2] as i64
         let u2: u64 = env[b2 +% 3]
         if op == 48 {
             return (u1 & 3) == 0 && (u2 & 3) == 0 && lo1 == hi1 && lo2 == hi2 && lo1 == lo2
@@ -220,11 +220,11 @@ pub struct InvariantEnv {
         if (AstArena.nodeAux(ast, fnNode) & 16) != 0 {
             return true
         }
-        let meta: usize = AstArena.nodeA(ast, fnNode) as usize
+        let meta = AstArena.nodeA(ast, fnNode) as usize
         if meta +% 1 >= extra.count || extra[meta +% 1] == 0 {
             return false
         }
-        let pOff: usize = extra[meta] as usize
+        let pOff = extra[meta] as usize
         pOff < extra.count && (AstArena.nodeAux(ast, extra[pOff]) & 3) == 3
     }
 
@@ -235,7 +235,7 @@ pub struct InvariantEnv {
                 errs = errs +% 1
             }
         }
-        let nEnv: usize = env[0] as usize
+        let nEnv = env[0] as usize
         for i in 0..nEnv {
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count && (env[b +% 3] & 3) == 0 && (env[b +% 1] as i64) > (env[b +% 2] as i64) {
@@ -251,7 +251,7 @@ pub struct InvariantEnv {
         if loH == hiH {
             return strict
         }
-        let n: usize = edges[0] as usize
+        let n = edges[0] as usize
         for i in 0..n {
             let b: usize = 1 +% (i *% 3)
             if b +% 2 < edges.count && edges[b] == hiH && edges[b +% 1] == loH && (strict != 0 || edges[b +% 2] != 0) {
@@ -272,14 +272,14 @@ pub struct InvariantEnv {
     pub static fun initMatchesCall(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, initNode: u32, callN: u32
     ) -> bool {
-        let meta: usize = AstArena.nodeA(ast, initNode) as usize
+        let meta = AstArena.nodeA(ast, initNode) as usize
         if meta +% 1 >= extra.count {
             return false
         }
-        let pOff: usize = extra[meta] as usize
-        let pCnt: usize = extra[meta +% 1] as usize
-        let aOff: usize = AstArena.nodeB(ast, callN) as usize
-        let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
+        let pOff = extra[meta] as usize
+        let pCnt = extra[meta +% 1] as usize
+        let aOff = AstArena.nodeB(ast, callN) as usize
+        let aCnt = AstArena.nodeAux(ast, callN) as usize
         if pCnt != aCnt {
             return false
         }

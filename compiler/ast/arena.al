@@ -153,7 +153,7 @@ pub struct AstArena {
         if st.count < 4 {
             return
         }
-        let idx: usize = st[2] as usize
+        let idx = st[2] as usize
         if idx < extra.count {
             extra[idx] = val
             st[2] = (idx +% 1) as u32

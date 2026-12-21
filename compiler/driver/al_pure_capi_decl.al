@@ -195,14 +195,14 @@ pub struct PureCapiDecl {
             if (w0 & 0xFFFF) != 0xA1F0 {
                 break
             }
-            let flags: u32 = ((w0 >> 16) & 0xFFFF) as u32
-            let retId: u32 = ((w0 >> 32) & 0xFF) as u32
-            let pCnt: usize = ((w0 >> 40) & 0xFF) as usize
-            let testId: u32 = ((w0 >> 48) & 0xFFFF) as u32
-            let ownerTok: u32 = (w1 & 0xFFFF_FFFF) as u32
-            let nameTok: u32 = (w1 >> 32) as u32
-            let instCnt: usize = (w2 & 0xFFFF_FFFF) as usize
-            let cpCnt: usize = (w2 >> 32) as usize
+            let flags = ((w0 >> 16) & 0xFFFF) as u32
+            let retId = ((w0 >> 32) & 0xFF) as u32
+            let pCnt = ((w0 >> 40) & 0xFF) as usize
+            let testId = ((w0 >> 48) & 0xFFFF) as u32
+            let ownerTok = (w1 & 0xFFFF_FFFF) as u32
+            let nameTok = (w1 >> 32) as u32
+            let instCnt = (w2 & 0xFFFF_FFFF) as usize
+            let cpCnt = (w2 >> 32) as usize
             PureCapiNames.buildFnName(src, toks, flags: flags, testId: testId, ownerTok: ownerTok, nameTok: nameTok, renameMain: renameMain, &fname)
             let pLim: usize = pCnt < 16 ? pCnt : 16
             for i in 0..pLim {
@@ -453,7 +453,7 @@ pub struct PureCapiDecl {
             return PureCapiNames.c5(api[83], b, PureCapiDecl.fcmpPred(op), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, tyId), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, rhs, tyId), em)
         }
         if op == 67 {
-            let sub: usize = ((aux >> 8) & 7) as usize
+            let sub = ((aux >> 8) & 7) as usize
             return PureCapiNames.c4(api[84 +% sub], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiNames.tyOf(ct, tyId), em)
         }
         PureCapiNames.c4(api[76], b, PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, (aux & 0xFF) as u32), PureCapiNames.tyOf(ct, tyId), em)

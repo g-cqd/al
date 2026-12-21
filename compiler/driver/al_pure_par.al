@@ -21,12 +21,12 @@ pub struct PurePar {
     /// POSIX pthread entry point compiling one contiguous file shard `[fStart..fEnd)` into `outObj`.
     pub static fun shardWorker(_ argPtr: Str) -> Str {
         let lib: Str = unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 0) }) }
-        let fileCount: u32 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 1) } as u32
-        let fStart: u32 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 2) } as u32
-        let fEnd: u32 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 3) } as u32
-        let shardMode: u32 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 4) } as u32
-        let optLevel: u32 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 5) } as u32
-        let totalTests: u32 = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 6) } as u32
+        let fileCount = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 1) } as u32
+        let fStart = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 2) } as u32
+        let fEnd = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 3) } as u32
+        let shardMode = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 4) } as u32
+        let optLevel = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 5) } as u32
+        let totalTests = unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 6) } as u32
         let order: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 7) }) }, 512) }
         let srcPool: Span<u8> = unsafe { UnsafeRawBuffer.makeSpan<u8>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 8) }) }, 8_388_608) }
         let srcMeta: Span<u32> = unsafe { UnsafeRawBuffer.makeSpan<u32>(unsafe { UnsafeRawBuffer.u64ToPointer(unsafe { UnsafeRawBuffer.load<u64>(argPtr, at: 9) }) }, 1024) }
@@ -69,8 +69,8 @@ pub struct PurePar {
     private static fun putHex64(_ v: u64, buf: inout Span<u8>, at off: usize) -> usize {
         var p: usize = off
         for nib in 0..16 {
-            let shift: u64 = ((15 -% nib) *% 4) as u64
-            let d: u8 = ((v >> shift) & 0xF) as u8
+            let shift = ((15 -% nib) *% 4) as u64
+            let d = ((v >> shift) & 0xF) as u8
             if p < buf.count {
                 buf[p] = d < 10 ? (48 +% d) : (87 +% d)
                 p = p +% 1
@@ -130,20 +130,20 @@ pub struct PurePar {
         _ cfg: Span<u32>, _ order: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>,
         _ binPool: Span<u64>, _ binMeta: Span<u32>, _ apiH: Span<u64>, outH: inout Span<u64>
     ) {
-        let optLevel: u64 = cfg[0] as u64
-        let shardMode: u64 = cfg[1] as u64
-        let totalTests: u64 = cfg[2] as u64
-        let fileCount: u64 = cfg[3] as u64
-        let fStart: usize = cfg[4] as usize
-        let fEnd: usize = cfg[5] as usize
+        let optLevel = cfg[0] as u64
+        let shardMode = cfg[1] as u64
+        let totalTests = cfg[2] as u64
+        let fileCount = cfg[3] as u64
+        let fStart = cfg[4] as usize
+        let fEnd = cfg[5] as usize
         var h0: u64 = PurePar.mixA(apiH[0] ^ 0xA126_0001_5448_BEEF, (optLevel << 32) | (shardMode << 16) | totalTests)
         var h1: u64 = PurePar.mixB(apiH[1] ^ 0xCAFE_BABE_1337_D00D, (fileCount << 32) | ((fStart as u64) << 16) | (fEnd as u64))
         for idx in fStart..fEnd {
-            let fi: usize = order[idx] as usize
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let bO: usize = binMeta[idx *% 2] as usize
-            let bW: usize = binMeta[idx *% 2 +% 1] as usize
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let bO = binMeta[idx *% 2] as usize
+            let bW = binMeta[idx *% 2 +% 1] as usize
             h0 = PurePar.mixA(h0, ((sLen as u64) << 32) | (bW as u64))
             h1 = PurePar.mixB(h1, ((bW as u64) << 32) | (sLen as u64))
             for k in 0..bW {
@@ -159,7 +159,7 @@ pub struct PurePar {
                 sb = sb +% 8
             }
             for sb < sLen limit 8 {
-                let b: u64 = srcPool[sOff +% sb] as u64
+                let b = srcPool[sOff +% sb] as u64
                 h0 = PurePar.mixA(h0, b)
                 h1 = PurePar.mixB(h1, b)
                 sb = sb +% 1
@@ -265,7 +265,7 @@ pub struct PurePar {
             if s != firstMiss {
                 let _pj: i32 = pthread_join(threads[s], nullPtr)
             }
-            let rc: i32 = tasks[s *% 16 +% 15] as i32
+            let rc = tasks[s *% 16 +% 15] as i32
             if anyErr == 0 && rc != 0 {
                 anyErr = rc
             }

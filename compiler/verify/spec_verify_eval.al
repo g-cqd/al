@@ -39,7 +39,7 @@ pub struct SpecEval {
     }
 
     pub static fun pushVar(env: inout Span<u64>, k: u32, lo: i64, hi: i64, ub: u32) -> bool {
-        let n: usize = env[0] as usize
+        let n = env[0] as usize
         let b: usize = 4 +% (n *% 4)
         if n < 32 && b +% 3 < env.count {
             env[b] = k as u64
@@ -64,8 +64,8 @@ pub struct SpecEval {
     }
 
     pub static fun findVar(_ env: Span<u64>, k: u32) -> usize {
-        var i: usize = env[0] as usize
-        let ku: u64 = k as u64
+        var i = env[0] as usize
+        let ku = k as u64
         for i > 0 limit 32 {
             i = i -% 1
             let b: usize = 4 +% (i *% 4)
@@ -235,7 +235,7 @@ pub struct SpecEval {
     pub static fun evalTernaryInterval(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, node: u32, depth: u32, out: inout Span<u64>
     ) -> bool {
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         if pair +% 1 >= extra.count {
             return false
         }
@@ -250,10 +250,10 @@ pub struct SpecEval {
         if (tv[2] & 3) != 0 || (ev[2] & 3) != 0 {
             return false
         }
-        let t0: i64 = tv[0] as i64
-        let e0: i64 = ev[0] as i64
-        let t1: i64 = tv[1] as i64
-        let e1: i64 = ev[1] as i64
+        let t0 = tv[0] as i64
+        let e0 = ev[0] as i64
+        let t1 = tv[1] as i64
+        let e1 = ev[1] as i64
         out[0] = (t0 < e0 ? t0 : e0) as u64
         out[1] = (t1 > e1 ? t1 : e1) as u64
         // Bit 2 (`4`) marks over-approximated ternary merge (path condition not intersected into branches)
@@ -314,7 +314,7 @@ pub struct SpecEval {
         if varN == 0 {
             return
         }
-        let c: i64 = cval[0] as i64
+        let c = cval[0] as i64
         let k: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, varN))
         if effOp == 48 {
             SpecEval.narrowVar(&env, k: k, nLo: c, nHi: c, nUb: 0)

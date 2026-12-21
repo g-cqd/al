@@ -116,10 +116,10 @@ pub struct SpecVerifier {
             env[b +% 3] = u
             return
         }
-        let aLo: i64 = env[b +% 1] as i64
-        let aHi: i64 = env[b +% 2] as i64
-        let bLo: i64 = altEnv[ab +% 1] as i64
-        let bHi: i64 = altEnv[ab +% 2] as i64
+        let aLo = env[b +% 1] as i64
+        let aHi = env[b +% 2] as i64
+        let bLo = altEnv[ab +% 1] as i64
+        let bHi = altEnv[ab +% 2] as i64
         env[b +% 1] = (aLo < bLo ? aLo : bLo) as u64
         env[b +% 2] = (aHi > bHi ? aHi : bHi) as u64
         env[b +% 3] = u
@@ -127,7 +127,7 @@ pub struct SpecVerifier {
 
     private static fun joinEnvs(env: inout Span<u64>, _ envT: Span<u64>, _ envE: Span<u64>) {
         SpecVerifier.copyEnv(envT, &env)
-        let n: usize = env[0] as usize
+        let n = env[0] as usize
         for i in 0..n {
             let b: usize = 4 +% (i *% 4)
             if b +% 3 < env.count {
@@ -140,7 +140,7 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, depth: u32, env: inout Span<u64>, out: inout Span<u64>, hasIn: bool
     ) -> u32 {
-        let pair: usize = AstArena.nodeB(ast, st) as usize
+        let pair = AstArena.nodeB(ast, st) as usize
         if pair +% 1 >= extra.count {
             return 2
         }
@@ -176,7 +176,7 @@ pub struct SpecVerifier {
     private static fun extractSmallRange(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ env: Span<u64>, st: u32, out: inout Span<u64>
     ) -> bool {
-        let pair: usize = AstArena.nodeA(ast, st) as usize
+        let pair = AstArena.nodeA(ast, st) as usize
         if pair +% 1 >= extra.count {
             return false
         }
@@ -191,7 +191,7 @@ pub struct SpecVerifier {
         if loV[2] != 0 || hiV[2] != 0 || loV[0] != loV[1] || hiV[0] != hiV[1] {
             return false
         }
-        let loI: i64 = loV[0] as i64
+        let loI = loV[0] as i64
         let hiI: i64 = (hiV[0] as i64) +% (AstArena.nodeAux(ast, st) == 1 ? 1 : 0)
         if hiI < loI || (hiI -% loI) > 16 {
             return false
@@ -209,8 +209,8 @@ pub struct SpecVerifier {
         if !SpecVerifier.extractSmallRange(src, tokens, ast, extra, env, st: st, &rInfo) {
             return 2
         }
-        let loI: i64 = rInfo[0] as i64
-        let trips: usize = rInfo[1] as usize
+        let loI = rInfo[0] as i64
+        let trips = rInfo[1] as usize
         let varK: u32 = SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, st))
         var hasR: bool = hasIn
         var got: u32 = 0
@@ -267,8 +267,8 @@ pub struct SpecVerifier {
             return 0
         }
         let savedN: u64 = env[0]
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let n = AstArena.nodeB(ast, blk) as usize
         var hasRet = false
         out[0] = 0
         out[1] = 0
@@ -414,15 +414,15 @@ pub struct SpecVerifier {
     }
 
     private static fun seedParamsAndRequires(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, metaOff: usize, specNode: u32, env: inout Span<u64>) {
-        let pOff: usize = extra[metaOff] as usize
-        let pCnt: usize = extra[metaOff +% 1] as usize
+        let pOff = extra[metaOff] as usize
+        let pCnt = extra[metaOff +% 1] as usize
         for i in 0..pCnt {
             if pOff +% i < extra.count {
                 SpecEval.bindVar(&env, k: SpecEval.hashTok(src, tokens, AstArena.nodeToken(ast, extra[pOff +% i])), lo: 0, hi: 0, ub: 3)
             }
         }
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0 {
                 SpecEval.applyRequires(src, tokens, ast, exprN: AstArena.nodeA(ast, extra[cOff +% i]), depth: 0, &env)
@@ -437,7 +437,7 @@ pub struct SpecVerifier {
         if (AstArena.nodeAux(ast, functionNode) & 512) == 0 {
             return 0
         }
-        let metaOff: usize = AstArena.nodeA(ast, functionNode) as usize
+        let metaOff = AstArena.nodeA(ast, functionNode) as usize
         if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 || AstArena.nodeB(ast, functionNode) == 0 {
             return 0
         }
@@ -451,8 +451,8 @@ pub struct SpecVerifier {
             SpecEval.bindVar(&env, k: 0x0A37_7624, lo: retInt[0] as i64, hi: retInt[1] as i64, ub: retInt[2] as u32)
         }
         var errs: u32 = 0
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 1 {
                 errs = errs +% SpecVerifier.checkEnsuresExpr(src, tokens, ast, extra, env, exprN: AstArena.nodeA(ast, extra[cOff +% i]), depth: 0, &rep)
@@ -466,8 +466,8 @@ pub struct SpecVerifier {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
         var specErrs: u32 = 0
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
@@ -477,8 +477,8 @@ pub struct SpecVerifier {
             if dk == AstKind.funDeclaration() {
                 specErrs = specErrs +% SpecVerifier.verifyFunctionSpec(src, tokens, ast, extra, functionNode: d, &rep)
             } else if dk == AstKind.structDeclaration() {
-                let mOff: usize = AstArena.nodeA(ast, d) as usize
-                let mCnt: usize = AstArena.nodeB(ast, d) as usize
+                let mOff = AstArena.nodeA(ast, d) as usize
+                let mCnt = AstArena.nodeB(ast, d) as usize
                 for j in 0..mCnt {
                     if mOff +% j < extra.count && AstArena.nodeKind(ast, extra[mOff +% j]) == AstKind.funDeclaration() {
                         specErrs = specErrs +% SpecVerifier.verifyFunctionSpec(src, tokens, ast, extra, functionNode: extra[mOff +% j], &rep)

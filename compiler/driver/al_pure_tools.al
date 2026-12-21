@@ -65,12 +65,12 @@ pub struct PureCliTools {
         PureCliTools.pushSlice("{\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"al\"}},\"results\":[", &out, &pos)
         var emitted: u32 = 0
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tN: usize = fileMeta[mBase +% 7] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tN = fileMeta[mBase +% 7] as usize
             let mask: u64 = PureLintDir.lintModuleHonoringDirectives(
                 srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tN)],
                 maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false
@@ -106,7 +106,7 @@ pub struct PureCliTools {
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
         for k in 0..fileCount {
-            let pOff: usize = pathOffs[order[k] as usize] as usize
+            let pOff = pathOffs[order[k] as usize] as usize
             let ps: Span<u8> = pathPool[pOff..pathPool.count]
             PureFS.printStr("  - ")
             PureFS.printStr(ps.ptr)
@@ -141,12 +141,12 @@ pub struct PureCliTools {
     ) -> i32 {
         var counts = Span<u32>(stack: 4)
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
             SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &counts)
         }
         PureFS.printStr(isDoc ? "al-pure-doc: " : "al-pure-audit: ")
@@ -192,7 +192,7 @@ pub struct PureCliTools {
     ) -> i32 {
         var bytes: u32 = 0
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             bytes = bytes +% srcMeta[fi *% 2 +% 1]
         }
         PureFS.printStr(isMutate ? "al-pure-mutate: analyzed " : "al-pure-expand: scanned ")

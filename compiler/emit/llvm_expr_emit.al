@@ -227,7 +227,7 @@ pub struct LlvmExprEmit {
         let catchTag: u32 = bst.count >= 31 ? bst[30] : 0
         let hasPendingDefer: bool = bst.count >= 80 && bst[32] > (catchTag != 0 ? bst[57] : 0)
         if hasPendingDefer {
-            let cnt: usize = bst[58] as usize
+            let cnt = bst[58] as usize
             if cnt >= 16 {
                 if bst.count >= 32 { bst[31] = bst[31] +% 1 }
                 return v

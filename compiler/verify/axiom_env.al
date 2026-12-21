@@ -32,8 +32,8 @@ pub struct AxiomEnv {
     }
 
     pub static fun lookup(_ env: Span<u64>, h: u32, out: inout Span<u64>) -> bool {
-        let n: usize = env[0] as usize
-        let hu: u64 = h as u64
+        let n = env[0] as usize
+        let hu = h as u64
         for i in 0..n {
             let b: usize = 2 +% (i *% 2)
             if b +% 1 < env.count && env[b] == hu {
@@ -59,12 +59,12 @@ pub struct AxiomEnv {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         from: u32, to: u32, _ env: Span<u64>, dst: inout Span<u64>
     ) -> bool {
-        let sNode: u32 = env[1] as u32
+        let sNode = env[1] as u32
         if sNode == 0 {
             return false
         }
-        let mOff: usize = AstArena.nodeA(ast, sNode) as usize
-        let mCnt: usize = AstArena.nodeB(ast, sNode) as usize
+        let mOff = AstArena.nodeA(ast, sNode) as usize
+        let mCnt = AstArena.nodeB(ast, sNode) as usize
         var tmp = Span<u64>(stack: 1)
         var copied = false
         for j in 0..mCnt {

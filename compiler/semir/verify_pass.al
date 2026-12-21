@@ -273,8 +273,8 @@ pub struct SemVerifyPass {
         let op: u8 = SemInstBuf.unpackOp(w0)
         let typeID: u32 = SemInstBuf.unpackTypeID(w0)
         let bw: u8 = SemProofFacts.bitWidthForType(typeID)
-        let a0: usize = SemInstBuf.unpackArg0(w1) as usize
-        let a1: usize = SemInstBuf.unpackArg1(w1) as usize
+        let a0 = SemInstBuf.unpackArg0(w1) as usize
+        let a1 = SemInstBuf.unpackArg1(w1) as usize
         let tainted: bool = SemVerifyPass.updateSecretTaint(
             &secBits, at: i, op: op, qual: SemInstBuf.unpackQualifiers(w0), a0: a0, a1: a1
         )

@@ -204,7 +204,7 @@ pub struct SemInstBuf {
         let o: u64 = (op as u64) << 56
         let q: u64 = (qualifiers as u64) << 48
         let f: u64 = (flags as u64) << 32
-        let t: u64 = typeID as u64
+        let t = typeID as u64
         o | q | f | t
     }
 
@@ -291,7 +291,7 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires countOut.count >= 1 && words.count <= 2_000_000 && qualifiers <= 15
     } {
-        let idx: usize = countOut[0] as usize
+        let idx = countOut[0] as usize
         let cap: usize = words.count >> 1
         if idx >= cap {
             return 0xFFFF_FFFF
@@ -309,7 +309,7 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000
     } {
-        let idx: usize = id as usize
+        let idx = id as usize
         let cap: usize = words.count >> 1
         if idx >= cap {
             return 0
@@ -323,7 +323,7 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000
     } {
-        let idx: usize = id as usize
+        let idx = id as usize
         let cap: usize = words.count >> 1
         if idx >= cap {
             return 0
@@ -338,7 +338,7 @@ pub struct SemInstBuf {
         effects no_alloc, no_recursion
         requires words.count <= 2_000_000
     } {
-        let idx: usize = id as usize
+        let idx = id as usize
         let cap: usize = words.count >> 1
         if idx >= cap {
             return false

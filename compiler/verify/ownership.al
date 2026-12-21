@@ -94,11 +94,11 @@ pub struct OwnershipCheck {
         _ names: Span<u64>, flags: inout Span<u32>, _ owners: Span<u32>, state: inout Span<u32>, depth: u32
     ) {
         OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, node), names, &flags, owners, &state, depth: depth +% 1)
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         if pair +% 1 >= extra.count {
             return
         }
-        let n: usize = state[0] as usize
+        let n = state[0] as usize
         var base = Span<u32>(stack: 256)
         var thenFlags = Span<u32>(stack: 256)
         OwnershipEnv.snapshot(flags, count: n, &base)
@@ -284,7 +284,7 @@ pub struct OwnershipCheck {
     }
 
     private static fun appendRoot(_ h: u64, list: inout Span<u64>, rootCount: inout Span<u32>, slot: usize) {
-        let n: usize = rootCount[slot] as usize
+        let n = rootCount[slot] as usize
         if n >= list.count {
             return
         }
@@ -325,7 +325,7 @@ pub struct OwnershipCheck {
         if k == AstKind.ternary() && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, node), roots, count: count, depth: depth +% 1) {
             return true
         }
-        let off: usize = (k == AstKind.structLiteral() ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
+        let off = (k == AstKind.structLiteral() ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
         let n: usize = k == AstKind.ternary() ? 2 : (AstArena.nodeAux(ast, node) as usize)
         for i in 0..n {
             if off +% i < extra.count && OwnershipCheck.mentions(src, tokens, ast, extra, extra[off +% i], roots, count: count, depth: depth +% 1) {
@@ -368,7 +368,7 @@ pub struct OwnershipCheck {
                 readsReceiver = true
             }
         }
-        let off: usize = AstArena.nodeB(ast, node) as usize
+        let off = AstArena.nodeB(ast, node) as usize
         for i in 0..(AstArena.nodeAux(ast, node) as usize) {
             if off +% i >= extra.count {
                 break
@@ -424,11 +424,11 @@ pub struct OwnershipCheck {
         let ownerTok: u32 = (isSelf && state.count >= 4 && state[3] != OwnershipEnv.notFound()) ? state[3] : rawTok
         let ss: u32 = SemaTable.lookup(syms, symbolCount: state[2], SemaTable.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: ownerTok))
         if ss == OwnershipEnv.notFound() || SemaTable.symbolFlags(syms, ss) != 0x20 { return }
-        let off: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let off = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         if OwnershipCheck.hasMatchingCustomInit(src, tokens, ast, extra, syms, symCount: state[2], ownerTok: ownerTok, off: off, argc: argc) { return }
-        let fCount: usize = SemaTable.symbolParameterCount(syms, ss) as usize
-        let dCount: usize = SemaTable.symbolStructDefaultFieldCount(syms, ss) as usize
+        let fCount = SemaTable.symbolParameterCount(syms, ss) as usize
+        let dCount = SemaTable.symbolStructDefaultFieldCount(syms, ss) as usize
         let minArgs: usize = dCount <= fCount ? (fCount -% dCount) : 0
         if argc < minArgs || argc > fCount {
             OwnershipEnv.failAt(src, tokens, tok: rawTok, code: OwnershipEnv.codeStructInit(), &state)
@@ -453,7 +453,7 @@ pub struct OwnershipCheck {
     /// Moves every linear binding passed directly as an argument (or field) of `node` into the new value.
     private static fun moveLinearArguments(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ node: u32, _ names: Span<u64>, flags: inout Span<u32>, state: inout Span<u32>) {
         let isLiteral: bool = AstArena.nodeKind(ast, node) == AstKind.structLiteral()
-        let off: usize = (isLiteral ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
+        let off = (isLiteral ? AstArena.nodeA(ast, node) : AstArena.nodeB(ast, node)) as usize
         for i in 0..(AstArena.nodeAux(ast, node) as usize) {
             if off +% i >= extra.count {
                 return
@@ -476,7 +476,7 @@ pub struct OwnershipCheck {
         if readsReceiver && OwnershipCheck.mentions(src, tokens, ast, extra, AstArena.nodeA(ast, callee), roots, count: count, depth: 0) {
             OwnershipEnv.failAt(src, tokens, tok: AstArena.nodeToken(ast, callee), code: OwnershipEnv.codeExclusive(), &state)
         }
-        let off: usize = AstArena.nodeB(ast, node) as usize
+        let off = AstArena.nodeB(ast, node) as usize
         for i in 0..(AstArena.nodeAux(ast, node) as usize) {
             if off +% i >= extra.count {
                 return

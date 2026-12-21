@@ -29,13 +29,13 @@ pub struct SessionSafetyChecker {
             if dist[u] != curDepth {
                 continue
             }
-            let start: usize = rowPtr[u] as usize
-            let end: usize = rowPtr[u + 1] as usize
+            let start = rowPtr[u] as usize
+            let end = rowPtr[u + 1] as usize
             if start > end || end > colIdx.count {
                 continue
             }
             for e in start..end {
-                let v: usize = colIdx[e] as usize
+                let v = colIdx[e] as usize
                 if v < stateCount && dist[v] == 0 {
                     dist[v] = curDepth +% 1
                     added = added +% 1

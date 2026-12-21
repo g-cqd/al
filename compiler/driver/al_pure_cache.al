@@ -149,7 +149,7 @@ pub struct PureCache {
     }
 
     private static fun absorbByte(_ b: u8, h: inout Span<u32>, tail: inout Span<u8>, st: inout Span<u64>, _ k: Span<u32>, w: inout Span<u32>) {
-        let tl: usize = st[0] as usize
+        let tl = st[0] as usize
         tail[tl] = b
         let nextLen: usize = tl +% 1
         st[1] = st[1] +% 1
@@ -185,7 +185,7 @@ pub struct PureCache {
             let v: u32 = h[wi]
             for nib in 0..8 {
                 let shift: u32 = (7 -% nib as u32) *% 4
-                let d: u8 = ((v >> shift) & 0xF) as u8
+                let d = ((v >> shift) & 0xF) as u8
                 hexOut[wi *% 8 +% nib] = d < 10 ? (48 +% d) : (87 +% d)
             }
         }
@@ -283,7 +283,7 @@ pub struct PureCache {
         var ok = true
         for _iter in 0..65536 {
             let nr: i64 = read(fd, ioBuf.ptr, 4096)
-            let nu: u64 = nr as u64
+            let nu = nr as u64
             if nu == 0 {
                 break
             }
@@ -291,7 +291,7 @@ pub struct PureCache {
                 ok = false
                 break
             }
-            let got: usize = nu as usize
+            let got = nu as usize
             fileBytes = fileBytes +% (got as u64)
             for bi in 0..got {
                 PureCache.absorbByte(ioBuf[bi], &h, &tail, &st, k, &w)

@@ -48,13 +48,13 @@ pub struct SelfHostGraph {
         if u + 1 >= rowPointer.count {
             return
         }
-        let start: usize = rowPointer[u] as usize
-        let end: usize = rowPointer[u + 1] as usize
+        let start = rowPointer[u] as usize
+        let end = rowPointer[u + 1] as usize
         if start > end || end > colIndex.count {
             return
         }
         for e in start..end {
-            let v: usize = colIndex[e] as usize
+            let v = colIndex[e] as usize
             if v < nodeCount2 && v < indeg.count && indeg[v] > 0 {
                 indeg[v] = indeg[v] - 1
             }
@@ -75,13 +75,13 @@ pub struct SelfHostGraph {
             if u + 1 >= rowPointer.count {
                 continue
             }
-            let start: usize = rowPointer[u] as usize
-            let end: usize = rowPointer[u + 1] as usize
+            let start = rowPointer[u] as usize
+            let end = rowPointer[u + 1] as usize
             if start > end || end > colIndex.count {
                 continue
             }
             for e in start..end {
-                let v: usize = colIndex[e] as usize
+                let v = colIndex[e] as usize
                 if v < nodeCount2 {
                     indeg[v] = indeg[v] +% 1
                 }
@@ -144,7 +144,7 @@ pub struct SelfHostGraph {
     } {
         let cid: u32 = state[3]
         state[3] = cid +% 1
-        var tTop: usize = state[2] as usize
+        var tTop = state[2] as usize
         if tTop > tarjanStack.count {
             tTop = tarjanStack.count
         }
@@ -157,7 +157,7 @@ pub struct SelfHostGraph {
             if tTop >= tarjanStack.count {
                 break
             }
-            let w: usize = tarjanStack[tTop] as usize
+            let w = tarjanStack[tTop] as usize
             if w < onStack.count {
                 onStack[w] = 0
             }
@@ -189,13 +189,13 @@ pub struct SelfHostGraph {
         state[0] = d +% 1
         disc[nodeU] = d
         low[nodeU] = d
-        let tTop: usize = state[2] as usize
+        let tTop = state[2] as usize
         if tTop < tarjanStack.count {
             tarjanStack[tTop] = nodeU as u32
             state[2] = (tTop +% 1) as u32
             onStack[nodeU] = 1
         }
-        let dTop: usize = state[1] as usize
+        let dTop = state[1] as usize
         if dTop + 1 < work.count {
             work[dTop] = nodeU as u32
             work[dTop + 1] = rowPointer[nodeU]
@@ -245,7 +245,7 @@ pub struct SelfHostGraph {
     } {
         state[1] = (dTop - 2) as u32
         if dTop >= 4 {
-            let parentU: usize = work[dTop - 4] as usize
+            let parentU = work[dTop - 4] as usize
             if parentU < nodeCount2 && low[u] < low[parentU] {
                 low[parentU] = low[u]
             }
@@ -271,21 +271,21 @@ pub struct SelfHostGraph {
         effects no_alloc, no_recursion
         requires state.count >= 4 && nodeCount2 <= 1_000_000_000 && nodeCount2 <= disc.count && nodeCount2 <= low.count && nodeCount2 <= onStack.count && nodeCount2 < rowPointer.count
     } {
-        let dTop: usize = state[1] as usize
+        let dTop = state[1] as usize
         if dTop < 2 || dTop > work.count {
             state[1] = 0
             return
         }
-        let u: usize = work[dTop - 2] as usize
-        let eIdx: usize = work[dTop - 1] as usize
+        let u = work[dTop - 2] as usize
+        let eIdx = work[dTop - 1] as usize
         if u >= nodeCount2 {
             state[1] = (dTop - 2) as u32
             return
         }
-        let endE: usize = rowPointer[u + 1] as usize
+        let endE = rowPointer[u + 1] as usize
         if eIdx < endE && eIdx < colIndex.count {
             work[dTop - 1] = (eIdx +% 1) as u32
-            let v: usize = colIndex[eIdx] as usize
+            let v = colIndex[eIdx] as usize
             if v < nodeCount2 {
                 if disc[v] == 0 {
                     SelfHostGraph.tarjanPushNode(nodeU: v, rowPointer, &state, &work, &disc, &low, &tarjanStack, &onStack)

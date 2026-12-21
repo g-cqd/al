@@ -355,7 +355,7 @@ pub struct FormatEmit {
     } {
         let stripVoid: bool = (codeFlags & 1) != 0
         let stripComma: bool = (codeFlags & 2) != 0
-        let startParen: usize = ((codeFlags >> 8) & 0xFF) as usize
+        let startParen = ((codeFlags >> 8) & 0xFF) as usize
         var pos: usize = startPos
         var i: usize = lo
         var prev: u8 = 0
@@ -394,7 +394,7 @@ pub struct FormatEmit {
         effects no_alloc, no_recursion
         ensures result <= cap
     } {
-        let v: usize = raw as usize
+        let v = raw as usize
         v <= cap ? v : cap
     }
 
@@ -404,7 +404,7 @@ pub struct FormatEmit {
         requires lo <= cap
         ensures result >= lo && result <= cap
     } {
-        let v: usize = raw as usize
+        let v = raw as usize
         (v <= cap && v >= lo) ? v : lo
     }
 

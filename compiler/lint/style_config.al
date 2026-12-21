@@ -50,7 +50,7 @@ pub struct AlStyleConfig {
         for i < hi invariant i >= lo && i <= hi limit hi - i {
             let c: u8 = src[i]
             if c >= 48 && c <= 57 {
-                let d: u32 = (c - 48) as u32
+                let d = (c - 48) as u32
                 acc = acc <= 100_000 ? acc * 10 + d : 1_000_000
                 i += 1
             } else {

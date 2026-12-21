@@ -232,7 +232,7 @@ pub struct AstModFn {
                 let _rhs: u32 = AstExprParser.parseExpression(src, tokens, &ast, &extra, &st)
                 isEns = 2
             }
-            let cnt: usize = cntBox[0] as usize
+            let cnt = cntBox[0] as usize
             if exprN != 0 && cnt < clauses.count {
                 clauses[cnt] = AstArena.alloc(&ast, &st, kind: AstKind.expressionStatement(), aux: isEns, tok: kwTok, a: exprN, b: 0)
                 cntBox[0] = (cnt +% 1) as u32
@@ -279,7 +279,7 @@ pub struct AstModFn {
         if tokenKind(AstArena.cur(tokens, st)) == 34 {
             let _rb: u32 = AstArena.bump(tokens, &st)
         }
-        let cnt: usize = cntBox[0] as usize
+        let cnt = cntBox[0] as usize
         if cnt > 0 {
             let off: u32 = AstArena.commitList(&extra, &st, clauses, count: cnt)
             st[6] = AstArena.alloc(&ast, &st, kind: AstKind.block(), aux: 0, tok: 0, a: off, b: cnt as u32)

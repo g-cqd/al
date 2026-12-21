@@ -109,8 +109,8 @@ pub struct LlvmExprInit {
         _ syms: Span<u64>, _ lvars: Span<u64>, initializeN: u32, ty: LlvmTy,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
-        let off: usize = AstArena.nodeA(ast, initializeN) as usize
-        let cnt: usize = AstArena.nodeB(ast, initializeN) as usize
+        let off = AstArena.nodeA(ast, initializeN) as usize
+        let cnt = AstArena.nodeB(ast, initializeN) as usize
         let sp: LlvmVal = LlvmBuilder.stackSpan(&ir, &bst, spanType: ty, count: cnt as u64)
         for i in 0..cnt {
             if off +% i >= extra.count { continue }

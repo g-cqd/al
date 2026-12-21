@@ -63,7 +63,7 @@ pub struct LlvmStrOps {
         }
         for i in 0..3 {
             let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
-            let ch: u64 = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
+            let ch = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
             h = (h ^ ch) *% 1_099_511_628_211
         }
         h
@@ -105,7 +105,7 @@ pub struct LlvmStrOps {
             }
             let fh: u64 = LlvmStrOps.stringLiteralFnMapHash(ownerPrefix)
             let ot: u32 = Wire.calleeTag() | ((fh & Wire.calleeKeyMask()) as u32)
-            let nt: u32 = ((fh >> 16) & 0xFFFF_FFFF) as u32
+            let nt = ((fh >> 16) & 0xFFFF_FFFF) as u32
             return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.userObject())
         }
         if LlvmStrOps.isSubstringPrefixHash(ownerPrefix) {

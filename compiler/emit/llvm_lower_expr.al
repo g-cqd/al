@@ -45,7 +45,7 @@ pub struct LlvmExprLower {
     }
 
     private static fun evalRawArgs(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, node: u32, maxN: usize, outPacked: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> usize {
-        let cnt: usize = AstArena.nodeAux(ast, node) as usize
+        let cnt = AstArena.nodeAux(ast, node) as usize
         var cfg = Span<usize>(stack: 4)
         LlvmStrOps.packEvalCfg(off: AstArena.nodeB(ast, node) as usize, cnt: cnt <= maxN ? cnt : maxN, maxN: 4, unwrap: 1, &cfg)
         LlvmExprLower.evalPackedList(src, tokens, ast, extra, syms, lvars, cfg, &outPacked, &ir, &bst, &cpool)
@@ -72,7 +72,7 @@ pub struct LlvmExprLower {
     }
 
     pub static fun lowerTernaryTypedSpan(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, node: u32, tyId: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         var labels = Span<u32>(stack: 2)
         let thenL: u32 = LlvmExprEmit2.beginTernary(c: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst, &labels)
         let t: LlvmVal = LlvmExprLower.lowerTernaryBranch(src, tokens, ast, extra, syms, lvars, branchN: pair < extra.count ? extra[pair] : 0, tyId: tyId, &ir, &bst, &cpool)
@@ -90,8 +90,8 @@ pub struct LlvmExprLower {
     ) -> LlvmVal {
         let calleeN: u32 = AstArena.nodeA(ast, node)
         let nameToken: u32 = calleeN == 0 ? (bst.count >= 22 ? bst[21] : 0xFFFF_FFFF) : AstArena.nodeToken(ast, calleeN)
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         let tok: u64 = (nameToken as usize) < tokens.count ? tokens[nameToken as usize] : 0
         let bi: u32 = LlvmStrOps.isCompilerBuiltinStruct(src, tok)
         if bi == 2 {
@@ -199,8 +199,8 @@ pub struct LlvmExprLower {
         let callee: u32 = AstArena.nodeA(ast, node)
         let recvN: u32 = AstArena.nodeA(ast, callee)
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         if LlvmExprP3.isHasherCombineCall(src, tokens, ownerToken: callMeta[3], nameToken: nameToken, argc: argc) {
             let ptrReg: u32 = AstArena.nodeKind(ast, recvN) == AstKind.ident()
             ? (LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, recvN), lvars, bst).reg & 0xFFFF)
@@ -238,8 +238,8 @@ pub struct LlvmExprLower {
     private static fun lowerSpecialCall(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, rtk: u32, node: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
         let callee: u32 = AstArena.nodeA(ast, node)
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         if LlvmExprP3.isSpanStaticAllocate(src, tokens, ast, callee: callee, nameToken: nameToken, argc: argc) {
             return LlvmExprEmit.emitSpanHeapAllocRaw(src, tokens, etok: AstArena.nodeToken(ast, node), cntRaw: LlvmExprLower.evalArg(src, tokens, ast, extra, syms, lvars, argOff: argOff, idx: 0, &ir, &bst, &cpool), &ir, &bst, &cpool)
         }
@@ -274,8 +274,8 @@ pub struct LlvmExprLower {
             return LlvmExprLower.lowerStructCtor(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool)
         }
         let nameToken: u32 = AstArena.nodeToken(ast, callee)
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         if LlvmExprP5.shouldLowerAsImplicitEnum(src, tokens, ast, syms, symbolCount: symbolCount, callee: callee, nameToken: nameToken, bst) {
             let tagVal: LlvmVal = LlvmExprP1.lowerImplicitEnum(src, tokens, syms, symbolCount: symbolCount, etok: nameToken, &ir, &bst, &cpool)
             if argc == 0 || tagVal.ty.id != 13 { return tagVal }
@@ -340,10 +340,10 @@ pub struct LlvmExprLower {
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> usize {
         let node: u32 = callMeta[5]
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let argc = AstArena.nodeAux(ast, node) as usize
         if LlvmExprP4.checkArityForDefaults(ast, syms, &callMeta, &bst) {
-            let fullP: usize = callMeta[6] as usize
+            let fullP = callMeta[6] as usize
             let ntMask: u32 = SemaTable.symbolNonTrailingDefaultMask(syms, callMeta[0])
             var idxPack = Span<usize>(stack: 3)
             idxPack[0] = callMeta[4] as usize
@@ -364,7 +364,7 @@ pub struct LlvmExprLower {
             return idxPack[0]
         }
         if SemaTable.symbolIsComputedAccessor(syms, callMeta[0]) && bst.count >= 32 { bst[31] = bst[31] +% 1 }
-        var nArgs: usize = callMeta[4] as usize
+        var nArgs = callMeta[4] as usize
         for i in 0..argc {
             if argOff +% i >= extra.count || nArgs >= 16 { continue }
             callMeta[3] = nArgs as u32
@@ -474,7 +474,7 @@ pub struct LlvmExprLower {
             case 44 { return LlvmExprEmit.emitTryDisarmed(src, tokens, ast, innerN: AstArena.nodeA(ast, node), v: LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool), &ir, &bst) }
             case 46 {
                 let sp: LlvmVal = LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: symbolCount, lvars, AstArena.nodeA(ast, node), &ir, &bst, &cpool)
-                let off: usize = AstArena.nodeB(ast, node) as usize
+                let off = AstArena.nodeB(ast, node) as usize
                 let loN: u32 = off < extra.count ? extra[off] : 0
                 let hiN: u32 = off +% 1 < extra.count ? extra[off +% 1] : 0
                 let lowV: LlvmVal = loN != 0 ? LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, loN, &ir, &bst, &cpool) : LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0)
@@ -483,7 +483,7 @@ pub struct LlvmExprLower {
             }
             case 53 {
                 var pk = Span<u32>(stack: 16)
-                let cnt: usize = AstArena.nodeAux(ast, node) as usize
+                let cnt = AstArena.nodeAux(ast, node) as usize
                 if cnt > 8 && bst.count >= 32 { bst[31] = bst[31] +% 1 }
                 var cfg = Span<usize>(stack: 4)
                 LlvmStrOps.packEvalCfg(off: AstArena.nodeA(ast, node) as usize, cnt: cnt <= 8 ? cnt : 8, maxN: 8, unwrap: 0, &cfg)

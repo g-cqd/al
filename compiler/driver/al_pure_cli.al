@@ -26,7 +26,7 @@ pub struct PureCli {
         var pOff: usize = 0
         var sOff: usize = 0
         var i: usize = firstArg
-        let nArgs: usize = argc as usize
+        let nArgs = argc as usize
         for i < nArgs limit 128 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target") {
@@ -71,9 +71,9 @@ pub struct PureCli {
         symSt[0] = 0
         symSt[1] = 0
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
+            let fi = order[idx] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
             let tCap: usize = (sLen / 2) +% 1024
             let aCap: usize = tCap *% 4
             let eCap: usize = tCap *% 2
@@ -102,13 +102,13 @@ pub struct PureCli {
         }
         scratch.deallocate()
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let aO: usize = fileMeta[mBase +% 2] as usize
-            let eO: usize = fileMeta[mBase +% 4] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let aO = fileMeta[mBase +% 2] as usize
+            let eO = fileMeta[mBase +% 4] as usize
             let _sc: u32 = SemaTable.indexModule(
                 srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                 astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
@@ -118,13 +118,13 @@ pub struct PureCli {
         let sc: u32 = symSt[0]
         for pass in 0..3 {
             for idx in 0..fileCount {
-                let fi: usize = order[idx] as usize
+                let fi = order[idx] as usize
                 let mBase: usize = idx *% 8
-                let sOff: usize = srcMeta[fi *% 2] as usize
-                let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-                let tO: usize = fileMeta[mBase] as usize
-                let aO: usize = fileMeta[mBase +% 2] as usize
-                let eO: usize = fileMeta[mBase +% 4] as usize
+                let sOff = srcMeta[fi *% 2] as usize
+                let sLen = srcMeta[fi *% 2 +% 1] as usize
+                let tO = fileMeta[mBase] as usize
+                let aO = fileMeta[mBase +% 2] as usize
+                let eO = fileMeta[mBase +% 4] as usize
                 SemaTable.refreshStructLayouts(
                     srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% (fileMeta[mBase +% 1] as usize))],
                     astPool[aO..(aO +% (fileMeta[mBase +% 3] as usize))], extPool[eO..(eO +% (fileMeta[mBase +% 5] as usize))],
@@ -142,16 +142,16 @@ pub struct PureCli {
         var totalViol: u32 = 0
         let ruleMask: u64 = (optFlags & 16) != 0 ? 31 : 63
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tN: usize = fileMeta[mBase +% 7] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tN = fileMeta[mBase +% 7] as usize
             let mask: u64 = PureLintDir.lintModuleHonoringDirectives(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tN)], maxFileLines: 500, maxFnLines: 80, maxComplexity: 12, checkTotal: false) & ruleMask
             if mask != 0 {
                 totalViol = totalViol +% 1
-                let pOff: usize = pathOffs[fi] as usize
+                let pOff = pathOffs[fi] as usize
                 let ps: Span<u8> = pathPool[pOff..pathPool.count]
                 PureFS.printStr("al-pure-lint: violation mask=")
                 PureFS.printU32(mask as u32)
@@ -180,13 +180,13 @@ pub struct PureCli {
     ) -> u32 {
         var rep = Span<u32>(stack: 8)
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let aO: usize = fileMeta[mBase +% 2] as usize
-            let eO: usize = fileMeta[mBase +% 4] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let aO = fileMeta[mBase +% 2] as usize
+            let eO = fileMeta[mBase +% 4] as usize
             rep[7] = idx as u32
             let _c: u32 = al1_check_module(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% fileMeta[mBase +% 1] as usize)], astPool[aO..(aO +% fileMeta[mBase +% 3] as usize)], extPool[eO..(eO +% fileMeta[mBase +% 5] as usize)], syms, symCnt, fileMeta[mBase +% 6], &rep)
         }
@@ -205,16 +205,16 @@ pub struct PureCli {
     ) -> i32 {
         var rep = Span<u32>(stack: 8)
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
-            let aO: usize = fileMeta[mBase +% 2] as usize
-            let aC: usize = fileMeta[mBase +% 3] as usize
-            let eO: usize = fileMeta[mBase +% 4] as usize
-            let eC: usize = fileMeta[mBase +% 5] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
+            let aO = fileMeta[mBase +% 2] as usize
+            let aC = fileMeta[mBase +% 3] as usize
+            let eO = fileMeta[mBase +% 4] as usize
+            let eC = fileMeta[mBase +% 5] as usize
             if rep.count >= 8 {
                 rep[7] = idx as u32
             }
@@ -272,7 +272,7 @@ pub struct PureCli {
     private static fun totalSourceBytes(fileCount: usize, _ order: Span<u32>, _ srcMeta: Span<u32>) -> usize {
         var total: usize = 0
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             total = total +% (srcMeta[fi *% 2 +% 1] as usize)
         }
         total
@@ -299,16 +299,16 @@ pub struct PureCli {
         let symCnt: u32 = fileMeta[4103]
         var bUsed: usize = 0
         for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
+            let fi = order[idx] as usize
             let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
-            let aO: usize = fileMeta[mBase +% 2] as usize
-            let aC: usize = fileMeta[mBase +% 3] as usize
-            let eO: usize = fileMeta[mBase +% 4] as usize
-            let eC: usize = fileMeta[mBase +% 5] as usize
+            let sOff = srcMeta[fi *% 2] as usize
+            let sLen = srcMeta[fi *% 2 +% 1] as usize
+            let tO = fileMeta[mBase] as usize
+            let tC = fileMeta[mBase +% 1] as usize
+            let aO = fileMeta[mBase +% 2] as usize
+            let aC = fileMeta[mBase +% 3] as usize
+            let eO = fileMeta[mBase +% 4] as usize
+            let eC = fileMeta[mBase +% 5] as usize
             bcur[0] = 0
             bcur[7] = (modeCode == 8 && ((optFlags & 2048) == 0 || idx +% 1 == fileCount)) ? 1 : 0
             bcur[11] = idx as u32
@@ -433,7 +433,7 @@ pub struct PureCli {
         var rc: i32 = 0
         if modeCode == 1 {
             for k in 0..nFiles {
-                let pOff: usize = pathOffs[order[k] as usize] as usize
+                let pOff = pathOffs[order[k] as usize] as usize
                 let ps: Span<u8> = pathPool[pOff..pathPool.count]
                 PureFS.printStr(ps.ptr)
                 PureFS.printStr("\n")

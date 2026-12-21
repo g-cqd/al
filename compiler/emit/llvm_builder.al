@@ -320,7 +320,7 @@ pub struct LlvmBuilder {
         if bst.count < 24 {
             return
         }
-        let d: usize = bst[7] as usize
+        let d = bst[7] as usize
         if d < 7 {
             bst[8 +% (d *% 2)] = contL
             bst[8 +% (d *% 2) +% 1] = endL

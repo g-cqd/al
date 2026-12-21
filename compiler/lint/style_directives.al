@@ -353,12 +353,12 @@ pub struct AlStyleDirectives {
         effects no_alloc, no_recursion
         requires offset <= 64 && offset + 2 <= st.count
     } {
-        let prevNextDis: u32 = (st[offset + 1] & 0x3_FFFF) as u32
-        let prevNextEn: u32 = ((st[offset + 1] >> 24) & 0x3_FFFF) as u32
+        let prevNextDis = (st[offset + 1] & 0x3_FFFF) as u32
+        let prevNextEn = ((st[offset + 1] >> 24) & 0x3_FFFF) as u32
         st[offset + 1] = 0
-        var active: u32 = (st[offset] & 0x3_FFFF) as u32
-        let action: u32 = ((packed >> 32) & 0xFF) as u32
-        let mask: u32 = (packed & 0x3_FFFF) as u32
+        var active = (st[offset] & 0x3_FFFF) as u32
+        let action = ((packed >> 32) & 0xFF) as u32
+        let mask = (packed & 0x3_FFFF) as u32
         var thisDis: u32 = 0
         var thisEn: u32 = 0
         if action == 1 || action == 5 {
@@ -394,7 +394,7 @@ pub struct AlStyleDirectives {
         ensures result <= 0x3_FFFF
     } {
         let packed: u64 = cmtAt < hi ? AlStyleDirectives.parseComment(src, from: cmtAt, to: hi, isTrailing: isTrailing) : 0
-        let action: u32 = ((packed >> 32) & 0xFF) as u32
+        let action = ((packed >> 32) & 0xFF) as u32
         let hasReason: bool = ((packed >> 40) & 1) != 0
         let missingReason: u32 = (action == 1 || action == 3 || action == 4 || action == 5) && !hasReason ? 0x1_0000 : 0
         (AlStyleDirectives.stepLineDirectivesAt(packed, &st, offset: offset) & 0x2_FFFF) | missingReason

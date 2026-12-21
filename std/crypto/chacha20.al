@@ -54,7 +54,7 @@ pub struct ChaCha20: Sendable {
         effects constant_time, no_alloc, no_recursion
         requires off <= 1_000_000_000 && off + 4 <= buf.count
     } {
-        let b0: u32 = buf[off] as u32
+        let b0 = buf[off] as u32
         let b1: u32 = (buf[off + 1] as u32) << 8
         let b2: u32 = (buf[off + 2] as u32) << 16
         let b3: u32 = (buf[off + 3] as u32) << 24

@@ -65,9 +65,9 @@ pub struct LlvmExprP5 {
         if pref == 0 {
             return 0
         }
-        let argc: usize = AstArena.nodeAux(ast, node) as usize
-        let argOff: usize = AstArena.nodeB(ast, node) as usize
-        let totArgs: u32 = (argc +% (hasRecv ? 1 : 0)) as u32
+        let argc = AstArena.nodeAux(ast, node) as usize
+        let argOff = AstArena.nodeB(ast, node) as usize
+        let totArgs = (argc +% (hasRecv ? 1 : 0)) as u32
         let allLblH: u32 = SemaTable.callArgLabelsHash16(src, tokens, ast, extra, argOffset: argOff, argc: argc)
         let ovH: u64 = SemaTable.overloadQualHash(src, tokens, ownerPrefix: pref, nameToken: nameToken, pCount: totArgs, allLblHash: allLblH)
         let ovSym: u32 = SemaTable.lookup(syms, symbolCount: symbolCount, ovH)

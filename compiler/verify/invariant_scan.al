@@ -74,7 +74,7 @@ pub struct InvariantScan {
             mutatedFields[1] = 1
             return
         }
-        let n: usize = mutatedFields[0] as usize
+        let n = mutatedFields[0] as usize
         for i in 0..n {
             if mutatedFields[2 +% i] == fh {
                 return
@@ -126,7 +126,7 @@ pub struct InvariantScan {
         if fh == 0 {
             return InvariantScan.predMentionsMutated(src, tokens, ast, extra, node: AstArena.nodeA(ast, node), depth: depth +% 1, mutatedFields)
         }
-        let n: usize = mutatedFields[0] as usize
+        let n = mutatedFields[0] as usize
         for i in 0..n {
             if mutatedFields[2 +% i] == fh {
                 return true
@@ -159,8 +159,8 @@ pub struct InvariantScan {
     private static fun havocCallArgs(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, callN: u32, depth: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
-        let aOff: usize = AstArena.nodeB(ast, callN) as usize
-        let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
+        let aOff = AstArena.nodeB(ast, callN) as usize
+        let aCnt = AstArena.nodeAux(ast, callN) as usize
         var m = false
         for i in 0..aCnt {
             if aOff +% i >= extra.count {
@@ -262,8 +262,8 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         callN: u32, _ fHashes: Span<u32>, fCnt: usize, _ ctxEnv: Span<u64>, cEnv: inout Span<u64>
     ) {
-        let aOff: usize = AstArena.nodeB(ast, callN) as usize
-        let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
+        let aOff = AstArena.nodeB(ast, callN) as usize
+        let aCnt = AstArena.nodeAux(ast, callN) as usize
         var ev = Span<u64>(stack: 4)
         for i in 0..aCnt {
             if aOff +% i >= extra.count {
@@ -283,7 +283,7 @@ pub struct InvariantScan {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         st: u32, env: inout Span<u64>, mutatedFields: inout Span<u32>
     ) -> bool {
-        let pair: usize = AstArena.nodeB(ast, st) as usize
+        let pair = AstArena.nodeB(ast, st) as usize
         if pair +% 1 >= extra.count {
             return false
         }
@@ -323,8 +323,8 @@ pub struct InvariantScan {
         if AstArena.nodeKind(ast, blk) != AstKind.block() {
             return InvariantScan.applyOneStmt(src, tokens, ast, extra, st: blk, &env, &mutatedFields)
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let n = AstArena.nodeB(ast, blk) as usize
         var m = false
         for i in 0..n {
             if off +% i < extra.count && InvariantScan.applyOneStmt(src, tokens, ast, extra, st: extra[off +% i], &env, &mutatedFields) {

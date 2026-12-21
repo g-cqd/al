@@ -72,9 +72,9 @@ pub struct LlvmRender {
 
     /// Pass 1 helper: emits hoisted `alloca` lines in `entry:` for `op == 2`, `op == 33`, and `op == 27`.
     private static fun renderHoistedAlloca(_ word0: u64, _ word1: u64, out: inout Span<u8>, cur: inout Span<u32>) {
-        let opCode: u32 = (word0 & 0xFF) as u32
+        let opCode = (word0 & 0xFF) as u32
         let ty = LlvmTy.fromIdentifier(((word0 >> 8) & 0xFF) as u32)
-        let dst: u32 = ((word0 >> 16) & 0xFFFF) as u32
+        let dst = ((word0 >> 16) & 0xFFFF) as u32
         if opCode == 2 || opCode == 33 {
             LlvmRenderNames.putS("  ", &out, &cur)
             LlvmRenderNames.putRegister(&out, &cur, dst)
@@ -267,8 +267,8 @@ pub struct LlvmRender {
     private static fun renderFnRefOp(
         _ src: Span<u8>, _ tokens: Span<u64>, dst: u32, aux: u64, out: inout Span<u8>, cur: inout Span<u32>
     ) {
-        let ot: u32 = ((aux >> 32) & 0xFFFF_FFFF) as u32
-        let nt: u32 = (aux & 0xFFFF_FFFF) as u32
+        let ot = ((aux >> 32) & 0xFFFF_FFFF) as u32
+        let nt = (aux & 0xFFFF_FFFF) as u32
         LlvmRenderNames.putS("  ", &out, &cur)
         LlvmRenderNames.putRegister(&out, &cur, dst)
         LlvmRenderNames.putS(" = getelementptr i8, ptr @", &out, &cur)

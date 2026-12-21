@@ -79,8 +79,8 @@ pub struct AxiomVerifier {
     }
 
     private static fun evalOrdOp(op: u32, l: u64, r: u64) -> u64 {
-        let sl: i64 = l as i64
-        let sr: i64 = r as i64
+        let sl = l as i64
+        let sr = r as i64
         if op == 45 {
             return sl < sr ? 1 : 0
         }
@@ -149,8 +149,8 @@ pub struct AxiomVerifier {
         if dk != AstKind.structDeclaration() {
             return 0
         }
-        let mOff: usize = AstArena.nodeA(ast, decl) as usize
-        let mCnt: usize = AstArena.nodeB(ast, decl) as usize
+        let mOff = AstArena.nodeA(ast, decl) as usize
+        let mCnt = AstArena.nodeB(ast, decl) as usize
         for j in 0..mCnt {
             if mOff +% j >= extra.count {
                 break
@@ -164,8 +164,8 @@ pub struct AxiomVerifier {
     }
 
     private static fun findFn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, fnHash: u32) -> u32 {
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
@@ -186,8 +186,8 @@ pub struct AxiomVerifier {
             ok[0] = 0
             return 0
         }
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let n: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let n = AstArena.nodeB(ast, blk) as usize
         if n == 0 || off +% (n -% 1) >= extra.count {
             ok[0] = 0
             return 0
@@ -203,11 +203,11 @@ pub struct AxiomVerifier {
         moduleRoot: u32, callN: u32, fnNode: u32, pStart: usize,
         _ env: Span<u64>, depth: u32, subEnv: inout Span<u64>, ok: inout Span<u32>
     ) {
-        let meta: usize = AstArena.nodeA(ast, fnNode) as usize
-        let pOff: usize = extra[meta] as usize
-        let pCnt: usize = extra[meta +% 1] as usize
-        let aOff: usize = AstArena.nodeB(ast, callN) as usize
-        let aCnt: usize = AstArena.nodeAux(ast, callN) as usize
+        let meta = AstArena.nodeA(ast, fnNode) as usize
+        let pOff = extra[meta] as usize
+        let pCnt = extra[meta +% 1] as usize
+        let aOff = AstArena.nodeB(ast, callN) as usize
+        let aCnt = AstArena.nodeAux(ast, callN) as usize
         var pIdx: usize = pStart
         for i in 0..aCnt {
             if aOff +% i >= extra.count || pIdx >= pCnt || pOff +% pIdx >= extra.count {
@@ -249,8 +249,8 @@ pub struct AxiomVerifier {
     /// Finds method `fnHash` in any declaration of the context type (its `struct` and every `extend` of it).
     private static fun findInSameType(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, ctxStruct: u32, fnHash: u32) -> u32 {
         let typeHash: u32 = AxiomVerifier.hashTok(src, tokens, AstArena.nodeToken(ast, ctxStruct))
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
@@ -272,13 +272,13 @@ pub struct AxiomVerifier {
     ) -> u64 {
         let callee: u32 = AstArena.nodeA(ast, callN)
         let fnNode: u32 = AxiomVerifier.resolveCallee(src, tokens, ast, extra, moduleRoot: moduleRoot, callee: callee, ctxStruct: env[1] as u32)
-        let meta: usize = AstArena.nodeA(ast, fnNode) as usize
+        let meta = AstArena.nodeA(ast, fnNode) as usize
         if fnNode == 0 || meta +% 1 >= extra.count {
             ok[0] = 0
             return 0
         }
-        let pOff: usize = extra[meta] as usize
-        let pCnt: usize = extra[meta +% 1] as usize
+        let pOff = extra[meta] as usize
+        let pCnt = extra[meta +% 1] as usize
         var subEnv = Span<u64>(stack: 48)
         subEnv[0] = 0
         subEnv[1] = env[1]
@@ -314,7 +314,7 @@ pub struct AxiomVerifier {
 
     private static fun evalTernary(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, moduleRoot: u32, node: u32, _ env: Span<u64>, depth: u32, ok: inout Span<u32>) -> u64 {
         let cv: u64 = AxiomVerifier.evalExpr(src, tokens, ast, extra, moduleRoot: moduleRoot, node: AstArena.nodeA(ast, node), env, depth: depth +% 1, &ok)
-        let p: usize = AstArena.nodeB(ast, node) as usize
+        let p = AstArena.nodeB(ast, node) as usize
         if p +% 1 >= extra.count {
             ok[0] = 0
             return 0

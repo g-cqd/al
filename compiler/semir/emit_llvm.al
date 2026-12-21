@@ -290,7 +290,7 @@ pub struct SemLlvmEmit {
         let ty: u32 = SemLlvmBuf.mapTypeID(SemInstBuf.unpackTypeID(w0))
         let a: u32 = SemInstBuf.unpackArg0(w1)
         let b: u32 = SemInstBuf.unpackArg1(w1)
-        let dst: u32 = id as u32
+        let dst = id as u32
         // Hard AX-1 CT gate: NEVER emit UB-assuming LLVM flags on secret or constant_time instructions!
         let allowOpt: bool = allowProofs && !isConstantTimeFn && !isSecret
 

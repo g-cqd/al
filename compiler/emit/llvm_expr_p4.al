@@ -121,8 +121,8 @@ pub struct LlvmExprP4 {
         if symIdx == 0xFFFF_FFFF || callMeta[1] != 0 {
             return false
         }
-        let fullP: usize = SemaTable.symbolParameterCount(syms, symIdx) as usize
-        let defCnt: usize = SemaTable.symbolDefaultParameterCount(syms, symIdx) as usize
+        let fullP = SemaTable.symbolParameterCount(syms, symIdx) as usize
+        let defCnt = SemaTable.symbolDefaultParameterCount(syms, symIdx) as usize
         let givenTotal: usize = (callMeta[4] as usize) +% (AstArena.nodeAux(ast, callMeta[5]) as usize)
         if defCnt > 0 && fullP >= defCnt && givenTotal < fullP {
             if givenTotal < (fullP -% defCnt) && bst.count >= 32 {

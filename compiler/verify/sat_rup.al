@@ -12,7 +12,7 @@ pub struct MiniSat {
         effects no_alloc, no_recursion
         requires pLength.count >= 1 && depth <= 64 && proof.count <= 1_000_000_000
     } {
-        let p: usize = pLength[0] as usize
+        let p = pLength[0] as usize
         if p > proof.count || depth + 1 > proof.count - p {
             return
         }
@@ -47,7 +47,7 @@ pub struct MiniSat {
         if v < assign.count {
             assign[v] = val
         }
-        let ti: usize = tLength[0] as usize
+        let ti = tLength[0] as usize
         if ti < trail.count {
             trail[ti] = v as u32
             tLength[0] = (ti +% 1) as u32
@@ -59,7 +59,7 @@ pub struct MiniSat {
         effects no_alloc, no_recursion
         requires tLength.count >= 1
     } {
-        var n: usize = tLength[0] as usize
+        var n = tLength[0] as usize
         for _u in 0..512 {
             if n <= (mark as usize) {
                 break
@@ -147,7 +147,7 @@ pub struct BvVerify {
         if n.count == 0 {
             return
         }
-        let p: usize = n[0] as usize
+        let p = n[0] as usize
         if p <= cnf.count && cnf.count - p >= 3 {
             cnf[p] = a
             cnf[p + 1] = b
@@ -164,7 +164,7 @@ pub struct BvVerify {
         if n.count == 0 {
             return
         }
-        let p: usize = n[0] as usize
+        let p = n[0] as usize
         if p <= cnf.count && cnf.count - p >= 4 {
             cnf[p] = a
             cnf[p + 1] = b
@@ -202,7 +202,7 @@ pub struct BvVerify {
         BvVerify.encXor(&cnf, &cn, a: 1, b: 2, dst: 3)
         BvVerify.encXor(&cnf, &cn, a: 3, b: 2, dst: 4)
         BvVerify.encXor(&cnf, &cn, a: 4, b: 1, dst: 5)
-        let p1: usize = cn[0] as usize
+        let p1 = cn[0] as usize
         if p1 < 120 {
             cnf[p1] = 10
             cnf[p1 +% 1] = 0

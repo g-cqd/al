@@ -171,8 +171,8 @@ pub struct TargetFactsEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         fk: u32, active: u32, arm: u32, isLast: bool, state: inout Span<u32>
     ) -> bool {
-        let pn: usize = AstArena.nodeAux(ast, arm) as usize
-        let poff: usize = AstArena.nodeA(ast, arm) as usize
+        let pn = AstArena.nodeAux(ast, arm) as usize
+        let poff = AstArena.nodeA(ast, arm) as usize
         let blk: u32 = AstArena.nodeB(ast, arm)
         if pn == 0 {
             if !isLast {

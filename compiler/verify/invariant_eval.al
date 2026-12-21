@@ -12,7 +12,7 @@ pub struct InvariantEval {
         if typeNode == 0 || AstArena.nodeKind(ast, typeNode) != AstKind.typeReference() {
             return false
         }
-        let ti: usize = AstArena.nodeToken(ast, typeNode) as usize
+        let ti = AstArena.nodeToken(ast, typeNode) as usize
         if ti >= tokens.count {
             return false
         }
@@ -26,12 +26,12 @@ pub struct InvariantEval {
     pub static fun seedUnsignedParams(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, fnNode: u32, env: inout Span<u64>
     ) {
-        let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let metaOff = AstArena.nodeA(ast, fnNode) as usize
         if metaOff +% 1 >= extra.count {
             return
         }
-        let pOff: usize = extra[metaOff] as usize
-        let pCnt: usize = extra[metaOff +% 1] as usize
+        let pOff = extra[metaOff] as usize
+        let pCnt = extra[metaOff +% 1] as usize
         for i in 0..pCnt {
             if pOff +% i >= extra.count {
                 break
@@ -51,13 +51,13 @@ pub struct InvariantEval {
         if (AstArena.nodeAux(ast, fnNode) & 512) == 0 {
             return
         }
-        let metaOff: usize = AstArena.nodeA(ast, fnNode) as usize
+        let metaOff = AstArena.nodeA(ast, fnNode) as usize
         if metaOff +% 3 >= extra.count || extra[metaOff +% 3] == 0 {
             return
         }
         let specNode: u32 = extra[metaOff +% 3]
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         for i in 0..cCnt {
             if cOff +% i < extra.count && AstArena.nodeAux(ast, extra[cOff +% i]) == 0 {
                 InvariantEval.applyCondToEnv(src, tokens, ast, cond: AstArena.nodeA(ast, extra[cOff +% i]), negate: false, &env, depth: 0)
@@ -93,19 +93,19 @@ pub struct InvariantEval {
 
     /// Sound interval join of two branch environments `tEnv` and `eEnv` into `env`.
     pub static fun joinEnvs(env: inout Span<u64>, _ tEnv: Span<u64>, _ eEnv: Span<u64>) {
-        let tn: usize = tEnv[0] as usize
+        let tn = tEnv[0] as usize
         for i in 0..tn {
             let b: usize = 4 +% (i *% 4)
             if b +% 3 >= tEnv.count {
                 break
             }
-            let k: u32 = tEnv[b] as u32
+            let k = tEnv[b] as u32
             let eb: usize = InvariantEnv.findField(eEnv, k: k)
             if eb != 0xFFFF_FFFF && eb +% 3 < eEnv.count {
-                let tLo: i64 = tEnv[b +% 1] as i64
-                let tHi: i64 = tEnv[b +% 2] as i64
-                let eLo: i64 = eEnv[eb +% 1] as i64
-                let eHi: i64 = eEnv[eb +% 2] as i64
+                let tLo = tEnv[b +% 1] as i64
+                let tHi = tEnv[b +% 2] as i64
+                let eLo = eEnv[eb +% 1] as i64
+                let eHi = eEnv[eb +% 2] as i64
                 InvariantEnv.bindField(&env, k: k, lo: tLo < eLo ? tLo : eLo, hi: tHi > eHi ? tHi : eHi, ub: (tEnv[b +% 3] | eEnv[eb +% 3]) as u32)
             } else {
                 InvariantEnv.bindField(&env, k: k, lo: 0, hi: 0, ub: 3)
@@ -158,7 +158,7 @@ pub struct InvariantEval {
         }
         let bR: usize = InvariantEnv.findField(env, k: fhR)
         if bR != 0xFFFF_FFFF && (env[bR +% 3] & 2) == 0 {
-            let hiR: i64 = env[bR +% 2] as i64
+            let hiR = env[bR +% 2] as i64
             InvariantEnv.narrowField(&env, k: fh, nLo: 0, nHi: effOp == 45 ? hiR -% 1 : hiR, nUb: 1)
         }
     }
@@ -270,7 +270,7 @@ pub struct InvariantEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         node: u32, _ env: Span<u64>, out: inout Span<u64>, depth: u32
     ) {
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         if pair +% 1 >= extra.count {
             return
         }
@@ -287,10 +287,10 @@ pub struct InvariantEval {
         var ev = Span<u64>(stack: 4)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair], tEnv, &tv, depth: depth +% 1)
         InvariantEval.evalBoundExpr(src, tokens, ast, extra, node: extra[pair +% 1], eEnv, &ev, depth: depth +% 1)
-        let tLo: i64 = tv[0] as i64
-        let tHi: i64 = tv[1] as i64
-        let eLo: i64 = ev[0] as i64
-        let eHi: i64 = ev[1] as i64
+        let tLo = tv[0] as i64
+        let tHi = tv[1] as i64
+        let eLo = ev[0] as i64
+        let eHi = ev[1] as i64
         out[0] = (tLo < eLo ? tLo : eLo) as u64
         out[1] = (tHi > eHi ? tHi : eHi) as u64
         out[2] = tv[2] | ev[2]
@@ -299,8 +299,8 @@ pub struct InvariantEval {
     private static fun readEnsuresResult(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, specNode: u32, out: inout Span<u64>
     ) {
-        let cOff: usize = AstArena.nodeA(ast, specNode) as usize
-        let cCnt: usize = AstArena.nodeB(ast, specNode) as usize
+        let cOff = AstArena.nodeA(ast, specNode) as usize
+        let cCnt = AstArena.nodeB(ast, specNode) as usize
         var tmpEnv = Span<u64>(stack: 132)
         tmpEnv[0] = 0
         for ci in 0..cCnt {
@@ -315,7 +315,7 @@ pub struct InvariantEval {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         callN: u32, _ env: Span<u64>, out: inout Span<u64>
     ) {
-        let structNode: u32 = env[1] as u32
+        let structNode = env[1] as u32
         if structNode == 0 {
             return
         }
@@ -325,8 +325,8 @@ pub struct InvariantEval {
             return
         }
         let fnHash: u32 = InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, callee))
-        let mOff: usize = AstArena.nodeA(ast, structNode) as usize
-        let mCnt: usize = AstArena.nodeB(ast, structNode) as usize
+        let mOff = AstArena.nodeA(ast, structNode) as usize
+        let mCnt = AstArena.nodeB(ast, structNode) as usize
         for j in 0..mCnt {
             if mOff +% j >= extra.count {
                 break
@@ -336,7 +336,7 @@ pub struct InvariantEval {
                 && InvariantEnv.hashTok(src, tokens, AstArena.nodeToken(ast, m)) == fnHash
                 && (AstArena.nodeAux(ast, m) & 512) != 0
             {
-                let metaOff: usize = AstArena.nodeA(ast, m) as usize
+                let metaOff = AstArena.nodeA(ast, m) as usize
                 if metaOff +% 3 < extra.count && extra[metaOff +% 3] != 0 {
                     InvariantEval.readEnsuresResult(src, tokens, ast, extra, specNode: extra[metaOff +% 3], &out)
                 }
@@ -367,10 +367,10 @@ pub struct InvariantEval {
         if (lv[2] | rv[2]) != 0 {
             return
         }
-        let aLo: i64 = lv[0] as i64
-        let aHi: i64 = lv[1] as i64
-        let bLo: i64 = rv[0] as i64
-        let bHi: i64 = rv[1] as i64
+        let aLo = lv[0] as i64
+        let aHi = lv[1] as i64
+        let bLo = rv[0] as i64
+        let bHi = rv[1] as i64
         if !InvariantEval.inLinearRange(aLo) || !InvariantEval.inLinearRange(aHi) || !InvariantEval.inLinearRange(bLo) || !InvariantEval.inLinearRange(bHi) {
             return
         }

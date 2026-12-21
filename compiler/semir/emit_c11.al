@@ -19,7 +19,7 @@ pub struct SemC11Emit {
         effects no_alloc, no_recursion
         requires out.count <= 2_000_000 && cur.count >= 1 && n <= 8
     } {
-        var p: usize = cur[0] as usize
+        var p = cur[0] as usize
         if p > out.count {
             return
         }
@@ -267,7 +267,7 @@ pub struct SemC11Emit {
         let ty: u32 = SemInstBuf.unpackTypeID(w0)
         let a: u32 = SemInstBuf.unpackArg0(w1)
         let b: u32 = SemInstBuf.unpackArg1(w1)
-        let dst: u32 = id as u32
+        let dst = id as u32
 
         if op == SemOp.opAddChecked() || op == SemOp.opSubChecked()
             || op == SemOp.opMulChecked() || op == SemOp.opAddWrap()

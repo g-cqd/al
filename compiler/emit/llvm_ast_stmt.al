@@ -34,7 +34,7 @@ pub struct LlvmAstStmt {
         var oReg = Span<u32>(stack: 1)
         var oTy = Span<u32>(stack: 1)
         let isSome: LlvmVal = LlvmAstHelpers.evalIfOptCond(src, tokens, ast, extra, syms, lvars, node, &ir, &bst, &cpool, &oReg, &oTy)
-        let pair: usize = AstArena.nodeB(ast, node) as usize
+        let pair = AstArena.nodeB(ast, node) as usize
         let tb: u32 = pair < extra.count ? extra[pair] : 0
         let eb: u32 = pair +% 1 < extra.count ? extra[pair +% 1] : 0
         if ifAux == 2 {
@@ -113,7 +113,7 @@ pub struct LlvmAstStmt {
         for i in 0..(meta[1] as usize) {
             if (meta[0] as usize) +% i >= extra.count { break }
             let arm: u32 = extra[(meta[0] as usize) +% i]
-            let pn: usize = AstArena.nodeAux(ast, arm) as usize
+            let pn = AstArena.nodeAux(ast, arm) as usize
             if pn == 0 {
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, arm), tailReturn: tailReturn, &ir, &bst, &cpool)
                 LlvmBuilder.br(&ir, &bst, to: meta[3])
@@ -157,8 +157,8 @@ pub struct LlvmAstStmt {
         }
         let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
         let savedRaii: u32 = bst.count >= 184 ? bst[82] : 0
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i < extra.count {
                 let stN: u32 = extra[off +% i]
@@ -209,7 +209,7 @@ pub struct LlvmAstStmt {
         for i in 0..(meta[1] as usize) {
             if (meta[0] as usize) +% i >= extra.count { break }
             let arm: u32 = extra[(meta[0] as usize) +% i]
-            let pn: usize = AstArena.nodeAux(ast, arm) as usize
+            let pn = AstArena.nodeAux(ast, arm) as usize
             if pn == 0 {
                 LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, arm), slot: slot, targetTy: ty, &ir, &bst, &cpool)
                 LlvmBuilder.br(&ir, &bst, to: meta[3])
@@ -480,8 +480,8 @@ pub struct LlvmAstStmt {
         }
         let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
         let savedRaii: u32 = bst.count >= 184 ? bst[82] : 0
-        let off: usize = AstArena.nodeA(ast, blk) as usize
-        let cnt: usize = AstArena.nodeB(ast, blk) as usize
+        let off = AstArena.nodeA(ast, blk) as usize
+        let cnt = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
             if off +% i < extra.count {
                 LlvmAstStmt.lowerStatement(src, tokens, ast, extra, syms, &lvars, extra[off +% i], tailReturn: tailReturn && (i +% 1 == cnt), &ir, &bst, &cpool)

@@ -49,7 +49,7 @@ fun allocAndDropHeapSpan() -> u64 {
 fun allocAndExplicitDealloc() -> u64 {
     var s = Span<u8>(heap: 128)
     s[0] = 55
-    let v: u64 = s[0] as u64
+    let v = s[0] as u64
     s.deallocate()
     v
 }

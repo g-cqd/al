@@ -151,7 +151,7 @@ pub struct AstFamily1 {
     private static fun findWordToken(_ src: Span<u8>, _ tokens: Span<u64>, from: u32, word: u64, len: usize) -> u32 {
         var depth: u32 = 0
         var inSpec = false
-        var i: usize = from as usize
+        var i = from as usize
         for i < tokens.count limit tokens.count {
             if AstFamily1.endsMemberScan(tokens, i, depth: depth) {
                 return 0xFFFF_FFFF

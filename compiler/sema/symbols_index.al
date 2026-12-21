@@ -30,12 +30,12 @@ pub struct SemaIndex {
         if symbolState.count < 2 {
             return
         }
-        let idx: usize = symbolState[0] as usize
-        let metadataOffset: usize = AstArena.nodeA(ast, functionNode) as usize
+        let idx = symbolState[0] as usize
+        let metadataOffset = AstArena.nodeA(ast, functionNode) as usize
         if metadataOffset +% 2 >= extra.count {
             return
         }
-        let pOffset: usize = extra[metadataOffset] as usize
+        let pOffset = extra[metadataOffset] as usize
         let pCount: u32 = extra[metadataOffset +% 1]
         let fAux: u32 = AstArena.nodeAux(ast, functionNode)
         let returnType: u32 = (fAux & 16) != 0 ? SemaTy.typeUser() : SemaMeta.resolveTypeWithSyms(src, tokens, ast, syms, symbolCount: symbolState[0], extra[metadataOffset +% 2])
@@ -177,8 +177,8 @@ pub struct SemaIndex {
         stateNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
-        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        let mOffset = AstArena.nodeA(ast, stateNode) as usize
+        let mCount = AstArena.nodeB(ast, stateNode) as usize
         var fidx: u32 = 0
         var defFields: u32 = 0
         var wordOff: u32 = 0
@@ -231,8 +231,8 @@ pub struct SemaIndex {
         enNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
         let enToken: u32 = AstArena.nodeToken(ast, enNode)
-        let cOffset: usize = AstArena.nodeA(ast, enNode) as usize
-        let cCount: usize = AstArena.nodeB(ast, enNode) as usize
+        let cOffset = AstArena.nodeA(ast, enNode) as usize
+        let cCount = AstArena.nodeB(ast, enNode) as usize
         let enRetTy: u32 = (AstArena.nodeAux(ast, enNode) & 2) != 0 ? SemaTy.typeUser() : SemaTy.typeU32()
         let eh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: enToken)
         SemaDefaults.registerEntry(eh, returnType: enRetTy, parameterCount: cCount as u32, flags: 0x80, fileIdentifier: fileIdentifier, ownerToken: enToken, node: enNode, nameToken: enToken, packed: 0, &syms, &symbolState)
@@ -288,8 +288,8 @@ pub struct SemaIndex {
             return
         }
         let stateToken: u32 = AstArena.nodeToken(ast, stateNode)
-        let mOffset: usize = AstArena.nodeA(ast, stateNode) as usize
-        let mCount: usize = AstArena.nodeB(ast, stateNode) as usize
+        let mOffset = AstArena.nodeA(ast, stateNode) as usize
+        let mCount = AstArena.nodeB(ast, stateNode) as usize
         var fidx: u32 = 0
         var wordOff: u32 = 0
         var packedOffs: u64 = 0
@@ -334,8 +334,8 @@ pub struct SemaIndex {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, symCount: u32, markCycles: bool, syms: inout Span<u64>
     ) {
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCnt {
             if dOff +% i >= extra.count {
                 break
@@ -378,8 +378,8 @@ pub struct SemaIndex {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         moduleRoot: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
     ) {
-        let dOff: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let dCnt: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let dOff = AstArena.nodeA(ast, moduleRoot) as usize
+        let dCnt = AstArena.nodeB(ast, moduleRoot) as usize
         SemaIndex.preRegisterTypes(src, tokens, ast, extra, dOff: dOff, dCnt: dCnt, fileIdentifier: fileIdentifier, &syms, &symbolState)
     }
 
@@ -393,8 +393,8 @@ pub struct SemaIndex {
         syms: inout Span<u64>,
         symbolState: inout Span<u32>
     ) -> u32 {
-        let declarationOffset: usize = AstArena.nodeA(ast, moduleRoot) as usize
-        let declarationCount: usize = AstArena.nodeB(ast, moduleRoot) as usize
+        let declarationOffset = AstArena.nodeA(ast, moduleRoot) as usize
+        let declarationCount = AstArena.nodeB(ast, moduleRoot) as usize
         SemaIndex.preRegisterTypes(src, tokens, ast, extra, dOff: declarationOffset, dCnt: declarationCount, fileIdentifier: fileIdentifier, &syms, &symbolState)
         for i in 0..declarationCount {
             if declarationOffset +% i >= extra.count {

@@ -62,9 +62,9 @@ pub struct CloneKernel {
     } {
         for i in 0..count {
             let tok: u64 = tokens[i]
-            let kind: u8 = ((tok >> 56) & 0xFF) as u8
-            let tlen: usize = ((tok >> 32) & 0xFFFFF) as usize
-            let toff: usize = (tok & 0xFFFF_FFFF) as usize
+            let kind = ((tok >> 56) & 0xFF) as u8
+            let tlen = ((tok >> 32) & 0xFFFFF) as usize
+            let toff = (tok & 0xFFFF_FFFF) as usize
             if mode == 1 {
                 if kind == 25 {
                     outputIdentifiers[i] = CloneKernel.isPreservedIdentifier(src, off: toff, len: tlen)
@@ -131,8 +131,8 @@ pub struct CloneKernel {
         for k in lo..hi {
             var takeLeft = false
             if l < mid && r < hi {
-                let a: usize = sa[l] as usize
-                let b: usize = sa[r] as usize
+                let a = sa[l] as usize
+                let b = sa[r] as usize
                 takeLeft = a < n && b < n && CloneKernel.suffixLess(a: a, b: b, step: step, n: n, rank)
             } else if l < mid {
                 takeLeft = true
@@ -181,13 +181,13 @@ pub struct CloneKernel {
         requires n >= 1 && n <= 65_536 && n <= sa.count && n <= rank.count && n <= tmp.count
     } {
         var classes: u32 = 1
-        let s0: usize = sa[0] as usize
+        let s0 = sa[0] as usize
         if s0 < n {
             tmp[s0] = 1
         }
         for i in 1..n {
-            let prev: usize = sa[i - 1] as usize
-            let cur: usize = sa[i] as usize
+            let prev = sa[i - 1] as usize
+            let cur = sa[i] as usize
             if prev < n && cur < n {
                 let pa: usize = prev +% step
                 let ca: usize = cur +% step
@@ -266,19 +266,19 @@ pub struct CloneKernel {
     } {
         for i in 0..n {
             lcp[i] = 0
-            let p: usize = sa[i] as usize
+            let p = sa[i] as usize
             if p < n {
                 inv[p] = i as u32
             }
         }
         var k: usize = 0
         for i in 0..n {
-            let r: usize = inv[i] as usize
+            let r = inv[i] as usize
             if r + 1 >= n {
                 k = 0
                 continue
             }
-            let j: usize = sa[r + 1] as usize
+            let j = sa[r + 1] as usize
             if j >= n {
                 k = 0
                 continue
@@ -342,12 +342,12 @@ pub struct CloneKernel {
             if outputPosition > 196_608 || outputPosition + 3 > outputTriples.count || i + 1 >= n {
                 break
             }
-            let mlen: usize = lcp[i] as usize
+            let mlen = lcp[i] as usize
             if mlen < minimumTokens {
                 continue
             }
-            let firstRawPosition: usize = sa[i] as usize
-            let secondRawPosition: usize = sa[i + 1] as usize
+            let firstRawPosition = sa[i] as usize
+            let secondRawPosition = sa[i + 1] as usize
             let pa: usize = firstRawPosition <= secondRawPosition ? firstRawPosition : secondRawPosition
             let pb: usize = firstRawPosition <= secondRawPosition ? secondRawPosition : firstRawPosition
             if !CloneKernel.isValidMaximalPair(ids, n: n, pa: pa, pb: pb, mlen: mlen) {

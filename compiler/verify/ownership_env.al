@@ -173,7 +173,7 @@ pub struct OwnershipEnv {
         _ src: Span<u8>, _ tokens: Span<u64>, tok: u32, flags: u32, owner: u32,
         names: inout Span<u64>, flagTable: inout Span<u32>, owners: inout Span<u32>, state: inout Span<u32>
     ) {
-        let n: usize = state[0] as usize
+        let n = state[0] as usize
         if n >= names.count || n >= flagTable.count || n >= owners.count {
             OwnershipEnv.fail(&state)
             return
@@ -187,7 +187,7 @@ pub struct OwnershipEnv {
     /// Returns the innermost binding index named by token `tok`, or `notFound()`.
     pub static fun find(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32, _ names: Span<u64>, _ state: Span<u32>) -> u32 {
         let h: u64 = OwnershipEnv.nameHash(src, tokens, tok: tok)
-        var i: usize = state[0] as usize
+        var i = state[0] as usize
         for i > 0 limit names.count {
             i = i -% 1
             if i < names.count && names[i] == h {

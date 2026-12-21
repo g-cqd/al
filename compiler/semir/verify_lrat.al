@@ -21,10 +21,10 @@ pub struct SemLratChecker {
         effects no_alloc, no_recursion
         requires trailLength.count >= 1
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         if v < assign.count && assign[v] == 0 {
             assign[v] = (lit & 1) == 0 ? 1 : 2
-            let ti: usize = trailLength[0] as usize
+            let ti = trailLength[0] as usize
             if ti < trail.count {
                 trail[ti] = v as u32
                 trailLength[0] = (ti +% 1) as u32
@@ -81,15 +81,15 @@ pub struct SemLratChecker {
         effects no_alloc, no_recursion
         requires trailLength.count >= 1
     } {
-        var n: usize = trailLength[0] as usize
-        let m: usize = mark as usize
+        var n = trailLength[0] as usize
+        let m = mark as usize
         for _u in 0..4096 {
             if n <= m {
                 break
             }
             n = n -% 1
             if n < trail.count {
-                let v: usize = trail[n] as usize
+                let v = trail[n] as usize
                 if v < assign.count {
                     assign[v] = 0
                 }
@@ -102,7 +102,7 @@ pub struct SemLratChecker {
     spec {
         effects no_alloc, no_recursion
     } {
-        let v: usize = (lit >> 1) as usize
+        let v = (lit >> 1) as usize
         lit >= 2 && v > 0 && v <= numVariables
     }
 
@@ -200,7 +200,7 @@ pub struct SemLratChecker {
             if pi >= proofLength || pi >= proof.count || proof[pi] == 0 {
                 break
             }
-            let cid: usize = proof[pi] as usize
+            let cid = proof[pi] as usize
             pi = pi + 1
             if conflict == 0 {
                 let r: u32 = SemLratChecker.evalHintByCid(
@@ -281,7 +281,7 @@ pub struct SemLratChecker {
         if pi0 >= proof.count || pi0 >= proofLength {
             return 0
         }
-        let newCid: usize = proof[pi0] as usize
+        let newCid = proof[pi0] as usize
         let litStart: usize = pi0 + 1
         let mark: u32 = trailLength[0]
         let litEnd: usize = SemLratChecker.assumeNegatedLemma(
