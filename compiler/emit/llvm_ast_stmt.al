@@ -13,6 +13,7 @@ use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
@@ -162,7 +163,7 @@ pub struct LlvmAstStmt {
             if off +% i < extra.count {
                 let stN: u32 = extra[off +% i]
                 if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.expressionStatement() {
-                    let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
+                    let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, stN), ty: targetTy, &ir, &bst, &cpool)
                     LlvmBuilder.store(&ir, &bst, v, into: slot, ty: targetTy)
                     LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
                 } else if i +% 1 == cnt && AstArena.nodeKind(ast, stN) == AstKind.switchStatement() {
@@ -399,7 +400,7 @@ pub struct LlvmAstStmt {
             return
         }
         LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rv, &ir, &bst)
-        let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, &ir, &bst, &cpool)
+        let v: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, &ir, &bst, &cpool)
         LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
         LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
         LlvmAstHelpers.emitCtAndReturn(v, isVoidVal: false, expected: returnType, &ir, &bst, &cpool)
@@ -446,7 +447,7 @@ pub struct LlvmAstStmt {
                 }
                 if tailReturn { LlvmRaii.disarmExpr(src, tokens, ast, exprNode: exprN, &ir, &bst) }
                 let v: LlvmVal = tailReturn
-                ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, &ir, &bst, &cpool)
+                ? LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, &ir, &bst, &cpool)
                 : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
                 if tailReturn && bst[3] == 0 {
                     LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)

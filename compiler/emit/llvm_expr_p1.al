@@ -294,7 +294,7 @@ pub struct LlvmExprP1 {
         _ base: LlvmVal, baseN: u32, btok: u32, mtok: u32, ir: inout Span<u64>, bst: inout Span<u32>
     ) -> LlvmVal {
         let otok: u32 = LlvmObjOps.lvarOwner(src, tokens, btok, lvars, bst)
-        let fHash: u64 = otok != 0xFFFF_FFFF
+        let fHash: u64 = (otok != 0xFFFF_FFFF && (otok as usize) < tokens.count)
         ? SemaTable.qualHash(src, tokens, ownerToken: otok, nameToken: mtok)
         : SemaTable.qualHashFromPrefix(LlvmExprP1.inferExprOwnerPrefix(src, tokens, ast, extra, syms, lvars, bst, exprNode: baseN, depth: 0), src, tokens, nameToken: mtok)
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], fHash)

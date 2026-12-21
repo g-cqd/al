@@ -173,12 +173,19 @@ pub struct PureCapiNames {
             case 0xFFFF_FF44 { "HeapBuf__munmap_u64" }
             case 0xFFFF_FF45 { "__al_str_eq" }
             case 0xFFFF_FF46 { "__al_bytes_eq" }
-            default { "UnsafeRawBuffer__pointerToU64" }
+            case 0xFFFF_FF47 { "UnsafeRawBuffer__pointerToU64" }
+            case 0xFFFF_FF48 { "__al_interp_new" }
+            case 0xFFFF_FF49 { "__al_interp_bytes" }
+            case 0xFFFF_FF4A { "__al_interp_cstr" }
+            case 0xFFFF_FF4B { "__al_interp_i64" }
+            case 0xFFFF_FF4C { "__al_interp_u64" }
+            case 0xFFFF_FF4D { "__al_interp_f64" }
+            default { "__al_interp_bool" }
         }
     }
 
     pub static fun synthModernOrAtomicName(_ nameTok: u32) -> Str {
-        if nameTok >= 0xFFFF_FF40 && nameTok <= 0xFFFF_FF47 {
+        if nameTok >= 0xFFFF_FF40 && nameTok <= 0xFFFF_FF4E {
             return PureCapiNames.synthMisc4xName(nameTok)
         }
         if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 {

@@ -8,6 +8,7 @@ mod compiler.driver.al_pure_capi_rt_buf
 
 use compiler.driver.al_pure_capi_rt_bench
 use compiler.driver.al_pure_capi_rt_core
+use compiler.driver.al_pure_capi_rt_interp
 
 use compiler.driver.al_pure_capi_simd
 use compiler.driver.al_pure_capi_simd2
@@ -467,6 +468,7 @@ pub struct PureCapiRtBuf {
         let _rv: u64 = PureCapiRtCore.c1(api[56], ct[19])
         PureCapiRtBench.initRawBufAllocAndStride(api, ct, bgs, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
         PureCapiRtBench.initStringEq(api, ct)
+        PureCapiRtInterp.initInterp(api, ct, calTy: calTy, calFn: calFn)
         PureCapiRtBuf.initRawBufFloatAndU16(api, ct)
         PureCapiRtBuf.initRawBufTls(api, ct)
         PureCapiRtBuf.initAtomicOps(api, ct, demote: demoteAtomics)

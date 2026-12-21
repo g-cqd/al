@@ -253,18 +253,29 @@ pub struct LlvmRenderNames {
         }
     }
 
+    private static fun synthMisc4xName(_ nameToken: u32) -> Str {
+        switch nameToken {
+            case 0xFFFF_FF40 { "__al_noop_fn" }
+            case 0xFFFF_FF41 { "ConstantTime__beginTimingSafe" }
+            case 0xFFFF_FF42 { "ConstantTime__endTimingSafe" }
+            case 0xFFFF_FF43 { "HeapBuf__munmap" }
+            case 0xFFFF_FF44 { "HeapBuf__munmap_u64" }
+            case 0xFFFF_FF45 { "__al_str_eq" }
+            case 0xFFFF_FF46 { "__al_bytes_eq" }
+            case 0xFFFF_FF47 { "UnsafeRawBuffer__pointerToU64" }
+            case 0xFFFF_FF48 { "__al_interp_new" }
+            case 0xFFFF_FF49 { "__al_interp_bytes" }
+            case 0xFFFF_FF4A { "__al_interp_cstr" }
+            case 0xFFFF_FF4B { "__al_interp_i64" }
+            case 0xFFFF_FF4C { "__al_interp_u64" }
+            case 0xFFFF_FF4D { "__al_interp_f64" }
+            default { "__al_interp_bool" }
+        }
+    }
+
     pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF47 {
-            switch nameToken {
-                case 0xFFFF_FF40 { return "__al_noop_fn" }
-                case 0xFFFF_FF41 { return "ConstantTime__beginTimingSafe" }
-                case 0xFFFF_FF42 { return "ConstantTime__endTimingSafe" }
-                case 0xFFFF_FF43 { return "HeapBuf__munmap" }
-                case 0xFFFF_FF44 { return "HeapBuf__munmap_u64" }
-                case 0xFFFF_FF45 { return "__al_str_eq" }
-                case 0xFFFF_FF46 { return "__al_bytes_eq" }
-                default { return "UnsafeRawBuffer__pointerToU64" }
-            }
+        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF4E {
+            return LlvmRenderNames.synthMisc4xName(nameToken)
         }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {
             return LlvmRenderNames.synthAtomicName(nameToken)

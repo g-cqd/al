@@ -10,6 +10,7 @@ use compiler.ast.arena
 use compiler.emit.llvm_ast
 use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_builder
+use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
@@ -252,7 +253,7 @@ pub struct LlvmBinEmit {
     ) {
         let iterN: u32 = AstArena.nodeA(ast, fnode)
         let spTy: LlvmTy = LlvmBinEmit.paramArraySpanType(ast, extra, iterN: iterN, &bst)
-        let sp: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: iterN, ty: spTy, &ir, &bst, &cpool)
+        let sp: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: iterN, ty: spTy, &ir, &bst, &cpool)
         let highV: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, sp)
         let islot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())

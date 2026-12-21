@@ -1,15 +1,8 @@
-/// Shared pure-`al` string-literal decoder (`compiler/emit/string_decode.al`).
-///
-/// Decodes all `al` string literal forms identically across LLVM binary C-API (`al_pure_capi_decl`),
-/// LLVM textual IR (`llvm_render_names`), `.utf8` length calculation (`llvm_expr_p4`), and C11 emit:
-/// - Standard `"..."` strings with `\n`, `\r`, `\t`, `\0`, `\\`, `\"`, `\'` escapes.
-/// - Raw `#"..."#` / `##"..."##` strings (suppresses `\` escapes unless preceded by matching `#` count).
-/// - Multiline `"""..."""` and raw multiline `#"""..."""#` strings with Swift-style closing-delimiter
-///   dedent: strips the single leading newline after opening `"""`, computes the indentation width of
-///   the closing `"""` line, strips up to that many leading spaces/tabs from every content line, and
-///   strips the final newline immediately preceding the closing delimiter line!
+/// Shared pure-`al` string-literal & interpolation scanner/decoder (`compiler/emit/string_decode.al`).
 mod compiler.emit.string_decode
 
+use compiler.lexer.lexer
+use compiler.lexer.scanners
 use compiler.parser.cursor
 
 pub struct StringDecode {
@@ -212,6 +205,95 @@ pub struct StringDecode {
             }
         }
         st[1]
+    }
+
+    /// Decodes a sub-slice `src[s..e)` (used by `llvm_str_interp.al` for literal chunks around `\(expr)`).
+    pub static fun decodeSlice(
+        _ src: Span<u8>, s: usize, e: usize, hashes: usize, isTriple: bool, dedent: usize, atLineStart: bool,
+        out: inout Span<u8>
+    ) -> usize {
+        var st = Span<usize>(stack: 3)
+        st[0] = s
+        st[1] = 0
+        st[2] = atLineStart ? 1 : 0
+        for _step in 0..65_536 {
+            if st[0] >= e { break }
+            if !StringDecode.stepOneDecodedByte(src, e: e, hashes: hashes, isTriple: isTriple, dedent: dedent, writeBytes: true, &out, &st) {
+                break
+            }
+        }
+        st[1]
+    }
+
+    /// Returns `true` iff string literal token `tok` contains at least one unescaped `\(...)` (or `\#(...)`) interpolation.
+    pub static fun hasInterpolation(_ src: Span<u8>, _ tok: u64) -> bool {
+        var hdr = Span<usize>(stack: 5)
+        StringDecode.parseHeader(src, tok, &hdr)
+        let e: usize = hdr[1]
+        let hashes: usize = hdr[2]
+        var p: usize = hdr[0]
+        for _step in 0..65_536 {
+            if p >= e { return false }
+            if src[p] == 92 {
+                if StringDecode.matchesEscapeHashes(src, at: p, end: e, hashes: hashes) && src[p +% 1 +% hashes] == 40 {
+                    return true
+                }
+                p = p +% 2
+            } else {
+                p = p +% 1
+            }
+        }
+        false
+    }
+
+    /// Scans one interpolation segment starting at `st[0]` up to the next `\(...)` or `e`.
+    pub static fun nextInterpSegment(
+        _ src: Span<u8>, e: usize, hashes: usize,
+        st: inout Span<usize>, seg: inout Span<usize>
+    ) -> bool {
+        let start: usize = st[0]
+        if start >= e { return false }
+        var p: usize = start
+        for _step in 0..65_536 {
+            if p >= e { break }
+            if src[p] == 92 && matchesInterp(src, at: p, hashes: hashes) && p +% 2 +% hashes < e {
+                let exprS: usize = p +% 2 +% hashes
+                let afterClose: usize = skipInterpParens(src, from: exprS)
+                seg[0] = start
+                seg[1] = p
+                seg[2] = exprS
+                seg[3] = (afterClose > exprS && afterClose <= e) ? (afterClose -% 1) : exprS
+                seg[4] = 1
+                st[0] = afterClose <= e ? afterClose : e
+                return true
+            }
+            p = (src[p] == 92 && p +% 1 < e) ? (p +% 2) : (p +% 1)
+        }
+        seg[0] = start
+        seg[1] = e
+        seg[2] = 0
+        seg[3] = 0
+        seg[4] = 0
+        st[0] = e
+        true
+    }
+
+    /// Lexes `src[exprStart..exprEnd)` and shifts token offsets by `+exprStart` into `src`.
+    pub static fun lexInterpExpr(
+        _ src: Span<u8>, exprStart: usize, exprEnd: usize, outToks: inout Span<u64>
+    ) -> usize {
+        if exprStart >= exprEnd || exprEnd > src.count { return 0 }
+        let len: usize = exprEnd -% exprStart
+        if len > 512 { return 0 }
+        var exprBuf = Span<u8>(stack: 512)
+        for i in 0..len { exprBuf[i] = src[exprStart +% i] }
+        var scratch = Span<u8>(stack: 128)
+        let tn: usize = al_lex_tokenize(exprBuf[0..len], &outToks, &scratch)
+        for i in 0..tn {
+            let t: u64 = outToks[i]
+            outToks[i] = (t & 0xFFFF_FFFF_0000_0000) | (((t & 0xFFFF_FFFF) +% (exprStart as u64)) & 0xFFFF_FFFF)
+        }
+        tn
     }
 
     /// Returns exact decoded byte count of string token `tok` (0 heap allocations).

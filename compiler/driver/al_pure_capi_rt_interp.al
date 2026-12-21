@@ -1,0 +1,162 @@
+/// Pure-`al` string interpolation runtime helpers (`compiler/driver/al_pure_capi_rt_interp.al`).
+///
+/// Emits self-contained internal LLVM functions for `"\(expr)"` and `"""...\(expr)..."""`:
+/// - `@__al_interp_new() -> %al_span` (`{ ptr, i64 }` buffer with `ptr = calloc(4096, 1)`, `len = 0`)
+/// - `@__al_interp_bytes(%al_span s, ptr p, i64 n) -> %al_span` (appends `n` bytes via `memcpy`, clamping safely to `4095` + NUL!)
+/// - `@__al_interp_cstr(%al_span s, ptr p) -> %al_span` (`strlen(p)` + `__al_interp_bytes`)
+/// - `@__al_interp_i64(%al_span s, i64 v) -> %al_span` (`snprintf("%lld")` + `__al_interp_bytes`)
+/// - `@__al_interp_u64(%al_span s, i64 v) -> %al_span` (`snprintf("%llu")` + `__al_interp_bytes`)
+/// - `@__al_interp_f64(%al_span s, double v) -> %al_span` (`snprintf("%.6g")` + `__al_interp_bytes`)
+/// - `@__al_interp_bool(%al_span s, i1 v) -> %al_span` (appends `"true"` / `"false"`)
+///
+/// Zero external `std/` imports required — works in EVERY `.al` module and auto-frees at scope exit via `llvm_raii`!
+mod compiler.driver.al_pure_capi_rt_interp
+
+use compiler.driver.al_pure_capi_rt_core
+
+pub struct PureCapiRtInterp {
+    private static fun makeFmtGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ name: Str, _ text: Str, len: u64) -> u64 {
+        let g: u64 = PureCapiRtCore.c3(api[27], ct[18], PureCapiRtCore.c2(api[23], ct[2], len +% 1), unsafe { UnsafeRawBuffer.pointerToU64(name) })
+        let _l: u64 = PureCapiRtCore.c2(api[6], g, 9)
+        let _c: u64 = PureCapiRtCore.c2(api[29], g, 1)
+        let _i: u64 = PureCapiRtCore.c2(api[28], g, PureCapiRtCore.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(text) }, len, 0))
+        g
+    }
+
+    private static fun emitNewAndBytes(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64, outFns: inout Span<u64>) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        // __al_interp_new() -> %al_span { calloc(4096, 1), 0 }
+        let newTy: u64 = PureCapiRtCore.c4(api[13], ct[7], 0, 0, 0)
+        let _nf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_interp_new", fty: newTy)
+        ca[0] = PureCapiRtCore.c3(api[24], ct[5], 4096, 0)
+        ca[1] = PureCapiRtCore.c3(api[24], ct[5], 1, 0)
+        let p: u64 = PureCapiRtCore.c6(api[57], b, calTy, calFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 2, empty)
+        let s0: u64 = PureCapiRtCore.c5(api[52], b, PureCapiRtCore.c1(api[26], ct[7]), p, 0, empty)
+        let s1: u64 = PureCapiRtCore.c5(api[52], b, s0, PureCapiRtCore.c3(api[24], ct[5], 0, 0), 1, empty)
+        let _r0: u64 = PureCapiRtCore.c2(api[55], b, s1)
+
+        // declare ptr @memcpy(ptr, ptr, i64)
+        ps[0] = ct[6]
+        ps[1] = ct[6]
+        ps[2] = ct[5]
+        let mcTy: u64 = PureCapiRtCore.c4(api[13], ct[6], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
+        let mcFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("memcpy") }, mcTy)
+
+        // __al_interp_bytes(%al_span s, ptr src, i64 n) -> %al_span
+        ps[0] = ct[7]
+        ps[1] = ct[6]
+        ps[2] = ct[5]
+        let byTy: u64 = PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0)
+        let byFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_interp_bytes", fty: byTy)
+        let sp: u64 = PureCapiRtCore.c2(api[5], byFn, 0)
+        let srcP: u64 = PureCapiRtCore.c2(api[5], byFn, 1)
+        let nIn: u64 = PureCapiRtCore.c2(api[5], byFn, 2)
+        let dstBase: u64 = PureCapiRtCore.c4(api[51], b, sp, 0, empty)
+        let curLen: u64 = PureCapiRtCore.c4(api[51], b, sp, 1, empty)
+        let capMax: u64 = PureCapiRtCore.c3(api[24], ct[5], 4095, 0)
+        let rem: u64 = PureCapiRtCore.c4(api[36], b, capMax, curLen, empty)
+        let fits: u64 = PureCapiRtCore.c5(api[45], b, 37, nIn, rem, empty)
+        let take: u64 = PureCapiRtCore.c5(api[61], b, fits, nIn, rem, empty)
+        let isZ: u64 = PureCapiRtCore.c5(api[45], b, 32, take, PureCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        let bbCopy: u64 = PureCapiRtCore.c3(api[4], ct[17], byFn, unsafe { UnsafeRawBuffer.pointerToU64("cp") })
+        let bbDone: u64 = PureCapiRtCore.c3(api[4], ct[17], byFn, unsafe { UnsafeRawBuffer.pointerToU64("dn") })
+        let _br: u64 = PureCapiRtCore.c4(api[54], b, isZ, bbDone, bbCopy)
+        let _pc: u64 = PureCapiRtCore.c2(api[3], b, bbCopy)
+        ca[0] = curLen
+        let dstAt: u64 = PureCapiRtCore.c6(api[50], b, ct[2], dstBase, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        ca[0] = dstAt
+        ca[1] = srcP
+        ca[2] = take
+        let _mc: u64 = PureCapiRtCore.c6(api[57], b, mcTy, mcFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty)
+        let newLen: u64 = PureCapiRtCore.c4(api[35], b, curLen, take, empty)
+        ca[0] = newLen
+        let nulP: u64 = PureCapiRtCore.c6(api[50], b, ct[2], dstBase, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        let _sn: u64 = PureCapiRtCore.c3(api[34], b, PureCapiRtCore.c3(api[24], ct[2], 0, 0), nulP)
+        let _r1: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c5(api[52], b, sp, newLen, 1, empty))
+        let _pd: u64 = PureCapiRtCore.c2(api[3], b, bbDone)
+        let _r2: u64 = PureCapiRtCore.c2(api[55], b, sp)
+        outFns[0] = byTy
+        outFns[1] = byFn
+    }
+
+    private static fun emitScalarFormatters(_ api: Span<u64>, _ ct: Span<u64>, byTy: u64, byFn: u64) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 4)
+        var ca = Span<u64>(stack: 4)
+        // declare i64 @strlen(ptr) & i32 @snprintf(ptr, i64, ptr, ...)
+        ps[0] = ct[6]
+        let slTy: u64 = PureCapiRtCore.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0)
+        let slFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("strlen") }, slTy)
+        ps[0] = ct[6]
+        ps[1] = ct[5]
+        ps[2] = ct[6]
+        let snTy: u64 = PureCapiRtCore.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 1)
+        let snFn: u64 = PureCapiRtCore.c3(api[10], ct[18], unsafe { UnsafeRawBuffer.pointerToU64("snprintf") }, snTy)
+
+        // __al_interp_cstr(%al_span s, ptr p) -> %al_span
+        ps[0] = ct[7]
+        ps[1] = ct[6]
+        let csFn: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_interp_cstr", fty: PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        ca[0] = PureCapiRtCore.c2(api[5], csFn, 1)
+        let cLen: u64 = PureCapiRtCore.c6(api[57], b, slTy, slFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
+        ca[0] = PureCapiRtCore.c2(api[5], csFn, 0)
+        ca[1] = PureCapiRtCore.c2(api[5], csFn, 1)
+        ca[2] = cLen
+        let _rcs: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, byTy, byFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty))
+
+        let fmtI: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_i", "%lld", len: 4)
+        let fmtU: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_u", "%llu", len: 4)
+        let fmtF: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_f", "%.6g", len: 4)
+        let sTrue: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_t", "true", len: 4)
+        let sFalse: u64 = PureCapiRtInterp.makeFmtGlobal(api, ct, ".al_ifmt_fa", "false", len: 5)
+        PureCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_i64", valTy: ct[5], fmtG: fmtI, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
+        PureCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_u64", valTy: ct[5], fmtG: fmtU, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
+        PureCapiRtInterp.emitOneSnprintf(api, ct, name: "__al_interp_f64", valTy: ct[25], fmtG: fmtF, snTy: snTy, snFn: snFn, byTy: byTy, byFn: byFn)
+
+        // __al_interp_bool(%al_span s, i1 v) -> %al_span
+        ps[0] = ct[7]
+        ps[1] = ct[1]
+        let bf: u64 = PureCapiRtCore.defineInternalFn(api, ct, "__al_interp_bool", fty: PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        let bv: u64 = PureCapiRtCore.c2(api[5], bf, 1)
+        ca[0] = PureCapiRtCore.c2(api[5], bf, 0)
+        ca[1] = PureCapiRtCore.c5(api[61], b, bv, sTrue, sFalse, empty)
+        ca[2] = PureCapiRtCore.c5(api[61], b, bv, PureCapiRtCore.c3(api[24], ct[5], 4, 0), PureCapiRtCore.c3(api[24], ct[5], 5, 0), empty)
+        let _rb: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, byTy, byFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty))
+    }
+
+    private static fun emitOneSnprintf(
+        _ api: Span<u64>, _ ct: Span<u64>, name: Str, valTy: u64, fmtG: u64,
+        snTy: u64, snFn: u64, byTy: u64, byFn: u64
+    ) {
+        let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
+        let b: u64 = ct[19]
+        var ps = Span<u64>(stack: 2)
+        var ca = Span<u64>(stack: 4)
+        ps[0] = ct[7]
+        ps[1] = valTy
+        let f: u64 = PureCapiRtCore.defineInternalFn(api, ct, name, fty: PureCapiRtCore.c4(api[13], ct[7], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
+        let buf: u64 = PureCapiRtCore.c4(api[32], b, ct[2], PureCapiRtCore.c3(api[24], ct[5], 64, 0), empty)
+        ca[0] = buf
+        ca[1] = PureCapiRtCore.c3(api[24], ct[5], 64, 0)
+        ca[2] = fmtG
+        ca[3] = PureCapiRtCore.c2(api[5], f, 1)
+        let n32: u64 = PureCapiRtCore.c6(api[57], b, snTy, snFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 4, empty)
+        let pos: u64 = PureCapiRtCore.c5(api[45], b, 38, n32, PureCapiRtCore.c3(api[24], ct[4], 0, 0), empty)
+        let safeN: u64 = PureCapiRtCore.c5(api[61], b, pos, PureCapiRtCore.c4(api[46], b, n32, ct[5], empty), PureCapiRtCore.c3(api[24], ct[5], 0, 0), empty)
+        ca[0] = PureCapiRtCore.c2(api[5], f, 0)
+        ca[1] = buf
+        ca[2] = safeN
+        let _r: u64 = PureCapiRtCore.c2(api[55], b, PureCapiRtCore.c6(api[57], b, byTy, byFn, unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 3, empty))
+    }
+
+    /// Initializes all 7 string interpolation runtime helpers in the LLVM module.
+    pub static fun initInterp(_ api: Span<u64>, _ ct: Span<u64>, calTy: u64, calFn: u64) {
+        var fns = Span<u64>(stack: 2)
+        PureCapiRtInterp.emitNewAndBytes(api, ct, calTy: calTy, calFn: calFn, &fns)
+        PureCapiRtInterp.emitScalarFormatters(api, ct, byTy: fns[0], byFn: fns[1])
+    }
+}

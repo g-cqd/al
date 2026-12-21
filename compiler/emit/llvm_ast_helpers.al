@@ -10,6 +10,7 @@ use compiler.ast.arena
 use compiler.emit.c11_buf
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_computed
+use compiler.emit.llvm_expr_init
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
@@ -367,7 +368,7 @@ pub struct LlvmAstHelpers {
         outLabels: inout Span<u32>, outRegs: inout Span<u32>
     ) -> bool {
         LlvmAstHelpers.checkReservedTarget(src, tokens, tok: AstArena.nodeToken(ast, node), &bst)
-        let sp: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, node), ty: LlvmTy.spanU64(), &ir, &bst, &cpool)
+        let sp: LlvmVal = LlvmExprInit.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: AstArena.nodeA(ast, node), ty: LlvmTy.spanU64(), &ir, &bst, &cpool)
         let highV: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, sp)
         let islot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, LlvmTy.i64())
         LlvmBuilder.store(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), into: islot, ty: LlvmTy.i64())

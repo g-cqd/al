@@ -6,14 +6,22 @@
 /// - `Substring` (`ty.id == 13`, `%al_obj` `{ address: u64, count: usize }`, identified by owner name `"Substring"`)
 mod compiler.emit.llvm_str_ops
 
+use compiler.abi.wire
 use compiler.ast.arena
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
+use compiler.emit.llvm_raii
 use compiler.emit.string_decode
 use compiler.parser.cursor
+use compiler.sema.symbols
 
 pub struct LlvmStrOps {
+    /// Returns `true` iff `tok` is the 9-byte type name `"Substring"`, or `prefixHash == FNV1a("Substring.")`.
+    pub static fun isSubstringPrefixHash(_ h: u64) -> bool {
+        h == 0xB828_5C0F_98B6_ED32
+    }
+
     /// Returns `true` iff `tok` is the 9-byte type name `"Substring"`.
     pub static fun isSubstringToken(_ src: Span<u8>, _ tokens: Span<u64>, tok: u32) -> bool {
         if tok == 0xFFFF_FFFF || (tok as usize) >= tokens.count {
@@ -34,20 +42,147 @@ pub struct LlvmStrOps {
         lo == 0x6E69727473627553 && src[off +% 8] == 103
     }
 
-    /// Lowers a string literal directly to `Span<u8>` (`tyId == 7`) or `Substring` (`tyId == 13 && bst[21] == Substring`).
+    /// Computes `FNV1a("Owner.init_h<hex>")` for `init(stringLiteral:)` matching `PureCapiDecl.fnMapPut`!
+    /// When `ownerToken != 0xFFFF_FFFF` (same file), emits direct `(ownerToken, 0xFFFF_E000 | tag)`;
+    /// when `ownerToken == 0xFFFF_FFFF` (cross-module struct field), emits hashed `fnMap` callee!
+    pub static fun stringLiteralInitSynthTok() -> u32 {
+        var h: u64 = 14_695_981_039_346_656_037 ^ 1
+        let s: Str = "stringLiteral"
+        for i in 0..13 {
+            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
+        }
+        0xFFFF_E000 | ((((h ^ (h >> 32)) ^ (h >> 16)) & 0x0FFF) as u32)
+    }
+
+    private static fun stringLiteralFnMapHash(_ ownerPrefix: u64) -> u64 {
+        let tag: u32 = LlvmStrOps.stringLiteralInitSynthTok() & 0x0FFF
+        var h: u64 = ownerPrefix
+        let pfx: Str = "init_h"
+        for i in 0..6 {
+            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(pfx, i) } as u64)) *% 1_099_511_628_211
+        }
+        for i in 0..3 {
+            let nib: u32 = (tag >> ((8 -% (i *% 4)) as u32)) & 0xF
+            let ch: u64 = (nib < 10 ? (48 +% nib) : (87 +% nib)) as u64
+            h = (h ^ ch) *% 1_099_511_628_211
+        }
+        h
+    }
+
+    /// Computes `FNV1a("Owner.init#1:stringLiteral")` from an `ownerPrefixHash` (`"Owner."`).
+    pub static fun stringLiteralInitHash(_ ownerPrefix: u64) -> u64 {
+        var h: u64 = ownerPrefix
+        let s: Str = "init#1:stringLiteral"
+        for i in 0..20 {
+            h = (h ^ (unsafe { UnsafeRawBuffer.stringByte(s, i) } as u64)) *% 1_099_511_628_211
+        }
+        h
+    }
+
+    /// Looks up `init(stringLiteral:)` for `ownerPrefix` (`"Owner."`) and emits a call passing either
+    /// `Span<u8>` (O(1) length, zero `strlen`) or `Str` (`ptr`) matching the init's declared parameter type!
+    pub static fun tryEmitExpressibleByStringLit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        litNode: u32, ownerToken: u32, ownerPrefix: u64,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if ownerPrefix == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let h: u64 = LlvmStrOps.stringLiteralInitHash(ownerPrefix)
+        let symIdx: u32 = SemaTable.lookup(syms, symbolCount: bst[25], h)
+        if symIdx != 0xFFFF_FFFF {
+            let pTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, 0))
+            let argV: LlvmVal = pTy.id == 7
+            ? LlvmStrOps.emitSpanLit(src, tokens, ast, litNode: litNode, &ir, &bst)
+            : LlvmStrOps.emitStrPtrLit(ast, litNode: litNode, &ir, &bst)
+            var ar = Span<u32>(stack: 1)
+            var at = Span<u32>(stack: 1)
+            ar[0] = argV.reg
+            at[0] = argV.ty.id
+            if ownerToken != 0xFFFF_FFFF {
+                return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ownerToken, nameToken: LlvmStrOps.stringLiteralInitSynthTok(), ar, at, argc: 1, returnType: LlvmTy.userObject())
+            }
+            let fh: u64 = LlvmStrOps.stringLiteralFnMapHash(ownerPrefix)
+            let ot: u32 = Wire.calleeTag() | ((fh & Wire.calleeKeyMask()) as u32)
+            let nt: u32 = ((fh >> 16) & 0xFFFF_FFFF) as u32
+            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: ot, nameToken: nt, ar, at, argc: 1, returnType: LlvmTy.userObject())
+        }
+        if LlvmStrOps.isSubstringPrefixHash(ownerPrefix) {
+            return LlvmStrOps.emitSubstringLit(src, tokens, ast, litNode: litNode, &ir, &bst, &cpool)
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    private static fun emitSpanLit(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, litNode: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let sid: u32 = bst.count >= 27 ? bst[26] : 0
+        if bst.count >= 27 { bst[26] = sid +% 1 }
+        let ti: u32 = AstArena.nodeToken(ast, litNode)
+        let len: u64 = (ti as usize) < tokens.count ? (StringDecode.decodedLength(src, tokens[ti as usize]) as u64) : 0
+        LlvmObjOps.stringSpanConst(&ir, &bst, stringToken: ti, stringIdentifier: sid, count: len)
+    }
+
+    private static fun emitStrPtrLit(
+        _ ast: Span<u32>, litNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        let sid: u32 = bst.count >= 27 ? bst[26] : 0
+        if bst.count >= 27 { bst[26] = sid +% 1 }
+        LlvmBuilder.stringConst(&ir, &bst, stringToken: AstArena.nodeToken(ast, litNode), stringIdentifier: sid)
+    }
+
+    /// Lowers a string literal to `Span<u8>`, any `ExpressibleByStringLiteral` type, or falls back to `Optional.some(ptr)`.
+    pub static fun tryEmitTypedStringLitOrDefault(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, litNode: u32, tyId: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let sl: LlvmVal = LlvmStrOps.tryEmitTypedStringLit(src, tokens, ast, syms, litNode: litNode, tyId: tyId, &ir, &bst, &cpool)
+        if sl.ty.id != 0 {
+            return sl
+        }
+        let sp: LlvmVal = LlvmStrOps.emitStrPtrLit(ast, litNode: litNode, &ir, &bst)
+        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        let tagged: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, value: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 1))
+        LlvmObjOps.objectSet(&ir, &bst, tagged, fieldIndex: 1, value: LlvmBuilder.coerce(&ir, &bst, sp, to: LlvmTy.i64()))
+    }
+
+    /// Resolves a cross-module `ExpressibleByStringLiteral` call-argument string literal (for static methods
+    /// or cross-module free functions where `bst[21]` cannot hold a foreign-file token!).
+    pub static fun tryLowerCrossModuleStringArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
+        symIdx: u32, argIdx: usize, argNode: u32,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if symIdx == 0xFFFF_FFFF || AstArena.nodeKind(ast, argNode) != AstKind.stringLiteral() {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
+        if fnKey == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let epSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.paramEnumPrefixKey(fnKey, argIdx))
+        if epSym == 0xFFFF_FFFF {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let prefH: u64 = SemaTable.symbolPackedWord(syms, epSym)
+        let sameFile: bool = SemaTable.symbolFileIdentifier(syms, epSym) == bst[78]
+        let ot: u32 = sameFile ? SemaTable.symbolOwnerToken(syms, epSym) : 0xFFFF_FFFF
+        LlvmStrOps.tryEmitExpressibleByStringLit(src, tokens, ast, syms, litNode: argNode, ownerToken: ot, ownerPrefix: prefH, &ir, &bst, &cpool)
+    }
+
+    /// Lowers a string literal directly to `Span<u8>` (`tyId == 7`) or any `ExpressibleByStringLiteral` type (`tyId == 13`).
     pub static fun tryEmitTypedStringLit(
-        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, litNode: u32, tyId: u32,
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, litNode: u32, tyId: u32,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         if tyId == 7 {
-            let sid: u32 = bst.count >= 27 ? bst[26] : 0
-            if bst.count >= 27 { bst[26] = sid +% 1 }
-            let ti: u32 = AstArena.nodeToken(ast, litNode)
-            let len: u64 = (ti as usize) < tokens.count ? (StringDecode.decodedLength(src, tokens[ti as usize]) as u64) : 0
-            return LlvmObjOps.stringSpanConst(&ir, &bst, stringToken: ti, stringIdentifier: sid, count: len)
+            return LlvmStrOps.emitSpanLit(src, tokens, ast, litNode: litNode, &ir, &bst)
         }
-        if tyId == 13 && bst.count >= 22 && LlvmStrOps.isSubstringToken(src, tokens, tok: bst[21]) {
-            return LlvmStrOps.emitSubstringLit(src, tokens, ast, litNode: litNode, &ir, &bst, &cpool)
+        if tyId == 13 && bst.count >= 22 && bst[21] != 0xFFFF_FFFF {
+            let pfx: u64 = SemaTable.ownerPrefixHash(src, tokens, ownerToken: bst[21])
+            return LlvmStrOps.tryEmitExpressibleByStringLit(src, tokens, ast, syms, litNode: litNode, ownerToken: bst[21], ownerPrefix: pfx, &ir, &bst, &cpool)
         }
         LlvmVal(reg: 0, ty: LlvmTy.voidType())
     }
@@ -186,6 +321,136 @@ pub struct LlvmStrOps {
         let _ok1: bool = LlvmStrOps.extractPtrLen(src, tokens, ast, node: 0, val: l, &ir, &bst, &cpool, &lp)
         let _ok2: bool = LlvmStrOps.extractPtrLen(src, tokens, ast, node: 0, val: r, &ir, &bst, &cpool, &rp)
         LlvmStrOps.callBytesEq(lp, rp, negate: negate, &ir, &bst, &cpool)
+    }
+
+    /// Packs `cfg = [off, cnt, maxN, unwrapArg]` for `evalPackedList` (keeps `llvm_lower_expr.al` <= 500L).
+    pub static fun packEvalCfg(off: usize, cnt: usize, maxN: usize, unwrap: usize, cfg: inout Span<usize>) {
+        cfg[0] = off
+        cfg[1] = cnt
+        cfg[2] = maxN
+        cfg[3] = unwrap
+    }
+
+    /// Merges outer `tokens` with `subToks[0..tn)` so interpolated expression parsing preserves ALL outer token indices.
+    pub static fun mergeSubTokens(_ tokens: Span<u64>, _ subToks: Span<u64>, tn: usize) -> Span<u64> {
+        var merged = Span<u64>.allocate(count: tokens.count +% tn)
+        for i in 0..tokens.count { merged[i] = tokens[i] }
+        for j in 0..tn { merged[tokens.count +% j] = subToks[j] }
+        merged
+    }
+
+    /// Lowers `LlvmVal` / `LlvmTy` / `LlvmOp` built-in self-host struct literals (`lowerStructCtor` fast path).
+    pub static fun isCompilerBuiltinStruct(_ src: Span<u8>, _ tok: u64) -> u32 {
+        if AstArena.tokenIsWord(src, tok, 0x6C61566D766C4C, len: 7) { return 2 }
+        if AstArena.tokenIsWord(src, tok, 0x704F6D766C4C, len: 6) { return 11 }
+        AstArena.tokenIsWord(src, tok, 0x79546D766C4C, len: 6) ? 10 : 0
+    }
+
+    /// Converts a `%al_span` (`Span<u8>`) into a `Substring` (`%al_obj { ptr_u64, count }`) without reallocation.
+    pub static fun spanToSubstring(
+        sp: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let p: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, sp)
+        let n: LlvmVal = LlvmBuilder.spanLength(&ir, &bst, sp)
+        var pa = Span<u32>(stack: 1)
+        var pt = Span<u32>(stack: 1)
+        pa[0] = p.reg
+        pt[0] = LlvmTy.pointerType().id
+        let addrU64: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF47, pa, pt, argc: 1, returnType: LlvmTy.i64())
+        let z: LlvmVal = LlvmObjOps.objectZero(&ir, &bst)
+        let o1: LlvmVal = LlvmObjOps.objectSet(&ir, &bst, z, fieldIndex: 0, value: addrU64)
+        LlvmObjOps.objectSet(&ir, &bst, o1, fieldIndex: 1, value: n)
+    }
+
+    /// Emits `@__al_interp_new() -> %al_span` and notes heap-Span RAII cleanup.
+    pub static fun interpNew(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        LlvmRaii.noteSpanAlloc(isMapped: false, styId: LlvmTy.spanU8().id, &bst)
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF48, ar, at, argc: 0, returnType: LlvmTy.spanU8())
+    }
+
+    /// Appends decoded literal segment `seg[0..2]` onto interpolated `%al_span acc`.
+    pub static fun interpAppendLit(
+        _ src: Span<u8>, acc: LlvmVal, _ seg: Span<usize>, _ hdr: Span<usize>, firstSeg: bool,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let s: usize = seg[0]
+        let e: usize = seg[1]
+        if s >= e || e > src.count { return acc }
+        var dec = Span<u8>.allocate(count: e -% s +% 1)
+        let isTriple: bool = hdr[3] != 0
+        let n: usize = StringDecode.decodeSlice(src, s: s, e: e, hashes: hdr[2], isTriple: isTriple, dedent: hdr[4], atLineStart: isTriple && firstSeg, &dec)
+        if n == 0 {
+            dec.deallocate()
+            return acc
+        }
+        let sp: LlvmVal = LlvmBuilder.stackSpan(&ir, &bst, spanType: LlvmTy.spanU8(), count: n as u64)
+        for i in 0..n {
+            LlvmBuilder.storeSpan(&ir, &bst, sp, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), i as u64), LlvmBuilder.iconst(&ir, &bst, LlvmTy.i8(), dec[i] as u64))
+        }
+        dec.deallocate()
+        let p: LlvmVal = LlvmBuilder.spanPointer(&ir, &bst, sp)
+        LlvmStrOps.interpCallBytes(acc: acc, ptrV: p, lenV: LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), n as u64), &ir, &bst, &cpool)
+    }
+
+    private static fun interpCallBytes(
+        acc: LlvmVal, ptrV: LlvmVal, lenV: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        var ar = Span<u32>(stack: 3)
+        var at = Span<u32>(stack: 3)
+        ar[0] = acc.reg
+        at[0] = LlvmTy.spanU8().id
+        ar[1] = ptrV.reg
+        at[1] = LlvmTy.pointerType().id
+        ar[2] = lenV.reg
+        at[2] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF49, ar, at, argc: 3, returnType: LlvmTy.spanU8())
+    }
+
+    /// Appends a lowered expression `v` (`bool`/`Str`/`Span<u8>`/`Substring`/`i32`/`i64`/`u64`/`f64`) onto `acc`.
+    pub static fun interpAppendVal(
+        acc: LlvmVal, v: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if v.ty.id == 7 {
+            return LlvmStrOps.interpCallBytes(acc: acc, ptrV: LlvmBuilder.spanPointer(&ir, &bst, v), lenV: LlvmBuilder.spanLength(&ir, &bst, v), &ir, &bst, &cpool)
+        }
+        if v.ty.id == 13 {
+            let addr: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 0, fieldType: LlvmTy.i64())
+            let len: LlvmVal = LlvmObjOps.objectGet(&ir, &bst, v, fieldIndex: 1, fieldType: LlvmTy.i64())
+            var pa = Span<u32>(stack: 1)
+            var pt = Span<u32>(stack: 1)
+            pa[0] = addr.reg
+            pt[0] = LlvmTy.i64().id
+            let p: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, pa, pt, argc: 1, returnType: LlvmTy.pointerType())
+            return LlvmStrOps.interpCallBytes(acc: acc, ptrV: p, lenV: len, &ir, &bst, &cpool)
+        }
+        var ar = Span<u32>(stack: 2)
+        var at = Span<u32>(stack: 2)
+        ar[0] = acc.reg
+        at[0] = LlvmTy.spanU8().id
+        if v.ty.id == 1 {
+            ar[1] = v.reg
+            at[1] = LlvmTy.i1().id
+            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF4E, ar, at, argc: 2, returnType: LlvmTy.spanU8())
+        }
+        if v.ty.id == 6 {
+            ar[1] = v.reg
+            at[1] = LlvmTy.pointerType().id
+            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF4A, ar, at, argc: 2, returnType: LlvmTy.spanU8())
+        }
+        if v.ty.id == 18 || v.ty.id == 19 {
+            let dv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: LlvmTy.f64())
+            ar[1] = dv.reg
+            at[1] = LlvmTy.f64().id
+            return LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF4D, ar, at, argc: 2, returnType: LlvmTy.spanU8())
+        }
+        let isSigned: bool = v.ty.id == 14 || v.ty.id == 15
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: isSigned ? LlvmTy.si64() : LlvmTy.i64())
+        ar[1] = iv.reg
+        at[1] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: isSigned ? 0xFFFF_FF4B : 0xFFFF_FF4C, ar, at, argc: 2, returnType: LlvmTy.spanU8())
     }
 
     /// Emits equality for a `switch` arm matching `scrut` against pattern `patN` (`pv`), handling string patterns

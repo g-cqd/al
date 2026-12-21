@@ -307,6 +307,18 @@ pub struct LlvmExprEmit2 {
         obj
     }
 
+    /// Extracts string-literal / dot-span fast-path check for `preCheckCallArg`.
+    private static fun checkSpecialCallArgKind(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, argNode: u32, expId: u32
+    ) -> u32 {
+        let ak: u32 = AstArena.nodeKind(ast, argNode)
+        if ak == AstKind.stringLiteral() && expId == 7 {
+            let ti: u32 = AstArena.nodeToken(ast, argNode)
+            return ((ti as usize) < tokens.count && !StringDecode.hasInterpolation(src, tokens[ti as usize])) ? 7 : 0
+        }
+        (ak == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(expId)) ? expId : 0
+    }
+
     /// Checks `lowerCallArg` pre-evaluation fast paths (scoped enum, mut field, mut ptr).
     /// Sets `outKind[0] = 1` if handled (returns value), `2` if string-span init (needs lowerTypedInitialize), `0` if regular eval needed (`outKind[1] = exp.id`).
     pub static fun preCheckCallArg(
@@ -337,14 +349,10 @@ pub struct LlvmExprEmit2 {
                 return mp
             }
         }
-        if AstArena.nodeKind(ast, argNode) == AstKind.stringLiteral() && exp.id == 7 {
+        let spKind: u32 = LlvmExprEmit2.checkSpecialCallArgKind(src, tokens, ast, argNode: argNode, expId: exp.id)
+        if spKind != 0 {
             outKind[0] = 2
-            outKind[1] = 7
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        }
-        if AstArena.nodeKind(ast, argNode) == AstKind.call() && AstArena.nodeA(ast, argNode) == 0 && LlvmExprP1.isSpanType(exp.id) {
-            outKind[0] = 2
-            outKind[1] = exp.id
+            outKind[1] = spKind
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         outKind[0] = 0

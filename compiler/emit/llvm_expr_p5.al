@@ -18,6 +18,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
 use compiler.emit.llvm_rt_hdr
+use compiler.emit.llvm_str_ops
 use compiler.parser.cursor
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -248,20 +249,28 @@ pub struct LlvmExprP5 {
         rawTy
     }
 
+    /// Handles memberwise struct-field sugar: leading-dot enum (`.case`) AND string literal -> `Substring` / `Span<u8>` coercion!
     pub static fun tryLowerMemberwiseEnumArg(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
-        ownerToken: u32, argWrap: u32, ir: inout Span<u64>, bst: inout Span<u32>
+        ownerToken: u32, argWrap: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) -> LlvmVal {
         let valNode: u32 = AstArena.nodeA(ast, argWrap)
-        if AstArena.nodeKind(ast, valNode) != AstKind.ident() || AstArena.nodeAux(ast, valNode) != 1 {
-            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
-        }
+        let vk: u32 = AstArena.nodeKind(ast, valNode)
         let rawLbl: u32 = AstArena.nodeToken(ast, argWrap)
         if rawLbl == 0 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let fs: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.qualHash(src, tokens, ownerToken: ownerToken, nameToken: rawLbl -% 1))
         if fs == 0xFFFF_FFFF {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        if vk == AstKind.stringLiteral() {
+            if SemaTable.symbolReturnType(syms, fs) == SemaTy.typeSpanU8() {
+                return LlvmStrOps.tryEmitTypedStringLit(src, tokens, ast, syms, litNode: valNode, tyId: 7, &ir, &bst, &cpool)
+            }
+            return LlvmStrOps.tryEmitExpressibleByStringLit(src, tokens, ast, syms, litNode: valNode, ownerToken: 0xFFFF_FFFF, ownerPrefix: SemaTable.symbolReturnOwnerHash(syms, fs), &ir, &bst, &cpool)
+        }
+        if vk != AstKind.ident() || AstArena.nodeAux(ast, valNode) != 1 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let prefH: u64 = SemaTable.symbolReturnOwnerHash(syms, fs)
