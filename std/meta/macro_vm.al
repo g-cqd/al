@@ -73,15 +73,15 @@ pub struct MacroSandboxVM: Sendable {
         }
     }
 
-    private static fun stepBinary(op: u64, stack: inout Span<i64>, sp: inout Span<usize>) -> bool {
+    private static fun stepBinary(op: u64, stack: inout Span<i64>, sp: inout Span<usize>, okFlag: inout Span<u8>) -> bool {
         if sp[0] < 2 {
             return false
         }
         let b: i64 = stack[sp[0] -% 1]
         let a: i64 = stack[sp[0] -% 2]
-        var ok: Span<u8> = [1]
-        let res: i64 = MacroSandboxVM.evalBinOp(op: op, a: a, b: b, &ok)
-        if ok[0] == 0 {
+        okFlag[0] = 1
+        let res: i64 = MacroSandboxVM.evalBinOp(op: op, a: a, b: b, &okFlag)
+        if okFlag[0] == 0 {
             return false
         }
         stack[sp[0] -% 2] = res
@@ -157,6 +157,7 @@ pub struct MacroSandboxVM: Sendable {
         var stack: Span<i64> = Span<i64>(stack: 128)
         var sp: Span<usize> = [0]
         var pc: Span<usize> = [0]
+        var okFlag: Span<u8> = [1]
         for _step in 0..fuel {
             if pc[0] >= codeLen {
                 return false
@@ -172,7 +173,7 @@ pub struct MacroSandboxVM: Sendable {
             }
             let ok: bool = MacroSandboxVM.isControlOp(op)
             ? MacroSandboxVM.stepControl(op: op, code, codeLen: codeLen, args, argCount: argCount, &stack, &sp, &pc)
-            : MacroSandboxVM.stepBinary(op: op, &stack, &sp)
+            : MacroSandboxVM.stepBinary(op: op, &stack, &sp, &okFlag)
             if !ok {
                 return false
             }

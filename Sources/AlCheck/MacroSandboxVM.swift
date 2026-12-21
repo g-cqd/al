@@ -29,7 +29,23 @@ public enum MacroSandboxVM {
             switch self {
                 case .int(let n): return .intLit(n)
                 case .bool(let b): return .boolLit(b)
-                case .str(let s): return .stringLit("\"\(s)\"")
+                case .str(let s):
+                    // AL-SEC-23: escape `"`, `\`, `\n`, `\r`, `\t` to prevent macro string literal injection!
+                    var esc = ""
+                    esc.reserveCapacity(s.count + 2)
+                    esc.append("\"")
+                    for ch in s {
+                        switch ch {
+                            case "\"": esc.append("\\\"")
+                            case "\\": esc.append("\\\\")
+                            case "\n": esc.append("\\n")
+                            case "\r": esc.append("\\r")
+                            case "\t": esc.append("\\t")
+                            default: esc.append(ch)
+                        }
+                    }
+                    esc.append("\"")
+                    return .stringLit(esc)
             }
         }
     }
