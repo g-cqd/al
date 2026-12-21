@@ -194,5 +194,29 @@ pub struct JSONScan {
         }
         0
     }
+}
 
+suite "JSONScan RFC 8259 Numbers & Literals" {
+    test "scanNumber distinguishes integers vs floats/exponents and rejects malformed numbers" {
+        let sInt: Span<u8> = "-42,"
+        let rInt: u64 = JSONScan.scanNumber(sInt, from: 0, end: sInt.count)
+        expect((rInt >> 1) == 3 && (rInt & 1) == 1)
+
+        let sFlt: Span<u8> = "3.14e-2}"
+        let rFlt: u64 = JSONScan.scanNumber(sFlt, from: 0, end: sFlt.count)
+        expect((rFlt >> 1) == 7 && (rFlt & 1) == 0)
+
+        let badDot: Span<u8> = "12.}"
+        expect(JSONScan.scanNumber(badDot, from: 0, end: badDot.count) == 0)
+
+        let badExp: Span<u8> = "1e+}"
+        expect(JSONScan.scanNumber(badExp, from: 0, end: badExp.count) == 0)
+
+        let litT: Span<u8> = "true,"
+        let litF: Span<u8> = "false]"
+        let litN: Span<u8> = "null}"
+        expect(JSONScan.scanLiteral(litT, from: 0, end: litT.count) == ((4 << 4) | 2))
+        expect(JSONScan.scanLiteral(litF, from: 0, end: litF.count) == ((5 << 4) | 1))
+        expect(JSONScan.scanLiteral(litN, from: 0, end: litN.count) == ((4 << 4) | 8))
+    }
 }

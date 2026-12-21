@@ -70,3 +70,19 @@ pub struct SignedDistance: Sendable {
         )
     }
 }
+
+suite "SignedDistance Analytic SDF, Smoothstep & Source-Over Blending" {
+    test "smoothstep guards degenerate edges, roundedBox/squircle sign agrees, and blend/mixColor hold" {
+        expect(SignedDistance.smoothstep(0.0, 1.0, 0.5) == 0.5)
+        expect(SignedDistance.smoothstep(2.0, 2.0, 1.0) == 0.0)
+        expect(SignedDistance.smoothstep(2.0, 2.0, 3.0) == 1.0)
+        expect(SignedDistance.roundedBox(0.0, 0.0, 20.0, 10.0, 4.0) < 0.0)
+        expect(SignedDistance.roundedBox(30.0, 0.0, 20.0, 10.0, 4.0) > 0.0)
+        expect(SignedDistance.squircle(0.0, 0.0, 20.0, 10.0, 4.0) < 0.0)
+        expect(SignedDistance.coverage(0, -1.0, 0.0) == 1.0)
+        expect(SignedDistance.coverage(0, 1.0, 0.0) == 0.0)
+        expect(SignedDistance.mixColor(0x0000_00FF, 0xFFFF_FFFF, 0.0) == 0x0000_00FF)
+        expect(SignedDistance.blend(0xFF00_00FF, 1.0, 0x00FF_00FF) == 0xFF00_00FF)
+        expect(SignedDistance.blend(0xFF00_00FF, 0.0, 0x00FF_00FF) == 0x00FF_00FF)
+    }
+}

@@ -214,5 +214,14 @@ pub struct SmtBlastDag: Sendable {
         work[memoSlot] = resOff as u32
         resOff
     }
+}
 
+suite "SmtBlastDag Memoized Bit-Blasting & Arity Classification" {
+    test "hasSecondOperand distinguishes unary vs binary SMT operators" {
+        expect(!SmtBlastDag.hasSecondOperand(4))
+        expect(!SmtBlastDag.hasSecondOperand(12))
+        expect(!SmtBlastDag.hasSecondOperand(13))
+        expect(SmtBlastDag.hasSecondOperand(17))
+        expect(SmtBlastDag.hasSecondOperand(27))
+    }
 }

@@ -54,6 +54,13 @@ pub struct GlyphBox: Sendable {
     /// Topmost design-space Y coordinate.
     pub let yMax: i32
 
+    /// Width in font units (`>= 0`, computed property).
+    pub var extentWidth: i32 { self.xMax > self.xMin ? (self.xMax -% self.xMin) : 0 }
+    /// Height in font units (`>= 0`, computed property).
+    pub var extentHeight: i32 { self.yMax > self.yMin ? (self.yMax -% self.yMin) : 0 }
+    /// `true` iff this bounding box has zero width or zero height.
+    pub var isEmpty: bool { self.xMax <= self.xMin || self.yMax <= self.yMin }
+
     /// Width in font units (`>= 0`).
     pub fun width() -> i32 { self.xMax > self.xMin ? (self.xMax -% self.xMin) : 0 }
     /// Height in font units (`>= 0`).
@@ -125,5 +132,15 @@ pub linear struct FontData {
         if self.pointer != 0 && self.byteCount > 0 {
             let _rc: i32 = munmap(self.pointer, self.byteCount as usize)
         }
+    }
+}
+
+suite "GlyphBox Extents & FontCatalog Resolution" {
+    test "GlyphBox computes non-negative extents and empty state cleanly" {
+        let box: GlyphBox = .(xMin: 10, yMin: -20, xMax: 110, yMax: 180)
+        expect(box.extentWidth == 100 && box.extentHeight == 200 && !box.isEmpty)
+        expect(box.width() == 100 && box.height() == 200)
+        let emptyBox: GlyphBox = .(xMin: 50, yMin: 10, xMax: 50, yMax: 10)
+        expect(emptyBox.isEmpty && emptyBox.extentWidth == 0 && emptyBox.extentHeight == 0)
     }
 }

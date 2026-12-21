@@ -357,3 +357,27 @@ pub struct MarkupCodec: Sendable {
         }
     }
 }
+
+suite "TapeSlot Bit-Packing & MarkupCodec XML Entities" {
+    test "TapeSlot round-trips tag, offset, length, and scratch flag; expandEntity decodes named & numeric refs" {
+        let slot: u64 = TapeSlot.packRange(tag: MarkupTag.text(), offset: 123, length: 45, inScratch: true)
+        expect(TapeSlot.tag(slot) == MarkupTag.text())
+        expect(TapeSlot.low(slot) == 123)
+        expect(TapeSlot.rangeLength(slot) == 45)
+        expect(TapeSlot.inScratch(slot))
+
+        var out = Span<u8>(capacity: 16)
+        let dst: u64 = unsafe { UnsafeRawBuffer.pointerToU64(out.ptr) }
+        var pos: u64 = 0
+        let amp: Str = "amp"
+        let hexRef: Str = "#x41"
+        var ok: bool = true
+        do {
+            unsafe { try MarkupCodec.expandEntity(UnsafeRawBuffer.pointerToU64(amp), start: 0, end: 3, dst: dst, &pos, cap: 16, strict: true) }
+            unsafe { try MarkupCodec.expandEntity(UnsafeRawBuffer.pointerToU64(hexRef), start: 0, end: 4, dst: dst, &pos, cap: 16, strict: true) }
+        } catch _ {
+            ok = false
+        }
+        expect(ok && pos == 2 && out[0] == 38 && out[1] == 65)
+    }
+}

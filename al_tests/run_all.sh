@@ -235,6 +235,26 @@ SUITES=(
     std/ui/motion/scroll_physics.al
     std/ui/motion/transition_identity.al
     std/ui/motion/transition_shape.al
+    std/bench/baseline.al
+    std/bench/charts.al
+    std/encoding/json/json.al
+    std/encoding/json/json_scan.al
+    std/encoding/json/json_string.al
+    std/formal/kernel_conv.al
+    std/formal/liveness_scc.al
+    std/formal/lrat_ops.al
+    std/formal/smt_blast_dag.al
+    std/formal/smt_blast_div.al
+    std/formal/smt_dag.al
+    std/graphics/font/font_io.al
+    std/graphics/font/font_scratch.al
+    std/graphics/render/glass_style.al
+    std/graphics/sdf/signed_distance.al
+    std/text/markup/html_rules.al
+    std/text/markup/tape.al
+    std/text/utf8_decoder.al
+    std/ui/core/arena.al
+    std/graphics/render/window_style.al
 )
 
 if [ "$(uname -s)" = "Darwin" ]; then

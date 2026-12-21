@@ -8,6 +8,12 @@ pub struct UTF8Scalar: Sendable {
     pub let codePoint: u32
     /// Number of UTF-8 source bytes consumed (`1..4`).
     pub let byteLength: u32
+
+    /// `true` iff this scalar is the Unicode replacement character (`U+FFFD`).
+    pub var isReplacement: bool { self.codePoint == 0xFFFD }
+
+    /// `true` iff this scalar is an ASCII code point (`< 0x80`).
+    pub var isAscii: bool { self.codePoint < 0x80 }
 }
 
 /// Zero-allocation strict UTF-8 scalar decoder over raw memory or `Span<u8>`.
@@ -73,5 +79,33 @@ pub struct UTF8Decoder: Sendable {
         let b2: u32 = avail >= 3 ? (bytes[offset + 2] as u32) : 0
         let b3: u32 = avail >= 4 ? (bytes[offset + 3] as u32) : 0
         UTF8Decoder.decode4(b0, b1, b2, b3, avail: avail > 4 ? 4 : (avail as u32))
+    }
+}
+
+suite "UTF8Decoder Strict Scalar Decoding & Security Rejections" {
+    test "decodes 1..4-byte UTF-8 scalars and rejects overlongs and surrogates with U+FFFD" {
+        let ascii: Span<u8> = "A"
+        let s1: UTF8Scalar = UTF8Decoder.nextSpan(ascii, at: 0)
+        expect(s1.codePoint == 65 && s1.byteLength == 1 && s1.isAscii && !s1.isReplacement)
+
+        let eAcute: Span<u8> = [0xC3, 0xA9] // U+00E9 'é'
+        let s2: UTF8Scalar = UTF8Decoder.nextSpan(eAcute, at: 0)
+        expect(s2.codePoint == 0x00E9 && s2.byteLength == 2 && !s2.isAscii)
+
+        let euro: Span<u8> = [0xE2, 0x82, 0xAC] // U+20AC '€'
+        let s3: UTF8Scalar = UTF8Decoder.nextSpan(euro, at: 0)
+        expect(s3.codePoint == 0x20AC && s3.byteLength == 3)
+
+        let emoji: Span<u8> = [0xF0, 0x9F, 0x98, 0x80] // U+1F600
+        let s4: UTF8Scalar = UTF8Decoder.nextSpan(emoji, at: 0)
+        expect(s4.codePoint == 0x1F600 && s4.byteLength == 4)
+
+        let overlong: Span<u8> = [0xC0, 0xAF] // overlong '/'
+        let sBad1: UTF8Scalar = UTF8Decoder.nextSpan(overlong, at: 0)
+        expect(sBad1.isReplacement && sBad1.byteLength == 1)
+
+        let surrogate: Span<u8> = [0xED, 0xA0, 0x80] // U+D800 surrogate
+        let sBad2: UTF8Scalar = UTF8Decoder.nextSpan(surrogate, at: 0)
+        expect(sBad2.isReplacement && sBad2.byteLength == 1)
     }
 }

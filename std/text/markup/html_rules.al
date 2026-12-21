@@ -235,3 +235,12 @@ pub struct HTMLRules: Sendable {
         pos = rawEnd
     }
 }
+
+suite "HTMLRules Raw-Text Close Scanner" {
+    test "findRawTextClose locates case-insensitive </SCRIPT> terminator and ignores partial prefixes" {
+        let src: Str = "script>let x = '</scriptx>';</SCRIPT>"
+        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
+        let found: u64 = unsafe { HTMLRules.findRawTextClose(ptr, from: 7, len: 37, tagStart: 0, tagLen: 6) }
+        expect(found == 28)
+    }
+}

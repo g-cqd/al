@@ -43,6 +43,9 @@ pub struct TransitionID: Sendable {
         TransitionID(raw: structuralId)
     }
 
+    /// `true` when this identity is valid and tracked (`raw != 0`, computed property).
+    pub var valid: bool { self.raw != 0 }
+
     /// Returns `true` when this identity is valid and tracked (`raw != 0`).
     pub fun isValid() -> bool { self.raw != 0 }
 }
@@ -84,6 +87,12 @@ pub struct GeometrySnapshot: Sendable {
             opacity: safeOp, shapeKind: shapeKind, symbolHash: symbolHash
         )
     }
+
+    /// Empty sentinel snapshot (`static var` enabling `let s: GeometrySnapshot = .emptySnapshot`).
+    pub static var emptySnapshot: GeometrySnapshot { GeometrySnapshot.empty() }
+
+    /// `true` when this snapshot holds a valid recorded entry (`id != 0`, computed property).
+    pub var valid: bool { self.id != 0 }
 
     /// Returns `true` when this snapshot holds a valid recorded entry (`id != 0`).
     pub fun isValid() -> bool { self.id != 0 }

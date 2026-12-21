@@ -159,3 +159,27 @@ pub struct SmtBlastDiv: Sendable {
         SmtGates.bvIte(&bitPool, cond: wantNeg, tOff: negRes, eOff: uRes, w: w, &cnf, &bs)
     }
 }
+
+suite "SmtBlastDiv Bit-Blasted Unsigned & Signed Bitvector Division" {
+    test "bvUdivRem computes exact 4-bit quotient and remainder on constant bitvectors (7 / 3 = 2 rem 1)" {
+        var bitPool = Span<u32>(capacity: 512)
+        // a = 7 (0b0111) at [0..4), b = 3 (0b0011) at [4..8) using 2=TRUE, 3=FALSE
+        bitPool[0] = 2
+        bitPool[1] = 2
+        bitPool[2] = 2
+        bitPool[3] = 3
+        bitPool[4] = 2
+        bitPool[5] = 2
+        bitPool[6] = 3
+        bitPool[7] = 3
+        var cnf = Span<u32>(capacity: 2048)
+        var bs: Span<u32> = [2, 0, 8, 0]
+        let qOff: usize = SmtBlastDiv.bvUdivRem(&bitPool, aOff: 0, bOff: 4, w: 4, wantRem: false, &cnf, &bs)
+        let rOff: usize = SmtBlastDiv.bvUdivRem(&bitPool, aOff: 0, bOff: 4, w: 4, wantRem: true, &cnf, &bs)
+        expect(bs[3] == 0)
+        // quotient = 2 (0b0010): bit0=FALSE(3), bit1=TRUE(2), bit2=FALSE(3), bit3=FALSE(3)
+        expect(bitPool[qOff] == 3 && bitPool[qOff +% 1] == 2 && bitPool[qOff +% 2] == 3 && bitPool[qOff +% 3] == 3)
+        // remainder = 1 (0b0001): bit0=TRUE(2), bit1..3=FALSE(3)
+        expect(bitPool[rOff] == 2 && bitPool[rOff +% 1] == 3 && bitPool[rOff +% 2] == 3 && bitPool[rOff +% 3] == 3)
+    }
+}

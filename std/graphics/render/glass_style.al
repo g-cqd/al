@@ -64,6 +64,12 @@ pub struct ClearGlassStyle: Sendable {
     /// Outer anti-aliased outline stroke reach in logical points.
     pub let outlineReach: f32
 
+    /// Native Clear Glass preset (`static var` enabling `let g: ClearGlassStyle = .clear`).
+    pub static var clear: ClearGlassStyle { ClearGlassStyle.nativeClear() }
+
+    /// Frosted Liquid Glass preset (`static var` enabling `let g: ClearGlassStyle = .frosted`).
+    pub static var frosted: ClearGlassStyle { ClearGlassStyle.liquidRegular() }
+
     /// Native Clear Glass optical preset (measured on macOS 26–27 Liquid Glass clear).
     pub static fun nativeClear() -> ClearGlassStyle {
         ClearGlassStyle(
@@ -116,5 +122,19 @@ pub struct ClearGlassStyle: Sendable {
         let edgePart: f32 = self.rimEdgeStrength * ClearGlassStyle.expDecay(depth / FloatMath.max(self.rimEdgeFalloff, 0.01)) * edgeDir
         let tailPart: f32 = self.rimTailStrength * ClearGlassStyle.expDecay(depth / FloatMath.max(self.rimTailFalloff, 0.01)) * tailDir
         (edgePart + tailPart) * (1.0 + self.rimBackdropGain * FloatMath.clamp(backdropLuma, lower: 0.0, upper: 1.0))
+    }
+}
+
+suite "ClearGlassStyle Optical Refraction & Specular Rim" {
+    test "presets expose monotonic rimPull and positive rimLight decaying with edge depth" {
+        let clear: ClearGlassStyle = .clear
+        let frosted: ClearGlassStyle = .frosted
+        expect(clear.blurRadius < frosted.blurRadius)
+        expect(clear.rimPull(depth: 0.0) == clear.rimDepth)
+        expect(clear.rimPull(depth: clear.rimHeight) == 0.0)
+        expect(clear.rimPull(depth: 2.0) > clear.rimPull(depth: 10.0))
+        let lEdge: f32 = clear.rimLight(depth: 0.5, normalY: 1.0, backdropLuma: 0.5)
+        let lDeep: f32 = clear.rimLight(depth: 8.0, normalY: 1.0, backdropLuma: 0.5)
+        expect(lEdge > lDeep && lDeep > 0.0)
     }
 }

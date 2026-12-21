@@ -84,8 +84,33 @@ pub struct WindowStyle: Sendable {
         )
     }
 
+    /// Solid opaque preset (`static var` enabling `let s: WindowStyle = .solidOpaque`).
+    pub static var solidOpaque: WindowStyle { WindowStyle.opaque() }
+
+    /// Regular macOS 26 Liquid Glass preset (`static var` enabling `let s: WindowStyle = .regularGlass`).
+    pub static var regularGlass: WindowStyle { WindowStyle.liquidGlass(clear: false) }
+
+    /// Clear macOS 26 Liquid Glass preset (`static var` enabling `let s: WindowStyle = .clearLiquidGlass`).
+    pub static var clearLiquidGlass: WindowStyle { WindowStyle.liquidGlass(clear: true) }
+
+    /// `true` when nothing behind the window can show through (computed property).
+    pub var opaqueSurface: bool {
+        self.kind == WindowMaterialKind.opaque || (self.kind == WindowMaterialKind.translucentColor && (self.tintRGBA & 255) == 255)
+    }
+
     /// Returns `true` when nothing behind the window can show through.
     pub fun isOpaque() -> bool {
         self.kind == WindowMaterialKind.opaque || (self.kind == WindowMaterialKind.translucentColor && (self.tintRGBA & 255) == 255)
+    }
+}
+
+suite "WindowStyle Presets & Opacity Classification" {
+    test "contextual static presets and opaqueSurface classify opaque vs glass styles cleanly" {
+        let solid: WindowStyle = .solidOpaque
+        let glass: WindowStyle = .regularGlass
+        let clear: WindowStyle = .clearLiquidGlass
+        expect(solid.opaqueSurface && solid.isOpaque())
+        expect(!glass.opaqueSurface && !glass.clearGlass)
+        expect(!clear.opaqueSurface && clear.clearGlass)
     }
 }

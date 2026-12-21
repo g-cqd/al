@@ -311,3 +311,26 @@ pub struct JSONTape {
         (tape[index] >> 60) as u8
     }
 }
+
+suite "JSONTape Zero-Alloc RFC 8259 Tape Parser & Member Lookup" {
+    test "parses nested JSON object, resolves members by key, and rejects malformed trailing tokens" {
+        let src: Span<u8> = "{\"ok\":true,\"n\":42,\"arr\":[1,2]}"
+        var tape = Span<u64>(capacity: 32)
+        var stack = Span<u32>(capacity: 32)
+        let rc: u64 = JSONTape.parse(src, length: src.count, &tape, &stack, maxDepth: 16)
+        expect((rc >> 32) == JSONStatus.ok)
+        expect(JSONTape.kind(tape, index: 0) == JSONKind.object)
+
+        let okIdx: usize = JSONTape.member(src, tape, object: 0, key: "ok")
+        let nIdx: usize = JSONTape.member(src, tape, object: 0, key: "n")
+        let arrIdx: usize = JSONTape.member(src, tape, object: 0, key: "arr")
+        let missIdx: usize = JSONTape.member(src, tape, object: 0, key: "missing")
+        expect(okIdx != 0xFFFF_FFFF && JSONTape.kind(tape, index: okIdx) == JSONKind.boolTrue)
+        expect(nIdx != 0xFFFF_FFFF && JSONTape.kind(tape, index: nIdx) == JSONKind.number)
+        expect(arrIdx != 0xFFFF_FFFF && JSONTape.kind(tape, index: arrIdx) == JSONKind.array)
+        expect(missIdx == 0xFFFF_FFFF)
+
+        let bad: Span<u8> = "{\"a\":1} trailing"
+        expect((JSONTape.parse(bad, length: bad.count, &tape, &stack, maxDepth: 16) >> 32) != JSONStatus.ok)
+    }
+}

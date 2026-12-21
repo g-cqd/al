@@ -192,3 +192,16 @@ pub struct LivenessScc: Sendable {
         st[2] as u32
     }
 }
+
+suite "LivenessScc Tarjan Active Strongly Connected Components" {
+    test "partitions a 2-cycle plus sink into exactly 2 SCCs and respects active mask" {
+        // Graph: 0 -> 1, 1 -> 0, 1 -> 2 (SCC {0,1} and SCC {2})
+        let rowPtr: Span<u32> = [0, 1, 3, 3]
+        let colIdx: Span<u32> = [1, 0, 2]
+        let active: Span<u8> = [1, 1, 1]
+        var scc = Span<u32>(capacity: 4)
+        let nScc: u32 = LivenessScc.computeActiveSccs(stateCount: 3, rowPtr, colIdx, active, &scc)
+        expect(nScc == 2)
+        expect(scc[0] == scc[1] && scc[0] != scc[2])
+    }
+}

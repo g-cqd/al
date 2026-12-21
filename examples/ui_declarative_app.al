@@ -63,7 +63,7 @@ spec { effects io<window> } {
     var showAbout = false
 
     UIApp.run(title: "al Declarative Studio", width: 520.0, height: 500.0) {
-        let theme = UITheme.forMode(darkMode ? .dark : .light)
+        let theme: UITheme = darkMode ? .darkPalette : .lightPalette
         let pad: f32 = dense ? 12.0 : 18.0
         ZStack {
             VStack(spacing: dense ? 8.0 : 14.0) {

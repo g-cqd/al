@@ -3,11 +3,14 @@
 /// allocation tracking & `jemalloc` probing (`alloc_tracker`), distribution-free bootstrap
 /// statistics & paired A/B comparisons (`stats`, `stats_compare`), HDR histograms (`hdr_histogram`),
 /// auto-batching runner (`runner`), subprocess runner (`cmd_runner`), `oha`-style HTTP load
-/// driver (`http_load`), ANSI/JSON/sparkline reporters (`report`), and C-ABI facade (`capi`).
+/// driver (`http_load`), ANSI/JSON/Markdown/HDR reporters (`report`, `charts`), CI baseline
+/// regression gates (`baseline`), and C-ABI facade (`capi`).
 mod al.std.bench
 
 use al.std.bench.alloc_tracker
+use al.std.bench.baseline
 use al.std.bench.capi
+use al.std.bench.charts
 use al.std.bench.clock
 use al.std.bench.cmd_runner
 use al.std.bench.counters

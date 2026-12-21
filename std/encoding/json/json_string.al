@@ -169,3 +169,19 @@ pub struct JSONString {
         p
     }
 }
+
+suite "JSONString RFC 8259 Escaping & Unescaping" {
+    test "appendEscaped encodes quotes, backslashes, newlines, tabs, and control bytes" {
+        let raw: Span<u8> = "a\"b\\c\n\t"
+        var out = Span<u8>(capacity: 64)
+        let n: usize = JSONString.appendEscaped(&out, at: 0, raw, length: raw.count)
+        expect(n == 11)
+        expect(out[0] == 97 && out[1] == 92 && out[2] == 34)
+        expect(out[7] == 92 && out[8] == 110 && out[9] == 92 && out[10] == 116)
+
+        var ctrl = Span<u8>(capacity: 1)
+        ctrl[0] = 0x01
+        let nCtrl: usize = JSONString.appendEscaped(&out, at: 0, ctrl, length: 1)
+        expect(nCtrl == 6 && out[0] == 92 && out[1] == 117 && out[4] == 48 && out[5] == 49)
+    }
+}

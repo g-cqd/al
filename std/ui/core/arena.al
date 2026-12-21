@@ -394,3 +394,17 @@ pub struct UISceneStore: Sendable {
         UISceneStore.storeU32(header, index, UIColumn.textLength, written)
     }
 }
+
+suite "UIScene & UISceneStore Columnar Arena Allocation & Text Storage" {
+    test "creates scene store, pushes nodes, stores text bytes, and releases cleanly" {
+        let store = UIScene(capacity: 32, textCapacity: 128)
+        let h: u64 = unsafe { store.headerAddress() }
+        require(h != 0)
+        let n0: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.vStack) }
+        let n1: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.text) }
+        unsafe { UISceneStore.storeText(h, n1, "hello") }
+        expect(n0 == 0 && n1 == 1 && store.nodeCount() == 2)
+        expect(unsafe { UISceneStore.loadU32(h, n1, UIColumn.textLength) } == 5)
+        store.release()
+    }
+}

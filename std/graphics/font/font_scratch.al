@@ -82,3 +82,16 @@ pub linear struct GlyphRasterScratch {
     /// Raw scanline coverage accumulator buffer (`effects unsafe`).
     pub fun rawScan() -> u64 spec { effects unsafe } { self.scanCov }
 }
+
+suite "GlyphRasterScratch Linear Allocation & Bounds Clamping" {
+    test "clamps below-minimum and above-maximum capacities and releases cleanly" {
+        let lo = GlyphRasterScratch(maxPoints: 10, maxEdges: 10, maxWidth: 8)
+        expect(lo.maxPoints == 256 && lo.maxEdges == 512 && lo.maxWidth == 64)
+        expect(unsafe { lo.rawPtX() } != 0 && unsafe { lo.rawScan() } != 0)
+        lo.release()
+
+        let hi = GlyphRasterScratch(maxPoints: 99_999, maxEdges: 99_999, maxWidth: 9_999)
+        expect(hi.maxPoints == 16_384 && hi.maxEdges == 65_536 && hi.maxWidth == 2048)
+        hi.release()
+    }
+}
