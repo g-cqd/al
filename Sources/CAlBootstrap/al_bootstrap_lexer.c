@@ -403,6 +403,45 @@ AL_INTERNAL uint32_t SmtSolver__blastAndSolve(al_span_u32 nodes, al_span_u32 arg
 AL_INTERNAL void SmtSolver__copySymMeta(al_span_u32 syms, size_t symCount, al_span_u32 outSymMeta);
 AL_INTERNAL uint32_t SmtSolver__checkScriptWithMeta(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats);
 AL_INTERNAL uint32_t SmtSolver__checkScript(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, bool certifyRup, al_span_u64 outModelVals, al_span_u32 outStats);
+AL_INTERNAL uint32_t WeakMemoryChecker__ordRelaxed(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__ordAcquire(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__ordRelease(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__ordAcqRel(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__ordSeqCst(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__ordArmLdapr(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__kindLoad(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__kindStore(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__kindFence(void);
+AL_INTERNAL uint32_t WeakMemoryChecker__kindRmw(void);
+AL_INTERNAL bool WeakMemoryChecker__hasAcquire(uint32_t ord);
+AL_INTERNAL bool WeakMemoryChecker__hasRelease(uint32_t ord);
+AL_INTERNAL bool WeakMemoryChecker__isRead(uint32_t kind);
+AL_INTERNAL bool WeakMemoryChecker__isWrite(uint32_t kind);
+AL_INTERNAL bool WeakMemoryChecker__isScEvent(al_span_u32 ev, size_t idx);
+AL_INTERNAL bool WeakMemoryChecker__closureAcyclic(al_span_u8 mat, size_t n);
+AL_INTERNAL bool WeakMemoryChecker__hasAdjacentFence(al_span_u32 ev, size_t n, size_t idx, bool before, bool wantRelease);
+AL_INTERNAL void WeakMemoryChecker__addPoEdges(al_span_u32 ev, size_t n, al_span_u8 poRf, al_span_u8 hb);
+AL_INTERNAL bool WeakMemoryChecker__buildPoRfAndHb(al_span_u32 ev, size_t n, al_span_u32 rf, al_span_u8 poRf, al_span_u8 hb);
+AL_INTERNAL bool WeakMemoryChecker__checkCoWW(al_span_u32 ev, size_t n, al_span_u32 coRank, al_span_u8 hb, al_span_u8 coMat);
+AL_INTERNAL bool WeakMemoryChecker__checkCoRR(al_span_u32 ev, size_t n, size_t r, uint32_t loc, uint32_t rwRank, al_span_u32 rf, al_span_u32 coRank, al_span_u8 hb);
+AL_INTERNAL bool WeakMemoryChecker__checkReadCoherence(al_span_u32 ev, size_t n, size_t r, al_span_u32 rf, al_span_u32 coRank, al_span_u8 hb, al_span_u8 frMat);
+AL_INTERNAL bool WeakMemoryChecker__checkCoherenceAndFr(al_span_u32 ev, size_t n, al_span_u32 rf, al_span_u32 coRank, al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat);
+AL_INTERNAL bool WeakMemoryChecker__hasScFenceBetween(al_span_u32 ev, size_t a, size_t b);
+AL_INTERNAL void WeakMemoryChecker__liftFencePair(al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat, size_t n, size_t f1, size_t f2, al_span_u8 scMat);
+AL_INTERNAL void WeakMemoryChecker__addDirectScEdges(al_span_u32 ev, size_t n, al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat, al_span_u8 scMat);
+AL_INTERNAL bool WeakMemoryChecker__checkSeqCstAcyclic(al_span_u32 ev, size_t n, al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat, al_span_u8 scMat);
+AL_INTERNAL void WeakMemoryChecker__extractOutcomeRow(al_span_u32 ev, size_t n, al_span_u32 rf, size_t numRegs, al_span_u32 cur);
+AL_INTERNAL void WeakMemoryChecker__recordOutcome(al_span_u32 ev, size_t n, al_span_u32 rf, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats);
+AL_INTERNAL bool WeakMemoryChecker__nextPermutation(al_span_u32 arr, size_t len);
+AL_INTERNAL bool WeakMemoryChecker__advanceCoOdometer(size_t numLocs, al_span_usize locCnt, al_span_u32 perms);
+AL_INTERNAL void WeakMemoryChecker__collectWritesPerLoc(al_span_u32 ev, size_t n, size_t numLocs, al_span_u32 locWrites, al_span_usize locCnt, al_span_u32 perms, al_span_u32 coRank);
+AL_INTERNAL void WeakMemoryChecker__enumerateCoForRf(al_span_u32 ev, size_t n, size_t numLocs, al_span_u32 rf, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats);
+AL_INTERNAL void WeakMemoryChecker__buildEventTable(al_span_u32 events, size_t numEvents, size_t numLocs, al_span_u32 ev);
+AL_INTERNAL size_t WeakMemoryChecker__collectReadsAndCands(al_span_u32 ev, size_t n, size_t numLocs, al_span_u32 reads, al_span_u32 cands, al_span_usize candCnt);
+AL_INTERNAL bool WeakMemoryChecker__advanceRfChoice(al_span_u32 ev, al_span_u32 reads, size_t readCnt, al_span_usize candCnt, al_span_usize rfChoice);
+AL_INTERNAL bool WeakMemoryChecker__isValidExploreInput(al_span_u32 events, size_t numEvents, size_t numLocs, size_t numRegs, al_span_u32 outStats);
+AL_INTERNAL uint32_t WeakMemoryChecker__explore(al_span_u32 events, size_t numEvents, size_t numLocs, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats);
+AL_INTERNAL bool WeakMemoryChecker__hasOutcome2(al_span_u32 outcomes, size_t count, uint32_t v0, uint32_t v1);
 
 AL_INTERNAL uint64_t packToken(uint8_t kind, uint8_t flags, size_t offset, size_t length) {
     const uint64_t clamped = (((length > 1048575)) ? (1048575) : (((uint64_t)(length))));
@@ -7801,5 +7840,555 @@ AL_INTERNAL uint32_t SmtSolver__checkScript(al_span_u8 src, size_t srcLen, uint3
 
 uint32_t al_smt_check_certified(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, uint32_t certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats) {
     return SmtSolver__checkScriptWithMeta(src, srcLen, maxConflicts, (certifyRup != 0), outModelVals, outSymMeta, outStats);
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__ordRelaxed(void) {
+    return 0;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__ordAcquire(void) {
+    return 1;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__ordRelease(void) {
+    return 2;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__ordAcqRel(void) {
+    return 3;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__ordSeqCst(void) {
+    return 4;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__ordArmLdapr(void) {
+    return 5;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__kindLoad(void) {
+    return 0;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__kindStore(void) {
+    return 1;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__kindFence(void) {
+    return 2;
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__kindRmw(void) {
+    return 3;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__hasAcquire(uint32_t ord) {
+    return ((((ord == 1) || (ord == 3)) || (ord == 4)) || (ord == 5));
+}
+
+AL_INTERNAL bool WeakMemoryChecker__hasRelease(uint32_t ord) {
+    return (((ord == 2) || (ord == 3)) || (ord == 4));
+}
+
+AL_INTERNAL bool WeakMemoryChecker__isRead(uint32_t kind) {
+    return ((kind == 0) || (kind == 3));
+}
+
+AL_INTERNAL bool WeakMemoryChecker__isWrite(uint32_t kind) {
+    return ((kind == 1) || (kind == 3));
+}
+
+AL_INTERNAL bool WeakMemoryChecker__isScEvent(al_span_u32 ev, size_t idx) {
+    return (ev.ptr[((idx * 6) + 3)] == 4);
+}
+
+AL_INTERNAL bool WeakMemoryChecker__closureAcyclic(al_span_u8 mat, size_t n) {
+    for (size_t k = 0; k < n; ++k) {
+        const size_t kRow = (k * n);
+        for (size_t i = 0; i < n; ++i) {
+            if (mat.ptr[((i * n) + k)] == 0) {
+                continue;
+            }
+            const size_t iRow = (i * n);
+            for (size_t j = 0; j < n; ++j) {
+                if (mat.ptr[(kRow + j)] != 0) {
+                    mat.ptr[(iRow + j)] = 1;
+                }
+            }
+        }
+    }
+    for (size_t i = 0; i < n; ++i) {
+        if (mat.ptr[((i * n) + i)] != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__hasAdjacentFence(al_span_u32 ev, size_t n, size_t idx, bool before, bool wantRelease) {
+    const uint32_t tid = ev.ptr[(idx * 6)];
+    if (tid == 4294967295ULL) {
+        return false;
+    }
+    for (size_t j = 0; j < n; ++j) {
+        if ((ev.ptr[(j * 6)] != tid) || (ev.ptr[((j * 6) + 1)] != 2)) {
+            continue;
+        }
+        const uint32_t ord = ev.ptr[((j * 6) + 3)];
+        const bool okOrd = ((wantRelease) ? (WeakMemoryChecker__hasRelease(ord)) : (WeakMemoryChecker__hasAcquire(ord)));
+        if (okOrd && ((before && (j < idx)) || ((!(before)) && (j > idx)))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL void WeakMemoryChecker__addPoEdges(al_span_u32 ev, size_t n, al_span_u8 poRf, al_span_u8 hb) {
+    const size_t nn = (n * n);
+    for (size_t k = 0; k < nn; ++k) {
+        poRf.ptr[k] = 0;
+        hb.ptr[k] = 0;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const uint32_t ti = ev.ptr[(i * 6)];
+        for (size_t j = 0; j < n; ++j) {
+            const uint32_t tj = ev.ptr[(j * 6)];
+            if (((ti == 4294967295ULL) && (tj != 4294967295ULL)) || (((ti != 4294967295ULL) && (ti == tj)) && (i < j))) {
+                poRf.ptr[((i * n) + j)] = 1;
+                hb.ptr[((i * n) + j)] = 1;
+            }
+        }
+    }
+}
+
+AL_INTERNAL bool WeakMemoryChecker__buildPoRfAndHb(al_span_u32 ev, size_t n, al_span_u32 rf, al_span_u8 poRf, al_span_u8 hb) {
+    WeakMemoryChecker__addPoEdges(ev, n, poRf, hb);
+    for (size_t r = 0; r < n; ++r) {
+        if ((!(WeakMemoryChecker__isRead(ev.ptr[((r * 6) + 1)])))) {
+            continue;
+        }
+        const size_t w = ((size_t)(rf.ptr[r]));
+        if (w >= n) {
+            return false;
+        }
+        poRf.ptr[((w * n) + r)] = 1;
+        const bool wRel = (WeakMemoryChecker__hasRelease(ev.ptr[((w * 6) + 3)]) || WeakMemoryChecker__hasAdjacentFence(ev, n, w, true, true));
+        const bool rAcq = (WeakMemoryChecker__hasAcquire(ev.ptr[((r * 6) + 3)]) || WeakMemoryChecker__hasAdjacentFence(ev, n, r, false, false));
+        if (wRel && rAcq) {
+            hb.ptr[((w * n) + r)] = 1;
+        }
+    }
+    return (WeakMemoryChecker__closureAcyclic(poRf, n) && WeakMemoryChecker__closureAcyclic(hb, n));
+}
+
+AL_INTERNAL bool WeakMemoryChecker__checkCoWW(al_span_u32 ev, size_t n, al_span_u32 coRank, al_span_u8 hb, al_span_u8 coMat) {
+    for (size_t w1 = 0; w1 < n; ++w1) {
+        if ((!(WeakMemoryChecker__isWrite(ev.ptr[((w1 * 6) + 1)])))) {
+            continue;
+        }
+        const uint32_t loc = ev.ptr[((w1 * 6) + 2)];
+        const uint32_t r1 = coRank.ptr[w1];
+        for (size_t w2 = 0; w2 < n; ++w2) {
+            if (((w1 == w2) || (!(WeakMemoryChecker__isWrite(ev.ptr[((w2 * 6) + 1)])))) || (ev.ptr[((w2 * 6) + 2)] != loc)) {
+                continue;
+            }
+            if (r1 < coRank.ptr[w2]) {
+                coMat.ptr[((w1 * n) + w2)] = 1;
+                if (hb.ptr[((w2 * n) + w1)] != 0) {
+                    return false;
+                }
+            }
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__checkCoRR(al_span_u32 ev, size_t n, size_t r, uint32_t loc, uint32_t rwRank, al_span_u32 rf, al_span_u32 coRank, al_span_u8 hb) {
+    for (size_t r2 = 0; r2 < n; ++r2) {
+        if ((((r2 != r) && WeakMemoryChecker__isRead(ev.ptr[((r2 * 6) + 1)])) && (ev.ptr[((r2 * 6) + 2)] == loc)) && (hb.ptr[((r * n) + r2)] != 0)) {
+            if (coRank.ptr[((size_t)(rf.ptr[r2]))] < rwRank) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__checkReadCoherence(al_span_u32 ev, size_t n, size_t r, al_span_u32 rf, al_span_u32 coRank, al_span_u8 hb, al_span_u8 frMat) {
+    const uint32_t loc = ev.ptr[((r * 6) + 2)];
+    const uint32_t rwRank = coRank.ptr[((size_t)(rf.ptr[r]))];
+    if ((ev.ptr[((r * 6) + 1)] == 3) && (coRank.ptr[r] != (rwRank + 1))) {
+        return false;
+    }
+    for (size_t w2 = 0; w2 < n; ++w2) {
+        if ((!(WeakMemoryChecker__isWrite(ev.ptr[((w2 * 6) + 1)]))) || (ev.ptr[((w2 * 6) + 2)] != loc)) {
+            continue;
+        }
+        const uint32_t w2Rank = coRank.ptr[w2];
+        if (((hb.ptr[((w2 * n) + r)] != 0) && (w2Rank > rwRank)) || ((hb.ptr[((r * n) + w2)] != 0) && (w2Rank <= rwRank))) {
+            return false;
+        }
+        if (w2Rank > rwRank) {
+            frMat.ptr[((r * n) + w2)] = 1;
+        }
+    }
+    return WeakMemoryChecker__checkCoRR(ev, n, r, loc, rwRank, rf, coRank, hb);
+}
+
+AL_INTERNAL bool WeakMemoryChecker__checkCoherenceAndFr(al_span_u32 ev, size_t n, al_span_u32 rf, al_span_u32 coRank, al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat) {
+    const size_t nn = (n * n);
+    for (size_t k = 0; k < nn; ++k) {
+        coMat.ptr[k] = 0;
+        frMat.ptr[k] = 0;
+    }
+    if ((!(WeakMemoryChecker__checkCoWW(ev, n, coRank, hb, coMat)))) {
+        return false;
+    }
+    for (size_t r = 0; r < n; ++r) {
+        if (WeakMemoryChecker__isRead(ev.ptr[((r * 6) + 1)]) && (!(WeakMemoryChecker__checkReadCoherence(ev, n, r, rf, coRank, hb, frMat)))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__hasScFenceBetween(al_span_u32 ev, size_t a, size_t b) {
+    const uint32_t ta = ev.ptr[(a * 6)];
+    if (((ta == 4294967295ULL) || (ta != ev.ptr[(b * 6)])) || (a >= b)) {
+        return false;
+    }
+    for (size_t f = (a + 1); f < b; ++f) {
+        if (((ev.ptr[(f * 6)] == ta) && (ev.ptr[((f * 6) + 1)] == 2)) && (ev.ptr[((f * 6) + 3)] == 4)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL void WeakMemoryChecker__liftFencePair(al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat, size_t n, size_t f1, size_t f2, al_span_u8 scMat) {
+    for (size_t a = 0; a < n; ++a) {
+        if (hb.ptr[((a * n) + f1)] == 0) {
+            continue;
+        }
+        for (size_t b = 0; b < n; ++b) {
+            if ((hb.ptr[((f2 * n) + b)] != 0) && ((coMat.ptr[((a * n) + b)] != 0) || (frMat.ptr[((a * n) + b)] != 0))) {
+                scMat.ptr[((f1 * n) + f2)] = 1;
+            }
+        }
+    }
+}
+
+AL_INTERNAL void WeakMemoryChecker__addDirectScEdges(al_span_u32 ev, size_t n, al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat, al_span_u8 scMat) {
+    const size_t nn = (n * n);
+    for (size_t k = 0; k < nn; ++k) {
+        scMat.ptr[k] = 0;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const bool scI = WeakMemoryChecker__isScEvent(ev, i);
+        for (size_t j = 0; j < n; ++j) {
+            if (i == j) {
+                continue;
+            }
+            const bool directSc = ((scI && WeakMemoryChecker__isScEvent(ev, j)) && (((hb.ptr[((i * n) + j)] != 0) || (coMat.ptr[((i * n) + j)] != 0)) || (frMat.ptr[((i * n) + j)] != 0)));
+            if (directSc || WeakMemoryChecker__hasScFenceBetween(ev, i, j)) {
+                scMat.ptr[((i * n) + j)] = 1;
+            }
+        }
+    }
+}
+
+AL_INTERNAL bool WeakMemoryChecker__checkSeqCstAcyclic(al_span_u32 ev, size_t n, al_span_u8 hb, al_span_u8 coMat, al_span_u8 frMat, al_span_u8 scMat) {
+    WeakMemoryChecker__addDirectScEdges(ev, n, hb, coMat, frMat, scMat);
+    for (size_t f1 = 0; f1 < n; ++f1) {
+        if ((ev.ptr[((f1 * 6) + 1)] != 2) || (ev.ptr[((f1 * 6) + 3)] != 4)) {
+            continue;
+        }
+        for (size_t f2 = 0; f2 < n; ++f2) {
+            if ((f1 != f2) && WeakMemoryChecker__isScEvent(ev, f2)) {
+                WeakMemoryChecker__liftFencePair(hb, coMat, frMat, n, f1, f2, scMat);
+            }
+        }
+    }
+    return WeakMemoryChecker__closureAcyclic(scMat, n);
+}
+
+AL_INTERNAL void WeakMemoryChecker__extractOutcomeRow(al_span_u32 ev, size_t n, al_span_u32 rf, size_t numRegs, al_span_u32 cur) {
+    for (size_t r = 0; r < numRegs; ++r) {
+        cur.ptr[r] = 0;
+    }
+    for (size_t i = 0; i < n; ++i) {
+        if (WeakMemoryChecker__isRead(ev.ptr[((i * 6) + 1)])) {
+            const size_t reg = ((size_t)(ev.ptr[((i * 6) + 5)]));
+            const size_t w = ((size_t)(rf.ptr[i]));
+            if ((reg < numRegs) && (w < n)) {
+                cur.ptr[reg] = ev.ptr[((w * 6) + 4)];
+            }
+        }
+    }
+}
+
+AL_INTERNAL void WeakMemoryChecker__recordOutcome(al_span_u32 ev, size_t n, al_span_u32 rf, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats) {
+    if ((numRegs == 0) || (numRegs > 16)) {
+        return;
+    }
+    uint32_t __al_stack_cur[16] = { 0 };
+    al_span_u32 cur = { .ptr = __al_stack_cur, .count = 16u };
+    WeakMemoryChecker__extractOutcomeRow(ev, n, rf, numRegs, cur);
+    const size_t uniq = ((size_t)(outStats.ptr[1]));
+    for (size_t u = 0; u < uniq; ++u) {
+        const size_t base = (u * numRegs);
+        bool same = true;
+        for (size_t r = 0; r < numRegs; ++r) {
+            if (((base + r) >= outOutcomes.count) || (outOutcomes.ptr[(base + r)] != cur.ptr[r])) {
+                same = false;
+                break;
+            }
+        }
+        if (same) {
+            return;
+        }
+    }
+    const size_t dst = (uniq * numRegs);
+    if ((dst + numRegs) <= outOutcomes.count) {
+        for (size_t r = 0; r < numRegs; ++r) {
+            outOutcomes.ptr[(dst + r)] = cur.ptr[r];
+        }
+        outStats.ptr[1] = ((uint32_t)((uniq + 1)));
+    }
+}
+
+AL_INTERNAL bool WeakMemoryChecker__nextPermutation(al_span_u32 arr, size_t len) {
+    if (len <= 1) {
+        return false;
+    }
+    size_t i = (len - 2);
+    bool found = false;
+    for (size_t _s = 0; _s < 16; ++_s) {
+        if (arr.ptr[i] < arr.ptr[(i + 1)]) {
+            found = true;
+            break;
+        }
+        if (i == 0) {
+            break;
+        }
+        i = (i - 1);
+    }
+    if ((!(found))) {
+        return false;
+    }
+    size_t j = (len - 1);
+    for (size_t _s2 = 0; _s2 < 16; ++_s2) {
+        if (arr.ptr[j] > arr.ptr[i]) {
+            break;
+        }
+        j = (j - 1);
+    }
+    const uint32_t tmp = arr.ptr[i];
+    arr.ptr[i] = arr.ptr[j];
+    arr.ptr[j] = tmp;
+    size_t lo = (i + 1);
+    size_t hi = (len - 1);
+    for (size_t _s3 = 0; _s3 < 16; ++_s3) {
+        if (lo >= hi) {
+            break;
+        }
+        const uint32_t t2 = arr.ptr[lo];
+        arr.ptr[lo] = arr.ptr[hi];
+        arr.ptr[hi] = t2;
+        lo = (lo + 1);
+        hi = (hi - 1);
+    }
+    return true;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__advanceCoOdometer(size_t numLocs, al_span_usize locCnt, al_span_u32 perms) {
+    uint32_t __al_stack_slice[8] = { 0 };
+    al_span_u32 slice = { .ptr = __al_stack_slice, .count = 8u };
+    for (size_t loc = 0; loc < numLocs; ++loc) {
+        const size_t cnt = locCnt.ptr[loc];
+        for (size_t k = 0; k < cnt; ++k) {
+            slice.ptr[k] = perms.ptr[((loc * 8) + k)];
+        }
+        if (WeakMemoryChecker__nextPermutation(slice, cnt)) {
+            for (size_t k = 0; k < cnt; ++k) {
+                perms.ptr[((loc * 8) + k)] = slice.ptr[k];
+            }
+            return true;
+        }
+        for (size_t k = 0; k < cnt; ++k) {
+            perms.ptr[((loc * 8) + k)] = ((uint32_t)(k));
+        }
+    }
+    return false;
+}
+
+AL_INTERNAL void WeakMemoryChecker__collectWritesPerLoc(al_span_u32 ev, size_t n, size_t numLocs, al_span_u32 locWrites, al_span_usize locCnt, al_span_u32 perms, al_span_u32 coRank) {
+    for (size_t loc = 0; loc < numLocs; ++loc) {
+        locCnt.ptr[loc] = 0;
+        coRank.ptr[loc] = 0;
+    }
+    for (size_t i = numLocs; i < n; ++i) {
+        if (WeakMemoryChecker__isWrite(ev.ptr[((i * 6) + 1)])) {
+            const size_t loc = ((size_t)(ev.ptr[((i * 6) + 2)]));
+            if ((loc < numLocs) && (locCnt.ptr[loc] < 8)) {
+                const size_t c = locCnt.ptr[loc];
+                locWrites.ptr[((loc * 8) + c)] = ((uint32_t)(i));
+                perms.ptr[((loc * 8) + c)] = ((uint32_t)(c));
+                locCnt.ptr[loc] = (c + 1);
+            }
+        }
+    }
+}
+
+AL_INTERNAL void WeakMemoryChecker__enumerateCoForRf(al_span_u32 ev, size_t n, size_t numLocs, al_span_u32 rf, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats) {
+    uint8_t __al_stack_poRf[1024] = { 0 };
+    al_span_u8 poRf = { .ptr = __al_stack_poRf, .count = 1024u };
+    uint8_t __al_stack_hb[1024] = { 0 };
+    al_span_u8 hb = { .ptr = __al_stack_hb, .count = 1024u };
+    uint8_t __al_stack_coMat[1024] = { 0 };
+    al_span_u8 coMat = { .ptr = __al_stack_coMat, .count = 1024u };
+    uint8_t __al_stack_frMat[1024] = { 0 };
+    al_span_u8 frMat = { .ptr = __al_stack_frMat, .count = 1024u };
+    uint8_t __al_stack_scMat[1024] = { 0 };
+    al_span_u8 scMat = { .ptr = __al_stack_scMat, .count = 1024u };
+    if ((!(WeakMemoryChecker__buildPoRfAndHb(ev, n, rf, poRf, hb)))) {
+        return;
+    }
+    uint32_t __al_stack_locWrites[64] = { 0 };
+    al_span_u32 locWrites = { .ptr = __al_stack_locWrites, .count = 64u };
+    size_t __al_stack_locCnt[8] = { 0 };
+    al_span_usize locCnt = { .ptr = __al_stack_locCnt, .count = 8u };
+    uint32_t __al_stack_perms[64] = { 0 };
+    al_span_u32 perms = { .ptr = __al_stack_perms, .count = 64u };
+    uint32_t __al_stack_coRank[64] = { 0 };
+    al_span_u32 coRank = { .ptr = __al_stack_coRank, .count = 64u };
+    WeakMemoryChecker__collectWritesPerLoc(ev, n, numLocs, locWrites, locCnt, perms, coRank);
+    for (size_t _step = 0; _step < 4096; ++_step) {
+        for (size_t loc = 0; loc < numLocs; ++loc) {
+            for (size_t pos = 0; pos < locCnt.ptr[loc]; ++pos) {
+                const size_t wIdx = ((size_t)(locWrites.ptr[((loc * 8) + ((size_t)(perms.ptr[((loc * 8) + pos)])))]));
+                coRank.ptr[wIdx] = ((uint32_t)((pos + 1)));
+            }
+        }
+        if (WeakMemoryChecker__checkCoherenceAndFr(ev, n, rf, coRank, hb, coMat, frMat) && WeakMemoryChecker__checkSeqCstAcyclic(ev, n, hb, coMat, frMat, scMat)) {
+            outStats.ptr[0] = (outStats.ptr[0] + 1);
+            WeakMemoryChecker__recordOutcome(ev, n, rf, numRegs, outOutcomes, outStats);
+        }
+        if ((!(WeakMemoryChecker__advanceCoOdometer(numLocs, locCnt, perms)))) {
+            break;
+        }
+    }
+}
+
+AL_INTERNAL void WeakMemoryChecker__buildEventTable(al_span_u32 events, size_t numEvents, size_t numLocs, al_span_u32 ev) {
+    for (size_t loc = 0; loc < numLocs; ++loc) {
+        const size_t o = (loc * 6);
+        ev.ptr[o] = 4294967295ULL;
+        ev.ptr[(o + 1)] = 1;
+        ev.ptr[(o + 2)] = ((uint32_t)(loc));
+        ev.ptr[(o + 3)] = 0;
+        ev.ptr[(o + 4)] = 0;
+        ev.ptr[(o + 5)] = 0;
+    }
+    for (size_t i = 0; i < numEvents; ++i) {
+        const size_t dst = ((numLocs + i) * 6);
+        const size_t src = (i * 6);
+        for (size_t f = 0; f < 6; ++f) {
+            ev.ptr[(dst + f)] = events.ptr[(src + f)];
+        }
+    }
+}
+
+AL_INTERNAL size_t WeakMemoryChecker__collectReadsAndCands(al_span_u32 ev, size_t n, size_t numLocs, al_span_u32 reads, al_span_u32 cands, al_span_usize candCnt) {
+    for (size_t loc = 0; loc < numLocs; ++loc) {
+        candCnt.ptr[loc] = 0;
+    }
+    size_t readCnt = 0;
+    for (size_t i = 0; i < n; ++i) {
+        if (WeakMemoryChecker__isWrite(ev.ptr[((i * 6) + 1)])) {
+            const size_t loc = ((size_t)(ev.ptr[((i * 6) + 2)]));
+            if ((loc < numLocs) && (candCnt.ptr[loc] < 16)) {
+                cands.ptr[((loc * 16) + candCnt.ptr[loc])] = ((uint32_t)(i));
+                candCnt.ptr[loc] = (candCnt.ptr[loc] + 1);
+            }
+        }
+        if (WeakMemoryChecker__isRead(ev.ptr[((i * 6) + 1)]) && (readCnt < 32)) {
+            reads.ptr[readCnt] = ((uint32_t)(i));
+            readCnt = (readCnt + 1);
+        }
+    }
+    return readCnt;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__advanceRfChoice(al_span_u32 ev, al_span_u32 reads, size_t readCnt, al_span_usize candCnt, al_span_usize rfChoice) {
+    for (size_t k = 0; k < readCnt; ++k) {
+        const size_t loc = ((size_t)(ev.ptr[((((size_t)(reads.ptr[k])) * 6) + 2)]));
+        if ((rfChoice.ptr[k] + 1) < candCnt.ptr[loc]) {
+            rfChoice.ptr[k] = (rfChoice.ptr[k] + 1);
+            return true;
+        }
+        rfChoice.ptr[k] = 0;
+    }
+    return false;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__isValidExploreInput(al_span_u32 events, size_t numEvents, size_t numLocs, size_t numRegs, al_span_u32 outStats) {
+    return ((((((outStats.count >= 2) && (numLocs > 0)) && (numLocs <= 8)) && (numRegs <= 16)) && (numEvents <= 24)) && ((numEvents * 6) <= events.count));
+}
+
+AL_INTERNAL uint32_t WeakMemoryChecker__explore(al_span_u32 events, size_t numEvents, size_t numLocs, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats) {
+    if ((!(WeakMemoryChecker__isValidExploreInput(events, numEvents, numLocs, numRegs, outStats)))) {
+        return 1;
+    }
+    outStats.ptr[0] = 0;
+    outStats.ptr[1] = 0;
+    const size_t n = (numLocs + numEvents);
+    uint32_t __al_stack_ev[256] = { 0 };
+    al_span_u32 ev = { .ptr = __al_stack_ev, .count = 256u };
+    WeakMemoryChecker__buildEventTable(events, numEvents, numLocs, ev);
+    uint32_t __al_stack_reads[32] = { 0 };
+    al_span_u32 reads = { .ptr = __al_stack_reads, .count = 32u };
+    uint32_t __al_stack_cands[128] = { 0 };
+    al_span_u32 cands = { .ptr = __al_stack_cands, .count = 128u };
+    size_t __al_stack_candCnt[8] = { 0 };
+    al_span_usize candCnt = { .ptr = __al_stack_candCnt, .count = 8u };
+    const size_t readCnt = WeakMemoryChecker__collectReadsAndCands(ev, n, numLocs, reads, cands, candCnt);
+    uint32_t __al_stack_rf[64] = { 0 };
+    al_span_u32 rf = { .ptr = __al_stack_rf, .count = 64u };
+    size_t __al_stack_rfChoice[32] = { 0 };
+    al_span_usize rfChoice = { .ptr = __al_stack_rfChoice, .count = 32u };
+    for (size_t r = 0; r < readCnt; ++r) {
+        rfChoice.ptr[r] = 0;
+    }
+    for (size_t _rfStep = 0; _rfStep < 65536; ++_rfStep) {
+        bool selfRf = false;
+        for (size_t k = 0; k < readCnt; ++k) {
+            const size_t rIdx = ((size_t)(reads.ptr[k]));
+            const size_t loc = ((size_t)(ev.ptr[((rIdx * 6) + 2)]));
+            const uint32_t wIdx = cands.ptr[((loc * 16) + rfChoice.ptr[k])];
+            selfRf = (selfRf || (((size_t)(wIdx)) == rIdx));
+            rf.ptr[rIdx] = wIdx;
+        }
+        if ((!(selfRf))) {
+            WeakMemoryChecker__enumerateCoForRf(ev, n, numLocs, rf, numRegs, outOutcomes, outStats);
+        }
+        if ((!(WeakMemoryChecker__advanceRfChoice(ev, reads, readCnt, candCnt, rfChoice)))) {
+            break;
+        }
+    }
+    return 0;
+}
+
+AL_INTERNAL bool WeakMemoryChecker__hasOutcome2(al_span_u32 outcomes, size_t count, uint32_t v0, uint32_t v1) {
+    for (size_t i = 0; i < count; ++i) {
+        if (((((i * 2) + 1) < outcomes.count) && (outcomes.ptr[(i * 2)] == v0)) && (outcomes.ptr[((i * 2) + 1)] == v1)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+uint32_t al_weak_memory_explore(al_span_u32 events, size_t numEvents, size_t numLocs, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats) {
+    return WeakMemoryChecker__explore(events, numEvents, numLocs, numRegs, outOutcomes, outStats);
 }
 

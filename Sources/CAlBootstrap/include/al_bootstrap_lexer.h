@@ -29,6 +29,7 @@ size_t al_clone_find_pairs(al_span_u32 ids, size_t n, size_t minimumTokens, al_s
 void al_sha256_bytes(al_span_u8 msg, size_t totalLen, al_span_u8 outDigest);
 void al_sha256_hex(al_span_u8 msg, size_t totalLen, al_span_u8 outHex);
 uint32_t al_smt_check_certified(al_span_u8 src, size_t srcLen, uint32_t maxConflicts, uint32_t certifyRup, al_span_u64 outModelVals, al_span_u32 outSymMeta, al_span_u32 outStats);
+uint32_t al_weak_memory_explore(al_span_u32 events, size_t numEvents, size_t numLocs, size_t numRegs, al_span_u32 outOutcomes, al_span_u32 outStats);
 
 #ifdef __cplusplus
 }

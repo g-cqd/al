@@ -27,7 +27,8 @@ extension AlCLI {
         "std/formal/rup.al",
         "std/formal/smt_parser.al",
         "std/formal/smt_blast.al",
-        "std/formal/smt_solver.al"
+        "std/formal/smt_solver.al",
+        "std/formal/weak_memory.al"
     ]
 
     static let selfHostSeedPublicSymbols = [
@@ -47,7 +48,8 @@ extension AlCLI {
         "al_clone_find_pairs",
         "al_sha256_bytes",
         "al_sha256_hex",
-        "al_smt_check_certified"
+        "al_smt_check_certified",
+        "al_weak_memory_explore"
     ]
 
     static func runSelfHostCommand(_ args: [String]) {
