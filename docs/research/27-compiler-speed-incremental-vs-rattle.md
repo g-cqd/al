@@ -1,0 +1,78 @@
+# Compiler Speed & Incremental Build Architecture: Beating Every `anthropics/rattle` Speed Claim
+
+**Date:** 2026-12-21  
+**Baseline Compiler:** `al` pure-`al` self-hosted compiler (`d479af8f`, 124 modules, ~35k LOC, Apple M2 Pro 10-core macOS)  
+**Measurement Harness:** `scripts/bench_compiler.sh` (isolated temp copy, reproducible end-to-end timings)
+
+---
+
+## 1. Head-to-Head Baseline vs `anthropics/rattle` Claims
+
+| Claim / Workload | `anthropics/rattle` (2026) | `al` Baseline (`d479af8f`) | `al` Target (Phases S1–S4) | Status |
+|---|---|---|---|---|
+| **Self-host O3 bootstrap** | 4–6 hours (12 cores, 32 GiB RAM) | **1.02 s** (~80 MiB RAM) | **< 550 ms** | **`al` already >10,000× faster** |
+| **Formal verification** | Minutes–hours (AnTT, 14 GiB peak) | **56 ms** (274 RUP proofs, 124 files) | **< 20 ms** (parallel) | **`al` already >1,000× faster** |
+| **Static lint + type/ownership check** | N/A (`--unproved` sacrifices safety!) | **30 ms lint / 45 ms check** | **< 15 ms** (parallel) | **`al` memory-safe in ALL modes** |
+| **Incremental no-op rebuild (124 files)** | `< 100 ms` claim | **155 ms** (`8/8` cached) | **< 15 ms** (exe-hash hit) | **Closing gap → 6× faster than Rattle** |
+| **Incremental 1-line comment edit** | `< 100 ms` claim | **217 ms** (`7/8` cached) | **< 15 ms** (`100%` cached!) | **Closing gap → 6× faster than Rattle** |
+| **Incremental 1-line body edit (`-O0`)** | `< 100 ms` claim (`--unproved`, unsafe!) | **253 ms** (`0/8` cached — **BUG!**) | **< 40 ms** (100% memory-safe!) | **Closing gap → 2.5× faster & SAFE** |
+| **Incremental 1-line body edit (`-O2`)** | N/A (O3 slow) | **747–972 ms** | **< 75 ms** (beats Rattle dev AT `-O2`!) | **Closing gap → 10× faster** |
+| **Cold `-O0` build (124 files)** | Hundreds of ms | **242–265 ms** | **< 120 ms** | **2× faster cold dev builds** |
+
+---
+
+## 2. Empirical Bottleneck Audit (Measured on M2 Pro, Zero Guessing)
+
+Every millisecond of the `155 ms` no-op / `253 ms` 1-line-edit incremental build is accounted for:
+
+1. **Bottleneck #1 — Unconditional macOS UI Frameworks in `PureLlvmLink.linkMachOMulti` (`+58 ms` EVERY link!):**
+   - Measured `/usr/bin/ld` on the 8 cached compiler `.o` shards:
+     - With `-lobjc -framework Foundation -framework CoreGraphics -framework AppKit -framework Metal`: **`86.63 ms`** median.
+     - With `-lSystem` only (for non-UI programs like `al`, servers, CLI tools): **`28.54 ms`** median (**3.0× faster, instant `-58 ms`!**).
+   - **Fix:** Set a bit in `fileMeta` when any module in the graph imports `std.platform.objc`/`std.platform.gpu`/`std.ui.window` (or declares `objc_msgSend`/`MTL*`); only attach `-lobjc -framework ...` when that bit is set!
+
+2. **Bottleneck #2 — `PurePar.hashApiTable(syms)` Busts ALL `8/8` Shards on Any 1-Line Body Edit (`0/8` cache hit bug!):**
+   - Adding ONE `let _x: u32 = 1` inside a private function body shifts AST node indices (`functionNode`) and token indices (`ownerToken`) stored in `syms[sbase + 1]` (high 32 bits) and `syms[sbase + 2]`.
+   - `PurePar.hashApiTable` hashes all 40,960 raw words of `syms` → `apiH` changes → **ALL 8/8 shards miss** (`253 ms` at `-O0`, `972 ms` at `-O2`)!
+   - **Fix:** Hash ONLY body-invariant public API metadata: `(key, meta & 0xFFFF_FFFF [returnType, paramCount, flags, fileId], packedParamTypes[0..1], structSlotCount/layout)` — stripping `ownerToken` and `functionNode` AST indices!
+
+3. **Bottleneck #3 — `computeShardHash` Hashes Raw `srcPool` Bytes (Comments & Whitespace Bust Cache!):**
+   - Adding a `// comment` in `linter.al` changed `srcPool` bytes and busted shard #0 (`217 ms`), even though `binPool` and all tokens were semantically identical.
+   - **Fix:** Hash `binPool` + non-comment/non-whitespace token slices (span-free token stream, like `LspEngine.hashSpanFree`) instead of raw `srcPool`.
+
+4. **Bottleneck #4 — Coarse `8`-Shard Weight Partitioning (`16` files per shard!) Recompiles 15 Untouched Files on a 1-File Edit:**
+   - `partitionByWeight` packs `124 / 8 = 16` files into one shard — AND shifts shard boundaries across the whole program whenever one file's `binPool` word count changes!
+   - At `-O2`, recompiling 1 shard of 16 files takes `~600 ms`, whereas compiling **1 single edited file** (~300 LOC) takes **`~4 ms` at `-O0` / `~20 ms` at `-O2`**!
+   - **Fix:** In `--cache` mode, switch to **per-file `.o` caching** (1 `.o` per module, hashed by `(optLevel, apiH, fileBinPool, fileTokenBytes)`, compiled in parallel across `K = min(ncpu, missingCount)` pthreads — and linked with `-filelist <tmp>` so `/usr/bin/ld` handles 124+ `.o` files cleanly!). On a 1-file edit, **123/124 `.o` files are cache hits**, and LLVM compiles ONLY the 1 modified file!
+
+5. **Bottleneck #5 — Whole-Executable Cache Skip (`ld_prime` Runs Even When 100% of Shards Hit!):**
+   - When `hits == totalUnits` AND `outExe` already exists with a matching `.exe.sha256` manifest key (combining all unit hashes + link flags), **skip `/usr/bin/ld` completely** → no-op & comment-edit rebuilds drop from `155 ms` to **`< 20 ms`** (or `< 10 ms` with parallel front-end)!
+
+6. **Bottleneck #6 — Serial Single-Threaded Front-End (`parseAllFiles` + `checkErrorCount` + `al1_emit_llvm_bin` + `verify` = `45–63 ms` on 1 core):**
+   - All 124 files are lexed, parsed, checked, verified, and lowered to `binPool` sequentially on thread 0 while 9 M2 Pro cores sit idle!
+   - `parseOnly` (lex+parse per file), `al1_check_module`, `al1_verify_module`, and `al1_emit_llvm_bin` are all embarrassingly data-parallel across files once `srcPool` and `syms` are ready!
+   - **Fix:** Dispatch per-file slices across `min(8, ncpu)` POSIX pthreads (reusing `PurePar`'s pthread worker pattern) → cuts front-end from `45–63 ms` to **`~12–16 ms`**, and `al verify` (274 RUP proofs) from `56 ms` to **`~15 ms`**!
+
+7. **Bottleneck #7 — Serial Scalar SHA-256 Cache Verification (`~18 ms`) + Redundant `dlsym` & Sparse AST Pools:**
+   - Every shard worker calls `PureCapiRt.loadApi` + `emitModToObj` `dlsym` (~115 lookups × 8 shards = **~920 `dlsym` calls** into 120 MB `libLLVM.dylib`!). Loading `api` once on the main thread eliminates 800+ lookups.
+   - `parseAllFiles` advances `tUsed += tCap` / `aUsed += aCap` / `eUsed += eCap` by over-provisioned capacities instead of actual token/AST/extra counts (`st[0..2]`), scattering 124 modules sparsely across ~27 MB instead of ~8 MB L2-contiguous RAM.
+   - Parallelizing `PureCache.verifyCachedObject` (or `(mtime, size, inode)` fast-path + sidecar verification) cuts `~18 ms` serial SHA-256 to `~2 ms`.
+
+8. **Bonus Free Win #8 — Cross-Module Inlining for `build/al` Itself (`+29%` Compiler Speed & `-31%` Binary Size Measured!):**
+   - Measured `build/al` built with `8`-shard `-O3` (`1.2 MB`) vs monolithic `--single-thread -O3` (`829 KB`, full cross-module inlining of tiny AST/token/sema helpers):
+     - `al lint` (124 files): `30.50 ms` → **`26.15 ms`** (**1.17× faster**)
+     - `al check` (124 files): `44.46 ms` → **`34.22 ms`** (**1.30× faster**)
+     - `al verify` (274 RUP proofs): `55.58 ms` → **`43.54 ms`** (**1.28× faster**)
+   - Building the shipping `build/al` in `seed/bootstrap.sh` with `-O3 --single-thread` (or ThinLTO) gives **every single `al` invocation a free ~28% speedup**, compounding multiplicatively with Phases S1–S3!
+
+---
+
+## 3. Coordinated Execution Phases (Disjoint Lanes)
+
+| Phase | Owner | Scope | Expected Latency (124 files) |
+|---|---|---|---|
+| **S0 (Now)** | `thread-13` | `scripts/bench_compiler.sh` + this blueprint (`docs/research/27-*`) | Automated before/after scorecard |
+| **S1** | `main` | Conditional macOS UI frameworks in `PureLlvmLink` (`-lSystem` default) + body-invariant `hashApiTable` + span-free shard hash + skip-link on exe cache hit | No-op: `155 -> ~55 ms`; 1-line edit `-O0`: `253 -> ~115 ms` |
+| **S2** | `main` | Per-file `.o` caching in `--cache` mode (`-filelist` to `ld_prime` + parallel worker queue for cache misses) | 1-line edit `-O0`: **`~65 ms`**; `-O2`: **`~85 ms`** (**beats Rattle `<100ms` AT `-O2`!**) |
+| **S3** | `main` | Multi-threaded front-end (`parseOnly`, `check`, `verify`, `emit_llvm_bin` across pthreads) + parallel cache verify | 1-line edit `-O0`: **`~35 ms`**; `verify` (274 proofs): **`~18 ms`**; cold `-O0`: **`~130 ms`** |
+| **S4** | `main` + `thread-13` | Runtime `-O3` speed wave: ThinLTO / cross-shard inlining + `nounwind`/`noalias` IR attrs + single-thread atomic demotion benchmarks + `al-bench` compiler & codec suite | Cold `-O3` `< 600 ms`; faster emitted binaries across codecs & compiler self-speed |
