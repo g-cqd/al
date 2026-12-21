@@ -109,15 +109,17 @@ pub struct UITextRenderer: Sendable {
 
     private static fun buildStyle(_ header: u64, _ idx: u32, atlasHdr: u64, opacity: f32) -> TextRunStyle
     spec { effects unsafe } {
+        let hdr: *u64 = header
+        let hf: *f32 = header
         let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
         let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
         let pt: f32 = (flags & 8) != 0 ? sc : (sc * 9.0)
-        let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
+        let bScale: f32 = FloatMath.max(hf[30], 1.0)
         let pxSize = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
         let rawFg: u32 = UISceneStore.loadU32(header, idx, UIColumn.foregroundColor)
         TextRunStyle(
             atlasHdr: atlasHdr,
-            tBuf: UnsafeRawBuffer.load<u64>(header, at: 2),
+            tBuf: hdr[2],
             pt: pt,
             bScale: bScale,
             invScale: 1.0 / bScale,
@@ -131,13 +133,14 @@ pub struct UITextRenderer: Sendable {
     /// Counts wrapped line count for a multiline TrueType node constrained to `maxW`.
     pub static fun countWrappedLines(_ header: u64, _ idx: u32, maxW: f32) -> u32
     spec { effects unsafe } {
+        let hdr: *u64 = header
         let len: u32 = UISceneStore.loadU32(header, idx, UIColumn.textLength)
-        let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
+        let atlasHdr: u64 = hdr[14]
         if len == 0 || atlasHdr == 0 {
             return 1
         }
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tCap = hdr[5] as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: 1.0)
         var pos: u32 = off
@@ -220,15 +223,17 @@ pub struct UITextRenderer: Sendable {
         opacity: f32
     )
     spec { effects unsafe } {
+        let hdr: *u64 = header
+        let hf: *f32 = header
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
+        let tCap = hdr[5] as u32
         let endLim: u32 = off + len <= tCap ? (off + len) : tCap
         let flags: u32 = UISceneStore.loadU32(header, idx, UIColumn.flags)
         let style: TextRunStyle = UITextRenderer.buildStyle(header, idx, atlasHdr: atlasHdr, opacity: opacity)
-        let asc: f32 = UnsafeRawBuffer.load<f32>(header, at: 31) * style.pt
-        let capH: f32 = UnsafeRawBuffer.load<f32>(header, at: 34) * style.pt
+        let asc: f32 = hf[31] * style.pt
+        let capH: f32 = hf[34] * style.pt
         let extraLS: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing)
-        let lh: f32 = UnsafeRawBuffer.load<f32>(header, at: 33) * style.pt + extraLS
+        let lh: f32 = hf[33] * style.pt + extraLS
         let align: u32 = UISceneStore.loadU32(header, idx, UIColumn.alignment)
         let padH: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padH))
         let padV: f32 = UITextRenderer.clampPad(UISceneStore.loadF32(header, idx, UIColumn.padV))
@@ -278,7 +283,7 @@ suite "UITextWrap & UITextRenderer Line Wrapping & Clamping" {
 
         let raw: Span<u8> = "a\nb"
         let style = TextRunStyle(
-            atlasHdr: 0, tBuf: unsafe { UnsafeRawBuffer.pointerToU64(raw.ptr) },
+            atlasHdr: 0, tBuf: raw.rawPtr as u64,
             pt: 14.0, bScale: 2.0, invScale: 0.5, track: 0.0, pxSize: 28, fg: 0xFFFF_FFFF, underline: false
         )
         let brk: u64 = unsafe { UITextWrap.nextWrapBreak(style, start: 0, endLim: 3, maxW: 200.0) }

@@ -91,7 +91,10 @@ pub linear struct CPUWindow {
         unsafe { nsWin.callVoidUInt("makeKeyAndOrderFront:", 0) }
         unsafe { app.callVoidUInt("activateIgnoringOtherApps:", 1) }
         let scratch: u64 = unsafe { allocateZeroed(16, stride: 8) }
-        unsafe { UnsafeRawBuffer.store<u64>(scratch, at: 11, unsafe { ObjCRuntime.attachResizeDelegate(nsWin).rawAddress() }) }
+        unsafe {
+            var su: *u64 = scratch
+            su[11] = ObjCRuntime.attachResizeDelegate(nsWin).rawAddress()
+        }
         let mode: ObjCObject = unsafe { ObjCRuntime.nsString("kCFRunLoopDefaultMode").retainObject() }
         let bd = WindowBackdropHost()
         unsafe { bd.apply(style, nsWindow: unsafe { nsWin.rawAddress() }, contentLayer: unsafe { layer.rawAddress() }) }
@@ -114,7 +117,8 @@ pub linear struct CPUWindow {
             return Size(width: 0.0, height: 0.0)
         }
         unsafe { self.contentView.callRect("bounds", scratch: self.scratch) }
-        Size(width: unsafe { UnsafeRawBuffer.load<f64>(self.scratch, at: 2) } as f32, height: unsafe { UnsafeRawBuffer.load<f64>(self.scratch, at: 3) } as f32)
+        let sf: *f64 = self.scratch
+        Size(width: unsafe { sf[2] } as f32, height: unsafe { sf[3] } as f32)
     }
 
     /// Current HiDPI backing scale factor (`1.0..4.0`).
@@ -155,20 +159,22 @@ pub linear struct CPUWindow {
             return false
         }
         let count: u64 = (fb.width as u64) *% (fb.height as u64)
-        let srcPix: u64 = fb.rawPixels()
-        for i in 0..(count as usize) {
-            let p: u32 = unsafe { UnsafeRawBuffer.load<u32>(srcPix, at: i as u64) }
-            let a: u32 = p & 255
-            if a == 255 {
-                let packed: u32 = 0xFF00_0000 | (((p >> 8) & 255) << 16) | (((p >> 16) & 255) << 8) | ((p >> 24) & 255)
-                unsafe { UnsafeRawBuffer.store<u32>(dst, at: i as u64, packed) }
-            } else if a == 0 {
-                unsafe { UnsafeRawBuffer.store<u32>(dst, at: i as u64, 0) }
-            } else {
-                let r: u32 = (((p >> 24) & 255) *% a +% 128) >> 8
-                let g: u32 = (((p >> 16) & 255) *% a +% 128) >> 8
-                let b: u32 = (((p >> 8) & 255) *% a +% 128) >> 8
-                unsafe { UnsafeRawBuffer.store<u32>(dst, at: i as u64, (a << 24) | (b << 16) | (g << 8) | r) }
+        let srcPix: *u32 = fb.rawPixels()
+        var dstPix: *u32 = dst
+        unsafe {
+            for i in 0..(count as usize) {
+                let p: u32 = srcPix[i]
+                let a: u32 = p & 255
+                if a == 255 {
+                    dstPix[i] = 0xFF00_0000 | (((p >> 8) & 255) << 16) | (((p >> 16) & 255) << 8) | ((p >> 24) & 255)
+                } else if a == 0 {
+                    dstPix[i] = 0
+                } else {
+                    let r: u32 = (((p >> 24) & 255) *% a +% 128) >> 8
+                    let g: u32 = (((p >> 16) & 255) *% a +% 128) >> 8
+                    let b: u32 = (((p >> 8) & 255) *% a +% 128) >> 8
+                    dstPix[i] = (a << 24) | (b << 16) | (g << 8) | r
+                }
             }
         }
         let img: u64 = CGBitmapContextCreateImage(ctx)
@@ -217,7 +223,7 @@ pub linear struct CPUWindow {
     pub consuming fun close() {
         self.backdrop.release()
         if self.scratch != 0 {
-            let del: ObjCObject = unsafe { ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.scratch, at: 11)) }
+            let del: ObjCObject = unsafe { ObjCObject.fromRaw((self.scratch as *u64)[11]) }
             unsafe { del.releaseObject() }
             unsafe { UnsafeRawBuffer.free(self.scratch) }
         }

@@ -19,21 +19,23 @@ use al.std.ui.window.appkit_events
 struct WindowEvents {
     static fun releaseCustomAtlas(_ scratch: u64)
     spec { effects unsafe } {
-        ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(scratch, at: 13)).releaseObject()
-        ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(scratch, at: 12)).releaseObject()
+        let sc: *u64 = scratch
+        ObjCObject.fromRaw(sc[13]).releaseObject()
+        ObjCObject.fromRaw(sc[12]).releaseObject()
     }
 
     static fun syncDrawableSize(metalLayer: ObjCObject, scratch: u64, pixelWidth: f64, pixelHeight: f64, scale: f64)
     spec { effects unsafe } {
-        let lastWidth: f64 = UnsafeRawBuffer.load<f64>(scratch, at: 7)
-        let lastHeight: f64 = UnsafeRawBuffer.load<f64>(scratch, at: 8)
-        let lastScale: f64 = UnsafeRawBuffer.load<f64>(scratch, at: 9)
+        var sf: *f64 = scratch
+        let lastWidth: f64 = sf[7]
+        let lastHeight: f64 = sf[8]
+        let lastScale: f64 = sf[9]
         if pixelWidth != lastWidth || pixelHeight != lastHeight || scale != lastScale {
             metalLayer.callVoidFloat1("setContentsScale:", scale)
             metalLayer.callVoidFloat2("setDrawableSize:", pixelWidth, pixelHeight)
-            UnsafeRawBuffer.store<f64>(scratch, at: 7, pixelWidth)
-            UnsafeRawBuffer.store<f64>(scratch, at: 8, pixelHeight)
-            UnsafeRawBuffer.store<f64>(scratch, at: 9, scale)
+            sf[7] = pixelWidth
+            sf[8] = pixelHeight
+            sf[9] = scale
         }
     }
 
@@ -41,10 +43,12 @@ struct WindowEvents {
     spec { effects unsafe } {
         let scratch: u64 = allocateZeroed(128, stride: 1)
         let resizeDel: ObjCObject = ObjCRuntime.attachResizeDelegate(nsWindow)
-        UnsafeRawBuffer.store<f64>(scratch, at: 7, (width as f64) * scale)
-        UnsafeRawBuffer.store<f64>(scratch, at: 8, (height as f64) * scale)
-        UnsafeRawBuffer.store<f64>(scratch, at: 9, scale)
-        UnsafeRawBuffer.store<u64>(scratch, at: 11, resizeDel.rawAddress())
+        var sf: *f64 = scratch
+        var su: *u64 = scratch
+        sf[7] = (width as f64) * scale
+        sf[8] = (height as f64) * scale
+        sf[9] = scale
+        su[11] = resizeDel.rawAddress()
         scratch
     }
 
@@ -67,10 +71,11 @@ struct WindowEvents {
             return false
         }
         WindowEvents.releaseCustomAtlas(scratch)
-        UnsafeRawBuffer.store<u64>(scratch, at: 12, gpuBuf.rawAddress())
-        UnsafeRawBuffer.store<u64>(scratch, at: 13, tex.rawAddress())
-        UnsafeRawBuffer.store<u64>(scratch, at: 14, atlas.headerAddress())
-        UnsafeRawBuffer.store<u64>(scratch, at: 15, atlas.version())
+        var su: *u64 = scratch
+        su[12] = gpuBuf.rawAddress()
+        su[13] = tex.rawAddress()
+        su[14] = atlas.headerAddress()
+        su[15] = atlas.version()
         true
     }
 
@@ -183,20 +188,23 @@ pub linear struct NativeWindow {
         if !self.isValid() || self.scratch == 0 {
             return
         }
-        if unsafe { UnsafeRawBuffer.load<u64>(self.scratch, at: 14) } != unsafe { atlas.headerAddress() } {
+        var su: *u64 = self.scratch
+        if unsafe { su[14] } != unsafe { atlas.headerAddress() } {
             let _ok: bool = self.setFontAtlas(atlas)
             return
         }
         let ver: u64 = atlas.version()
-        if ver == unsafe { UnsafeRawBuffer.load<u64>(self.scratch, at: 15) } {
+        if ver == unsafe { su[15] } {
             return
         }
-        let gpuBuf: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.scratch, at: 12) }
+        let gpuBuf: u64 = unsafe { su[12] }
         let dirty: u64 = atlas.takeDirtyByteRange()
         let off: u64 = dirty >> 32
         let len: u64 = dirty & 0xFFFF_FFFF
-        unsafe { MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), byteCount: len, byteOffset: off) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.scratch, at: 15, ver) }
+        unsafe {
+            MetalUIRenderer.syncR8AtlasBuffer(gpuBuffer: gpuBuf, pixels: atlas.rawPixels(), byteCount: len, byteOffset: off)
+            su[15] = ver
+        }
     }
 
     /// Updates the native window title bar text.
@@ -214,10 +222,8 @@ pub linear struct NativeWindow {
             return Size(width: 0.0, height: 0.0)
         }
         unsafe { self.contentView.callRect("bounds", scratch: self.scratch) }
-        Size(
-            width: unsafe { UnsafeRawBuffer.load<f64>(self.scratch, at: 2) } as f32,
-            height: unsafe { UnsafeRawBuffer.load<f64>(self.scratch, at: 3) } as f32
-        )
+        let sf: *f64 = self.scratch
+        Size(width: unsafe { sf[2] } as f32, height: unsafe { sf[3] } as f32)
     }
 
     /// Current HiDPI backing scale factor clamped into `[1.0, 4.0]`.
@@ -299,11 +305,14 @@ pub linear struct NativeWindow {
             }
             return false
         }
-        unsafe { UnsafeRawBuffer.store<f32>(self.scratch, at: 8, pw as f32) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.scratch, at: 9, ph as f32) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.scratch, at: 10, scale as f32) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.scratch, at: 11, 0.0) }
-        let customAtlas: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.scratch, at: 13) }
+        unsafe {
+            var sf32: *f32 = self.scratch
+            sf32[8] = pw as f32
+            sf32[9] = ph as f32
+            sf32[10] = scale as f32
+            sf32[11] = 0.0
+        }
+        let customAtlas: u64 = unsafe { (self.scratch as *u64)[13] }
         unsafe { MetalUIRenderer.encodeDraw(
                 encoder: enc.rawAddress(), pipeline: self.pipeline,
                 atlasTexture: customAtlas != 0 ? customAtlas : self.atlasTexture,
@@ -341,9 +350,11 @@ pub linear struct NativeWindow {
             ) }
         unsafe { self.runLoopMode.releaseObject() }
         if self.scratch != 0 {
-            unsafe { ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.scratch, at: 11)).releaseObject() }
-            unsafe { WindowEvents.releaseCustomAtlas(self.scratch) }
-            unsafe { UnsafeRawBuffer.free(self.scratch) }
+            unsafe {
+                ObjCObject.fromRaw((self.scratch as *u64)[11]).releaseObject()
+                WindowEvents.releaseCustomAtlas(self.scratch)
+                UnsafeRawBuffer.free(self.scratch)
+            }
         }
     }
 }

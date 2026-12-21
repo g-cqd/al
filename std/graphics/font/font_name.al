@@ -7,6 +7,7 @@ use al.std.graphics.font.sfnt_tables
 pub struct OpenTypeName: Sendable {
     private static fun copyText(_ buf: u64, _ len: u64, off: u64, byteLen: u32, dst: u64, maxOut: u32, isUTF16: bool) -> u32
     spec { effects unsafe } {
+        var out: *u8 = dst
         let count = (isUTF16 ? (byteLen / 2) : byteLen) as usize
         let step: u64 = isUTF16 ? 2 : 1
         var written: u32 = 0
@@ -16,12 +17,12 @@ pub struct OpenTypeName: Sendable {
             }
             let at: u64 = off +% (i as u64) *% step
             let code: u32 = isUTF16 ? BigEndian.readU16(buf, len, at) : BigEndian.readU8(buf, len, at)
-            if code >= 32 && code < 127 {
-                UnsafeRawBuffer.store<u8>(dst, at: written as u64, code as u8)
+            if code >= (' ' as u32) && code < 0x7F {
+                out[written as u64] = code as u8
                 written += 1
             }
         }
-        UnsafeRawBuffer.store<u8>(dst, at: written as u64, 0)
+        out[written as u64] = 0
         written
     }
 
@@ -73,13 +74,13 @@ suite "OpenTypeName Table Extraction" {
             0, 0, 0, 0,
             0, 0, 0, 1, 0, 18,
             0, 3, 0, 1, 0x04, 0x09, 0, 1, 0, 4, 0, 0,
-            0, 65, 0, 108
+            0, 'A', 0, 'l'
         ]
         var dst = Span<u8>(stack: 16)
-        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(tbl.ptr) }
-        let outP: u64 = unsafe { UnsafeRawBuffer.pointerToU64(dst.ptr) }
+        let ptr: u64 = tbl.rawPtr
+        let outP: u64 = dst.rawPtr
         expect(unsafe { OpenTypeName.readNameID(ptr, 26, nameOff: 0, nameID: 1, dst: outP, maxOut: 16) } == 0)
         let n: u32 = unsafe { OpenTypeName.readNameID(ptr, 26, nameOff: 4, nameID: 1, dst: outP, maxOut: 16) }
-        expect(n == 2 && dst[0] == 65 && dst[1] == 108 && dst[2] == 0)
+        expect(n == 2 && dst[0] == 'A' && dst[1] == 'l' && dst[2] == 0)
     }
 }

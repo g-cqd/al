@@ -59,8 +59,8 @@ struct MarkupTreeOps {
         for i in 0..(len as usize) {
             let ca: u8 = doc.rangeByte(a, at: i as u32)
             let cb: u8 = doc.rangeByte(b, at: i as u32)
-            let la: u8 = (ca >= 65 && ca <= 90) ? (ca + 32) : ca
-            let lb: u8 = (cb >= 65 && cb <= 90) ? (cb + 32) : cb
+            let la: u8 = (ca >= 'A' && ca <= 'Z') ? (ca + 32) : ca
+            let lb: u8 = (cb >= 'A' && cb <= 'Z') ? (cb + 32) : cb
             if la != lb {
                 return false
             }
@@ -107,7 +107,10 @@ pub linear struct MarkupTree {
             }
             return MarkupTree(nodes: 0, meta: 0, cap: 0)
         }
-        unsafe { UnsafeRawBuffer.store<u64>(meta, at: 0, 0) }
+        unsafe {
+            var mp: *u64 = meta
+            mp[0] = 0
+        }
         let tree = MarkupTree(nodes: nodes, meta: meta, cap: cap)
         let _root: u32 = tree.allocNode(
             kind: MarkupNodeKind.document, ns: MarkupNamespace.html, depth: 0, tokenSlot: 0
@@ -131,7 +134,7 @@ pub linear struct MarkupTree {
 
     /// Total number of nodes allocated in the arena (including root `0`).
     pub fun nodeCount() -> u32 {
-        self.meta == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) } as u32)
+        self.meta == 0 ? 0 : (unsafe { (self.meta as *u64)[0] } as u32)
     }
 
     /// Root document node index (`0`).
@@ -141,14 +144,17 @@ pub linear struct MarkupTree {
         if self.nodes == 0 || (node as u64) >= (self.nodeCount() as u64) {
             return MarkupNodeID.none
         }
-        unsafe { UnsafeRawBuffer.load<u32>(self.nodes, at: (node as u64) *% 8 +% field) }
+        unsafe { (self.nodes as *u32)[(node as u64) *% 8 +% field] }
     }
 
     private fun storeWord(_ node: u32, field: u64, _ val: u32) {
         if self.nodes == 0 || (node as u64) >= self.cap {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u32>(self.nodes, at: (node as u64) *% 8 +% field, val) }
+        unsafe {
+            var np: *u32 = self.nodes
+            np[(node as u64) *% 8 +% field] = val
+        }
     }
 
     /// Returns the `MarkupNodeKind` of `node` (`0` if out of bounds).
@@ -256,11 +262,12 @@ pub linear struct MarkupTree {
         if self.meta == 0 || self.nodes == 0 {
             return MarkupNodeID.none
         }
-        let idx: u64 = unsafe { UnsafeRawBuffer.load<u64>(self.meta, at: 0) }
+        var mp: *u64 = self.meta
+        let idx: u64 = unsafe { mp[0] }
         if idx >= self.cap {
             return MarkupNodeID.none
         }
-        unsafe { UnsafeRawBuffer.store<u64>(self.meta, at: 0, idx +% 1) }
+        unsafe { mp[0] = idx +% 1 }
         let n = idx as u32
         let packed: u32 = (kind as u32) | ((ns as u32) << 8) | ((depth & 0xFFFF) << 16)
         self.storeWord(n, field: 0, packed)

@@ -60,11 +60,12 @@ pub struct UTF8Decoder: Sendable {
         if buf == 0 || offset >= limit {
             return UTF8Scalar(codePoint: 0, byteLength: 0)
         }
+        let p: *u8 = buf
         let avail: u32 = limit - offset
-        let b0 = UnsafeRawBuffer.load<u8>(buf, at: offset as u64) as u32
-        let b1: u32 = avail >= 2 ? (UnsafeRawBuffer.load<u8>(buf, at: (offset + 1) as u64) as u32) : 0
-        let b2: u32 = avail >= 3 ? (UnsafeRawBuffer.load<u8>(buf, at: (offset + 2) as u64) as u32) : 0
-        let b3: u32 = avail >= 4 ? (UnsafeRawBuffer.load<u8>(buf, at: (offset + 3) as u64) as u32) : 0
+        let b0 = p[offset as u64] as u32
+        let b1: u32 = avail >= 2 ? (p[(offset + 1) as u64] as u32) : 0
+        let b2: u32 = avail >= 3 ? (p[(offset + 2) as u64] as u32) : 0
+        let b3: u32 = avail >= 4 ? (p[(offset + 3) as u64] as u32) : 0
         UTF8Decoder.decode4(b0, b1, b2, b3, avail: avail)
     }
 
@@ -86,7 +87,7 @@ suite "UTF8Decoder Strict Scalar Decoding & Security Rejections" {
     test "decodes 1..4-byte UTF-8 scalars and rejects overlongs and surrogates with U+FFFD" {
         let ascii: Span<u8> = "A"
         let s1: UTF8Scalar = UTF8Decoder.nextSpan(ascii, at: 0)
-        expect(s1.codePoint == 65 && s1.byteLength == 1 && s1.isAscii && !s1.isReplacement)
+        expect(s1.codePoint == ('A' as u32) && s1.byteLength == 1 && s1.isAscii && !s1.isReplacement)
 
         let eAcute: Span<u8> = [0xC3, 0xA9] // U+00E9 'é'
         let s2: UTF8Scalar = UTF8Decoder.nextSpan(eAcute, at: 0)

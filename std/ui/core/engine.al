@@ -38,22 +38,24 @@ pub struct UISceneLayout: Sendable {
         if len == 0 {
             return Size(width: 0.0, height: 0.0)
         }
+        let hdr: *u64 = header
+        let hf: *f32 = header
         let sc: f32 = FloatMath.max(UISceneStore.loadF32(header, idx, UIColumn.fontScale), 0.5)
         let hasPt: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags) & 8) != 0
-        let atlasHdr: u64 = UnsafeRawBuffer.load<u64>(header, at: 14)
+        let atlasHdr: u64 = hdr[14]
         if atlasHdr == 0 {
             let bmpSc: f32 = hasPt ? FloatMath.max(sc / 9.0, 0.5) : sc
             return Size(width: ((len as f32) * 6.0 - 1.0) * bmpSc, height: 7.0 * bmpSc)
         }
         let pt: f32 = hasPt ? sc : (sc * 9.0)
-        let bScale: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 30), 1.0)
+        let bScale: f32 = FloatMath.max(hf[30], 1.0)
         let invScale: f32 = 1.0 / bScale
         let pxSize = FloatMath.clamp(FloatMath.floor(pt * bScale + 0.5), lower: 8.0, upper: 256.0) as u32
         let track: f32 = UISceneStore.loadF32(header, idx, UIColumn.tracking)
         let extraLead: f32 = UISceneStore.loadF32(header, idx, UIColumn.lineSpacing)
         let off: u32 = UISceneStore.loadU32(header, idx, UIColumn.textOffset)
-        let tCap = UnsafeRawBuffer.load<u64>(header, at: 5) as u32
-        let tBuf: u64 = UnsafeRawBuffer.load<u64>(header, at: 2)
+        let tCap = hdr[5] as u32
+        let tBuf: u64 = hdr[2]
         let lim: u32 = off + len <= tCap ? (off + len) : tCap
         var cur: u32 = off
         var prevCP: u32 = 0
@@ -72,7 +74,7 @@ pub struct UISceneLayout: Sendable {
             prevCP = dec.codePoint
             cur += dec.byteLength
         }
-        let lhRatio: f32 = FloatMath.max(UnsafeRawBuffer.load<f32>(header, at: 33), 1.0)
+        let lhRatio: f32 = FloatMath.max(hf[33], 1.0)
         let lineH: f32 = FloatMath.max(pt * lhRatio + extraLead, pt)
         let isMulti: bool = (UISceneStore.loadU32(header, idx, UIColumn.flags) & 128) != 0
         let fixedW: f32 = UISceneStore.loadF32(header, idx, UIColumn.fixedWidth)
@@ -259,7 +261,7 @@ pub struct UISceneLayout: Sendable {
 
     private static fun computeNodeClip(_ header: u64, _ idx: u32, rootW: f32, rootH: f32)
     spec { effects unsafe } {
-        let cHi: u64 = UnsafeRawBuffer.load<u64>(header, at: 1)
+        var cHi: *f32 = (header as *u64)[1]
         let parent: u32 = UISceneStore.loadU32(header, idx, UIColumn.parent)
         var x0: f32 = 0.0
         var y0: f32 = 0.0
@@ -276,8 +278,8 @@ pub struct UISceneLayout: Sendable {
             UISceneStore.storeF32(header, idx, UIColumn.opacity, FloatMath.clamp(pOp * cOp, lower: 0.0, upper: 1.0))
             x0 = UISceneStore.loadF32(header, parent, UIColumn.clipX)
             y0 = UISceneStore.loadF32(header, parent, UIColumn.clipY)
-            x1 = UnsafeRawBuffer.load<f32>(cHi, at: (parent as u64) * 2)
-            y1 = UnsafeRawBuffer.load<f32>(cHi, at: (parent as u64) * 2 + 1)
+            x1 = cHi[(parent as u64) * 2]
+            y1 = cHi[(parent as u64) * 2 + 1]
         }
         if (UISceneStore.loadU32(header, idx, UIColumn.flags) & 1) != 0 {
             let fx: f32 = UISceneStore.loadF32(header, idx, UIColumn.frameX)
@@ -289,8 +291,8 @@ pub struct UISceneLayout: Sendable {
         }
         UISceneStore.storeF32(header, idx, UIColumn.clipX, x0)
         UISceneStore.storeF32(header, idx, UIColumn.clipY, y0)
-        UnsafeRawBuffer.store<f32>(cHi, at: (idx as u64) * 2, x1)
-        UnsafeRawBuffer.store<f32>(cHi, at: (idx as u64) * 2 + 1, y1)
+        cHi[(idx as u64) * 2] = x1
+        cHi[(idx as u64) * 2 + 1] = y1
     }
 
     /// Runs the complete bounded iterative layout pass (`O(N)` bottom-up measure + top-down place, clip & concentric).

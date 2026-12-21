@@ -195,7 +195,7 @@ pub struct UISceneEngine: Sendable {
         if header == 0 || count == 0 {
             return 0
         }
-        let cHi: u64 = unsafe { UnsafeRawBuffer.load<u64>(header, at: 1) }
+        let cHi: *f32 = unsafe { (header as *u64)[1] }
         var drawn: u32 = 0
         for idx in 0..count {
             let i = idx as u32
@@ -208,8 +208,8 @@ pub struct UISceneEngine: Sendable {
             let fh: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.frameHeight) }
             let cx0: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.clipX) }
             let cy0: f32 = unsafe { UISceneStore.loadF32(header, i, UIColumn.clipY) }
-            let cx1: f32 = unsafe { UnsafeRawBuffer.load<f32>(cHi, at: (i as u64) * 2) }
-            let cy1: f32 = unsafe { UnsafeRawBuffer.load<f32>(cHi, at: (i as u64) * 2 + 1) }
+            let cx1: f32 = unsafe { cHi[(i as u64) * 2] }
+            let cy1: f32 = unsafe { cHi[(i as u64) * 2 + 1] }
             if fw <= 0.0 || fh <= 0.0 || cx1 <= cx0 || cy1 <= cy0 {
                 continue
             }

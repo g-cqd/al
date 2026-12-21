@@ -202,10 +202,7 @@ pub struct JemallocProbe: Sendable {
     pub static fun mallctlAddress() -> u64 {
         let rtld: u64 = Target.os == .linux ? 0 : JemallocProbe.darwinRtldDefault
         let sym: Str = "mallctl"
-        unsafe {
-            let addr: u64 = UnsafeRawBuffer.pointerToU64(sym)
-            dlsym(rtld, addr)
-        }
+        unsafe { dlsym(rtld, sym as u64) }
     }
 
     /// Returns `true` iff `jemalloc` `mallctl` is dynamically resolvable in the current process.

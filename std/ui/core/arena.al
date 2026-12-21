@@ -149,14 +149,18 @@ pub linear struct UIScene {
         let cHi: u64 = unsafe { allocateZeroed((cap as u64) * 2, stride: 4) }
         let txt: u64 = unsafe { allocateZeroed(tCap as u64, stride: 1) }
         let stk: u64 = unsafe { allocateZeroed(256, stride: 4) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 0, cols) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 1, cHi) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 2, txt) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 3, stk) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 4, cap as u64) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 5, tCap as u64) }
-        unsafe { UnsafeRawBuffer.store<u64>(hdr, at: 9, 1) }
-        unsafe { UnsafeRawBuffer.store<u32>(hdr, at: 36, 0xFFFF_FFFF) }
+        unsafe {
+            var h64: *u64 = hdr
+            var h32: *u32 = hdr
+            h64[0] = cols
+            h64[1] = cHi
+            h64[2] = txt
+            h64[3] = stk
+            h64[4] = cap as u64
+            h64[5] = tCap as u64
+            h64[9] = 1
+            h32[36] = 0xFFFF_FFFF
+        }
         Self(header: hdr, columns: cols, clipsHi: cHi, textBuffer: txt, stackBuffer: stk, capacity: cap, textCapacity: tCap)
     }
 
@@ -186,11 +190,11 @@ pub linear struct UIScene {
     pub fun headerAddress() -> u64 spec { effects unsafe } { self.header }
     /// Current frame node count (`<= capacity`).
     pub fun nodeCount() -> u32 {
-        self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 6) } as u32)
+        self.header == 0 ? 0 : (unsafe { (self.header as *u64)[6] } as u32)
     }
     /// Current frame generation counter (monotonically increments on every `renderScene`).
     pub fun generation() -> u32 {
-        self.header == 0 ? 0 : (unsafe { UnsafeRawBuffer.load<u64>(self.header, at: 9) } as u32)
+        self.header == 0 ? 0 : (unsafe { (self.header as *u64)[9] } as u32)
     }
 
     /// Attaches a dynamic Retina `FontAtlas` (`backingScale` = 2.0 on Retina for 1:1 physical pixels).
@@ -199,12 +203,16 @@ pub linear struct UIScene {
             return
         }
         let s: f32 = FloatMath.clamp(FloatMath.sanitize(backingScale, fallback: 2.0), lower: 1.0, upper: 4.0)
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 14, atlas.headerAddress()) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 30, s) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 31, atlas.ascentRatio) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 32, atlas.descentRatio) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 33, atlas.lineHeightRatio) }
-        unsafe { UnsafeRawBuffer.store<f32>(self.header, at: 34, atlas.capHeightRatio) }
+        unsafe {
+            var h64: *u64 = self.header
+            var hf: *f32 = self.header
+            h64[14] = atlas.headerAddress()
+            hf[30] = s
+            hf[31] = atlas.ascentRatio
+            hf[32] = atlas.descentRatio
+            hf[33] = atlas.lineHeightRatio
+            hf[34] = atlas.capHeightRatio
+        }
     }
 
     /// Sets the current interactive pointer state (`hoveredID`, `pressedID`, `triggeredID`) for the frame.
@@ -212,9 +220,12 @@ pub linear struct UIScene {
         if self.header == 0 {
             return
         }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 10, hoveredID as u64) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 11, pressedID as u64) }
-        unsafe { UnsafeRawBuffer.store<u64>(self.header, at: 12, triggeredID as u64) }
+        unsafe {
+            var h64: *u64 = self.header
+            h64[10] = hoveredID as u64
+            h64[11] = pressedID as u64
+            h64[12] = triggeredID as u64
+        }
     }
 
     /// Returns the laid-out frame rectangle of node `index` (or zero rect if out of bounds).
@@ -225,12 +236,15 @@ pub linear struct UIScene {
         }
         let cap = self.capacity as u64
         let idx = index as u64
-        Rect(
-            x: unsafe { UnsafeRawBuffer.load<f32>(self.columns, at: UIColumn.frameX * cap + idx) },
-            y: unsafe { UnsafeRawBuffer.load<f32>(self.columns, at: UIColumn.frameY * cap + idx) },
-            width: unsafe { UnsafeRawBuffer.load<f32>(self.columns, at: UIColumn.frameWidth * cap + idx) },
-            height: unsafe { UnsafeRawBuffer.load<f32>(self.columns, at: UIColumn.frameHeight * cap + idx) }
-        )
+        unsafe {
+            let cols: *f32 = self.columns
+            Rect(
+                x: cols[UIColumn.frameX * cap + idx],
+                y: cols[UIColumn.frameY * cap + idx],
+                width: cols[UIColumn.frameWidth * cap + idx],
+                height: cols[UIColumn.frameHeight * cap + idx]
+            )
+        }
     }
 }
 

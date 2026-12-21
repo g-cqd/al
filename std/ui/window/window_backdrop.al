@@ -28,12 +28,13 @@ pub linear struct WindowBackdropHost {
         if self.slots == 0 {
             return
         }
+        var sp: *u64 = self.slots
         for i in 0..2 {
-            let v = ObjCObject.fromRaw(UnsafeRawBuffer.load<u64>(self.slots, at: i as u64))
+            let v = ObjCObject.fromRaw(sp[i])
             if v.isValid() {
                 v.callVoid("removeFromSuperview")
                 v.releaseObject()
-                UnsafeRawBuffer.store<u64>(self.slots, at: i as u64, 0)
+                sp[i] = 0
             }
         }
     }
@@ -127,7 +128,8 @@ pub linear struct WindowBackdropHost {
             return
         }
         frameView.callVoid3("addSubview:positioned:relativeTo:", view, 0xFFFF_FFFF_FFFF_FFFF, content)
-        UnsafeRawBuffer.store<u64>(self.slots, at: slot, view.rawAddress())
+        var sp: *u64 = self.slots
+        sp[slot] = view.rawAddress()
     }
 
     private static fun setHardwareWindowBlur(win: ObjCObject, radius: f32) spec { effects unsafe } {
@@ -163,12 +165,13 @@ pub linear struct WindowBackdropHost {
             UnsafeRawBuffer.free(rectScratch)
         }
         frameView.callRect("bounds", scratch: rectScratch)
+        let rf: *f64 = rectScratch
         self.installBackdropViews(
             style,
             frameView: frameView,
             content: content,
-            bw: UnsafeRawBuffer.load<f64>(rectScratch, at: 2),
-            bh: UnsafeRawBuffer.load<f64>(rectScratch, at: 3)
+            bw: rf[2],
+            bh: rf[3]
         )
     }
 

@@ -31,8 +31,7 @@ pub struct ArgCursor: Sendable {
 
     /// Creates an [[ArgCursor]] starting at `startIndex` (default `1` to skip program name `argv[0]`).
     pub init(argc: i32, argv: Str, startIndex: i32 = 1) {
-        let addr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(argv) }
-        Self(argc: argc, argvAddr: addr, index: startIndex, pastTerminator: false)
+        Self(argc: argc, argvAddr: argv as u64, index: startIndex, pastTerminator: false)
     }
 
     /// Program invocation path (`argv[0]`) as a [[Substring]].
@@ -162,8 +161,7 @@ pub struct ArgCursor: Sendable {
 pub struct CLIDiagnostics: Sendable {
     /// Emits `error: <message>\n` to `stderr`.
     pub static fun printError(_ message: Span<u8>) {
-        Console.eprint("error: ")
-        Console.eprintln(message)
+        Console.eprintln("error: \(message)")
     }
 
     /// Emits `error: unknown option '<unknown>'\n` + optional `hint: did you mean '<suggestion>'?\n` to `stderr`.

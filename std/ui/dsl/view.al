@@ -30,8 +30,9 @@ struct ViewUtil {
         if header == 0 || index == 0xFFFF_FFFF {
             return false
         }
-        let gen = UnsafeRawBuffer.load<u64>(header, at: 9) as u32
-        let count = UnsafeRawBuffer.load<u64>(header, at: 6) as u32
+        let hdr: *u64 = header
+        let gen = hdr[9] as u32
+        let count = hdr[6] as u32
         generation == gen && index < count
     }
 
@@ -69,8 +70,8 @@ struct ViewUtil {
         }
         let hid: u32 = UISceneStore.loadU32(h, idx, UIColumn.hitID)
         let target: u32 = isU32
-        ? UnsafeRawBuffer.load<u32>(h, at: slot)
-        : (UnsafeRawBuffer.load<u64>(h, at: slot) as u32)
+        ? (h as *u32)[slot]
+        : ((h as *u64)[slot] as u32)
         hid != 0 && hid == target
     }
 }
@@ -297,7 +298,7 @@ suite "View Fluent Modifiers & Generational Safety" {
         require(h != 0)
         let prev: u64 = unsafe { UISceneStore.swapActiveHeader(h) }
         let idx: u32 = unsafe { UISceneStore.pushNode(h, kind: UINodeKind.card) }
-        let gen: u32 = unsafe { UnsafeRawBuffer.load<u64>(h, at: 9) as u32 }
+        let gen: u32 = unsafe { (h as *u64)[9] as u32 }
         let v = View(index: idx, generation: gen)
             .padding(12.0)
             .background(0x1122_33FF, cornerRadius: 8.0)

@@ -168,9 +168,10 @@ pub struct HTMLRules: Sendable {
     /// Returns `true` when any open element on `openStack[0..depth)` is a foreign HTML5 root (`svg` or `math`).
     pub static fun inForeignStack(ptr: u64, openStack: u64, depth: u32) -> bool
     spec { effects unsafe } {
+        let stk: *u64 = openStack
         let lim: usize = depth <= 256 ? (depth as usize) : 256
         for i in 0..lim {
-            let slot: u64 = UnsafeRawBuffer.load<u64>(openStack, at: i as u64)
+            let slot: u64 = stk[i]
             let off = TapeSlot.low(slot) as u64
             let end: u64 = off +% (TapeSlot.rangeLength(slot) as u64)
             if MarkupCodec.eqLowerASCII(ptr, start: off, end: end, "svg")
@@ -187,29 +188,30 @@ pub struct HTMLRules: Sendable {
         WordSet.containsLower(doc, nameSlot, words: "script style xmp iframe noembed noframes noscript textarea title")
     }
 
-    private static fun isTagTerm(_ b: u8) -> bool { b == 62 || b == 47 || MarkupCodec.isSpace(b) }
+    private static fun isTagTerm(_ b: u8) -> bool { b == '>' || b == '/' || MarkupCodec.isSpace(b) }
 
     /// SIMD-accelerated scan for the matching HTML raw-text closing tag `</name` (case-insensitive).
     /// Returns the byte offset of `<` in `</name...>` or `len` if no closing tag exists.
     pub static fun findRawTextClose(_ ptr: u64, from start: u64, len: u64, tagStart: u64, tagLen: u64) -> u64
     spec { effects unsafe } {
+        let bytes: *u8 = ptr
         var p: u64 = start
         for p < len limit 1_048_576 {
-            let lt: u64 = ByteScan.findByte(ptr, from: p, to: len, needle: 60)
+            let lt: u64 = ByteScan.findByte(ptr, from: p, to: len, needle: '<')
             if lt >= len {
                 return len
             }
-            if lt +% 2 +% tagLen < len && UnsafeRawBuffer.load<u8>(ptr, at: lt +% 1) == 47 {
+            if lt +% 2 +% tagLen < len && bytes[lt +% 1] == '/' {
                 var matched = true
                 for k in 0..(tagLen as usize) {
-                    let a: u8 = UnsafeRawBuffer.load<u8>(ptr, at: lt +% 2 +% (k as u64)) | 32
-                    let b: u8 = UnsafeRawBuffer.load<u8>(ptr, at: tagStart +% (k as u64)) | 32
+                    let a: u8 = bytes[lt +% 2 +% (k as u64)] | 32
+                    let b: u8 = bytes[tagStart +% (k as u64)] | 32
                     if a != b {
                         matched = false
                         break
                     }
                 }
-                if matched && HTMLRules.isTagTerm(UnsafeRawBuffer.load<u8>(ptr, at: lt +% 2 +% tagLen)) {
+                if matched && HTMLRules.isTagTerm(bytes[lt +% 2 +% tagLen]) {
                     return lt
                 }
             }
@@ -238,9 +240,8 @@ pub struct HTMLRules: Sendable {
 
 suite "HTMLRules Raw-Text Close Scanner" {
     test "findRawTextClose locates case-insensitive </SCRIPT> terminator and ignores partial prefixes" {
-        let src: Str = "script>let x = '</scriptx>';</SCRIPT>"
-        let ptr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(src) }
-        let found: u64 = unsafe { HTMLRules.findRawTextClose(ptr, from: 7, len: 37, tagStart: 0, tagLen: 6) }
+        let src: Span<u8> = "script>let x = '</scriptx>';</SCRIPT>"
+        let found: u64 = unsafe { HTMLRules.findRawTextClose(src.rawPtr as u64, from: 7, len: src.count as u64, tagStart: 0, tagLen: 6) }
         expect(found == 28)
     }
 }
