@@ -7,6 +7,7 @@ proven mod al.std.encoding.json.query
 use al.std.core.bytes
 use al.std.core.tape
 use al.std.encoding.json.json
+use al.std.encoding.json.json_string
 
 /// Result codes of ``JSONQuery/pointer`` (high 32 bits of its result).
 pub struct JSONQueryStatus: Sendable {

@@ -4,6 +4,7 @@ proven mod al.std.encoding.json.builder
 
 use al.std.core.bytes
 use al.std.encoding.json.json
+use al.std.encoding.json.json_string
 
 /// Direct zero-allocation JSON serializer writing straight into a caller-provided `Span<u8>`.
 /// Every method takes `(out, at: cursor)` and returns the new cursor, or `out.count + 1` on overflow.

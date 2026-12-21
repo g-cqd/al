@@ -6,6 +6,7 @@ use al.std.core.bytes
 use al.std.core.tape
 use al.std.encoding.json.builder
 use al.std.encoding.json.json
+use al.std.encoding.json.json_string
 use al.std.encoding.json.query
 
 /// Standard JSON-RPC 2.0 / LSP error codes (identical to `AemiJSONRPC.JSONRPCError`).

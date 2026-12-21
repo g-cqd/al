@@ -7,6 +7,7 @@ proven mod al.std.encoding.json.writer
 use al.std.core.bytes
 use al.std.core.tape
 use al.std.encoding.json.json
+use al.std.encoding.json.json_string
 
 /// Writes the value tree rooted at tape index 0.
 pub struct JSONTapeWriter: Sendable {

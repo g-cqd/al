@@ -6,6 +6,7 @@ proven mod al.std.encoding.json.schema
 use al.std.core.bytes
 use al.std.core.tape
 use al.std.encoding.json.json
+use al.std.encoding.json.json_string
 use al.std.encoding.json.number
 use al.std.encoding.json.patch
 use al.std.encoding.json.query

@@ -1,0 +1,149 @@
+/// Pure-`al` RFC 9112 HTTP/1.0 & HTTP/1.1 client response head parser (`proven`, `no_alloc`, `no_recursion`).
+proven mod al.std.http.h1.response_parser
+
+use al.std.http.h1.head_scan
+use al.std.http.types
+
+/// Parsed HTTP/1.0 or 1.1 client response head (`status == 0` on success).
+pub struct HTTP1ResponseHead: Sendable {
+    /// Parse status code (`HTTPError.ok` on success).
+    pub let status: u32
+    /// Parsed HTTP wire version (see [[HTTPVersion]]).
+    pub let version: u8
+    /// 3-digit HTTP status code (e.g. `200`, `404`).
+    pub let httpStatus: u16
+    /// Number of parsed header fields written to the header index span.
+    pub let headerCount: u32
+    /// Resolved body framing mode (see [[BodyFraming]]).
+    pub let framing: u8
+    /// Parsed `Content-Length` value (`0` when not present).
+    pub let contentLength: u64
+    /// Whether the connection may be reused for subsequent requests.
+    pub let keepAlive: bool
+    /// Total header bytes consumed including the terminating `CRLFCRLF`.
+    pub let consumed: usize
+}
+
+/// Client-side RFC 9112 HTTP/1.x response parser (`proven`, `no_alloc`, `no_recursion`).
+pub struct HTTP1ResponseParser: Sendable {
+    private static fun errorResponse(_ code: u32) -> HTTP1ResponseHead
+    spec { effects no_alloc, no_recursion } {
+        HTTP1ResponseHead(
+            status: code, version: 0, httpStatus: 0, headerCount: 0,
+            framing: 0, contentLength: 0, keepAlive: false, consumed: 0
+        )
+    }
+
+    private static fun clampLimit(n: usize, capacity: u32) -> usize
+    spec {
+        effects no_alloc, no_recursion
+        ensures result <= n
+    } {
+        n < (capacity as usize) ? n : (capacity as usize)
+    }
+
+    private static fun parseStatusCode(_ buffer: Span<u8>) -> u16
+    spec {
+        effects no_alloc, no_recursion
+        requires buffer.count >= 12
+    } {
+        let d0: u8 = buffer[9]
+        let d1: u8 = buffer[10]
+        let d2: u8 = buffer[11]
+        if d0 < 48 || d0 > 57 || d1 < 48 || d1 > 57 || d2 < 48 || d2 > 57 {
+            return 0
+        }
+        (((d0 -% 48) as u16) *% 100) +% (((d1 -% 48) as u16) *% 10) +% ((d2 -% 48) as u16)
+    }
+
+    private static fun isValidStatusLine(_ buffer: Span<u8>, lineFeed: usize) -> bool
+    spec {
+        effects no_alloc, no_recursion
+        requires lineFeed < buffer.count
+    } {
+        if lineFeed < 13 || buffer[lineFeed - 1] != 13 || buffer[8] != 32 || buffer[12] != 32 {
+            return false
+        }
+        for i in 13..(lineFeed - 1) {
+            let b: u8 = buffer[i]
+            if (b < 0x20 && b != 0x09) || b == 0x7F {
+                return false
+            }
+        }
+        true
+    }
+
+    private static fun selectResponseFraming(bodyless: bool, clCount: u64, teCount: u64) -> u8
+    spec { effects no_alloc, no_recursion } {
+        if bodyless {
+            return BodyFraming.none
+        }
+        if teCount > 0 {
+            return BodyFraming.chunked
+        }
+        clCount > 0 ? BodyFraming.contentLength : BodyFraming.untilEOF
+    }
+
+    private static fun finalizeResponse(version: u8, code: u16, metadata: Span<u64>) -> HTTP1ResponseHead
+    spec {
+        effects no_alloc, no_recursion
+        requires metadata.count >= 7
+    } {
+        if metadata[2] > 0 && metadata[3] > 0 {
+            return HTTP1ResponseParser.errorResponse(HTTPError.smugglingContentLengthTransferEncoding)
+        }
+        if version == HTTPVersion.http10 && metadata[3] > 0 {
+            return HTTP1ResponseParser.errorResponse(HTTPError.unsupportedTransferEncoding)
+        }
+        let bodyless: bool = (code >= 100 && code < 200) || code == 204 || code == 304
+        let framing: u8 = HTTP1ResponseParser.selectResponseFraming(bodyless: bodyless, clCount: metadata[2], teCount: metadata[3])
+        let keepAlive: bool = version == HTTPVersion.http11 ? ((metadata[5] & 1) == 0) : ((metadata[5] & 2) != 0)
+        HTTP1ResponseHead(
+            status: HTTPError.ok, version: version, httpStatus: code, headerCount: metadata[0] as u32,
+            framing: framing, contentLength: bodyless ? 0 : metadata[4], keepAlive: keepAlive, consumed: metadata[6] as usize
+        )
+    }
+
+    /// Parses an HTTP/1.0 or HTTP/1.1 response head (client side) from `buffer[0..n)`.
+    pub static fun parseResponse(
+        _ buffer: Span<u8>,
+        length n: usize,
+        limits: HTTPLimits,
+        headersOutput: inout Span<u64>
+    ) -> HTTP1ResponseHead
+    spec {
+        effects no_alloc, no_recursion
+        requires n <= buffer.count && n <= 990_000
+    } {
+        if n < 14 {
+            return HTTP1ResponseParser.errorResponse(HTTPError.incomplete)
+        }
+        let limit: usize = HTTP1ResponseParser.clampLimit(n: n, capacity: limits.maximumHeaderBytes)
+        let lineFeed: usize = HTTP1Scanner.simdFindLineFeed(buffer, from: 0, limit: limit)
+        if lineFeed == limit {
+            return HTTP1ResponseParser.errorResponse(HTTPError.incomplete)
+        }
+        if !HTTP1ResponseParser.isValidStatusLine(buffer, lineFeed: lineFeed) {
+            return HTTP1ResponseParser.errorResponse(HTTPError.invalidRequestLine)
+        }
+        let version: u8 = HTTP1Scanner.parseVersion8(buffer, offset: 0)
+        let code: u16 = HTTP1ResponseParser.parseStatusCode(buffer)
+        if version == 255 || code < 100 || code > 599 {
+            return HTTP1ResponseParser.errorResponse(HTTPError.invalidRequestLine)
+        }
+        if lineFeed + 1 > limit {
+            return HTTP1ResponseParser.errorResponse(HTTPError.incomplete)
+        }
+        var metadata = Span<u64>(stack: 9)
+        for k in 0..9 {
+            metadata[k] = 0
+        }
+        let headerResultCode: u32 = HTTP1Scanner.parseHeaders(
+            buffer, from: lineFeed + 1, limit: limit, limits: limits, &headersOutput, &metadata
+        )
+        if headerResultCode != HTTPError.ok {
+            return HTTP1ResponseParser.errorResponse(headerResultCode)
+        }
+        HTTP1ResponseParser.finalizeResponse(version: version, code: code, metadata: metadata)
+    }
+}
