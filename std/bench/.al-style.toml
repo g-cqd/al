@@ -1,0 +1,3 @@
+# Enforced documentation ratchet: all public APIs in `std/bench/` require `///` doc comments.
+[lint]
+require_public_docs = true
