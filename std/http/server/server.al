@@ -33,7 +33,7 @@ pub struct HTTPServer: Sendable {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitOffset
         }
-        var decoded = Span<u8>(capacity: 4_096)
+        var decoded = Span<u8>(stack: 4_096)
         let bodySlice: Span<u8> = receiveBuffer[consumed..receiveLength]
         let chunkResult: ChunkDecodeResult = ChunkedCodec.decode(bodySlice, length: receiveLength - consumed, &decoded, maximumBody: 4_096)
         if chunkResult.status == HTTPError.incomplete {
@@ -174,7 +174,7 @@ pub struct HTTPServer: Sendable {
             return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.notImplemented, dateHeader)
         }
         let routeMatch: RouteMatch = Router.matchParity(receiveSlice, method: request.method, pathOffset: request.pathOffset, pathLength: request.pathLength)
-        var info = Span<u64>(capacity: 9)
+        var info = Span<u64>(stack: 9)
         info[0] = routeMatch.routeIdentifier as u64
         info[1] = routeMatch.parameterOffset as u64
         info[2] = routeMatch.parameterLength as u64
@@ -208,8 +208,8 @@ pub struct HTTPServer: Sendable {
         resultOutput[1] = transmitStart as u64
         resultOutput[2] = 0
         resultOutput[3] = 0
-        var headers = Span<u64>(capacity: 128)
-        var metadata = Span<u64>(capacity: 3)
+        var headers = Span<u64>(stack: 128)
+        var metadata = Span<u64>(stack: 3)
         var receivePosition: usize = 0
         var transmitPosition: usize = transmitStart
         var served: u64 = 0
@@ -262,7 +262,7 @@ pub struct HTTPServer: Sendable {
         requires receiveLength <= receiveBuffer.count && receiveLength <= 990_000 && dateHeader.count >= 29
         requires transmitOutput.count >= 4_608 && transmitOutput.count <= 980_000 && closeFlagOutput.count >= 1
     } {
-        var resultBox = Span<u64>(capacity: 4)
+        var resultBox = Span<u64>(stack: 4)
         HTTPServer.processConnectionReceive(
             receiveBuffer, receiveLength: receiveLength, limits: limits, dateHeader,
             maximumPipelined: maximumPipelined, &transmitOutput, transmitStart: 0, &resultBox

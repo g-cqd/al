@@ -28,12 +28,13 @@ pub enum MemoryOrder: u8 {
     }
 }
 
-/// Hardware lock-free atomic value (`Atomic<T>`) lowering directly to ARM64 LSE instructions:
-///   - `load()`             -> `load atomic acquire` (`LDAR`)
-///   - `store(v)`           -> `store atomic release` (`STLR`)
-///   - `fetchAdd(d)`        -> `atomicrmw add acq_rel` (`LDADDAL`)
-///   - `fetchSubtract(d)`   -> `atomicrmw sub acq_rel` (`LDADDAL`)
-///   - `compareExchange()`  -> `cmpxchg acq_rel acquire` (`CASAL`)
+/// Hardware lock-free atomic value (`Atomic<T>`) lowering directly to LLVM/ARM64/x86-64 atomic instructions:
+///   - `load()`             -> `load atomic seq_cst` (`LDAR`)
+///   - `store(v)`           -> `store atomic seq_cst` (`STLR`)
+///   - `fetchAdd(d)`        -> `atomicrmw add seq_cst` (`LDADDAL`)
+///   - `fetchSubtract(d)`   -> `atomicrmw sub seq_cst` (`LDADDAL`)
+///   - `compareExchange()`  -> `cmpxchg seq_cst seq_cst` (`CASAL`)
+/// Use `MemoryOrder` with weak-memory verification (`std/formal/weak_memory.al`) when relaxing orderings.
 pub struct Atomic<T> {
     var value: T
 

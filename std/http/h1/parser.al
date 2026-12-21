@@ -277,7 +277,14 @@ pub struct HTTP1Parser: Sendable {
         }
         let count: usize = (inner.headerCount as usize) <= headersOutput.count ? (inner.headerCount as usize) : headersOutput.count
         for i in 0..count {
-            headersOutput[i] = headersOutput[i] +% (2 + (2 << 32))
+            let e: u64 = headersOutput[i]
+            let nOff: u32 = (HeaderCodec.nameOffset(e) as u32) +% 2
+            let nLen: u32 = HeaderCodec.nameLength(e) as u32
+            let vOff: u32 = (HeaderCodec.valueOffset(e) as u32) +% 2
+            let vLen: u32 = HeaderCodec.valueLength(e) as u32
+            if nOff < 1_048_576 && nLen < 4_096 && vOff < 1_048_576 && vLen < 4_096 {
+                headersOutput[i] = HeaderCodec.packEntry(nameOffset: nOff, nameLength: nLen, valueOffset: vOff, valueLength: vLen)
+            }
         }
         HTTP1RequestHead(
             status: inner.status, version: inner.version, method: inner.method, pathOffset: inner.pathOffset +% 2, pathLength: inner.pathLength,

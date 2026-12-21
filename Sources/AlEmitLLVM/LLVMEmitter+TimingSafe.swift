@@ -175,14 +175,8 @@ extension LLVMEmitter {
 
         ir.label(acqLbl)
         if ir.platform.isLinux {
-            let spinLbl = ir.freshLabel("actor_spin")
-            ir.emitTerminator("br label %\(spinLbl)")
-            ir.label(spinLbl)
-            let cas = ir.fresh("acas")
-            let ok = ir.fresh("acas_ok")
-            ir.emit("\(cas) = cmpxchg ptr \(lockPtr), i32 0, i32 1 acquire monotonic")
-            ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
-            ir.emitTerminator("br i1 \(ok), label %\(heldLbl), label %\(spinLbl)")
+            emitLinuxTTASLockIR(lockPtr: lockPtr, labelPrefix: "actor", into: &ir)
+            ir.emitTerminator("br label %\(heldLbl)")
         } else {
             ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
             ir.emitTerminator("br label %\(heldLbl)")
@@ -245,16 +239,7 @@ extension LLVMEmitter {
             ir.emit("\(tidPtr) = call ptr @pthread_self()")
             ir.emit("\(tidVal) = ptrtoint ptr \(tidPtr) to i64")
             if ir.platform.isLinux {
-                let spinLbl = ir.freshLabel("actor_reacq_spin")
-                let doneLbl = ir.freshLabel("actor_reacq_done")
-                ir.emitTerminator("br label %\(spinLbl)")
-                ir.label(spinLbl)
-                let cas = ir.fresh("acas_aw")
-                let ok = ir.fresh("acas_aw_ok")
-                ir.emit("\(cas) = cmpxchg ptr \(instLock.lockPtr), i32 0, i32 1 acquire monotonic")
-                ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
-                ir.emitTerminator("br i1 \(ok), label %\(doneLbl), label %\(spinLbl)")
-                ir.label(doneLbl)
+                emitLinuxTTASLockIR(lockPtr: instLock.lockPtr, labelPrefix: "actor_reacq", into: &ir)
             } else {
                 ir.emit("call void @os_unfair_lock_lock(ptr \(instLock.lockPtr))")
             }

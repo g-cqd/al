@@ -334,7 +334,7 @@ pub struct ConnectionSlab: Sendable {
         let transmitBase: usize = slot *% 16_384
         let slotReceiveBuffer: Span<u8> = receiveArena[receiveBase..(receiveBase + 8_192)]
         var slotTransmitBuffer: Span<u8> = transmitArena[transmitBase..(transmitBase + 16_384)]
-        var resultBox = Span<u64>(capacity: 4)
+        var resultBox = Span<u64>(stack: 4)
         HTTPServer.processConnectionReceive(
             slotReceiveBuffer, receiveLength: receiveLength, limits: limits, dateHeader,
             maximumPipelined: 16, &slotTransmitBuffer, transmitStart: ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384), &resultBox
@@ -369,7 +369,7 @@ pub struct ConnectionSlab: Sendable {
         let steps: usize = diff <= 256 ? (diff as usize) : 256
         control[6] = currentTick
         var closed: u32 = 0
-        var timeoutResponse = Span<u8>(capacity: 256)
+        var timeoutResponse = Span<u8>(stack: 256)
         var responseLength: usize = 0
         for stepIndex in 1..(steps + 1) {
             let bucket: usize = ((lastTick +% (stepIndex as u64)) & 255) as usize

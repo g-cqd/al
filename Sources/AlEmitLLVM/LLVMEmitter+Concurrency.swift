@@ -57,7 +57,10 @@ extension LLVMEmitter {
         // Also downgrade `argmem` to full `read`/`readwrite` whenever a parameter carries nested/indirect pointers
         // (`Str`, or `struct`/`enum` containing `Span`/`Str` fields — LLVM `argmem` only covers direct pointer args!).
         if !emitRuntimeChecks && !isImpure && !sanitizeThread && !fn.name.hasPrefix("__al_test_") {
-            attrs.append("willreturn")
+            // AL-BUG-17: Never emit `willreturn` when a function contains an unbounded `forCond` loop!
+            if !blockHasUnboundedLoop(fn.body) {
+                attrs.append("willreturn")
+            }
             if !hasMut && !hasDirectPtr && !hasIndirectPtr {
                 attrs.append("memory(none)")
             } else if hasIndirectPtr {
@@ -207,6 +210,27 @@ extension LLVMEmitter {
             default:
                 return false
         }
+    }
+
+    private static func blockHasUnboundedLoop(_ block: BlockExpr) -> Bool {
+        for stmt in block.statements {
+            switch stmt {
+                case .forCond(let fc):
+                    if fc.limit == nil { return true }
+                    if blockHasUnboundedLoop(fc.body) { return true }
+                case .forRange(let fr):
+                    if blockHasUnboundedLoop(fr.body) { return true }
+                case .forIn(let fi):
+                    if blockHasUnboundedLoop(fi.body) { return true }
+                case .expr(.ifExpr(_, let t, let e)):
+                    if blockHasUnboundedLoop(t) || (e.map(blockHasUnboundedLoop) ?? false) { return true }
+                default: break
+            }
+        }
+        if case .ifExpr(_, let t, let e) = block.trailingExpr {
+            if blockHasUnboundedLoop(t) || (e.map(blockHasUnboundedLoop) ?? false) { return true }
+        }
+        return false
     }
 
     private static func blockHasLoop(_ block: BlockExpr) -> Bool {
@@ -425,19 +449,39 @@ extension LLVMEmitter {
         }
     }
 
+    /// AL-SEC-10: Linux TTAS lock loop (load-poll before cmpxchg + `pause`/`yield` backoff — avoids
+    /// bare-CAS cacheline ping-pong AND avoids P-core `isb` pipeline flushes!).
+    static func emitLinuxTTASLockIR(lockPtr: String, labelPrefix: String, into ir: inout IRBuilder) {
+        let pollLbl = ir.freshLabel("\(labelPrefix)_poll")
+        let tryLbl = ir.freshLabel("\(labelPrefix)_try")
+        let waitLbl = ir.freshLabel("\(labelPrefix)_wait")
+        let heldLbl = ir.freshLabel("\(labelPrefix)_held")
+        ir.emitTerminator("br label %\(pollLbl)")
+        ir.label(pollLbl)
+        let cur = ir.fresh("\(labelPrefix)_v")
+        let isFree = ir.fresh("\(labelPrefix)_free")
+        ir.emit("\(cur) = load atomic i32, ptr \(lockPtr) monotonic, align 4")
+        ir.emit("\(isFree) = icmp eq i32 \(cur), 0")
+        ir.emitTerminator("br i1 \(isFree), label %\(tryLbl), label %\(waitLbl)")
+        ir.label(waitLbl)
+        if ir.platform == .linuxX86_64 {
+            ir.emit("call void asm sideeffect \"pause\", \"~{memory}\"()")
+        } else {
+            ir.emit("call void asm sideeffect \"yield\", \"~{memory}\"()")
+        }
+        ir.emitTerminator("br label %\(pollLbl)")
+        ir.label(tryLbl)
+        let cas = ir.fresh("\(labelPrefix)_cas")
+        let ok = ir.fresh("\(labelPrefix)_ok")
+        ir.emit("\(cas) = cmpxchg ptr \(lockPtr), i32 0, i32 1 acquire monotonic")
+        ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
+        ir.emitTerminator("br i1 \(ok), label %\(heldLbl), label %\(waitLbl)")
+        ir.label(heldLbl)
+    }
+
     static func emitMutexLockIR(lockPtr: String, into ir: inout IRBuilder) {
         if ir.platform.isLinux {
-            // 4-byte atomic spinlock matching `%struct.Mutex__T = { i32, T }` (zero 36-byte pthread_mutex_t OOB!).
-            let spinLbl = ir.freshLabel("mtx_spin")
-            let heldLbl = ir.freshLabel("mtx_held")
-            ir.emitTerminator("br label %\(spinLbl)")
-            ir.label(spinLbl)
-            let cas = ir.fresh("mcas")
-            let ok = ir.fresh("mcas_ok")
-            ir.emit("\(cas) = cmpxchg ptr \(lockPtr), i32 0, i32 1 acquire monotonic")
-            ir.emit("\(ok) = extractvalue { i32, i1 } \(cas), 1")
-            ir.emitTerminator("br i1 \(ok), label %\(heldLbl), label %\(spinLbl)")
-            ir.label(heldLbl)
+            emitLinuxTTASLockIR(lockPtr: lockPtr, labelPrefix: "mtx", into: &ir)
         } else {
             ir.emit("call void @os_unfair_lock_lock(ptr \(lockPtr))")
         }

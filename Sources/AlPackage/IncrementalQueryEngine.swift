@@ -59,9 +59,22 @@ public final class IncrementalQueryEngine: Sendable {
 
         for name in fnDecls.keys.sorted() {
             guard let fn = fnDecls[name], let myHash = bodyHashes[name] else { continue }
-            let callees = (checked.semantics.directCallees[name] ?? []).sorted()
+            // AL-BUG-15: Collect FULL transitive callee closure (BFS) so modifying a transitive
+            // callee `C` in `A -> B -> C` NEVER produces a stale cache hit on `A`!
+            var visited: Set<String> = [name]
+            var queue = (checked.semantics.directCallees[name] ?? []).sorted()
+            var qHead = 0
+            while qHead < queue.count {
+                let c = queue[qHead]
+                qHead += 1
+                guard visited.insert(c).inserted else { continue }
+                for nxt in (checked.semantics.directCallees[c] ?? []).sorted() where !visited.contains(nxt) {
+                    queue.append(nxt)
+                }
+            }
+            visited.remove(name)
             var depHashes: [String: String] = [:]
-            for c in callees { depHashes[c] = bodyHashes[c] ?? "<external>" }
+            for c in visited.sorted() { depHashes[c] = bodyHashes[c] ?? "<external>" }
 
             let cached: String? = state.withLock { st in
                 guard let prev = st.traces[name],

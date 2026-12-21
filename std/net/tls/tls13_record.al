@@ -67,9 +67,9 @@ pub struct TLS13RecordLayer: Sendable {
 
         var inner = Span<u8>(stack: 16_385)
         var ct = Span<u8>(stack: 16_385)
-        var tag = Span<u8>(capacity: 16)
-        var nonce = Span<u8>(capacity: 12)
-        var aad = Span<u8>(capacity: 5)
+        var tag = Span<u8>(stack: 16)
+        var nonce = Span<u8>(stack: 12)
+        var aad = Span<u8>(stack: 5)
         for i in 0..5 {
             aad[i] = outRecord[i]
         }
@@ -141,6 +141,26 @@ pub struct TLS13RecordLayer: Sendable {
         wireLen -% 16
     }
 
+    private static fun maskOpenResult(
+        authOk: bool,
+        stripped: TLS13RecordOpenResult,
+        innerLen: usize,
+        plaintextOut: inout Span<u8>
+    ) -> TLS13RecordOpenResult
+    spec {
+        effects no_alloc, no_recursion
+        requires innerLen <= 16_624 && innerLen <= plaintextOut.count
+    } {
+        let ok: bool = authOk && stripped.ok
+        let keepMask: u8 = ConstantTime.select<u32>(ok, 0xFF, 0x00) as u8
+        for i in 0..innerLen {
+            plaintextOut[i] = plaintextOut[i] & keepMask
+        }
+        let outType: u8 = ConstantTime.select<u32>(ok, stripped.contentType as u32, 0) as u8
+        let outLen: usize = ConstantTime.select<u64>(ok, stripped.plaintextLength as u64, 0) as usize
+        TLS13RecordOpenResult(ok: ok, contentType: outType, plaintextLength: outLen)
+    }
+
     /// Opens & authenticates one RFC 8446 §5.2 `TLSCiphertext` record from `record[0..recordLen)`.
     /// Rejects unsupported cipher suites, strips §5.4 zero padding branchlessly, and wipes output on auth failure.
     pub static fun openRecord(
@@ -161,11 +181,11 @@ pub struct TLS13RecordLayer: Sendable {
         if innerLen == 0 || innerLen > 16_624 || 5 +% innerLen +% 16 > record.count {
             return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
         }
-        var aad = Span<u8>(capacity: 5)
+        var aad = Span<u8>(stack: 5)
         var ct = Span<u8>(stack: 16_624)
-        var tag = Span<u8>(capacity: 16)
+        var tag = Span<u8>(stack: 16)
         var inner = Span<u8>(stack: 16_624)
-        var nonce = Span<u8>(capacity: 12)
+        var nonce = Span<u8>(stack: 12)
         for i in 0..5 {
             aad[i] = record[i]
         }
@@ -181,16 +201,9 @@ pub struct TLS13RecordLayer: Sendable {
         ? AES128GCM.open(key, nonce, aad, aadLen: 5, ct, ctLen: innerLen, tag, &inner)
         : ChaCha20Poly1305.open(key, nonce, aad, aadLen: 5, ct, ciphertextLen: innerLen, tag, &inner)
         ConstantTime.wipe(&nonce)
-        if !authOk {
-            for i in 0..innerLen {
-                plaintextOut[i] = 0
-            }
-            ConstantTime.wipe(&inner)
-            return TLS13RecordOpenResult(ok: false, contentType: 0, plaintextLength: 0)
-        }
-        let res: TLS13RecordOpenResult = TLS13RecordLayer.stripInnerPadding(inner, innerLen: innerLen, &plaintextOut)
+        let stripped: TLS13RecordOpenResult = TLS13RecordLayer.stripInnerPadding(inner, innerLen: innerLen, &plaintextOut)
         ConstantTime.wipe(&inner)
-        res
+        TLS13RecordLayer.maskOpenResult(authOk: authOk, stripped: stripped, innerLen: innerLen, &plaintextOut)
     }
 }
 

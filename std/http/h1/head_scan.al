@@ -151,7 +151,7 @@ pub struct HTTP1Scanner: Sendable {
                 metadata[8] = valueLength as u64
             }
             case 2 {
-                var parsedContentLength = Span<u64>(capacity: 1)
+                var parsedContentLength = Span<u64>(stack: 1)
                 if !HeaderCodec.parseContentLengthList(buffer, offset: valueOffset, length: valueLength, &parsedContentLength) {
                     return HTTPError.invalidContentLength
                 }

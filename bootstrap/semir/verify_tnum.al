@@ -19,15 +19,18 @@ pub struct SemTnum {
     }
 
     /// Writes a 4-word `AbstractBV` state into `slots[base ..< base + 4]`.
+    /// Enforces `AL-SEC-11` (`METH-03`): `(value & mask) == 0` so corrupted `tnum` values can NEVER
+    /// make a verification premise vacuously `unsat`!
     pub static fun store(slots: inout Span<u64>, at id: usize, lo: u64, hi: u64, value: u64, mask: u64)
     spec {
         effects no_alloc, no_recursion
         requires id < 250_000 && (id * 4) + 4 <= slots.count
     } {
         let base: usize = id * 4
+        let cleanVal: u64 = value & ~mask
         slots[base] = lo
         slots[base + 1] = hi
-        slots[base + 2] = value
+        slots[base + 2] = cleanVal
         slots[base + 3] = mask
     }
 
