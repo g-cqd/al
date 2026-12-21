@@ -1,3 +1,4 @@
+// style:disable:file naming_convention -- C-ABI benchmark entrypoints `find_byte`/`ct_eq` linked by bench_al_and_c.c & bench_parallel.sh
 proven mod bench.kernels
 
 /// Branchless range clamp proven to stay in `[low, high]`.

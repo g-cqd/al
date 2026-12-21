@@ -1,4 +1,5 @@
-draft mod src.server.worker
+// style:disable:file parameter_count,naming_convention -- C-ABI worker entrypoint `al_twelve_run_worker` passing pre-allocated arenas
+safe mod src.server.worker
 
 use al.std.time.clock
 use al.std.net.reactor
@@ -22,7 +23,7 @@ pub struct Worker {
         if clocks[0] == 0 || (nowNanoseconds >= clocks[0] && (nowNanoseconds - clocks[0]) >= 1_000_000_000) {
             let unixSeconds: i64 = Clock.unixSeconds()
             if unixSeconds >= 0 && unixSeconds <= 253_402_300_799 {
-                let _n: usize = Clock.formatIMFFixdate(unixSeconds as u64, inout date29)
+                let _n: usize = Clock.formatIMFFixdate(unixSeconds as u64, &date29)
             }
             clocks[0] = nowNanoseconds
         }
@@ -30,7 +31,7 @@ pub struct Worker {
 
     private static fun admit(metadata: inout Span<u64>, control: inout Span<u64>, wheel: inout Span<u32>, changes: inout Span<u8>, slots: usize, clientFileDescriptor: i32, nowNanoseconds: u64) {
         if clientFileDescriptor < 0 { return }
-        let slot: usize = ConnectionSlab.allocateSlot(inout metadata, inout control, inout wheel, inout changes, slots: slots, fileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
+        let slot: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: slots, fileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
         if slot >= slots { Reactor.closeFileDescriptor(clientFileDescriptor) }
     }
 
@@ -39,13 +40,13 @@ pub struct Worker {
         var fdBuffer = Span<u8>(capacity: 4)
         for _ in 0..256 {
             if control[4] != 0 || control[11] != 0 { break }
-            let got: i64 = Reactor.receiveNonblocking(handoffFileDescriptor, inout fdBuffer, length: 4)
+            let got: i64 = Reactor.receiveNonblocking(handoffFileDescriptor, &fdBuffer, length: 4)
             if got != 4 { break }
             let fdBits: u32 = (fdBuffer[0] as u32) | ((fdBuffer[1] as u32) << 8) | ((fdBuffer[2] as u32) << 16) | ((fdBuffer[3] as u32) << 24)
-            let clientFileDescriptor: i32 = fdBits as i32
+            let clientFileDescriptor = fdBits as i32
             if clientFileDescriptor >= 0 {
                 Reactor.tuneTCPFileDescriptor(clientFileDescriptor)
-                Worker.admit(inout metadata, inout control, inout wheel, inout changes, slots: slots, clientFileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
+                Worker.admit(&metadata, &control, &wheel, &changes, slots: slots, clientFileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
             }
         }
     }
@@ -57,14 +58,14 @@ pub struct Worker {
             let clientFileDescriptor: i32 = Reactor.acceptNonblocking(listenFileDescriptor)
             if clientFileDescriptor < 0 { break }
             Reactor.tuneTCPFileDescriptor(clientFileDescriptor)
-            Worker.admit(inout metadata, inout control, inout wheel, inout changes, slots: slots, clientFileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
+            Worker.admit(&metadata, &control, &wheel, &changes, slots: slots, clientFileDescriptor: clientFileDescriptor, nowNanoseconds: nowNanoseconds)
         }
     }
 
     private static fun checkDrain(listenFileDescriptor: i32, _ drainFlag: Span<u32>, control: inout Span<u64>, changes: inout Span<u8>) -> bool {
         if drainFlag[0] != 0 && control[11] == 0 {
             control[11] = 1
-            let _q: bool = ConnectionSlab.queueChange(inout changes, inout control, fileDescriptor: listenFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventDisable, udata: 0)
+            let _q: bool = ConnectionSlab.queueChange(&changes, &control, fileDescriptor: listenFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventDisable, udata: 0)
         }
         control[11] != 0 && control[1] == 0
     }
@@ -97,29 +98,29 @@ pub struct Worker {
         _ secret: Span<u8>,
         work: inout Span<u8>
     ) {
-        let slots: usize = control[2] as usize
-        let handoffFileDescriptor: i32 = (control[7] & 0x7FFF_FFFF) as i32
+        let slots = control[2] as usize
+        let handoffFileDescriptor = (control[7] & 0x7FFF_FFFF) as i32
         let udata: u64 = Reactor.eventUserData(events, index: index)
         if udata == 2 {
             if appCtx[8] != 0 {
-                Worker.acceptDirect(listenFileDescriptor: handoffFileDescriptor, slots: slots, inout metadata, inout control, inout wheel, inout changes, nowNanoseconds: nowNanoseconds)
+                Worker.acceptDirect(listenFileDescriptor: handoffFileDescriptor, slots: slots, &metadata, &control, &wheel, &changes, nowNanoseconds: nowNanoseconds)
             } else {
-                Worker.acceptHandoff(handoffFileDescriptor: handoffFileDescriptor, slots: slots, inout metadata, inout control, inout wheel, inout changes, nowNanoseconds: nowNanoseconds)
+                Worker.acceptHandoff(handoffFileDescriptor: handoffFileDescriptor, slots: slots, &metadata, &control, &wheel, &changes, nowNanoseconds: nowNanoseconds)
             }
             return
         }
         if udata < 10 { return }
-        let slot: usize = (udata - 10) as usize
+        let slot = (udata - 10) as usize
         if slot >= slots { return }
         if Reactor.eventFilter(events, index: index) == Reactor.eventFilterWrite {
-            ConnectionSlab.flushTransmit(inout metadata, inout control, inout wheel, inout changes, inout transmitArena, slot: slot)
+            ConnectionSlab.flushTransmit(&metadata, &control, &wheel, &changes, &transmitArena, slot: slot)
             return
         }
         let isEOF: bool = (Reactor.eventFlags(events, index: index) & Reactor.eventEOF) != 0
         let _served: u64 = ConnectionSlab.onReadable(
-            inout metadata, inout control, inout wheel, inout changes, inout receiveArena, inout transmitArena,
+            &metadata, &control, &wheel, &changes, &receiveArena, &transmitArena,
             slot: slot, limits: limits, date29, nowNanoseconds: nowNanoseconds, eventEOF: isEOF,
-            appCtx, secret, inout work
+            appCtx, secret, &work
         )
     }
 
@@ -137,7 +138,7 @@ pub struct Worker {
         var ctx = Span<u64>(capacity: 9)
         let db: u64 = Sqlite.open(dbPath, exclusive: headerTimeoutMilliseconds == 10_001)
         if db == 0 { return 0 }
-        if !Worker.prepareAll(db, inout ctx) { return 0 }
+        if !Worker.prepareAll(db, &ctx) { return 0 }
         ctx[8] = headerTimeoutMilliseconds >= 10_001 ? 1 : 0
         var work = Span<u8>(capacity: 40_960)
 
@@ -148,7 +149,7 @@ pub struct Worker {
         var events = Span<u8>(capacity: 8_192)
         var changes = Span<u8>(capacity: 4_096)
         var timespec = Span<u8>(capacity: 16)
-        Reactor.encodeTimespecMilliseconds(inout timespec, milliseconds: 50)
+        Reactor.encodeTimespecMilliseconds(&timespec, milliseconds: 50)
         var metadata = Span<u64>(capacity: 131_072)
         var control = Span<u64>(capacity: 12)
         var wheel = Span<u32>(capacity: 49_408)
@@ -159,25 +160,25 @@ pub struct Worker {
 
         let startNanoseconds: u64 = Clock.nowNanoseconds()
         let headerNanoseconds: u64 = (headerTimeoutMilliseconds == 0 ? 10_000 : (headerTimeoutMilliseconds as u64)) * 1_000_000
-        ConnectionSlab.initialize(inout metadata, inout control, inout wheel, slots: slots, ingressFileDescriptor: handoffFileDescriptor, nowNanoseconds: startNanoseconds, headerTimeoutNanoseconds: headerNanoseconds)
-        Worker.refreshDate(nowNanoseconds: startNanoseconds, inout date29, inout clocks)
-        let _q: bool = ConnectionSlab.queueChange(inout changes, inout control, fileDescriptor: handoffFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, udata: 2)
+        ConnectionSlab.initialize(&metadata, &control, &wheel, slots: slots, ingressFileDescriptor: handoffFileDescriptor, nowNanoseconds: startNanoseconds, headerTimeoutNanoseconds: headerNanoseconds)
+        Worker.refreshDate(nowNanoseconds: startNanoseconds, &date29, &clocks)
+        let _q: bool = ConnectionSlab.queueChange(&changes, &control, fileDescriptor: handoffFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, udata: 2)
 
         let limits = HTTPLimits.defaults
         for true limit 100_000_000_000 {
-            if Worker.checkDrain(listenFileDescriptor: handoffFileDescriptor, drainFlag, inout control, inout changes) { break }
+            if Worker.checkDrain(listenFileDescriptor: handoffFileDescriptor, drainFlag, &control, &changes) { break }
             let changeCount: i32 = control[5] <= 128 ? (control[5] as i32) : 128
             control[5] = 0
-            let n: i32 = kevent(kq, changes, changeCount, inout events, 256, timespec)
+            let n: i32 = kevent(kq, changes, changeCount, &events, 256, timespec)
             let nowNanoseconds: u64 = Clock.nowNanoseconds()
-            Worker.refreshDate(nowNanoseconds: nowNanoseconds, inout date29, inout clocks)
-            let _swept: u32 = ConnectionSlab.advanceWheel(inout metadata, inout control, inout wheel, inout changes, slots: slots, date29, nowNanoseconds: nowNanoseconds)
+            Worker.refreshDate(nowNanoseconds: nowNanoseconds, &date29, &clocks)
+            let _swept: u32 = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: slots, date29, nowNanoseconds: nowNanoseconds)
             if n <= 0 { continue }
             let count: usize = (n as usize) <= 256 ? (n as usize) : 256
             for i in 0..count {
                 Worker.handleEvent(
-                    events, index: i, inout metadata, inout control, inout wheel, inout changes, inout receiveArena, inout transmitArena,
-                    limits: limits, date29, nowNanoseconds: nowNanoseconds, ctx, secret, inout work
+                    events, index: i, &metadata, &control, &wheel, &changes, &receiveArena, &transmitArena,
+                    limits: limits, date29, nowNanoseconds: nowNanoseconds, ctx, secret, &work
                 )
             }
         }
@@ -200,7 +201,7 @@ pub fun al_twelve_run_worker(
     do {
         result = try Worker.run(
             handoffFileDescriptor: handoffFileDescriptor, headerTimeoutMilliseconds: headerTimeoutMilliseconds, slots: slots,
-            drainFlag, inout receiveArena, inout transmitArena, dbPath, secret
+            drainFlag, &receiveArena, &transmitArena, dbPath, secret
         )
     } catch _ {
         result = 0

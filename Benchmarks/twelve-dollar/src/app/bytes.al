@@ -1,4 +1,4 @@
-draft mod src.app.bytes
+safe mod src.app.bytes
 
 /// Small byte-buffer helpers shared by the app layer (all runtime-checked, `draft`).
 pub struct AppBytes {
@@ -74,7 +74,7 @@ pub struct AppBytes {
                 if v > 922_337_203_685_477_580 {
                     overflow = true
                 } else {
-                    let d: i64 = (c - 48) as i64
+                    let d = (c - 48) as i64
                     if v * 10 > 9_223_372_036_854_775_807 - d { overflow = true } else { v = v * 10 + d }
                 }
             }

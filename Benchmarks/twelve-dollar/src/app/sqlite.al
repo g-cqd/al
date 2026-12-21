@@ -1,4 +1,4 @@
-draft mod src.app.sqlite
+safe mod src.app.sqlite
 
 native fun sqlite3_open_v2(_ path: Span<u8>, db: inout Span<u64>, _ flags: i32, _ vfs: u64) -> i32
 native fun sqlite3_busy_timeout(_ db: u64, _ ms: i32) -> i32
@@ -23,7 +23,7 @@ pub struct Sqlite {
     pub static fun open(_ path: Span<u8>, exclusive: bool) -> u64 {
         var h = Span<u64>(capacity: 1)
         h[0] = 0
-        let rc: i32 = sqlite3_open_v2(path, inout h, 0x8002, 0)
+        let rc: i32 = sqlite3_open_v2(path, &h, 0x8002, 0)
         if rc != 0 || h[0] == 0 { return 0 }
         let _t: i32 = sqlite3_busy_timeout(h[0], 5000)
         if exclusive { let _ex: i32 = sqlite3_exec(h[0], "PRAGMA locking_mode=EXCLUSIVE;\0", 0, 0, 0) }
@@ -36,7 +36,7 @@ pub struct Sqlite {
     pub static fun prepare(_ db: u64, _ sql: Span<u8>) -> u64 {
         var s = Span<u64>(capacity: 1)
         s[0] = 0
-        let rc: i32 = sqlite3_prepare_v3(db, sql, -1, 1, inout s, 0)
+        let rc: i32 = sqlite3_prepare_v3(db, sql, -1, 1, &s, 0)
         if rc != 0 { return 0 }
         s[0]
     }
@@ -64,15 +64,15 @@ pub struct Sqlite {
         let p: u64 = sqlite3_column_text(stmt, col)
         let n: i32 = sqlite3_column_bytes(stmt, col)
         if p == 0 || n <= 0 || offset >= dst.count { return 0 }
-        var len: usize = n as usize
+        var len = n as usize
         if len > dst.count - offset { len = dst.count - offset }
         var slice: Span<u8> = dst[offset..(offset + len)]
-        let _c: u64 = memcpy(inout slice, p, len)
+        let _c: u64 = memcpy(&slice, p, len)
         len
     }
 
     /// Copies TEXT column `col` into `dst` (clamped to `dst.count`); returns its length.
     pub static fun columnText(_ stmt: u64, col: i32, dst: inout Span<u8>) -> usize {
-        Sqlite.columnCopyInto(stmt, col: col, inout dst, at: 0)
+        Sqlite.columnCopyInto(stmt, col: col, &dst, at: 0)
     }
 }

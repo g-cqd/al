@@ -1,3 +1,4 @@
+// style:disable:file naming_convention -- C-ABI benchmark entrypoints `taquin3_verify`/`taquin4_verify` linked by bench_al.c
 mod aemi.benchmarks.taquin_board
 
 /// Pure generic board-dimension protocol — zero `#` or `const` annotations!
@@ -93,8 +94,8 @@ pub struct Taquin<W: BoardWidth> {
             0
         } else {
             let target: u32 = (tile as u32) - 1
-            let w: u32 = W.width() as u32
-            let p: u32 = pos as u32
+            let w = W.width() as u32
+            let p = pos as u32
             Taquin<W>.abs_diff(p % w, target % w) + Taquin<W>.abs_diff(p / w, target / w)
         }
     }
@@ -115,8 +116,8 @@ pub struct Taquin<W: BoardWidth> {
         ensures  result <= 8 * (W.width() as u32)
     } {
         let base: usize = r * W.width()
-        let lo: u8 = (base + 1) as u8
-        let hi: u8 = (base + W.width()) as u8
+        let lo = (base + 1) as u8
+        let hi = (base + W.width()) as u8
         var c: u32 = 0
         for i in 0..W.width() invariant c <= 8 * (i as u32) {
             let t1: u8 = Taquin<W>.get_tile(board, at: base + i)
@@ -135,8 +136,8 @@ pub struct Taquin<W: BoardWidth> {
         requires col < W.width()
         ensures  result <= 8 * (W.width() as u32)
     } {
-        let w8: u8 = W.width() as u8
-        let col8: u8 = col as u8
+        let w8 = W.width() as u8
+        let col8 = col as u8
         var c: u32 = 0
         for i in 0..W.width() invariant c <= 8 * (i as u32) {
             let t1: u8 = Taquin<W>.get_tile(board, at: i * W.width() + col)

@@ -1,4 +1,4 @@
-draft mod src.server.engine
+safe mod src.server.engine
 
 use al.std.http.types
 use al.std.http.h1.parser
@@ -25,7 +25,7 @@ pub struct Engine {
         metadataOutput[0] = 0
         metadataOutput[1] = 0
         metadataOutput[2] = 0
-        let request: HTTP1RequestHead = HTTP1Parser.parseRequest(receiveSlice, length: remainingLength, limits: limits, inout headers)
+        let request: HTTP1RequestHead = HTTP1Parser.parseRequest(receiveSlice, length: remainingLength, limits: limits, &headers)
         if request.status == HTTPError.incomplete {
             metadataOutput[2] = HTTPError.incomplete as u64
             return transmitPosition
@@ -33,24 +33,24 @@ pub struct Engine {
         if request.status != HTTPError.ok {
             metadataOutput[1] = 1
             metadataOutput[2] = request.status as u64
-            return HTTP1Serializer.writeErrorAt(inout transmitOutput, at: transmitPosition, errorCode: request.status, dateHeader)
+            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: request.status, dateHeader)
         }
         if request.pathOffset + request.pathLength > receiveSlice.count {
             metadataOutput[1] = 1
             metadataOutput[2] = HTTPError.invalidTarget as u64
-            return HTTP1Serializer.writeErrorAt(inout transmitOutput, at: transmitPosition, errorCode: HTTPError.invalidTarget, dateHeader)
+            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.invalidTarget, dateHeader)
         }
         if request.framing == BodyFraming.chunked {
             metadataOutput[1] = 1
             metadataOutput[2] = HTTPError.unsupportedTransferEncoding as u64
-            return HTTP1Serializer.writeErrorAt(inout transmitOutput, at: transmitPosition, errorCode: HTTPError.unsupportedTransferEncoding, dateHeader)
+            return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.unsupportedTransferEncoding, dateHeader)
         }
         var bodyLength: usize = 0
         if request.framing == BodyFraming.contentLength {
             if request.contentLength > 4_096 {
                 metadataOutput[1] = 1
                 metadataOutput[2] = HTTPError.bodyTooLarge as u64
-                return HTTP1Serializer.writeErrorAt(inout transmitOutput, at: transmitPosition, errorCode: HTTPError.bodyTooLarge, dateHeader)
+                return HTTP1Serializer.writeErrorAt(&transmitOutput, at: transmitPosition, errorCode: HTTPError.bodyTooLarge, dateHeader)
             }
             bodyLength = request.contentLength as usize
             if remainingLength - request.consumed < bodyLength {
@@ -74,7 +74,7 @@ pub struct Engine {
         info[5] = request.consumed as u64
         info[6] = bodyLength as u64
         info[7] = request.headerCount as u64
-        Api.handle(receiveSlice, info, headers, appCtx, secret, inout work, dateHeader, inout transmitOutput, at: transmitPosition)
+        Api.handle(receiveSlice, info, headers, appCtx, secret, &work, dateHeader, &transmitOutput, at: transmitPosition)
     }
 
     /// Processes up to `maximumPipelined` consecutive requests in `receiveBuffer[0..receiveLength)` into `transmitOutput[transmitStart..)`.
@@ -108,8 +108,8 @@ pub struct Engine {
             let remainingLength: usize = receiveLength - receivePosition
             let receiveSlice: Span<u8> = receiveBuffer[receivePosition..receiveLength]
             let nextTransmit: usize = Engine.processSingle(
-                receiveSlice, remainingLength: remainingLength, limits: limits, dateHeader, inout headers, inout transmitOutput, at: transmitPosition, inout metadata,
-                appCtx, secret, inout work
+                receiveSlice, remainingLength: remainingLength, limits: limits, dateHeader, &headers, &transmitOutput, at: transmitPosition, &metadata,
+                appCtx, secret, &work
             )
             if metadata[2] == (HTTPError.incomplete as u64) { break }
             transmitPosition = nextTransmit
@@ -118,7 +118,7 @@ pub struct Engine {
                 resultOutput[3] = 1
                 break
             }
-            let step: usize = metadata[0] as usize
+            let step = metadata[0] as usize
             if step == 0 || step > receiveLength - receivePosition { break }
             receivePosition = receivePosition + step
         }

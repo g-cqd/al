@@ -1,4 +1,5 @@
-draft mod src.app.api
+// style:disable:file function_length,cyclomatic_complexity,parameter_count -- zero-alloc benchmark HTTP handler passing pre-sliced scratch arenas
+safe mod src.app.api
 
 use al.std.core.bytes
 use al.std.core.tape
@@ -25,41 +26,41 @@ pub struct Api {
         let s404: Span<u8> = " 404 Not Found\r\n"
         let s503: Span<u8> = " 503 Service Unavailable\r\n"
         let s500: Span<u8> = " 500 Internal Server Error\r\n"
-        if status == 200 { return AppBytes.put(inout tx, at: pos, s200) }
-        if status == 201 { return AppBytes.put(inout tx, at: pos, s201) }
-        if status == 400 { return AppBytes.put(inout tx, at: pos, s400) }
-        if status == 401 { return AppBytes.put(inout tx, at: pos, s401) }
-        if status == 404 { return AppBytes.put(inout tx, at: pos, s404) }
-        if status == 503 { return AppBytes.put(inout tx, at: pos, s503) }
-        AppBytes.put(inout tx, at: pos, s500)
+        if status == 200 { return AppBytes.put(&tx, at: pos, s200) }
+        if status == 201 { return AppBytes.put(&tx, at: pos, s201) }
+        if status == 400 { return AppBytes.put(&tx, at: pos, s400) }
+        if status == 401 { return AppBytes.put(&tx, at: pos, s401) }
+        if status == 404 { return AppBytes.put(&tx, at: pos, s404) }
+        if status == 503 { return AppBytes.put(&tx, at: pos, s503) }
+        AppBytes.put(&tx, at: pos, s500)
     }
 
     /// Writes status line + headers + `body[0..bodyLength)` at `tx[at..)`. Returns the new cursor.
     private static fun respond(tx: inout Span<u8>, at start: usize, version: u64, keepAlive: bool, status: u16, _ body: Span<u8>, bodyLength: usize, _ date29: Span<u8>) -> usize {
         if start + bodyLength + 256 > tx.count {
             let tooBig: Span<u8> = "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: 35\r\nConnection: close\r\n\r\n{\"error\":\"internal server error\"}\n"
-            return AppBytes.put(inout tx, at: start, tooBig)
+            return AppBytes.put(&tx, at: start, tooBig)
         }
         var p: usize = start
         let v10: Span<u8> = "HTTP/1.0"
         let v11: Span<u8> = "HTTP/1.1"
-        if version == 1 { p = AppBytes.put(inout tx, at: p, v10) } else { p = AppBytes.put(inout tx, at: p, v11) }
-        p = Api.putStatusLine(inout tx, at: p, status)
+        if version == 1 { p = AppBytes.put(&tx, at: p, v10) } else { p = AppBytes.put(&tx, at: p, v11) }
+        p = Api.putStatusLine(&tx, at: p, status)
         let ct: Span<u8> = "Content-Type: application/json\r\nContent-Length: "
-        p = AppBytes.put(inout tx, at: p, ct)
-        p = AppBytes.putInt(inout tx, at: p, bodyLength as i64)
+        p = AppBytes.put(&tx, at: p, ct)
+        p = AppBytes.putInt(&tx, at: p, bodyLength as i64)
         let dh: Span<u8> = "\r\nDate: "
-        p = AppBytes.put(inout tx, at: p, dh)
-        let _dc: usize = Bytes.copy(date29, from: 0, inout tx, at: p, count: 29)
+        p = AppBytes.put(&tx, at: p, dh)
+        let _dc: usize = Bytes.copy(date29, from: 0, &tx, at: p, count: 29)
         p = p + 29
         let crlf: Span<u8> = "\r\n"
-        p = AppBytes.put(inout tx, at: p, crlf)
+        p = AppBytes.put(&tx, at: p, crlf)
         if !keepAlive {
             let cc: Span<u8> = "Connection: close\r\n"
-            p = AppBytes.put(inout tx, at: p, cc)
+            p = AppBytes.put(&tx, at: p, cc)
         }
-        p = AppBytes.put(inout tx, at: p, crlf)
-        let _bc: usize = Bytes.copy(body, from: 0, inout tx, at: p, count: bodyLength)
+        p = AppBytes.put(&tx, at: p, crlf)
+        let _bc: usize = Bytes.copy(body, from: 0, &tx, at: p, count: bodyLength)
         p + bodyLength
     }
 
@@ -67,15 +68,15 @@ pub struct Api {
         var n: usize = 0
         let a: Span<u8> = "{\"error\":\""
         let b: Span<u8> = "\"}"
-        n = AppBytes.put(inout out, at: n, a)
-        n = AppBytes.put(inout out, at: n, message)
-        n = AppBytes.put(inout out, at: n, b)
-        Api.respond(inout tx, at: start, version: version, keepAlive: keepAlive, status: status, out, bodyLength: n, date29)
+        n = AppBytes.put(&out, at: n, a)
+        n = AppBytes.put(&out, at: n, message)
+        n = AppBytes.put(&out, at: n, b)
+        Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: status, out, bodyLength: n, date29)
     }
 
     private static fun putText(out: inout Span<u8>, at pos: usize, _ stmt: u64, col: i32, tmp: inout Span<u8>) -> usize {
-        let n: usize = Sqlite.columnText(stmt, col: col, inout tmp)
-        JSONString.appendEscaped(inout out, at: pos, tmp, length: n)
+        let n: usize = Sqlite.columnText(stmt, col: col, &tmp)
+        JSONString.appendEscaped(&out, at: pos, tmp, length: n)
     }
 
     /// `{"id":N,"body":"…","created_at":"…","author":"…","like_count":N}` from the current row of a post SELECT.
@@ -87,17 +88,17 @@ pub struct Api {
         let k4: Span<u8> = "\",\"author\":\""
         let k5: Span<u8> = "\",\"like_count\":"
         let k6: Span<u8> = "}"
-        p = AppBytes.put(inout out, at: p, k1)
-        p = AppBytes.putInt(inout out, at: p, Sqlite.columnInt(stmt, col: 0))
-        p = AppBytes.put(inout out, at: p, k2)
-        p = Api.putText(inout out, at: p, stmt, col: 1, inout tmp)
-        p = AppBytes.put(inout out, at: p, k3)
-        p = Api.putText(inout out, at: p, stmt, col: 2, inout tmp)
-        p = AppBytes.put(inout out, at: p, k4)
-        p = Api.putText(inout out, at: p, stmt, col: 3, inout tmp)
-        p = AppBytes.put(inout out, at: p, k5)
-        p = AppBytes.putInt(inout out, at: p, Sqlite.columnInt(stmt, col: 4))
-        AppBytes.put(inout out, at: p, k6)
+        p = AppBytes.put(&out, at: p, k1)
+        p = AppBytes.putInt(&out, at: p, Sqlite.columnInt(stmt, col: 0))
+        p = AppBytes.put(&out, at: p, k2)
+        p = Api.putText(&out, at: p, stmt, col: 1, &tmp)
+        p = AppBytes.put(&out, at: p, k3)
+        p = Api.putText(&out, at: p, stmt, col: 2, &tmp)
+        p = AppBytes.put(&out, at: p, k4)
+        p = Api.putText(&out, at: p, stmt, col: 3, &tmp)
+        p = AppBytes.put(&out, at: p, k5)
+        p = AppBytes.putInt(&out, at: p, Sqlite.columnInt(stmt, col: 4))
+        AppBytes.put(&out, at: p, k6)
     }
 
     private static fun health(_ ctx: Span<u64>, version: u64, keepAlive: bool, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize, out: inout Span<u8>) -> usize {
@@ -105,45 +106,45 @@ pub struct Api {
         Sqlite.reset(ctx[6])
         if rc != Sqlite.rowCode {
             let m: Span<u8> = "{\"status\":\"degraded\",\"db\":\"unreachable\",\"error\":\"select 1 failed\"}"
-            let n: usize = AppBytes.put(inout out, at: 0, m)
-            return Api.respond(inout tx, at: start, version: version, keepAlive: keepAlive, status: 503, out, bodyLength: n, date29)
+            let n: usize = AppBytes.put(&out, at: 0, m)
+            return Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 503, out, bodyLength: n, date29)
         }
         var up: i64 = Clock.unixSeconds() - (ctx[7] as i64)
         if up < 0 { up = 0 }
         let a: Span<u8> = "{\"status\":\"ok\",\"db\":\"ok\",\"uptime_s\":"
         let b: Span<u8> = "}"
-        var n: usize = AppBytes.put(inout out, at: 0, a)
-        n = AppBytes.putInt(inout out, at: n, up)
-        n = AppBytes.put(inout out, at: n, b)
-        Api.respond(inout tx, at: start, version: version, keepAlive: keepAlive, status: 200, out, bodyLength: n, date29)
+        var n: usize = AppBytes.put(&out, at: 0, a)
+        n = AppBytes.putInt(&out, at: n, up)
+        n = AppBytes.put(&out, at: n, b)
+        Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 200, out, bodyLength: n, date29)
     }
 
     /// Writes status line + headers + copies SQLite column `col` straight into `tx[p..)` (zero intermediate buffer copy).
     private static fun respondColumn(tx: inout Span<u8>, at start: usize, version: u64, keepAlive: bool, status: u16, stmt: u64, col: i32, bodyLength: usize, _ date29: Span<u8>) -> usize {
         if start + bodyLength + 256 > tx.count {
             let tooBig: Span<u8> = "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: 35\r\nConnection: close\r\n\r\n{\"error\":\"internal server error\"}\n"
-            return AppBytes.put(inout tx, at: start, tooBig)
+            return AppBytes.put(&tx, at: start, tooBig)
         }
         var p: usize = start
         let v10: Span<u8> = "HTTP/1.0"
         let v11: Span<u8> = "HTTP/1.1"
-        if version == 1 { p = AppBytes.put(inout tx, at: p, v10) } else { p = AppBytes.put(inout tx, at: p, v11) }
-        p = Api.putStatusLine(inout tx, at: p, status)
+        if version == 1 { p = AppBytes.put(&tx, at: p, v10) } else { p = AppBytes.put(&tx, at: p, v11) }
+        p = Api.putStatusLine(&tx, at: p, status)
         let ct: Span<u8> = "Content-Type: application/json\r\nContent-Length: "
-        p = AppBytes.put(inout tx, at: p, ct)
-        p = AppBytes.putInt(inout tx, at: p, bodyLength as i64)
+        p = AppBytes.put(&tx, at: p, ct)
+        p = AppBytes.putInt(&tx, at: p, bodyLength as i64)
         let dh: Span<u8> = "\r\nDate: "
-        p = AppBytes.put(inout tx, at: p, dh)
-        let _dc: usize = Bytes.copy(date29, from: 0, inout tx, at: p, count: 29)
+        p = AppBytes.put(&tx, at: p, dh)
+        let _dc: usize = Bytes.copy(date29, from: 0, &tx, at: p, count: 29)
         p = p + 29
         let crlf: Span<u8> = "\r\n"
-        p = AppBytes.put(inout tx, at: p, crlf)
+        p = AppBytes.put(&tx, at: p, crlf)
         if !keepAlive {
             let cc: Span<u8> = "Connection: close\r\n"
-            p = AppBytes.put(inout tx, at: p, cc)
+            p = AppBytes.put(&tx, at: p, cc)
         }
-        p = AppBytes.put(inout tx, at: p, crlf)
-        let copied: usize = Sqlite.columnCopyInto(stmt, col: col, inout tx, at: p)
+        p = AppBytes.put(&tx, at: p, crlf)
+        let copied: usize = Sqlite.columnCopyInto(stmt, col: col, &tx, at: p)
         p + copied
     }
 
@@ -152,14 +153,14 @@ pub struct Api {
         if Sqlite.step(stmt) == Sqlite.rowCode {
             let n: usize = Sqlite.columnBytes(stmt, col: 0)
             if n > 0 {
-                let end: usize = Api.respondColumn(inout tx, at: start, version: version, keepAlive: keepAlive, status: 200, stmt: stmt, col: 0, bodyLength: n, date29)
+                let end: usize = Api.respondColumn(&tx, at: start, version: version, keepAlive: keepAlive, status: 200, stmt: stmt, col: 0, bodyLength: n, date29)
                 Sqlite.reset(stmt)
                 return end
             }
         }
         Sqlite.reset(stmt)
         let empty: Span<u8> = "{\"posts\":[]}"
-        Api.respond(inout tx, at: start, version: version, keepAlive: keepAlive, status: 200, empty, bodyLength: empty.count, date29)
+        Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 200, empty, bodyLength: empty.count, date29)
     }
 
     private static fun getPost(_ ctx: Span<u64>, id: i64, version: u64, keepAlive: bool, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize, out: inout Span<u8>, tmp: inout Span<u8>) -> usize {
@@ -168,10 +169,10 @@ pub struct Api {
         if Sqlite.step(stmt) != Sqlite.rowCode {
             Sqlite.reset(stmt)
             let m: Span<u8> = "post not found"
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 404, m, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, m, date29, &out)
         }
         let n: usize = Sqlite.columnBytes(stmt, col: 0)
-        let end: usize = Api.respondColumn(inout tx, at: start, version: version, keepAlive: keepAlive, status: 200, stmt: stmt, col: 0, bodyLength: n, date29)
+        let end: usize = Api.respondColumn(&tx, at: start, version: version, keepAlive: keepAlive, status: 200, stmt: stmt, col: 0, bodyLength: n, date29)
         Sqlite.reset(stmt)
         end
     }
@@ -181,7 +182,7 @@ pub struct Api {
         let m2: Span<u8> = "invalid or expired token"
         let m3: Span<u8> = "invalid token payload"
         let m: Span<u8> = code == 1 ? m1 : (code == 2 ? m2 : m3)
-        Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 401, m, date29, inout out)
+        Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 401, m, date29, &out)
     }
 
     /// Finds the `Authorization` header value; returns `(offset << 32) | length`, or `0xFFFF_FFFF_FFFF_FFFF` if absent.
@@ -190,8 +191,8 @@ pub struct Api {
         for i in 0..count {
             if i >= headers.count { break }
             let e: u64 = headers[i]
-            let nl: usize = ((e >> 20) & 0xFFF) as usize
-            let no: usize = (e & 0xF_FFFF) as usize
+            let nl = ((e >> 20) & 0xFFF) as usize
+            let no = (e & 0xF_FFFF) as usize
             if AppBytes.equalsIgnoreCase(rx, off: no, len: nl, name) {
                 let vo: u64 = (e >> 32) & 0xF_FFFF
                 let vl: u64 = (e >> 52) & 0xFFF
@@ -209,7 +210,7 @@ pub struct Api {
         Sqlite.reset(ins)
         if rc != Sqlite.doneCode {
             let m: Span<u8> = "internal server error"
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 500, m, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 500, m, date29, &out)
         }
         var already = false
         if Sqlite.changes(ctx[0]) == 0 {
@@ -219,7 +220,7 @@ pub struct Api {
             Sqlite.reset(exists)
             if !found {
                 let m: Span<u8> = "post not found"
-                return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 404, m, date29, inout out)
+                return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, m, date29, &out)
             }
             already = true
         }
@@ -228,36 +229,36 @@ pub struct Api {
         let f: Span<u8> = "false"
         let c: Span<u8> = ",\"post_id\":"
         let d: Span<u8> = "}"
-        var n: usize = AppBytes.put(inout out, at: 0, a)
-        n = AppBytes.put(inout out, at: n, already ? t : f)
-        n = AppBytes.put(inout out, at: n, c)
-        n = AppBytes.putInt(inout out, at: n, id)
-        n = AppBytes.put(inout out, at: n, d)
-        Api.respond(inout tx, at: start, version: version, keepAlive: keepAlive, status: already ? 200 : 201, out, bodyLength: n, date29)
+        var n: usize = AppBytes.put(&out, at: 0, a)
+        n = AppBytes.put(&out, at: n, already ? t : f)
+        n = AppBytes.put(&out, at: n, c)
+        n = AppBytes.putInt(&out, at: n, id)
+        n = AppBytes.put(&out, at: n, d)
+        Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: already ? 200 : 201, out, bodyLength: n, date29)
     }
 
     private static fun createPost(_ rx: Span<u8>, _ info: Span<u64>, _ ctx: Span<u64>, userId: i64, nameLength: usize, version: u64, keepAlive: bool, _ date29: Span<u8>, tx: inout Span<u8>, at start: usize, out: inout Span<u8>, tmp: inout Span<u8>, bodyBuf: inout Span<u8>, _ nameBuf: Span<u8>) -> usize {
-        let bodyOff: usize = info[5] as usize
-        let bodyLen: usize = info[6] as usize
+        let bodyOff = info[5] as usize
+        let bodyLen = info[6] as usize
         var tape = Span<u64>(capacity: 64)
         var stack = Span<u32>(capacity: 16)
-        let pr: u64 = bodyLen > 0 ? JSONTape.parse(rx[bodyOff..(bodyOff + bodyLen)], length: bodyLen, inout tape, inout stack, maxDepth: 8) : ((JSONStatus.invalid as u64) << 32)
+        let pr: u64 = bodyLen > 0 ? JSONTape.parse(rx[bodyOff..(bodyOff + bodyLen)], length: bodyLen, &tape, &stack, maxDepth: 8) : ((JSONStatus.invalid as u64) << 32)
         if (pr >> 32) != JSONStatus.ok {
             let m: Span<u8> = "malformed JSON body"
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, &out)
         }
         let bodySlice: Span<u8> = rx[bodyOff..(bodyOff + bodyLen)]
-        let bodyNode: usize = TapeSlot.tag(tape[0]) == 5 ? JSONQuery.member(bodySlice, tape, object: 0, "body", length: 4, inout tmp) : JSONQuery.none
+        let bodyNode: usize = TapeSlot.tag(tape[0]) == 5 ? JSONQuery.member(bodySlice, tape, object: 0, "body", length: 4, &tmp) : JSONQuery.none
         let required: Span<u8> = "body is required"
         if bodyNode == JSONQuery.none || TapeSlot.tag(tape[bodyNode]) != 4 {
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, &out)
         }
-        let bStart: usize = TapeSlot.low(tape[bodyNode]) as usize
-        let bLen: usize = TapeSlot.length(tape[bodyNode]) as usize
-        let rawLen: usize = JSONString.unescape(bodySlice, start: bStart, end: bStart + bLen, inout bodyBuf)
+        let bStart = TapeSlot.low(tape[bodyNode]) as usize
+        let bLen = TapeSlot.length(tape[bodyNode]) as usize
+        let rawLen: usize = JSONString.unescape(bodySlice, start: bStart, end: bStart + bLen, &bodyBuf)
         if rawLen > bodyBuf.count {
             let m: Span<u8> = "body must be at most 500 characters"
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, &out)
         }
         // trim ASCII whitespace
         var s: usize = 0
@@ -265,7 +266,7 @@ pub struct Api {
         for s < e && (bodyBuf[s] == 32 || bodyBuf[s] == 9 || bodyBuf[s] == 10 || bodyBuf[s] == 13) limit e - s { s = s + 1 }
         for e > s && (bodyBuf[e - 1] == 32 || bodyBuf[e - 1] == 9 || bodyBuf[e - 1] == 10 || bodyBuf[e - 1] == 13) limit e - s { e = e - 1 }
         if e == s {
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, required, date29, &out)
         }
         var chars: usize = 0
         for i in s..e {
@@ -273,7 +274,7 @@ pub struct Api {
         }
         if chars > 500 {
             let m: Span<u8> = "body must be at most 500 characters"
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, m, date29, &out)
         }
         let trimmed: Span<u8> = bodyBuf[s..e]
         let ins: u64 = ctx[3]
@@ -282,24 +283,24 @@ pub struct Api {
         if Sqlite.step(ins) != Sqlite.rowCode {
             Sqlite.reset(ins)
             let m: Span<u8> = "internal server error"
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 500, m, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 500, m, date29, &out)
         }
         let a: Span<u8> = "{\"post\":{\"id\":"
         let b: Span<u8> = ",\"body\":\""
         let c: Span<u8> = "\",\"created_at\":\""
         let d: Span<u8> = "\",\"author\":\""
         let f: Span<u8> = "\",\"like_count\":0}}"
-        var n: usize = AppBytes.put(inout out, at: 0, a)
-        n = AppBytes.putInt(inout out, at: n, Sqlite.columnInt(ins, col: 0))
-        n = AppBytes.put(inout out, at: n, b)
-        n = JSONString.appendEscaped(inout out, at: n, trimmed, length: e - s)
-        n = AppBytes.put(inout out, at: n, c)
-        n = Api.putText(inout out, at: n, ins, col: 1, inout tmp)
+        var n: usize = AppBytes.put(&out, at: 0, a)
+        n = AppBytes.putInt(&out, at: n, Sqlite.columnInt(ins, col: 0))
+        n = AppBytes.put(&out, at: n, b)
+        n = JSONString.appendEscaped(&out, at: n, trimmed, length: e - s)
+        n = AppBytes.put(&out, at: n, c)
+        n = Api.putText(&out, at: n, ins, col: 1, &tmp)
         Sqlite.reset(ins)
-        n = AppBytes.put(inout out, at: n, d)
-        n = JSONString.appendEscaped(inout out, at: n, nameBuf, length: nameLength)
-        n = AppBytes.put(inout out, at: n, f)
-        Api.respond(inout tx, at: start, version: version, keepAlive: keepAlive, status: 201, out, bodyLength: n, date29)
+        n = AppBytes.put(&out, at: n, d)
+        n = JSONString.appendEscaped(&out, at: n, nameBuf, length: nameLength)
+        n = AppBytes.put(&out, at: n, f)
+        Api.respond(&tx, at: start, version: version, keepAlive: keepAlive, status: 201, out, bodyLength: n, date29)
     }
 
     /// Handles one parsed request; writes the full HTTP response at `tx[at..)` and returns the new cursor.
@@ -313,8 +314,8 @@ pub struct Api {
         let version: u64 = info[3]
         let keepAlive: bool = info[4] != 0
         // path without query
-        let pathOff: usize = info[1] as usize
-        var pathLen: usize = info[2] as usize
+        let pathOff = info[1] as usize
+        var pathLen = info[2] as usize
         for i in 0..pathLen {
             if rx[pathOff + i] == 63 {
                 pathLen = i
@@ -326,14 +327,14 @@ pub struct Api {
         let notFound: Span<u8> = "not found"
         let badId: Span<u8> = "invalid post id"
         if isGet && AppBytes.equals(rx, off: pathOff, len: pathLen, "/feed") {
-            return Api.feed(ctx, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out, inout tmp)
+            return Api.feed(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp)
         }
         if isGet && AppBytes.equals(rx, off: pathOff, len: pathLen, "/health") {
-            return Api.health(ctx, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out)
+            return Api.health(ctx, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
         }
         let prefix: Span<u8> = "/posts"
         if !AppBytes.hasPrefix(rx, off: pathOff, len: pathLen, prefix) {
-            return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 404, notFound, date29, inout out)
+            return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, notFound, date29, &out)
         }
         if pathLen == 6 && isPost {
             // POST /posts — auth first
@@ -342,15 +343,15 @@ pub struct Api {
             var userId: i64 = 0
             var nameLength: usize = 0
             if loc != 0xFFFF_FFFF_FFFF_FFFF {
-                let r: AuthResult = Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, inout jwtWork, inout nameBuf)
+                let r: AuthResult = Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, &jwtWork, &nameBuf)
                 code = r.code
                 userId = r.userId
                 nameLength = r.nameLength
             }
             if code != 0 {
-                return Api.authFailure(code, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out)
+                return Api.authFailure(code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
             }
-            return Api.createPost(rx, info, ctx, userId: userId, nameLength: nameLength, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out, inout tmp, inout bodyBuf, nameBuf)
+            return Api.createPost(rx, info, ctx, userId: userId, nameLength: nameLength, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp, &bodyBuf, nameBuf)
         }
         if pathLen > 7 && rx[pathOff + 6] == 47 {
             // /posts/<id> or /posts/<id>/like
@@ -364,29 +365,29 @@ pub struct Api {
             if slash == pathLen && isGet {
                 let id: i64 = AppBytes.parsePositive(rx, off: pathOff + 7, len: pathLen - 7)
                 if id < 0 {
-                    return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, badId, date29, inout out)
+                    return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, badId, date29, &out)
                 }
-                return Api.getPost(ctx, id: id, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out, inout tmp)
+                return Api.getPost(ctx, id: id, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out, &tmp)
             }
             if slash < pathLen && isPost && AppBytes.equals(rx, off: pathOff + slash, len: pathLen - slash, "/like") {
                 let loc: u64 = Api.findAuthorization(rx, headers, count: info[7] as usize)
                 var code: u32 = 1
                 var userId: i64 = 0
                 if loc != 0xFFFF_FFFF_FFFF_FFFF {
-                    let r: AuthResult = Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, inout jwtWork, inout nameBuf)
+                    let r: AuthResult = Jwt.verify(rx, off: (loc >> 32) as usize, len: (loc & 0xFFFF_FFFF) as usize, secret, &jwtWork, &nameBuf)
                     code = r.code
                     userId = r.userId
                 }
                 if code != 0 {
-                    return Api.authFailure(code, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out)
+                    return Api.authFailure(code, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
                 }
                 let id: i64 = AppBytes.parsePositive(rx, off: pathOff + 7, len: slash - 7)
                 if id < 0 {
-                    return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 400, badId, date29, inout out)
+                    return Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 400, badId, date29, &out)
                 }
-                return Api.like(ctx, id: id, userId: userId, version: version, keepAlive: keepAlive, date29, inout tx, at: start, inout out)
+                return Api.like(ctx, id: id, userId: userId, version: version, keepAlive: keepAlive, date29, &tx, at: start, &out)
             }
         }
-        Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 404, notFound, date29, inout out)
+        Api.respondError(&tx, at: start, version: version, keepAlive: keepAlive, status: 404, notFound, date29, &out)
     }
 }

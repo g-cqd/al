@@ -1,4 +1,5 @@
-draft mod aemi.benchmarks.taquin_solver
+// style:disable:file naming_convention -- C-ABI benchmark entrypoints `generate_3x3`/`solve_3x3` linked by bench_al.c
+safe mod aemi.benchmarks.taquin_solver
 
 /// Pure generic board-dimension protocol (zero `#` or `const` annotations!).
 pub protocol BoardWidth {
@@ -78,7 +79,7 @@ pub struct TaquinEngine<W: BoardWidth> {
                 var rem: usize = (W.width() * W.width()) - 1
                 for rem > 0 {
                     st = SplitMix64__step(st)
-                    let j: usize = (SplitMix64__mix(st) % ((rem + 1) as u64)) as usize
+                    let j = (SplitMix64__mix(st) % ((rem + 1) as u64)) as usize
                     board = TaquinEngine<W>.swap_cells(board, rem, j)
                     rem -= 1
                 }
@@ -101,7 +102,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         }
         var min_over: u32 = TaquinEngine<W>.inf()
         for d in 0..4 {
-            let dir: u8 = d as u8
+            let dir = d as u8
             if last_dir < 4 && dir == (last_dir ^ 1) { continue }
             let next: usize = TaquinEngine<W>.step_blank(blank, dir: dir)
             if next < W.width() * W.width() {
@@ -109,7 +110,7 @@ pub struct TaquinEngine<W: BoardWidth> {
                 let next_board: u64 = TaquinEngine<W>.slide_blank(board, blank: blank, next: next)
                 let next_md: u32 = (md -% TaquinEngine<W>.tile_md(tile, at: next)) +% TaquinEngine<W>.tile_md(tile, at: blank)
                 let next_lc: u32 = TaquinEngine<W>.next_lc(board, next_board, blank: blank, next: next, dir: dir, lc: lc)
-                let t: u32 = TaquinEngine<W>.ida_dfs(next_board, blank: next, md: next_md, lc: next_lc, g: g +% 1, bound: bound, last_dir: dir, inout path_out, inout stats)
+                let t: u32 = TaquinEngine<W>.ida_dfs(next_board, blank: next, md: next_md, lc: next_lc, g: g +% 1, bound: bound, last_dir: dir, &path_out, &stats)
                 if t == 0 {
                     path_out[g as usize] = dir
                     return 0
@@ -131,7 +132,7 @@ pub struct TaquinEngine<W: BoardWidth> {
         let blank: usize = TaquinEngine<W>.find_blank(board)
         var bound: u32 = md +% lc
         for true {
-            let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, inout path_out, inout stats)
+            let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, &path_out, &stats)
             if t == 0 { return stats[1] as u32 }
             if t >= TaquinEngine<W>.inf() { return TaquinEngine<W>.inf() }
             bound = t
@@ -142,13 +143,13 @@ pub struct TaquinEngine<W: BoardWidth> {
 
 /// Public entry points instantiating pure generic `TaquinEngine<SolverWidth3>` & `TaquinEngine<SolverWidth4>`!
 pub fun generate_3x3(seed: u64, out: inout Span<u64>) -> u64
-spec { effects div } { TaquinEngine<SolverWidth3>.generate_batch(seed: seed, inout out) }
+spec { effects div } { TaquinEngine<SolverWidth3>.generate_batch(seed: seed, &out) }
 
 pub fun generate_4x4(seed: u64, out: inout Span<u64>) -> u64
-spec { effects div } { TaquinEngine<SolverWidth4>.generate_batch(seed: seed, inout out) }
+spec { effects div } { TaquinEngine<SolverWidth4>.generate_batch(seed: seed, &out) }
 
 pub fun solve_3x3(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
-spec { effects div } { TaquinEngine<SolverWidth3>.solve(board, inout path_out, inout stats) }
+spec { effects div } { TaquinEngine<SolverWidth3>.solve(board, &path_out, &stats) }
 
 pub fun solve_4x4(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
-spec { effects div } { TaquinEngine<SolverWidth4>.solve(board, inout path_out, inout stats) }
+spec { effects div } { TaquinEngine<SolverWidth4>.solve(board, &path_out, &stats) }

@@ -1,6 +1,7 @@
 /// Zero-allocation O(1) non-blocking per-connection slab with batched `kevent` changelist,
 /// O(1) freelist, O(1) 50 ms `DeadlineWheel`, 87.5% hysteresis `AdmissionGate`, and `SHUT_WR` tear-down (`proven`).
-draft mod src.server.slab
+// style:disable:file parameter_count -- zero-alloc kqueue slab event handler passing arena slices explicitly
+safe mod src.server.slab
 
 use al.std.net.reactor
 use al.std.http.types
@@ -33,7 +34,7 @@ pub struct ConnectionSlab: Sendable {
     } {
         let cnt: usize = control[5] <= 128 ? (control[5] as usize) : 128
         if cnt < 128 {
-            Reactor.encodeKevent(inout changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, udata: udata)
+            Reactor.encodeKevent(&changes, at: cnt *% 32, fileDescriptor: fileDescriptor, filter: filter, flags: flags, udata: udata)
             control[5] = (cnt +% 1) as u64
             return true
         }
@@ -61,7 +62,7 @@ pub struct ConnectionSlab: Sendable {
     } {
         if control[7] != ConnectionSlab.freeFileDescriptor {
             return ConnectionSlab.queueChange(
-                inout changes, inout control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
+                &changes, &control, fileDescriptor: (control[7] & 0x7FFF_FFFF) as i32,
                 filter: Reactor.eventFilterRead, flags: flags, udata: 0
             )
         }
@@ -74,7 +75,7 @@ pub struct ConnectionSlab: Sendable {
         requires control.count >= 12 && changes.count >= 4_096
     } {
         if control[4] != 0 && control[11] == 0 && control[1] <= control[3] {
-            if ConnectionSlab.toggleIngressRead(inout control, inout changes, flags: Reactor.eventEnable) {
+            if ConnectionSlab.toggleIngressRead(&control, &changes, flags: Reactor.eventEnable) {
                 control[4] = 0
             }
         }
@@ -88,7 +89,7 @@ pub struct ConnectionSlab: Sendable {
     } {
         for s in 0..slots {
             let b: usize = s *% 8
-            ConnectionSlab.clearSlotMetadata(inout metadata, base: b)
+            ConnectionSlab.clearSlotMetadata(&metadata, base: b)
             metadata[b + 7] = (s + 1 < slots) ? ((s + 1) as u64) : 16_384
         }
         control[0] = 0
@@ -103,7 +104,7 @@ pub struct ConnectionSlab: Sendable {
         control[9] = 60_000_000_000
         control[10] = 1_000_000
         control[11] = 0
-        DeadlineWheel.initialize(inout wheel, slots: slots)
+        DeadlineWheel.initialize(&wheel, slots: slots)
     }
 
     /// O(1) allocates a free slot, arms Slowloris deadline, and queues `EVFILT_READ` (plus `EV_DISABLE` at 100% cap).
@@ -116,7 +117,7 @@ pub struct ConnectionSlab: Sendable {
         if control[11] != 0 { return slots } // draining: refuse new connections
         let head: u64 = control[0]
         if head >= (slots as u64) { return slots }
-        let s: usize = head as usize
+        let s = head as usize
         let b: usize = s *% 8
         control[0] = metadata[b + 7]
         metadata[b] = fileDescriptor as u64
@@ -127,14 +128,14 @@ pub struct ConnectionSlab: Sendable {
         metadata[b + 4] = deadline
         metadata[b + 5] = 4
         metadata[b + 6] = 0
-        DeadlineWheel.arm(inout wheel, slot: s, deadlineNanoseconds: deadline)
+        DeadlineWheel.arm(&wheel, slot: s, deadlineNanoseconds: deadline)
         let _q: bool = ConnectionSlab.queueChange(
-            inout changes, inout control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead,
+            &changes, &control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterRead,
             flags: Reactor.eventAdd | Reactor.eventEnable, udata: (s as u64) +% 10
         )
         control[1] = control[1] +% 1
         if control[4] == 0 && control[1] >= control[2] {
-            if ConnectionSlab.toggleIngressRead(inout control, inout changes, flags: Reactor.eventDisable) {
+            if ConnectionSlab.toggleIngressRead(&control, &changes, flags: Reactor.eventDisable) {
                 control[4] = 1
             }
         }
@@ -151,15 +152,15 @@ pub struct ConnectionSlab: Sendable {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
         if fileDescriptorBits == ConnectionSlab.freeFileDescriptor { return }
-        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         if (metadata[b + 5] & 8) != 0 { Reactor.shutdownWrite(fileDescriptor) }
         Reactor.closeFileDescriptor(fileDescriptor)
-        DeadlineWheel.disarm(inout wheel, slot: slot)
-        ConnectionSlab.clearSlotMetadata(inout metadata, base: b)
+        DeadlineWheel.disarm(&wheel, slot: slot)
+        ConnectionSlab.clearSlotMetadata(&metadata, base: b)
         metadata[b + 7] = control[0]
         control[0] = slot as u64
         if control[1] > 0 { control[1] = control[1] -% 1 }
-        ConnectionSlab.maybeReenableIngress(inout control, inout changes)
+        ConnectionSlab.maybeReenableIngress(&control, &changes)
     }
 
     private static fun compactReceiveBuffer(receiveArena: inout Span<u8>, receiveBase: usize, receiveLength: usize, consumed: usize) -> usize
@@ -194,16 +195,16 @@ pub struct ConnectionSlab: Sendable {
             metadata[b + 2] = 0
             metadata[b + 3] = 0
             if (metadata[b + 5] & 2) != 0 {
-                if ConnectionSlab.queueChange(inout changes, inout control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, udata: 0) {
+                if ConnectionSlab.queueChange(&changes, &control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite, flags: Reactor.eventDelete, udata: 0) {
                     metadata[b + 5] = metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFD
                 }
             }
             if (metadata[b + 5] & 1) != 0 {
-                ConnectionSlab.closeSlot(inout metadata, inout control, inout wheel, inout changes, slot: slot)
+                ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: slot)
             }
         } else if (metadata[b + 5] & 2) == 0 {
             if ConnectionSlab.queueChange(
-                inout changes, inout control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite,
+                &changes, &control, fileDescriptor: fileDescriptor, filter: Reactor.eventFilterWrite,
                 flags: Reactor.eventAdd | Reactor.eventEnable, udata: (slot as u64) +% 10
             ) {
                 metadata[b + 5] = metadata[b + 5] | 2
@@ -220,7 +221,7 @@ pub struct ConnectionSlab: Sendable {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
         if fileDescriptorBits == ConnectionSlab.freeFileDescriptor { return }
-        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
         let transmitOffset: usize = ConnectionSlab.clampUsize(metadata[b + 2], capacity: 16_384)
         let transmitLength: usize = ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384)
         if transmitOffset < transmitLength {
@@ -232,11 +233,11 @@ pub struct ConnectionSlab: Sendable {
                 let nextOffset: usize = transmitOffset +% (sent as usize)
                 metadata[b + 2] = nextOffset <= transmitLength ? (nextOffset as u64) : (transmitLength as u64)
             } else if sent < 0 && (metadata[b + 5] & 2) != 0 {
-                ConnectionSlab.closeSlot(inout metadata, inout control, inout wheel, inout changes, slot: slot)
+                ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: slot)
                 return
             }
         }
-        ConnectionSlab.updateWriteInterest(inout metadata, inout control, inout wheel, inout changes, slot: slot, b: b, fileDescriptor: fileDescriptor)
+        ConnectionSlab.updateWriteInterest(&metadata, &control, &wheel, &changes, slot: slot, b: b, fileDescriptor: fileDescriptor)
     }
 
     private static fun finishReceiveStep(metadata: inout Span<u64>, _ control: Span<u64>, wheel: inout Span<u32>, slot: usize, newReceiveLength: usize, newTransmitLength: usize, served: u64, closeBits: u64, nowNanoseconds: u64)
@@ -254,7 +255,7 @@ pub struct ConnectionSlab: Sendable {
         let deadline: u64 = newReceiveLength > 0 ? (nowNanoseconds +% control[8]) : (nowNanoseconds +% control[9])
         metadata[b + 4] = deadline
         metadata[b + 5] = newReceiveLength > 0 ? (metadata[b + 5] | 4) : (metadata[b + 5] & 0xFFFF_FFFF_FFFF_FFFB)
-        DeadlineWheel.arm(inout wheel, slot: slot, deadlineNanoseconds: deadline)
+        DeadlineWheel.arm(&wheel, slot: slot, deadlineNanoseconds: deadline)
     }
 
     private static fun receiveIntoSlot(receiveArena: inout Span<u8>, slot: usize, fileDescriptor: i32, receiveLength: usize, eventEOF: bool) -> usize
@@ -267,7 +268,7 @@ pub struct ConnectionSlab: Sendable {
         let receiveBase: usize = slot *% 8_192
         let capacity: usize = 8_192 - receiveLength
         var destinationReceiveSlice: Span<u8> = receiveArena[(receiveBase + receiveLength)..(receiveBase + 8_192)]
-        let got: i64 = Reactor.receiveNonblocking(fileDescriptor, inout destinationReceiveSlice, length: capacity)
+        let got: i64 = Reactor.receiveNonblocking(fileDescriptor, &destinationReceiveSlice, length: capacity)
         if got == 0 { return 9_000 }
         if got < 0 { return eventEOF ? 9_000 : 9_001 }
         receiveLength + ConnectionSlab.clampUsize(got as u64, capacity: capacity)
@@ -299,10 +300,10 @@ pub struct ConnectionSlab: Sendable {
         let b: usize = slot *% 8
         let fileDescriptorBits: u64 = metadata[b]
         if fileDescriptorBits == ConnectionSlab.freeFileDescriptor { return 0 }
-        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
-        let receiveLength: usize = ConnectionSlab.receiveIntoSlot(inout receiveArena, slot: slot, fileDescriptor: fileDescriptor, receiveLength: ConnectionSlab.clampUsize(metadata[b + 1], capacity: 8_192), eventEOF: eventEOF)
+        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+        let receiveLength: usize = ConnectionSlab.receiveIntoSlot(&receiveArena, slot: slot, fileDescriptor: fileDescriptor, receiveLength: ConnectionSlab.clampUsize(metadata[b + 1], capacity: 8_192), eventEOF: eventEOF)
         if receiveLength == 9_000 {
-            ConnectionSlab.closeSlot(inout metadata, inout control, inout wheel, inout changes, slot: slot)
+            ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: slot)
             return 0
         }
         if receiveLength > 8_192 { return 0 }
@@ -313,20 +314,20 @@ pub struct ConnectionSlab: Sendable {
         var resultBox = Span<u64>(capacity: 4)
         Engine.processConnectionReceive(
             slotReceiveBuffer, receiveLength: receiveLength, limits: limits, dateHeader,
-            maximumPipelined: 16, inout slotTransmitBuffer, transmitStart: ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384), inout resultBox,
-            appCtx, secret, inout work
+            maximumPipelined: 16, &slotTransmitBuffer, transmitStart: ConnectionSlab.clampUsize(metadata[b + 3], capacity: 16_384), &resultBox,
+            appCtx, secret, &work
         )
-        let remainingReceiveLength: usize = ConnectionSlab.compactReceiveBuffer(inout receiveArena, receiveBase: receiveBase, receiveLength: receiveLength, consumed: ConnectionSlab.clampUsize(resultBox[0], capacity: receiveLength))
+        let remainingReceiveLength: usize = ConnectionSlab.compactReceiveBuffer(&receiveArena, receiveBase: receiveBase, receiveLength: receiveLength, consumed: ConnectionSlab.clampUsize(resultBox[0], capacity: receiveLength))
         var newTransmit: usize = ConnectionSlab.clampUsize(resultBox[1], capacity: 16_384)
         var closeBits: u64 = resultBox[3] != 0 ? 9 : 0
         if remainingReceiveLength == 8_192 && resultBox[2] == 0 && newTransmit + 256 <= 16_384 {
-            newTransmit = HTTP1Serializer.writeErrorAt(inout slotTransmitBuffer, at: newTransmit, errorCode: HTTPError.headersTooLarge, dateHeader)
+            newTransmit = HTTP1Serializer.writeErrorAt(&slotTransmitBuffer, at: newTransmit, errorCode: HTTPError.headersTooLarge, dateHeader)
             closeBits = 9
         }
-        ConnectionSlab.finishReceiveStep(inout metadata, control, inout wheel, slot: slot, newReceiveLength: remainingReceiveLength, newTransmitLength: newTransmit, served: resultBox[2], closeBits: closeBits, nowNanoseconds: nowNanoseconds)
-        ConnectionSlab.flushTransmit(inout metadata, inout control, inout wheel, inout changes, inout transmitArena, slot: slot)
+        ConnectionSlab.finishReceiveStep(&metadata, control, &wheel, slot: slot, newReceiveLength: remainingReceiveLength, newTransmitLength: newTransmit, served: resultBox[2], closeBits: closeBits, nowNanoseconds: nowNanoseconds)
+        ConnectionSlab.flushTransmit(&metadata, &control, &wheel, &changes, &transmitArena, slot: slot)
         if eventEOF && metadata[b + 2] >= metadata[b + 3] {
-            ConnectionSlab.closeSlot(inout metadata, inout control, inout wheel, inout changes, slot: slot)
+            ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: slot)
         }
         resultBox[2]
     }
@@ -347,30 +348,30 @@ pub struct ConnectionSlab: Sendable {
         var timeoutResponse = Span<u8>(capacity: 256)
         var responseLength: usize = 0
         for stepIndex in 1..(steps + 1) {
-            let bucket: usize = ((lastTick +% (stepIndex as u64)) & 255) as usize
+            let bucket = ((lastTick +% (stepIndex as u64)) & 255) as usize
             var currentSlot: u32 = wheel[bucket]
             for _ in 0..16_384 {
                 if currentSlot >= (slots as u32) { break }
-                let s: usize = currentSlot as usize
+                let s = currentSlot as usize
                 let next: u32 = wheel[256 +% (s *% 3) +% 1]
                 let b: usize = s *% 8
                 let fileDescriptorBits: u64 = metadata[b]
                 if fileDescriptorBits != ConnectionSlab.freeFileDescriptor && nowNanoseconds >= metadata[b + 4] {
                     if (metadata[b + 5] & 4) != 0 {
                         if responseLength == 0 {
-                            responseLength = HTTP1Serializer.writeErrorAt(inout timeoutResponse, at: 0, errorCode: HTTPError.requestTimeout, dateHeader)
+                            responseLength = HTTP1Serializer.writeErrorAt(&timeoutResponse, at: 0, errorCode: HTTPError.requestTimeout, dateHeader)
                         }
-                        let fileDescriptor: i32 = (fileDescriptorBits & 0x7FFF_FFFF) as i32
+                        let fileDescriptor = (fileDescriptorBits & 0x7FFF_FFFF) as i32
                         if responseLength <= timeoutResponse.count { let _w: i64 = Reactor.sendNonblocking(fileDescriptor, timeoutResponse, length: responseLength) }
                         metadata[b + 5] = metadata[b + 5] | 8
                     }
-                    ConnectionSlab.closeSlot(inout metadata, inout control, inout wheel, inout changes, slot: s)
+                    ConnectionSlab.closeSlot(&metadata, &control, &wheel, &changes, slot: s)
                     closed = closed +% 1
                 }
                 currentSlot = next
             }
         }
-        ConnectionSlab.maybeReenableIngress(inout control, inout changes)
+        ConnectionSlab.maybeReenableIngress(&control, &changes)
         closed
     }
 }
@@ -380,13 +381,13 @@ test "ConnectionSlab O(1) freelist, 50ms DeadlineWheel Slowloris 408 & 87.5% hys
     var control = Span<u64>(capacity: 12)
     var wheel = Span<u32>(capacity: 49_408)
     var changes = Span<u8>(capacity: 4_096)
-    ConnectionSlab.initialize(inout metadata, inout control, inout wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
-    let s0: usize = ConnectionSlab.allocateSlot(inout metadata, inout control, inout wheel, inout changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
-    let s1: usize = ConnectionSlab.allocateSlot(inout metadata, inout control, inout wheel, inout changes, slots: 4, fileDescriptor: 998, nowNanoseconds: 1_000_000_000)
+    ConnectionSlab.initialize(&metadata, &control, &wheel, slots: 4, ingressFileDescriptor: 99, nowNanoseconds: 1_000_000_000, headerTimeoutNanoseconds: 200_000_000)
+    let s0: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 4, fileDescriptor: 999, nowNanoseconds: 1_000_000_000)
+    let s1: usize = ConnectionSlab.allocateSlot(&metadata, &control, &wheel, &changes, slots: 4, fileDescriptor: 998, nowNanoseconds: 1_000_000_000)
     metadata[12] = 3_000_000_000 // slot 1 deadline extended to 3.0s
-    DeadlineWheel.arm(inout wheel, slot: 1, deadlineNanoseconds: 3_000_000_000)
+    DeadlineWheel.arm(&wheel, slot: 1, deadlineNanoseconds: 3_000_000_000)
     let dateHeader: Span<u8> = "Sun, 06 Nov 1994 08:49:37 GMT"
-    let swept: u32 = ConnectionSlab.advanceWheel(inout metadata, inout control, inout wheel, inout changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
+    let swept: u32 = ConnectionSlab.advanceWheel(&metadata, &control, &wheel, &changes, slots: 4, dateHeader, nowNanoseconds: 1_300_000_000)
     expect(s0 == 0 && s1 == 1 && swept == 1)
     expect(metadata[0] == ConnectionSlab.freeFileDescriptor && metadata[8] == 998)
     expect(control[1] == 1 && control[5] == 2)

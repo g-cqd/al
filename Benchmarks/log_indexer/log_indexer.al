@@ -1,3 +1,4 @@
+// style:disable:file naming_convention -- C-ABI benchmark entrypoint `count_newlines_al` linked by bench_al.c
 mod bench.log_indexer
 
 /// SIMD-accelerated (`Simd16<u8>`) log-line counter in pure `al` (4x unrolled 64-byte NEON loop).
