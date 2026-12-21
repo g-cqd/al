@@ -122,6 +122,16 @@ pub struct AstModParser {
         AstArena.alloc(&ast, &st, kind: AstKind.testDeclaration(), aux: 0, tok: nameToken, a: 0, b: body)
     }
 
+    private static fun skipSuiteTestModifiers(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) {
+        let m0: u64 = AstArena.cur(tokens, st)
+        if tokenKind(m0) == 25 && tokenLength(m0) == 10 && tokenOffset(m0) < src.count && src[tokenOffset(m0)] == 115 {
+            let _ser: u32 = AstArena.bump(tokens, &st)
+        }
+        if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x73776F726874, len: 6) {
+            let _tw: u32 = AstArena.bump(tokens, &st)
+        }
+    }
+
     private static fun parseSuiteTests(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
         st: inout Span<u32>, decls: inout Span<u32>, at nIn: usize
@@ -136,9 +146,7 @@ pub struct AstModParser {
         }
         for tokenKind(AstArena.cur(tokens, st)) != 34 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 128 {
             let before: u32 = st[0]
-            if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x73776F726874, len: 6) {
-                let _tw: u32 = AstArena.bump(tokens, &st)
-            }
+            AstModParser.skipSuiteTestModifiers(src, tokens, &st)
             if AstArena.tokenIsWord(src, AstArena.cur(tokens, st), 0x74736574, len: 4) {
                 let td: u32 = AstModParser.parseTestDeclaration(src, tokens, &ast, &extra, &st)
                 if td != 0 && n < decls.count {

@@ -237,7 +237,7 @@ pub struct LlvmObjRender {
     }
 
     pub static fun putTypeQuick(out: inout Span<u8>, cur: inout Span<u32>, _ ty: LlvmTy) {
-        if ty.id >= 30 && ty.id <= 46 {
+        if ty.id >= 30 && ty.id <= 36 {
             C11Buf.putW(&out, &cur, 0x727470, len: 3)
             return
         }

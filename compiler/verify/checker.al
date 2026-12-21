@@ -221,6 +221,31 @@ pub struct SelfHostCheck {
         inv
     }
 
+    private static fun checkModuleDecl(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
+        _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, decl: u32, rep: inout Span<u32>,
+        fnNodes: inout Span<u32>, fnIdx: usize
+    ) -> usize {
+        let dk: u32 = AstArena.nodeKind(ast, decl)
+        if dk == AstKind.funDeclaration() {
+            SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: decl, &rep)
+            SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: decl, ownerToken: 0xFFFF_FFFF, &rep)
+            if fnIdx < fnNodes.count {
+                fnNodes[fnIdx] = decl
+                return fnIdx +% 1
+            }
+            return fnIdx
+        }
+        if dk == AstKind.testDeclaration() {
+            let testErrs: u32 = OwnershipStmts.checkTest(src, tokens, ast, extra, syms, symbolCount: symbolCount, testNode: decl)
+            if testErrs > 0 && rep.count >= 3 { rep[2] = rep[2] +% testErrs }
+            return fnIdx
+        }
+        SelfHostCheck.isContainerDecl(dk)
+            ? SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: decl, &rep, &fnNodes, fnIdx: fnIdx)
+            : fnIdx
+    }
+
     /// Semantically checks all declarations in `mod_root`, updating `rep`:
     /// `rep[0]` = checked functions, `rep[1]` = checked calls, `rep[2]` = error count,
     /// `rep[3]` = verified RUP proofs, `rep[4]` = checked constant range/bounds obligations,
@@ -229,32 +254,15 @@ pub struct SelfHostCheck {
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, rep: inout Span<u32>
     ) -> u32 {
-        if rep.count >= 6 {
-            rep[5] = SelfHostCheck.detectPolicy(src, tokens)
-        }
-        if rep.count >= 3 {
-            rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens)
-        }
+        if rep.count >= 6 { rep[5] = SelfHostCheck.detectPolicy(src, tokens) }
+        if rep.count >= 3 { rep[2] = rep[2] +% SelfHostCheck.countInvalidTokens(tokens) }
         var fnNodes = Span<u32>(stack: 64)
         var fnIdx: usize = 0
         let dOffset = AstArena.nodeA(ast, moduleRoot) as usize
         let dCount = AstArena.nodeB(ast, moduleRoot) as usize
         for i in 0..dCount {
-            if dOffset +% i >= extra.count {
-                break
-            }
-            let d: u32 = extra[dOffset +% i]
-            let dk: u32 = AstArena.nodeKind(ast, d)
-            if dk == AstKind.funDeclaration() {
-                SelfHostCheck.checkConstIfNeeded(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, ownerToken: 0xFFFF_FFFF, functionNode: d, &rep)
-                SelfHostCheck.checkOneFunction(src, tokens, ast, extra, syms, symbolCount: symbolCount, functionNode: d, ownerToken: 0xFFFF_FFFF, &rep)
-                if fnIdx < fnNodes.count {
-                    fnNodes[fnIdx] = d
-                    fnIdx = fnIdx +% 1
-                }
-            } else if SelfHostCheck.isContainerDecl(dk) {
-                fnIdx = SelfHostCheck.checkStructMethods(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, structNode: d, &rep, &fnNodes, fnIdx: fnIdx)
-            }
+            if dOffset +% i >= extra.count { break }
+            fnIdx = SelfHostCheck.checkModuleDecl(src, tokens, ast, extra, syms, symbolCount: symbolCount, moduleRoot: moduleRoot, decl: extra[dOffset +% i], &rep, &fnNodes, fnIdx: fnIdx)
         }
         if fnIdx > 0 && SemPipeline.auditModuleCallGraphEffects(src, tokens, ast, fnNodes, fnCount: fnIdx) != 0 && rep.count >= 3 {
             rep[2] = rep[2] +% 1

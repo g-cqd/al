@@ -33,7 +33,7 @@ pub struct PureCapiNames {
     }
 
     pub static fun tyOf(_ ct: Span<u64>, _ id: u32) -> u64 {
-        if id >= 30 && id <= 46 {
+        if id >= 30 && id <= 36 {
             return ct[6]
         }
         switch id {

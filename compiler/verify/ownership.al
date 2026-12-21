@@ -49,7 +49,13 @@ pub struct OwnershipCheck {
     }
 
     private static fun isBuiltinHint(_ src: Span<u8>, _ tok: u64) -> bool {
-        AstArena.tokenIsWord(src, tok, 0x796C656B696C, len: 6) || AstArena.tokenIsWord(src, tok, 0x796C656B696C6E75, len: 8)
+        AstArena.tokenIsWord(src, tok, 0x796C656B696C, len: 6)
+            || AstArena.tokenIsWord(src, tok, 0x796C656B696C6E75, len: 8)
+            || AstArena.tokenIsWord(src, tok, 0x746365707865, len: 6)
+            || AstArena.tokenIsWord(src, tok, 0x65726975716572, len: 7)
+            || AstArena.tokenIsWord(src, tok, 0x7463656C666572, len: 7)
+            || AstArena.tokenIsWord(src, tok, 0x747265737361, len: 6)
+            || AstArena.tokenIsWord(src, tok, 0x6C696166, len: 4)
     }
 
     private static fun isGlobalName(_ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, tok: u32, _ state: Span<u32>) -> bool {
@@ -192,13 +198,6 @@ pub struct OwnershipCheck {
         let root: u32 = OwnershipEnv.placeRoot(ast, lhs)
         if root != lhs {
             OwnershipCheck.walkPlaceIndices(src, tokens, ast, extra, syms, lhs: lhs, names, &flags, owners, &state)
-        }
-        if root == 0 {
-            let castN: u32 = OwnershipEnv.mutPtrCastBase(ast, lhs)
-            if castN != 0 {
-                OwnershipCheck.walkExpr(src, tokens, ast, extra, syms, AstArena.nodeA(ast, castN), names, &flags, owners, &state, depth: 1)
-                return
-            }
         }
         let b: u32 = root != 0 ? OwnershipEnv.find(src, tokens, tok: AstArena.nodeToken(ast, root), names, state) : OwnershipEnv.notFound()
         let rootTok: u32 = root != 0 ? AstArena.nodeToken(ast, root) : AstArena.nodeToken(ast, lhs)

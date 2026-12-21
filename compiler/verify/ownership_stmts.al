@@ -29,7 +29,7 @@ pub struct OwnershipStmts {
             let aux: u32 = AstArena.nodeAux(ast, pn)
             let mode: u32 = aux & 3
             let pTypeN: u32 = AstArena.nodeA(ast, pn)
-            let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0 || OwnershipEnv.isMutPtrTypeNode(ast, pTypeN)
+            let isMutable: bool = mode == Wire.paramModeInout() || mode == Wire.paramModeMutatingSelf() || (aux & Wire.paramOwnedFlag()) != 0
             let owner: u32 = mode >= 2 ? state[3] : OwnershipEnv.ownerToken(ast, typeNode: pTypeN, initNode: 0)
             let f: u32 = (isMutable ? OwnershipEnv.mutableFlag() : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner)
             OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, pn), flags: f | OwnershipStmts.linearParamFlags(src, tokens, syms, aux: aux, owner: owner, state), owner: owner, &names, &flags, &owners, &state)
@@ -165,7 +165,7 @@ pub struct OwnershipStmts {
         }
         OwnershipLinear.rejectShadowing(src, tokens, tok: AstArena.nodeToken(ast, s), names, flags, &state)
         let tyN: u32 = AstArena.nodeA(ast, s)
-        let isVar: bool = AstArena.nodeKind(ast, s) == AstKind.variableStatement() || OwnershipEnv.isMutPtrTypeNode(ast, tyN)
+        let isVar: bool = AstArena.nodeKind(ast, s) == AstKind.variableStatement()
         let owner: u32 = OwnershipEnv.ownerToken(ast, typeNode: tyN, initNode: initNode)
         let f: u32 = (isVar ? OwnershipEnv.mutableFlag() : 0) | OwnershipEnv.spanFlagFor(src, tokens, typeToken: owner) | OwnershipLinear.linearFlagFor(src, tokens, syms, owner: owner, state)
         OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, s), flags: f, owner: owner, &names, &flags, &owners, &state)
@@ -452,15 +452,13 @@ pub struct OwnershipStmts {
         }
     }
 
-    /// Checks one function (`functionNode`) whose enclosing type token is `ownerToken`; returns the error count.
-    pub static fun checkFunction(
+    /// Checks one function or `test "..."` declaration (`isTest = true` binds optional `for x in ...` param); returns error count.
+    pub static fun checkCallable(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>,
-        symbolCount: u32, functionNode: u32, ownerToken: u32
+        symbolCount: u32, node: u32, ownerToken: u32, isTest: bool
     ) -> u32 {
-        let body: u32 = AstArena.nodeB(ast, functionNode)
-        if body == 0 {
-            return 0
-        }
+        let body: u32 = AstArena.nodeB(ast, node)
+        if body == 0 { return 0 }
         var names = Span<u64>(stack: 256)
         var flags = Span<u32>(stack: 256)
         var owners = Span<u32>(stack: 256)
@@ -471,11 +469,28 @@ pub struct OwnershipStmts {
         state[3] = ownerToken
         state[4] = 0
         state[5] = 0
-        OwnershipStmts.bindParams(src, tokens, ast, extra, syms, functionNode: functionNode, &names, &flags, &owners, &state)
+        if isTest {
+            let paramFor: u32 = AstArena.nodeA(ast, node)
+            if paramFor != 0 {
+                OwnershipEnv.push(src, tokens, tok: AstArena.nodeToken(ast, paramFor), flags: 0, owner: 0xFFFF_FFFF, &names, &flags, &owners, &state)
+            }
+        } else {
+            OwnershipStmts.bindParams(src, tokens, ast, extra, syms, functionNode: node, &names, &flags, &owners, &state)
+        }
         OwnershipStmts.walkBlock(src, tokens, ast, extra, syms, body, &names, &flags, &owners, &state, depth: 0)
         if !OwnershipStmts.blockExits(ast, extra, body) {
             OwnershipLinear.reportLeaks(src, tokens, from: 0, to: state[0] as usize, flags, &state)
         }
         state[1]
+    }
+
+    /// Checks one function (`functionNode`) whose enclosing type token is `ownerToken`; returns the error count.
+    pub static fun checkFunction(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, functionNode: u32, ownerToken: u32) -> u32 {
+        OwnershipStmts.checkCallable(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: functionNode, ownerToken: ownerToken, isTest: false)
+    }
+
+    /// Checks one `test "..." { ... }` declaration; returns the error count.
+    pub static fun checkTest(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, symbolCount: u32, testNode: u32) -> u32 {
+        OwnershipStmts.checkCallable(src, tokens, ast, extra, syms, symbolCount: symbolCount, node: testNode, ownerToken: 0xFFFF_FFFF, isTest: true)
     }
 }

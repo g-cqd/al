@@ -61,17 +61,16 @@ pub struct SemaMeta {
         }
     }
 
-    /// Resolves a primitive or `Span<T>` `AstKind.type_ref()` node in O(1) via packed SWAR matching.
-    private static fun resolvePointerType(_ inner: u32, isMut: bool) -> u32 {
-        let base: u32 = isMut ? 40 : 30
+    /// Maps a pointee `SemaTy` code to its typed pointer `*T` code (`30..36`).
+    private static fun resolvePointerType(_ inner: u32) -> u32 {
         switch inner {
-            case 4 { base +% 1 }
-            case 5, 8 { base +% 2 }
-            case 6 { base +% 3 }
-            case 7 { base +% 4 }
-            case 19 { base +% 5 }
-            case 20 { base +% 6 }
-            default { base }
+            case 4 { 31 }
+            case 5, 8 { 32 }
+            case 6 { 33 }
+            case 7 { 34 }
+            case 19 { 35 }
+            case 20 { 36 }
+            default { 30 }
         }
     }
 
@@ -121,7 +120,7 @@ pub struct SemaMeta {
         let taux: u32 = AstArena.nodeAux(ast, typeNode)
         if (taux & 96) != 0 { return SemaTy.typeUser() }
         if (taux & 128) != 0 {
-            return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)), isMut: (taux & 256) != 0)
+            return SemaMeta.resolvePointerType(SemaMeta.resolveType(src, tokens, ast, AstArena.nodeA(ast, typeNode)))
         }
         if (taux & 16) != 0 { return SemaTy.typeString() }
         let ti = AstArena.nodeToken(ast, typeNode) as usize

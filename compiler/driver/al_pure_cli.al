@@ -140,7 +140,7 @@ pub struct PureCli {
         _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
     ) -> i32 {
         var totalViol: u32 = 0
-        let ruleMask: u64 = (optFlags & 16) != 0 ? 31 : 63
+        let ruleMask: u64 = (optFlags & 16) != 0 ? 95 : 127
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8

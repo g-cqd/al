@@ -84,7 +84,7 @@ pub struct PureLintDir {
 
     private static fun ruleMaskForWord(_ src: Span<u8>, from lo: usize, to hi: usize) -> u64 {
         if PureLintDir.wordEq(src, from: lo, to: hi, "all") || PureLintDir.wordEq(src, from: lo, to: hi, "lint") {
-            return 63
+            return 127
         }
         if PureLintDir.wordEq(src, from: lo, to: hi, "file_length") {
             return 1
@@ -103,6 +103,9 @@ pub struct PureLintDir {
         }
         if PureLintDir.wordEq(src, from: lo, to: hi, "naming_convention") || PureLintDir.wordEq(src, from: lo, to: hi, "identifier_naming") {
             return 32
+        }
+        if PureLintDir.wordEq(src, from: lo, to: hi, "redundant_type_cast") {
+            return 64
         }
         0
     }
@@ -395,11 +398,11 @@ pub struct PureLintDir {
             return 0
         }
         let fileSup: u64 = PureLintDir.fileSuppressedMask(src)
-        let mask: u64 = raw & (63 ^ fileSup)
+        let mask: u64 = raw & (127 ^ fileSup)
         if (mask & 24) == 0 {
             return mask
         }
         let fnMask: u64 = PureLintDir.auditAllFunsWithDirectives(src, tokens, maxFnLines: maxFnLines, maxComplexity: maxComplexity, checkTotal: checkTotal)
-        (mask & (63 ^ 24)) | (fnMask & (63 ^ fileSup))
+        (mask & (127 ^ 24)) | (fnMask & (127 ^ fileSup))
     }
 }

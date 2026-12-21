@@ -213,8 +213,10 @@ pub struct SemaIndex {
             }
         }
         let sh: u64 = SemaMeta.qualHash(src, tokens, ownerToken: 0xFFFF_FFFF, nameToken: stateToken)
-        SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
-        SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, defFields: defFields, sh: sh, &syms, symCount: symbolState[0])
+        if fidx > 0 || SemaMeta.lookup(syms, symbolCount: symbolState[0], sh) == 0xFFFF_FFFF {
+            SemaDefaults.registerEntry(sh, returnType: SemaTy.typeUser(), parameterCount: fidx, flags: 0x20, fileIdentifier: fileIdentifier, ownerToken: stateToken, node: stateNode, nameToken: stateToken, packed: packedFtys, &syms, &symbolState)
+            SemaIndex.finalizeStructEntry(src, tokens, ast, stateNode: stateNode, stateToken: stateToken, wordOff: wordOff, packedOffs: packedOffs, packedWids: packedWids, defFields: defFields, sh: sh, &syms, symCount: symbolState[0])
+        }
     }
 
     pub static fun enumCaseRawVal(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, cn: u32, fallback: u32) -> u32 {
