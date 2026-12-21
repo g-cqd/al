@@ -1,4 +1,5 @@
 public import AlParse
+internal import Foundation
 
 /// Static semantic, linearity (`Free`/`Linear`), secrecy (`secret` + `constant_time`),
 /// safety-policy (`draft`/`safe`/`proven`/`sealed`), and loop-bound checker for `al`.
@@ -161,13 +162,23 @@ public enum Checker {
                 } else {
                     nil
                 }
-            fnSigs[qualifiedName] = FunctionSignature(
+            let sig = FunctionSignature(
                 params: pTypes,
                 paramModes: f.params.map(\.mode),
                 returnType: rType,
                 thrownType: thrownTy,
                 isAsync: f.isAsync
             )
+            fnSigs[qualifiedName] = sig
+            // Register the un-mangled dispatcher symbol (`foo` / `Type.foo`) from `target(scalar)`
+            // so callers invoking the portable name type-check and resolve directly to the runtime dispatcher.
+            if f.target == .scalar, let range = f.name.range(of: "__target_") {
+                let baseLeaf = String(f.name[..<range.lowerBound])
+                let baseQual = enclosingType.map { "\($0).\(baseLeaf)" } ?? baseLeaf
+                if fnSigs[baseQual] == nil {
+                    fnSigs[baseQual] = sig
+                }
+            }
             if f.isolation == .inherited, let enc = enclosingType, actorTypes.contains(enc) {
                 fnIsolation[qualifiedName] = .actor(enc)
             } else {

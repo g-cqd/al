@@ -12,23 +12,63 @@ internal import Foundation
 extension LLVMEmitter {
     static func emitTargetDispatchers(ctx: inout EmitContext) -> String {
         var groups: [String: [TargetArch: FunctionDecl]] = [:]
+        var sigMap: [String: FunctionSignature] = [:]
         for decl in ctx.checked.module.declarations {
             if case .function(let fn) = decl, fn.genericParams.isEmpty, !fn.isNative, let arch = fn.target,
                 let range = fn.name.range(of: "__target_")
             {
                 let base = String(fn.name[..<range.lowerBound])
                 groups[base, default: [:]][arch] = fn
+                if let sig = ctx.checked.functionTypes[fn.name] {
+                    sigMap[fn.name] = sig
+                }
+            } else if case .structDecl(let sd) = decl, sd.genericParams.isEmpty {
+                for m in sd.methods where m.genericParams.isEmpty && !m.isNative {
+                    guard let arch = m.target, let range = m.name.range(of: "__target_") else { continue }
+                    let base = "\(sd.name)__\(String(m.name[..<range.lowerBound]))"
+                    let qual = "\(sd.name).\(m.name)"
+                    var renamed = m
+                    // Reuse m's body/params with mangled LLVM symbol name `<Struct>__<m.name>`.
+                    renamed = FunctionDecl(
+                        visibility: m.visibility,
+                        isNative: m.isNative,
+                        nativeABI: m.nativeABI,
+                        isAsync: m.isAsync,
+                        isThrows: m.isThrows,
+                        thrownType: m.thrownType,
+                        isolation: m.isolation,
+                        target: m.target,
+                        name: "\(sd.name)__\(m.name)",
+                        genericParams: m.genericParams,
+                        params: m.params,
+                        returnType: m.returnType,
+                        spec: m.spec,
+                        body: m.body,
+                        isStatic: m.isStatic,
+                        attributes: m.attributes
+                    )
+                    groups[base, default: [:]][arch] = renamed
+                    if let sig = ctx.checked.functionTypes[qual] {
+                        sigMap[renamed.name] = sig
+                    }
+                }
             }
         }
         var out = ""
         for base in groups.keys.sorted() {
             guard let variants = groups[base], let scalar = variants[.scalar],
-                let sig = ctx.checked.functionTypes[scalar.name],
-                ctx.checked.functionTypes[base] == nil
+                let sig = sigMap[scalar.name]
             else { continue }
             out += emitSingleDispatcher(base: base, scalar: scalar, variants: variants, sig: sig, ctx: &ctx)
         }
         return out
+    }
+
+    private struct DispatchCallSig {
+        let base: String
+        let retIR: String
+        let paramsStr: String
+        let argsStr: String
     }
 
     private static func emitSingleDispatcher(
@@ -38,63 +78,139 @@ extension LLVMEmitter {
         sig: FunctionSignature,
         ctx: inout EmitContext
     ) -> String {
-        let retIR = llvmType(sig.returnType, layouts: ctx.checked.structLayouts, enumLayouts: ctx.checked.enumLayouts)
+        let retIR = llvmReturnType(
+            sig.returnType,
+            layouts: ctx.checked.structLayouts,
+            enumLayouts: ctx.checked.enumLayouts
+        )
         var paramDecls: [String] = []
         var callArgs: [String] = []
         for (p, ty) in zip(scalar.params, sig.params) {
-            let tyIR = llvmType(ty, layouts: ctx.checked.structLayouts, enumLayouts: ctx.checked.enumLayouts)
-            paramDecls.append("\(tyIR) %\(p.name)")
-            callArgs.append("\(tyIR) %\(p.name)")
+            if p.isGhost { continue }
+            if p.name == "self" {
+                paramDecls.append("ptr %self")
+                callArgs.append("ptr %self")
+            } else if case .span = ty.unwrappedSecret {
+                let (pName, lName) = ("%\(p.name).ptr", "%\(p.name).count")
+                paramDecls.append("ptr \(pName)")
+                paramDecls.append("i64 \(lName)")
+                callArgs.append("ptr \(pName)")
+                callArgs.append("i64 \(lName)")
+            } else if p.mode == .mut {
+                paramDecls.append("ptr %\(p.name)")
+                callArgs.append("ptr %\(p.name)")
+            } else {
+                let tyIR = llvmType(ty, layouts: ctx.checked.structLayouts, enumLayouts: ctx.checked.enumLayouts)
+                paramDecls.append("\(tyIR) %\(p.name)")
+                callArgs.append("\(tyIR) %\(p.name)")
+            }
         }
-        let paramsStr = paramDecls.joined(separator: ", ")
-        let argsStr = callArgs.joined(separator: ", ")
-        let retPrefix = retIR == "void" ? "" : "%res = "
-        let retStmt = retIR == "void" ? "ret void" : "ret \(retIR) %res"
-
+        let callSig = DispatchCallSig(
+            base: base,
+            retIR: retIR,
+            paramsStr: paramDecls.joined(separator: ", "),
+            argsStr: callArgs.joined(separator: ", ")
+        )
         switch ctx.platform {
             case .darwinArm64, .iosArm64, .iosArm64Simulator, .linuxArm64:
-                let chosen = variants[.neon]?.name ?? scalar.name
-                return """
-                    define \(retIR) @\(base)(\(paramsStr)) local_unnamed_addr nounwind {
-                    entry:
-                      \(retPrefix)tail call \(retIR) @\(chosen)(\(argsStr))
-                      \(retStmt)
-                    }
-
-                    """
+                return emitDirectTailDispatch(callSig, callee: variants[.neon]?.name ?? scalar.name)
             case .linuxX86_64:
-                if let avx2 = variants[.avx2] {
-                    // Runtime CPUID leaf 7 EBX bit 5 (AVX2) check — never SIGILL on pre-Haswell x86-64 CPUs!
-                    let avx2Ret = retIR == "void" ? "" : "%r_avx2 = "
-                    let avx2RetStmt = retIR == "void" ? "ret void" : "ret \(retIR) %r_avx2"
-                    let scRet = retIR == "void" ? "" : "%r_sc = "
-                    let scRetStmt = retIR == "void" ? "ret void" : "ret \(retIR) %r_sc"
-                    return """
-                        define \(retIR) @\(base)(\(paramsStr)) local_unnamed_addr nounwind {
-                        entry:
-                          %cpuid = call { i32, i32, i32, i32 } asm "cpuid", "={ax},={bx},={cx},={dx},{ax},{cx},~{dirflag},~{fpsr},~{flags}"(i32 7, i32 0)
-                          %ebx = extractvalue { i32, i32, i32, i32 } %cpuid, 1
-                          %avx2_bit = and i32 %ebx, 32
-                          %has_avx2 = icmp ne i32 %avx2_bit, 0
-                          br i1 %has_avx2, label %use_avx2, label %use_scalar
-                        use_avx2:
-                          \(avx2Ret)tail call \(retIR) @\(avx2.name)(\(argsStr))
-                          \(avx2RetStmt)
-                        use_scalar:
-                          \(scRet)tail call \(retIR) @\(scalar.name)(\(argsStr))
-                          \(scRetStmt)
-                        }
+                return emitX86CpuidDispatcher(callSig, scalar: scalar, variants: variants)
+        }
+    }
 
-                        """
-                }
+    private static func emitDirectTailDispatch(_ sig: DispatchCallSig, callee: String) -> String {
+        let retPrefix = sig.retIR == "void" ? "" : "%res = "
+        let retStmt = sig.retIR == "void" ? "ret void" : "ret \(sig.retIR) %res"
+        return """
+            define \(sig.retIR) @\(sig.base)(\(sig.paramsStr)) local_unnamed_addr nounwind {
+            entry:
+              \(retPrefix)tail call \(sig.retIR) @\(callee)(\(sig.argsStr))
+              \(retStmt)
+            }
+
+            """
+    }
+
+    private static func emitX86CpuidDispatcher(
+        _ sig: DispatchCallSig,
+        scalar: FunctionDecl,
+        variants: [TargetArch: FunctionDecl]
+    ) -> String {
+        let cpuidAsm =
+            "\"cpuid\", \"={ax},={bx},={cx},={dx},{ax},{cx},~{dirflag},~{fpsr},~{flags}\"(i32 7, i32 0)"
+        let scRet = sig.retIR == "void" ? "" : "%r_sc = "
+        let scRetStmt = sig.retIR == "void" ? "ret void" : "ret \(sig.retIR) %r_sc"
+        if let avx512 = variants[.avx512] {
+            let avx512Ret = sig.retIR == "void" ? "" : "%r_avx512 = "
+            let avx512RetStmt = sig.retIR == "void" ? "ret void" : "ret \(sig.retIR) %r_avx512"
+            if let avx2 = variants[.avx2] {
+                let avx2Ret = sig.retIR == "void" ? "" : "%r_avx2 = "
+                let avx2RetStmt = sig.retIR == "void" ? "ret void" : "ret \(sig.retIR) %r_avx2"
                 return """
-                    define \(retIR) @\(base)(\(paramsStr)) local_unnamed_addr nounwind {
+                    define \(sig.retIR) @\(sig.base)(\(sig.paramsStr)) local_unnamed_addr nounwind {
                     entry:
-                      \(retPrefix)tail call \(retIR) @\(scalar.name)(\(argsStr))
-                      \(retStmt)
+                      %cpuid = call { i32, i32, i32, i32 } asm \(cpuidAsm)
+                      %ebx = extractvalue { i32, i32, i32, i32 } %cpuid, 1
+                      %avx512_bit = and i32 %ebx, 65536
+                      %has_avx512 = icmp ne i32 %avx512_bit, 0
+                      br i1 %has_avx512, label %use_avx512, label %check_avx2
+                    use_avx512:
+                      \(avx512Ret)tail call \(sig.retIR) @\(avx512.name)(\(sig.argsStr))
+                      \(avx512RetStmt)
+                    check_avx2:
+                      %avx2_bit = and i32 %ebx, 32
+                      %has_avx2 = icmp ne i32 %avx2_bit, 0
+                      br i1 %has_avx2, label %use_avx2, label %use_scalar
+                    use_avx2:
+                      \(avx2Ret)tail call \(sig.retIR) @\(avx2.name)(\(sig.argsStr))
+                      \(avx2RetStmt)
+                    use_scalar:
+                      \(scRet)tail call \(sig.retIR) @\(scalar.name)(\(sig.argsStr))
+                      \(scRetStmt)
                     }
 
                     """
+            }
+            return """
+                define \(sig.retIR) @\(sig.base)(\(sig.paramsStr)) local_unnamed_addr nounwind {
+                entry:
+                  %cpuid = call { i32, i32, i32, i32 } asm \(cpuidAsm)
+                  %ebx = extractvalue { i32, i32, i32, i32 } %cpuid, 1
+                  %avx512_bit = and i32 %ebx, 65536
+                  %has_avx512 = icmp ne i32 %avx512_bit, 0
+                  br i1 %has_avx512, label %use_avx512, label %use_scalar
+                use_avx512:
+                  \(avx512Ret)tail call \(sig.retIR) @\(avx512.name)(\(sig.argsStr))
+                  \(avx512RetStmt)
+                use_scalar:
+                  \(scRet)tail call \(sig.retIR) @\(scalar.name)(\(sig.argsStr))
+                  \(scRetStmt)
+                }
+
+                """
         }
+        if let avx2 = variants[.avx2] {
+            let avx2Ret = sig.retIR == "void" ? "" : "%r_avx2 = "
+            let avx2RetStmt = sig.retIR == "void" ? "ret void" : "ret \(sig.retIR) %r_avx2"
+            return """
+                define \(sig.retIR) @\(sig.base)(\(sig.paramsStr)) local_unnamed_addr nounwind {
+                entry:
+                  %cpuid = call { i32, i32, i32, i32 } asm \(cpuidAsm)
+                  %ebx = extractvalue { i32, i32, i32, i32 } %cpuid, 1
+                  %avx2_bit = and i32 %ebx, 32
+                  %has_avx2 = icmp ne i32 %avx2_bit, 0
+                  br i1 %has_avx2, label %use_avx2, label %use_scalar
+                use_avx2:
+                  \(avx2Ret)tail call \(sig.retIR) @\(avx2.name)(\(sig.argsStr))
+                  \(avx2RetStmt)
+                use_scalar:
+                  \(scRet)tail call \(sig.retIR) @\(scalar.name)(\(sig.argsStr))
+                  \(scRetStmt)
+                }
+
+                """
+        }
+        return emitDirectTailDispatch(sig, callee: scalar.name)
     }
 }

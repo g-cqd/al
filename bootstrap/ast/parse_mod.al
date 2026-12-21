@@ -537,10 +537,46 @@ pub struct AstModParser {
         AstModParser.skipParens(tokens, &st)
     }
 
+    /// Parses `target(scalar|neon|avx2|avx512|...)` and returns a compact code in bits 12..14
+    /// (`1`=scalar, `2`=neon, `3`=avx2, `4`=avx512, `5`=other). Returns `0` if not `target(`.
+    private static fun parseTargetModifier(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
+        let cur: u64 = AstArena.cur(tokens, st)
+        if !AstArena.tokenIsWord(src, cur, 0x746567726174, len: 6) {
+            return 0
+        }
+        let _tk: u32 = AstArena.bump(tokens, &st)
+        var code: u32 = 5
+        if tokenKind(AstArena.cur(tokens, st)) == 35 {
+            let _lp: u32 = AstArena.bump(tokens, &st)
+            let archTok: u64 = AstArena.cur(tokens, st)
+            if AstArena.tokenIsWord(src, archTok, 0x72616C616373, len: 6) {
+                code = 1
+            } else if AstArena.tokenIsWord(src, archTok, 0x6E6F656E, len: 4) {
+                code = 2
+            } else if AstArena.tokenIsWord(src, archTok, 0x32787661, len: 4) {
+                code = 3
+            } else if AstArena.tokenIsWord(src, archTok, 0x323135787661, len: 6) {
+                code = 4
+            }
+            for tokenKind(AstArena.cur(tokens, st)) != 36 && tokenKind(AstArena.cur(tokens, st)) != 0 limit 16 {
+                let _sk: u32 = AstArena.bump(tokens, &st)
+            }
+            if tokenKind(AstArena.cur(tokens, st)) == 36 {
+                let _rp: u32 = AstArena.bump(tokens, &st)
+            }
+        }
+        code << 12
+    }
+
     private static fun parseMemberVis(_ src: Span<u8>, _ tokens: Span<u64>, st: inout Span<u32>) -> u32 {
         var f: u32 = 0
         for true limit 8 {
             AstModParser.skipConcurrencyModifiers(src, tokens, &st)
+            let tf: u32 = AstModParser.parseTargetModifier(src, tokens, &st)
+            if tf != 0 {
+                f = f | tf
+                continue
+            }
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 3 {
                 let _p: u32 = AstArena.bump(tokens, &st)
@@ -749,6 +785,11 @@ pub struct AstModParser {
             let cur: u64 = AstArena.cur(tokens, st)
             if tokenKind(cur) == 32 {
                 AstModParser.skipAttribute(tokens, &st)
+                continue
+            }
+            let tf: u32 = AstModParser.parseTargetModifier(src, tokens, &st)
+            if tf != 0 {
+                flags = flags | tf
                 continue
             }
             let f: u32 = AstParseExt.matchModifierFlag(src, cur)

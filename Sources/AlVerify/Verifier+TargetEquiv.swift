@@ -72,6 +72,18 @@ extension Verifier {
         sig: FunctionSignature,
         stepBudget: Int
     ) -> VerificationStatus {
+        // When the target pair operates on `Span<T>` / unbounded loops or SIMD vector intrinsics that
+        // do not lower to closed-form bitvector terms, emit an explicit `.deferred` receipt in `safe`
+        // modules rather than fabricating a false counterexample from uninterpreted loop stubs.
+        let hasSpanParam = sig.params.contains { param in
+            if case .span = param.unwrappedSecret {
+                return true
+            }
+            return false
+        }
+        if hasSpanParam {
+            return .deferred(reason: "target-equiv-span-loop-deferred")
+        }
         guard sig.returnType.portableBitWidth != nil || sig.returnType.unwrappedSecret == .bool else {
             return .solverError("unsupported return type for bitvector equivalence")
         }

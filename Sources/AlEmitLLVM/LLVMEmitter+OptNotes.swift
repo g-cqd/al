@@ -1,6 +1,7 @@
 internal import AemiJSON
 public import AlCheck
 internal import AlParse
+internal import Foundation
 
 /// Structured compiler optimization-decline diagnostic (`--opt-notes`, modeled on Rattle `large.md` Step 9).
 ///
@@ -109,6 +110,50 @@ extension LLVMEmitter {
                         functionName: qName,
                         pass: "verified_assumes",
                         reason: "declined: public function boundary cannot assume caller-unchecked requires"
+                    )
+                )
+            }
+        }
+        // 4. Dual-body target dispatch notes (`target(scalar)` + `target(neon|avx2|avx512)`).
+        notes.append(contentsOf: collectTargetDispatchNotes(checked, platform: platform))
+        return notes
+    }
+
+    private static func collectTargetDispatchNotes(
+        _ checked: CheckedModule,
+        platform: TargetPlatform
+    ) -> [OptimizationDeclineNote] {
+        var targetGroups: [String: Set<TargetArch>] = [:]
+        for decl in checked.module.declarations {
+            if case .function(let fn) = decl, fn.genericParams.isEmpty, !fn.isNative, let arch = fn.target,
+                let range = fn.name.range(of: "__target_")
+            {
+                let base = String(fn.name[..<range.lowerBound])
+                targetGroups[base, default: []].insert(arch)
+            }
+        }
+        var notes: [OptimizationDeclineNote] = []
+        for base in targetGroups.keys.sorted() {
+            guard let arches = targetGroups[base], arches.contains(.scalar) else { continue }
+            if platform.isLinux && platform != .linuxArm64 {
+                if !arches.contains(.avx2) && !arches.contains(.avx512) {
+                    notes.append(
+                        OptimizationDeclineNote(
+                            functionName: base,
+                            pass: "target_dispatch",
+                            reason:
+                                "declined: no target(avx2)/target(avx512) variant for linuxX86_64 "
+                                + "(falling back to target(scalar))"
+                        )
+                    )
+                }
+            } else if !arches.contains(.neon) {
+                notes.append(
+                    OptimizationDeclineNote(
+                        functionName: base,
+                        pass: "target_dispatch",
+                        reason:
+                            "declined: no target(neon) variant for arm64 (falling back to target(scalar))"
                     )
                 )
             }
