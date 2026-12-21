@@ -1,0 +1,417 @@
+// style:disable:file lint file_length -- Stage-1 expression lowering helper layer (<= 500 lines).
+/// Strongly-Typed AST -> `LlvmBuilder` Expression Lowering (Zero String Concatenation!) (SH12).
+///
+/// Lowers expressions (`int`/`hex`/`bool`, unary, binary, short-circuit `&&`/`||`, ternary,
+/// `StackBuf.alloc*`, `Span<T>` indexing & `.count`, `as` casts, and `SemaTable`-typed direct/struct calls)
+/// strictly into nominal `LlvmVal`/`LlvmTy`/`LlvmOp` records via `LlvmBuilder`.
+mod bootstrap.emit.llvm_expr_p4
+
+use bootstrap.emit.llvm_expr_p1
+use bootstrap.emit.llvm_expr_p2
+use bootstrap.emit.llvm_expr_p3
+
+use bootstrap.abi.wire
+use bootstrap.ast.arena
+use bootstrap.emit.llvm_builder
+use bootstrap.emit.llvm_computed
+use bootstrap.emit.llvm_ir_ty
+use bootstrap.emit.llvm_obj
+use bootstrap.emit.llvm_obj_render
+use bootstrap.emit.llvm_rt_hdr
+use bootstrap.parser.cursor
+use bootstrap.sema.symbols
+use bootstrap.verify.target_facts
+
+/// Typed AST-to-`LlvmBuilder` expression lowering engine (zero strings!).
+pub struct LlvmExprP4 {
+    pub static fun rawBufElemCode(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
+        if (etok as usize) >= tokens.count {
+            return 99
+        }
+        let t: u64 = tokens[etok as usize]
+        if AstArena.tokenIsWord(src, t, 0x3875, len: 2) || AstArena.tokenIsWord(src, t, 0x3869, len: 2) || AstArena.tokenIsWord(src, t, 0x6C6F6F62, len: 4) {
+            return 0
+        }
+        if AstArena.tokenIsWord(src, t, 0x323375, len: 3) {
+            return 1
+        }
+        if AstArena.tokenIsWord(src, t, 0x343675, len: 3) || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) {
+            return 2
+        }
+        if AstArena.tokenIsWord(src, t, 0x363175, len: 3) || AstArena.tokenIsWord(src, t, 0x363169, len: 3) {
+            return 3
+        }
+        LlvmExprP3.rawBufElemCodeHi(src, t)
+    }
+
+    pub static fun rawBufElemBytes(_ ec: u32) -> u64 {
+        switch ec {
+            case 0 { 1 }
+            case 1, 4, 6 { 4 }
+            case 2, 5, 7 { 8 }
+            case 3 { 2 }
+            default { 0 }
+        }
+    }
+
+    pub static fun rawBufElemTy(_ ec: u32) -> LlvmTy {
+        switch ec {
+            case 1 { LlvmTy.i32() }
+            case 2 { LlvmTy.i64() }
+            case 3 { LlvmTy.i16() }
+            case 4 { LlvmTy.f32() }
+            case 5 { LlvmTy.f64() }
+            case 6 { LlvmTy.si32() }
+            case 7 { LlvmTy.si64() }
+            default { LlvmTy.i8() }
+        }
+    }
+
+    pub static fun rawBufSpanTy(_ ec: u32) -> LlvmTy {
+        (ec == 2 || ec == 7) ? LlvmTy.spanU64() : ((ec == 1 || ec == 6) ? LlvmTy.spanU32() : LlvmTy.spanU8())
+    }
+
+    pub static fun coerceRawBufPtr(_ rawA: LlvmVal, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        if rawA.ty.id == 6 {
+            return rawA
+        }
+        var a1: Span<u32> = Span<u32>(stack: 2)
+        var t1: Span<u32> = Span<u32>(stack: 2)
+        let iv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, rawA, to: LlvmTy.i64())
+        a1[0] = iv.reg
+        t1[0] = LlvmTy.i64().id
+        LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF99, a1, t1, argc: 1, returnType: LlvmTy.pointerType())
+    }
+
+    pub static fun rawBufBaseSlot(_ ec: u32) -> u32 { ec == 6 ? 1 : (ec == 7 ? 2 : ec) }
+
+    pub static fun rawBufSynthTok(gk: u32, ec: u32) -> u32 {
+        let s: u32 = LlvmExprP4.rawBufBaseSlot(ec)
+        if gk == 3 {
+            return 0xFFFF_FF67 +% (s <= 2 ? s : 0)
+        }
+        if gk == 1 {
+            return s <= 2 ? (0xFFFF_FF61 +% s) : (0xFFFF_FF6A +% (s -% 3))
+        }
+        s <= 2 ? (0xFFFF_FF64 +% s) : (0xFFFF_FF6D +% (s -% 3))
+    }
+
+    pub static fun rawBufGenericKind(_ src: Span<u8>, _ tokens: Span<u64>, nameToken: u32) -> u32 {
+        if (nameToken as usize) >= tokens.count {
+            return 0
+        }
+        let mt: u64 = tokens[nameToken as usize]
+        if AstArena.tokenIsWord(src, mt, 0x64616F6C, len: 4) {
+            return 1
+        }
+        if AstArena.tokenIsWord(src, mt, 0x65726F7473, len: 5) {
+            return 2
+        }
+        if AstArena.tokenIsWord(src, mt, 0x6E617053656B616D, len: 8) {
+            return 3
+        }
+        AstArena.tokenIsWord(src, mt, 0x656469727473, len: 6) ? 4 : 0
+    }
+
+    pub static fun checkArityForDefaults(
+        _ ast: Span<u32>, _ syms: Span<u64>, callMeta: inout Span<u32>, bst: inout Span<u32>
+    ) -> bool {
+        let symIdx: u32 = callMeta[0]
+        if symIdx == 0xFFFF_FFFF || callMeta[1] != 0 {
+            return false
+        }
+        let fullP: usize = SemaTable.symbolParameterCount(syms, symIdx) as usize
+        let defCnt: usize = SemaTable.symbolDefaultParameterCount(syms, symIdx) as usize
+        let givenTotal: usize = (callMeta[4] as usize) +% (AstArena.nodeAux(ast, callMeta[5]) as usize)
+        if defCnt > 0 && fullP >= defCnt && givenTotal < fullP {
+            if givenTotal < (fullP -% defCnt) && bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
+            callMeta[6] = fullP as u32
+            callMeta[7] = (fullP -% defCnt) as u32
+            return true
+        }
+        if defCnt == 0 && fullP > 0 && givenTotal < fullP && bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+        false
+    }
+
+    pub static fun countRemainingRequired(ntMask: u32, fromPi: usize, fullP: usize) -> usize {
+        var req: usize = 0
+        var k: usize = fromPi +% 1
+        for k < fullP && k < 16 limit 16 {
+            if (ntMask & (1 << (k as u32))) == 0 {
+                req = req +% 1
+            }
+            k = k +% 1
+        }
+        req
+    }
+
+    pub static fun shouldSkipDefaultParam(
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, minP: usize, fullP: usize, argH: u32
+    ) -> bool {
+        if pi < minP || argH == 0 {
+            return false
+        }
+        let curH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pi -% minP)
+        if curH == argH {
+            return false
+        }
+        var pj: usize = pi +% 1
+        for pj < fullP limit 12 {
+            if SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, pj -% minP) == argH {
+                return true
+            }
+            pj = pj +% 1
+        }
+        false
+    }
+
+    pub static fun shouldFillNonTrailDefault(
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, ntMask: u32, defCur: usize, hasArg: bool, argH: u32, remNeeded: usize, remGiven: usize
+    ) -> bool {
+        if (ntMask & (1 << (pi as u32))) == 0 {
+            return false
+        }
+        if !hasArg {
+            return true
+        }
+        let paramH: u32 = SemaTable.symbolDefaultLabelHashWithCount(syms, symCount: symCount, symIdx, defCur)
+        if argH != 0 {
+            return paramH != argH
+        }
+        // Unlabeled trailing argument (e.g. `HStack(spacing: 0.0) { ... }` or `VStack { ... }`):
+        // if this default parameter is labeled (`paramH != 0`) and remaining positional arguments equal
+        // the remaining non-default parameters, fill this default so the unlabeled arg binds to the later parameter!
+        paramH != 0 && remGiven <= remNeeded
+    }
+
+    pub static fun shouldFillDefaultArg(
+        _ syms: Span<u64>, symCount: u32, symIdx: u32, pi: usize, minP: usize, fullP: usize,
+        ntMask: u32, defCur: usize, hasArg: bool, argH: u32, remGiven: usize
+    ) -> bool {
+        if ntMask != 0 {
+            let remReq: usize = LlvmExprP4.countRemainingRequired(ntMask: ntMask, fromPi: pi, fullP: fullP)
+            return LlvmExprP4.shouldFillNonTrailDefault(syms, symCount: symCount, symIdx: symIdx, pi: pi, ntMask: ntMask, defCur: defCur, hasArg: hasArg, argH: argH, remNeeded: remReq, remGiven: remGiven)
+        }
+        !hasArg || LlvmExprP4.shouldSkipDefaultParam(syms, symCount: symCount, symIdx: symIdx, pi: pi, minP: minP, fullP: fullP, argH: argH)
+    }
+
+    pub static fun emitMissingArgFallback(_ syms: Span<u64>, symIdx: u32, pi: usize, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        if bst.count >= 32 {
+            bst[31] = bst[31] +% 1
+        }
+        let expTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
+        LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.i64(), 0), to: expTy)
+    }
+
+    pub static fun isMutablePtrLocal(_ si: LlvmVal) -> bool {
+        si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) && si.reg < 0x10000
+    }
+
+    pub static fun tryLowerMutPtrArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ lvars: Span<u64>,
+        argNode: u32, isMutArg: bool, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if AstArena.nodeKind(ast, argNode) != AstKind.ident() {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let si: LlvmVal = LlvmExprP1.lvarFind(src, tokens, AstArena.nodeToken(ast, argNode), lvars, bst)
+        if si.ty.id == 13 || (isMutArg && LlvmExprP4.isMutablePtrLocal(si)) {
+            return LlvmVal(reg: si.reg & 0xFFFF, ty: LlvmTy.pointerType())
+        }
+        if isMutArg && si.ty.id != 0 && si.ty.id != 6 && !LlvmTy.isSpan(si.ty) {
+            if bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
+            return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
+        }
+        LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    pub static fun tryLowerScopedEnumArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        _ syms: Span<u64>, symIdx: u32, argIdx: usize, argNode: u32, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        if symIdx == 0xFFFF_FFFF || AstArena.nodeKind(ast, argNode) != AstKind.ident() || AstArena.nodeAux(ast, argNode) != 1 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
+        if fnKey == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let epSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.paramEnumPrefixKey(fnKey, argIdx))
+        if epSym == 0xFFFF_FFFF {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let prefH: u64 = SemaTable.symbolPackedWord(syms, epSym)
+        let ch: u64 = SemaTable.qualHashFromPrefix(prefH, src, tokens, nameToken: AstArena.nodeToken(ast, argNode))
+        let es: u32 = SemaTable.lookup(syms, symbolCount: bst[25], ch)
+        (es != 0xFFFF_FFFF && SemaTable.symbolFlags(syms, es) == 0x80)
+        ? LlvmBuilder.iconst(&ir, &bst, LlvmTy.i32(), SemaTable.symbolParameterCount(syms, es) as u64)
+        : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+    }
+
+    pub static fun expectedArgumentType(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ syms: Span<u64>, symbolIndex: u32, rtKind: u32, mtok: u32, argumentIndex: usize, fallbackIdentifier: u32
+    ) -> LlvmTy {
+        if rtKind != 0 {
+            return LlvmRtHeader.builtinParamType(src, tokens, rtKind: rtKind, mtok: mtok, argIdx: argumentIndex, fallbackId: fallbackIdentifier)
+        }
+        if symbolIndex != 0xFFFF_FFFF {
+            return LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symbolIndex, argumentIndex))
+        }
+        LlvmTy.fromIdentifier(fallbackIdentifier)
+    }
+
+    pub static fun isValidAlEscape(_ ch: u8) -> bool {
+        ch == 110 || ch == 114 || ch == 116 || ch == 48 || ch == 92 || ch == 34 || ch == 39
+    }
+
+    pub static fun decodedStringLength(_ src: Span<u8>, _ tokens: Span<u64>, ti: u32) -> u64 {
+        if (ti as usize) >= tokens.count {
+            return 0
+        }
+        let tok: u64 = tokens[ti as usize]
+        let off: usize = tokenOffset(tok)
+        let len: usize = tokenLength(tok)
+        if len < 2 || off +% len > src.count {
+            return 0
+        }
+        var i: usize = 1
+        var out: u64 = 0
+        for i +% 1 < len limit 65536 {
+            if src[off +% i] == 92 && i +% 2 < len && LlvmExprP4.isValidAlEscape(src[off +% i +% 1]) { i = i +% 2 } else {
+                i = i +% 1
+            }
+            out = out +% 1
+        }
+        out
+    }
+
+    pub static fun coercePtrArg(target: LlvmTy, rawV: LlvmVal, isMutArg: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) -> LlvmVal {
+        if target.id == 6 && LlvmExprP1.isSpanType(rawV.ty.id) {
+            return LlvmBuilder.spanPointer(&ir, &bst, rawV)
+        }
+        if target.id == 6 && !isMutArg && rawV.ty.id != 6 {
+            return LlvmExprP4.coerceRawBufPtr(rawV, &ir, &bst, &cpool)
+        }
+        LlvmBuilder.coerce(&ir, &bst, rawV, to: target)
+    }
+
+    pub static fun coerceCallArgVal(
+        exp: LlvmTy, target: LlvmTy, rawV: LlvmVal, isMutArg: bool, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        if exp.id == 6 && isMutArg && rawV.ty.id != 6 && !LlvmExprP1.isSpanType(rawV.ty.id) {
+            if bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
+            return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
+        }
+        if target.id == 13 && rawV.ty.id == 6 {
+            return LlvmBuilder.load(&ir, &bst, rawV, LlvmTy.userObject())
+        }
+        LlvmExprP4.coercePtrArg(target: target, rawV: rawV, isMutArg: isMutArg, &ir, &bst, &cpool)
+    }
+
+    pub static fun fieldPlaceRoot(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>, place: u32,
+        _ bst: Span<u32>, info: inout Span<u32>
+    ) -> LlvmVal {
+        if !LlvmExprP3.resolveNestedFieldChain(src, tokens, ast, syms, lvars, recvN: place, bst, &info) {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let slot: LlvmVal = LlvmExprP1.lvarFind(src, tokens, info[0], lvars, bst)
+        if slot.ty.id != 6 && slot.reg >= 0x10000 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        LlvmVal(reg: slot.reg & 0xFFFF, ty: LlvmTy.pointerType())
+    }
+
+    /// Copies every pending `inout` field temporary back into its place after the call (see `lowerMutFieldArg`).
+    pub static fun lowerMutFieldArg(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>, _ lvars: Span<u64>,
+        argNode: u32, callMeta: inout Span<u32>, ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        var info: Span<u32> = Span<u32>(stack: 4)
+        let pending: usize = callMeta.count >= 18 ? (callMeta[9] as usize) : 4
+        let rootPtr: LlvmVal = LlvmExprP4.fieldPlaceRoot(src, tokens, ast, syms, lvars, place: argNode, bst, &info)
+        if pending >= 4 || rootPtr.ty.id != 6 {
+            if bst.count >= 32 {
+                bst[31] = bst[31] +% 1
+            }
+            return LlvmVal(reg: 0, ty: LlvmTy.pointerType())
+        }
+        let fty: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, info[3]))
+        let valTy: LlvmTy = info[2] > 1 ? LlvmTy.userObject() : fty
+        let obj: LlvmVal = LlvmBuilder.load(&ir, &bst, rootPtr, LlvmTy.userObject())
+        let cur: LlvmVal = LlvmObjOps.objectGetRange(&ir, &bst, obj, fieldIndex: info[1], width: info[2], fieldType: fty)
+        let tmp: LlvmVal = LlvmBuilder.alloca(&ir, &bst, valTy)
+        LlvmBuilder.store(&ir, &bst, LlvmBuilder.coerce(&ir, &bst, cur, to: valTy), into: tmp, ty: valTy)
+        callMeta[10 +% pending *% 2] = argNode
+        callMeta[11 +% pending *% 2] = tmp.reg
+        callMeta[9] = (pending +% 1) as u32
+        tmp
+    }
+
+    /// Resolves a stored-field place rooted at a mutable local; returns the root's address (or a void value) and fills
+    /// `info` like `resolveNestedFieldChain`.
+    pub static fun pow10U64(_ e: u32) -> u64 {
+        var r: u64 = 1
+        var n: u32 = e <= 9 ? e : 9
+        for n > 0 limit 10 {
+            r = r *% 10
+            n = n -% 1
+        }
+        r
+    }
+
+    pub static fun emitFloatDefaultVal(_ raw32: u32, _ expTy: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>) -> LlvmVal {
+        let rawM: u32 = raw32 >> 8
+        let sm64: u64 = (rawM & 0x0080_0000) != 0 ? (((rawM | 0xFF00_0000) as u64) | 0xFFFF_FFFF_0000_0000) : (rawM as u64)
+        let mv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.si32(), sm64), to: expTy)
+        let rawE: u32 = raw32 & 0xFF
+        if rawE == 0 {
+            return mv
+        }
+        let negExp: bool = (rawE & 0x80) != 0
+        let absExp: u32 = negExp ? ((0x100 -% rawE) & 0xFF) : rawE
+        let sv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, LlvmBuilder.iconst(&ir, &bst, LlvmTy.si32(), LlvmExprP4.pow10U64(absExp)), to: expTy)
+        negExp ? LlvmBuilder.binop(&ir, &bst, LlvmOp.udiv(), mv, sv) : LlvmBuilder.binop(&ir, &bst, LlvmOp.mul(), mv, sv)
+    }
+
+    pub static fun tryEmitDefaultFactoryCall(
+        _ syms: Span<u64>, symIdx: u32, defSlot: usize, expTy: LlvmTy,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        var fnKey: u64 = SemaTable.symbolKey(syms, symIdx)
+        if fnKey == 0 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let factorySlot: usize = defSlot >= 6 ? (defSlot +% 16) : defSlot
+        var dfSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.defaultFactoryKey(fnKey, factorySlot))
+        if dfSym == 0xFFFF_FFFF {
+            let tSym: u32 = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.overloadAliasTargetKey(fnKey))
+            if tSym != 0xFFFF_FFFF {
+                fnKey = SemaTable.symbolPackedWord(syms, tSym)
+                dfSym = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.defaultFactoryKey(fnKey, factorySlot))
+            }
+        }
+        if dfSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, dfSym) != 0x80 {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let ch: u64 = SemaTable.symbolPackedWord(syms, dfSym)
+        let rTy: LlvmTy = LlvmTy.fromSema(SemaTable.symbolReturnType(syms, dfSym))
+        let emptyA: Span<u32> = Span<u32>(stack: 1)
+        let callV: LlvmVal = LlvmBuilder.callDirect(
+            &ir, &bst, &cpool,
+            ownerToken: Wire.calleeTag() | ((ch & Wire.calleeKeyMask()) as u32),
+            nameToken: ((ch >> 16) & 0xFFFF_FFFF) as u32,
+            emptyA, emptyA, argc: 0, returnType: rTy
+        )
+        LlvmBuilder.coerce(&ir, &bst, callV, to: expTy)
+    }
+
+}
