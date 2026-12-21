@@ -682,6 +682,7 @@ pub struct CdclEngine {
         kept
     }
 
+    @inline(never)
     private static fun reduceDatabase(
         origClauses: usize,
         _ cLits: Span<u32>,
@@ -750,6 +751,7 @@ pub struct CdclEngine {
         0
     }
 
+    @inline(never)
     private static fun appendRup(
         _ clause: Span<u32>,
         cLen: usize,
@@ -767,6 +769,7 @@ pub struct CdclEngine {
         st[13] = (p +% cLen +% 1) as u32
     }
 
+    @inline(never)
     private static fun loadCnf(
         _ cnf: Span<u32>,
         cnfLen: usize,
@@ -936,6 +939,10 @@ pub struct CdclEngine {
     /// writes a machine-checkable RUP proof into `outRup` (when `outRup.count > 0`), storing the RUP
     /// word count in `outRupLen[0]` when `outRupLen.count > 0`.
     /// Returns `0` = UNSAT, `1` = SAT (assignment in `outValues[1..numVars]`), `2` = budget exhausted.
+    private static fun clampArenaSize(_ need: usize) -> usize {
+        need < 4096 ? 4096 : (need > 1_048_576 ? 1_048_576 : need)
+    }
+
     pub static fun solveWithRup(
         _ cnf: Span<u32>,
         cnfLen: usize,
@@ -945,14 +952,17 @@ pub struct CdclEngine {
         outRup: inout Span<u32>,
         outRupLen: inout Span<usize>
     ) -> u32 {
-        if numVars == 0 || numVars > 4096 || numVars +% 1 > outValues.count {
+        if numVars == 0 || numVars > 65_535 || numVars +% 1 > outValues.count {
             return 2
         }
         let litSlots: usize = (numVars +% 2) *% 2
-        var cLits: Span<u32> = Span<u32>.allocate(count: 262_144)
-        var cMeta: Span<u32> = Span<u32>.allocate(count: 131_072)
+        let litsCap: usize = CdclEngine.clampArenaSize(cnfLen *% 8 +% 4096)
+        let metaCap: usize = litsCap / 2
+        let watchCap: usize = litsCap
+        var cLits: Span<u32> = Span<u32>.allocate(count: litsCap)
+        var cMeta: Span<u32> = Span<u32>.allocate(count: metaCap)
         var wHead: Span<u32> = Span<u32>.allocate(count: litSlots)
-        var wArena: Span<u32> = Span<u32>.allocate(count: 262_144)
+        var wArena: Span<u32> = Span<u32>.allocate(count: watchCap)
         var vBytes: Span<u8> = Span<u8>.allocate(count: (numVars +% 2) << 1)
         var vData: Span<u32> = Span<u32>.allocate(count: (numVars +% 2) << 3)
         var learnt: Span<u32> = Span<u32>.allocate(count: numVars +% 2)

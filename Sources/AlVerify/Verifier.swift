@@ -72,7 +72,7 @@ public enum Verifier {
         mutating func spanArray(for base: String, elemType: AlType) -> String {
             if let existing = spanArrays[base] { return existing }
             let sym = fresh("arr_\(base)")
-            decls.append("(declare-const \(sym) (Array (_ BitVec 64) \(smtSort(for: elemType))))")
+            decls.append("(declare-const \(sym) (Array \(usizeSort) \(smtSort(for: elemType))))")
             spanArrays[base] = sym
             usesArrays = true
             return sym
@@ -452,7 +452,7 @@ extension Verifier {
         for (param, ty) in zip(req.fn.params, req.sig.params) {
             if case .span(let elem) = ty.unwrappedSecret {
                 let lenSym = "p_\(param.name)_len"
-                ctx.decls.append("(declare-const \(lenSym) (_ BitVec 64))")
+                ctx.decls.append("(declare-const \(lenSym) \(usizeSort))")
                 ctx.spanLengths[param.name] = lenSym
                 ctx.spanElemTypes[param.name] = elem
                 env[param.name] = SMTBinding(smt: lenSym, type: ty)

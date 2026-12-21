@@ -322,7 +322,7 @@ pub struct RupChecker: Sendable {
         rupLen: usize,
         numVars: usize
     ) -> bool {
-        if numVars == 0 || numVars > 4096 || rupLen > rup.count || cnfLen > cnf.count {
+        if numVars == 0 || numVars > 65_535 || rupLen > rup.count || cnfLen > cnf.count {
             return false
         }
         let totalWords: usize = cnfLen +% rupLen +% 32

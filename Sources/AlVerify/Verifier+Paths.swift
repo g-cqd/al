@@ -453,7 +453,7 @@ extension Verifier {
                 let elemTy = ctx.spanElemTypes[key] ?? .u8
                 let elemSort = smtSort(for: elemTy)
                 let sym = ctx.fresh("arr_phi_\(key)")
-                ctx.decls.append("(declare-const \(sym) (Array (_ BitVec 64) \(elemSort)))")
+                ctx.decls.append("(declare-const \(sym) (Array \(usizeSort) \(elemSort)))")
                 ctx.assumptions.append("(assert (= \(sym) (ite \(select) \(tArr) \(eArr))))")
                 merged[key] = sym
                 ctx.usesArrays = true

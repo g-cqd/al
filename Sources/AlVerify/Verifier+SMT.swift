@@ -55,10 +55,13 @@ extension Verifier {
         return env
     }
 
+    static var usizeBitWidth: Int { AlType.activePointerBits }
+    static var usizeSort: String { "(_ BitVec \(usizeBitWidth))" }
+
     static func smtSort(for type: AlType) -> String {
         if let width = type.portableBitWidth { return "(_ BitVec \(width))" }
         if case .enumType = type.unwrappedSecret { return "(_ BitVec 8)" }
-        if case .span = type.unwrappedSecret { return "(_ BitVec 64)" }
+        if case .span = type.unwrappedSecret { return usizeSort }
         if case .simd = type.unwrappedSecret { return "(_ BitVec 64)" }
         return "Bool"
     }
@@ -178,14 +181,14 @@ extension Verifier {
         else { return false }
         let lenSMT = lowerExpr(lenArg.value, env: env, ctx: &ctx, hint: .usize)
         let sym = ctx.fresh("\(name)_len")
-        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+        ctx.decls.append("(declare-const \(sym) \(usizeSort))")
         ctx.assumptions.append("(assert (= \(sym) \(lenSMT)))")
         ctx.spanLengths[name] = sym
         ctx.spanElemTypes[name] = elemTy
         // Model zero-initialized StackBuf/HeapBuf allocations directly as a QF_ABV extensional constant-zero array!
         let elemSort = smtSort(for: elemTy)
         let elemBits = elemTy.portableBitWidth ?? 8
-        ctx.spanArrays[name] = "((as const (Array (_ BitVec 64) \(elemSort))) (_ bv0 \(elemBits)))"
+        ctx.spanArrays[name] = "((as const (Array \(usizeSort) \(elemSort))) (_ bv0 \(elemBits)))"
         ctx.usesArrays = true
         env[name] = SMTBinding(smt: sym, type: .span(elemTy))
         return true
@@ -474,7 +477,7 @@ extension Verifier {
                 let loSMT = lowerExpr(startExpr, env: env, ctx: &ctx, hint: .usize)
                 let hiSMT = lowerExpr(endExpr, env: env, ctx: &ctx, hint: .usize)
                 ctx.addSafety(name: "range_order", condition: "(bvule \(loSMT) \(hiSMT))")
-                return "(bvsub \(inclusive ? "(bvadd \(hiSMT) (_ bv1 64))" : hiSMT) \(loSMT))"
+                return "(bvsub \(inclusive ? "(bvadd \(hiSMT) (_ bv1 \(usizeBitWidth)))" : hiSMT) \(loSMT))"
             case .arrayLit(let elems):
                 return "(_ bv\(elems.count) 64)"
             case .dictLit(let entries):

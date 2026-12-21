@@ -28,7 +28,7 @@ extension Verifier.SMTContext {
     /// Unknown contents for span `base` (written by code the encoder does not see).
     mutating func havocSpanContents(_ base: String, elemType: AlType) {
         let sym = fresh("havoc_arr_\(base)")
-        decls.append("(declare-const \(sym) (Array (_ BitVec 64) \(Verifier.smtSort(for: elemType))))")
+        decls.append("(declare-const \(sym) (Array \(Verifier.usizeSort) \(Verifier.smtSort(for: elemType))))")
         spanArrays[base] = sym
         usesArrays = true
     }

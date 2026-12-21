@@ -332,9 +332,10 @@ extension Verifier {
         ctx: inout SMTContext
     ) -> String {
         let baseLen: String? = if case .ident(let bName) = base { ctx.spanLengths[bName] } else { nil }
-        let loSMT = start.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 64)"
-        let rawHiSMT = end.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 64)")
-        let effHiSMT = inclusive ? "(bvadd \(rawHiSMT) (_ bv1 64))" : rawHiSMT
+        let loSMT = start.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? "(_ bv0 \(usizeBitWidth))"
+        let rawHiSMT =
+            end.map { lowerExpr($0, env: env, ctx: &ctx, hint: .usize) } ?? (baseLen ?? "(_ bv0 \(usizeBitWidth))")
+        let effHiSMT = inclusive ? "(bvadd \(rawHiSMT) (_ bv1 \(usizeBitWidth)))" : rawHiSMT
         ctx.addSafety(name: "span_slice_order", condition: "(bvule \(loSMT) \(effHiSMT))")
         if let baseLen { ctx.addSafety(name: "span_slice_in_bounds", condition: "(bvule \(effHiSMT) \(baseLen))") }
         return "(bvsub \(effHiSMT) \(loSMT))"

@@ -96,13 +96,13 @@ extension Verifier {
                 } else if case .mutExpr(.ident(let spanName)) = args[0].value, let elem = ctx.spanElemTypes[spanName] {
                     ctx.havocSpanContents(spanName, elemType: elem)
                 }
-                return "(_ bv0 64)"
+                return "(_ bv0 \(usizeBitWidth))"
             }
             // Fail closed if receiver is NOT a known struct method but targets a mutable Span!
             if isLikelySpanArg(args[0].value, ctx: ctx), !isKnownNonSimdReceiver(recv, env: env, ctx: ctx) {
                 _ = lowerExpr(recv, env: env, ctx: &ctx, hint: .u64)
                 ctx.addSafety(name: "simd_store_in_bounds", condition: "false")
-                return "(_ bv0 64)"
+                return "(_ bv0 \(usizeBitWidth))"
             }
             return nil
         }

@@ -54,7 +54,7 @@ extension LLVMEmitter {
                 ir.emit("store i32 \(nextDepth), ptr @__al_actor_depth_\(actorName)")
             }
         }
-        if fn.spec?.effects.contains(.constantTime) == true && !ir.omitDitGuards {
+        if fn.spec?.effects.contains(.constantTime) == true && !ir.omitDitGuards && !ir.platform.isWasm32 {
             if ir.platform == .linuxX86_64 {
                 ir.activeDitToken = "linux_lfence"
                 ir.emit("call void asm sideeffect \"lfence\", \"~{memory}\"()")
@@ -83,9 +83,10 @@ extension LLVMEmitter {
             } else if ir.platform == .linuxArm64 {
                 ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
             } else if ir.platform == .iosArm64Simulator {
-                ir.emit("call void asm sideeffect \"csdb\\0Amsr dit, $0\", \"r,~{memory}\"(i64 \(ditTok))")
+                // Frontier C6: Apple Silicon supports ARMv8.5 `sb` (stops PHT branch + value speculation, unlike bare `csdb`).
+                ir.emit("call void asm sideeffect \"sb\\0Amsr dit, $0\", \"r,~{memory}\"(i64 \(ditTok))")
             } else {
-                ir.emit("call void asm sideeffect \"csdb\", \"~{memory}\"()")
+                ir.emit("call void asm sideeffect \"sb\", \"~{memory}\"()")
                 ir.emit("call void @timingsafe_restore_if_supported(i64 \(ditTok))")
             }
         }

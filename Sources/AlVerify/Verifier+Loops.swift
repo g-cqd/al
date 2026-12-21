@@ -26,7 +26,7 @@ extension Verifier {
         let modified = collectModifiedVars(in: loop.body, resolver: resolver)
         let modifiedArrs = collectModifiedArrays(in: loop.body, resolver: resolver)
         let sym = ctx.fresh("idx")
-        ctx.decls.append("(declare-const \(sym) (_ BitVec 64))")
+        ctx.decls.append("(declare-const \(sym) \(usizeSort))")
         if let inv = loop.invariant {
             var baseEnv = env
             baseEnv[loop.binding] = SMTBinding(smt: startSMT, type: .usize)
@@ -47,7 +47,7 @@ extension Verifier {
         let outcome = lowerBlockPaths(loop.body, env: &bodyEnv, ctx: &ctx, targetType: .void)
         let frame = ctx.exitFrames.removeLast()
         if let inv = loop.invariant {
-            let next = SMTBinding(smt: "(bvadd \(sym) (_ bv1 64))", type: .usize)
+            let next = SMTBinding(smt: "(bvadd \(sym) (_ bv1 \(usizeBitWidth)))", type: .usize)
             // The step is taken only when the loop goes on: not after the last index of a `..=` range.
             let continues = loop.inclusive ? "(not (= \(sym) \(endSMT)))" : "true"
             if outcome.fallsThrough {
