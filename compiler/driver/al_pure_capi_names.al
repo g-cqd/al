@@ -168,6 +168,12 @@ pub struct PureCapiNames {
         if nameTok == 0xFFFF_FF40 {
             return "__al_noop_fn"
         }
+        if nameTok == 0xFFFF_FF41 {
+            return "ConstantTime__beginTimingSafe"
+        }
+        if nameTok == 0xFFFF_FF42 {
+            return "ConstantTime__endTimingSafe"
+        }
         if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 {
             return PureCapiNames.synthAtomicName(nameTok)
         }

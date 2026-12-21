@@ -46,6 +46,9 @@ pub struct LlvmBuilderCore {
             bst[76] = 0
             bst[77] = 0
         }
+        if bst.count >= 82 {
+            bst[81] = 0
+        }
     }
 
     pub static fun nextVirtualRegister(bst: inout Span<u32>) -> u32 {

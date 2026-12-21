@@ -197,6 +197,26 @@ pub struct AstModFn {
             || AstArena.tokenIsWord(src, cur, 0x73657275736E65, len: 7)
     }
 
+    /// Matches the 13-byte effect keyword `constant_time` (`"constant"` + `"_time"`).
+    pub static fun isConstantTimeWord(_ src: Span<u8>, _ cur: u64) -> bool {
+        if tokenKind(cur) != 25 || tokenLength(cur) != 13 {
+            return false
+        }
+        let off: usize = tokenOffset(cur)
+        if off +% 13 > src.count {
+            return false
+        }
+        var lo: u64 = 0
+        for i in 0..8 {
+            lo = lo | ((src[off +% i] as u64) << ((i *% 8) as u64))
+        }
+        var hi: u64 = 0
+        for j in 0..5 {
+            hi = hi | ((src[off +% 8 +% j] as u64) << ((j *% 8) as u64))
+        }
+        lo == 0x746E6174736E6F63 && hi == 0x656D69745F
+    }
+
     pub static fun parseSpecStep(
         _ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>,
         st: inout Span<u32>, clauses: inout Span<u32>, cntBox: inout Span<u32>
@@ -226,6 +246,10 @@ pub struct AstModFn {
         if AstArena.tokenIsWord(src, cur, 0x636F6C6C615F6F6E, len: 8) {
             let _na: u32 = AstArena.bump(tokens, &st)
             return 256
+        }
+        if AstModFn.isConstantTimeWord(src, cur) {
+            let _ct: u32 = AstArena.bump(tokens, &st)
+            return 1024
         }
         if tokenKind(cur) == 33 { AstParseExt.skipBraced(tokens, &st) } else {
             let _x: u32 = AstArena.bump(tokens, &st)

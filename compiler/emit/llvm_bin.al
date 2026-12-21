@@ -8,6 +8,7 @@ mod compiler.emit.llvm_bin
 
 use compiler.ast.arena
 use compiler.emit.llvm_ast
+use compiler.emit.llvm_ast_helpers
 use compiler.emit.llvm_builder
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
@@ -200,6 +201,7 @@ pub struct LlvmBinEmit {
         let packedHi: u64 = packed[1]
         let isInit: bool = (AstArena.nodeAux(ast, functionNode) & 16) != 0
         let initSelf: LlvmVal = isInit ? LlvmObjOps.bindInitSelf(&ir, &bst, ownerToken: ownerToken, &lvars) : LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        LlvmAstHelpers.emitCtPrologue(ast, functionNode: functionNode, &ir, &bst, &cpool)
         let savedRet: u32 = bst[21]
         let retTok: u32 = (AstArena.nodeAux(ast, functionNode) & 16) == 0 && extra[metadataOffset +% 2] != 0
         ? AstArena.nodeToken(ast, extra[metadataOffset +% 2])
@@ -207,6 +209,7 @@ pub struct LlvmBinEmit {
         bst[21] = retTok
         LlvmAstLower.lowerBlock(src, tokens, ast, extra, syms, &lvars, body, tailReturn: !LlvmTy.isEquals(returnType, LlvmTy.voidType()), &ir, &bst, &cpool)
         bst[21] = savedRet
+        LlvmAstHelpers.emitCtEpilogueIfOpen(&ir, &bst, &cpool)
         LlvmObjOps.emitInitOrDefaultReturn(&ir, &bst, isInit: isInit, initSelf: initSelf, expected: returnType)
         LlvmBinEmit.flushMeta(bst, &cur)
 

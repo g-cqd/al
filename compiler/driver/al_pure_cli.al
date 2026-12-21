@@ -4,6 +4,7 @@
 mod compiler.driver.al_pure_cli
 
 use compiler.driver.al_pure_cli_aux
+use compiler.driver.al_pure_tools
 
 use compiler.checker.check
 use compiler.driver.al1_driver
@@ -167,40 +168,6 @@ pub struct PureCli {
         PureFS.printMs(PureFS.nowNs() -% t0)
         PureFS.printStr(")\n")
         totalViol == 0 ? 0 : 4
-    }
-
-    private static fun runAuditOrDoc(
-        t0: u64, isDoc: bool, fileCount: usize, _ order: Span<u32>,
-        _ srcPool: Span<u8>, _ srcMeta: Span<u32>, _ tokPool: Span<u64>, _ fileMeta: Span<u32>
-    ) -> i32 {
-        var counts = Span<u32>(stack: 4)
-        for idx in 0..fileCount {
-            let fi: usize = order[idx] as usize
-            let mBase: usize = idx *% 8
-            let sOff: usize = srcMeta[fi *% 2] as usize
-            let sLen: usize = srcMeta[fi *% 2 +% 1] as usize
-            let tO: usize = fileMeta[mBase] as usize
-            let tC: usize = fileMeta[mBase +% 1] as usize
-            SemPipeline.auditSourceCapabilities(srcPool[sOff..(sOff +% sLen)], tokPool[tO..(tO +% tC)], &counts)
-        }
-        PureFS.printStr(isDoc ? "al-pure-doc: " : "al-pure-audit: ")
-        PureFS.printU32(fileCount as u32)
-        PureFS.printStr(" files | ")
-        if isDoc {
-            PureFS.printU32(counts[3])
-            PureFS.printStr(" pub-decls (")
-        }
-        else {
-            PureFS.printU32(counts[0])
-            PureFS.printStr(" native, ")
-            PureFS.printU32(counts[1])
-            PureFS.printStr(" UnsafeRawBuffer, ")
-            PureFS.printU32(counts[2])
-            PureFS.printStr(" HeapBuf (")
-        }
-        PureFS.printMs(PureFS.nowNs() -% t0)
-        PureFS.printStr(")\n")
-        0
     }
 
     /// Checks every file (ownership, calls, constants, effects) before code generation; prints and returns the error
@@ -416,8 +383,11 @@ pub struct PureCli {
             else if modeCode == 11 {
                 rc = PureCliAux.runBench(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms)
             }
-            else if modeCode == 12 || modeCode == 13 {
-                rc = PureCli.runAuditOrDoc(t0: t0, isDoc: modeCode == 13, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta)
+            else if modeCode >= 12 {
+                rc = PureCliTools.dispatchAuditDocOrTool(
+                    t0: t0, modeCode: modeCode, fileCount: fileCount, order, pathPool, pathOffs,
+                    srcPool, srcMeta, tokPool, fileMeta
+                )
             }
             else {
                 rc = PureCli.runZeroTextBackend(t0: t0, modeCode: modeCode, optFlags: optFlags, outPath: outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta)
@@ -437,7 +407,7 @@ pub struct PureCli {
             return PureCliAux.dispatchBenchSuite(argc: argc, argv)
         }
         if argc < 3 {
-            PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|test|jit|run|build|build-obj|emit-llvm|emit-c|bench|bench-suite> [--auto] [-O0..-O3] [-o out] <files...>\n")
+            PureFS.printStr("usage: al_pure <resolve|lint|check|verify|audit|doc|sarif|pkg|expand|mutate|test|jit|run|build|build-obj|emit-llvm|emit-c|bench|bench-suite> [--auto] [-O0..-O3] [-o out] <files...>\n")
             return 1
         }
         let modeCode: u32 = PureCliAux.parseMode(unsafe { UnsafeRawBuffer.argvAt(argv, 1) })

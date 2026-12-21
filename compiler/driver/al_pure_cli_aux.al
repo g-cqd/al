@@ -10,6 +10,7 @@ use compiler.driver.al_pure_lint_dir
 use compiler.driver.al_pure_llvm
 use compiler.driver.al_pure_llvm_link
 use compiler.driver.al_pure_par
+use compiler.driver.al_pure_tools
 use compiler.lint.linter
 use compiler.semir.pipeline
 
@@ -306,7 +307,10 @@ pub struct PureCliAux {
         if PureFS.strEquals(modeStr, "audit") {
             return 12
         }
-        PureFS.strEquals(modeStr, "doc") ? 13 : 0
+        if PureFS.strEquals(modeStr, "doc") {
+            return 13
+        }
+        PureCliTools.parseToolMode(modeStr)
     }
     pub static fun parseMode(_ modeStr: Str) -> u32 {
         if PureFS.strEquals(modeStr, "resolve") {

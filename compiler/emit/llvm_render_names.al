@@ -278,6 +278,12 @@ pub struct LlvmRenderNames {
         if nameToken == 0xFFFF_FF40 {
             return "__al_noop_fn"
         }
+        if nameToken == 0xFFFF_FF41 {
+            return "ConstantTime__beginTimingSafe"
+        }
+        if nameToken == 0xFFFF_FF42 {
+            return "ConstantTime__endTimingSafe"
+        }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {
             return LlvmRenderNames.synthAtomicName(nameToken)
         }

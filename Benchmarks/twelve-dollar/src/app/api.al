@@ -211,7 +211,7 @@ pub struct Api {
             let m: Span<u8> = "internal server error"
             return Api.respondError(inout tx, at: start, version: version, keepAlive: keepAlive, status: 500, m, date29, inout out)
         }
-        var already: bool = false
+        var already = false
         if Sqlite.changes(ctx[0]) == 0 {
             let exists: u64 = ctx[4]
             Sqlite.bindInt(exists, index: 1, id)

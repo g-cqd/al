@@ -25,14 +25,14 @@ spec {
     requires buf.count <= 1_000_000_000
     ensures  result <= buf.count
 } {
-    let v: Simd16<u8> = Simd16<u8>.splat(needle)
+    let v = Simd16<u8>.splat(needle)
     let n: usize = buf.count
     var i: usize = 0
     for i + 64 <= n invariant i <= n limit n - i {
-        let m0: Simd16<u8> = Simd16<u8>.load(buf, at: i).eq_mask(v)
-        let m1: Simd16<u8> = Simd16<u8>.load(buf, at: i +% 16).eq_mask(v)
-        let m2: Simd16<u8> = Simd16<u8>.load(buf, at: i +% 32).eq_mask(v)
-        let m3: Simd16<u8> = Simd16<u8>.load(buf, at: i +% 48).eq_mask(v)
+        let m0 = Simd16<u8>.load(buf, at: i).eq_mask(v)
+        let m1 = Simd16<u8>.load(buf, at: i +% 16).eq_mask(v)
+        let m2 = Simd16<u8>.load(buf, at: i +% 32).eq_mask(v)
+        let m3 = Simd16<u8>.load(buf, at: i +% 48).eq_mask(v)
         if m0.or(m1).or(m2).or(m3).any_nonzero() {
             let b0: u32 = m0.movemask()
             if b0 != 0 { return i +% ((Bits.trailingZeros32(b0) & 15) as usize) }

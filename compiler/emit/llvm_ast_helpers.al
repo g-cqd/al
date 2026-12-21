@@ -166,6 +166,45 @@ pub struct LlvmAstHelpers {
         bst[32] = (d +% 1) as u32
     }
 
+    /// Auto-DIT prologue for `effects constant_time` functions (`nodeAux & 1024`): saves `PSTATE.DIT` token in `bst[81]`.
+    pub static fun emitCtPrologue(_ ast: Span<u32>, functionNode: u32, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if bst.count < 82 {
+            return
+        }
+        bst[81] = 0
+        if (AstArena.nodeAux(ast, functionNode) & 1024) == 0 {
+            return
+        }
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        let tok: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF41, ar, at, argc: 0, returnType: LlvmTy.i64())
+        bst[81] = tok.reg +% 1
+    }
+
+    /// Auto-DIT epilogue for `effects constant_time` functions: restores `PSTATE.DIT` + `csdb` before every return.
+    pub static fun emitCtEpilogue(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if bst.count < 82 || bst[81] == 0 {
+            return
+        }
+        var ar = Span<u32>(stack: 1)
+        var at = Span<u32>(stack: 1)
+        ar[0] = bst[81] -% 1
+        at[0] = LlvmTy.i64().id
+        let _r: LlvmVal = LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: 0xFFFF_FF42, ar, at, argc: 1, returnType: LlvmTy.voidType())
+    }
+
+    pub static fun emitCtEpilogueIfOpen(ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        if bst[3] == 0 {
+            LlvmAstHelpers.emitCtEpilogue(&ir, &bst, &cpool)
+        }
+    }
+
+    /// Emits CT epilogue + return value (keeps `llvm_ast_stmt.al` <= 500 lines).
+    pub static fun emitCtAndReturn(_ v: LlvmVal, isVoidVal: bool, expected: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
+        LlvmAstHelpers.emitCtEpilogue(&ir, &bst, &cpool)
+        LlvmAstHelpers.emitTestReturn(v, isVoidVal: isVoidVal, expected: expected, &ir, &bst)
+    }
+
     pub static fun initTestFailSlot(ir: inout Span<u64>, bst: inout Span<u32>) {
         if bst.count < 77 {
             return

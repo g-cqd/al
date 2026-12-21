@@ -66,7 +66,7 @@ pub struct AppBytes {
     pub static fun parsePositive(_ buf: Span<u8>, off: usize, len: usize) -> i64 {
         if len == 0 { return -1 }
         var v: i64 = 0
-        var overflow: bool = false
+        var overflow = false
         for i in 0..len {
             let c: u8 = buf[off + i]
             if c < 48 || c > 57 { return -1 }

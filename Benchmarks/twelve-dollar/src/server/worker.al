@@ -163,7 +163,7 @@ pub struct Worker {
         Worker.refreshDate(nowNanoseconds: startNanoseconds, inout date29, inout clocks)
         let _q: bool = ConnectionSlab.queueChange(inout changes, inout control, fileDescriptor: handoffFileDescriptor, filter: Reactor.eventFilterRead, flags: Reactor.eventAdd | Reactor.eventEnable, udata: 2)
 
-        let limits: HTTPLimits = HTTPLimits.defaults
+        let limits = HTTPLimits.defaults
         for true limit 100_000_000_000 {
             if Worker.checkDrain(listenFileDescriptor: handoffFileDescriptor, drainFlag, inout control, inout changes) { break }
             let changeCount: i32 = control[5] <= 128 ? (control[5] as i32) : 128

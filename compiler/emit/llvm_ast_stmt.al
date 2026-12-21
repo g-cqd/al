@@ -398,13 +398,13 @@ pub struct LlvmAstStmt {
     private static fun lowerReturn(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>, _ syms: Span<u64>, lvars: inout Span<u64>, rv: u32, returnType: LlvmTy, ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>) {
         if rv == 0 {
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-            LlvmAstHelpers.emitTestReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: returnType, &ir, &bst)
+            LlvmAstHelpers.emitCtAndReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: returnType, &ir, &bst, &cpool)
             return
         }
         let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, &ir, &bst, &cpool)
         LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
         LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-        LlvmAstHelpers.emitTestReturn(v, isVoidVal: false, expected: returnType, &ir, &bst)
+        LlvmAstHelpers.emitCtAndReturn(v, isVoidVal: false, expected: returnType, &ir, &bst, &cpool)
     }
 
     private static fun lowerRequireStatement(
@@ -452,7 +452,7 @@ pub struct LlvmAstStmt {
                 if tailReturn && bst[3] == 0 {
                     LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
                     LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
-                    LlvmAstHelpers.emitTestReturn(v, isVoidVal: v.ty.id == 0, expected: returnType, &ir, &bst)
+                    LlvmAstHelpers.emitCtAndReturn(v, isVoidVal: v.ty.id == 0, expected: returnType, &ir, &bst, &cpool)
                 }
             }
             default {
