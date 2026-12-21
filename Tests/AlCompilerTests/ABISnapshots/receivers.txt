@@ -1,7 +1,0 @@
-%struct.Counter = type { i64, i64 }
-define dso_local i64 @Counter__peek(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
-define dso_local void @Counter__bump(ptr noalias nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
-define dso_local i64 @Counter__finish(ptr readonly nonnull nocapture %self) local_unnamed_addr nounwind inlinehint
-define dso_local %struct.Counter @Counter__make(i64 noundef %start) local_unnamed_addr nounwind inlinehint
-define dso_local i64 @drive(ptr noalias nonnull nocapture %c, i64 noundef %n) local_unnamed_addr nounwind inlinehint
-define dso_local i64 @take(%struct.Counter %c.arg) local_unnamed_addr nounwind inlinehint

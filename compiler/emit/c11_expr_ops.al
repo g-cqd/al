@@ -1,0 +1,140 @@
+/// Pure-`al` Stage-1 C11 expression emitter over the flat SoA `AstArena` (SH3).
+///
+/// Emits all expressions in the `bootstrap/` language subset into strict `-std=c11 -Wall -Wextra -Werror`
+/// C11: literals, identifiers, `Span` indexing (`s.ptr[i]`), `.count`, `Struct.fn` -> `Struct__fn`,
+/// `StackBuf.alloc*` compound literals, casts, unary/binary/wrapping ops, and ternary `?:`.
+mod compiler.emit.c11_expr_ops
+
+use compiler.ast.arena
+use compiler.emit.c11_buf
+use compiler.parser.cursor
+use compiler.sema.symbols
+use compiler.verify.target_facts
+
+/// Expression-level C11 code generator over `AstArena` nodes.
+pub struct C11ExprOps {
+    pub static fun emitBinaryOpcode(_ op: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        switch op {
+            case 45 { C11Buf.putW(&out, &cur, 0x203C20, len: 3) } // " < "
+            case 46 { C11Buf.putW(&out, &cur, 0x203E20, len: 3) } // " > "
+            case 48 { C11Buf.putW(&out, &cur, 0x203D3D20, len: 4) } // " == "
+            case 49 { C11Buf.putW(&out, &cur, 0x203D2120, len: 4) } // " != "
+            case 50 { C11Buf.putW(&out, &cur, 0x203D3C20, len: 4) } // " <= "
+            case 51 { C11Buf.putW(&out, &cur, 0x203D3E20, len: 4) } // " >= "
+            case 52, 57 { C11Buf.putW(&out, &cur, 0x202B20, len: 3) } // " + "
+            case 53, 58 { C11Buf.putW(&out, &cur, 0x202D20, len: 3) } // " - "
+            case 54, 59 { C11Buf.putW(&out, &cur, 0x202A20, len: 3) } // " * "
+            case 55 { C11Buf.putW(&out, &cur, 0x202F20, len: 3) } // " / "
+            case 56 { C11Buf.putW(&out, &cur, 0x202520, len: 3) } // " % "
+            case 65 { C11Buf.putW(&out, &cur, 0x202620, len: 3) } // " & "
+            case 66 { C11Buf.putW(&out, &cur, 0x20262620, len: 4) } // " && "
+            case 67 { C11Buf.putW(&out, &cur, 0x207C20, len: 3) } // " | "
+            case 68 { C11Buf.putW(&out, &cur, 0x207C7C20, len: 4) } // " || "
+            case 69 { C11Buf.putW(&out, &cur, 0x205E20, len: 3) } // " ^ "
+            case 90 { C11Buf.putW(&out, &cur, 0x203C3C20, len: 4) } // " << "
+            case 91 { C11Buf.putW(&out, &cur, 0x203E3E20, len: 4) } // " >> "
+            default { C11Buf.putW(&out, &cur, 0x202B20, len: 3) }
+        }
+    }
+
+    pub static fun isStackbufIdentifier(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.ident() {
+            return false
+        }
+        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        if ti >= tokens.count {
+            return false
+        }
+        AstArena.tokenIsWord(src, tokens[ti], 0x6675426B63617453, len: 8) // "StackBuf"
+    }
+
+    pub static fun isUpperIdentifier(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.ident() {
+            return false
+        }
+        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        if ti >= tokens.count {
+            return false
+        }
+        let off: usize = tokenOffset(tokens[ti])
+        off < src.count && src[off] >= 65 && src[off] <= 90
+    }
+
+    pub static fun isSelfIdentifier(_ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ node: u32) -> bool {
+        if AstArena.nodeKind(ast, node) != AstKind.ident() {
+            return false
+        }
+        let ti: usize = AstArena.nodeToken(ast, node) as usize
+        if ti >= tokens.count {
+            return false
+        }
+        AstArena.tokenIsWord(src, tokens[ti], 0x666C6573, len: 4) // "self"
+    }
+
+    pub static fun lookupLocalStruct(_ src: Span<u8>, _ tokens: Span<u64>, _ cur: Span<u32>, _ variableToken: u32) -> u32 {
+        if cur.count < 8 || (variableToken as usize) >= tokens.count {
+            return 0xFFFF_FFFF
+        }
+        let vh: u64 = AstArena.tokenHash(src, tokens[variableToken as usize])
+        let n: usize = cur[6] as usize
+        for i in 0..n {
+            let slot: usize = 8 +% (i *% 2)
+            if slot +% 1 < cur.count {
+                let stateToken: usize = cur[slot] as usize
+                if stateToken < tokens.count && AstArena.tokenHash(src, tokens[stateToken]) == vh {
+                    return cur[slot +% 1]
+                }
+            }
+        }
+        0xFFFF_FFFF
+    }
+
+    pub static fun c11SpanElemKind(_ src: Span<u8>, _ tokens: Span<u64>, etok: u32) -> u32 {
+        if (etok as usize) >= tokens.count {
+            return 0
+        }
+        let t: u64 = tokens[etok as usize]
+        if AstArena.tokenIsWord(src, t, 0x343675, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x343669, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x657A697375, len: 5) { return 2 }
+        if AstArena.tokenIsWord(src, t, 0x323375, len: 3)
+            || AstArena.tokenIsWord(src, t, 0x323369, len: 3) { return 1 }
+        0
+    }
+
+    pub static fun spanCtorMode(_ src: Span<u8>, _ tokens: Span<u64>, rawLbl: u32, forceHeap: bool) -> u32 {
+        if forceHeap {
+            return 1
+        }
+        let lblTok: u32 = rawLbl > 0 ? (rawLbl -% 1) : 0xFFFF_FFFF
+        if (lblTok as usize) >= tokens.count {
+            return 0
+        }
+        if AstArena.tokenIsWord(src, tokens[lblTok as usize], 0x70616568, len: 4) {
+            return 1
+        }
+        AstArena.tokenIsWord(src, tokens[lblTok as usize], 0x64657070616D, len: 6) ? 2 : 0
+    }
+
+    pub static fun putRawBufElemSuffix(isMk: bool, ek: u32, out: inout Span<u8>, cur: inout Span<u32>) {
+        if isMk {
+            if ek == 2 {
+                C11Buf.putW(&out, &cur, 0x343655, len: 3)
+            }
+            else if ek == 1 {
+                C11Buf.putW(&out, &cur, 0x323355, len: 3)
+            }
+            return
+        }
+        if ek == 2 {
+            C11Buf.putW(&out, &cur, 0x3436755F, len: 4)
+        }
+        else if ek == 1 {
+            C11Buf.putW(&out, &cur, 0x3233755F, len: 4)
+        }
+        else {
+            C11Buf.putW(&out, &cur, 0x38755F, len: 3)
+        }
+    }
+
+}

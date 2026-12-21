@@ -1,5 +1,0 @@
-%struct.Metrics = type { float, float }
-define dso_local %struct.Metrics @Metrics__padding__ov1_x(ptr readonly nonnull nocapture %self, float %all) local_unnamed_addr nounwind inlinehint
-define dso_local %struct.Metrics @Metrics__padding__ov2_x_x(ptr readonly nonnull nocapture %self, i32 noundef %axis, float %length) local_unnamed_addr nounwind inlinehint
-define dso_local %struct.Metrics @Metrics__padding__ov2_horizontal_vertical(ptr readonly nonnull nocapture %self, float %horizontal, float %vertical) local_unnamed_addr nounwind inlinehint
-define dso_local i32 @scale(i32 noundef %x, i32 noundef %factor) local_unnamed_addr nounwind inlinehint

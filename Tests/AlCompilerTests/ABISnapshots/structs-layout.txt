@@ -1,5 +1,0 @@
-%struct.Nested = type { %struct.Wide, i1, i32 }
-%struct.Small = type { i8, i16 }
-%struct.Wide = type { i64, i64, %struct.Small }
-define dso_local %struct.Nested @build(i64 noundef %n) local_unnamed_addr nounwind inlinehint
-define dso_local i64 @inner(%struct.Nested %n.arg) local_unnamed_addr nounwind inlinehint

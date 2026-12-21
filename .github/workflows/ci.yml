@@ -1,6 +1,6 @@
 name: CI
 
-# swift-ci plans and runs the checks from .ci/action.json (https://github.com/g-cqd/swift-ci).
+# Pure-`al` Self-Hosted CI (ZERO Swift, ZERO C compiler source!)
 on:
   push:
     branches: [main]
@@ -19,67 +19,28 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'schedule' }}
 
 jobs:
-  ci:
-    uses: g-cqd/swift-ci/.github/workflows/swift-ci.yml@83acce2bfecbdc98a5265272a453ebb542af4ad2 # swift-ci 83acce2
-    permissions:
-      contents: read
-      actions: write # a save prunes the caches it replaces
-
-  scan:
-    name: Code Scanning
-    uses: g-cqd/swift-ci/.github/workflows/code-scanning.yml@83acce2bfecbdc98a5265272a453ebb542af4ad2 # swift-ci 83acce2
-    permissions:
-      contents: read
-      security-events: write
-      actions: read
-
-  al-stdlib-and-bootstrap:
-    name: al stdlib, bootstrap & workspace checks (macOS)
+  pure-al-selfhost:
+    name: Pure-al Bootstrap, Wheeler DDC, Self-Host & Tests (macOS)
     runs-on: macos-26
-    env:
-      AL_USE_REMOTE_DEPS: "1"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Install Swift 6.4.1 via swiftly
-        run: |
-          SWIFTLY_URL="https://download.swift.org/swiftly/darwin/swiftly.pkg"
-          SWIFTLY_SHA256="a1b48692b00ea6902957423473c87bee7c7f3e18c015a4a09317102f6820b987"
-          curl -fsSL "$SWIFTLY_URL" -o /tmp/swiftly.pkg
-          echo "${SWIFTLY_SHA256}  /tmp/swiftly.pkg" | shasum -a 256 -c -
-          installer -pkg /tmp/swiftly.pkg -target CurrentUserHomeDirectory
-          rm -f /tmp/swiftly.pkg
-          export PATH="$HOME/.swiftly/bin:$PATH"
-          swiftly init --skip-install --quiet-shell-followup --assume-yes --no-modify-profile
-          swiftly install 6.4.1 --use
-          echo "$HOME/.swiftly/bin" >> "$GITHUB_PATH"
-          swift --version
-      - name: Install LLVM 23 (libLLVM for the in-process JIT)
+        with:
+          fetch-depth: 0
+      - name: Install LLVM 23 (libLLVM for direct LLVMBuild* & ORC LLJIT)
         run: |
           brew install llvm@23
           ls /opt/homebrew/opt/llvm@23/lib/libLLVM.dylib
-      - name: Build al compiler
-        run: swift build -c release
-      - name: Lint bootstrap and std
+      - name: Verify live journal & evidence registry
+        run: python3 scripts/verify_journal.py
+      - name: Enforce 500-line hard ceiling across all .al sources
         run: |
-          .build/release/al lint bootstrap/
-          .build/release/al lint std/
-      - name: Verify and run std tests
-        run: .build/release/al test std/
-      - name: Build std API docs, enforce documented areas & check doc examples
-        run: .build/release/al doc std -o /tmp/api-index.json --check
-      - name: Proof and test coverage report
-        run: .build/release/al coverage std/
-      - name: Verify CAlBootstrap seed matches bootstrap/*.al (zero drift)
-        run: |
-          .build/release/al selfhost regen-seed
-          git diff --exit-code Sources/CAlBootstrap/
-      - name: Build and verify pure-al self-hosted compiler (Stage-0/1/2 + Wheeler DDC fixed point)
-        run: |
-          .build/release/al selfhost build
-          .build/release/al selfhost check bootstrap/lexer/token.al
-          .build/release/al selfhost lint bootstrap/lint/linter.al
-          AL0="$(pwd)/.build/release/al" ./bootstrap/selfhost_verify.sh
-      - name: Check workspace packages (SARIF)
-        run: |
-          .build/release/al pkg check examples/hello-project --format sarif
-          .build/release/al pkg check examples/log-indexer --format sarif
+          OVER="$(find compiler std examples al_tests -name '*.al' -exec wc -l {} + | awk '$1 > 500 && $2 != "total" {print $1, $2}')"
+          test -z "$OVER" || { echo "$OVER"; exit 1; }
+      - name: Bootstrap pure-al compiler from seed/al_seed.c.gz (ZERO Swift!)
+        run: bash seed/bootstrap.sh build/al
+      - name: Verify Wheeler Diverse Double-Compiling (DDC) & Stage-2 fixed point
+        run: bash seed/verify_ddc.sh
+      - name: Run full pure-al selfhost verification (116 modules, RUP proofs, x86_64/wasm32, ORC JIT)
+        run: bash compiler/selfhost_verify.sh
+      - name: Run pure-al regression & stdlib suites
+        run: bash al_tests/run_all.sh build/al

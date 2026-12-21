@@ -2,6 +2,7 @@
 .build
 .swiftpm
 .al-cache
+build/
 dist/
 examples/*/al.lock
 .build-release/

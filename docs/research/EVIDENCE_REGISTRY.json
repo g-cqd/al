@@ -340,7 +340,7 @@
       "status": "shipped",
       "reason": "Established fail-closed type invariants, protocol algebraic laws (AX-1..AX-3), and LLVM-legal !range proof-driven optimization in both Stage-0 and pure-al bootstrap.",
       "evidence": [
-        { "path": "bootstrap/verify/", "commit": "d37ae02", "note": "Self-hosted invariant { ... } RUP verifier & R1/R3/R4 enforcement" },
+        { "path": "compiler/verify/", "commit": "d37ae02", "note": "Self-hosted invariant { ... } RUP verifier & R1/R3/R4 enforcement" },
         { "path": "Sources/AlVerify/Verifier+Axioms.swift", "commit": "cc55c3e", "note": "Stage-0 protocol axiom purity, enum domains & non-vacuity" }
       ]
     },

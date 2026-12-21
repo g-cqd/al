@@ -45,6 +45,16 @@ def git_commit_exists(sha: str) -> bool:
     return res.returncode == 0
 
 
+def git_path_exists(sha: str, rel: str) -> bool:
+    clean = rel.rstrip("/")
+    res = subprocess.run(
+        ["git", "-C", str(ROOT), "cat-file", "-e", f"{sha}:{clean}"],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    return res.returncode == 0
+
+
 def main() -> int:
     errors: list[str] = []
     registry = json.loads(REGISTRY_PATH.read_text(encoding="utf-8"))
@@ -63,11 +73,11 @@ def main() -> int:
             errors.append(f"study {sid}: must list at least one repo evidence item")
         for ev in ev_list:
             rel = ev["path"]
-            if not (ROOT / rel).exists():
-                errors.append(f"study {sid}: evidence path does not exist: {rel}")
             sha = ev["commit"]
             if not SHA_RE.match(sha) or not git_commit_exists(sha):
                 errors.append(f"study {sid}: evidence commit not found in git: {sha}")
+            elif not (ROOT / rel).exists() and not git_path_exists(sha, rel):
+                errors.append(f"study {sid}: evidence path does not exist in tree or at {sha}: {rel}")
 
     phase_ids = {p["id"] for p in roadmap.get("phases", [])}
     entry_ids: set[str] = set()

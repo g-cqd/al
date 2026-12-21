@@ -1,3 +1,0 @@
-%enum.ParseError = type { i8, i64 }
-define dso_local
-define dso_local i32 @useParse(i32 noundef %n) local_unnamed_addr nounwind inlinehint
