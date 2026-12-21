@@ -27,7 +27,7 @@ pub struct PureCli {
         var sOff: usize = 0
         var i: usize = firstArg
         let nArgs = argc as usize
-        for i < nArgs limit 128 {
+        for i < nArgs limit 1024 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if PureFS.strEquals(arg, "-o") || PureFS.strEquals(arg, "--cache") || PureFS.strEquals(arg, "--target") {
                 i = i +% 2
@@ -290,13 +290,13 @@ pub struct PureCli {
         let srcBytes: usize = PureCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
         let binCap: usize = PureCli.cappedPoolSize(need: srcBytes *% 3 +% 65_536, lo: 131_072, hi: 4_194_304)
         var binPool = Span<u64>.allocate(count: binCap)
-        var binMeta = Span<u32>(stack: 1024)
+        var binMeta = Span<u32>(stack: 2048)
         var bcur = Span<u32>(stack: 32)
         bcur[7] = modeCode == 8 ? 1 : 0
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
-        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[4100] as u64) | ((fileMeta[4101] as u64) << 32)) }, 40_960) }
-        let cacheDir: Str = unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[4098] as u64) | ((fileMeta[4099] as u64) << 32)) }
-        let symCnt: u32 = fileMeta[4103]
+        let syms: Span<u64> = unsafe { UnsafeRawBuffer.makeSpan<u64>(unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8196] as u64) | ((fileMeta[8197] as u64) << 32)) }, 40_960) }
+        let cacheDir: Str = unsafe { UnsafeRawBuffer.u64ToPointer((fileMeta[8194] as u64) | ((fileMeta[8195] as u64) << 32)) }
+        let symCnt: u32 = fileMeta[8199]
         var bUsed: usize = 0
         for idx in 0..fileCount {
             let fi = order[idx] as usize
@@ -348,24 +348,24 @@ pub struct PureCli {
         _ pathPool: Span<u8>, _ pathOffs: Span<u32>, _ srcPool: Span<u8>, _ srcMeta: Span<u32>
     ) -> i32 {
         let srcBytes: usize = PureCli.totalSourceBytes(fileCount: fileCount, order, srcMeta)
-        let tokCap: usize = PureCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 2_097_152)
-        let astCap: usize = PureCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 8_388_608)
-        let extCap: usize = PureCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 4_194_304)
+        let tokCap: usize = PureCli.cappedPoolSize(need: (srcBytes / 2) +% (fileCount *% 1024) +% 8192, lo: 16_384, hi: 8_388_608)
+        let astCap: usize = PureCli.cappedPoolSize(need: tokCap *% 4, lo: 65_536, hi: 33_554_432)
+        let extCap: usize = PureCli.cappedPoolSize(need: tokCap *% 2, lo: 32_768, hi: 16_777_216)
         var tokPool = Span<u64>.allocate(count: tokCap)
         var astPool = Span<u32>.allocate(count: astCap)
         var extPool = Span<u32>.allocate(count: extCap)
-        var fileMeta = Span<u32>.allocate(count: 4128)
-        var syms = Span<u64>.allocate(count: 40_960)
+        var fileMeta = Span<u32>.allocate(count: 8224)
+        var syms = Span<u64>.allocate(count: fileCount > 256 ? 131_072 : 40_960)
         var symSt = Span<u32>(stack: 4)
         let ok: bool = PureCli.parseAllFiles(fileCount: fileCount, order, srcPool, srcMeta, &tokPool, &astPool, &extPool, &fileMeta, &syms, &symSt)
         let cAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(cacheDir) }
         let symsAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(syms.ptr) }
-        fileMeta[4098] = (cAddr & 0xFFFF_FFFF) as u32
-        fileMeta[4099] = (cAddr >> 32) as u32
-        fileMeta[4100] = (symsAddr & 0xFFFF_FFFF) as u32
-        fileMeta[4101] = (symsAddr >> 32) as u32
-        fileMeta[4103] = symSt[0]
-        fileMeta[4104] = optFlags
+        fileMeta[8194] = (cAddr & 0xFFFF_FFFF) as u32
+        fileMeta[8195] = (cAddr >> 32) as u32
+        fileMeta[8196] = (symsAddr & 0xFFFF_FFFF) as u32
+        fileMeta[8197] = (symsAddr >> 32) as u32
+        fileMeta[8199] = symSt[0]
+        fileMeta[8200] = optFlags
         var rc: i32 = 3
         if ok {
             if modeCode == 10 {
@@ -417,11 +417,11 @@ pub struct PureCli {
         }
         var parsed = Span<u64>(stack: 8)
         PureCliAux.parseCliArgs(argc: argc, argv, modeCode: modeCode, &parsed)
-        var pathPool = Span<u8>.allocate(count: 65_536)
-        var pathOffs = Span<u32>(stack: 512)
-        var srcPool = Span<u8>.allocate(count: 8_388_608)
-        var srcMeta = Span<u32>(stack: 1024)
-        var order = Span<u32>(stack: 512)
+        var pathPool = Span<u8>.allocate(count: 131_072)
+        var pathOffs = Span<u32>(stack: 1024)
+        var srcPool = Span<u8>.allocate(count: 12_582_912)
+        var srcMeta = Span<u32>(stack: 2048)
+        var order = Span<u32>(stack: 1024)
         let nFiles: usize = parsed[0] != 0
         ? PureFS.discoverGraph(unsafe { UnsafeRawBuffer.u64ToPointer(parsed[4]) }, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)
         : PureCli.loadExplicitFiles(argc: argc, argv, firstArg: 2, &pathPool, &pathOffs, &srcPool, &srcMeta, &order)

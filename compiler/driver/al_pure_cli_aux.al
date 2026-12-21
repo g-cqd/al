@@ -184,7 +184,7 @@ pub struct PureCliAux {
         _ tokPool: Span<u64>, _ astPool: Span<u32>, _ extPool: Span<u32>, _ fileMeta: Span<u32>,
         _ syms: Span<u64>, fnMap: inout Span<u64>, fnBuf: inout Span<u8>, fnCur: inout Span<u32>
     ) {
-        let symCnt: u32 = fileMeta[4103]
+        let symCnt: u32 = fileMeta[8199]
         for idx in 0..fileCount {
             let fi = order[idx] as usize
             let mBase: usize = idx *% 8
@@ -248,8 +248,8 @@ pub struct PureCliAux {
         var fnBuf = Span<u8>.allocate(count: isC11 ? 8 : 65_536)
         var pcur = Span<u32>(stack: 32)
         var bcur = Span<u32>(stack: 32)
-        let optFlags: u32 = fileMeta[4104]
-        let symCnt: u32 = fileMeta[4103]
+        let optFlags: u32 = fileMeta[8200]
+        let symCnt: u32 = fileMeta[8199]
         bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0) | ((optFlags & 1024) != 0 ? 1024 : 0)
         PureCliAux.emitOptNotes(optFlags)
         if !isC11 {
@@ -393,7 +393,7 @@ pub struct PureCliAux {
         var entryAddr: u64 = unsafe { UnsafeRawBuffer.pointerToU64(unsafe { UnsafeRawBuffer.argvAt(argv, 2) }) }
         var i: usize = 2
         let nArgs = argc as usize
-        for i < nArgs limit 128 {
+        for i < nArgs limit 1024 {
             let arg: Str = unsafe { UnsafeRawBuffer.argvAt(argv, i as u64) }
             if PureFS.strEquals(arg, "--auto") {
                 isAuto = 1
@@ -435,7 +435,7 @@ pub struct PureCliAux {
     ) -> i32 {
         var binPool = Span<u64>.allocate(count: 4_194_304)
         var bcur = Span<u32>(stack: 32)
-        let symCnt: u32 = fileMeta[4103]
+        let symCnt: u32 = fileMeta[8199]
         var totalBytes: u64 = 0
         for idx in 0..fileCount {
             totalBytes = totalBytes +% (srcMeta[(order[idx] as usize) *% 2 +% 1] as u64)

@@ -30,6 +30,10 @@ pub struct LlvmExprP5 {
     ) -> LlvmVal {
         let expTy = LlvmTy.fromSema(SemaTable.symbolParameterType(syms, symIdx, pi))
         if expTy.id == 6 {
+            let sv: LlvmVal = LlvmExprP4.tryEmitDefaultFactoryCall(syms, symIdx: symIdx, defSlot: defSlot, expTy: expTy, &ir, &bst, &cpool)
+            if sv.ty.id != 0 {
+                return sv
+            }
             if bst.count >= 32 {
                 bst[31] = bst[31] +% 1
             }

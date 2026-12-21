@@ -39,12 +39,13 @@ pub struct LlvmAsync {
         (lvars[base +% 1] & 0x10000) == 0
     }
 
-    /// Returns `true` iff type `tyId` can be captured into the 64-byte (`32 x i64`) capture frame.
+    /// Returns the number of 64-bit capture words (`0`, `1`, or `2`) for local type `tyId`.
+    /// Note: `f32` (`18`) and `f64` (`19`) are captured via raw bitcast to `i64` (1 word each!).
     private static fun capturableWords(tyId: u32, isSlot: bool) -> u32 {
         if isSlot { return 1 }
         if tyId == 13 { return 1 }
         if LlvmTy.isSpan(LlvmTy.fromIdentifier(tyId)) { return 2 }
-        if tyId == 0 || (tyId >= 16 && tyId <= 22) { return 0 }
+        if tyId == 0 || tyId == 16 || tyId == 17 || (tyId >= 20 && tyId <= 22) { return 0 }
         1
     }
 

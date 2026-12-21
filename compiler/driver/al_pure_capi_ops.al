@@ -184,7 +184,9 @@ pub struct PureCapiOps {
         let ty: u64 = PureCapiNames.tyOf(ct, tyId)
         let em: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         if op == 35 {
-            return PureCapiDecl.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs)
+            return (lhs & 0xFFFF_0000) == 0xFFFF_0000
+                ? PureCapiDecl.makePackedStrGlobal(api, ct, packed: aux, n: (lhs & 15) as usize, sid: rhs)
+                : PureCapiDecl.makeStrGlobal(api, ct, src, toks, ti: lhs, sid: rhs)
         }
         if op == 36 {
             return PureCapiNames.c5(api[52], b, PureCapiNames.c1(api[26], ty), PureCapiDecl.resolveOp(api, ct, fnVal, vregs, lhs, 4), 0, em)

@@ -76,7 +76,7 @@ pub struct PureLlvmLink {
         if Target.os == .linux {
             return PureLlvmLink.linkLinuxMulti(objPtrs, lim: lim, outExe)
         }
-        var args = Span<u64>(stack: 32)
+        var args = Span<u64>(stack: 48)
         var emptyEnv = Span<u64>(stack: 2)
         emptyEnv[0] = 0
         var pidBuf = Span<u32>(stack: 2)
@@ -93,12 +93,21 @@ pub struct PureLlvmLink {
         args[7] = unsafe { UnsafeRawBuffer.pointerToU64("-syslibroot") }
         args[8] = unsafe { UnsafeRawBuffer.pointerToU64(sdk) }
         args[9] = unsafe { UnsafeRawBuffer.pointerToU64("-lSystem") }
-        args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
-        args[11] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
+        args[10] = unsafe { UnsafeRawBuffer.pointerToU64("-lobjc") }
+        args[11] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[12] = unsafe { UnsafeRawBuffer.pointerToU64("Foundation") }
+        args[13] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[14] = unsafe { UnsafeRawBuffer.pointerToU64("CoreGraphics") }
+        args[15] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[16] = unsafe { UnsafeRawBuffer.pointerToU64("AppKit") }
+        args[17] = unsafe { UnsafeRawBuffer.pointerToU64("-framework") }
+        args[18] = unsafe { UnsafeRawBuffer.pointerToU64("Metal") }
+        args[19] = unsafe { UnsafeRawBuffer.pointerToU64("-o") }
+        args[20] = unsafe { UnsafeRawBuffer.pointerToU64(outExe) }
         for i in 0..lim {
-            args[12 +% i] = objPtrs[i]
+            args[21 +% i] = objPtrs[i]
         }
-        args[12 +% lim] = 0
+        args[21 +% lim] = 0
         if posix_spawn(pidBuf.ptr, "/usr/bin/ld", nullPtr, nullPtr, args.ptr, emptyEnv.ptr) != 0 {
             PureFS.printStr("al-pure-ld: posix_spawn failed\n")
             return 30

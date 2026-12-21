@@ -305,7 +305,8 @@ pub struct LlvmAstAssign {
             bst[182] = saved[3]
         }
         let etok: u32 = AstArena.nodeToken(ast, dcNode)
-        if etok != 0 {
+        let eIdx = (etok -% 1) as usize
+        if etok != 0 && !(eIdx < tokens.count && AstArena.tokenIsWord(src, tokens[eIdx], 0x5F, len: 1)) {
             LlvmAstHelpers.checkReservedTarget(src, tokens, tok: etok -% 1, &bst)
             if isObjErr {
                 LlvmObjOps.lvarBindSSAOwner(src, tokens, etok -% 1, LlvmObjOps.loadErrorObj(&ir, &bst), ownerToken: errOwner, &lvars, &bst)

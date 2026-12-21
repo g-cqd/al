@@ -155,6 +155,9 @@ pub struct SemaDefaults {
         if k == 25 {
             return isNeg ? 0 : SemaDefaults.lookupConstDefaultScalar(src, tokens, syms, symCount: symCount, ownerToken: ownerToken, defTokIdx: defTokIdx)
         }
+        if k == 29 {
+            return (!isNeg && paramTy == SemaTy.typeString()) ? 0x4_0000_0000 : 0
+        }
         SemaDefaults.packNumDefault(src, t, k: k, isNeg: isNeg, paramTy: paramTy)
     }
 
@@ -238,6 +241,31 @@ pub struct SemaDefaults {
         SemaDefaults.registerEntry(fk, returnType: SemaDefaults.symbolReturnType(syms, cs), parameterCount: 0, flags: 0x80, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: calleeH, &syms, &symbolState)
     }
 
+    /// Packs up to 8 raw decoded UTF-8 bytes of a `Str = "..."` default literal into a `u64` (empty string -> `0`),
+    /// stored under `defaultFactoryKey(fnKey, defSlot)` with `flags = 0x82` & `parameterCount = byteLen`!
+    pub static fun registerDefaultStringLiteral(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>,
+        fnKey: u64, pn: u32, rel: u32, defSlot: usize,
+        syms: inout Span<u64>, symbolState: inout Span<u32>
+    ) {
+        let defTok: u32 = AstArena.nodeToken(ast, pn) +% rel
+        if (defTok as usize) >= tokens.count { return }
+        let tok: u64 = tokens[defTok as usize]
+        let rawOff: usize = tokenOffset(tok)
+        let rawLen: usize = tokenLength(tok)
+        if rawLen < 2 || rawOff +% rawLen > src.count { return }
+        let innerLen: usize = rawLen -% 2
+        if innerLen > 8 { return }
+        var packed: u64 = 0
+        for i in 0..innerLen {
+            let b: u8 = src[rawOff +% 1 +% i]
+            if b == 92 { return }
+            packed = packed | ((b as u64) << ((i *% 8) as u64))
+        }
+        let fk: u64 = SemaDefaults.defaultFactoryKey(fnKey, defSlot)
+        SemaDefaults.registerEntry(fk, returnType: SemaTy.typeString(), parameterCount: innerLen as u32, flags: 0x82, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: packed, &syms, &symbolState)
+    }
+
     pub static fun packOneDefaultSlot(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, fnKey: u64, ownerToken: u32,
         pn: u32, paramTy: u32, defSlot: usize, syms: inout Span<u64>, symbolState: inout Span<u32>, out: inout Span<u64>
@@ -253,6 +281,8 @@ pub struct SemaDefaults {
             SemaDefaults.registerEntry(defSlotKey, returnType: 0, parameterCount: 0, flags: 0x81, fileIdentifier: 0, ownerToken: 0xFFFF_FFFF, node: 0, nameToken: 0, packed: extraPacked, &syms, &symbolState)
             if (pv & 0x2_0000_0000) != 0 {
                 SemaDefaults.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot +% 16, &syms, &symbolState)
+            } else if (pv & 0x4_0000_0000) != 0 {
+                SemaDefaults.registerDefaultStringLiteral(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot +% 16, &syms, &symbolState)
             }
             return
         }
@@ -270,6 +300,8 @@ pub struct SemaDefaults {
         }
         if (pv & 0x2_0000_0000) != 0 {
             SemaDefaults.registerDefaultFactoryCall(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot, &syms, &symbolState)
+        } else if (pv & 0x4_0000_0000) != 0 {
+            SemaDefaults.registerDefaultStringLiteral(src, tokens, ast, fnKey: fnKey, pn: pn, rel: rel, defSlot: defSlot, &syms, &symbolState)
         }
     }
 

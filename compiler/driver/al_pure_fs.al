@@ -260,10 +260,10 @@ pub struct PureFS {
     private static fun topoSortEdges(
         nodeCount: usize, edgeCount: usize, _ edgeFrom: Span<u32>, _ edgeTo: Span<u32>, order: inout Span<u32>
     ) -> usize {
-        var rowPtr = Span<u32>(stack: 514)
+        var rowPtr = Span<u32>(stack: 1026)
         var colIdx = Span<u32>(stack: 4096)
-        var indeg = Span<u32>(stack: 512)
-        var visited = Span<u8>(stack: 512)
+        var indeg = Span<u32>(stack: 1024)
+        var visited = Span<u8>(stack: 1024)
         for i in 0..edgeCount {
             let u = edgeFrom[i] as usize
             if u +% 1 < rowPtr.count {
@@ -273,7 +273,7 @@ pub struct PureFS {
         for i in 0..nodeCount {
             rowPtr[i +% 1] = rowPtr[i +% 1] +% rowPtr[i]
         }
-        var cur = Span<u32>(stack: 512)
+        var cur = Span<u32>(stack: 1024)
         for i in 0..nodeCount {
             cur[i] = rowPtr[i]
         }
@@ -302,7 +302,7 @@ pub struct PureFS {
         var edgeFrom = Span<u32>.allocate(count: 4096)
         var edgeTo = Span<u32>.allocate(count: 4096)
         var i: usize = 0
-        for i < (counts[0] as usize) limit 512 {
+        for i < (counts[0] as usize) limit 1024 {
             let pOff = pathOffs[i] as usize
             let pSlice: Span<u8> = pathPool[pOff..pathPool.count]
             let sOff = counts[3] as usize

@@ -184,11 +184,14 @@ pub struct LlvmAstStmt {
         let lDone: u32 = LlvmBuilder.nextLabel(&bst)
         var saved = Span<u32>(stack: 4)
         LlvmAstAssign.beginDoCatch(lCatch: lCatch, &bst, &saved)
+        let savedTryLvars: u32 = bst[5]
         LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeA(ast, dcNode), slot: slot, targetTy: ty, &ir, &bst, &cpool)
+        bst[5] = savedTryLvars
         LlvmAstAssign.endDoCatchTry(saved, lDone: lDone, &ir, &bst)
         LlvmBuilder.label(&ir, &bst, lCatch)
         LlvmAstAssign.bindCatchError(src, tokens, ast, dcNode: dcNode, saved, &lvars, &ir, &bst)
         LlvmAstStmt.lowerBlockIntoSlot(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, dcNode), slot: slot, targetTy: ty, &ir, &bst, &cpool)
+        bst[5] = savedTryLvars
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)
     }
@@ -275,11 +278,14 @@ pub struct LlvmAstStmt {
         let lDone: u32 = LlvmBuilder.nextLabel(&bst)
         var saved = Span<u32>(stack: 4)
         LlvmAstAssign.beginDoCatch(lCatch: lCatch, &bst, &saved)
+        let savedTryLvars: u32 = bst[5]
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeA(ast, node), tailReturn: tailReturn, &ir, &bst, &cpool)
+        bst[5] = savedTryLvars
         LlvmAstAssign.endDoCatchTry(saved, lDone: lDone, &ir, &bst)
         LlvmBuilder.label(&ir, &bst, lCatch)
         LlvmAstAssign.bindCatchError(src, tokens, ast, dcNode: node, saved, &lvars, &ir, &bst)
         LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, AstArena.nodeB(ast, node), tailReturn: tailReturn, &ir, &bst, &cpool)
+        bst[5] = savedTryLvars
         LlvmBuilder.br(&ir, &bst, to: lDone)
         LlvmBuilder.label(&ir, &bst, lDone)
     }

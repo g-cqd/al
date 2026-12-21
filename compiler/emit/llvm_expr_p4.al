@@ -379,7 +379,19 @@ pub struct LlvmExprP4 {
                 dfSym = SemaTable.lookup(syms, symbolCount: bst[25], SemaTable.defaultFactoryKey(fnKey, factorySlot))
             }
         }
-        if dfSym == 0xFFFF_FFFF || SemaTable.symbolFlags(syms, dfSym) != 0x80 {
+        if dfSym == 0xFFFF_FFFF {
+            return LlvmVal(reg: 0, ty: LlvmTy.voidType())
+        }
+        let fl: u32 = SemaTable.symbolFlags(syms, dfSym)
+        if fl == 0x82 {
+            let sid: u32 = bst.count >= 27 ? bst[26] : 0
+            if bst.count >= 27 { bst[26] = sid +% 1 }
+            let r: u32 = LlvmBuilder.nextVirtualRegister(&bst)
+            let bLen: u32 = SemaTable.symbolParameterCount(syms, dfSym)
+            LlvmBuilder.push(&ir, &bst, LlvmOp.stringLiteral(), LlvmTy.pointerType(), dst: r, lhs: 0xFFFF_0000 | (bLen & 15), rhs: sid, aux: SemaTable.symbolPackedWord(syms, dfSym))
+            return LlvmVal(reg: r, ty: LlvmTy.pointerType())
+        }
+        if fl != 0x80 {
             return LlvmVal(reg: 0, ty: LlvmTy.voidType())
         }
         let ch: u64 = SemaTable.symbolPackedWord(syms, dfSym)

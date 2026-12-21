@@ -74,6 +74,21 @@ pub struct PureCapiDecl {
         nb
     }
 
+    pub static fun makePackedStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, packed: u64, n: usize, sid: u32) -> u64 {
+        var bytes = Span<u8>(stack: 12)
+        for i in 0..n {
+            bytes[i] = ((packed >> ((i *% 8) as u64)) & 0xFF) as u8
+        }
+        bytes[n] = 0
+        var gname = Span<u8>(stack: 32)
+        PureCapiDecl.formatStrGlobalName(sid: sid, &gname)
+        let g: u64 = PureCapiNames.c3(api[27], ct[18], PureCapiNames.c2(api[23], ct[2], (n +% 1) as u64), unsafe { UnsafeRawBuffer.pointerToU64(gname.ptr) })
+        let _l: u64 = PureCapiNames.c2(api[6], g, 9)
+        let _c: u64 = PureCapiNames.c2(api[29], g, 1)
+        let _i: u64 = PureCapiNames.c2(api[28], g, PureCapiNames.c4(api[30], ct[17], unsafe { UnsafeRawBuffer.pointerToU64(bytes.ptr) }, n as u64, 0))
+        g
+    }
+
     pub static fun makeStrGlobal(_ api: Span<u64>, _ ct: Span<u64>, _ src: Span<u8>, _ toks: Span<u64>, ti: u32, sid: u32) -> u64 {
         if (ti as usize) >= toks.count {
             return PureCapiNames.c1(api[25], ct[6])

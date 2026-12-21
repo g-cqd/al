@@ -53,6 +53,10 @@ SUITES=(
     std/ui/dsl/accessibility_tree.al
     std/ui/dsl/app.al
     std/ui/dsl/dsl.al
+    std/ui/controls/components.al
+    std/ui/controls/controls.al
+    std/ui/controls/text_field.al
+    std/ui/controls/widgets.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al
