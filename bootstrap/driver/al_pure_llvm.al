@@ -212,7 +212,7 @@ pub struct PureLlvm {
         }
         let modVal: u64 = unsafe { UnsafeRawBuffer.call2(UnsafeRawBuffer.u64ToPointer(api[0]), unsafe { UnsafeRawBuffer.pointerToU64("al_pure_bin") }, ctx) }
         var ct: Span<u64> = Span<u64>(stack: 32)
-        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2), &ct)
+        PureCapiRt.initModule(api, ctx: ctx, modVal: modVal, shardMode: cfg[3] | ((cfg[5] & 12) << 2) | ((cfg[5] & 16) << 2), &ct)
         var fnMap: Span<u64> = Span<u64>.allocate(count: 8192)
         ct[31] = unsafe { UnsafeRawBuffer.pointerToU64(fnMap.ptr) }
         let fileCount: usize = cfg[0] as usize
@@ -495,7 +495,7 @@ pub struct PureLlvm {
         cfg[2] = fileCount as u32
         cfg[3] = 0
         cfg[4] = totalTests
-        cfg[5] = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0) | (((optLevel >> 5) & 3) << 2)
+        cfg[5] = (kind == 2 ? 1 : 0) | (kind == 3 ? 2 : 0) | (((optLevel >> 5) & 3) << 2) | ((optLevel & 256) != 0 ? 16 : 0)
         let modVal: u64 = PureLlvm.buildShardModule(
             lib, ctx: ctx, cfg, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta
         )

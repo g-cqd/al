@@ -26,6 +26,8 @@ pub struct Wire {
 
     /// Struct `aux`: the struct was declared `linear`.
     pub static fun structLinearFlag() -> u32 { 16 }
+    /// Struct `aux`: the struct carries generic type parameters (`struct Foo<T>`).
+    pub static fun structGenericFlag() -> u32 { 2048 }
 
     /// `intLiteral` `aux`: a closure literal or an `if` / `switch` / `do` expression the self-hosted compiler parses but cannot lower.
     pub static fun unsupportedExpressionAux() -> u32 { 3 }

@@ -644,7 +644,7 @@ pub struct AstModParser {
     private static fun parseStruct(_ src: Span<u8>, _ tokens: Span<u64>, ast: inout Span<u32>, extra: inout Span<u32>, st: inout Span<u32>, isPublic: u32) -> u32 {
         let _sk: u32 = AstArena.bump(tokens, &st)
         let nameToken: u32 = AstArena.bump(tokens, &st)
-        let isGeneric: u32 = tokenKind(AstArena.cur(tokens, st)) == 45 ? 16 : 0
+        let isGeneric: u32 = tokenKind(AstArena.cur(tokens, st)) == 45 ? Wire.structGenericFlag() : 0
         var members: Span<u32> = Span<u32>(stack: 256)
         var n: usize = AstProtocolParser.parseConformances(src, tokens, &ast, &st, &members)
         if tokenKind(AstArena.cur(tokens, st)) == 33 {

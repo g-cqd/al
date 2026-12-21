@@ -15,11 +15,36 @@ use bootstrap.semir.pipeline
 
 /// Pure-`al` CLI orchestrator driving the 35-module self-hosted compiler without any C shim.
 pub struct PureCli {
+    private static fun emitOptNotes(_ optFlags: u32) {
+        if (optFlags & 512) == 0 {
+            return
+        }
+        if (optFlags & 256) != 0 {
+            PureFS.printStr("opt-note: --whole-program single-thread atomic demotion enabled (Atomic/Atomic32 lowered to non-atomic scalar IR)\n")
+        }
+        if (optFlags & 1024) != 0 {
+            PureFS.printStr("opt-note: --split-secrets-dmp enabled (Apple Silicon DMP pointer-masking barrier active)\n")
+        }
+    }
+
+    private static fun useParallelShards(modeCode: u32, fileCount: usize, optFlags: u32) -> bool {
+        modeCode == 7 && fileCount >= 6 && (optFlags & 8) == 0 && (optFlags & 256) == 0
+    }
+
+    private static fun isOptLevelFlag(_ arg: Str) -> bool {
+        PureFS.strEquals(arg, "-O0") || PureFS.strEquals(arg, "-O1")
+            || PureFS.strEquals(arg, "-O2") || PureFS.strEquals(arg, "-O3")
+    }
+
+    private static fun isFeatureFlag(_ arg: Str) -> bool {
+        PureFS.strEquals(arg, "--whole-program") || PureFS.strEquals(arg, "--opt-notes")
+            || PureFS.strEquals(arg, "--split-secrets-dmp") || PureFS.strEquals(arg, "--certify-rup")
+    }
+
     private static fun isFlag(_ arg: Str) -> bool {
         PureFS.strEquals(arg, "--auto") || PureFS.strEquals(arg, "--single-thread")
-            || PureFS.strEquals(arg, "--allow-legacy-naming") || PureFS.strEquals(arg, "--certify-rup")
-            || PureFS.strEquals(arg, "-O0") || PureFS.strEquals(arg, "-O1")
-            || PureFS.strEquals(arg, "-O2") || PureFS.strEquals(arg, "-O3")
+            || PureFS.strEquals(arg, "--allow-legacy-naming")
+            || PureCli.isOptLevelFlag(arg) || PureCli.isFeatureFlag(arg)
     }
 
     private static fun loadExplicitFiles(
@@ -349,14 +374,15 @@ pub struct PureCli {
         }
         let optLevel: u32 = optFlags & 7
         let targetBits: u32 = optFlags & 96
-        let singleThread: bool = (optFlags & 8) != 0
+        let demoteBits: u32 = optFlags & 256
+        PureCli.emitOptNotes(optFlags)
         var cacheStats: Span<u32> = Span<u32>(stack: 4)
         cacheStats[2] = bcur[3]
         var rc: i32 = 0
-        if modeCode == 7 && fileCount >= 6 && !singleThread {
+        if PureCli.useParallelShards(modeCode: modeCode, fileCount: fileCount, optFlags: optFlags) {
             rc = PurePar.buildParallel(optLevel: optLevel, outPath, cacheDir, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, &cacheStats)
         } else {
-            rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
+            rc = PureLlvm.executeMonolithic(kind: PureCli.kindForMode(modeCode), optLevel: optLevel | targetBits | demoteBits, outPath, fileCount: fileCount, order, srcPool, srcMeta, tokPool, fileMeta, binPool, binMeta, totalTests: bcur[3])
         }
         if rc == 0 {
             PureCli.printBuildBanner(modeCode: modeCode, fileCount: fileCount, outPath, optLevel: optLevel, cacheStats, t0: t0)
@@ -584,7 +610,8 @@ pub struct PureCli {
         var bcur: Span<u32> = Span<u32>(stack: 32)
         let optFlags: u32 = fileMeta[4104]
         let symCnt: u32 = fileMeta[4103]
-        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0)
+        bcur[10] = (((optFlags & 96) >> 5) & 3) | ((optFlags & 7) == 0 ? 256 : 0) | ((optFlags & 256) != 0 ? 512 : 0)
+        PureCli.emitOptNotes(optFlags)
         if !isC11 {
             PureCli.setupTextFnMap(fileCount: fileCount, order, srcPool, srcMeta, tokPool, astPool, extPool, fileMeta, syms, &fnMap, &fnBuf, &bcur)
         }
@@ -711,19 +738,7 @@ pub struct PureCli {
         }
         PureCli.parseExecMode(modeStr)
     }
-    private static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
-        if PureFS.strEquals(arg, "-O0") {
-            return (curFlags & 248) | 0
-        }
-        if PureFS.strEquals(arg, "-O1") {
-            return (curFlags & 248) | 1
-        }
-        if PureFS.strEquals(arg, "-O2") {
-            return (curFlags & 248) | 2
-        }
-        if PureFS.strEquals(arg, "-O3") {
-            return (curFlags & 248) | 3
-        }
+    private static fun parseFeatureFlag(_ arg: Str, curFlags: u32) -> u32 {
         if PureFS.strEquals(arg, "--single-thread") {
             return curFlags | 8
         }
@@ -733,7 +748,32 @@ pub struct PureCli {
         if PureFS.strEquals(arg, "--certify-rup") {
             return curFlags | 128
         }
+        if PureFS.strEquals(arg, "--whole-program") {
+            return curFlags | 256
+        }
+        if PureFS.strEquals(arg, "--opt-notes") {
+            return curFlags | 512
+        }
+        if PureFS.strEquals(arg, "--split-secrets-dmp") {
+            return curFlags | 1024
+        }
         curFlags
+    }
+
+    private static fun parseOptFlag(_ arg: Str, curFlags: u32) -> u32 {
+        if PureFS.strEquals(arg, "-O0") {
+            return (curFlags & 0xFFFF_FFF8) | 0
+        }
+        if PureFS.strEquals(arg, "-O1") {
+            return (curFlags & 0xFFFF_FFF8) | 1
+        }
+        if PureFS.strEquals(arg, "-O2") {
+            return (curFlags & 0xFFFF_FFF8) | 2
+        }
+        if PureFS.strEquals(arg, "-O3") {
+            return (curFlags & 0xFFFF_FFF8) | 3
+        }
+        PureCli.parseFeatureFlag(arg, curFlags: curFlags)
     }
     private static fun parseTargetFlag(_ val: Str, curFlags: u32) -> u32 {
         let base: u32 = curFlags & 31

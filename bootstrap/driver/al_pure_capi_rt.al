@@ -415,66 +415,105 @@ pub struct PureCapiRt {
         ekF
     }
 
-    private static fun initAtomicOps32(_ api: Span<u64>, _ ct: Span<u64>) {
+    /// Emits `Atomic__load/store/fetchAdd/fetchSubtract/compareExchange` as either hardware `seq_cst`
+    /// atomics (`demote == false`) or single-thread scalar loads/stores/add/sub/select (`demote == true`,
+    /// `--whole-program` atomic demotion).
+    private static fun initAtomicOps32(_ api: Span<u64>, _ ct: Span<u64>, demote: bool) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let b: u64 = ct[19]
         var ps: Span<u64> = Span<u64>(stack: 4)
-        // Atomic32__load(ptr) -> i32 & Atomic32__store(ptr, i32) -> void (seq_cst, align 4)
         ps[0] = ct[6]
         let ldF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic32__load", fty: PureCapiRt.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let ldV: u64 = PureCapiRt.c4(api[33], b, ct[4], PureCapiRt.c2(api[5], ldF, 0), empty)
         let _la: u64 = PureCapiRt.c2(api[68], ldV, 4)
-        let _lo: u64 = PureCapiRt.c2(api[92], ldV, 7)
+        if !demote {
+            let _lo: u64 = PureCapiRt.c2(api[92], ldV, 7)
+        }
         let _rl: u64 = PureCapiRt.c2(api[55], b, ldV)
         ps[1] = ct[4]
         let stF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic32__store", fty: PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
         let stV: u64 = PureCapiRt.c3(api[34], b, PureCapiRt.c2(api[5], stF, 1), PureCapiRt.c2(api[5], stF, 0))
         let _sa: u64 = PureCapiRt.c2(api[68], stV, 4)
-        let _so: u64 = PureCapiRt.c2(api[92], stV, 7)
+        if !demote {
+            let _so: u64 = PureCapiRt.c2(api[92], stV, 7)
+        }
         let _rs: u64 = PureCapiRt.c1(api[56], b)
         let rmwTy: u64 = PureCapiRt.c4(api[13], ct[4], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         for k in 0..2 {
             let fnV: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "Atomic32__fetchAdd" : "Atomic32__fetchSubtract", fty: rmwTy)
-            let oldV: u64 = PureCapiRt.c6(api[91], b, k == 0 ? 1 : 2, PureCapiRt.c2(api[5], fnV, 0), PureCapiRt.c2(api[5], fnV, 1), 7, 0)
-            let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+            if demote {
+                let pArg: u64 = PureCapiRt.c2(api[5], fnV, 0)
+                let oldV: u64 = PureCapiRt.c4(api[33], b, ct[4], pArg, empty)
+                let nxtV: u64 = PureCapiRt.c4(k == 0 ? api[35] : api[36], b, oldV, PureCapiRt.c2(api[5], fnV, 1), empty)
+                let _sw: u64 = PureCapiRt.c3(api[34], b, nxtV, pArg)
+                let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+            } else {
+                let oldV: u64 = PureCapiRt.c6(api[91], b, k == 0 ? 1 : 2, PureCapiRt.c2(api[5], fnV, 0), PureCapiRt.c2(api[5], fnV, 1), 7, 0)
+                let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+            }
         }
         ps[2] = ct[4]
         let casF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic32__compareExchange", fty: PureCapiRt.c4(api[13], ct[1], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
-        let pair: u64 = PureCapiRt.c7(api[93], b, PureCapiRt.c2(api[5], casF, 0), PureCapiRt.c2(api[5], casF, 1), PureCapiRt.c2(api[5], casF, 2), 7, 7, 0)
-        let _rc: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[51], b, pair, 1, empty))
+        if demote {
+            let pArg: u64 = PureCapiRt.c2(api[5], casF, 0)
+            let curV: u64 = PureCapiRt.c4(api[33], b, ct[4], pArg, empty)
+            let eqV: u64 = PureCapiRt.c5(api[45], b, 32, curV, PureCapiRt.c2(api[5], casF, 1), empty)
+            let selV: u64 = PureCapiRt.c5(api[61], b, eqV, PureCapiRt.c2(api[5], casF, 2), curV, empty)
+            let _sw: u64 = PureCapiRt.c3(api[34], b, selV, pArg)
+            let _rc: u64 = PureCapiRt.c2(api[55], b, eqV)
+        } else {
+            let pair: u64 = PureCapiRt.c7(api[93], b, PureCapiRt.c2(api[5], casF, 0), PureCapiRt.c2(api[5], casF, 1), PureCapiRt.c2(api[5], casF, 2), 7, 7, 0)
+            let _rc: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[51], b, pair, 1, empty))
+        }
     }
 
-    private static fun initAtomicOps(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initAtomicOps(_ api: Span<u64>, _ ct: Span<u64>, demote: bool) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         let b: u64 = ct[19]
         var ps: Span<u64> = Span<u64>(stack: 4)
-        // Atomic__load(ptr) -> i64 (load atomic seq_cst, align 8)
         ps[0] = ct[6]
         let ldF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic__load", fty: PureCapiRt.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 1, 0))
         let ldV: u64 = PureCapiRt.c4(api[33], b, ct[5], PureCapiRt.c2(api[5], ldF, 0), empty)
         let _la: u64 = PureCapiRt.c2(api[68], ldV, 8)
-        let _lo: u64 = PureCapiRt.c2(api[92], ldV, 7)
+        if !demote {
+            let _lo: u64 = PureCapiRt.c2(api[92], ldV, 7)
+        }
         let _rl: u64 = PureCapiRt.c2(api[55], b, ldV)
-        // Atomic__store(ptr, i64) -> void (store atomic seq_cst, align 8)
         ps[1] = ct[5]
         let stF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic__store", fty: PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
         let stV: u64 = PureCapiRt.c3(api[34], b, PureCapiRt.c2(api[5], stF, 1), PureCapiRt.c2(api[5], stF, 0))
         let _sa: u64 = PureCapiRt.c2(api[68], stV, 8)
-        let _so: u64 = PureCapiRt.c2(api[92], stV, 7)
+        if !demote {
+            let _so: u64 = PureCapiRt.c2(api[92], stV, 7)
+        }
         let _rs: u64 = PureCapiRt.c1(api[56], b)
-        // Atomic__fetchAdd(ptr, i64) & Atomic__fetchSubtract(ptr, i64) -> i64 (atomicrmw add/sub seq_cst)
         let rmwTy: u64 = PureCapiRt.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0)
         for k in 0..2 {
             let fnV: u64 = PureCapiRt.defineInternalFn(api, ct, k == 0 ? "Atomic__fetchAdd" : "Atomic__fetchSubtract", fty: rmwTy)
-            let oldV: u64 = PureCapiRt.c6(api[91], b, k == 0 ? 1 : 2, PureCapiRt.c2(api[5], fnV, 0), PureCapiRt.c2(api[5], fnV, 1), 7, 0)
-            let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+            if demote {
+                let pArg: u64 = PureCapiRt.c2(api[5], fnV, 0)
+                let oldV: u64 = PureCapiRt.c4(api[33], b, ct[5], pArg, empty)
+                let nxtV: u64 = PureCapiRt.c4(k == 0 ? api[35] : api[36], b, oldV, PureCapiRt.c2(api[5], fnV, 1), empty)
+                let _sw: u64 = PureCapiRt.c3(api[34], b, nxtV, pArg)
+                let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+            } else {
+                let oldV: u64 = PureCapiRt.c6(api[91], b, k == 0 ? 1 : 2, PureCapiRt.c2(api[5], fnV, 0), PureCapiRt.c2(api[5], fnV, 1), 7, 0)
+                let _rr: u64 = PureCapiRt.c2(api[55], b, oldV)
+            }
         }
-        // Atomic__compareExchange(ptr, i64, i64) -> i1 (cmpxchg seq_cst seq_cst -> extractvalue 1)
         ps[2] = ct[5]
         let casF: u64 = PureCapiRt.defineInternalFn(api, ct, "Atomic__compareExchange", fty: PureCapiRt.c4(api[13], ct[1], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
-        let pair: u64 = PureCapiRt.c7(api[93], b, PureCapiRt.c2(api[5], casF, 0), PureCapiRt.c2(api[5], casF, 1), PureCapiRt.c2(api[5], casF, 2), 7, 7, 0)
-        let _rc: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[51], b, pair, 1, empty))
-        // UnsafeRawBuffer__atomicLoad(ptr, i64) -> i64 & UnsafeRawBuffer__atomicStore(ptr, i64, i64) -> void (monotonic align 8)
+        if demote {
+            let pArg: u64 = PureCapiRt.c2(api[5], casF, 0)
+            let curV: u64 = PureCapiRt.c4(api[33], b, ct[5], pArg, empty)
+            let eqV: u64 = PureCapiRt.c5(api[45], b, 32, curV, PureCapiRt.c2(api[5], casF, 1), empty)
+            let selV: u64 = PureCapiRt.c5(api[61], b, eqV, PureCapiRt.c2(api[5], casF, 2), curV, empty)
+            let _sw: u64 = PureCapiRt.c3(api[34], b, selV, pArg)
+            let _rc: u64 = PureCapiRt.c2(api[55], b, eqV)
+        } else {
+            let pair: u64 = PureCapiRt.c7(api[93], b, PureCapiRt.c2(api[5], casF, 0), PureCapiRt.c2(api[5], casF, 1), PureCapiRt.c2(api[5], casF, 2), 7, 7, 0)
+            let _rc: u64 = PureCapiRt.c2(api[55], b, PureCapiRt.c4(api[51], b, pair, 1, empty))
+        }
         ps[0] = ct[6]
         ps[1] = ct[5]
         let alF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__atomicLoad", fty: PureCapiRt.c4(api[13], ct[5], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 2, 0))
@@ -483,7 +522,9 @@ pub struct PureCapiRt {
         let alG: u64 = PureCapiRt.c6(api[50], b, ct[5], PureCapiRt.c2(api[5], alF, 0), unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
         let alV: u64 = PureCapiRt.c4(api[33], b, ct[5], alG, empty)
         let _ala: u64 = PureCapiRt.c2(api[68], alV, 8)
-        let _alo: u64 = PureCapiRt.c2(api[92], alV, 2)
+        if !demote {
+            let _alo: u64 = PureCapiRt.c2(api[92], alV, 2)
+        }
         let _alr: u64 = PureCapiRt.c2(api[55], b, alV)
         ps[2] = ct[5]
         let asF: u64 = PureCapiRt.defineInternalFn(api, ct, "UnsafeRawBuffer__atomicStore", fty: PureCapiRt.c4(api[13], ct[0], unsafe { UnsafeRawBuffer.pointerToU64(ps.ptr) }, 3, 0))
@@ -491,7 +532,9 @@ pub struct PureCapiRt {
         let asG: u64 = PureCapiRt.c6(api[50], b, ct[5], PureCapiRt.c2(api[5], asF, 0), unsafe { UnsafeRawBuffer.pointerToU64(ca.ptr) }, 1, empty)
         let asV: u64 = PureCapiRt.c3(api[34], b, PureCapiRt.c2(api[5], asF, 2), asG)
         let _asa: u64 = PureCapiRt.c2(api[68], asV, 8)
-        let _aso: u64 = PureCapiRt.c2(api[92], asV, 2)
+        if !demote {
+            let _aso: u64 = PureCapiRt.c2(api[92], asV, 2)
+        }
         let _asr: u64 = PureCapiRt.c1(api[56], b)
     }
 
@@ -577,7 +620,7 @@ pub struct PureCapiRt {
         }
     }
 
-    private static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>) {
+    private static fun initHeapBuf(_ api: Span<u64>, _ ct: Span<u64>, demoteAtomics: bool) {
         let empty: u64 = unsafe { UnsafeRawBuffer.pointerToU64("") }
         var ps: Span<u64> = Span<u64>(stack: 4)
         var ca: Span<u64> = Span<u64>(stack: 4)
@@ -633,8 +676,8 @@ pub struct PureCapiRt {
         PureCapiRt.initRawBufAllocAndStride(api, ct, calTy: calTy, calFn: calFn, frTy: frTy, frFn: frFn)
         PureCapiRt.initRawBufFloatAndU16(api, ct)
         PureCapiRt.initRawBufTls(api, ct)
-        PureCapiRt.initAtomicOps(api, ct)
-        PureCapiRt.initAtomicOps32(api, ct)
+        PureCapiRt.initAtomicOps(api, ct, demote: demoteAtomics)
+        PureCapiRt.initAtomicOps32(api, ct, demote: demoteAtomics)
         let _keep: u64 = rbTrap
     }
 
@@ -869,12 +912,13 @@ pub struct PureCapiRt {
     }
 
     /// Initializes all LLVM types, globals, and internal runtime helper functions in `modVal`.
-    /// `shardMode`: `0` = monolithic, `1` = shard 0 (defines global err state), `2` = shard >0 (extern err state).
+    /// `shardMode`: bits 0..1 = shard kind (`0` monolithic, `1` shard 0, `2` shard >0),
+    /// bits 4..5 = targetCode (`0` arm64, `1` x86_64, `2` wasm32), bit 6 = `--whole-program` atomic demotion.
     pub static fun initModule(_ api: Span<u64>, ctx: u64, modVal: u64, shardMode: u32, ct: inout Span<u64>) {
-        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode, &ct)
+        PureCapiRt.initBaseTypes(api, ctx: ctx, modVal: modVal, shardMode: shardMode & 3, &ct)
         PureCapiRt.initRawBufCore(api, ct)
         PureCapiRt.initRawBufExt(api, ct)
-        PureCapiRt.initHeapBuf(api, ct)
+        PureCapiRt.initHeapBuf(api, ct, demoteAtomics: (shardMode & 64) != 0)
         PureCapiRt.initCallTrampolines(api, ct)
         PureCapiRt.initConstantTime(api, ct, targetCode: (shardMode >> 4) & 3)
         PureCapiRt.initSimd16AndBits(api, ct)
