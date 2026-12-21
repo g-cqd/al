@@ -94,16 +94,16 @@ pub struct HttpLoadBench: Sendable {
         if len < 12 {
             return 0
         }
-        if buf[0] != 72 || buf[1] != 84 || buf[2] != 84 || buf[3] != 80 {
+        if buf[0] != 'H' || buf[1] != 'T' || buf[2] != 'T' || buf[3] != 'P' {
             return 0
         }
         let d0: u8 = buf[9]
         let d1: u8 = buf[10]
         let d2: u8 = buf[11]
-        if d0 < 48 || d0 > 57 || d1 < 48 || d1 > 57 || d2 < 48 || d2 > 57 {
+        if d0 < '0' || d0 > '9' || d1 < '0' || d1 > '9' || d2 < '0' || d2 > '9' {
             return 0
         }
-        (((d0 -% 48) as u32) *% 100) +% (((d1 -% 48) as u32) *% 10) +% ((d2 -% 48) as u32)
+        (((d0 -% '0') as u32) *% 100) +% (((d1 -% '0') as u32) *% 10) +% ((d2 -% '0') as u32)
     }
 
     private static fun oneRequest(port: u16, _ rawRequest: Span<u8>, rxBuf: inout Span<u8>, outBytes: inout Span<u64>) -> u32 {

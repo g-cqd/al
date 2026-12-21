@@ -146,12 +146,12 @@ suite "FontDraw CodePoint & Unsigned Decimal Formatting" {
     test "formatCodePoint formats BMP and SMP scalars and formatU32 formats decimal ASCII" {
         var out = Span<u8>(capacity: 12)
         let n1: usize = FontDraw.formatCodePoint(0x0041, &out)
-        expect(n1 == 6 && out[0] == 85 && out[1] == 43 && out[4] == 52 && out[5] == 49)
+        expect(n1 == 6 && out[0] == 'U' && out[1] == '+' && out[4] == '4' && out[5] == '1')
         let n2: usize = FontDraw.formatCodePoint(0x1F600, &out)
-        expect(n2 == 7 && out[2] == 49 && out[3] == 70)
+        expect(n2 == 7 && out[2] == '1' && out[3] == 'F')
         let n3: usize = FontDraw.formatU32(420, &out)
-        expect(n3 == 3 && out[0] == 52 && out[1] == 50 && out[2] == 48)
+        expect(n3 == 3 && out[0] == '4' && out[1] == '2' && out[2] == '0')
         let n0: usize = FontDraw.formatU32(0, &out)
-        expect(n0 == 1 && out[0] == 48)
+        expect(n0 == 1 && out[0] == '0')
     }
 }

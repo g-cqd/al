@@ -51,16 +51,16 @@ pub struct SarifRenderer: Sendable {
         }
         for i in 0..len {
             let b: u8 = buf[off +% i]
-            if b == 34 || b == 92 {
-                SarifRenderer.putByte(92, &out, &pos)
+            if b == '"' || b == '\\' {
+                SarifRenderer.putByte('\\', &out, &pos)
                 SarifRenderer.putByte(b, &out, &pos)
-            } else if b == 10 {
+            } else if b == '\n' {
                 SarifRenderer.putStr("\\n".utf8, &out, &pos)
-            } else if b == 13 {
+            } else if b == '\r' {
                 SarifRenderer.putStr("\\r".utf8, &out, &pos)
-            } else if b == 9 {
+            } else if b == '\t' {
                 SarifRenderer.putStr("\\t".utf8, &out, &pos)
-            } else if b >= 32 {
+            } else if b >= ' ' {
                 SarifRenderer.putByte(b, &out, &pos)
             }
         }
@@ -68,7 +68,7 @@ pub struct SarifRenderer: Sendable {
 
     private static fun putU32(_ v0: u32, out: inout Span<u8>, pos: inout Span<usize>) {
         if v0 == 0 {
-            SarifRenderer.putByte(48, &out, &pos)
+            SarifRenderer.putByte('0', &out, &pos)
             return
         }
         var digits = Span<u8>(stack: 12)
@@ -78,7 +78,7 @@ pub struct SarifRenderer: Sendable {
             if v == 0 {
                 break
             }
-            digits[n] = (48 +% (v % 10)) as u8
+            digits[n] = '0' +% ((v % 10) as u8)
             v = v / 10
             n = n +% 1
         }
@@ -109,23 +109,23 @@ pub struct SarifRenderer: Sendable {
         let sev: u32 = meta[o]
         let line: u32 = meta[o +% 1] > 0 ? meta[o +% 1] : 1
         let col: u32 = meta[o +% 2] > 0 ? meta[o +% 2] : 1
-        SarifRenderer.putStr("{\"ruleId\":\"".utf8, &out, &pos)
+        SarifRenderer.putStr(#"{"ruleId":""#.utf8, &out, &pos)
         SarifRenderer.putJsonEscaped(strBuf, off: meta[o +% 3] as usize, len: meta[o +% 4] as usize, &out, &pos)
-        SarifRenderer.putStr("\",\"level\":\"".utf8, &out, &pos)
+        SarifRenderer.putStr(#"","level":""#.utf8, &out, &pos)
         SarifRenderer.putLevel(sev, &out, &pos)
-        SarifRenderer.putStr("\",\"message\":{\"text\":\"".utf8, &out, &pos)
+        SarifRenderer.putStr(#"","message":{"text":""#.utf8, &out, &pos)
         SarifRenderer.putJsonEscaped(strBuf, off: meta[o +% 7] as usize, len: meta[o +% 8] as usize, &out, &pos)
-        SarifRenderer.putStr("\"},\"locations\":[{\"physicalLocation\":{\"artifactLocation\":{\"uri\":\"".utf8, &out, &pos)
+        SarifRenderer.putStr(#""},"locations":[{"physicalLocation":{"artifactLocation":{"uri":""#.utf8, &out, &pos)
         SarifRenderer.putJsonEscaped(strBuf, off: meta[o +% 5] as usize, len: meta[o +% 6] as usize, &out, &pos)
-        SarifRenderer.putStr("\"},\"region\":{\"startLine\":".utf8, &out, &pos)
+        SarifRenderer.putStr(#""},"region":{"startLine":"#.utf8, &out, &pos)
         SarifRenderer.putU32(line, &out, &pos)
-        SarifRenderer.putStr(",\"startColumn\":".utf8, &out, &pos)
+        SarifRenderer.putStr(#","startColumn":"#.utf8, &out, &pos)
         SarifRenderer.putU32(col, &out, &pos)
         SarifRenderer.putStr("}}}]".utf8, &out, &pos)
         if meta[o +% 9] != 0 {
-            SarifRenderer.putStr(",\"suppressions\":[{\"kind\":\"inSource\"}]".utf8, &out, &pos)
+            SarifRenderer.putStr(#","suppressions":[{"kind":"inSource"}]"#.utf8, &out, &pos)
         }
-        SarifRenderer.putByte(125, &out, &pos)
+        SarifRenderer.putByte('}', &out, &pos)
     }
 
     /// Renders `count` findings into a complete **SARIF 2.1.0** JSON document in `out[0..result)`.
@@ -144,15 +144,15 @@ pub struct SarifRenderer: Sendable {
         }
         var pos: Span<usize> = [0]
         SarifRenderer.putStr(
-            "{\"$schema\":\"https://json.schemastore.org/sarif-2.1.0.json\",\"version\":\"2.1.0\",\"runs\":[{\"tool\":{\"driver\":{\"name\":\"".utf8,
+            #"{"$schema":"https://json.schemastore.org/sarif-2.1.0.json","version":"2.1.0","runs":[{"tool":{"driver":{"name":""#.utf8,
             &out,
             &pos
         )
         SarifRenderer.putJsonEscaped(toolName, off: 0, len: toolName.count, &out, &pos)
-        SarifRenderer.putStr("\"}},\"results\":[".utf8, &out, &pos)
+        SarifRenderer.putStr(#""}},"results":["#.utf8, &out, &pos)
         for i in 0..count {
             if i > 0 {
-                SarifRenderer.putByte(44, &out, &pos)
+                SarifRenderer.putByte(',', &out, &pos)
             }
             SarifRenderer.putOneSarifResult(strBuf, meta, idx: i, &out, &pos)
         }
@@ -177,17 +177,17 @@ pub struct SarifRenderer: Sendable {
                 continue
             }
             SarifRenderer.putSlice(strBuf, off: meta[o +% 5] as usize, len: meta[o +% 6] as usize, &out, &pos)
-            SarifRenderer.putByte(58, &out, &pos)
+            SarifRenderer.putByte(':', &out, &pos)
             SarifRenderer.putU32(meta[o +% 1], &out, &pos)
-            SarifRenderer.putByte(58, &out, &pos)
+            SarifRenderer.putByte(':', &out, &pos)
             SarifRenderer.putU32(meta[o +% 2], &out, &pos)
             SarifRenderer.putStr(": ".utf8, &out, &pos)
             SarifRenderer.putLevel(meta[o], &out, &pos)
-            SarifRenderer.putByte(32, &out, &pos)
+            SarifRenderer.putByte(' ', &out, &pos)
             SarifRenderer.putSlice(strBuf, off: meta[o +% 3] as usize, len: meta[o +% 4] as usize, &out, &pos)
             SarifRenderer.putStr(": ".utf8, &out, &pos)
             SarifRenderer.putSlice(strBuf, off: meta[o +% 7] as usize, len: meta[o +% 8] as usize, &out, &pos)
-            SarifRenderer.putByte(10, &out, &pos)
+            SarifRenderer.putByte('\n', &out, &pos)
         }
         pos[0]
     }
@@ -195,7 +195,7 @@ pub struct SarifRenderer: Sendable {
 
 suite "std.diagnostics.sarif — Pure-al SARIF 2.1.0 & Text Diagnostic Renderer" {
     test "renders valid SARIF 2.1.0 with JSON escaping, region, suppression & plain text summary" {
-        let strs: Span<u8> = "dead_storefoo.alunused \"x\"".utf8
+        let strs: Span<u8> = #"dead_storefoo.alunused "x""#.utf8
         // Finding 0: error, L12:C4, rule="dead_store"(0,10), file="foo.al"(10,6), msg="unused \"x\""(16,10), suppressed=0
         // Finding 1: warning, L20:C1, suppressed=1
         let meta: Span<u32> = [
@@ -208,10 +208,10 @@ suite "std.diagnostics.sarif — Pure-al SARIF 2.1.0 & Text Diagnostic Renderer"
         let tLen: usize = SarifRenderer.renderText(strs, meta, count: 2, &textOut)
         // Verify SARIF starts with `{"$schema"` and ends with `}]}` and escapes `\"` properly; text skips suppressed #1!
         expect(sLen > 180)
-        expect(sarifOut[0] == 123)
-        expect(sarifOut[sLen -% 1] == 125)
+        expect(sarifOut[0] == '{')
+        expect(sarifOut[sLen -% 1] == '}')
         expect(tLen > 20)
-        expect(textOut[0] == 102)
-        expect(textOut[tLen -% 1] == 10)
+        expect(textOut[0] == 'f')
+        expect(textOut[tLen -% 1] == '\n')
     }
 }

@@ -99,15 +99,15 @@ private struct StudioState {
 
 private fun parseStudioSVGs(bell: VectorOutline, bellSlash: VectorOutline, checkDraw: VectorOutline) {
     let _a: bool = SVGImporter.parseString(
-        "<svg viewBox=\"0 0 24 24\"><circle id=\"body\" cx=\"12\" cy=\"11\" r=\"7\" fill=\"#0A84FFFF\"/><circle id=\"dot\" cx=\"12\" cy=\"20\" r=\"2\" fill=\"#FFD60AFF\"/></svg>",
+        ##"<svg viewBox="0 0 24 24"><circle id="body" cx="12" cy="11" r="7" fill="#0A84FFFF"/><circle id="dot" cx="12" cy="20" r="2" fill="#FFD60AFF"/></svg>"##,
         into: bell
     )
     let _b: bool = SVGImporter.parseString(
-        "<svg viewBox=\"0 0 24 24\"><rect id=\"body\" x=\"5\" y=\"4\" width=\"14\" height=\"14\" rx=\"4\" fill=\"#5E5CE6FF\"/><path id=\"slash\" d=\"M 4 20 L 20 4\" stroke=\"#FF453AFF\" stroke-width=\"2.6\" fill=\"none\"/></svg>",
+        ##"<svg viewBox="0 0 24 24"><rect id="body" x="5" y="4" width="14" height="14" rx="4" fill="#5E5CE6FF"/><path id="slash" d="M 4 20 L 20 4" stroke="#FF453AFF" stroke-width="2.6" fill="none"/></svg>"##,
         into: bellSlash
     )
     let _c: bool = SVGImporter.parseString(
-        "<svg viewBox=\"0 0 24 24\"><path id=\"check\" d=\"M 4 12 L 10 18 L 20 6\" stroke=\"#30D158FF\" stroke-width=\"3\" fill=\"none\"/></svg>",
+        ##"<svg viewBox="0 0 24 24"><path id="check" d="M 4 12 L 10 18 L 20 6" stroke="#30D158FF" stroke-width="3" fill="none"/></svg>"##,
         into: checkDraw
     )
 }

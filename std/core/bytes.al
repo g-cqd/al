@@ -175,10 +175,10 @@ pub struct Bytes: Sendable {
         var v: u64 = 0
         for i in 0..count invariant v <= 18_446_744_073_709_551_615 {
             let c: u8 = buf[position + i]
-            if c < 48 || c > 57 {
+            if c < '0' || c > '9' {
                 return 1
             }
-            let d = (c - 48) as u64
+            let d = (c - '0') as u64
             if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) {
                 overflow = true
             }
@@ -198,10 +198,10 @@ pub struct Bytes: Sendable {
         var v: u64 = 0
         for i in 0..count invariant v <= 18_446_744_073_709_551_615 {
             let c: u8 = buf[position + i]
-            if c < 48 || c > 57 {
+            if c < '0' || c > '9' {
                 return 0
             }
-            let d = (c - 48) as u64
+            let d = (c - '0') as u64
             if v > 1_844_674_407_370_955_161 || (v == 1_844_674_407_370_955_161 && d > 5) {
                 return 0
             }
@@ -215,13 +215,13 @@ test "Bytes compares, appends and converts decimals with exact bounds" {
     let abc: Span<u8> = "abcdef"
     var ok: bool = Bytes.equals(abc, at: 1, len: 3, "bcd") && !Bytes.equals(abc, at: 1, len: 3, "bce") && !Bytes.equals(abc, at: 4, len: 3, "efx")
     ok = ok && Bytes.hasPrefix(abc, at: 2, len: 4, "cd") && !Bytes.hasPrefix(abc, at: 2, len: 1, "cd")
-    ok = ok && Bytes.indexOf(abc, 100, at: 0, len: 6) == 3 && Bytes.indexOf(abc, 122, at: 0, len: 6) == 6
+    ok = ok && Bytes.indexOf(abc, 'd', at: 0, len: 6) == 3 && Bytes.indexOf(abc, 'z', at: 0, len: 6) == 6
     var out = Span<u8>(capacity: 64)
     var p: usize = Bytes.put(&out, at: 0, "n=")
     p = Bytes.putDecimal(&out, at: p, 18_446_744_073_709_551_615)
-    ok = ok && p == 22 && out[2] == 49 && out[21] == 53
+    ok = ok && p == 22 && out[2] == '1' && out[21] == '5'
     let z: usize = Bytes.putDecimal(&out, at: 22, 0)
-    ok = ok && z == 23 && out[22] == 48
+    ok = ok && z == 23 && out[22] == '0'
     var tiny = Span<u8>(capacity: 10)
     ok = ok && Bytes.putDecimal(&tiny, at: 0, 5) == 0 && Bytes.put(&tiny, at: 8, "abc") == 8
     let max: Span<u8> = "18446744073709551615"

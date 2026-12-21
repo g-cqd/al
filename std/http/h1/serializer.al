@@ -290,23 +290,20 @@ pub struct HTTP1Serializer: Sendable {
         }
         var p: usize = 0
         if method == HTTPMethod.post {
-            p = HTTP1Serializer.writeWord(&out, at: p, 0x2054534F50, length: 5) // "POST "
+            p = HTTP1Serializer.writeBytes(&out, at: p, "POST ", length: 5)
         } else {
-            p = HTTP1Serializer.writeWord(&out, at: p, 0x20544547, length: 4) // "GET "
+            p = HTTP1Serializer.writeBytes(&out, at: p, "GET ", length: 4)
         }
         p = HTTP1Serializer.writeBytes(&out, at: p, path, length: plen)
-        p = HTTP1Serializer.writeWord(&out, at: p, 0x54544820, length: 4) // " HTT"
-        p = HTTP1Serializer.writeWord(&out, at: p, 0x0A0D312E312F50, length: 7) // "P/1.1\r\n"
-        p = HTTP1Serializer.writeWord(&out, at: p, 0x203A74736F48, length: 6) // "Host: "
+        p = HTTP1Serializer.writeBytes(&out, at: p, " HTTP/1.1\r\nHost: ", length: 17)
         p = HTTP1Serializer.writeBytes(&out, at: p, host, length: hostLength)
-        p = HTTP1Serializer.writeWord(&out, at: p, 0x0A0D, length: 2)
+        p = HTTP1Serializer.writeBytes(&out, at: p, "\r\n", length: 2)
         if bodyLength > 0 {
-            p = HTTP1Serializer.writeWord(&out, at: p, 0x2D746E65746E6F43, length: 8)
-            p = HTTP1Serializer.writeWord(&out, at: p, 0x203A6874676E654C, length: 8)
+            p = HTTP1Serializer.writeBytes(&out, at: p, "Content-Length: ", length: 16)
             p = HTTP1Serializer.writeU64Decimal(&out, at: p, bodyLength as u64)
-            p = HTTP1Serializer.writeWord(&out, at: p, 0x0A0D, length: 2)
+            p = HTTP1Serializer.writeBytes(&out, at: p, "\r\n", length: 2)
         }
-        p = HTTP1Serializer.writeWord(&out, at: p, 0x0A0D, length: 2)
+        p = HTTP1Serializer.writeBytes(&out, at: p, "\r\n", length: 2)
         if bodyLength > 0 {
             p = HTTP1Serializer.writeBytes(&out, at: p, body, length: bodyLength)
         }

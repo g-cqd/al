@@ -32,15 +32,13 @@ pub struct DocEmitter: Sendable {
     pub static fun emitHtmlEscaped(_ text: Span<u8>, out: inout Span<u8>, pos: inout Span<usize>) -> bool {
         for i in 0..text.count {
             let b: u8 = text[i]
-            let ok: bool = b == 38
-            ? DocEmitter.pushSlice("&amp;".utf8, &out, &pos)
-            : (b == 60
-                ? DocEmitter.pushSlice("&lt;".utf8, &out, &pos)
-                : (b == 62
-                    ? DocEmitter.pushSlice("&gt;".utf8, &out, &pos)
-                    : (b == 34
-                        ? DocEmitter.pushSlice("&quot;".utf8, &out, &pos)
-                        : DocEmitter.pushByte(b, &out, &pos))))
+            let ok: bool = switch b {
+                case '&' { DocEmitter.pushSlice("&amp;".utf8, &out, &pos) }
+                case '<' { DocEmitter.pushSlice("&lt;".utf8, &out, &pos) }
+                case '>' { DocEmitter.pushSlice("&gt;".utf8, &out, &pos) }
+                case '"' { DocEmitter.pushSlice("&quot;".utf8, &out, &pos) }
+                default { DocEmitter.pushByte(b, &out, &pos) }
+            }
             if !ok {
                 return false
             }
@@ -56,13 +54,13 @@ pub struct DocEmitter: Sendable {
         out: inout Span<u8>,
         pos: inout Span<usize>
     ) -> bool {
-        DocEmitter.pushSlice("{\"kind\":\"".utf8, &out, &pos)
+        DocEmitter.pushSlice(#"{"kind":""#.utf8, &out, &pos)
             && DocEmitter.pushSlice(kind, &out, &pos)
-            && DocEmitter.pushSlice("\",\"name\":\"".utf8, &out, &pos)
+            && DocEmitter.pushSlice(#"","name":""#.utf8, &out, &pos)
             && DocEmitter.pushSlice(name, &out, &pos)
-            && DocEmitter.pushSlice("\",\"doc\":\"".utf8, &out, &pos)
+            && DocEmitter.pushSlice(#"","doc":""#.utf8, &out, &pos)
             && DocEmitter.pushSlice(doc, &out, &pos)
-            && DocEmitter.pushSlice("\"}".utf8, &out, &pos)
+            && DocEmitter.pushSlice(#""}"#.utf8, &out, &pos)
     }
 
     /// Emits an XSS-safe HTML `<section>` card for a documented symbol into `out[pos[0]..]`.
@@ -73,9 +71,9 @@ pub struct DocEmitter: Sendable {
         out: inout Span<u8>,
         pos: inout Span<usize>
     ) -> bool {
-        DocEmitter.pushSlice("<section class=\"sym\"><h3>".utf8, &out, &pos)
+        DocEmitter.pushSlice(#"<section class="sym"><h3>"#.utf8, &out, &pos)
             && DocEmitter.emitHtmlEscaped(kind, &out, &pos)
-            && DocEmitter.pushByte(32, &out, &pos)
+            && DocEmitter.pushByte(' ', &out, &pos)
             && DocEmitter.emitHtmlEscaped(name, &out, &pos)
             && DocEmitter.pushSlice("</h3><p>".utf8, &out, &pos)
             && DocEmitter.emitHtmlEscaped(doc, &out, &pos)
@@ -94,13 +92,13 @@ suite "std.tools.doc — Pure-al Symbol Graph JSON & XSS-Safe HTML Doc Emitter" 
         var hasRawLt = false
         for i in 25..hPos[0] {
             // Inside `<h3>...</h3><p>...</p>` check that `<T>` was escaped (no raw `T>`!)
-            if i +% 1 < hPos[0] && hOut[i] == 84 && hOut[i +% 1] == 62 {
+            if i +% 1 < hPos[0] && hOut[i] == 'T' && hOut[i +% 1] == '>' {
                 hasRawLt = true
             }
         }
         expect(okJ)
         expect(okH)
-        expect(jOut[0] == 123)
+        expect(jOut[0] == '{')
         expect(jPos[0] > 40)
         expect(hPos[0] > 60)
         expect(!hasRawLt)

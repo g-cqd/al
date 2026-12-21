@@ -110,8 +110,8 @@ suite "Atomic file replacement" {
             true
         }
         expect(n == 8)
-        expect(buf[0] == 114)
-        expect(buf[7] == 100)
+        expect(buf[0] == 'r')
+        expect(buf[7] == 'd')
         expect(stagingRemoved)
     }
 
@@ -140,7 +140,7 @@ suite "Atomic file replacement" {
         var buf = Span<u8>(capacity: 16)
         let n: i64 = try rf.readInto(&buf, len: 16)
         expect(n == 4)
-        expect(buf[0] == 107)
-        expect(buf[3] == 112)
+        expect(buf[0] == 'k')
+        expect(buf[3] == 'p')
     }
 }

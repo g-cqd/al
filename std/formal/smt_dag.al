@@ -191,8 +191,8 @@ pub struct SmtDag: Sendable {
         nodes: inout Span<u32>,
         st: inout Span<u32>
     ) -> u32 {
-        if len >= 2 && src[off] == 35 {
-            if src[off +% 1] == 98 {
+        if len >= 2 && src[off] == '#' {
+            if src[off +% 1] == 'b' {
                 let bits: usize = len -% 2
                 if bits <= 64 {
                     let v: u64 = SmtLexer.parseBinU64(src, off: off +% 2, len: bits)
@@ -203,7 +203,7 @@ pub struct SmtDag: Sendable {
                 let loN: u32 = SmtDag.addBvConst64(&nodes, &st, width: 64, val: SmtLexer.parseBinU64(src, off: off +% 2 +% hiBits, len: 64))
                 return SmtDag.addNode(&nodes, &st, kind: 35, sort: bits as u32, a: hiN, b: loN, c: 0, d: 0)
             }
-            if src[off +% 1] == 120 {
+            if src[off +% 1] == 'x' {
                 let nibs: usize = len -% 2
                 let bits: usize = nibs *% 4
                 if bits <= 64 {

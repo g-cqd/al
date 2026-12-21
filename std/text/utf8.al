@@ -233,20 +233,20 @@ suite "RFC 3629 UTF-8 SIMD Validator" {
         let validUTF8: Span<u8> = [0xC3, 0xA9, 0xE2, 0x82, 0xAC, 0xF0, 0x9F, 0x9A, 0x80]
         let longMulti: Span<u8> = "Hello 世界 🚀 café résumé naïve — Hello 世界 🚀 café résumé!"
         let surrogate: Span<u8> = [
-            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
-            0xED, 0xA0, 0x80, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66
+            'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A',
+            0xED, 0xA0, 0x80, 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B'
         ]
         let overlong: Span<u8> = [
-            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
-            0xC0, 0xAF, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66
+            'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A',
+            0xC0, 0xAF, 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B'
         ]
         let overlong4: Span<u8> = [
-            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
-            0xF0, 0x8F, 0xBF, 0xBF, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66, 66
+            'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A',
+            0xF0, 0x8F, 0xBF, 0xBF, 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B', 'B'
         ]
         let truncAtEnd: Span<u8> = [
-            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65,
-            65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 65, 0xE2, 0x82
+            'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A',
+            'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 'A', 0xE2, 0x82
         ]
 
         let boundaryValid: bool = UTF8.prefixAtBoundary(validUTF8, maximumBytes: 1) == 0
@@ -256,7 +256,7 @@ suite "RFC 3629 UTF-8 SIMD Validator" {
             && UTF8.prefixAtBoundary(validUTF8, maximumBytes: 7) == 5
             && UTF8.prefixAtBoundary(validUTF8, maximumBytes: 9) == 9
 
-        expect(UTF8.isASCIIByte(65))
+        expect(UTF8.isASCIIByte('A'))
         expect(!UTF8.isASCIIByte(0xC3))
         expect(UTF8.isValid(ascii))
         expect(UTF8.isValid(validUTF8))

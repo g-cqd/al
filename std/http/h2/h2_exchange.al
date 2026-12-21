@@ -295,9 +295,9 @@ serialized throws test "HTTP2Exchange runs full pure-al RFC 9113 h2c client/serv
             let dec: HPACKBlockDecodeResult = HPACKCodec.decodeHeaderBlock(hBuf, cLim, &dynTable, &dynSizes, &dynMeta, &dynBytes, &headerMeta, &arena)
             let vOff = headerMeta[2] as usize
             gotHeaders200 = dec.ok && dec.headerCount == 2 && headerMeta[3] == 3
-                && arena[vOff] == 50 && arena[vOff + 1] == 48 && arena[vOff + 2] == 48
+                && arena[vOff] == '2' && arena[vOff + 1] == '0' && arena[vOff + 2] == '0'
         } else if hdr.frameType == HTTP2FrameType.data && hdr.streamIdentifier == 1 {
-            gotBody = hdr.length == 17 && (hdr.flags & HTTP2Flags.endStream) != 0 && rx[9] == 104 && rx[25] == 33
+            gotBody = hdr.length == 17 && (hdr.flags & HTTP2Flags.endStream) != 0 && rx[9] == 'h' && rx[25] == '!'
         }
     }
     expect(sentOk)

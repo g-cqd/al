@@ -229,6 +229,6 @@ test "HPACKStore inserts dynamic entry and reads back name & value cleanly" {
     expect(nr.written == 5)
     expect(vr.ok)
     expect(vr.written == 5)
-    expect(out[0] == 120)
-    expect(out[8] == 104)
+    expect(out[0] == 'x')
+    expect(out[8] == 'h')
 }

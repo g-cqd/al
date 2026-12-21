@@ -107,6 +107,6 @@ suite "std.diagnostics.analyzer — Unified Pure-al Analyzer Report & SARIF Expo
         expect(activeWarn == 1)
         expect(activeErr == 0)
         expect(sLen > 200)
-        expect(out[0] == 123)
+        expect(out[0] == '{')
     }
 }

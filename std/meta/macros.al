@@ -11,11 +11,11 @@ safe mod al.std.meta.macros
 /// Token-aware hygienic declarative macro expander (`AL-SEC-24` hardened).
 pub struct MacroExpander: Sendable {
     private static fun isIdentStart(_ b: u8) -> bool {
-        (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 95
+        (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_'
     }
 
     private static fun isIdentChar(_ b: u8) -> bool {
-        MacroExpander.isIdentStart(b) || (b >= 48 && b <= 57)
+        MacroExpander.isIdentStart(b) || (b >= '0' && b <= '9')
     }
 
     private static fun sliceEq(
@@ -88,17 +88,14 @@ pub struct MacroExpander: Sendable {
         }
         for i in 0..raw.count {
             let b: u8 = raw[i]
-            let ok: bool = b == 34
-            ? MacroExpander.emitBytes("\\\"".utf8, off: 0, len: 2, &out, &pos)
-            : (b == 92
-                ? MacroExpander.emitBytes("\\\\".utf8, off: 0, len: 2, &out, &pos)
-                : (b == 10
-                    ? MacroExpander.emitBytes("\\n".utf8, off: 0, len: 2, &out, &pos)
-                    : (b == 13
-                        ? MacroExpander.emitBytes("\\r".utf8, off: 0, len: 2, &out, &pos)
-                        : (b == 9
-                            ? MacroExpander.emitBytes("\\t".utf8, off: 0, len: 2, &out, &pos)
-                            : MacroExpander.emitBytes(raw, off: i, len: 1, &out, &pos)))))
+            let ok: bool = switch b {
+                case '"' { MacroExpander.emitBytes("\\\"".utf8, off: 0, len: 2, &out, &pos) }
+                case '\\' { MacroExpander.emitBytes("\\\\".utf8, off: 0, len: 2, &out, &pos) }
+                case '\n' { MacroExpander.emitBytes("\\n".utf8, off: 0, len: 2, &out, &pos) }
+                case '\r' { MacroExpander.emitBytes("\\r".utf8, off: 0, len: 2, &out, &pos) }
+                case '\t' { MacroExpander.emitBytes("\\t".utf8, off: 0, len: 2, &out, &pos) }
+                default { MacroExpander.emitBytes(raw, off: i, len: 1, &out, &pos) }
+            }
             if !ok {
                 return false
             }
@@ -127,9 +124,9 @@ pub struct MacroExpander: Sendable {
             i = i +% 1
             if escaped {
                 escaped = false
-            } else if b == 92 {
+            } else if b == '\\' {
                 escaped = true
-            } else if b == 34 {
+            } else if b == '"' {
                 break
             }
         }
@@ -150,11 +147,11 @@ pub struct MacroExpander: Sendable {
             if i >= body.count {
                 break
             }
-            if !isBlock && body[i] == 10 {
+            if !isBlock && body[i] == '\n' {
                 i = i +% 1
                 break
             }
-            if isBlock && body[i] == 42 && i +% 1 < body.count && body[i +% 1] == 47 {
+            if isBlock && body[i] == '*' && i +% 1 < body.count && body[i +% 1] == '/' {
                 i = i +% 2
                 break
             }
@@ -202,15 +199,15 @@ pub struct MacroExpander: Sendable {
         prevDot: inout Span<u8>
     ) -> bool {
         let b: u8 = body[i]
-        if b == 34 {
+        if b == '"' {
             prevDot[0] = 0
             return MacroExpander.copyStringLiteral(body, start: i, &out, &pos, &nextOut)
         }
-        if b == 47 && i +% 1 < body.count && (body[i +% 1] == 47 || body[i +% 1] == 42) {
+        if b == '/' && i +% 1 < body.count && (body[i +% 1] == '/' || body[i +% 1] == '*') {
             prevDot[0] = 0
-            return MacroExpander.copyComment(body, start: i, isBlock: body[i +% 1] == 42, &out, &pos, &nextOut)
+            return MacroExpander.copyComment(body, start: i, isBlock: body[i +% 1] == '*', &out, &pos, &nextOut)
         }
-        prevDot[0] = b == 46 ? 1 : 0
+        prevDot[0] = b == '.' ? 1 : 0
         nextOut[0] = i +% 1
         MacroExpander.emitBytes(body, off: i, len: 1, &out, &pos)
     }

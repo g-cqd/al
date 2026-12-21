@@ -259,9 +259,9 @@ suite "FileSystem Protocol (Linear File + Typed throws(IOError) & InMemoryFileSy
         expect(wfFileDescriptor >= 0)
         expect(wrote == 13)
         expect(nread == 13)
-        expect(buf[0] == 97)
-        expect(buf[1] == 108)
-        expect(buf[12] == 120)
+        expect(buf[0] == 'a')
+        expect(buf[1] == 'l')
+        expect(buf[12] == 'x')
         expect(missingCaught)
     }
 }

@@ -84,7 +84,7 @@ pub struct LspEngine: Sendable {
     }
 
     private static fun isCrLfCrLf(_ buf: Span<u8>, at i: usize) -> bool {
-        i +% 4 <= buf.count && buf[i] == 13 && buf[i +% 1] == 10 && buf[i +% 2] == 13 && buf[i +% 3] == 10
+        i +% 4 <= buf.count && buf[i] == '\r' && buf[i +% 1] == '\n' && buf[i +% 2] == '\r' && buf[i +% 3] == '\n'
     }
 
     /// Parses `Content-Length: N\r\n\r\n` from `buf`, writing `(bodyOffset, bodyLen)` into `outSpan[0..2]`.
@@ -97,10 +97,10 @@ pub struct LspEngine: Sendable {
         var len: usize = 0
         var i: usize = prefix.count
         for _d in 0..12 {
-            if i >= buf.count || buf[i] < 48 || buf[i] > 57 {
+            if i >= buf.count || buf[i] < '0' || buf[i] > '9' {
                 break
             }
-            len = len *% 10 +% ((buf[i] -% 48) as usize)
+            len = len *% 10 +% ((buf[i] -% '0') as usize)
             i = i +% 1
         }
         if i == prefix.count || !LspEngine.isCrLfCrLf(buf, at: i) {
@@ -123,14 +123,14 @@ pub struct LspEngine: Sendable {
         var sawToken = false
         for i in 0..src.count {
             let b: u8 = src[i]
-            let isWs: bool = b == 32 || b == 9 || b == 10 || b == 13
+            let isWs: bool = b == ' ' || b == '\t' || b == '\n' || b == '\r'
             if isWs {
                 if sawToken {
                     needSpace = true
                 }
             } else {
                 if needSpace {
-                    h = (h ^ 32) *% 0x0000_0100_0000_01B3
+                    h = (h ^ (' ' as u64)) *% 0x0000_0100_0000_01B3
                     needSpace = false
                 }
                 h = (h ^ (b as u64)) *% 0x0000_0100_0000_01B3
