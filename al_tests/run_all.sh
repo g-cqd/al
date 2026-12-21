@@ -33,6 +33,7 @@ SUITES=(
     compiler/tests/sh24_overloads_and_defaults.al
     compiler/tests/sh25_family1_syntax.al
     compiler/tests/sh26_contextual_sugar.al
+    compiler/tests/sh27_scope_raii.al
     compiler/tests/sh26_nested_scopes.al
     compiler/tests/sh28_string_escapes.al
     compiler/verify/axiom_tests.al

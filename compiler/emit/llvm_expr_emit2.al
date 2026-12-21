@@ -11,6 +11,7 @@ use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_raii
 use compiler.sema.symbols
 
 pub struct LlvmExprEmit2 {
@@ -51,6 +52,7 @@ pub struct LlvmExprEmit2 {
         var at = Span<u32>(stack: 2)
         ar[0] = argVal.reg
         at[0] = LlvmTy.i64().id
+        LlvmRaii.noteSpanAlloc(isMapped: isMapped, styId: ty.id, &bst)
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: ty.id), ar, at, argc: 1, returnType: ty)
     }
 
@@ -131,12 +133,16 @@ pub struct LlvmExprEmit2 {
         retId
     }
 
-    /// Performs mut-field receiver & argument write-backs after `callDirect` in `lowerCall`.
+    /// Performs mut-field receiver & argument write-backs after `callDirect` in `lowerCall`,
+    /// and disarms RAII if the call consumed the receiver (`release()`, `releaseZeroized()`, etc.).
     pub static fun finishCallWriteBacks(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ syms: Span<u64>,
         _ lvars: Span<u64>, callee: u32, _ cm: Span<u32>,
         ir: inout Span<u64>, bst: inout Span<u32>
     ) {
+        if cm[4] != 0 && cm[0] != 0xFFFF_FFFF && SemaTable.symbolConsumesReceiver(syms, cm[0]) {
+            LlvmRaii.disarmExpr(src, tokens, ast, exprNode: AstArena.nodeA(ast, callee), &ir, &bst)
+        }
         LlvmExprP3.writeBackMutFieldReceiver(src, tokens, ast, syms, lvars, recvN: AstArena.nodeA(ast, callee), tmpReg: cm[8], &ir, &bst)
         LlvmExprP5.writeBackMutFieldArgs(src, tokens, ast, syms, lvars, cm, &ir, &bst)
     }

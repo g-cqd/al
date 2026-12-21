@@ -198,7 +198,7 @@ pub struct LlvmAstLower {
             LlvmRender.emitModuleHeader(&out, &cur)
         }
         var ir = Span<u64>(stack: 4096)
-        var bst = Span<u32>(stack: 84)
+        var bst = Span<u32>(stack: 184)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(stack: 1024)
         bst[25] = symbolCount

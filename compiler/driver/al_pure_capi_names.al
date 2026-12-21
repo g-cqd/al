@@ -174,6 +174,12 @@ pub struct PureCapiNames {
         if nameTok == 0xFFFF_FF42 {
             return "ConstantTime__endTimingSafe"
         }
+        if nameTok == 0xFFFF_FF43 {
+            return "HeapBuf__munmap"
+        }
+        if nameTok == 0xFFFF_FF44 {
+            return "HeapBuf__munmap_u64"
+        }
         if nameTok >= 0xFFFF_FF50 && nameTok <= 0xFFFF_FF59 {
             return PureCapiNames.synthAtomicName(nameTok)
         }
@@ -281,6 +287,10 @@ pub struct PureCapiNames {
         }
         if nameTok == 0xFFFF_FF98 {
             let _ca: usize = PureFS.copyStr("fromArrayLiteral", &out, at: p)
+            return true
+        }
+        if nameTok == 0xFFFF_FF9B {
+            let _cr: usize = PureFS.copyStr("release", &out, at: p)
             return true
         }
         false

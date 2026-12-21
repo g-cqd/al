@@ -13,6 +13,7 @@ use compiler.emit.llvm_expr_p5
 use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_raii
 use compiler.emit.llvm_rt_hdr
 use compiler.sema.symbols
 use compiler.verify.target_facts
@@ -62,7 +63,17 @@ pub struct LlvmExprEmit {
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: synthTok, ar, at, argc: 2, returnType: isSimd2 ? LlvmTy.simd2() : LlvmTy.simd4())
     }
 
-    /// Emits `Span<T>.allocate(count: n)` or `Span<T>(mapped: n)` from pre-evaluated count `cntRaw`.
+    /// Emits explicit manual `Span<T>.allocate(count: n)` (caller owns `.deallocate()` — NOT auto-RAII).
+    pub static fun emitSpanHeapAllocRaw(
+        _ src: Span<u8>, _ tokens: Span<u64>, etok: u32, cntRaw: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
+    ) -> LlvmVal {
+        let res: LlvmVal = LlvmExprEmit.emitSpanHeapAlloc(src, tokens, etok: etok, isMapped: false, cntRaw: cntRaw, &ir, &bst, &cpool)
+        let _clr: u32 = LlvmRaii.takeSpanAlloc(&bst)
+        res
+    }
+
+    /// Emits `Span<T>(heap: n)` / `Span<T>(mapped: n)` from pre-evaluated count `cntRaw`.
     pub static fun emitSpanHeapAlloc(
         _ src: Span<u8>, _ tokens: Span<u64>, etok: u32, isMapped: bool, cntRaw: LlvmVal,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
@@ -73,6 +84,7 @@ pub struct LlvmExprEmit {
         var at = Span<u32>(stack: 2)
         ar[0] = argVal.reg
         at[0] = LlvmTy.i64().id
+        LlvmRaii.noteSpanAlloc(isMapped: isMapped, styId: sty.id, &bst)
         LlvmBuilder.callDirect(&ir, &bst, &cpool, ownerToken: 0xFFFF_FFDF, nameToken: LlvmExprP3.synthHeapToken(isMapped: isMapped, styId: sty.id), ar, at, argc: 1, returnType: sty)
     }
 
@@ -196,6 +208,15 @@ pub struct LlvmExprEmit {
         }
         LlvmBuilder.label(&ir, &bst, lOk)
         LlvmVal(reg: 0xFFFF_FFFF, ty: LlvmTy.voidType())
+    }
+
+    /// Disarms RAII if `innerN` is a moved/consumed local and emits the `try` error-propagation branch.
+    pub static fun emitTryDisarmed(
+        _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, innerN: u32, v: LlvmVal,
+        ir: inout Span<u64>, bst: inout Span<u32>
+    ) -> LlvmVal {
+        LlvmRaii.disarmExpr(src, tokens, ast, exprNode: innerN, &ir, &bst)
+        LlvmExprEmit.emitTryBranch(v: v, &ir, &bst)
     }
 
     /// Emits `try expr` error-propagation branch from pre-evaluated `v`.

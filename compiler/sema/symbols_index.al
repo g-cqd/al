@@ -135,6 +135,24 @@ pub struct SemaIndex {
         : 0
     }
 
+    private static fun markLinearRelease(
+        _ src: Span<u8>, _ tokens: Span<u64>, stateToken: u32,
+        symCount: u32, stride: usize, syms: inout Span<u64>
+    ) {
+        var rh: u64 = SemaMeta.ownerPrefixHash(src, tokens, ownerToken: stateToken)
+        let rw: u64 = 0x6573_6165_6C65_72
+        for ri in 0..7 {
+            rh = (rh ^ ((rw >> ((ri as u64) *% 8)) & 0xFF)) *% 1_099_511_628_211
+        }
+        let ridx: u32 = SemaMeta.lookup(syms, symbolCount: symCount, rh)
+        if ridx != 0xFFFF_FFFF && SemaDefaults.symbolParameterCount(syms, ridx) == 1 {
+            let rb: usize = (ridx as usize) *% stride
+            if rb +% 9 < syms.count && ((syms[rb +% 9] >> Wire.symOwnedReceiverBit()) & 1) != 0 {
+                syms[rb +% 9] = syms[rb +% 9] | ((1 as u64) << Wire.symLinearReleaseBit())
+            }
+        }
+    }
+
     pub static fun indexStruct(
         _ src: Span<u8>, _ tokens: Span<u64>, _ ast: Span<u32>, _ extra: Span<u32>,
         stateNode: u32, fileIdentifier: u32, syms: inout Span<u64>, symbolState: inout Span<u32>
@@ -188,6 +206,7 @@ pub struct SemaIndex {
             }
             if sb +% 9 < syms.count && (AstArena.nodeAux(ast, stateNode) & Wire.structLinearFlag()) != 0 {
                 syms[sb +% 9] = syms[sb +% 9] | ((1 as u64) << Wire.symLinearTypeBit())
+                SemaIndex.markLinearRelease(src, tokens, stateToken: stateToken, symCount: symbolState[0], stride: stride, &syms)
             }
         }
     }

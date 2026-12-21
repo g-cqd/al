@@ -415,7 +415,7 @@ pub struct LlvmBinEmit {
         _ syms: Span<u64>, symbolCount: u32, moduleRoot: u32, binaryOutput: inout Span<u64>, cur: inout Span<u32>
     ) -> usize {
         var ir = Span<u64>(stack: 4096)
-        var bst = Span<u32>(stack: 84)
+        var bst = Span<u32>(stack: 184)
         var lvars = Span<u64>(stack: 256)
         var cpool = Span<u32>(stack: 1024)
         bst[25] = symbolCount

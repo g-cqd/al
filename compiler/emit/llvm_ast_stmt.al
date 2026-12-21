@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_raii
 use compiler.emit.llvm_render
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -154,6 +155,7 @@ pub struct LlvmAstStmt {
             return
         }
         let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
+        let savedRaii: u32 = bst.count >= 184 ? bst[82] : 0
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let cnt: usize = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
@@ -173,9 +175,7 @@ pub struct LlvmAstStmt {
         if bst[3] == 0 {
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool)
         }
-        if bst.count >= 33 {
-            bst[32] = savedDefers
-        }
+        LlvmRaii.restoreScope(savedDefers: savedDefers, savedRaii: savedRaii, &bst)
     }
 
     private static fun lowerLetDoCatch(
@@ -293,26 +293,23 @@ pub struct LlvmAstStmt {
         _ syms: Span<u64>, lvars: inout Span<u64>, fromDepth: u32, isError: bool,
         ir: inout Span<u64>, bst: inout Span<u32>, cpool: inout Span<u32>
     ) {
-        if bst.count < 80 {
-            return
-        }
+        if bst.count < 80 { return }
         let savedTryCnt: u32 = bst[58]
         bst[58] = 0
         var idx: u32 = bst[32]
         for idx > fromDepth limit 16 {
             idx = idx -% 1
             let enc: u32 = bst[33 +% (idx as usize)]
-            let isOnErr: bool = (enc & 0x8000_0000) != 0
-            if !isOnErr || isError {
+            if (enc & LlvmRaii.raiiDeferBit()) != 0 {
+                LlvmRaii.emitCleanup(idx: enc & 0xF, &ir, &bst, &cpool)
+            } else if ((enc & 0x8000_0000) == 0) || isError {
                 let savedDepth: u32 = bst[32]
                 let savedDeferExit: u32 = bst[77]
                 let lDeferDone: u32 = LlvmBuilder.nextLabel(&bst)
                 bst[32] = idx
                 bst[77] = lDeferDone +% 1
                 LlvmAstStmt.lowerBlock(src, tokens, ast, extra, syms, &lvars, enc & 0x7FFF_FFFF, tailReturn: false, &ir, &bst, &cpool)
-                if bst[3] == 0 {
-                    LlvmBuilder.br(&ir, &bst, to: lDeferDone)
-                }
+                if bst[3] == 0 { LlvmBuilder.br(&ir, &bst, to: lDeferDone) }
                 LlvmBuilder.label(&ir, &bst, lDeferDone)
                 bst[32] = savedDepth
                 bst[77] = savedDeferExit
@@ -401,6 +398,7 @@ pub struct LlvmAstStmt {
             LlvmAstHelpers.emitCtAndReturn(LlvmVal(reg: 0, ty: LlvmTy.voidType()), isVoidVal: true, expected: returnType, &ir, &bst, &cpool)
             return
         }
+        LlvmRaii.disarmExpr(src, tokens, ast, exprNode: rv, &ir, &bst)
         let v: LlvmVal = LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: rv, ty: returnType, &ir, &bst, &cpool)
         LlvmAstStmt.flushTryDefers(src, tokens, ast, extra, syms, &lvars, &ir, &bst, &cpool)
         LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: 0, isError: false, &ir, &bst, &cpool)
@@ -446,6 +444,7 @@ pub struct LlvmAstStmt {
                     LlvmAstStmt.lowerRequireStatement(src, tokens, ast, extra, syms, &lvars, exprN: exprN, tailReturn: tailReturn, &ir, &bst, &cpool)
                     return
                 }
+                if tailReturn { LlvmRaii.disarmExpr(src, tokens, ast, exprNode: exprN, &ir, &bst) }
                 let v: LlvmVal = tailReturn
                 ? LlvmExprLower.lowerTypedInitialize(src, tokens, ast, extra, syms, lvars, initializeN: exprN, ty: returnType, &ir, &bst, &cpool)
                 : LlvmExprLower.lower(src, tokens, ast, extra, syms, symbolCount: bst[25], lvars, exprN, &ir, &bst, &cpool)
@@ -479,6 +478,7 @@ pub struct LlvmAstStmt {
             return
         }
         let savedDefers: u32 = bst.count >= 33 ? bst[32] : 0
+        let savedRaii: u32 = bst.count >= 184 ? bst[82] : 0
         let off: usize = AstArena.nodeA(ast, blk) as usize
         let cnt: usize = AstArena.nodeB(ast, blk) as usize
         for i in 0..cnt {
@@ -489,9 +489,7 @@ pub struct LlvmAstStmt {
         if bst[3] == 0 {
             LlvmAstStmt.runDefers(src, tokens, ast, extra, syms, &lvars, fromDepth: savedDefers, isError: false, &ir, &bst, &cpool)
         }
-        if bst.count >= 33 {
-            bst[32] = savedDefers
-        }
+        LlvmRaii.restoreScope(savedDefers: savedDefers, savedRaii: savedRaii, &bst)
     }
 
 }

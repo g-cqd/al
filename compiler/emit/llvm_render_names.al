@@ -275,14 +275,14 @@ pub struct LlvmRenderNames {
     }
 
     pub static fun synthModernOrAtomicName(_ nameToken: u32) -> Str {
-        if nameToken == 0xFFFF_FF40 {
-            return "__al_noop_fn"
-        }
-        if nameToken == 0xFFFF_FF41 {
-            return "ConstantTime__beginTimingSafe"
-        }
-        if nameToken == 0xFFFF_FF42 {
-            return "ConstantTime__endTimingSafe"
+        if nameToken >= 0xFFFF_FF40 && nameToken <= 0xFFFF_FF44 {
+            switch nameToken {
+                case 0xFFFF_FF40 { return "__al_noop_fn" }
+                case 0xFFFF_FF41 { return "ConstantTime__beginTimingSafe" }
+                case 0xFFFF_FF42 { return "ConstantTime__endTimingSafe" }
+                case 0xFFFF_FF43 { return "HeapBuf__munmap" }
+                default { return "HeapBuf__munmap_u64" }
+            }
         }
         if nameToken >= 0xFFFF_FF50 && nameToken <= 0xFFFF_FF59 {
             return LlvmRenderNames.synthAtomicName(nameToken)
@@ -290,10 +290,7 @@ pub struct LlvmRenderNames {
         if nameToken >= 0xFFFF_FF60 && nameToken <= 0xFFFF_FF6F {
             return LlvmRenderNames.synthModernSpellingName(nameToken)
         }
-        if nameToken == 0xFFFF_FF99 {
-            return "UnsafeRawBuffer__u64ToPointer"
-        }
-        nameToken == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : ""
+        nameToken == 0xFFFF_FF99 ? "UnsafeRawBuffer__u64ToPointer" : (nameToken == 0xFFFF_FF9A ? "ConstantTime__wipe_bytes" : "")
     }
 
     pub static fun synthBuiltinName(_ nameToken: u32) -> Str {
@@ -343,6 +340,9 @@ pub struct LlvmRenderNames {
         }
         else if nameToken == 0xFFFF_FF98 {
             LlvmRenderNames.putS("fromArrayLiteral", &out, &cur)
+        }
+        else if nameToken == 0xFFFF_FF9B {
+            LlvmRenderNames.putS("release", &out, &cur)
         }
         else if nameToken >= 0xFFFF_FF91 && nameToken <= 0xFFFF_FF96 {
             C11Buf.putW(&out, &cur, 0x5F706F, len: 3)

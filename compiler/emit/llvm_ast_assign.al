@@ -17,6 +17,7 @@ use compiler.emit.llvm_ir_ty
 use compiler.emit.llvm_lower_expr
 use compiler.emit.llvm_obj
 use compiler.emit.llvm_obj_render
+use compiler.emit.llvm_raii
 use compiler.emit.llvm_render
 use compiler.parser.cursor
 use compiler.sema.symbols
@@ -200,21 +201,38 @@ pub struct LlvmAstAssign {
         let otokPre: u32 = (declarationType.id == 13 || (declarationType.id == 4 && typeN != 0))
             ? LlvmAstAssign.resolveInitOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN)
             : 0xFFFF_FFFF
+        let _clrAlloc: u32 = LlvmRaii.takeSpanAlloc(&bst)
+        LlvmRaii.disarmExpr(src, tokens, ast, exprNode: initializeN, &ir, &bst)
         let v: LlvmVal = LlvmExprInit.lowerTypedInitWithOwner(src, tokens, ast, extra, syms, lvars, initializeN: initializeN, ty: declarationType, ownerToken: otokPre, &ir, &bst, &cpool)
+        let spanTag: u32 = LlvmRaii.takeSpanAlloc(&bst)
         let ty = LlvmTy.fromIdentifier(typeN != 0 ? declarationType.id : v.ty.id)
         let isFnTy: bool = typeN != 0 && (AstArena.nodeAux(ast, typeN) & 16) != 0
         let otok: u32 = isFnTy
         ? LlvmObjOps.fnPtrReturnMeta(src, tokens, ast, syms, typeN: typeN, bst)
         : LlvmAstAssign.resolveLocalOwner(src, tokens, ast, typeN: typeN, initializeN: initializeN, ty: ty, otokPre: otokPre)
+        let nt: u32 = AstArena.nodeToken(ast, node)
+        var rInfo = Span<u32>(stack: 7)
+        rInfo[0] = nt
+        rInfo[2] = ty.id
+        rInfo[4] = otok
+        rInfo[5] = initializeN
+        rInfo[6] = spanTag
         if AstArena.nodeKind(ast, node) == AstKind.letStatement() {
-            LlvmObjOps.lvarBindSSAOwner(src, tokens, AstArena.nodeToken(ast, node), LlvmBuilder.coerce(&ir, &bst, v, to: ty), ownerToken: otok, &lvars, &bst)
+            let cv: LlvmVal = LlvmBuilder.coerce(&ir, &bst, v, to: ty)
+            LlvmObjOps.lvarBindSSAOwner(src, tokens, nt, cv, ownerToken: otok, &lvars, &bst)
             LlvmAstAssign.applyAtomicLocalWidth(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN, &lvars, &bst)
+            rInfo[1] = cv.reg
+            rInfo[3] = 0
+            LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
             return
         }
         let slot: LlvmVal = LlvmBuilder.alloca(&ir, &bst, ty)
-        LlvmObjOps.lvarBindOwner(src, tokens, AstArena.nodeToken(ast, node), slot, ty, ownerToken: otok, &lvars, &bst)
+        LlvmObjOps.lvarBindOwner(src, tokens, nt, slot, ty, ownerToken: otok, &lvars, &bst)
         LlvmAstAssign.applyAtomicLocalWidth(src, tokens, ast, otok: otok, typeN: typeN, initializeN: initializeN, &lvars, &bst)
         LlvmBuilder.store(&ir, &bst, v, into: slot, ty: ty)
+        rInfo[1] = slot.reg
+        rInfo[3] = 1
+        LlvmRaii.registerBinding(src, tokens, ast, extra, syms, lvars, rInfo, &ir, &bst)
     }
 
     pub static fun bindCatchError(
